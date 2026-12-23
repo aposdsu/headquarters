@@ -14,6 +14,7 @@ import {
   notifications,
   positionHolders,
   positions,
+  pushSubscriptions,
   requirements,
   requirementTerms,
   rolePermissions,
@@ -27,6 +28,7 @@ import { handlers } from "@/server/jobs/handlers.ts";
 import { can, loadAccess, loadTermAccess } from "@/server/permissions/check.ts";
 import { givesPermissions } from "@/server/permissions/givers.ts";
 import type { Permission } from "@/server/permissions/list.ts";
+import { createPushHandler } from "@/server/notifications/push.ts";
 import { termsToReady } from "@/server/setup.ts";
 import { loadReviewRows, loadTermReview } from "@/server/term-review.ts";
 import { whatWillCarry, whoCarriesOn } from "@/server/term-start.ts";
@@ -692,11 +694,94 @@ it("doesn't tell whoever started the term themselves, only the others", async ()
     await updateTerm(
       t.db,
       { memberId: ids.olive },
-      { termId: ids.fall, isCurrent: true, replaces: ids.spring },
+      {
+        termId: ids.fall,
+        isCurrent: true,
+        replaces: ids.spring,
+        starts: true,
+      },
     ),
   ).toMatchObject({ ok: true });
   const told = await t.db.select().from(notifications);
   expect(told.map((n) => [n.kind, n.memberId])).toEqual([
     ["term-started-unreviewed", ada.id],
   ]);
+});
+
+it("refuses to start a term by making it current until that's agreed to, whether or not one is current", async () => {
+  const makeCurrent = (more: { replaces?: string; starts?: boolean }) =>
+    updateTerm(
+      t.db,
+      { memberId: ids.olive },
+      { termId: ids.fall, isCurrent: true, ...more },
+    );
+  const asks = {
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: { starts: ["Fall 2027 would start as soon as you save."] },
+  };
+  const fall = async () => {
+    const [term] = await t.db
+      .select()
+      .from(terms)
+      .where(eq(terms.id, ids.fall));
+    const [row] = await t.db.select().from(termStarts);
+    return [term.isCurrent, row.carriedAt !== null];
+  };
+  // Olive opened the page while Spring ran, and saves in the break.
+  pinClock(new Date("2027-06-10T19:00:00Z"));
+  expect(await makeCurrent({ replaces: ids.spring })).toEqual(asks);
+  expect(await fall()).toEqual([false, false]);
+  await t.db.update(terms).set({ isCurrent: false });
+  expect(await makeCurrent({})).toEqual(asks);
+  expect(await fall()).toEqual([false, false]);
+  expect(await makeCurrent({ starts: true })).toMatchObject({ ok: true });
+  expect(await fall()).toEqual([true, true]);
+});
+
+it("doesn't tell someone who loses the settings at midnight that the next term started", async () => {
+  const [ada] = await t.db
+    .insert(members)
+    .values({ firstName: "Ada", lastName: "Reyes" })
+    .returning();
+  await t.db.insert(admins).values({ memberId: ada.id });
+  // Spring runs until the day before, and Olive's own role starts unticked.
+  await t.db
+    .update(terms)
+    .set({ endsOn: "2027-08-22" })
+    .where(eq(terms.id, ids.spring));
+  await start();
+  const told = await t.db.select().from(notifications);
+  expect(told.map((n) => n.memberId)).toEqual([ada.id]);
+});
+
+it("doesn't push that a term started once the switch has been turned off overnight", async () => {
+  const [ada] = await t.db
+    .insert(members)
+    .values({ firstName: "Ada", lastName: "Reyes" })
+    .returning();
+  await t.db.insert(admins).values({ memberId: ada.id });
+  await t.db.insert(pushSubscriptions).values({
+    memberId: ada.id,
+    endpoint: "https://push.example.test/ada",
+    p256dh: "key",
+    auth: "auth",
+  });
+  await start();
+  const [notice] = await t.db.select().from(notifications);
+  const sent: unknown[] = [];
+  const push = async () => {
+    clearSwitchCache();
+    await createPushHandler(async (to) => sent.push(to))({
+      payload: { notificationId: notice.id },
+      step: async (_name, run) => void (await run()),
+      db: t.db,
+    });
+  };
+  process.env.APP_SWITCHES = "on except start-a-term";
+  await push();
+  expect(sent).toEqual([]);
+  process.env.APP_SWITCHES = "on";
+  await push();
+  expect(sent).toHaveLength(1);
 });

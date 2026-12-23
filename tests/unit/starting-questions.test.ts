@@ -50,6 +50,8 @@ it("says what comes along when a later term is made current, while another runs 
     "Spring 2027 stops being current. Fall 2027 starts now, with what's ticked in What carries over. Officers get their permissions on Aug 24, its first day.",
   );
   expect(between!.unreviewed).toBe(true);
+  // Only the second starts the term, so only its answer agrees to that.
+  expect([running!.starts, between!.starts]).toEqual([undefined, true]);
   // HQ doesn't carry anything over to it, so nothing is claimed.
   expect(
     ask("2027-06-10", { change, carries: null })[0]!.description,
@@ -112,4 +114,37 @@ it("says who has a position next when nobody is named for it", () => {
     "Maya Chen, Olive Park and Sam Lee carry on unless you name someone.",
   );
   expect(carriesOnLine([])).toBe("Nobody carries on. It starts empty.");
+});
+
+it("asks before making a term current starts it with no current term to replace", () => {
+  const change = { isCurrent: true };
+  const others = [{ ...spring, isCurrent: false }];
+  const [question, ...more] = ask("2027-06-10", { change, others });
+  expect(more).toEqual([]);
+  expect(question).toMatchObject({
+    title: "Make Fall 2027 the current term?",
+    description:
+      "Fall 2027 starts now, with what's ticked in What carries over. Officers get their permissions on Aug 24, its first day.",
+    button: "Make current",
+    starts: true,
+  });
+  expect(question!.replaces).toBeUndefined();
+  // Nothing starts while Spring runs, or when HQ carries nothing over.
+  expect(ask("2027-04-10", { change, others })).toEqual([]);
+  expect(ask("2027-06-10", { change, others, carries: null })).toEqual([]);
+});
+
+it("asks again, in the words for a break, when a page was opened before the last term ended", () => {
+  // The page still thinks it's Spring's last day.
+  const questions = ask("2027-05-14", {
+    change: { isCurrent: true },
+    startsNow: true,
+  });
+  expect(questions).toHaveLength(1);
+  expect(questions[0]).toMatchObject({
+    description:
+      "Spring 2027 stops being current. Fall 2027 starts now, with what's ticked in What carries over. Officers get their permissions on Aug 24, its first day.",
+    replaces: "spring",
+    starts: true,
+  });
 });

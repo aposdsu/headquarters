@@ -311,6 +311,7 @@ it("skips a term that never began when a later one is made current in a break", 
       termId: next.id,
       isCurrent: true,
       replaces: ids.spring,
+      starts: true,
     }),
   );
   const [start] = await t.db
