@@ -113,7 +113,9 @@ const PLACES: Record<string, { id: string; label: string }> = {
   publishAt: { id: "publish", label: "Time" },
 };
 
-const barButton = "max-lg:h-11 max-lg:font-semibold";
+/** In the bottom bar its label wraps rather than being cut. */
+const barButton =
+  "max-lg:h-auto max-lg:min-h-11 max-lg:py-1 max-lg:font-semibold max-lg:whitespace-normal";
 
 type Props = { data: EditorData; post?: EditorPost };
 
@@ -767,8 +769,11 @@ function Editor({ data, post, id }: Props & { id: string }) {
           />
         )}
 
-        <div data-bottom-bar className={cn("flex gap-2", actionBar)}>
-          <div className="flex min-w-0 max-lg:flex-1 md:max-lg:flex-none">
+        <div
+          data-bottom-bar
+          className={cn("flex gap-2 max-lg:flex-wrap", actionBar)}
+        >
+          <div className="flex max-w-full min-w-min max-lg:flex-1 md:max-lg:flex-none">
             <Button
               id={at("publish")}
               variant="primary"
@@ -794,7 +799,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
                     variant="primary"
                     size="icon"
                     aria-label={`More ways to ${publisher ? "publish" : "submit"}`}
-                    className="rounded-l-none border-l-white/40 max-lg:size-11"
+                    className="rounded-l-none border-l-white/40 max-lg:h-auto max-lg:min-h-11 max-lg:w-11"
                   >
                     <ChevronDown aria-hidden />
                   </Button>
