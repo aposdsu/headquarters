@@ -10,7 +10,7 @@ export type ActionWrites = {
   name: string;
   /** The tables it can write, by their name in the schema. */
   tables: string[];
-  /** Whether it sets `permissionGiversCheck`, false included. */
+  /** Whether it sets `permissionGiversCheck`, to anything but false. */
   checked: boolean;
   /** The comment beside `permissionGiversCheck: false`, or "" without one. */
   unchecked?: string;
@@ -146,7 +146,7 @@ export function actionWrites(
               ? name.initializer.getText().slice(1, -1)
               : file,
           tables: run ? writes(run) : [],
-          checked: rule !== undefined,
+          checked: rule !== undefined && !off,
           ...(off && { unchecked: commentBefore(rule) }),
         });
       }

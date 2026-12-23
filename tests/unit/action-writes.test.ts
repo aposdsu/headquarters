@@ -26,6 +26,16 @@ const COLUMNS = {
   terms: ["startsOn", "endsOn", "isCurrent"],
 };
 
+// These start a term, which carries over only what last term's holders had.
+// That's HQ's own work, so it isn't refused for who set it off. Adding one here
+// is a decision: everything else an action writes has to be checked.
+const STARTS_A_TERM = [
+  "feature-switches.change",
+  "terms.change-dates",
+  "terms.create",
+  "terms.update",
+];
+
 // Reading every action's source takes a while on a busy computer.
 it("every action that writes what decides who can change permissions checks who's acting", () => {
   const writers = actionWrites(COLUMNS).filter((a) =>
@@ -43,7 +53,12 @@ it("every action that writes what decides who can change permissions checks who'
       "terms.change-dates",
     ]),
   );
-  expect(writers.filter((a) => !a.checked).map((a) => a.name)).toEqual([]);
+  expect(
+    writers
+      .filter((a) => !a.checked)
+      .map((a) => a.name)
+      .sort(),
+  ).toEqual(STARTS_A_TERM);
   // One that turns the check off says whose work it is, in a sentence.
   for (const a of writers) {
     if (a.unchecked !== undefined) {
@@ -59,13 +74,13 @@ it("reads why an action turns the check off", () => {
     {
       name: "example.with-reason",
       tables: ["terms"],
-      checked: true,
+      checked: false,
       unchecked: "HQ does this by itself, as an admin set it up to.",
     },
     {
       name: "example.without-reason",
       tables: ["terms"],
-      checked: true,
+      checked: false,
       unchecked: "",
     },
     { name: "example.not-set", tables: ["terms"], checked: false },
