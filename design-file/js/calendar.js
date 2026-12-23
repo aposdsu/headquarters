@@ -693,7 +693,12 @@
   function after(root, keep) {
     fitChips(root);
     root = root || document;
-    root.querySelectorAll('[data-scrollx]').forEach(function (s) { s.scrollLeft = +s.getAttribute('data-scrollx') || 0; });
+    root.querySelectorAll('[data-scrollx]').forEach(function (s) {
+      s.scrollLeft = +s.getAttribute('data-scrollx') || 0;
+      if (!s.closest('.sz-phone')) return;
+      var ends = function () { s.style.touchAction = s.scrollLeft <= 1 ? 'pan-y pan-right' : s.scrollLeft >= s.scrollWidth - s.clientWidth - 1 ? 'pan-y pan-left' : 'pan-x pan-y'; };
+      s.addEventListener('scroll', ends, { passive: true }); ends();
+    });
     root.querySelectorAll('[data-scroll7]').forEach(function (s) {
       if (once != null) { var hr = parseFloat(getComputedStyle(s.closest('.cal-tg')).getPropertyValue('--hr')) || 48; s.scrollTop = Math.max(0, once * hr - 12); return; }
       s.scrollTop = keep != null ? keep : +s.getAttribute('data-scroll7') || 0;
