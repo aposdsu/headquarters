@@ -677,3 +677,26 @@ it("says when no term before it has anything to carry over, before and once its 
   expect(await loadTermReview(t.db, ids.fall)).toMatchObject(alone);
   expect((await loadReviewRows(t.db)).get(ids.fall)?.state).toBe("left-alone");
 });
+
+it("doesn't tell whoever started the term themselves, only the others", async () => {
+  const [ada] = await t.db
+    .insert(members)
+    .values({ firstName: "Ada", lastName: "Reyes" })
+    .returning();
+  await t.db
+    .insert(admins)
+    .values([{ memberId: ada.id }, { memberId: ids.olive }]);
+  // In the break, so making it current starts all of it.
+  pinClock(new Date("2027-06-10T19:00:00Z"));
+  expect(
+    await updateTerm(
+      t.db,
+      { memberId: ids.olive },
+      { termId: ids.fall, isCurrent: true, replaces: ids.spring },
+    ),
+  ).toMatchObject({ ok: true });
+  const told = await t.db.select().from(notifications);
+  expect(told.map((n) => [n.kind, n.memberId])).toEqual([
+    ["term-started-unreviewed", ada.id],
+  ]);
+});
