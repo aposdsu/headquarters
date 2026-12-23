@@ -3342,6 +3342,182 @@ test("Confirm Undo after Use theirs brings back what was typed, and saving saves
   }
 });
 
+// ---- choosing and undoing by keyboard --------------------------------------------
+
+/** Both changed the title and the location, and the second officer was refused. */
+async function twoRefused(browser: Browser) {
+  const s = await twoEditors(browser);
+  await s.titleField(s.a).fill(`Theirs ${s.t}`);
+  await s.placeField(s.a).fill("Dock 3");
+  await s.saved(s.a);
+  await s.titleField(s.b).fill(`Mine ${s.t}`);
+  await s.placeField(s.b).fill("Annex");
+  await s.save(s.b);
+  const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+  const button = (name: string) =>
+    s.b.getByRole("button", { name, exact: true });
+  await expect(button("Use theirs for Title")).toBeVisible();
+  const chosenToast = (part: string) => toast(s.b, `${part} now has `);
+  const undo = (part: string) =>
+    chosenToast(part).getByRole("button", { name: "Undo" });
+  /** Focuses a row's button and presses Enter on it. */
+  const press = async (name: string) => {
+    await button(name).focus();
+    await s.b.keyboard.press("Enter");
+  };
+  return {
+    ...s,
+    theirTitle: `Theirs ${s.t}`,
+    myTitle: `Mine ${s.t}`,
+    alert,
+    button,
+    chosenToast,
+    undo,
+    press,
+  };
+}
+
+test("Confirm from the keyboard, Alt+T and Tab reach Undo, which brings back the typed title, leaves the other row unchosen and returns focus to it", async ({
+  browser,
+}) => {
+  const s = await twoRefused(browser);
+  try {
+    await s.press("Use theirs for Title");
+    await expect(s.titleField(s.b)).toHaveValue(s.theirTitle);
+    await expect(s.button("Use theirs for Location")).toBeFocused();
+    await expect(s.undo("Title")).toBeVisible();
+
+    await s.b.keyboard.press("Alt+KeyT");
+    await s.b.keyboard.press("Tab");
+    await s.b.keyboard.press("Tab");
+    await expect(s.undo("Title")).toBeFocused();
+    await s.b.keyboard.press("Enter");
+
+    await expect(s.titleField(s.b)).toHaveValue(s.myTitle);
+    await expect(s.button("Use theirs for Location")).toBeFocused();
+    await expect(s.button("Keep mine for Location")).toBeVisible();
+    await expect(s.placeField(s.b)).toHaveValue("Annex");
+    await expect(s.chosenToast("Location")).toHaveCount(0);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm a toast stays while its Undo has focus, so Enter still undoes, and goes after its time once focus leaves it", async ({
+  browser,
+}) => {
+  const s = await twoRefused(browser);
+  try {
+    // A mouse resting on a toast would hold it too.
+    await s.b.mouse.move(0, 0);
+    await s.b.clock.install();
+    await s.press("Use theirs for Title");
+    await expect(s.button("Use theirs for Location")).toBeFocused();
+    await s.undo("Title").focus();
+    await expect(s.undo("Title")).toBeFocused();
+    await expect(s.chosenToast("Title")).toHaveAttribute(
+      "data-expanded",
+      "true",
+    );
+    await s.b.clock.runFor(10_000);
+    await expect(s.chosenToast("Title")).toBeVisible();
+    await expect(s.undo("Title")).toBeFocused();
+
+    await s.b.keyboard.press("Enter");
+    await expect(s.titleField(s.b)).toHaveValue(s.myTitle);
+    await expect(s.button("Use theirs for Location")).toBeVisible();
+    await expect(s.placeField(s.b)).toHaveValue("Annex");
+    await expect(s.chosenToast("Location")).toHaveCount(0);
+
+    await expect(s.chosenToast("Title")).toHaveCount(0);
+    await s.press("Use theirs for Location");
+    // Focus moves to the message first, so it can't take it from Undo after.
+    await expectFocus(
+      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+    );
+    await s.undo("Location").focus();
+    await expect(s.undo("Location")).toBeFocused();
+    await expect(s.chosenToast("Location")).toHaveAttribute(
+      "data-expanded",
+      "true",
+    );
+    await s.b.clock.runFor(10_000);
+    await expect(s.undo("Location")).toBeFocused();
+    await s.titleField(s.b).focus();
+    // Leaving is noticed a moment later, and the toast's time starts again
+    // only then, so the clock is run until it's gone.
+    await expect
+      .poll(async () => {
+        await s.b.clock.runFor(10_000);
+        return s.chosenToast("Location").count();
+      })
+      .toBe(0);
+    // Left alone, the choice stands.
+    await expect(s.placeField(s.b)).toHaveValue("Dock 3");
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm a held Enter chooses only the row it was pressed on", async ({
+  browser,
+}) => {
+  const s = await twoRefused(browser);
+  try {
+    await s.button("Use theirs for Title").focus();
+    await s.b.keyboard.down("Enter");
+    // Downs with no up between them are sent as repeats, and these land on the
+    // row that focus has moved to.
+    await expect(s.button("Use theirs for Location")).toBeFocused();
+    for (let repeats = 0; repeats < 3; repeats++) {
+      await s.b.keyboard.down("Enter");
+    }
+    await s.b.keyboard.up("Enter");
+
+    await expect(s.button("Use theirs for Title")).toHaveCount(0);
+    await expect(s.button("Use theirs for Location")).toBeFocused();
+    await expect(s.button("Keep mine for Location")).toBeVisible();
+    await expect(s.titleField(s.b)).toHaveValue(s.theirTitle);
+    await expect(s.placeField(s.b)).toHaveValue("Annex");
+    await expect(s.chosenToast("Location")).toHaveCount(0);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm from the keyboard, with two toasts up, undoing the title leaves the location as chosen and focus stays on the form", async ({
+  browser,
+}) => {
+  const s = await twoRefused(browser);
+  try {
+    await s.press("Use theirs for Title");
+    await expect(s.button("Use theirs for Location")).toBeFocused();
+    await s.b.keyboard.press("Enter");
+    const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
+    await expectFocus(status);
+    await expect(s.chosenToast("Title")).toHaveCount(1);
+    await expect(s.chosenToast("Location")).toHaveCount(1);
+
+    // Behind the newer one its button is hidden until the stack opens. Each
+    // toast is one stop and its Undo another, newest first.
+    await s.b.keyboard.press("Alt+KeyT");
+    await expect(s.chosenToast("Title")).toHaveAttribute(
+      "data-expanded",
+      "true",
+    );
+    for (let stop = 0; stop < 4; stop++) await s.b.keyboard.press("Tab");
+    await expect(s.undo("Title")).toBeFocused();
+    await s.b.keyboard.press("Enter");
+
+    await expect(s.titleField(s.b)).toHaveValue(s.myTitle);
+    await expect(s.placeField(s.b)).toHaveValue("Dock 3");
+    await expect(s.chosenToast("Title")).toHaveCount(0);
+    await expectFocus(status);
+  } finally {
+    await s.close();
+  }
+});
+
 test("Confirm two changed parts get a row each, a chosen row goes and focus moves on, and Save changes with a row still open saves nothing", async ({
   browser,
 }, testInfo) => {
