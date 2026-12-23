@@ -2,6 +2,9 @@
 // and the kinds of email they send where those differ. A list and not an
 // import of each kind: the files that name them need this one.
 
+/** The moment held invitations are due: it comes before the invitations. */
+const OPENING = ["invitations-open"];
+
 /** Someone is at a screen waiting for it, or has to know at once. */
 const AT_ONCE = [
   "password-reset-email",
@@ -28,6 +31,7 @@ const TO_MANY = [
 ];
 
 export const PRIORITY_KINDS = [
+  ...OPENING,
   ...AT_ONCE,
   ...INVITING,
   ...MANY_INVITATIONS,
@@ -37,9 +41,10 @@ export const PRIORITY_KINDS = [
 // Anything named in no list, such as a push or a calendar change, is quick,
 // so it goes before the emails that take minutes.
 function rank(kind: string): number {
-  if (AT_ONCE.includes(kind) || INVITING.includes(kind)) return 0;
-  if (MANY_INVITATIONS.includes(kind)) return 2;
-  return TO_MANY.includes(kind) ? 3 : 1;
+  if (OPENING.includes(kind)) return 0;
+  if (AT_ONCE.includes(kind) || INVITING.includes(kind)) return 1;
+  if (MANY_INVITATIONS.includes(kind)) return 3;
+  return TO_MANY.includes(kind) ? 4 : 2;
 }
 
 /** Pending rows in the order they go, keeping the order given within each. */
@@ -47,7 +52,7 @@ export function inOrder<T extends { kind: string; leftToSweep: boolean }>(
   rows: readonly T[],
 ): T[] {
   // Only the daily sweep has any left to it, and it has one try at them.
-  const place = (row: T) => (row.leftToSweep ? -1 : rank(row.kind));
+  const place = (row: T) => rank(row.kind) - (row.leftToSweep ? 10 : 0);
   return [...rows].sort((a, b) => place(a) - place(b));
 }
 

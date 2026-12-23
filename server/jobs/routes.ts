@@ -101,7 +101,14 @@ async function askForTheRest(
   { more, heldUntil }: { more?: true; heldUntil?: Date },
 ): Promise<boolean> {
   try {
-    if (more) await qstash.publish({ url: appUrl(DELIVER_PATH), body: {} });
+    if (more) {
+      await qstash.publish({
+        url: appUrl(DELIVER_PATH),
+        body: {},
+        // Deliveries that run out of time together go on as one.
+        deduplicationId: `more-${Math.floor(now().getTime() / 60_000)}`,
+      });
+    }
     if (heldUntil) await askAfter(qstash, heldUntil);
     return true;
   } catch (error) {

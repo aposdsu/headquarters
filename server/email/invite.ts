@@ -157,6 +157,24 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
   };
 }
 
+const OpenPayload = z.object({ due: z.iso.datetime() });
+
+/**
+ * The moment held invitations are due. Their own rows send them, after this
+ * one in the same delivery. QStash's clock can be a moment ahead, and one that
+ * looked too early would leave them until the daily sweep, so it waits.
+ */
+export function openInvitations(
+  sleep: (ms: number) => Promise<void> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms)),
+): Handler {
+  return async ({ payload }) => {
+    const { due } = OpenPayload.parse(payload);
+    const early = new Date(due).getTime() - now().getTime();
+    if (early > 0) await sleep(early);
+  };
+}
+
 async function inviterName(db: Database, id: string | null): Promise<string> {
   if (!id) return "A chapter officer";
   const [inviter] = await db

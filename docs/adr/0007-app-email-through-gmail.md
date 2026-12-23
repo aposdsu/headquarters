@@ -52,6 +52,9 @@ What HQ sends:
 - **At Gmail's pace** (added 2026-12-22). Gmail lets one account send about 60 emails a minute: 6,000 quota units, at 100 an email. HQ sends 45 a minute, so 600 invitations take about 14 minutes. Every delivery takes turns through one row in the database, so several at once stay under the limit together. Other emails wait while invitations go out. Password resets and sign-in codes go ahead of both, up to 10 at once. Gmail says "too fast" with a 429 or a 403, and HQ waits and tries again for either.
 - If HQ ever needs more, a second sending account is added and HQ spreads mail across both. That isn't built now. New kinds of email get a new subject line, not a new account.
 
+- **Before the sending account is connected**, emails wait without using up their tries. Connecting it starts them at once.
+- **Invitations held until HQ opens** have a delivery booked for that moment, so they don't depend on something else happening that night. It moves with the chapter's time zone.
+
 ### People who haven't accepted their invitation
 
 They get only the emails meant for them: the invitation, and a notice when it moves to another address. Reminders, notices, announcements and the Sunday email start once they have an account, and what HQ would have told them is in the app by then. A group email still goes to everyone the officer chose (added 2026-12-22).
@@ -66,7 +69,7 @@ They get only the emails meant for them: the invitation, and a notice when it mo
 ### Delivery failures (bounces)
 
 - Gmail puts a delivery failure notice from "Mail Delivery Subsystem" in the sending account's inbox, and sometimes in spam.
-- HQ reads new notices, spam included, 30 minutes after each batch of email (as a slotted job) and in the daily sweep. It reads only what arrived since the last check.
+- HQ reads new notices, spam included, 30 to 45 minutes after sending email (as one job for each 15-minute slot) and in the daily sweep. It reads only what arrived since the last check.
 - A failure marks that person's email as bouncing. The roster and the invitation list show it, and HQ stops emailing that address until an officer corrects it.
 
 ### Every email

@@ -12,13 +12,16 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { emailSends, members } from "../db/schema.ts";
 import {
+  GoogleConnectionBroken,
   GoogleDailyLimit,
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
+import { readRefreshToken } from "../google/tokens.ts";
 import { usesFakeGoogle } from "../google/urls.ts";
-import { stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
+import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
+import { slotFor } from "../jobs/slots.ts";
 import { appUrl, getQStash } from "../jobs/qstash.ts";
 import { waitForTurn } from "./pace.ts";
 
@@ -74,9 +77,11 @@ const BOUNCE_CHECK_AFTER_MINUTES = 30;
  * is called and marked sent after, so a retried job skips the people it
  * already reached. Failures throw, leaving the outbox row to be retried.
  * Addresses Gmail already reported undelivered are skipped, and a
- * check for new failure notices is scheduled 30 minutes after the batch.
+ * check for new failure notices is scheduled for 30 to 45 minutes after.
  * Each email waits its turn under Gmail's limit a minute, and when the
- * delivery runs out of time the rest go in the next one.
+ * delivery runs out of time the rest go in the next one. With no sending
+ * account set or connected they all wait, without a turn or a record, until
+ * an admin connects it.
  */
 export async function sendEmails(
   { db, jobKey, emails }: { db: Database; jobKey: string; emails: Email[] },
@@ -113,13 +118,20 @@ export async function sendEmails(
     ).map((record) => [record.address, record]),
   );
 
-  const paced = deps?.paced ?? (!deps?.fetch && !usesFakeGoogle(deps?.env));
+  const paced =
+    deps?.paced ??
+    (process.env.NODE_ENV === "production" && !usesFakeGoogle(deps?.env));
+  let connected = false;
   for (const [address, email] of byAddress) {
     const before = records.get(address);
     if (before?.sentAt) continue;
     if (before?.heldUntil && before.heldUntil > now()) {
       throw new OverDailyLimit(before.heldUntil);
     }
+    connected ||=
+      settings.sendingEmail !== null &&
+      (await readRefreshToken(db, "sending", deps?.env)) !== null;
+    if (!connected) throw new GoogleConnectionBroken("sending");
     stopIfOutOfTime();
     const message = await compose(settings, email);
     if (paced) await waitForTurn(db, email.kind, deps?.sleep);
@@ -139,6 +151,10 @@ export async function sendEmails(
         deps,
       );
     } catch (error) {
+      // Google ended the connection at this email, so it reached nobody.
+      if (error instanceof GoogleConnectionBroken && !before) {
+        await db.delete(emailSends).where(eq(emailSends.id, record.id));
+      }
       if (!(error instanceof GoogleDailyLimit)) throw error;
       // Gmail's limit runs over a rolling 24 hours; the next chapter day's
       // daily sweep tries again, and holds it another day if still refused.
@@ -155,15 +171,17 @@ export async function sendEmails(
       .update(emailSends)
       .set({ sentAt: now(), heldUntil: null })
       .where(eq(emailSends.id, record.id));
+    madeProgress();
   }
 
-  // One check per batch, so a retried job schedules it once.
+  // One check reads every notice that has come, so emails share their slot's.
+  const due = addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES);
   await scheduleJob(db, getQStash(), {
-    key: `bounce-check:${jobKey}`,
+    key: `bounce-check:${slotFor("deadline", due).toISOString()}`,
     kind: "bounce-check",
     payload: {},
     timing: "deadline",
-    due: addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES),
+    due,
   });
 }
 

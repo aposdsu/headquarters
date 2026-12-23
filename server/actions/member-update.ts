@@ -6,6 +6,7 @@ import { invitations, members, profileAnswers } from "../db/schema.ts";
 import { queueInvitationMoved, startEmailChange } from "../email-change.ts";
 import {
   heldUntil,
+  bookHeldInvitations,
   importSendTime,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
@@ -119,6 +120,7 @@ async function invite(
       },
     });
   }
+  await bookHeldInvitations(tx);
   return toEmail.length;
 }
 

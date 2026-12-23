@@ -31,7 +31,7 @@ export type GoogleDeps = {
   timeoutMs?: number;
   /** How often a "too fast" or 5xx is tried again; none while a page is waiting. */
   retries?: number;
-  /** Keep to Gmail's pace with a faked `fetch` too, which otherwise has no limit. */
+  /** Keep to Gmail's pace in a test too, where a faked Gmail has no limit. */
   paced?: boolean;
 };
 

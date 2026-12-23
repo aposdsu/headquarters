@@ -1,12 +1,30 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  min,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { emailSends, invitations, members, outbox } from "./db/schema.ts";
+import {
+  emailSends,
+  invitations,
+  members,
+  outbox,
+  scheduledJob,
+} from "./db/schema.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
-import { appUrl } from "./jobs/qstash.ts";
+import { appUrl, getQStash } from "./jobs/qstash.ts";
+import { scheduleJob } from "./jobs/schedule.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
 
 // Invitations to join HQ. A member's link holds a random token; only its hash
@@ -17,6 +35,9 @@ export const INVITE_EMAIL_KIND = "invite-email";
 
 /** The outbox kind of a batch of invitation emails, from an import. */
 export const INVITE_BATCH_KIND = "invite-email-batch";
+
+/** The kind of the job for the moment held invitations are due. */
+export const INVITATIONS_OPEN_KIND = "invitations-open";
 
 /** How many invitations one batch row holds. */
 export const INVITE_BATCH_SIZE = 25;
@@ -119,6 +140,45 @@ export async function moveHeldInvitations(tx: Database, from: Date) {
         gt(invitations.expiresAt, invitations.sentAt),
       ),
     );
+  await bookHeldInvitations(tx);
+}
+
+/**
+ * Books a delivery for the moment the held invitations are due, since on a
+ * quiet night nothing else would wake HQ before the daily sweep. Call it after
+ * holding some or moving them: it goes by what's stored, and replaces one
+ * booked for another time.
+ */
+export async function bookHeldInvitations(tx: Database) {
+  const [held] = await tx
+    .select({ due: min(invitations.sentAt) })
+    .from(invitations)
+    .where(
+      and(
+        gt(invitations.sentAt, now()),
+        gt(invitations.expiresAt, invitations.sentAt),
+        isNull(invitations.acceptedAt),
+      ),
+    );
+  const due = held?.due ?? null;
+  const key = due && `${INVITATIONS_OPEN_KIND}:${due.toISOString()}`;
+  await tx
+    .delete(scheduledJob)
+    .where(
+      and(
+        eq(scheduledJob.kind, INVITATIONS_OPEN_KIND),
+        isNull(scheduledJob.queuedAt),
+        key ? ne(scheduledJob.key, key) : undefined,
+      ),
+    );
+  if (!due || !key) return;
+  await scheduleJob(tx, getQStash(), {
+    key,
+    kind: INVITATIONS_OPEN_KIND,
+    payload: { due: due.toISOString() },
+    timing: "deadline",
+    due,
+  });
 }
 
 const notSent = (row: { sentAt: Date; expiresAt: Date }) =>

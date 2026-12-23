@@ -11,9 +11,12 @@ import {
   events,
   eventSignUps,
   featureSwitches,
+  googleConnections,
   groupEmails,
+  invitations,
   members,
   outbox,
+  scheduledJob,
 } from "@/server/db/schema.ts";
 import { EMAIL_BATCH_SIZE, queueInBatches } from "@/server/email/batches.ts";
 import {
@@ -24,6 +27,7 @@ import {
   GROUP_EMAIL_KIND,
   groupEmailHandlers,
 } from "@/server/email/group-email.ts";
+import { openInvitations, sendInvitationBatch } from "@/server/email/invite.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import {
   WEEKLY_EVENTS_KIND,
@@ -33,6 +37,15 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import { GoogleUnavailable, type GoogleDeps } from "@/server/google/client.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { groupEmailKey } from "@/server/group-email.ts";
+import {
+  bookHeldInvitations,
+  INVITATIONS_OPEN_KIND,
+  INVITE_BATCH_KIND,
+  INVITE_BATCH_SIZE,
+  invitationExpiry,
+  moveHeldInvitations,
+  newInvitationToken,
+} from "@/server/invitations.ts";
 import { handlers as realHandlers } from "@/server/jobs/handlers.ts";
 import {
   DELIVERY_MAX_ATTEMPTS,
@@ -74,20 +87,11 @@ beforeEach(async () => {
   };
   sent = [];
   gmail = null;
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "r",
-      scopes: [],
-    },
-    env,
-  );
-  await t.db.insert(chapterSettings).values([
-    { name: "sendingEmail", value: "notifications@example.test" },
-    { name: "timeZone", value: "America/Los_Angeles" },
-  ]);
+  await connect();
+  await saveAddress();
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "timeZone", value: "America/Los_Angeles" });
   await t.db.insert(featureSwitches).values([
     { name: "events", state: "everyone" },
     { name: "notifications", state: "everyone" },
@@ -101,6 +105,31 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await t.close();
 });
+
+const connect = () =>
+  saveGoogleConnection(
+    t.db,
+    {
+      account: "sending",
+      email: "notifications@example.test",
+      refreshToken: "r",
+      scopes: [],
+    },
+    env,
+  );
+
+const saveAddress = () =>
+  t.db
+    .insert(chapterSettings)
+    .values({ name: "sendingEmail", value: "notifications@example.test" });
+
+/** As a chapter that hasn't set the sending account up yet. */
+async function neverSetUp() {
+  await t.db.delete(googleConnections);
+  await t.db
+    .delete(chapterSettings)
+    .where(eq(chapterSettings.name, "sendingEmail"));
+}
 
 const pass = (ms: number) => pinClock(new Date(now().getTime() + ms));
 
@@ -391,6 +420,261 @@ describe("a delivery that's cut off", () => {
     expect(tries).toBe(DELIVERY_MAX_ATTEMPTS + 1);
   });
 });
+
+/** An import's invitations for `count` people, due at `due`. */
+async function invited(count: number, due: Date) {
+  const ids = await people(count, false);
+  const links = ids.map((memberId) => ({ memberId, ...newInvitationToken() }));
+  const made = await t.db
+    .insert(invitations)
+    .values(
+      links.map(({ memberId, tokenHash }) => ({
+        memberId,
+        tokenHash,
+        sentAt: due,
+        expiresAt: invitationExpiry(due),
+      })),
+    )
+    .returning({ id: invitations.id });
+  for (let n = 0; n * INVITE_BATCH_SIZE < count; n++) {
+    const from = n * INVITE_BATCH_SIZE;
+    await queueSideEffect(t.db, {
+      key: `${INVITE_BATCH_KIND}:import:${n}`,
+      kind: INVITE_BATCH_KIND,
+      payload: {
+        batchId: `import:${n}`,
+        invitations: made
+          .slice(from, from + INVITE_BATCH_SIZE)
+          .map(({ id }, i) => ({
+            invitationId: id,
+            sendId: randomUUID(),
+            token: links[from + i]!.token,
+          })),
+      },
+    });
+  }
+}
+
+const inviting = (): Handlers => {
+  const deps = google();
+  return {
+    [INVITE_BATCH_KIND]: sendInvitationBatch((input) =>
+      sendEmails(input, deps),
+    ),
+    [INVITATIONS_OPEN_KIND]: openInvitations(async (ms) => pass(ms)),
+    "bounce-check": async () => {},
+  };
+};
+
+describe("a sending account that isn't ready", () => {
+  it("keeps 600 invitations without using their tries, then sends them all the day it's connected", async () => {
+    await neverSetUp();
+    await invited(600, START);
+    const qstash = createFakeQstash();
+    const handlers = inviting();
+    const deps = { db: t.db, qstash, handlers };
+    const deliver = () => handleDeliver(qstashRequest(DELIVER), deps);
+    const sweep = () =>
+      handleSweep(qstashRequest("/api/jobs/sweep"), { ...deps, tasks: [] });
+
+    // Without an address, then with one and still no connection.
+    for (let i = 0; i < DELIVERY_MAX_ATTEMPTS + 1; i++) {
+      expect((await deliver()).status).toBe(200);
+    }
+    await saveAddress();
+    for (let i = 0; i < DELIVERY_MAX_ATTEMPTS + 1; i++) {
+      expect((await deliver()).status).toBe(200);
+    }
+    expect((await sweep()).status).toBe(200);
+    expect(sent).toEqual([]);
+    expect(await t.db.$count(emailSends)).toBe(0);
+    expect(qstash.published).toEqual([]);
+    expect((await t.db.select().from(outbox)).every((r) => !r.attempts)).toBe(
+      true,
+    );
+
+    await connect();
+    const connectedAt = now().getTime();
+    await qstash.publish({ url: DELIVER, body: {} });
+    await playQstash(handlers, qstash);
+    everyoneOnce(600);
+    expect(sent.at(-1)!.at - connectedAt).toBeLessThan(20 * 60 * SECOND);
+  }, 120_000);
+
+  it("does nothing, quickly and once, with 200 rows waiting for a connection", async () => {
+    await t.db.delete(googleConnections);
+    const ids = await people(200);
+    for (const [i, memberId] of ids.entries()) {
+      const email = await groupEmail([memberId]);
+      await queueSideEffect(t.db, {
+        key: `one:${i}`,
+        kind: GROUP_EMAIL_KIND,
+        payload: { id: email.id, memberIds: [memberId] },
+      });
+    }
+    const qstash = createFakeQstash();
+    const answer = await handleDeliver(qstashRequest(DELIVER), {
+      db: t.db,
+      qstash,
+      handlers: groupEmailHandlers({ google: google() }),
+    });
+    expect(answer.status).toBe(200);
+    // No turn waited for, nobody recorded and no other delivery asked for.
+    expect(now()).toEqual(START);
+    expect(await t.db.$count(emailSends)).toBe(0);
+    expect(qstash.published).toEqual([]);
+    const rows = await t.db.select().from(outbox);
+    expect(rows.every((r) => r.attempts === 0 && !r.claimedUntil)).toBe(true);
+  }, 60_000);
+
+  it("records nobody when Google ends the connection at their email", async () => {
+    const deps = google();
+    const ended: GoogleDeps = {
+      ...deps,
+      fetch: (async () =>
+        Response.json(
+          { error: "invalid_grant" },
+          { status: 400 },
+        )) as typeof fetch,
+    };
+    const email = await groupEmail(await people(1));
+    await email.batches();
+    expect(
+      await processOutbox(t.db, groupEmailHandlers({ google: ended })),
+    ).toMatchObject({ processed: 0, failed: 0 });
+    expect(await t.db.$count(emailSends)).toBe(0);
+  });
+
+  it("sends the rest the same day when the sweep picks up what an outage left to it", async () => {
+    await invited(600, START);
+    await t.db.update(outbox).set({ attempts: DELIVERY_MAX_ATTEMPTS });
+    const qstash = createFakeQstash();
+    const handlers = inviting();
+    await handleSweep(qstashRequest("/api/jobs/sweep"), {
+      db: t.db,
+      qstash,
+      handlers,
+      tasks: [],
+    });
+    expect(sent.length).toBeLessThan(600);
+    await playQstash(handlers, qstash);
+    everyoneOnce(600);
+    expect(sent.at(-1)!.at - START.getTime()).toBeLessThan(20 * 60 * SECOND);
+  }, 120_000);
+
+  it("doesn't ask for another delivery when a whole one got nothing done", async () => {
+    for (let i = 0; i < 30; i++) {
+      await queueSideEffect(t.db, { key: `k${i}`, kind: "slow", payload: {} });
+    }
+    const qstash = createFakeQstash();
+    const answer = await handleDeliver(qstashRequest(DELIVER), {
+      db: t.db,
+      qstash,
+      handlers: {
+        slow: async () => {
+          pass(15 * SECOND);
+          throw new Error("Google is down");
+        },
+      },
+    });
+    // QStash's own retries still come, further and further apart.
+    expect(answer.status).toBe(500);
+    expect(qstash.published).toEqual([]);
+  });
+});
+
+describe("invitations held until HQ opens", () => {
+  const OPENS = new Date("2027-01-01T08:00:00Z"); // Midnight in Los Angeles
+  const booked = async () =>
+    (await t.db.select().from(scheduledJob)).filter(
+      (j) => j.kind === INVITATIONS_OPEN_KIND && !j.queuedAt,
+    );
+
+  beforeEach(() => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example.test");
+    pinClock(new Date("2026-12-29T20:00:00Z"));
+  });
+
+  it("go out at midnight on a night nothing else happens", async () => {
+    await invited(60, OPENS);
+    await bookHeldInvitations(t.db);
+    await bookHeldInvitations(t.db);
+    const [job, ...others] = await booked();
+    expect(others).toEqual([]);
+    expect(job!.runAt).toEqual(OPENS);
+
+    // QStash's clock is a moment ahead of HQ's.
+    pinClock(new Date(OPENS.getTime() - 400));
+    const qstash = createFakeQstash();
+    const deps = { db: t.db, qstash, handlers: inviting() };
+    await handleDeliver(qstashRequest(DELIVER, { job: job!.key }), deps);
+    everyoneOnce(60);
+    expect(sent[0]!.at).toBeGreaterThanOrEqual(OPENS.getTime());
+    expect(sent.at(-1)!.at - OPENS.getTime()).toBeLessThan(2 * 60 * SECOND);
+  }, 60_000);
+
+  it("move with the time zone, with one delivery booked", async () => {
+    await invited(3, OPENS);
+    await bookHeldInvitations(t.db);
+    await t.db
+      .update(chapterSettings)
+      .set({ value: "America/New_York" })
+      .where(eq(chapterSettings.name, "timeZone"));
+    await moveHeldInvitations(t.db, OPENS);
+    expect((await booked()).map((j) => j.runAt)).toEqual([
+      new Date("2027-01-01T05:00:00Z"),
+    ]);
+  });
+
+  it("have nothing booked once none is held", async () => {
+    await invited(1, OPENS);
+    await bookHeldInvitations(t.db);
+    await t.db.update(invitations).set({ acceptedAt: now() });
+    await bookHeldInvitations(t.db);
+    expect(await booked()).toEqual([]);
+  });
+});
+
+it("checks for bounces once a slot, however many emails were sent", async () => {
+  const deps = google();
+  for (const memberId of await people(20)) {
+    const { id } = await groupEmail([memberId]);
+    await sendEmails(
+      {
+        db: t.db,
+        jobKey: id,
+        emails: [
+          {
+            kind: "notification",
+            to: { address: `${memberId}@example.test` },
+            subject: "S",
+            text: "t",
+            html: "h",
+          },
+        ],
+      },
+      deps,
+    );
+  }
+  const checks = (await t.db.select().from(scheduledJob)).filter(
+    (j) => j.kind === "bounce-check",
+  );
+  expect(checks.map((c) => c.runAt)).toEqual([
+    new Date(START.getTime() + 45 * 60 * SECOND),
+  ]);
+});
+
+it("asks once for the rest when several deliveries run out of time together", async () => {
+  await (await groupEmail(await people(200))).batches();
+  const qstash = createFakeQstash();
+  const handlers = groupEmailHandlers({ google: google() });
+  await handleDeliver(qstashRequest(DELIVER), { db: t.db, qstash, handlers });
+  const [first] = qstash.published;
+  expect(first!.deduplicationId).toBe(
+    `more-${Math.floor(now().getTime() / 60_000)}`,
+  );
+}, 60_000);
 
 describe("the pace", () => {
   const one = (kind: string, address = `${randomUUID()}@example.test`) =>
