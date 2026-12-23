@@ -60,19 +60,27 @@ export const noRepeat = (endsOn: string): RepeatState => ({
   ends: { kind: "on", date: endsOn, count: "8" },
 });
 
-const endsFrom = (
-  ends: EndsState,
-): { ends: Repeat["ends"] } | { error: string } => {
+/** What's wrong with a repeat, and the id of the field it's about. */
+type Wrong = {
+  error: string;
+  at: "event-repeat" | "event-ends-date" | "event-ends-count";
+};
+
+const endsField = (ends: EndsState): Wrong["at"] =>
+  ends.kind === "on" ? "event-ends-date" : "event-ends-count";
+
+const endsFrom = (ends: EndsState): { ends: Repeat["ends"] } | Wrong => {
+  const at = endsField(ends);
   if (ends.kind === "on") {
     return ends.date
       ? { ends: { on: ends.date } }
-      : { error: "Choose an end date after the event's date." };
+      : { error: "Choose an end date after the event's date.", at };
   }
   const typed = ends.count.trim();
-  if (!typed) return { error: AT_LEAST_TWO };
-  if (!/^\d{1,4}$/.test(typed)) return { error: WHOLE_NUMBER };
+  if (!typed) return { error: AT_LEAST_TWO, at };
+  if (!/^\d{1,4}$/.test(typed)) return { error: WHOLE_NUMBER, at };
   return Number(typed) < 2
-    ? { error: AT_LEAST_TWO }
+    ? { error: AT_LEAST_TWO, at }
     : { ends: { after: Number(typed) } };
 };
 
@@ -80,15 +88,23 @@ const endsFrom = (
 export function buildRepeat(
   state: RepeatState,
   start: string,
-):
-  { repeat: "none" } | { repeat: Repeat; dates: string[] } | { error: string } {
+): { repeat: "none" } | { repeat: Repeat; dates: string[] } | Wrong {
   if (state.choice === "none") return { repeat: "none" };
   const found = endsFrom(state.ends);
   if ("error" in found) return found;
   const { ends } = found;
-  const finish = (repeat: Repeat) => {
+  const finish = (repeat: Repeat): ReturnType<typeof buildRepeat> => {
     const plan = planSeries(start, repeat);
-    return plan.ok ? { repeat, dates: plan.dates } : { error: plan.message };
+    if (plan.ok) return { repeat, dates: plan.dates };
+    // Not on one of its days: that's about the repeat, not where it ends. A
+    // date past the end is told that first, whatever day it is.
+    const pastEnd = "on" in ends && ends.on <= start;
+    const wrongDay =
+      !pastEnd && repeat.days && !repeat.days.includes(dayOf(start));
+    return {
+      error: plan.message,
+      at: wrongDay ? "event-repeat" : endsField(state.ends),
+    };
   };
   if (state.choice === "day") return finish({ every: 1, unit: "day", ends });
   if (state.choice === "week") {
@@ -99,7 +115,7 @@ export function buildRepeat(
   }
   const custom = state.custom!;
   if (!/^\d{1,2}$/.test(custom.every.trim()) || Number(custom.every) < 1) {
-    return { error: WHOLE_NUMBER };
+    return { error: WHOLE_NUMBER, at: "event-repeat" };
   }
   return finish({
     every: Number(custom.every),
@@ -132,6 +148,8 @@ type Props = {
   /** What the choices make, or the error to show in its place. */
   sentence: string | null;
   error?: string;
+  /** The id of the field the error is about. */
+  errorAt?: string;
   /** An event that's already saved shows how it repeats and can't change it here. */
   locked?: string;
   choices: string[];
@@ -144,6 +162,7 @@ export function RepeatFields({
   today,
   sentence,
   error,
+  errorAt = "event-repeat",
   locked,
   choices,
 }: Props) {
@@ -195,13 +214,23 @@ export function RepeatFields({
           else onChange({ ...value, choice: choice as RepeatChoice });
         }}
         options={options}
-        error={error}
+        {...(error &&
+          errorAt === "event-repeat" && {
+            error,
+            "aria-invalid": true,
+            "aria-describedby": "event-repeat-error",
+          })}
         className="max-w-full md:w-75"
       />
       {value.choice !== "none" && (
         <div className="mt-4 w-full md:basis-full">
           <EndsField
             id="event-ends"
+            errorId={
+              error && errorAt !== "event-repeat"
+                ? "event-repeat-error"
+                : undefined
+            }
             value={value.ends}
             onChange={(ends) => onChange({ ...value, ends })}
             today={today}
@@ -246,8 +275,11 @@ function EndsField({
   value,
   onChange,
   today,
+  errorId,
 }: {
   id: string;
+  /** The id of the error about the one that's chosen, when it's wrong. */
+  errorId?: string;
   value: EndsState;
   onChange: (value: EndsState) => void;
   today: string;
@@ -277,11 +309,16 @@ function EndsField({
             On
           </label>
           <DatePicker
+            id={`${id}-date`}
+            describedBy={value.kind === "on" ? errorId : undefined}
             label="Ends on"
             value={value.date}
             onChange={(date) => onChange({ ...value, kind: "on", date })}
             today={today}
-            className="w-34"
+            className={cn(
+              "w-34",
+              value.kind === "on" && errorId && "border-danger-fg",
+            )}
           />
         </div>
         <div className="flex items-center gap-2">
@@ -295,7 +332,10 @@ function EndsField({
             After
           </label>
           <input
+            id={`${id}-count`}
             aria-label="Number of events"
+            {...(value.kind === "after" &&
+              errorId && { "aria-invalid": true, "aria-describedby": errorId })}
             value={value.count}
             onChange={(e) =>
               onChange({ ...value, kind: "after", count: e.target.value })
@@ -303,7 +343,10 @@ function EndsField({
             inputMode="numeric"
             autoComplete="off"
             maxLength={4}
-            className={cn(fieldClass(), "w-18 px-2")}
+            className={cn(
+              fieldClass(value.kind === "after" ? errorId : undefined),
+              "w-18 px-2",
+            )}
           />
           <span>events</span>
         </div>

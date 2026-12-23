@@ -22,7 +22,7 @@ export function CopyContacts({
       () => toast.error("Couldn't copy. Try again."),
     );
   return (
-    <span className="flex gap-2">
+    <span className="flex flex-wrap gap-2">
       {emails.length > 0 && (
         <Button
           size="small"

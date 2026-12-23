@@ -6,9 +6,26 @@
 //   - Any other URL: answers what the test queued with respond(url, ...).
 //     Replies are used in order and the last one repeats. A URL with nothing
 //     queued answers 404 so a stray call is easy to see.
+//   - A Gmail call needs the permission Google asks for it: by default the
+//     account has exactly what the app asks its sending account for, or what a
+//     test says with grant(). Without it the answer is Google's 403.
 //   - Every call is recorded in `calls`, token calls included.
 //   - A "never answer" reply waits until the caller's AbortSignal fires.
+import { GOOGLE_ACCOUNTS } from "../../server/google/connect.ts";
+import { allows, INSUFFICIENT, NEEDS } from "./fake-google-scopes.ts";
+
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
+const GMAIL = "https://gmail.googleapis.com/";
+
+/** The permissions Gmail accepts for this call. */
+function gmailNeeds(url: URL, method: string): string[] {
+  if (method === "POST") return NEEDS.gmailSend;
+  const searches = url.searchParams.has("q");
+  const format = url.searchParams.get("format");
+  return !searches && format === "metadata"
+    ? NEEDS.gmailMetadata
+    : NEEDS.gmailRead;
+}
 
 export type Reply =
   { status: number; json?: unknown; text?: string } | "never-answer";
@@ -27,6 +44,7 @@ export function createFakeGoogle() {
   const queued = new Map<string, Reply[]>();
   const revoked = new Set<string>();
   let issued = 0;
+  let granted: string[] = [...GOOGLE_ACCOUNTS.sending.scopes];
 
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), {
@@ -65,6 +83,11 @@ export function createFakeGoogle() {
       });
     }
 
+    if (url.startsWith(GMAIL) && url.includes("/messages")) {
+      if (!allows(granted, gmailNeeds(new URL(url), method)))
+        return json(403, INSUFFICIENT);
+    }
+
     const replies = queued.get(url);
     if (!replies) return json(404, { error: "nothing queued in the fake" });
     const reply = replies.length > 1 ? replies.shift()! : replies[0];
@@ -88,6 +111,10 @@ export function createFakeGoogle() {
     /** Queue replies for a non-token URL, used in order, the last repeating. */
     respond(url: string, ...replies: Reply[]) {
       queued.set(url, [...replies]);
+    },
+    /** What the account was given, in place of what the app asks. */
+    grant(scopes: string[]) {
+      granted = [...scopes];
     },
     /** Google now answers invalid_grant for this refresh token. */
     revoke(refreshToken: string) {

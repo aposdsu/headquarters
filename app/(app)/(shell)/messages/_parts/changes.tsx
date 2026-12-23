@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
+import { now } from "@/server/clock";
 import { canEdit, changingIn, changingOf } from "../changing/model";
 import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
@@ -100,7 +101,9 @@ function lastToEdit(chat: ChatView, model: MessagesModel) {
   const last = items.findLast(
     (item) => item.kind === "message" && item.from === me && !item.gone,
   );
-  return me && last?.kind === "message" && canEdit(chat, last, true, Date.now())
+  return me &&
+    last?.kind === "message" &&
+    canEdit(chat, last, true, now().getTime())
     ? last
     : null;
 }
@@ -110,7 +113,7 @@ export default {
   AboveBox: TooLate,
   options({ chat, message, mine, model, showSheet }) {
     const all: ({ order: number } & Choice)[] = [];
-    if (canEdit(chat, message, mine, Date.now()) && !paused(model))
+    if (canEdit(chat, message, mine, now().getTime()) && !paused(model))
       all.push({
         order: 20,
         label: "Edit",

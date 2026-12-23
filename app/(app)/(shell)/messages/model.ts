@@ -379,7 +379,8 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     if (!one || !state.you) return;
     // The tab that sent it gets only this answer, so it draws the message from
     // what it sent.
-    onMessage(asSent(one, state.you.memberId, n, at, state.rooms[chatId]));
+    const { items } = state.rooms[chatId] ?? NOWHERE;
+    onMessage(asSent(one, state.you.memberId, items, { n, at }));
     // Writing in the chat on screen reads it. Any other keeps what's new.
     const chat = state.chats[chatId];
     if (!chat || opened?.chatId !== chatId) return;
@@ -638,16 +639,22 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
   };
 }
 
-/** A message as its sender sees it, from what they sent. */
-function asSent(
-  { id, chatId, text, extras }: Unsent,
+/**
+ * A message as its sender sees it, from what they sent: while it's on its way,
+ * and once the service has it.
+ */
+export function asSent(
+  { id, chatId, text, extras, at: writtenAt }: Unsent,
   from: string,
-  n: number,
-  at: number,
-  room: Room | undefined,
+  items: readonly ChatItem[] = [],
+  // After everything else, until the service gives it its place.
+  { n, at }: { n: number; at: number } = {
+    n: Number.MAX_SAFE_INTEGER,
+    at: writtenAt,
+  },
 ): MessageView {
   const { event, poll, replyTo, mentions = [], silent = false } = extras;
-  const quoted = room?.items.find((item) => item.id === replyTo);
+  const quoted = items.find((item) => item.id === replyTo);
   return {
     kind: "message",
     id,

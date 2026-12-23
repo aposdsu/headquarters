@@ -8,6 +8,7 @@ import {
 } from "../../lib/messages/contract.ts";
 import { signCall, type Secrets } from "../../lib/messages/sign.ts";
 import { now } from "../clock.ts";
+import { messagesAddress } from "./address.ts";
 
 // The messages service: a program of its own that holds the messages and every
 // open connection. HQ tells it who's in each chat and what each member may do,
@@ -22,10 +23,11 @@ export type MessagesService = { address: string; secrets: Secrets };
 export function messagesService(
   env: Record<string, string | undefined> = process.env,
 ): MessagesService | null {
-  const { MESSAGES_URL, MESSAGES_SECRET, MESSAGES_SECRET_NEXT } = env;
-  if (!MESSAGES_URL || !MESSAGES_SECRET) return null;
+  const { MESSAGES_SECRET, MESSAGES_SECRET_NEXT } = env;
+  const address = messagesAddress(env);
+  if (!address || !MESSAGES_SECRET) return null;
   return {
-    address: new URL(MESSAGES_URL).origin,
+    address,
     secrets: {
       current: MESSAGES_SECRET,
       next: MESSAGES_SECRET_NEXT || undefined,

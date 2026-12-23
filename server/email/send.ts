@@ -14,6 +14,7 @@ import { emailSends, members } from "../db/schema.ts";
 import {
   GoogleConnectionBroken,
   GoogleDailyLimit,
+  GoogleNeedsPermission,
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
@@ -160,11 +161,13 @@ export async function sendEmails(
         deps,
       );
     } catch (error) {
-      // Google refused this email, or ended the connection at it, so it
-      // reached nobody.
+      // Google refused this email, or the account can't send, so it reached
+      // nobody.
       if (
         !before &&
-        (refusedOneEmail(error) || error instanceof GoogleConnectionBroken)
+        (refusedOneEmail(error) ||
+          error instanceof GoogleConnectionBroken ||
+          error instanceof GoogleNeedsPermission)
       ) {
         await db.delete(emailSends).where(eq(emailSends.id, record.id));
       }

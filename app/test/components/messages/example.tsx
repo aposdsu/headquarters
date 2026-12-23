@@ -13,6 +13,7 @@ import {
 } from "@/app/(app)/(shell)/messages/stand-in-service";
 import type { Addresses } from "@/app/(app)/(shell)/messages/use-view";
 import { callPath } from "@/lib/messages/contract";
+import { now } from "@/server/clock";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
 import { signCall } from "@/lib/messages/sign";
 import { CHAT_IDS, EVERYONE, madeUpChats, PEOPLE, type ChatKey } from "./chats";
@@ -73,11 +74,11 @@ async function load(
 ): Promise<MessagesService | null> {
   const made = await loadStandIn();
   if (!made) return null;
-  const { muted, fresh, ...start } = madeUpChats(Date.now(), timeZone);
+  const { muted, fresh, ...start } = madeUpChats(now().getTime(), timeZone);
   let clock: number | null = null;
   const standIn = made.createStandIn({
     start,
-    now: () => clock ?? Date.now(),
+    now: () => clock ?? now().getTime(),
   });
   const chatIds = start.chats.map(({ id }) => id);
   await readAll(standIn, chatIds);
@@ -165,7 +166,7 @@ async function turnSendingOff(standIn: StandIn) {
   await standIn.fetch(`https://messages.invalid${call.path}`, {
     method: call.method,
     body: call.body,
-    headers: await signCall(loaded.STAND_IN_SECRETS, call, Date.now()),
+    headers: await signCall(loaded.STAND_IN_SECRETS, call, now().getTime()),
   });
 }
 

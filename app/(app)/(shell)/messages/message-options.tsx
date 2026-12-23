@@ -2,7 +2,6 @@
 
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -21,8 +20,6 @@ import { inOrder } from "./part";
 // above it and the list under it. On phones and tablets it lifts out of the
 // faded chat. On a computer the chat stays as it is.
 
-/** A press this short after it opened is the end of the one that opened it. */
-const SAME_PRESS_MS = 350;
 /** Clear of the screen's edges. */
 const EDGE = 8;
 
@@ -59,7 +56,7 @@ export function useMessageOptions(
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement>(null);
   const held = useRef<{ x: number; y: number; timer: number } | null>(null);
-  const tappedAt = useRef(0);
+  const tappedAt = useRef(-Infinity);
   const has =
     at !== null &&
     parts.some((part) => part.options?.({ ...at, ...tools }).length);
@@ -78,8 +75,8 @@ export function useMessageOptions(
       onClick(e: MouseEvent) {
         if (isControl(e.target)) return;
         if (!window.matchMedia("(pointer: coarse)").matches) return;
-        const twice = Date.now() - tappedAt.current < DOUBLE_MS;
-        tappedAt.current = twice ? 0 : Date.now();
+        const twice = e.timeStamp - tappedAt.current < DOUBLE_MS;
+        tappedAt.current = twice ? -Infinity : e.timeStamp;
         if (twice && at)
           for (const part of parts) part.onDoubleTap?.({ ...at, ...tools });
         onTap();
@@ -141,15 +138,12 @@ function MessageOptions({
   const tools = useTools();
   const parts = useParts();
   const content = useRef<HTMLDivElement>(null);
-  const openedAt = useRef(0);
+  /** A press began since it opened: the end of the one that opened it doesn't close it. */
+  const pressed = useRef(false);
   const chosen = useRef(false);
   const options = inOrder(
     parts.map((part) => part.options?.({ ...at, ...tools })),
   );
-
-  useEffect(() => {
-    openedAt.current = Date.now();
-  }, []);
 
   function close() {
     chosen.current = true;
@@ -185,10 +179,12 @@ function MessageOptions({
           aria-describedby={undefined}
           className="fixed inset-0 z-40 outline-none"
           onKeyDown={move}
+          onPointerDown={() => {
+            pressed.current = true;
+          }}
           onClick={(e) => {
             const outside = !(e.target as Element).closest("button");
-            if (outside && Date.now() - openedAt.current > SAME_PRESS_MS)
-              onClose();
+            if (outside && pressed.current) onClose();
           }}
           onContextMenu={(e) => e.preventDefault()}
           onOpenAutoFocus={(e) => {

@@ -32,6 +32,9 @@
 // is a 404.
 // `down` makes every Calendar call, the chapter's own calendars included,
 // answer with an error status or time out, as when Google is down.
+// The chapter's account may do only what it was given: by default exactly what
+// the app asks that account for, or what a test says with `grant`. A call
+// without the permission is Google's 403. Members' accounts aren't checked.
 // Every call is recorded in `calls`. An event is kept as the body HQ sent, so a
 // write replaces the attendees and their answers with what it carried;
 // `guestAnswers` changes one attendee's answer as a guest answering in Google.
@@ -40,6 +43,14 @@
 // it, the summary and location trimmed. It is off unless a test turns it on,
 // gives the same result every time, and tidying tidied text changes nothing.
 // What a test puts in with `edit` or `put` is kept as given.
+import { GOOGLE_ACCOUNTS } from "../../server/google/connect.ts";
+import {
+  allows,
+  INSUFFICIENT,
+  NEEDS,
+  notAppMade,
+} from "./fake-google-scopes.ts";
+
 export type GoogleBody = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type FakeCall = {
   method: string;
@@ -189,6 +200,12 @@ export function createFakeCalendarApi() {
   let made = 0;
   let rules = 0;
   const revoked = new Set<string>();
+  let granted: string[] = [...GOOGLE_ACCOUNTS.calendar.scopes];
+  const issued = new Set<string>(); // access tokens given out
+  const members = new Set<string>(); // members' access tokens
+  /** Whether this is the chapter's account calling without any of `needs`. */
+  const lacks = (bearer: string, needs: string[]) =>
+    issued.has(bearer) && !members.has(bearer) && !allows(granted, needs);
   let outage: number | "timeout" | null = null;
   let tidies = false;
   const others = new Map<string, Shared>();
@@ -218,6 +235,7 @@ export function createFakeCalendarApi() {
         body: null,
         raw,
       });
+      issued.add(`access-${form.refresh_token}`);
       return json(200, {
         access_token: `access-${form.refresh_token}`,
         expires_in: 3599,
@@ -263,6 +281,7 @@ export function createFakeCalendarApi() {
     }
 
     if (method === "POST" && path === "/calendars") {
+      if (lacks(bearer, NEEDS.calendarsWrite)) return json(403, INSUFFICIENT);
       const id = `cal${++made}@group.calendar.google.com`;
       calendars.set(id, {
         id,
@@ -275,6 +294,8 @@ export function createFakeCalendarApi() {
     const other = path.match(/^\/calendars\/([^/]+)(\/.*)?$/);
     const theirs = other && others.get(decodeURIComponent(other[1]!));
     if (theirs) {
+      if (method === "GET" && lacks(bearer, notAppMade(NEEDS.eventsRead)))
+        return json(403, INSUFFICIENT);
       if (method !== "GET") return json(403, { error: "read only" });
       if (theirs.failure === "timeout")
         throw new DOMException("The operation timed out.", "TimeoutError");
@@ -287,6 +308,21 @@ export function createFakeCalendarApi() {
       /^\/calendars\/([^/]+)(?:\/(acl|events)(?:\/([^/]+)(\/move)?)?)?$/,
     );
     if (!m) return json(404, { error: "not in the fake" });
+    const reading = method === "GET";
+    const needs = !m[2]
+      ? reading
+        ? NEEDS.calendarsRead
+        : NEEDS.calendarsWrite
+      : m[2] === "acl"
+        ? reading
+          ? NEEDS.aclRead
+          : NEEDS.aclWrite
+        : m[4]
+          ? NEEDS.eventsMove
+          : reading
+            ? NEEDS.eventsRead
+            : NEEDS.eventsWrite;
+    if (lacks(bearer, needs)) return json(403, INSUFFICIENT);
     const calendar = calendars.get(decodeURIComponent(m[1]));
     if (!calendar) return json(404, { error: "calendar not found" });
     const [, , part, eventId, move] = m;
@@ -363,6 +399,10 @@ export function createFakeCalendarApi() {
   return {
     fetch: fakeFetch,
     calls,
+    /** What the chapter's account was given, in place of what the app asks. */
+    grant(scopes: string[]) {
+      granted = [...scopes];
+    },
     /** The chapter's calendars rewrite event text as Google may (or stop). */
     tidiesText(on = true) {
       tidies = on;
@@ -446,6 +486,7 @@ export function createFakeCalendarApi() {
       refreshToken: string,
       list: { id: string; name: string }[],
     ) {
+      members.add(`access-${refreshToken}`);
       for (const c of list)
         calendars.set(c.id, {
           id: c.id,
@@ -497,3 +538,15 @@ export function createFakeCalendarApi() {
 }
 
 export type FakeCalendarApi = ReturnType<typeof createFakeCalendarApi>;
+
+/**
+ * Lets the chapter's account move events, for tests of what a move leads to.
+ * Google moves an event only with "calendar.events.owned" or wider, which the
+ * app does not ask for yet: once it does, this and its calls can go.
+ */
+export function allowMoving(api: FakeCalendarApi) {
+  api.grant([
+    ...GOOGLE_ACCOUNTS.calendar.scopes,
+    "https://www.googleapis.com/auth/calendar.events.owned",
+  ]);
+}

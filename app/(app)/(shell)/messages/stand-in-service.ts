@@ -2,6 +2,7 @@ import { callPath, type CallBody } from "@/lib/messages/contract";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
 import type { ChatPerson } from "@/lib/messages/shapes";
 import { signCall } from "@/lib/messages/sign";
+import { now } from "@/server/clock";
 import type { MessagesService, Person } from "./service";
 
 // The screens on the stand-in service, which has made-up members and chats. It
@@ -69,7 +70,7 @@ export function standInService(
       if (there) return { ok: true, chatId: there, existing: true };
       const kind = memberIds.length === 1 ? "direct" : "group";
       const chatId = crypto.randomUUID();
-      const from = Date.now();
+      const from = now().getTime();
       const body: CallBody<"chat"> = {
         lines: [],
         state: {

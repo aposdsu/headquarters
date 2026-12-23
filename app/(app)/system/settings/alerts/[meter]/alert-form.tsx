@@ -8,6 +8,7 @@ import { FieldError } from "@/components/ui/field";
 import { InfoButton } from "@/components/ui/info-button";
 import { TYPE } from "@/components/ui/type";
 import type { Alert, Meter } from "@/lib/alerts";
+import { useRefusedField } from "@/components/use-refused-field";
 import { cn } from "@/lib/utils";
 import { FormButtons } from "../../../../(shell)/members/form-buttons";
 import { saveAlert } from "../../actions";
@@ -33,6 +34,7 @@ export function AlertForm({
   const [second, setSecond] = useState(String(saved.second ?? ""));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const focusRefused = useRefusedField();
   const set = (change: Partial<Alert>) => setFields({ ...fields, ...change });
 
   async function submit(event: FormEvent) {
@@ -50,6 +52,8 @@ export function AlertForm({
       : { ...saved, on: false };
     const result = await saveSettings(saveAlert({ meter, ...next }));
     setErrors(result.errors);
+    // Each field's id is the name its error comes back under.
+    focusRefused(...Object.keys(result.errors));
     setBusy(false);
     if (result.ok) router.push(LIST);
   }
@@ -132,6 +136,9 @@ export function AlertForm({
             The advisor
           </CheckboxRow>
           <MemberPicker
+            id="people"
+            describedBy={errors.people && "people-error"}
+            error={errors.people}
             members={people}
             chosen={fields.memberIds}
             onChange={(memberIds) => set({ memberIds })}

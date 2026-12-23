@@ -18,6 +18,7 @@ import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
+import { now as clockNow } from "@/server/clock";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
@@ -145,7 +146,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
         .join(" · ")
     : "";
   return (
-    <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default bg-canvas pr-2.5 pl-1 md:pl-2.5">
+    <div className="@container flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default bg-canvas pr-2.5 pl-1 md:pl-2.5">
       <button
         type="button"
         onClick={nav.up}
@@ -175,7 +176,10 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
             }
             className="flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-lg px-1.5 text-left focus-inside hover:bg-control-hover"
           >
-            <ChatPhoto chat={chat} size="header" />
+            {/* With large text its name takes the room. */}
+            <span className="contents @max-[14rem]:hidden">
+              <ChatPhoto chat={chat} size="header" />
+            </span>
             <span className="grid min-w-0">
               <span className="truncate text-base leading-5 font-semibold">
                 {chatName(chat)}
@@ -194,7 +198,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
             <span className="sr-only">, about this chat</span>
             <ChevronRight
               aria-hidden
-              className="size-4 shrink-0 text-fg-muted"
+              className="size-4 shrink-0 text-fg-muted @max-[14rem]:hidden"
             />
           </button>
         </h2>
@@ -258,11 +262,14 @@ function Talk({
       if (all[middle]!.getBoundingClientRect().bottom > edge) to = middle;
       else from = middle + 1;
     }
-    // The top line changes as messages load, so it can't hold a place.
-    const row = (from === 0 ? all[1] : all[from]) as HTMLElement | undefined;
+    // Days, the New line and the top line come and go as messages load, so only
+    // a message or a gray line can hold a place.
+    let row = all[from] as HTMLElement | null;
+    while (row && !row.dataset.row)
+      row = row.nextElementSibling as HTMLElement | null;
     const now = place.current;
     now.atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
-    now.row = row ?? null;
+    now.row = row;
     now.top = row ? row.getBoundingClientRect().top - edge : 0;
   }, []);
 
@@ -367,7 +374,7 @@ function Talk({
     // The day of what's in sight floats at the top for a moment.
     const id = place.current.row?.dataset.at;
     if (left > FAR && id) {
-      setDay(dayName(Number(id), Date.now(), timeZone));
+      setDay(dayName(Number(id), clockNow().getTime(), timeZone));
       clearTimeout(hideDay.current);
       hideDay.current = setTimeout(() => setDay(null), 1200);
     }

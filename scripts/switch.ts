@@ -34,8 +34,13 @@ try {
   if (first === "list" && rest.length === 0) {
     console.log(formatList(await listSwitches(db)));
   } else if (first && rest[0]) {
-    await changeSwitch(db, first, rest[0], rest.slice(1));
+    const { waits } = await changeSwitch(db, first, rest[0], rest.slice(1));
     console.log(`Changed ${first}. People see it within a minute.`);
+    if (waits) {
+      console.log(
+        "Anyone who just lost Messages can stay connected until HQ next does its waiting work, by 6:00 am at the latest. Changing the switch on the Feature switches page disconnects them at once.",
+      );
+    }
   } else {
     console.error(`${usage} Nothing was changed.`);
     process.exitCode = 1;

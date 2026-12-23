@@ -765,6 +765,9 @@ export const googleConnections = pgTable(
     // Set when Google revoked the token. HQ makes no calls for the account
     // until an admin connects it again, and its outbox rows wait.
     brokenAt: timestamp("broken_at", { withTimezone: true }),
+    // Set when Google first refused a call because the account was connected
+    // without a permission it needs. Cleared when it's connected again.
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
   },
   (t) => [
     check(

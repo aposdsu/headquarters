@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, fieldClass } from "@/components/ui/field";
+import { useRefusedField } from "@/components/use-refused-field";
 import { within15s } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
 import { saveVenmo } from "../../actions";
@@ -15,6 +16,7 @@ export function MoneyForm({ saved }: { saved: string }) {
   const [kept, setKept] = useState(saved);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const focusRefused = useRefusedField();
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -32,6 +34,7 @@ export function MoneyForm({ saved }: { saved: string }) {
         toast.success("Saved.");
       } else if (result.error === "invalid-input") {
         setError(result.fieldErrors.venmoAccount?.[0]);
+        focusRefused("venmo-account");
       } else {
         throw new Error(result.error);
       }

@@ -2,6 +2,7 @@
 
 import { createContext, use, useSyncExternalStore } from "react";
 import type { MessageView } from "@/lib/messages/shapes";
+import { now } from "@/server/clock";
 import type { MessagesModel, State } from "./model";
 import type { PartSheet, ScreenPart, Tools } from "./part";
 import type { MessagesService, Person } from "./service";
@@ -62,7 +63,7 @@ export function useTools(): Tools {
 }
 
 const MINUTE = 60_000;
-const minute = () => Math.floor(Date.now() / MINUTE) * MINUTE;
+const minute = () => Math.floor(now().getTime() / MINUTE) * MINUTE;
 
 function everyMinute(change: () => void) {
   const timer = setInterval(change, MINUTE / 4);

@@ -52,7 +52,7 @@ import { getDb } from "@/server/db";
 import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getTerm, listTerms } from "@/server/terms";
 import { isOn } from "@/server/features/check";
-import { deliverSoon } from "@/server/jobs/outbox";
+import { transactionThenDeliver } from "@/server/jobs/outbox";
 import { loadAccess } from "@/server/permissions/check";
 import { getRequestActor } from "@/server/request";
 
@@ -108,7 +108,7 @@ export async function saveGeneral(input: unknown) {
   }
   let saved: ActionResult<unknown>;
   try {
-    saved = await db.transaction(async (tx) => {
+    saved = await transactionThenDeliver(db, async (tx) => {
       const changed = await step(changeChapterSettings(tx, actor, fields));
       if (contactEmail !== undefined) {
         await step(setReplyAddress(tx, actor, { contactEmail }));
@@ -126,9 +126,6 @@ export async function saveGeneral(input: unknown) {
     if (error instanceof Refused) return error.result;
     throw error;
   }
-  // The inner actions queued their work (a time zone change reschedules the
-  // sweep) inside savepoints, so they asked for delivery before this commit.
-  await deliverSoon();
   // Expire the cached manifest and icons (APP_LOOK_TAG in server/app-icons.tsx).
   updateTag("app-look");
   refresh();
@@ -183,7 +180,7 @@ export async function saveTerm(input: unknown) {
   }
   let saved: ActionResult<unknown>;
   try {
-    saved = await db.transaction(async (tx) => {
+    saved = await transactionThenDeliver(db, async (tx) => {
       const step = async <T>(result: Promise<ActionResult<T>>) => {
         const r = await result;
         if (!r.ok) throw new Refused(r);
@@ -318,7 +315,7 @@ export async function saveEvents(input: unknown) {
   }
   let saved: ActionResult<unknown>;
   try {
-    saved = await db.transaction(async (tx) => {
+    saved = await transactionThenDeliver(db, async (tx) => {
       if (waitlist !== undefined) {
         await step(saveWaitlistSettings(tx, actor, waitlist));
       }
