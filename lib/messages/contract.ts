@@ -109,6 +109,7 @@ const send = z
     messageId: id,
     text: z.string().max(LIMITS.text),
     replyTo: messageId.optional(),
+    /** One of someone who isn't in the chat is left out. */
     mentions: mentions.optional(),
     /** Files already sent to their addresses. */
     files: z.array(id).max(LIMITS.files).optional(),
@@ -199,7 +200,10 @@ const core = part({
       /** Nothing is older, but there are earlier ones this member isn't shown. */
       hidden: z.boolean(),
     }),
-    /** A new message or line in one of their chats. */
+    /**
+     * A new message or line in one of their chats. The tab that sent a message
+     * gets "sent" and not this; the member's other tabs get this.
+     */
     z.object({ type: z.literal("message"), item: chatItem }),
     /** Messages that changed, and the chat itself when something about it did. */
     z.object({
@@ -516,7 +520,7 @@ export type ConnectionState =
   | { is: "open" }
   | { is: "reconnecting" }
   | { is: "offline" }
-  /** It gave up after several tries, until `retry` is called. */
+  /** It gave up after several tries, or access ended, until `retry` is called. */
   | { is: "stopped" }
   | { is: "paused"; until: number };
 
@@ -528,8 +532,12 @@ export interface Connection {
   readonly state: ConnectionState;
   /**
    * While it isn't open, a message waits and goes in order once it is, and
-   * anything else isn't sent. When it opens again, the last "list" and "open"
-   * are sent again by themselves, and so answered again.
+   * anything else isn't sent. The first "list" and "open" wait too, while it's
+   * connecting. A new message isn't taken while it's paused or once access has
+   * ended; one already waiting is kept.
+   *
+   * When it opens again, the last "list" and "open" are sent again by
+   * themselves, and so answered again.
    */
   send(command: Command): "sent" | "waiting" | "not-sent";
   /** Calls back with everything that arrives, until the answer is called. */
