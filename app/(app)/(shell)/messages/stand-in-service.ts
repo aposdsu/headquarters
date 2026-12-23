@@ -114,15 +114,15 @@ export function standInService(
 
 /** Messages with the stand-in's own made-up chats, or null on the live site. */
 export async function loadMadeUp(): Promise<MessagesService | null> {
-  const module = await loadStandIn();
-  if (!module) return null;
-  const standIn = module.createStandIn();
-  const [me, ...people] = Object.values(module.MEMBERS).map((id) =>
+  const made = await loadStandIn();
+  if (!made) return null;
+  const standIn = made.createStandIn();
+  const [me, ...people] = Object.values(made.MEMBERS).map((id) =>
     madeUpPerson(id, standIn.held.member(id)!.name, "Active"),
   );
-  return standInService(standIn, module.STAND_IN_SECRETS, {
+  return standInService(standIn, made.STAND_IN_SECRETS, {
     me: me!,
     people,
-    chatIds: Object.values(module.CHATS),
+    chatIds: Object.values(made.CHATS),
   });
 }

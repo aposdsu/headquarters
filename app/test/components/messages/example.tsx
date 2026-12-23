@@ -62,11 +62,11 @@ async function load(
   moment: Moment | null,
   chat: string | null,
 ): Promise<MessagesService | null> {
-  const module = await loadStandIn();
-  if (!module) return null;
+  const made = await loadStandIn();
+  if (!made) return null;
   const { muted, fresh, ...start } = madeUpChats(Date.now(), timeZone);
   let clock: number | null = null;
-  const standIn = module.createStandIn({
+  const standIn = made.createStandIn({
     start,
     now: () => clock ?? Date.now(),
   });
@@ -77,7 +77,7 @@ async function load(
     standIn.write(message);
   }
   clock = null;
-  const service = standInService(standIn, module.STAND_IN_SECRETS, {
+  const service = standInService(standIn, made.STAND_IN_SECRETS, {
     me: PEOPLE.ak,
     people: EVERYONE.filter((person) => person !== PEOPLE.ak),
     chatIds,
