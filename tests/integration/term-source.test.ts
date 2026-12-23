@@ -269,6 +269,23 @@ describe("The term a new one carries over", () => {
     expect(await changesPermissions(w.lou)).toBe(false);
   });
 
+  it("is one that started on its last day", async () => {
+    await headGives(w.spring);
+    const holder = { positionId: w.head, memberId: w.lou };
+    await t.db.insert(positionHolders).values({ ...holder, termId: w.spring });
+    const next = await add("Next", FALL, w.admin);
+    await morning("2027-05-14");
+    pinClock(new Date("2027-06-01T20:00:00Z"));
+    const short = await add("Short", ["2027-05-24", "2027-06-01"], w.admin);
+    expect(await startOf(short)).toMatchObject({ fromTermId: w.spring });
+    expect(
+      await removeHolder(t.db, w.admin, { ...holder, termId: short }),
+    ).toMatchObject(ok);
+    await morning(FALL[0]);
+    expect(await startOf(next)).toMatchObject({ fromTermId: short });
+    expect(await changesPermissions(w.lou)).toBe(false);
+  });
+
   it("isn't one that ended earlier, for someone named in a later term since", async () => {
     const id = await add("Next", FALL);
     expect(
