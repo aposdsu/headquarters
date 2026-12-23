@@ -1,12 +1,15 @@
-import { symmetricEncrypt } from "better-auth/crypto";
+import { isAPIError } from "better-auth/api";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
-import { createAuth } from "@/server/auth.ts";
+import { authOptions, createAuth } from "@/server/auth.ts";
 import {
   accounts,
   featureSwitches,
   members,
+  sessions,
   signInMethods,
+  verifications,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
@@ -108,10 +111,22 @@ const ways = {
 } as const;
 type Way = keyof typeof ways;
 
-/** Starts one of them, with anything `added` to the request. */
-function start(way: Way, added: Record<string, unknown> = {}) {
+/** Starts one of them as the app does, with anything `added` to the request. */
+async function start(way: Way, added: Record<string, unknown> = {}) {
   const [path, provider, callbackURL] = ways[way];
-  return post(path, { provider, callbackURL, ...added });
+  const body = { provider, callbackURL, ...added };
+  if (path === "/sign-in/social") return post(path, body);
+  // The connect buttons are forms, which the app's own server carries out.
+  return auth.api
+    .linkSocialAccount({
+      headers: new Headers({ cookie, origin: BASE }),
+      body,
+      asResponse: true,
+    })
+    .catch((error: unknown) => {
+      if (!isAPIError(error)) throw error;
+      return new Response(null, { status: error.statusCode });
+    });
 }
 
 /** The permissions Google's screen would ask for. */
@@ -138,7 +153,7 @@ it.each(["signing in", "connecting Google sign-in"] as const)(
   },
 );
 
-/** Everything else the sign-in library reads from a request, and one it doesn't know. */
+/** What the app's own requests never send. */
 const EXTRAS: Record<string, unknown> = {
   scopes: [EXTRA],
   additionalParams: { hd: "example.org" },
@@ -177,6 +192,20 @@ it.each(
       "javascript:alert(1)",
       "settings/account",
       "/api/auth/sign-out",
+      "/api",
+      "/%61pi/auth/sign-out",
+      "/%2561pi/auth/sign-out",
+      "/%252561pi/auth/sign-out",
+      "/API/auth/sign-out",
+      "/settings/../api/auth/sign-out",
+      "/settings/%2e%2e/api/auth/sign-out",
+      "/settings/%252e%252e/api/auth/sign-out",
+      "/./api/auth/sign-out",
+      "/%2fapi/auth/sign-out",
+      "/%5capi/auth/sign-out",
+      "/%2F%2Fexample.org/",
+      "/%5cexample.org",
+      "/%",
       `${BASE}/settings/account`,
       ["/"],
       null,
@@ -185,9 +214,15 @@ it.each(
       expect([400, 403], String(elsewhere)).toContain(response.status);
       expect(await response.text()).not.toContain("accounts.google.com");
     }
-    expect(
-      await asked(await start(way, { [field]: "/settings?from=google" })),
-    ).not.toHaveLength(0);
+    for (const page of [
+      "/",
+      "/settings?from=/api/a%2Fb",
+      "/members/a%20b",
+      "/apiary",
+    ])
+      expect(await asked(await start(way, { [field]: page }))).not.toHaveLength(
+        0,
+      );
   },
 );
 
@@ -253,31 +288,211 @@ it("makes no account for someone the chapter hasn't invited", async () => {
   expect(await t.db.select().from(members)).toHaveLength(1);
 });
 
-it("answers only the requests the app's own pages make about a connection", async () => {
-  const [member] = await t.db.select().from(accounts);
-  const secret = await symmetricEncrypt({
-    key: process.env.BETTER_AUTH_SECRET!,
-    data: "kept-by-the-app",
+// ---- coming back from Google -----------------------------------------------------
+
+const CALENDAR_ADDRESS = "pat.calendar@example.org";
+
+/** Google, giving whoever comes the sign-in and the calendar Pat has there. */
+function google() {
+  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/token"))
+      return Response.json({
+        access_token: "at",
+        refresh_token: "rt",
+        token_type: "Bearer",
+        expires_in: 3600,
+        scope: [...SIGN_IN, ...CALENDAR_SCOPES].join(" "),
+      });
+    if (url.includes("/calendarList"))
+      return Response.json({
+        items: [{ id: CALENDAR_ADDRESS, primary: true }],
+      });
+    return Response.json({
+      sub: "pats-google-id",
+      email: EMAIL,
+      email_verified: true,
+      name: "Pat Rivera",
+    });
   });
-  await t.db.insert(signInMethods).values({
-    id: "connection",
-    accountId: "pat.calendar@example.org",
-    providerId: CALENDAR_PROVIDER,
-    userId: member!.id,
-    accessToken: secret,
-    refreshToken: secret,
-    accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  });
-  for (const who of [cookie, ""]) {
-    cookie = who;
-    for (const path of ["/get-access-token", "/refresh-token"]) {
-      const response = await post(path, { accountId: "connection" });
-      expect(response.status, path).toBe(404);
-      expect(await response.text()).not.toContain("kept-by-the-app");
+}
+
+const cookiesIn = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+
+/** Comes back from Google to `provider`'s address, after what `started` began. */
+async function comeBack(started: Response, provider: string) {
+  const { url } = (await started.json()) as { url: string };
+  const state = new URL(url).searchParams.get("state")!;
+  return auth.handler(
+    new Request(
+      `${BASE}/api/auth/callback/${provider}?${new URLSearchParams({ state, code: "c" })}`,
+      {
+        headers: {
+          "x-forwarded-for": `198.51.100.${++n}`,
+          cookie: [cookie, cookiesIn(started)].filter(Boolean).join("; "),
+        },
+      },
+    ),
+  );
+}
+
+/** The ways in the member has, by provider. */
+const connections = async () =>
+  (await t.db.select().from(signInMethods)).map((m) => m.providerId).sort();
+const sessionCount = async () => (await t.db.select().from(sessions)).length;
+
+async function connect(way: Way) {
+  const back = await comeBack(await start(way), ways[way][1]);
+  expect(back.headers.get("location")).toBe(ways[way][2]);
+}
+
+it("connects Google sign-in, connects a calendar, and signs in with Google", async () => {
+  google();
+  await connect("connecting Google sign-in");
+  await connect("connecting a calendar");
+  expect(await connections()).toEqual([
+    "credential",
+    SIGN_IN_PROVIDER,
+    CALENDAR_PROVIDER,
+  ]);
+
+  cookie = "";
+  const before = await sessionCount();
+  const back = await comeBack(await start("signing in"), SIGN_IN_PROVIDER);
+  expect(back.headers.get("location")).toBe("/");
+  expect(cookiesIn(back)).toContain("session_token");
+  expect(await sessionCount()).toBe(before + 1);
+});
+
+it.each(
+  (
+    [
+      ["signing in", CALENDAR_PROVIDER],
+      ["connecting Google sign-in", CALENDAR_PROVIDER],
+      ["connecting a calendar", SIGN_IN_PROVIDER],
+    ] as const
+  ).flatMap(([way, other]) =>
+    [false, true].map((both) => [way, other, both] as const),
+  ),
+)(
+  "finishes %s only as the kind it started as, not as %s (both connected before: %s)",
+  async (way, other, both) => {
+    google();
+    if (both) {
+      await connect("connecting Google sign-in");
+      await connect("connecting a calendar");
     }
+    const kept = await t.db.select().from(signInMethods);
+    const before = await sessionCount();
+    if (way === "signing in") cookie = "";
+    const back = await comeBack(
+      await start(way, { errorCallbackURL: "/settings" }),
+      other,
+    );
+    expect(back.headers.get("location")).toMatch(/^\/settings\?error=/);
+    expect(cookiesIn(back)).not.toContain("session_token");
+    expect(await sessionCount()).toBe(before);
+    expect(await t.db.select().from(signInMethods)).toEqual(kept);
+  },
+);
+
+it("signs nobody in with a calendar", async () => {
+  google();
+  await connect("connecting a calendar");
+  cookie = "";
+  const before = await sessionCount();
+  const started = await start("signing in");
+  await t.db.update(verifications).set({
+    value: sql`jsonb_set(${verifications.value}::jsonb, '{serverContext}', ${JSON.stringify({ startedFor: CALENDAR_PROVIDER })}::jsonb)::text`,
+  });
+  const back = await comeBack(started, CALENDAR_PROVIDER);
+  expect(cookiesIn(back)).not.toContain("session_token");
+  expect(await sessionCount()).toBe(before);
+});
+
+// ---- the addresses the app's sign-in answers -------------------------------------
+
+/** The ones the app's pages, emails and Google use. */
+const SERVED = [
+  "/callback/:id",
+  "/change-password",
+  "/error",
+  "/get-session",
+  "/ok",
+  "/request-password-reset",
+  "/reset-password",
+  "/reset-password/:token",
+  "/sign-in/email",
+  "/sign-in/social",
+  "/sign-out",
+  "/two-factor/disable",
+  "/two-factor/enable",
+  "/two-factor/generate-backup-codes",
+  "/two-factor/send-otp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/verify-otp",
+  "/two-factor/verify-totp",
+  "/two-step/challenge",
+  "/two-step/change",
+  "/two-step/change/verify",
+  "/two-step/setup",
+];
+
+it("answers only at addresses that were decided on", () => {
+  const all = Object.values(auth.api)
+    .map((endpoint) => (endpoint as { path?: string }).path)
+    .filter((path) => path !== undefined);
+  const off: string[] = authOptions(t.db).disabledPaths;
+  // A new one: add it to SERVED if a page uses it, or else to disabledPaths.
+  expect([...new Set(all)].sort()).toEqual([...SERVED, ...off].sort());
+});
+
+it("answers at none of the others", async () => {
+  google();
+  await connect("connecting a calendar");
+  const connection = (await t.db.select().from(signInMethods)).find(
+    (m) => m.providerId === CALENDAR_PROVIDER,
+  )!;
+  const answered: string[] = [];
+  for (const path of authOptions(t.db).disabledPaths) {
+    const letter = path.charCodeAt(1).toString(16);
+    for (const written of [
+      path,
+      `${path}/`,
+      `/${path}`,
+      `/%${letter}${path.slice(2)}`,
+      `/x/..${path}`,
+      path.toUpperCase(),
+    ])
+      for (const method of ["GET", "POST"])
+        for (const who of [cookie, ""]) {
+          const response = await auth.handler(
+            new Request(
+              `${BASE}/api/auth${written}?accountId=${connection.id}`,
+              {
+                method,
+                headers: {
+                  "content-type": "application/json",
+                  origin: BASE,
+                  "x-forwarded-for": `198.51.${100 + (++n >> 8)}.${n & 255}`,
+                  cookie: who,
+                },
+                body:
+                  method === "POST"
+                    ? JSON.stringify({ accountId: connection.id })
+                    : undefined,
+              },
+            ),
+          );
+          if (response.status !== 404)
+            answered.push(`${method} ${written}: ${response.status}`);
+        }
   }
+  expect(answered).toEqual([]);
 });
 
 it("never signs in with a calendar connection", async () => {
