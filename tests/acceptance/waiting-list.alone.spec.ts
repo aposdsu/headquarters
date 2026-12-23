@@ -14,7 +14,6 @@ import {
   SEEDED,
   click,
   control,
-  isPhone,
   needsDatabase,
   shot,
 } from "./shell-helpers";
@@ -188,11 +187,9 @@ test("Confirm while the setting is on the joining dialog asks when a spot opens,
     await group.getByRole("radio", { name: /^Ask me first/ }).check();
     await click(d.getByRole("button", { name: "Join waiting list" }));
     await expect(page.getByText("You're 1st in line.").first()).toBeVisible();
-    if (!isPhone(page)) {
-      await expect(
-        page.getByText("HQ asks you first when a spot opens.", { exact: true }),
-      ).toBeVisible();
-    }
+    await expect(
+      visible(page.getByText("HQ asks you first when a spot opens.")),
+    ).toBeVisible();
     const [row] = await getDb()
       .select()
       .from(eventWaitlist)
