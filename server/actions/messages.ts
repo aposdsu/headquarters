@@ -4,6 +4,7 @@ import { LIMITS } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chats, members, outbox } from "../db/schema.ts";
+import { holdMembership } from "../members/lock.ts";
 import {
   memberName,
   memberNameColumns,
@@ -65,8 +66,10 @@ const start = defineAction({
     );
     if (others.length === 0) throw new NotFound("That member");
     const kind = others.length === 1 ? "direct" : "group";
-    // One at a time from here, so two people starting the same chat at once
-    // get one, and tries sent together are each counted.
+    // Nobody in it is removed while it's saved. Then one at a time from here,
+    // so two people starting the same chat at once get one, and tries sent
+    // together are each counted.
+    await holdMembership(tx, [actor.memberId, ...others]);
     await lockPeople(tx);
     const answer = (chat: typeof chats.$inferSelect, existing: boolean) => ({
       chat: { id: chat.id, kind, name: chat.name, existing } as StartedChat,

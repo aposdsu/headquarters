@@ -4,6 +4,7 @@ import {
   googleScriptOrigins,
   googleUploads,
 } from "./google/urls.ts";
+import { messagesAddress } from "./messages/address.ts";
 
 // HQ's content security policy: pages may load only from HQ itself,
 // PostHog's US addresses, R2, the messages service and the Google addresses
@@ -38,9 +39,7 @@ const DRIVE_UPLOADS = googleUploads();
 
 // The messages service: calls for photos and files, and the connection, which
 // has a scheme of its own.
-const MESSAGES = process.env.MESSAGES_URL
-  ? new URL(process.env.MESSAGES_URL).origin
-  : null;
+const MESSAGES = messagesAddress();
 const MESSAGES_LIVE = MESSAGES
   ? ` ${MESSAGES} ${MESSAGES.replace(/^http/, "ws")}`
   : "";

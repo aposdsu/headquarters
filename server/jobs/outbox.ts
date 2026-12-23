@@ -1,6 +1,18 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { waitUntil } from "@vercel/functions";
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  is,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
+import { PgTransaction } from "drizzle-orm/pg-core";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
@@ -135,10 +147,20 @@ export async function queueSideEffect(
   return queued.length > 0;
 }
 
-/** Sends out what a transaction queued, once it has committed. */
+/**
+ * Sends out what a transaction queued, once it has committed. One inside
+ * another (`db` is itself a transaction) isn't saved yet and can still be
+ * undone, so the outer one takes over what it queued: whatever runs an action
+ * inside a transaction has to call this for that transaction too.
+ */
 export async function deliverQueued(db: Database, tx: object): Promise<void> {
   if (!queuedWorkIn(tx)) return;
   const tries = triedIn.get(tx);
+  if (is(db, PgTransaction)) {
+    queuedIn.add(db);
+    if (tries) triedIn.set(db, [...(triedIn.get(db) ?? []), ...tries]);
+    return;
+  }
   if (tries) waitUntil(tryInTurn(db, tries));
   await deliverSoon();
 }
@@ -169,22 +191,25 @@ async function tryInTurn(
 /**
  * Ask QStash to call the delivery route now. Called after a commit, so if it
  * fails the change still stands and the work waits for the next delivery or
- * the daily sweep.
+ * the daily sweep. Answers whether QStash took it.
  */
 export async function deliverSoon(
   qstash: QStashClient | null = getQStash(),
-): Promise<void> {
-  if (!qstash) return;
+): Promise<boolean> {
+  if (!qstash) return false;
   try {
     await qstash.publish({ url: appUrl(DELIVER_PATH), body: {} });
+    return true;
   } catch (error) {
     console.error("Couldn't ask QStash for a delivery", error);
+    return false;
   }
 }
 
 /**
- * A transaction outside any action, such as in Better Auth's hooks. What it
- * queued goes out once it has committed and the request is answered.
+ * A transaction outside any action, such as in Better Auth's hooks, or around
+ * several of them. What it queued goes out once it has committed and the request
+ * is answered.
  */
 export async function transactionThenDeliver<T>(
   db: Database,

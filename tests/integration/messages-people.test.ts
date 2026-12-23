@@ -1,12 +1,14 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStandIn, STAND_IN_SECRETS } from "@/lib/messages/stand-in.ts";
+import { saveMemberRows } from "@/server/actions/officer-table.ts";
 import { savePreference } from "@/server/actions/preferences.ts";
 import { subscribePush, unsubscribePush } from "@/server/actions/push.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
   accountTypes,
+  admins,
   chatMembers,
   chats,
   featureSwitchAudience,
@@ -18,6 +20,7 @@ import {
   positionHolders,
   positions,
   positionTransitions,
+  pushSubscriptions,
   tasks,
   terms,
 } from "@/server/db/schema.ts";
@@ -29,6 +32,7 @@ import {
 } from "@/server/features/check.ts";
 import { changeSwitch } from "@/server/features/command.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
+import messagesWork from "@/server/jobs/work/messages.ts";
 import {
   processOutbox,
   queueSideEffect,
@@ -45,8 +49,11 @@ import {
   leaveChats,
   makeChat,
 } from "@/server/messages/chats.ts";
-import { ServiceUnavailable } from "@/server/messages/service.ts";
-import { loadChatState } from "@/server/messages/state.ts";
+import {
+  messagesService,
+  ServiceUnavailable,
+} from "@/server/messages/service.ts";
+import { loadChatState, loadMemberState } from "@/server/messages/state.ts";
 import { messagesToken } from "@/server/messages/token.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
@@ -484,6 +491,148 @@ it("sends everyone who may use Messages once a day, so the switch can go on befo
     expect(service.held.member(id)?.mayUse).toBe(true);
   }
   expect(service.held.member(c)).toBeNull();
+});
+
+it("sends nothing of a row in the officer table that's refused, and what a saved one changed only once it's saved", async () => {
+  const c = await chapter();
+  const [officer, a, b] = [await person(), await person(), await person()];
+  await t.db.insert(admins).values({ memberId: officer });
+  const [other] = await t.db
+    .insert(accountTypes)
+    .values({ name: "Kind B" })
+    .returning();
+  await t.db.insert(memberAccountTypes).values(
+    [a, b].map((memberId) => ({
+      memberId,
+      termId: c.spring,
+      accountTypeId: c.active,
+    })),
+  );
+  await t.db
+    .insert(positionHolders)
+    .values({ memberId: b, positionId: c.chair, termId: c.spring });
+  for (const name of ["roster", "groups-and-positions"]) {
+    await switchTo("everyone", [], name);
+  }
+  await switchTo("some", [{ accountTypeId: c.active }]);
+  const calls = vi.fn(service.fetch);
+  vi.stubGlobal("fetch", calls);
+  const save = (rows: object[]) =>
+    saveMemberRows(t.db, { memberId: officer }, rows);
+
+  // The status saves, then the position doesn't exist, so the row is undone.
+  const refused = await save([
+    { memberId: a, status: other!.id, positionIds: [crypto.randomUUID()] },
+  ]);
+  expect(refused).toMatchObject({ saved: [], failed: [{ memberId: a }] });
+  expect(await t.db.$count(outbox)).toBe(0);
+  expect(calls).not.toHaveBeenCalled();
+  expect(await whoMayUse(t.db)).toEqual(new Set([a, b]));
+
+  // Beside one that's refused, a saved row is told, with nothing delivering it.
+  const mixed = await save([
+    { memberId: a, status: other!.id },
+    { memberId: b, status: other!.id, positionIds: [crypto.randomUUID()] },
+  ]);
+  expect(mixed).toMatchObject({ saved: [a], failed: [{ memberId: b }] });
+  await vi.waitFor(async () => {
+    expect(service.held.member(a)?.mayUse).toBe(false);
+    expect(await queued("messages-access")).toEqual([]);
+  });
+  expect(service.held.member(b)).toBeNull();
+
+  // And when only positions change.
+  await t.db.delete(featureSwitchAudience);
+  await switchTo("some", [{ positionId: c.chair }]);
+  expect(await save([{ memberId: b, positionIds: [] }])).toMatchObject({
+    saved: [b],
+  });
+  await vi.waitFor(() => expect(service.held.member(b)?.mayUse).toBe(false));
+});
+
+it("keeps the name and devices of someone who can't use Messages, but for a name others still read", async () => {
+  await switchTo("everyone");
+  const [a, b, c] = [await person("Ana"), await person("Ben"), await person()];
+  await t.db.insert(pushSubscriptions).values(
+    [a, b].map((memberId) => ({
+      memberId,
+      endpoint: `https://fcm.googleapis.com/${memberId}`,
+      p256dh: "key",
+      auth: "auth",
+    })),
+  );
+  const state = (id: string) => loadMemberState(t.db, id, 1);
+  expect(await state(a)).toMatchObject({ devices: [{ auth: "auth" }] });
+  await switchTo("some", [{ memberId: c }]);
+  expect(await state(a)).toMatchObject({
+    mayUse: false,
+    name: "",
+    devices: [],
+  });
+  await switchTo("everyone");
+  await group([a, b, c]);
+  await switchTo("some");
+  const kept = (await state(a))!;
+  expect(kept).toMatchObject({ mayUse: false, devices: [] });
+  expect(kept.name).toContain("Ana");
+});
+
+it("asks for a delivery each day only when there's something to deliver", async () => {
+  const publish = vi.fn(async () => {});
+  const daily = () =>
+    messagesWork.daily[0]!.task({
+      db: t.db,
+      qstash: { publish, verify: async () => true },
+    });
+  await person();
+  vi.stubEnv("MESSAGES_URL", undefined);
+  await switchTo("everyone");
+  await daily();
+  expect(publish).not.toHaveBeenCalled();
+  vi.stubEnv("MESSAGES_URL", URL_);
+  await switchTo("off");
+  await daily();
+  expect(publish).not.toHaveBeenCalled();
+  await switchTo("everyone");
+  await daily();
+  expect(publish).toHaveBeenCalledTimes(1);
+});
+
+it.each(["messages.example.test", "https//messages", "ftp://messages.test"])(
+  "counts a messages address that can't be read as none: %s",
+  async (address) => {
+    vi.stubEnv("MESSAGES_URL", address);
+    expect(messagesService()).toBeNull();
+    vi.resetModules();
+    const csp = await import("@/server/csp.ts");
+    expect(csp.contentSecurityPolicy()).not.toContain("messages");
+    vi.stubEnv("MESSAGES_URL", URL_);
+    vi.resetModules();
+    const set = await import("@/server/csp.ts");
+    expect(set.contentSecurityPolicy()).toContain(
+      `${URL_} wss://messages.example.test`,
+    );
+  },
+);
+
+it("tells the service about everyone when the command line sets a switch nobody had", async () => {
+  vi.stubEnv("MESSAGES_URL", undefined);
+  const [a, b] = [await person("Ana"), await person("Ben")];
+  const { waits } = await changeSwitch(t.db, "messages", "some", [
+    `member:${await emailOf(a)}`,
+  ]);
+  // No QStash here, so the command says it has to wait.
+  expect(waits).toBe(true);
+  expect(await changeSwitch(t.db, "roster", "everyone", [])).toEqual({
+    waits: false,
+  });
+  vi.stubEnv("MESSAGES_URL", URL_);
+  clearSwitchCache();
+  await deliver();
+  await deliver();
+  expect(service.held.member(a)).toMatchObject({ mayUse: true });
+  expect(service.held.member(a)?.name).toContain("Ana");
+  expect(service.held.member(b)).toMatchObject({ mayUse: false, name: "" });
 });
 
 it("follows a switch changed from the command line, where there's no service to ask", async () => {
