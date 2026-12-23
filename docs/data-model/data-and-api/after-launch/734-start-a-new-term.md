@@ -1,0 +1,18 @@
+# HQ's data model: Data and API: #734 Start a new term (switch `start-a-term`)
+
+Part of [HQ's data model](../../../data-model.md).
+
+#### #734 Start a new term (switch `start-a-term`)
+
+`docs/adr/0021-starting-a-term-automatically.md` records why it works this way.
+
+- **Tables read:** `terms`, `members`, `member_account_types`, `account_types`, `position_holders`, `positions`, `position_transitions`, `roles`, `grants`, `groups`, `requirement_terms`, `requirement_targets`, `feature_switch`.
+- **Tables added:**
+  - `term_starts`: a term HQ starts by itself. `term_id` primary key → terms, cascade; `from_term_id` → terms, set null; `reviewed_at`, `reviewed_by_member_id`; `requirements_carried_at`, `requirements_carried_by_member_id`; `carried_at`, `carried_by_member_id` (null when HQ did it the night before), `carried_because` ('night-before', 'made-current', 'created', 'dates-changed'). A term with no row was set up by hand and is never touched.
+  - `term_start_choices`: `term_id` → term_starts, cascade; exactly one of (`position_id` with `member_id`), `grant_id` (last term's) or `requirement_id`, each cascade; `carry`; unique per term and target. Before the term starts it holds only what differs from the starting ticks, so anything added after a review uses its starting tick. Starting the term writes the rest, and then it's the record of what was carried and left out.
+- **Server functions:** in `server/term-start.ts`, none callable from a page.
+  - `beforeTermChange` and `afterTermChange`, called by `terms.create`, `terms.update` and `terms.change-dates`: they time the term's job, or start it when it's due.
+  - `carryStatusChanges`, called wherever a status is recorded (`recordStatuses`, `insertMember`, the people import): a change in a term also reaches the next one, once that has started from it and until its first day.
+  - `statusesNotCarried`, for `members.restore`: the last status of someone who was out of the chapter when the term started.
+- **Jobs:** `term-start`, one a term, at 11:45 pm chapter time the night before. A daily task starts any term that was missed.
+- **Audit:** `terms.start`, `requirements.carry-over`, `positions.carry-over` and `grants.carry-over`, all by HQ.
