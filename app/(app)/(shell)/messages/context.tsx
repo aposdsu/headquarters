@@ -23,6 +23,9 @@ export type Messages = {
   peopleFailed: boolean;
   loadPeople: () => void;
   nav: Nav;
+  /** Opens New message with this already searched for. */
+  findInNewMessage: (name: string) => void;
+  newMessageSearch: string;
   /** Opens a sheet with a part's own content, which Back closes. */
   showSheet: (sheet: PartSheet) => void;
   /** Someone's name wherever they're met, "Former member" when nobody knows it. */

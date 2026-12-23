@@ -30,6 +30,10 @@ describe("addresses in a message", () => {
     ["Go to sandiego.gov/mission-bay.", ["https://sandiego.gov/mission-bay"]],
     ["https://x.example/a(b)", ["https://x.example/a(b"]],
     ["write jo@school.edu", ["mailto:jo@school.edu"]],
+    ["https://a.org/x\u202egnp.exe", ["https://a.org/x"]],
+    ["https://a.org:8080 and a.org:", ["https://a.org:8080", "https://a.org"]],
+    ["see a.org.\n<b.org>", ["https://a.org", "https://b.org"]],
+    ["a.org... or b.org?!", ["https://a.org", "https://b.org"]],
     ["(sandiego.gov)\u201d", ["https://sandiego.gov"]],
     ["\u201cSandiego.gov/a\u201d, ok", ["https://Sandiego.gov/a"]],
     ["Https://a.org/caf\u00e9", ["Https://a.org/caf\u00e9"]],
@@ -52,6 +56,23 @@ describe("addresses in a message", () => {
     "https://\u017fite.com",
     "\u0430bob@school.edu",
     "bob@school.edu\u0430",
+    // Characters that show nothing: a zero-width space and joiner, a soft
+    // hyphen, a right-to-left mark and override, a filler.
+    "https://a\u200bpple.com",
+    "https://a\u200dpple.com",
+    "https://a\u00adpple.com",
+    "https://apple.com\u200f",
+    "\u202ehttps://apple.com",
+    "https://a\u034fpple.com",
+    "https://a\u3164pple.com",
+    // Hyphens, dots and spaces that aren't the usual ones.
+    "https://wells\u2011fargo.com",
+    "https://wells.com\u2011fargo.com",
+    "https://www\u2024apple.com",
+    "https://a\u200apple.com",
+    "https://a\ufeffpple.com",
+    "https://apple.com@example.org",
+    "apple.com.example",
   ])("leaves %s as words", (text) => expect(hrefs(text)).toEqual([]));
 });
 

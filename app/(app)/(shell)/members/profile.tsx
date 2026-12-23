@@ -3,7 +3,6 @@ import {
   ChevronRight,
   KeyRound,
   Mail,
-  MessageSquare,
   Network,
   Pencil,
   Phone,
@@ -31,6 +30,7 @@ import type { DeleteOffer } from "./delete-account";
 import type { LostStatus } from "@/server/members/removal";
 import type { ProgressRow } from "@/server/progress";
 import { ProgressRows } from "../requirements/progress-rows";
+import { MessageLink } from "../messages/message-link";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
 // Phones: a centred header, Edit profile, then the About, Contact, Positions and Progress boxes. Tablet and desktop:
@@ -248,15 +248,7 @@ export function MemberProfile({
       </Box>
     ) : null;
 
-  const message = canMessage && (
-    <Link
-      href={`/messages?with=${p.id}`}
-      className={buttonClass("default", "control", "w-full")}
-    >
-      <MessageSquare aria-hidden />
-      Message
-    </Link>
-  );
+  const message = canMessage && <MessageLink memberId={p.id} />;
   const edit = canEdit && (
     <Link
       href={`/members/${p.id}/edit`}

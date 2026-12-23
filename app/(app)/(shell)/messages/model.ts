@@ -137,6 +137,8 @@ export type MessagesModel = ReturnType<typeof createModel>;
 export function createModel({ now = Date.now }: { now?: () => number } = {}) {
   let state = START;
   let connection: Connection | null = null;
+  /** The member looking, known before the list says so. */
+  let me = "";
   const listeners = new Set<() => void>();
   const eventListeners = new Set<(event: MessagesEvent) => void>();
   let stopListening: (() => void)[] = [];
@@ -315,7 +317,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       if (state.list.load === "ready") loadList();
       return;
     }
-    const counts = item.kind === "message" && item.from !== state.you?.memberId;
+    const counts = item.kind === "message" && item.from !== me;
     const isNews = item.n > (chat.last?.n ?? 0);
     const next: ChatView = { ...chat };
     if (item.kind === "message" && isNews) {
@@ -376,11 +378,11 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
   function onSent({ requestId, chatId, messageId, n, at }: EventOf<"sent">) {
     sends.delete(requestId);
     const one = state.unsent.find((unsent) => unsent.id === messageId);
-    if (!one || !state.you) return;
+    if (!one) return;
     // The tab that sent it gets only this answer, so it draws the message from
     // what it sent.
     const { items } = state.rooms[chatId] ?? NOWHERE;
-    onMessage(asSent(one, state.you.memberId, items, { n, at }));
+    onMessage(asSent(one, me, items, { n, at }));
     // Writing in the chat on screen reads it. Any other keeps what's new.
     const chat = state.chats[chatId];
     if (!chat || opened?.chatId !== chatId) return;
@@ -466,8 +468,12 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       ]);
     }
     if (next.is !== "open" || was === "open") return;
-    for (const one of state.unsent)
+    // The connection sends what waited by itself. One that was on its way when
+    // it broke may never have arrived, so it goes again.
+    for (const one of state.unsent) {
       if (one.state === "waiting") waitForAnswer(one.id);
+      else if (one.state === "sending") deliver(one.id);
+    }
     // The connection asks for the last list again by itself, which is no use
     // when that was a later part of it.
     if (!listing.first) askForList(true);
@@ -535,10 +541,12 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       return () => void eventListeners.delete(listener);
     },
 
-    /** Starts with this connection, or with none when there's no service to reach. */
-    start(to: Connection | null) {
+    /** Starts with this member's connection, or with none when there's no service to reach. */
+    start(to: Connection | null, memberId = "") {
       connection = to;
+      me = memberId;
       if (!to) {
+        for (const one of state.unsent) setUnsent(one.id, "failed");
         onConnection({ is: "stopped" });
         setList({ load: "failed" });
         if (opened) setRoom(opened.chatId, { load: "failed" });
@@ -548,6 +556,9 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       onConnection(to.state);
       loadList();
       if (opened) openChat(opened.chatId);
+      // Written before the page was left, or before there was a connection.
+      for (const one of state.unsent)
+        if (one.state !== "failed") deliver(one.id);
     },
     stop() {
       for (const stop of stopListening) stop();

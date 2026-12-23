@@ -320,7 +320,8 @@ export function Bubble({
             })}
             className="underline underline-offset-3 focus-visible:outline-current"
           >
-            {piece.text}
+            {/* Always left to right, whatever the words around it are. */}
+            <bdi dir="ltr">{piece.text}</bdi>
           </a>
         ) : (
           <Fragment key={i}>{piece.text}</Fragment>

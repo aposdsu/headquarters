@@ -283,14 +283,23 @@ function Talk({
     const el = box.current;
     if (!el || !open || !looking()) return;
     if (!model.state.chats[chatId]?.you.unread) return;
+    // The last row whose end is in sight.
+    const edge = el.getBoundingClientRect().bottom + AT_END;
+    const all = log.current!.children;
+    let [from, to] = [0, all.length];
+    while (from < to) {
+      const middle = (from + to) >> 1;
+      if (all[middle]!.getBoundingClientRect().bottom <= edge)
+        from = middle + 1;
+      else to = middle;
+    }
     const { items } = model.state.rooms[chatId]!;
-    const bottom = el.getBoundingClientRect().bottom;
-    const seen = items.findLast((item) => {
-      const row = log.current?.querySelector(
-        `[data-row="${CSS.escape(item.id)}"]`,
-      );
-      return row && row.getBoundingClientRect().bottom <= bottom + AT_END;
-    });
+    let seen;
+    // Days and unsent messages aren't the service's to mark.
+    for (let i = from - 1; i >= 0 && !seen; i--) {
+      const { row } = (all[i] as HTMLElement).dataset;
+      seen = row && items.findLast((item) => item.id === row);
+    }
     if (!seen || seen.n <= readTo.current) return;
     readTo.current = seen.n;
     model.read(chatId, seen.id);
