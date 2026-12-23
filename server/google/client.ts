@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import type { Database } from "../db/index.ts";
 import { Waiting } from "../jobs/outbox.ts";
@@ -37,12 +38,25 @@ export type GoogleDeps = {
 // Fields are set by hand: the scripts that load this file run on plain Node,
 // which can't read `constructor(readonly status: number)`.
 
+/** What Google's refusal says about the next try. */
+type Refusal = {
+  /** When it said to ask again, if it did. */
+  retryAt: Date | null;
+  /** What it answered, without anyone's address. */
+  answer: string;
+};
+const NOTHING_SAID: Refusal = { retryAt: null, answer: "" };
+
 /** Google kept answering that HQ was too fast, or 5xx, after every retry. */
-export class GoogleUnavailable extends Error {
+export class GoogleUnavailable extends Error implements Refusal {
   readonly status: number;
-  constructor(status: number, retries: number) {
+  readonly retryAt: Date | null;
+  readonly answer: string;
+  constructor(status: number, retries: number, said = NOTHING_SAID) {
     super(`Google still answered ${status} after ${retries} retries.`);
     this.status = status;
+    this.retryAt = said.retryAt;
+    this.answer = said.answer;
     this.name = "GoogleUnavailable";
   }
 }
@@ -90,15 +104,31 @@ export function refusedForGood(error: unknown): error is GoogleRequestFailed {
 }
 
 /**
- * Google refused because a daily limit is used up, such as Gmail's sending
- * limit. Retrying the same day won't help, so it isn't
- * retried here.
+ * Which limit Google says is used up: how much the account may send, how many
+ * calls the whole Google Cloud project may make, or how fast the account may
+ * go when that lasts longer than a few seconds.
  */
-export class GoogleDailyLimit extends Error {
+export type GoogleLimit = "sending" | "project" | "speed";
+
+/**
+ * Google refused because a daily limit is used up, such as Gmail's sending
+ * limit. That can last several hours, so it isn't retried here.
+ */
+export class GoogleDailyLimit extends Error implements Refusal {
   readonly status: number;
-  constructor(status: number) {
+  readonly kind: GoogleLimit;
+  readonly retryAt: Date | null;
+  readonly answer: string;
+  constructor(
+    status: number,
+    kind: GoogleLimit = "sending",
+    said = NOTHING_SAID,
+  ) {
     super(`Google answered ${status}: a daily limit is used up.`);
     this.status = status;
+    this.kind = kind;
+    this.retryAt = said.retryAt;
+    this.answer = said.answer;
     this.name = "GoogleDailyLimit";
   }
 }
@@ -216,10 +246,7 @@ export async function googleAnswer(
     deps,
     errors,
   );
-  if (
-    response.status === 403 &&
-    reasonOf(response.json) === "insufficientPermissions"
-  ) {
+  if (lacksPermission(response, account)) {
     const error = new GoogleNeedsPermission(account);
     // Reported once, however much work needs it.
     if (await noteGoogleRefused(db, account, connection.stored)) {
@@ -229,6 +256,25 @@ export async function googleAnswer(
   }
   refuseFailed(response);
   return response;
+}
+
+/**
+ * Whether Google refused for want of a permission. It has more than one way to
+ * say so: the reason seen from Calendar and Drive, the one in Google's shared
+ * list of errors, and Gmail's, whose page names a 401 for a sign-in that is
+ * invalid or lacks a permission. The token was made a moment ago, so a 401 is
+ * never about its age, and connecting the account again is the way out of both.
+ */
+function lacksPermission(
+  { status, json }: Answer,
+  account: GoogleAccount,
+): boolean {
+  if (status === 401) return account === "sending";
+  if (status !== 403) return false;
+  return (
+    reasonOf(json) === "insufficientPermissions" ||
+    detailsOf(json).some((d) => d.reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT")
+  );
 }
 
 const TokenAnswer = z.object({ access_token: z.string().min(1) });
@@ -270,14 +316,25 @@ async function call(
       }
       throw error;
     }
-    if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
-    if (!isTooFast(answer) && answer.status < 500) return answer;
-    if (attempt === retries) {
-      const error = new GoogleUnavailable(answer.status, retries);
+    const limit = dailyLimit(answer);
+    if (limit) {
+      throw new GoogleDailyLimit(answer.status, limit, refusalOf(answer));
+    }
+    const tooFast = isTooFast(answer);
+    if (!tooFast && answer.status < 500) return answer;
+    const wait = FIRST_WAIT_MS * 2 ** attempt;
+    const said = refusalOf(answer);
+    // Google gave a time further off than this wait: asking sooner is refused.
+    const tooSoon =
+      tooFast &&
+      said.retryAt !== null &&
+      said.retryAt.getTime() - now().getTime() > wait;
+    if (attempt === retries || tooSoon) {
+      const error = new GoogleUnavailable(answer.status, attempt, said);
       errors.captureException(error);
       throw error;
     }
-    await sleep(FIRST_WAIT_MS * 2 ** attempt);
+    await sleep(wait);
   }
 }
 
@@ -299,9 +356,9 @@ function isRevoked({ status, json }: Answer): boolean {
   );
 }
 
-// Gmail's sending limit is a 429 (sometimes 403) whose message ends "(Mail
-// sending)" or reads "Daily user sending limit exceeded"; the project's daily
-// quota is a 403 with reason dailyLimitExceeded
+// The account's sending limit is a 429 whose message ends "(Mail sending)"
+// (seen as a 403 too, and as "Daily user sending limit exceeded"), and the
+// project's own daily cap a 403 with the reason dailyLimitExceeded
 // (developers.google.com/workspace/gmail/api/guides/handle-errors).
 const reasonOf = (json: unknown) =>
   ErrorAnswer.safeParse(json).data?.error.errors?.[0]?.reason;
@@ -313,6 +370,58 @@ const ErrorAnswer = z.object({
   }),
 });
 
+// The newer shape, which Google's services share.
+const DetailedAnswer = z.object({
+  error: z.object({
+    details: z.array(
+      z.object({
+        reason: z.string().optional().catch(undefined),
+        retryDelay: z.string().optional().catch(undefined),
+      }),
+    ),
+  }),
+});
+const detailsOf = (json: unknown) =>
+  DetailedAnswer.safeParse(json).data?.error.details ?? [];
+
+/** The longest wait believed: Gmail's limit runs over a day. */
+const LONGEST_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When Google says to ask again. Its page says these answers carry a time but
+ * not where, so each place its services are known to put one is read: the
+ * standard header, the message, and the details.
+ */
+function retryTime({ headers, json }: Answer): Date | null {
+  const at = now().getTime();
+  const header = headers.get("retry-after") ?? "";
+  const message = ErrorAnswer.safeParse(json).data?.error.message ?? "";
+  const delay = detailsOf(json).find((d) => d.retryDelay)?.retryDelay ?? "";
+  const times = [
+    /^\d+$/.test(header) ? at + Number(header) * 1000 : Date.parse(header),
+    Date.parse(
+      /retry after (\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d))/i.exec(
+        message,
+      )?.[1] ?? "",
+    ),
+    at + Number(/^(\d+(?:\.\d+)?)s$/.exec(delay)?.[1] ?? NaN) * 1000,
+  ];
+  const time = times.find((t) => t > at && t <= at + LONGEST_WAIT_MS);
+  return time === undefined ? null : new Date(time);
+}
+
+const ADDRESS = /[^\s"'<>:,;]+@[^\s"'<>:,;]+/g;
+
+const refusalOf = (answer: Answer): Refusal => ({
+  retryAt: retryTime(answer),
+  answer: JSON.stringify({
+    retryAfter: answer.headers.get("retry-after"),
+    body: answer.json,
+  })
+    .replace(ADDRESS, "[address]")
+    .slice(0, 2000),
+});
+
 function isTooFast({ status, json }: Answer): boolean {
   if (status === 429) return true;
   const reason = reasonOf(json);
@@ -322,17 +431,17 @@ function isTooFast({ status, json }: Answer): boolean {
   );
 }
 
-function isDailyLimit({ status, json }: Answer): boolean {
-  const parsed = ErrorAnswer.safeParse(json);
-  if (!parsed.success) return false;
-  const { message, errors } = parsed.data.error;
-  return (
-    ((status === 429 || status === 403) &&
-      /\(Mail sending\)|daily user sending (limit|quota) exceeded/i.test(
-        message ?? "",
-      )) ||
-    (status === 403 && errors?.[0]?.reason === "dailyLimitExceeded")
-  );
+function dailyLimit({ status, json }: Answer): GoogleLimit | null {
+  if (status !== 429 && status !== 403) return null;
+  const message = ErrorAnswer.safeParse(json).data?.error.message ?? "";
+  if (
+    /\(Mail sending\)|daily user sending (limit|quota) exceeded/i.test(message)
+  ) {
+    return "sending";
+  }
+  return status === 403 && reasonOf(json) === "dailyLimitExceeded"
+    ? "project"
+    : null;
 }
 
 function refuseFailed({ status, json }: Answer) {
