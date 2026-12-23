@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { ledgerEntries } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
@@ -813,9 +813,16 @@ test("Confirm a ledger address past the last page shows the last page on a table
   const keeper = await makeLedgerKeeper(`Keeper${t}`);
   await seedRows(keeper, t, category, 120, () => `${y}-03-04`);
   await signIn(context, keeper.email);
+  const isLoad = (request: Request) =>
+    request.isNavigationRequest() && request.frame() === page.mainFrame();
+  let loads = 0;
+  page.on("request", (request) => {
+    if (isLoad(request)) loads += 1;
+  });
 
   for (const width of [1280, 768]) {
     await page.setViewportSize({ width, height: 900 });
+    loads = 0;
     await page.goto(address(y, category, "&page=9"));
     await expect(said(page, "101–120 of 120")).toBeVisible();
     await expect(entryRows(page, t)).toHaveCount(20);
@@ -826,6 +833,12 @@ test("Confirm a ledger address past the last page shows the last page on a table
     await expect(
       main(page).getByRole("button", { name: "Previous", exact: true }),
     ).toBeEnabled();
+    // A page that sends itself on once it shows loads again under the reader,
+    // as much as 1 second later, so give a second load time to start.
+    await page
+      .waitForEvent("request", { predicate: isLoad, timeout: 2_000 })
+      .catch(() => null);
+    expect(loads, `page loads at ${width}px`).toBe(1);
   }
 });
 
