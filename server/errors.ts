@@ -1,10 +1,15 @@
 import { waitUntil } from "@vercel/functions";
 import type { Instrumentation } from "next";
-import { PostHog, type BeforeSendFn } from "posthog-node";
+import {
+  CaptureError,
+  PostHog,
+  type BeforeSendFn,
+  type PostHogOptions,
+} from "posthog-node";
 import { z } from "zod";
 import { isLive, type PostHogEnv } from "../lib/posthog.ts";
 import { now } from "./clock.ts";
-import { withoutValues } from "./log.ts";
+import { logError, withoutValues } from "./log.ts";
 
 // Server errors go to PostHog from the live site only. What's
 // sent is the error itself and where in HQ it happened, never the request:
@@ -24,18 +29,67 @@ export type ErrorClient = {
 /**
  * posthog-node's client on the live site, or one that sends nothing. Each
  * error is sent at once, and Vercel keeps the function running until it's
- * gone (waitUntil), so a short request doesn't drop it.
+ * gone (waitUntil), so a short request doesn't drop it. One PostHog throws
+ * away for being over the month's amount is noted, for the System page.
  */
-export function createErrorClient(env: PostHogEnv): ErrorClient {
+export function createErrorClient(
+  env: PostHogEnv,
+  deps: {
+    fetch?: PostHogOptions["fetch"];
+    noteRefused?: () => Promise<void>;
+  } = {},
+): ErrorClient {
   const key = env.NEXT_PUBLIC_POSTHOG_KEY;
   if (!isLive(env) || !key) return { captureException() {} };
-  return new PostHog(key, {
+  const client = new PostHog(key, {
     host: env.NEXT_PUBLIC_POSTHOG_HOST,
     flushAt: 1,
     flushInterval: 0,
     waitUntil,
     beforeSend: withoutQueryValues,
+    ...(deps.fetch && { fetch: deps.fetch }),
   });
+  client.on("error", (error: unknown) => {
+    logError("An error report didn't reach PostHog", error);
+    if (isOverQuota(error)) waitUntil((deps.noteRefused ?? noteRefused)());
+  });
+  return client;
+}
+
+/**
+ * Whether PostHog threw events away for being over the plan's amount: it
+ * answers 402 when that's all of them, and otherwise names the amount beside
+ * each one it dropped.
+ */
+function isOverQuota(error: unknown): boolean {
+  if (!(error instanceof CaptureError)) return false;
+  return (
+    error.drops.some((drop) => drop.details?.endsWith("_over_quota")) ||
+    (error.cause instanceof Error && /\bHTTP 402\b/.test(error.cause.message))
+  );
+}
+
+/** Notes it once a day for each server: a fault can repeat many times a minute. */
+let notedOn: string | undefined;
+async function noteRefused(): Promise<void> {
+  const today = now().toISOString().slice(0, 10);
+  if (notedOn === today) return;
+  notedOn = today;
+  try {
+    // Loaded only when it's needed, and never where Next.js has no Node.js:
+    // instrumentation.ts is built for there too.
+    if (process.env.NEXT_RUNTIME !== "edge") {
+      const [{ getDb }, { noteErrorsRefused }] = await Promise.all([
+        import("./db/index.ts"),
+        import("./error-quota.ts"),
+      ]);
+      await noteErrorsRefused(getDb());
+    }
+  } catch (error) {
+    // The database may be what's failing. The next error tries again.
+    notedOn = undefined;
+    logError("Couldn't note that PostHog threw an error away", error);
+  }
 }
 
 /**

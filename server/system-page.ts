@@ -18,6 +18,7 @@ import {
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
 import { emailsSentToday } from "./email/send.ts";
+import { errorsRefusedAt } from "./error-quota.ts";
 import {
   loadGoogleStatus,
   oldestWaiting,
@@ -35,6 +36,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const STORAGE_NEAR = 0.8;
 // The first hours of a day say too little about its pace.
 const MIN_DAY_PACE_HOURS = 3;
+// PostHog's month has started again by then, whatever day it starts on.
+const REFUSED_LOOK_MS = 31 * 24 * HOUR_MS;
 
 export type SystemPage = Awaited<ReturnType<typeof readSystemPage>>;
 type Env = Record<string, string | undefined>;
@@ -194,6 +197,11 @@ export function startSystemPage(deps: Deps) {
     };
   }).then((r) => r ?? { read: false as const });
 
+  const errors = attempt(async () => ({
+    read: true as const,
+    refusedAt: await errorsRefusedAt(db),
+  })).then((r) => r ?? { read: false as const });
+
   const all = Promise.all([
     zoneRead,
     timeZone,
@@ -204,6 +212,7 @@ export function startSystemPage(deps: Deps) {
     unrecordedFiles,
     google,
     backups,
+    errors,
   ]).then((readings) => {
     const [
       zoneRead,
@@ -215,6 +224,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      errors,
     ] = readings;
     // In the boxes' order, after what the whole page rests on.
     const kinds = [
@@ -243,6 +253,10 @@ export function startSystemPage(deps: Deps) {
       !backups.read
         ? "backups-unreadable"
         : backups.overdue && "backup-overdue",
+      errors.read &&
+        errors.refusedAt &&
+        readAt.getTime() - errors.refusedAt.getTime() <= REFUSED_LOOK_MS &&
+        "errors-refused",
     ] as const;
     const needsLook = kinds.flatMap((k) =>
       typeof k === "string" ? [{ kind: k }] : [],
@@ -257,6 +271,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      errors,
       needsLook,
     };
   });
@@ -273,6 +288,7 @@ export function startSystemPage(deps: Deps) {
     /** False when no Google account can be used or connected. */
     googleKeyWorks: googleKeyWorks(env),
     backups,
+    errors,
     all,
   };
 }

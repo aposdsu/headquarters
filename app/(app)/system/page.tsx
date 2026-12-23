@@ -260,6 +260,11 @@ async function Boxes() {
               <span className={cn("block text-fg-muted", TYPE.small)}>
                 {note}
               </span>
+              {name === "PostHog" && (
+                <Suspense>
+                  <ErrorsRefused readings={readings} />
+                </Suspense>
+              )}
             </span>
             <ExternalLink aria-hidden className="size-4 text-fg-muted" />
           </a>
@@ -269,12 +274,26 @@ async function Boxes() {
   );
 }
 
+/** Under PostHog's name: when it last threw an error away, while that's recent. */
+async function ErrorsRefused({ readings }: { readings: Readings }) {
+  const { errors, needsLook, timeZone } = await readings.all;
+  if (!errors.read || !errors.refusedAt) return null;
+  if (!needsLook.some((n) => n.kind === "errors-refused")) return null;
+  return (
+    <span className={cn("block text-danger-fg", TYPE.small)}>
+      {/* Placeholder copy, not yet worded by the designer. */}
+      {`Threw an error away on ${formatChapterTime(errors.refusedAt, timeZone, "MMM d")}: the month's free amount was used up. New errors may not reach it until its month starts again.`}
+    </span>
+  );
+}
+
 const hour = (d: Date, timeZone: string) =>
   formatChapterTime(d, timeZone, "h a");
 
 async function NeedsLook({ readings }: { readings: Readings }) {
   const reading = await readings.all;
-  const { needsLook, database, emails, jobs, storage, timeZone } = reading;
+  const { needsLook, database, emails, jobs, storage, errors, timeZone } =
+    reading;
   if (needsLook.length === 0) {
     return (
       <p className={cn("text-fg-muted", TYPE.small)}>
@@ -404,6 +423,16 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         return { href: "#backups", danger: true, text: "Backup overdue" };
       case "backups-unreadable":
         return { href: "#backups", text: "Couldn't read the last backup" };
+      case "errors-refused":
+        // Placeholder copy, not yet worded by the designer.
+        return {
+          href: "#usage",
+          danger: true,
+          text:
+            errors.read && errors.refusedAt
+              ? `PostHog threw an error away on ${date(errors.refusedAt)}`
+              : "PostHog threw an error away",
+        };
     }
   });
   return (
