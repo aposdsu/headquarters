@@ -463,6 +463,17 @@ it("a refused removal ends nothing", async () => {
   await left(officer, [officer.here, officer.elsewhere]);
 });
 
+it("a change undone after the sessions were ended brings them back", async () => {
+  const officer = await person({ admin: true });
+  // The only one who can change permissions would be locked out, which is
+  // checked once the work is done.
+  const refused = await forcePasswordReset(t.db, officer.actor, {
+    memberId: officer.id,
+  });
+  expect(refused).toMatchObject({ ok: false, error: "invalid-input" });
+  await left(officer, [officer.here, officer.elsewhere]);
+});
+
 it("removing someone with no account stops push all the same", async () => {
   const officer = await person({ admin: true });
   const [guest] = await t.db
