@@ -53,6 +53,9 @@ const RECORD = [
   "server/store.ts › loadOrders",
   "server/tasks.ts › readSubmissions",
   "server/tasks.ts › taskFrom",
+  "server/term-review.ts › carriedOver",
+  "server/term-review.ts › loadReviewRows",
+  "server/term-review.ts › saves",
   "server/transitions.ts › loadTransition",
   // Who removed someone, added an admin or connected Google may be gone since.
   "server/members/removal.ts › listRemoved",
@@ -100,6 +103,11 @@ const HERE = [
   "server/search.ts › findMembers",
   "server/tasks.ts › audienceNamer",
   "server/tasks.ts › whosDone",
+  "server/term-review.ts › loadLayout",
+  "server/term-review.ts › statusesGoingIn",
+  "server/term-review.ts › willCarryOver",
+  "server/term-start.ts › decideGrants",
+  "server/term-start.ts › whoCarriesOn",
 ];
 
 /** Who is doing it, or what an email, a notification or the audit log says as it happens. */
@@ -169,7 +177,6 @@ const AS_IT_HAPPENS = [
   "server/notifications/event-changed.ts › sendEventChangedNotices",
   "server/permissions/givers.ts › giversOnly",
   "server/suggestions.ts › tellEditors",
-  "server/term-start.ts › carryGrants",
   "server/term-start.ts › carryHolders",
 ];
 

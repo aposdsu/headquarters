@@ -31,6 +31,8 @@
 //   current switched off  fieldErrors.isCurrent
 //   leaves today     fieldErrors.confirmed
 //   replaces wrong   fieldErrors.replaces  (isCurrent: true without the current term's id)
+//   changes who can change permissions  fieldErrors[""]  (only for someone who
+//                    can't change them; the words are a placeholder)
 // Terms are read straight from the terms table; dates are "YYYY-MM-DD".
 //
 // Manual checks left out: none.
@@ -630,6 +632,169 @@ describe("changing the current term's last day", () => {
     }
     expect(await w.terms()).toEqual(before);
     expect(await w.auditRows()).toEqual([]);
+  });
+});
+
+describe("new dates that change who can change permissions", () => {
+  // Today is Feb 10, 2027, inside Spring 2027. Fall 2026 has ended.
+  const REFUSED = {
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: {
+      "": [
+        "Only someone who can change permissions can save these dates, because they change who else can.\nAsk an admin to do it.",
+      ],
+    },
+  };
+
+  /** An officer who changes terms and can't change permissions, an admin, and
+   * someone who can change permissions in the given term. */
+  async function withSomeoneWhoCan(term: "fall" | "spring" | "next") {
+    const w = await adminWorld();
+    const officer = await w.grantedOnly(
+      "change-term-dates",
+      "change-chapter-settings",
+    );
+    const next = await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+      isCurrent: false,
+    });
+    const them = await w.member();
+    const role = await w.insert(w.s.roles, { name: "Gives permissions" });
+    await w.insert(w.s.rolePermissions, {
+      roleId: role.id,
+      permission: "change-permissions",
+    });
+    await w.insert(w.s.grants, {
+      roleId: role.id,
+      termId: { fall: w.fall, spring: w.spring, next }[term].id,
+      memberId: them.id,
+    });
+    const move = (
+      by: { id: string },
+      termId: string,
+      startsOn: string,
+      endsOn: string,
+    ) =>
+      w.changeTermDates(w.db, w.asActor(by), {
+        termId,
+        startsOn,
+        endsOn,
+        confirmed: true,
+      });
+    return { ...w, officer, next, move };
+  }
+
+  it.each([
+    {
+      what: "giving an ended term dates that haven't ended",
+      term: "fall" as const,
+      startsOn: "2027-06-01",
+      endsOn: "2027-08-14",
+    },
+    {
+      what: "ending this term",
+      term: "spring" as const,
+      startsOn: "2027-01-19",
+      endsOn: "2027-02-09",
+    },
+    {
+      what: "giving this term an earlier last day that's still ahead",
+      term: "spring" as const,
+      startsOn: "2027-01-19",
+      endsOn: "2027-04-30",
+    },
+    {
+      what: "moving this term off today",
+      term: "spring" as const,
+      startsOn: "2027-02-11",
+      endsOn: "2027-05-14",
+    },
+  ])(
+    "Confirm $what, when someone in it can change permissions, is refused for an officer and saved for an admin",
+    async ({ term, startsOn, endsOn }) => {
+      const w = await withSomeoneWhoCan(term);
+      const before = await w.terms();
+      const audits = (await w.auditRows()).length;
+
+      expect(await w.move(w.officer, w[term].id, startsOn, endsOn)).toEqual(
+        REFUSED,
+      );
+      // Refused before being asked about today.
+      expect(
+        await w.changeTermDates(w.db, w.asActor(w.officer), {
+          termId: w[term].id,
+          startsOn,
+          endsOn,
+        }),
+      ).toEqual(REFUSED);
+      expect(await w.terms()).toEqual(before);
+      expect((await w.auditRows()).length).toBe(audits);
+
+      const saved = await w.move(w.me, w[term].id, startsOn, endsOn);
+      expect(saved.ok, JSON.stringify(saved)).toBe(true);
+    },
+  );
+
+  it("Confirm an officer can still give this term a later last day, move next term's dates, and create, rename and mark a term current", async () => {
+    const w = await withSomeoneWhoCan("spring");
+    const actor = w.asActor(w.officer);
+    for (const result of [
+      await w.move(w.officer, w.spring.id, "2027-01-19", "2027-05-21"),
+      await w.move(w.officer, w.next.id, "2027-08-30", "2027-12-10"),
+      await w.createTerm(w.db, actor, {
+        name: "Spring 2028",
+        startsOn: "2028-01-18",
+        endsOn: "2028-05-12",
+        isCurrent: false,
+      }),
+      await w.updateTerm(w.db, actor, {
+        termId: w.next.id,
+        name: "Autumn 2027",
+      }),
+      await w.updateTerm(w.db, actor, {
+        termId: w.next.id,
+        isCurrent: true,
+        replaces: w.spring.id,
+      }),
+    ]) {
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+    }
+  });
+
+  it("Confirm an officer can still move next term's dates when someone in it can change permissions", async () => {
+    const w = await withSomeoneWhoCan("next");
+    const moved = await w.move(
+      w.officer,
+      w.next.id,
+      "2027-08-30",
+      "2027-12-10",
+    );
+    expect(moved.ok, JSON.stringify(moved)).toBe(true);
+  });
+
+  it("Confirm an officer can give this term an earlier last day when nobody in it can change permissions", async () => {
+    const w = await withSomeoneWhoCan("next");
+    const moved = await w.move(
+      w.officer,
+      w.spring.id,
+      "2027-01-19",
+      "2027-04-30",
+    );
+    expect(moved.ok, JSON.stringify(moved)).toBe(true);
+  });
+
+  it("Confirm an officer can still move an ended term nobody could change permissions through", async () => {
+    const w = await withSomeoneWhoCan("spring");
+    const moved = await w.move(
+      w.officer,
+      w.fall.id,
+      "2027-06-01",
+      "2027-08-14",
+    );
+    expect(moved.ok, JSON.stringify(moved)).toBe(true);
   });
 });
 

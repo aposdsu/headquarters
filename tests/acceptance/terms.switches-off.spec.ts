@@ -18,6 +18,7 @@ test("Confirm the Terms pages answer not found while chapter-setup is off, and n
     "/settings/chapter/terms",
     "/settings/chapter/terms/new",
     "/settings/chapter/terms/00000000-0000-4000-8000-000000000001",
+    "/settings/chapter/terms/00000000-0000-4000-8000-000000000001/start",
   ]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(404);

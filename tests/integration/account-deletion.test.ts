@@ -83,7 +83,8 @@ const COLUMNS: Record<string, string> = {
   "term_starts.requirements_carried_by_member_id": did,
   "term_starts.carried_by_member_id": did,
   "term_start_choices.member_id":
-    "What was carried into a term with them, kept like the positions they held.",
+    "What was carried into a term that has started, like the positions they held. What officers chose for one that hasn't goes.",
+  "term_starts.statuses_at_start": nobody,
   "positions.account_email": google,
   // Their profile and history.
   "profile_answers.member_id": CLEARED,
@@ -1045,6 +1046,52 @@ describe("deleting an account", () => {
       ].sort(),
     );
     expect(await t.db.$count(s.eventCars)).toBe(0);
+  });
+
+  it("drops what officers chose about them for a term that hasn't started, and keeps the record of one that has", async () => {
+    const term = async (name: string, startsOn: string, endsOn: string) => {
+      const { id } = await add(s.terms, { name, startsOn, endsOn });
+      return id;
+    };
+    const summer = await term("Summer 2027", "2027-06-01", "2027-08-01");
+    const fall = await term("Fall 2027", "2027-08-23", "2027-12-17");
+    await add(s.termStarts, { termId: summer, settledAt: AT, carriedAt: AT });
+    await add(s.termStarts, { termId: fall, settledAt: AT, reviewedAt: AT });
+    const group = await add(s.groups, { name: "Choir" });
+    const position = await add(s.positions, {
+      groupId: group.id,
+      name: "Singer",
+    });
+    const role = await add(s.roles, { name: "Sings" });
+    const grant = await add(s.grants, {
+      roleId: role.id,
+      termId: ids.term!,
+      memberId: jordan,
+    });
+    for (const termId of [summer, fall]) {
+      for (const memberId of [jordan, sam]) {
+        await add(s.termStartChoices, {
+          termId,
+          positionId: position.id,
+          memberId,
+          carry: true,
+        });
+      }
+    }
+    await add(s.termStartChoices, {
+      termId: fall,
+      grantId: grant.id,
+      carry: true,
+    });
+    await remove();
+    const kept = await t.db.select().from(s.termStartChoices);
+    expect(kept.map((c) => [c.termId, c.memberId]).sort()).toEqual(
+      [
+        [summer, jordan],
+        [summer, sam],
+        [fall, sam],
+      ].sort(),
+    );
   });
 
   it("takes them off as chair of events still to come, and names them as organiser only on past ones", async () => {

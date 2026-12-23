@@ -58,6 +58,7 @@ import {
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { can, loadAccess } from "@/server/permissions/check.ts";
 import { giversOnly } from "@/server/permissions/givers.ts";
+import { askAboutStatus } from "@/server/members/address-check.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Only someone who can change permissions changes who else can: by a position,
@@ -722,4 +723,32 @@ it("names several, and names none to someone who may not see them", async () => 
       refused("it changes who else can").fieldErrors[""][0],
     );
   }
+});
+
+it("asks about an address on restoring only when the status chosen lets them change permissions", async () => {
+  await changeMemberEmail(t.db, w.officer, {
+    memberId: w.pat,
+    email: "pat@example.test",
+  });
+  await removeMember(t.db, w.admin, { memberId: w.pat });
+  await t.db
+    .update(accountTypes)
+    .set({ deletedAt: new Date("2027-02-10T20:00:00Z") })
+    .where(eq(accountTypes.id, w.regular));
+  const restore = async (accountTypeId: string, checked: unknown = []) =>
+    restoreMember(
+      t.db,
+      w.admin,
+      { memberId: w.pat, accountTypeId },
+      await askAboutStatus(t.db, accountTypeId, checked),
+    );
+  expect(await restore(w.steward)).toMatchObject({
+    ok: false,
+    check: [{ email: "pat@example.test" }],
+  });
+  const checked = [{ memberId: w.pat, email: "pat@example.test" }];
+  expect(await restore(w.steward, checked)).toMatchObject({ ok: true });
+
+  expect(await askAboutStatus(t.db, w.plain, [])).toBeUndefined();
+  expect(await askAboutStatus(t.db, undefined, [])).toBeUndefined();
 });

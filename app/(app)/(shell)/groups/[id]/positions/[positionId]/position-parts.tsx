@@ -42,6 +42,7 @@ export function Holders({
   holders,
   members,
   note,
+  nobody,
   removed,
   editable = true,
 }: {
@@ -55,6 +56,8 @@ export function Holders({
   members: PickableMember[];
   /** One muted line above the rows, such as when next term's holders start. */
   note?: string;
+  /** In place of "No one holds this position", such as who has it next. */
+  nobody?: string;
   /** What someone taken off it loses, for the confirmation. */
   removed: string;
   /** False for someone who can see the position but not change it. */
@@ -137,7 +140,9 @@ export function Holders({
           <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>{note}</li>
         )}
         {holders.length === 0 && (
-          <MutedRow>No one holds this position in {term.name}.</MutedRow>
+          <MutedRow>
+            {nobody ?? `No one holds this position in ${term.name}.`}
+          </MutedRow>
         )}
         {holders.map((h) => (
           <li

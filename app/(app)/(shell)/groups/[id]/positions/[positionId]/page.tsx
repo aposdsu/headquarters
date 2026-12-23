@@ -21,7 +21,9 @@ import { can } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listGrants, listRoles } from "@/server/roles";
+import { whoCarriesOn } from "@/server/term-start";
 import { listTerms, termForToday, termIncludingToday } from "@/server/terms";
+import { carriesOnLine } from "../../../carries-on";
 import { loadTransition } from "@/server/transitions";
 import { Page } from "../../../../../_shell/page-frame";
 import { grantLine } from "../../../../permissions/parts";
@@ -139,6 +141,8 @@ export default async function PositionPage({ params }: Props) {
   // Once a hand-over is done, next term's holders have the position's
   // permissions in place of this term's, and between terms nobody has them.
   const handedOver = Boolean(transition?.completedAt);
+  const carriesOn =
+    manage && next ? (await whoCarriesOn(db, next.id))[position.id] : undefined;
   const running = term?.id === (await termIncludingToday(db))?.id;
 
   const facts = [
@@ -215,6 +219,7 @@ export default async function PositionPage({ params }: Props) {
                     : `They get the position's permissions on ${day(next.startsOn)}. ${term.name} holders keep theirs until ${day(term.endsOn)}.`)
                 }
                 holders={people(nextIds)}
+                nobody={carriesOn && carriesOnLine(carriesOn)}
                 members={members}
                 removed={
                   handedOver && running

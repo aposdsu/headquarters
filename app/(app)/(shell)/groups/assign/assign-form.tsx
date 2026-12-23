@@ -16,6 +16,7 @@ import type { GroupRow } from "@/server/groups";
 import { FormButtons } from "../../members/form-buttons";
 import { assignPositions } from "../actions";
 import { Affected } from "../parts";
+import { carriesOnLine } from "../carries-on";
 import { takenOff } from "./taken-off";
 
 // Assign positions: a box per group and a picker per position, all saved
@@ -27,6 +28,7 @@ export function AssignForm({
   term,
   started,
   elsewhere,
+  carriesOn,
   unlisted,
   terms,
   groups,
@@ -37,6 +39,8 @@ export function AssignForm({
   started: boolean;
   /** Who has each position today, for those this term's holders don't decide. */
   elsewhere: Record<string, string[]>;
+  /** For a term HQ will start: who carries on in a position nobody is named for. */
+  carriesOn: Record<string, string[]>;
   /** Holders the picker doesn't offer: no HQ account, or gone from the chapter. */
   unlisted: PickableMember[];
   terms: { id: string; name: string }[];
@@ -192,6 +196,11 @@ export function AssignForm({
                   title={`${p.called} holders for ${term.name}`}
                   noMatchHint="Someone new joins through Membership first."
                 />
+                {!holders[p.id]?.length && carriesOn[p.id] && (
+                  <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                    {carriesOnLine(carriesOn[p.id]!)}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

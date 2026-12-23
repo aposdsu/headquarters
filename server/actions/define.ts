@@ -11,6 +11,7 @@ import {
   whoCanChangePermissions,
 } from "../permissions/last-admin.ts";
 import { can, loadAccess, type Access } from "../permissions/check.ts";
+import { rememberTerm } from "../term-source.ts";
 import {
   addressesToCheck,
   type AddressToCheck,
@@ -22,6 +23,8 @@ import {
   newlyGiving,
   type RefusalPlace,
   permissionGivings,
+  termGivings,
+  termGivingsDiffer,
 } from "../permissions/givers.ts";
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
@@ -479,6 +482,32 @@ async function keepingWhoGivesPermissions<T>(
   const causes = await givingCauses(tx, before, await permissionGivings(tx));
   if (causes) {
     throw new GiversOnly((db) => giversOnly(db, access, causes, options.place));
+  }
+  return result;
+}
+
+/**
+ * Someone's own change to a term's dates, which decide when its positions and
+ * roles count, or to the time zone, which decides what day it is. Refused with
+ * `refusal`, and undone, when it changes who can change permissions and they
+ * can't. Call it with the lock held, and before what HQ does by itself once the
+ * term has changed, which isn't theirs.
+ */
+export async function changingTerm<T>(
+  tx: Database,
+  actor: Actor,
+  permission: Permission,
+  refusal: string,
+  change: () => Promise<T>,
+): Promise<T> {
+  const access = await accessNow(tx, actor, permission);
+  // Before it changes which term today is in.
+  await rememberTerm(tx);
+  if (can(access, "change-permissions")) return change();
+  const before = await termGivings(tx);
+  const result = await change();
+  if (termGivingsDiffer(before, await termGivings(tx))) {
+    throw new InvalidInput("", refusal);
   }
   return result;
 }

@@ -25,7 +25,7 @@ erDiagram
 
 **`feature_switch_audience`**: who a switch set to "some" is on for, one target per row.
 
-**`chapter_settings`**: key/value chapter settings; no row means the default. See [Chapter settings](shared-pieces.md#h-chapter-settings).
+**`chapter_settings`**: key/value chapter settings; no row means the default. `lastTerm` is the last term with records that included today, which a new term carries over in a break; only HQ writes it (`server/term-source.ts`). See [Chapter settings](shared-pieces.md#h-chapter-settings).
 
 **`outbox`**: work outside HQ, queued in the change's transaction and carried out with retries. Key: `key` (unique), `kind`, `payload`, `done_steps`, `attempts`, `last_error`, `claimed_until`, `done_at`.
 

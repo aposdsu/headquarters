@@ -347,18 +347,28 @@ function assembleAccess(from: {
   };
 }
 
+/** What will carry over to a term that hasn't started, from the one before it. */
+export type Carrying = {
+  to: string;
+  from: string;
+  /** `positionId memberId` for each holder who carries on. */
+  holders: ReadonlySet<string>;
+  grantIds: ReadonlySet<string>;
+};
+
 /**
  * Members' access in each of some terms, read the way loadAccess reads today's
  * but from what they held in that term: its positions, its account type and
  * its grants. Gives a lookup by term and member, in a fixed number of queries
- * however many terms and members.
+ * however many terms and members. What's in `carrying` counts as there already.
  */
 export async function loadTermAccess(
   db: Database,
   termIds: readonly string[],
   memberIds: readonly string[],
+  carrying: readonly Carrying[] = [],
 ): Promise<(termId: string, memberId: string) => Access> {
-  const inTerms = [...termIds];
+  const inTerms = [...new Set([...termIds, ...carrying.map((c) => c.from)])];
   const who = [...memberIds];
   const some = inTerms.length > 0 && who.length > 0;
   // One after another: inside a transaction they share one connection.
@@ -420,6 +430,7 @@ export async function loadTermAccess(
   const granted = some
     ? await db
         .select({
+          id: grants.id,
           permission: rolePermissions.permission,
           roleId: roles.id,
           roleName: roles.name,
@@ -437,6 +448,21 @@ export async function loadTermAccess(
           and(inArray(grants.termId, inTerms), eq(grants.needsApproval, false)),
         )
     : [];
+  for (const { to: termId, from, holders, grantIds } of carrying) {
+    const before = <T extends { termId: string }>(rows: T[]) =>
+      rows.filter((r) => r.termId === from).map((r) => ({ ...r, termId }));
+    held.push(
+      ...before(held).filter((h) =>
+        holders.has(`${h.positionId} ${h.memberId}`),
+      ),
+    );
+    granted.push(...before(granted).filter((g) => grantIds.has(g.id)));
+    // A status already set for the new term is the one they'll have.
+    const set = new Set(
+      typed.flatMap((t) => (t.termId === termId ? t.memberId : [])),
+    );
+    typed.push(...before(typed).filter((t) => !set.has(t.memberId)));
+  }
   const editors = some ? await db.select().from(calendarEditors) : [];
 
   const buildsOn = new Map(

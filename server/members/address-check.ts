@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 import { can, type Access } from "../permissions/check.ts";
+import { givingStatuses } from "../permissions/givers.ts";
 import { loadNamesOrFormer } from "./name.ts";
 
 // Someone with no account makes theirs from the invitation sent to their
@@ -29,6 +30,21 @@ const seen = z
 export function askAbout(checked: unknown) {
   const parsed = seen.safeParse(checked);
   return { askFirst: true, checked: parsed.success ? parsed.data : [] };
+}
+
+/**
+ * The same for restoring someone, which asks only when it gives them a status
+ * that lets them change permissions.
+ */
+export async function askAboutStatus(
+  db: Database,
+  accountTypeId: unknown,
+  checked: unknown,
+) {
+  const lets =
+    typeof accountTypeId === "string" &&
+    (await givingStatuses(db)).has(accountTypeId);
+  return lets ? askAbout(checked) : undefined;
 }
 
 /** Who to store as having corrected an address: nobody, for someone who can change permissions. */

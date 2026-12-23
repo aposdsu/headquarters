@@ -2,6 +2,7 @@ import { differenceInCalendarDays, parseISO } from "date-fns";
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   gt,
@@ -13,7 +14,6 @@ import {
   lt,
   lte,
   ne,
-  or,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -31,7 +31,6 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
-  featureSwitches,
   grants,
   groups,
   memberAccountTypes,
@@ -48,16 +47,24 @@ import {
   termStarts,
 } from "./db/schema.ts";
 import { followAccountTypes } from "./dues-tasks.ts";
-import { defaultState, forcedSwitch } from "./features/check.ts";
 import { getGraduationOrder } from "./graduation.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
-import type { Handlers } from "./jobs/outbox.ts";
+import type { Carrying } from "./permissions/check.ts";
+import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
 import { lockMembers } from "./members/lock.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
+import { tellStartedUnreviewed } from "./notifications/new-term.ts";
 import { loadPositionNames } from "./position-names.ts";
+import {
+  rememberTerm,
+  switchedOn,
+  termToCopy,
+  waitingToStart,
+} from "./term-source.ts";
 import { termIncludingToday } from "./terms.ts";
+import { getWaitlistSettings } from "./waitlist.ts";
 
 // Starting a term. Statuses, positions, given roles and requirements are kept
 // a term at a time, so a new term is empty and nobody could work on its first
@@ -70,35 +77,12 @@ import { termIncludingToday } from "./terms.ts";
 // then, or that they chose to leave, is left alone for good, whatever its
 // dates, mark or holders become.
 
-const FEATURE = "start-a-term";
 const KIND = "term-start";
 
-type Term = typeof terms.$inferSelect;
+export type Term = typeof terms.$inferSelect;
 export type Because = NonNullable<
   (typeof termStarts.$inferSelect)["carriedBecause"]
 >;
-
-/**
- * Whether HQ starts terms by itself. It has to be on for everyone, because a
- * job has no member to check. Read each time, not from the list each server
- * keeps for a minute, so turning it off stops it at once.
- */
-async function switchedOn(db: Database): Promise<boolean> {
-  const forced = forcedSwitch(FEATURE);
-  if (forced !== null) return forced;
-  const [row] = await db
-    .select({ state: featureSwitches.state })
-    .from(featureSwitches)
-    .where(eq(featureSwitches.name, FEATURE));
-  return (row?.state ?? defaultState()) === "everyone";
-}
-
-/** One HQ is to carry over, and hasn't yet. */
-const waitingToStart = and(
-  isNotNull(termStarts.settledAt),
-  isNull(termStarts.leftAloneBecause),
-  isNull(termStarts.carriedAt),
-);
 
 /** 11:45 pm on the day before its first day, in the chapter's time zone. */
 const nightBefore = (term: Pick<Term, "startsOn">, timeZone: string) =>
@@ -118,26 +102,37 @@ async function isDue(db: Database, term: Term): Promise<boolean> {
   );
 }
 
-const inChapter = and(isNull(members.removedAt), isNull(members.deletedAt));
+export const inChapter = and(
+  isNull(members.removedAt),
+  isNull(members.deletedAt),
+);
 
 /** A term this close starts unticked, unless someone has reviewed it. */
 const DAYS_SOON = 7;
 
-type LeftAlone = NonNullable<
+export type LeftAlone = NonNullable<
   (typeof termStarts.$inferSelect)["leftAloneBecause"]
 >;
+
+/** Why there's no term to copy. */
+export type NothingToCopy = Extract<LeftAlone, "first" | "source-deleted">;
 
 /** A term that isn't over and that HQ hasn't started, as the switch goes on. */
 export type SwitchOnTerm = {
   id: string;
   name: string;
   startsOn: string;
-  /** The term before it. */
+  /** The term it carries over, as the terms are now. */
   from: string | null;
   /** Whoever turns the switch on chooses, or it's settled. */
   what: "choose" | "carry" | "leave";
   /** Why it's left alone. */
   because: LeftAlone | null;
+  /**
+   * Why there's nothing to carry over so far. It isn't left alone for that: HQ
+   * looks again the evening before it starts.
+   */
+  nothingYet: NothingToCopy | null;
   /** The day it was settled, or null when turning the switch on settles it. */
   settledOn: string | null;
   /** How a choice starts out. */
@@ -147,6 +142,20 @@ export type SwitchOnTerm = {
   people: number;
   statuses: number;
 };
+
+/**
+ * Whether someone reviewed what carries over from this term. A review saved
+ * while another was the one to copy listed other officers, so it doesn't count,
+ * even once that term is deleted and this column is blank.
+ */
+export const isReviewed = (
+  start: Pick<
+    typeof termStarts.$inferSelect,
+    "reviewedAt" | "reviewedFromTermId"
+  >,
+  fromId: string | null | undefined,
+): boolean =>
+  start.reviewedAt !== null && start.reviewedFromTermId === (fromId ?? null);
 
 /**
  * What HQ does with the terms there are, soonest first, for the question asked
@@ -171,6 +180,8 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
     .leftJoin(termStarts, eq(termStarts.termId, terms.id))
     .orderBy(asc(terms.startsOn));
   const settledBefore = all.some(({ start }) => start?.settledAt);
+  const copied = await termToCopy(db);
+  const last = copied === "deleted" ? undefined : copied;
   return all.flatMap(({ term, start, people, statuses }, i): SwitchOnTerm[] => {
     if (start?.carriedAt || term.endsOn < today) return [];
     const daysAway = differenceInCalendarDays(
@@ -178,23 +189,33 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
       parseISO(today),
     );
     const settledAt = start?.settledAt ?? null;
+    // One still ahead runs before this one does.
+    const ahead = all[i - 1]?.term;
+    const next = !ahead || ahead.startsOn <= today;
     const because = ((): LeftAlone | null => {
       if (start?.leftAloneBecause) return start.leftAloneBecause;
-      if (settledAt) return daysAway <= 0 ? "began-while-off" : null;
+      const ran = last?.id === term.id;
+      if (settledAt) return daysAway <= 0 || ran ? "began-while-off" : null;
       if (daysAway <= 0 || term.isCurrent) return "under-way";
-      return i === 0 ? "first" : null;
+      return ran ? "began-while-off" : null;
     })();
+    // Another can still be set up and begin before this one's night.
+    const none = copied === "deleted" && i > 0 ? "source-deleted" : "first";
+    const nothingYet = because || !next || last ? null : none;
     return [
       {
         id: term.id,
         name: term.name,
         startsOn: term.startsOn,
-        from: all[i - 1]?.term.name ?? null,
+        from:
+          (ahead && ahead.startsOn > today ? ahead.name : last?.name) ?? null,
         what: because ? "leave" : settledBefore ? "carry" : "choose",
         because,
+        nothingYet,
         settledOn:
           settledAt && formatChapterTime(settledAt, timeZone, "yyyy-MM-dd"),
-        ticked: daysAway > DAYS_SOON || !!start?.reviewedAt,
+        ticked:
+          daysAway > DAYS_SOON || (!!start && isReviewed(start, last?.id)),
         daysAway,
         people,
         statuses: Number(statuses),
@@ -216,6 +237,7 @@ export async function settleTermsAtSwitchOn(
   chosen: { carry: string[]; leave: string[] } = { carry: [], leave: [] },
 ): Promise<{ carry: string[]; leave: string[] }> {
   await lockLastAdminCheck(tx);
+  await rememberTerm(tx, { orLatest: true });
   const shown = await termsAtSwitchOn(tx);
   const choices = shown.filter((t) => t.what === "choose");
   const answered = [...chosen.carry, ...chosen.leave];
@@ -223,10 +245,9 @@ export async function settleTermsAtSwitchOn(
     answered.length !== choices.length ||
     choices.some((t) => !answered.includes(t.id))
   ) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "terms",
-      "The terms have changed since you opened this. Check them again.",
+      "The terms changed while you had this open, so nothing was saved.",
     );
   }
   const { timeZone } = await getChapterSettings(tx);
@@ -276,6 +297,8 @@ export async function afterTermChange(
   termId: string,
   because: Exclude<Because, "night-before">,
   byMemberId: string,
+  /** They were told it starts as soon as it's saved, and said yes. */
+  agreed = false,
 ): Promise<void> {
   if (!(await switchedOn(tx))) return;
   const { timeZone } = await getChapterSettings(tx);
@@ -288,7 +311,9 @@ export async function afterTermChange(
       .where(lt(terms.startsOn, term.startsOn))
       .limit(1);
     // Nothing to carry over, or no use for it.
-    if (!earlier || term.endsOn < today) return;
+    const copied = await termToCopy(tx);
+    const any = earlier || (copied && copied !== "deleted");
+    if (!any || term.endsOn < today) return;
     await tx.insert(termStarts).values({ termId, settledAt: now() });
   }
   const [start] = await tx
@@ -299,11 +324,20 @@ export async function afterTermChange(
   if (because === "made-current") {
     const running = await termIncludingToday(tx);
     // Requirements follow the mark. The rest follows the dates, so it waits.
-    return running && running.id !== termId
-      ? carryRequirementsEarly(tx, term, byMemberId)
-      : startTerm(tx, termId, because, byMemberId);
+    if (running && running.id !== termId) {
+      return carryRequirementsEarly(tx, term, byMemberId);
+    }
+  } else {
+    await timeStart(tx, termId, nightBefore(term, timeZone));
+    if (!(await isDue(tx, term))) return;
   }
-  await timeStart(tx, termId, nightBefore(term, timeZone));
+  // It can't be undone, so a page that didn't ask is refused.
+  if (!agreed && canCopy(termId, await termToCopy(tx))) {
+    throw new InvalidInput(
+      "starts",
+      `${term.name} would start as soon as you save.`,
+    );
+  }
   await startTerm(tx, termId, because, byMemberId);
 }
 
@@ -353,7 +387,11 @@ async function startDue(db: Database, termId?: string): Promise<void> {
     )
     .orderBy(asc(terms.startsOn));
   for (const { id } of waiting) {
-    await db.transaction((tx) => startTerm(tx, id, "night-before", null));
+    const queued = await db.transaction(async (tx) => {
+      await startTerm(tx, id, "night-before", null);
+      return queuedWorkIn(tx);
+    });
+    if (queued) await deliverSoon();
   }
 }
 
@@ -363,8 +401,14 @@ export const termStartHandlers = (): Handlers => ({
     startDue(db, z.object({ termId: z.uuid() }).parse(payload).termId),
 });
 
-/** The daily check: starts a term that has begun and was missed. */
-export const startDueTerms: DailyTask = ({ db }) => startDue(db);
+/** The daily check: remembers the term today is in, and starts one that has begun and was missed. */
+export const startDueTerms: DailyTask = async ({ db }) => {
+  await db.transaction(async (tx) => {
+    await lockLastAdminCheck(tx);
+    await rememberTerm(tx);
+  });
+  await startDue(db);
+};
 
 /**
  * What carries over to a term unless an officer chose otherwise. It's the same
@@ -372,7 +416,7 @@ export const startDueTerms: DailyTask = ({ db }) => startDue(db);
  * chapter whose officers can't work on the first day is worse off than one
  * where somebody keeps a position a few days too long.
  */
-const startsTicked = {
+export const startsTicked = {
   /** Someone who has graduated out of the chapter doesn't keep a position. */
   holder: (status: string | null, lastInOrder: string | undefined) =>
     status === null || status !== lastInOrder,
@@ -381,28 +425,7 @@ const startsTicked = {
   requirement: () => true,
 };
 
-type Named = { id: string; name: string };
-
-/** The last term before this one that has records: it has begun, or HQ started it. */
-async function termBefore(
-  tx: Database,
-  term: Term,
-): Promise<Named | undefined> {
-  const today = chapterToday((await getChapterSettings(tx)).timeZone);
-  const [from] = await tx
-    .select({ id: terms.id, name: terms.name })
-    .from(terms)
-    .leftJoin(termStarts, eq(termStarts.termId, terms.id))
-    .where(
-      and(
-        lt(terms.startsOn, term.startsOn),
-        or(lte(terms.startsOn, today), isNotNull(termStarts.carriedAt)),
-      ),
-    )
-    .orderBy(desc(terms.startsOn))
-    .limit(1);
-  return from;
-}
+export type Named = { id: string; name: string };
 
 /** One thing that can be carried or left out; the others are null. */
 type Target = {
@@ -417,41 +440,180 @@ const keyOf = (t: Target) =>
     ? `${t.positionId} ${t.memberId}`
     : (t.grantId ?? t.requirementId);
 
-/** What an officer chose for this term, where they chose something. */
-async function loadChoices(tx: Database, termId: string) {
+/**
+ * What an officer chose for this term, where they chose something. `starts` is
+ * how its checkbox would start out now: someone ticked who has graduated since
+ * they saved is left out after all.
+ */
+export async function loadChoices(tx: Database, termId: string) {
   const rows = await tx
     .select()
     .from(termStartChoices)
     .where(eq(termStartChoices.termId, termId));
-  const carry = new Map(rows.map((r) => [keyOf(r), r.carry]));
-  return (target: Target) => carry.get(keyOf(target));
+  const chosen = new Map(rows.map((r) => [keyOf(r), r]));
+  return (target: Target, starts = true): boolean | undefined => {
+    const row = chosen.get(keyOf(target));
+    return row && row.carry && (starts || !row.startedTicked);
+  };
 }
-type Choices = Awaited<ReturnType<typeof loadChoices>>;
+export type Choices = Awaited<ReturnType<typeof loadChoices>>;
 
-/** Keeps what was carried and what wasn't, for the term's own page. */
+/**
+ * Every tick someone can change for a term, by what it's for: how it starts,
+ * and how it stands with the choices saved so far.
+ */
+export async function startingTicks(
+  db: Database,
+  termId: string,
+  from: Named,
+): Promise<Map<string, { starts: boolean; carry: boolean }>> {
+  const [term] = await db.select().from(terms).where(eq(terms.id, termId));
+  const choices = await loadChoices(db, termId);
+  const holders = await decideHolders(db, term, from, choices);
+  const given = (await decideGrants(db, term, from, choices)).filter(
+    (g) => !g.already,
+  );
+  const had = await db
+    .select({ requirementId: requirementTerms.requirementId })
+    .from(requirementTerms)
+    .where(eq(requirementTerms.termId, from.id));
+  return new Map(
+    [
+      ...holders.map((h) => ({ ...h, key: keyOf(h) })),
+      ...given.map((g) => ({ ...g, key: keyOf({ grantId: g.grant.id }) })),
+      ...had.map((r) => {
+        const starts = startsTicked.requirement();
+        return { key: keyOf(r), starts, carry: choices(r) ?? starts };
+      }),
+    ].map(({ key, starts, carry }) => [key!, { starts, carry }]),
+  );
+}
+
+const KIND_COLUMN = {
+  holders: termStartChoices.positionId,
+  grants: termStartChoices.grantId,
+  requirements: termStartChoices.requirementId,
+};
+
+/**
+ * Keeps what was carried and what wasn't, for the term's own page, in place of
+ * what was chosen: that can name someone who has left since, or a position
+ * someone else was named for.
+ */
 async function keepDecided(
   tx: Database,
   termId: string,
+  kind: keyof typeof KIND_COLUMN,
   decided: (Target & { carry: boolean })[],
 ) {
+  await tx
+    .delete(termStartChoices)
+    .where(
+      and(eq(termStartChoices.termId, termId), isNotNull(KIND_COLUMN[kind])),
+    );
   if (!decided.length) return;
   await tx
     .insert(termStartChoices)
-    .values(decided.map((d) => ({ termId, ...d })))
-    .onConflictDoUpdate({
-      target: [
-        termStartChoices.termId,
-        termStartChoices.positionId,
-        termStartChoices.memberId,
-        termStartChoices.grantId,
-        termStartChoices.requirementId,
-      ],
-      set: { carry: sql`excluded.carry` },
+    .values(decided.map((d) => ({ termId, ...d })));
+}
+
+/**
+ * What will carry over to each of these terms that HQ is still to start, with
+ * the choices saved so far: nothing for the rest, or while it isn't starting
+ * terms by itself.
+ */
+export async function whatWillCarry(
+  db: Database,
+  termIds: readonly string[],
+): Promise<Carrying[]> {
+  if (!termIds.length || !(await switchedOn(db))) return [];
+  const waiting = await db
+    .select({ term: terms })
+    .from(termStarts)
+    .innerJoin(terms, eq(terms.id, termStarts.termId))
+    .where(and(waitingToStart, inArray(terms.id, [...termIds])));
+  const from = await termToCopy(db);
+  const carrying: Carrying[] = [];
+  for (const { term } of waiting) {
+    if (!canCopy(term.id, from)) continue;
+    const choices = await loadChoices(db, term.id);
+    const holders = await decideHolders(db, term, from, choices);
+    const given = await decideGrants(db, term, from, choices);
+    carrying.push({
+      to: term.id,
+      from: from.id,
+      holders: new Set(
+        holders.flatMap((h) =>
+          h.carry ? `${h.positionId} ${h.memberId}` : [],
+        ),
+      ),
+      grantIds: new Set(
+        given.flatMap((g) => (g.carry && !g.already ? g.grant.id : [])),
+      ),
     });
+  }
+  return carrying;
+}
+
+/**
+ * Who carries on in each position nobody has been named for in a term HQ is
+ * still to start: their names, or none when everyone was unticked. A position
+ * nobody held, or one that's been handed over, is left out.
+ */
+export async function whoCarriesOn(
+  db: Database,
+  termId: string,
+): Promise<Record<string, string[]>> {
+  if (!(await switchedOn(db))) return {};
+  const [row] = await db
+    .select({ term: terms })
+    .from(termStarts)
+    .innerJoin(terms, eq(terms.id, termStarts.termId))
+    .where(and(waitingToStart, eq(terms.id, termId)));
+  const from = await termToCopy(db);
+  if (!row || !canCopy(termId, from)) return {};
+  // Who has it by then depends on the term still to come first.
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const [sooner] = await db
+    .select({ id: terms.id })
+    .from(terms)
+    .where(
+      and(gt(terms.startsOn, today), lt(terms.startsOn, row.term.startsOn)),
+    )
+    .limit(1);
+  if (sooner) return {};
+  const names: Record<string, string[]> = {};
+  const decided = await decideHolders(
+    db,
+    row.term,
+    from,
+    await loadChoices(db, termId),
+  );
+  for (const h of decided) {
+    names[h.positionId] ??= [];
+    if (h.carry) names[h.positionId]!.push(memberName(h.member));
+  }
+  return names;
 }
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
+
+type Copied = Awaited<ReturnType<typeof termToCopy>>;
+
+/** Why there's nothing to carry over to a term, or null when there is. */
+export function whyAlone(termId: string, from: Copied): LeftAlone | null {
+  if (!from) return "first";
+  if (from === "deleted") return "source-deleted";
+  // It ran already, filled in by hand, and was then moved ahead.
+  return from.id === termId ? "began-while-off" : null;
+}
+
+export const canCopy = (
+  termId: string,
+  from: Copied,
+): from is Exclude<Copied, "deleted" | undefined> =>
+  whyAlone(termId, from) === null;
 
 /**
  * Starts a term, once, if its night has come or someone made it current:
@@ -483,9 +645,17 @@ async function startTerm(
     .for("update");
   if (!term || !start) return;
   if (because !== "made-current" && !(await isDue(tx, term))) return;
-  const from = await termBefore(tx, term);
-  // The terms before it have been deleted since, so there's nothing to carry.
-  if (!from) return;
+  await rememberTerm(tx);
+  const from = await termToCopy(tx);
+  if (!canCopy(termId, from)) {
+    // Until its night comes, another term can still run before it.
+    if (!(await isDue(tx, term))) return;
+    await tx
+      .update(termStarts)
+      .set({ leftAloneBecause: whyAlone(termId, from) })
+      .where(eq(termStarts.termId, termId));
+    return timeStart(tx, termId, null);
+  }
 
   const choices = await loadChoices(tx, termId);
   const gotStatus = await carryStatuses(tx, term, from);
@@ -516,15 +686,42 @@ async function startTerm(
       carriedAt: at,
       carriedByMemberId: byMemberId,
       carriedBecause: because,
+      statusesAtStart: await countStatuses(tx, term),
       ...(!start.requirementsCarriedAt && {
         requirementsCarriedAt: at,
         requirementsCarriedByMemberId: byMemberId,
       }),
     })
     .where(eq(termStarts.termId, termId));
+  // Today may be its last day, and the next daily check too late.
+  await rememberTerm(tx);
   await timeStart(tx, termId, null);
   await followAccountTypes(tx, gotStatus);
   for (const entry of audit) await recordAudit(tx, HQ, entry, at);
+  if (!isReviewed(start, from.id)) {
+    const { timeZone } = await getChapterSettings(tx);
+    const { waking } = await getWaitlistSettings(tx);
+    await tellStartedUnreviewed(tx, term, byMemberId, { waking, timeZone });
+  }
+}
+
+/** How many people in the chapter have each status in a term, in its order. */
+export async function countStatuses(db: Database, term: Named) {
+  return db
+    .select({
+      id: accountTypes.id,
+      name: accountTypes.name,
+      count: count(),
+    })
+    .from(memberAccountTypes)
+    .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+    .innerJoin(
+      accountTypes,
+      eq(accountTypes.id, memberAccountTypes.accountTypeId),
+    )
+    .where(and(eq(memberAccountTypes.termId, term.id), inChapter))
+    .groupBy(accountTypes.id)
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
 }
 
 /** The requirements alone, when a term is made current before its first day. */
@@ -538,8 +735,8 @@ async function carryRequirementsEarly(
     .from(termStarts)
     .where(eq(termStarts.termId, term.id))
     .for("update");
-  const from = await termBefore(tx, term);
-  if (start.requirementsCarriedAt || !from) return;
+  const from = await termToCopy(tx);
+  if (start.requirementsCarriedAt || !canCopy(term.id, from)) return;
   const at = now();
   const audit = await carryRequirements(
     tx,
@@ -614,7 +811,7 @@ async function carryRequirements(
     ...r,
     carry: choices(r) ?? startsTicked.requirement(),
   }));
-  await keepDecided(tx, term.id, decided);
+  await keepDecided(tx, term.id, "requirements", decided);
   const wanted = decided.filter((d) => d.carry);
   if (!wanted.length) return [];
   // One already set for the new term keeps the amounts it was given.
@@ -663,27 +860,40 @@ async function carryRequirements(
   ];
 }
 
+/** Members' statuses last term, beside the ones in the new term. */
+const statusBefore = alias(memberAccountTypes, "status_before");
+
 /**
- * Last term's holders carry on in the positions nobody has been named for. One
- * whose hand-over is finished stays empty: its holders have handed it over.
+ * Who carries on. Last term's holders do, in the positions nobody has been
+ * named for. One whose hand-over is finished stays empty: its holders have
+ * handed it over.
  */
-async function carryHolders(
-  tx: Database,
+export async function decideHolders(
+  db: Database,
   term: Term,
   from: Named,
   choices: Choices,
 ) {
-  const held = await tx
+  const held = await db
     .select({
       positionId: positions.id,
       memberId: positionHolders.memberId,
       member: memberNameColumns,
-      status: memberAccountTypes.accountTypeId,
+      // The one set for the new term, or the one they'd bring into it.
+      status: sql<
+        string | null
+      >`coalesce(${memberAccountTypes.accountTypeId}, ${statusBefore.accountTypeId})`,
     })
     .from(positionHolders)
     .innerJoin(positions, eq(positions.id, positionHolders.positionId))
     .innerJoin(members, eq(members.id, positionHolders.memberId))
-    // Their status going into the new term, carried over just before this.
+    .leftJoin(
+      statusBefore,
+      and(
+        eq(statusBefore.memberId, positionHolders.memberId),
+        eq(statusBefore.termId, from.id),
+      ),
+    )
     .leftJoin(
       memberAccountTypes,
       and(
@@ -699,11 +909,11 @@ async function carryHolders(
       ),
     )
     .orderBy(asc(positions.name), asc(members.lastName), asc(members.id));
-  const named = await tx
+  const named = await db
     .selectDistinct({ id: positionHolders.positionId })
     .from(positionHolders)
     .where(eq(positionHolders.termId, term.id));
-  const handedOver = await tx
+  const handedOver = await db
     .select({ id: positionTransitions.positionId })
     .from(positionTransitions)
     .where(
@@ -713,18 +923,32 @@ async function carryHolders(
       ),
     );
   const settled = new Set([...named, ...handedOver].map((p) => p.id));
-  const last = (await getGraduationOrder(tx)).accountTypeIds.at(-1);
-  const decided = held
+  const last = (await getGraduationOrder(db)).accountTypeIds.at(-1);
+  return held
     .filter((h) => !settled.has(h.positionId))
-    .map((h) => ({
-      ...h,
-      carry:
-        choices({ positionId: h.positionId, memberId: h.memberId }) ??
-        startsTicked.holder(h.status, last),
-    }));
+    .map((h) => {
+      const starts = startsTicked.holder(h.status, last);
+      return {
+        ...h,
+        starts,
+        carry:
+          choices({ positionId: h.positionId, memberId: h.memberId }, starts) ??
+          starts,
+      };
+    });
+}
+
+async function carryHolders(
+  tx: Database,
+  term: Term,
+  from: Named,
+  choices: Choices,
+) {
+  const decided = await decideHolders(tx, term, from, choices);
   await keepDecided(
     tx,
     term.id,
+    "holders",
     decided.map(({ positionId, memberId, carry }) => ({
       positionId,
       memberId,
@@ -751,14 +975,26 @@ async function carryHolders(
   }));
 }
 
-/** The roles given last term, to whoever still exists. */
-async function carryGrants(
-  tx: Database,
-  term: Term,
+const holderOf = (g: typeof grants.$inferSelect) =>
+  [g.roleId, g.groupId, g.positionId, g.accountTypeId, g.memberId].join(" ");
+
+/**
+ * The roles given last term, to whoever still exists. One the same holder
+ * already has for the new term is `already` there, so there's nothing to
+ * decide.
+ */
+export async function decideGrants(
+  db: Database,
+  term: Named,
   from: Named,
   choices: Choices,
 ) {
-  const given = await tx
+  const there = new Set(
+    (await db.select().from(grants).where(eq(grants.termId, term.id))).map(
+      holderOf,
+    ),
+  );
+  const given = await db
     .select({
       grant: grants,
       role: roles.name,
@@ -787,8 +1023,8 @@ async function carryGrants(
     .leftJoin(members, and(eq(members.id, grants.memberId), inChapter))
     .where(eq(grants.termId, from.id))
     .orderBy(asc(roles.name), asc(grants.id));
-  const called = await loadPositionNames(tx);
-  const decided = given.flatMap(
+  const called = await loadPositionNames(db);
+  return given.flatMap(
     ({ grant, role, group, positionId, accountType, member }) => {
       const to =
         group ??
@@ -796,13 +1032,33 @@ async function carryGrants(
         accountType ??
         (member && memberName(member));
       if (!to) return [];
-      const carry = choices({ grantId: grant.id }) ?? startsTicked.grant(grant);
-      return { grant, role, to, carry };
+      const starts = startsTicked.grant(grant);
+      const carry = choices({ grantId: grant.id }) ?? starts;
+      return {
+        grant,
+        role,
+        to,
+        starts,
+        carry,
+        already: there.has(holderOf(grant)),
+      };
     },
+  );
+}
+
+async function carryGrants(
+  tx: Database,
+  term: Term,
+  from: Named,
+  choices: Choices,
+) {
+  const decided = (await decideGrants(tx, term, from, choices)).filter(
+    (d) => !d.already,
   );
   await keepDecided(
     tx,
     term.id,
+    "grants",
     decided.map(({ grant, carry }) => ({ grantId: grant.id, carry })),
   );
   const audit = [];

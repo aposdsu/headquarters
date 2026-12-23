@@ -16,7 +16,15 @@ const DECIDES = [
   "positions",
   "rolePermissions",
   "roles",
+  "terms",
 ];
+
+// Of these, only some columns count: whether a member is removed, and when a
+// term is and whether it's current.
+const COLUMNS = {
+  members: ["removedAt"],
+  terms: ["startsOn", "endsOn", "isCurrent"],
+};
 
 // These start a term, which carries over only what last term's holders had.
 // That's HQ's own work, so it isn't refused for who set it off. Adding one here
@@ -30,8 +38,7 @@ const STARTS_A_TERM = [
 
 // Reading every action's source takes a while on a busy computer.
 it("every action that writes what decides who can change permissions checks who's acting", () => {
-  // Of a member's own record, only whether they're removed counts.
-  const writers = actionWrites({ members: ["removedAt"] }).filter((a) =>
+  const writers = actionWrites(COLUMNS).filter((a) =>
     a.tables.some((table) => DECIDES.includes(table)),
   );
   const names = writers.map((a) => a.name);
@@ -43,6 +50,7 @@ it("every action that writes what decides who can change permissions checks who'
       "groups.delete",
       "members.remove",
       "members.update-from-list",
+      "terms.change-dates",
     ]),
   );
   expect(
@@ -51,6 +59,30 @@ it("every action that writes what decides who can change permissions checks who'
       .map((a) => a.name)
       .sort(),
   ).toEqual(STARTS_A_TERM);
+  // One that turns the check off says whose work it is, in a sentence.
+  for (const a of writers) {
+    if (a.unchecked !== undefined) {
+      expect(a.unchecked, a.name).toMatch(/^(\S+ ){5,}\S+\.$/);
+    }
+  }
   // Finishing a hand-over writes none of them, so the people in it can.
   expect(names).not.toContain("transitions.complete");
+}, 180_000);
+
+it("reads why an action turns the check off", () => {
+  expect(actionWrites(COLUMNS, "tests/support/action-examples")).toEqual([
+    {
+      name: "example.with-reason",
+      tables: ["terms"],
+      checked: false,
+      unchecked: "HQ does this by itself, as an admin set it up to.",
+    },
+    {
+      name: "example.without-reason",
+      tables: ["terms"],
+      checked: false,
+      unchecked: "",
+    },
+    { name: "example.not-set", tables: ["terms"], checked: false },
+  ]);
 }, 180_000);

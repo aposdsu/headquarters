@@ -26,7 +26,18 @@ export type TermQuestion = {
   takesAway: boolean;
   /** The id of the term that stops being current. */
   replaces?: string;
+  /** HQ starts the term as soon as it's saved. */
+  starts?: true;
+  /** Nobody has reviewed what carries over to it. */
+  unreviewed?: true;
 };
+
+/**
+ * Whether HQ carries last term over to the term being saved, and whether
+ * someone has reviewed what; null when it doesn't, or a new term, which can't
+ * have been.
+ */
+export type Carries = { reviewed: boolean } | "new" | null;
 
 export const outsideToday = (name: string): TermQuestion => ({
   title: `${name} won't include today`,
@@ -39,11 +50,11 @@ export const outsideToday = (name: string): TermQuestion => ({
 function makeCurrent(
   name: string,
   next: Dates,
-  current: { id: string; name: string },
-  others: NamedDates[],
+  current: { id: string; name: string } | undefined,
+  dated: NamedDates | undefined,
   today: string,
+  carries: Carries,
 ): TermQuestion {
-  const dated = others.find((t) => includesDay(t, today));
   const ahead = next.startsOn > today;
   const day = monthDay(next.startsOn);
   const over = next.endsOn < today;
@@ -51,7 +62,13 @@ function makeCurrent(
   const ended = over ? `${name} ended on ${monthDay(next.endsOn)}. ` : "";
   const switches = over ? "switch back" : "switch";
   let rest: string;
-  if (dated) {
+  // It's over or has begun: what carries over is asked about on its own.
+  const carried = carries && ahead;
+  if (carried && dated) {
+    rest = `Requirements switch to ${name} now. The ones ticked in What carries over come with it. Everything else follows the dates, so it switches on ${day}.`;
+  } else if (carried) {
+    rest = `${name} starts now, with what's ticked in What carries over. Officers get their permissions on ${day}, its first day.`;
+  } else if (dated) {
     rest = `Requirements ${switches} to ${name} now. Everything else follows the dates, so it ${ahead ? `switches on ${day}` : `stays on ${dated.name}`}.`;
   } else if (over) {
     rest = `HQ switches back to ${name} now, and only admins have their permissions until a term includes today.`;
@@ -62,10 +79,47 @@ function makeCurrent(
   }
   return {
     title: `Make ${name} the current term?`,
-    description: `${ended}${current.name} stops being current. ${rest}`,
+    description: `${ended}${current ? `${current.name} stops being current. ` : ""}${rest}`,
     button: "Make current",
     takesAway: false,
-    replaces: current.id,
+    ...(current && { replaces: current.id }),
+    ...(carried && !dated && { starts: true }),
+    ...(carried && isUnreviewed(carries) && { unreviewed: true }),
+  };
+}
+
+const isUnreviewed = (carries: Carries) =>
+  carries !== null && carries !== "new" && !carries.reviewed;
+
+/** Before saving starts a term, which can't be undone. */
+function startNow(
+  next: NamedDates,
+  today: string,
+  carries: NonNullable<Carries>,
+): TermQuestion {
+  const title = `Start ${next.name} now?`;
+  // HQ starts a term late the evening before, so its first day can be tomorrow.
+  const tomorrow = next.startsOn > today;
+  if (carries !== "new") {
+    return {
+      title,
+      description: `With these dates it ${tomorrow ? "starts tomorrow, and HQ starts a term just before midnight" : "includes today"}, so what's ticked in What carries over takes effect as soon as you save.`,
+      button: "Save and start",
+      takesAway: false,
+      starts: true,
+      ...(isUnreviewed(carries) && { unreviewed: true }),
+    };
+  }
+  const past = next.startsOn < today ? `was ${monthDay(next.startsOn)}` : null;
+  const first = tomorrow
+    ? "is tomorrow, and HQ starts a term just before midnight"
+    : (past ?? "is today");
+  return {
+    title,
+    description: `Its first day ${first}. Last term's officers, roles, requirements and statuses carry over as soon as you save.`,
+    button: "Create and start",
+    takesAway: false,
+    starts: true,
   };
 }
 
@@ -101,6 +155,8 @@ export function termQuestions({
   next,
   others,
   today,
+  carries = null,
+  startsNow,
 }: {
   /** The term as it's saved; null for a new one. */
   saved: Marked | null;
@@ -108,11 +164,29 @@ export function termQuestions({
   others: (Marked & { id: string })[];
   /** Today in the chapter's time zone, "YYYY-MM-DD". */
   today: string;
+  carries?: Carries;
+  /** HQ has just said saving starts it, which the dates alone didn't show. */
+  startsNow?: boolean;
 }): TermQuestion[] {
   const asks: TermQuestion[] = [];
+  // A new term is carried over only from one before it.
+  const over = next.endsOn < today;
+  const first = !others.some((t) => t.startsOn < next.startsOn);
+  // HQ knows better than a page opened before it began starting terms.
+  const comes = startsNow
+    ? (carries ?? (saved ? { reviewed: true } : "new"))
+    : over || first
+      ? null
+      : carries;
+  // And than one opened while the last term still ran.
+  const dated = startsNow
+    ? undefined
+    : others.find((t) => includesDay(t, today));
   const current = others.find((t) => t.isCurrent);
-  if (next.isCurrent && !saved?.isCurrent && current) {
-    asks.push(makeCurrent(next.name, next, current, others, today));
+  // With none to replace, it's asked only when it would start the term.
+  const starting = comes && !dated && next.startsOn > today;
+  if (next.isCurrent && !saved?.isCurrent && (current || starting)) {
+    asks.push(makeCurrent(next.name, next, current, dated, today, comes));
   }
   if (saved && leavesToday(saved, next, today)) {
     asks.push(outsideToday(saved.name));
@@ -122,6 +196,10 @@ export function termQuestions({
     next.endsOn !== saved.endsOn
   ) {
     asks.push(changeLastDay(saved, next.endsOn, others));
+  }
+  const asked = asks.some((q) => q.starts);
+  if (comes && !asked && (startsNow || includesDay(next, today))) {
+    asks.push(startNow(next, today, comes));
   }
   return asks;
 }

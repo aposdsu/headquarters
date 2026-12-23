@@ -35,6 +35,7 @@ import {
   eventSignUps,
   eventWaitlist,
   featureSwitchAudience,
+  grants,
   groupEmailAudiences,
   groupEmails,
   hiddenChapterCalendars,
@@ -58,6 +59,8 @@ import {
   taskAudiences,
   tasks,
   taskSubmissions,
+  termStartChoices,
+  termStarts,
   verifications,
 } from "../db/schema.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
@@ -234,6 +237,29 @@ async function forgetPicks(tx: Database, memberId: string) {
     .update(tasks)
     .set({ approverMemberId: null })
     .where(eq(tasks.approverMemberId, memberId));
+  // What officers chose about them for a term that hasn't started. One that
+  // has is a record of what was carried over.
+  const theirGrants = tx
+    .select({ id: grants.id })
+    .from(grants)
+    .where(eq(grants.memberId, memberId));
+  await tx
+    .delete(termStartChoices)
+    .where(
+      and(
+        or(
+          eq(termStartChoices.memberId, memberId),
+          inArray(termStartChoices.grantId, theirGrants),
+        ),
+        inArray(
+          termStartChoices.termId,
+          tx
+            .select({ id: termStarts.termId })
+            .from(termStarts)
+            .where(isNull(termStarts.carriedAt)),
+        ),
+      ),
+    );
   await dropFromAlerts(tx, memberId);
 }
 
