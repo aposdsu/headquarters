@@ -47,6 +47,8 @@ export type Behavior = {
   /** Everything arrives this much later. */
   slowMs: number;
   offline: boolean;
+  /** The connection was lost: still trying, or given up until `retry`. */
+  lost: "reconnecting" | "stopped" | null;
   /** Every command is refused with "failed". */
   failing: boolean;
   pausedUntil: number | null;
@@ -75,6 +77,11 @@ type Item = Message | SavedLine;
 type Chat = {
   id: string;
   state: ChatState;
+  /**
+   * The chat as it was when each person who's out of it went: all they're shown
+   * of it, so nothing that changes later reaches them.
+   */
+  asTheyLeft: Map<string, ChatState>;
   items: Item[];
   /** The number of the last message each member has read. */
   read: Map<string, number>;
@@ -84,6 +91,8 @@ type Chat = {
 type Tab = {
   memberId: string;
   signedInAt: number;
+  /** Access ended or was never there, so nothing waits to be sent. */
+  shut: boolean;
   tell(event: MessagesEvent): void;
   set(state: ConnectionState): void;
 };
@@ -128,6 +137,7 @@ export function createStandIn({
   const behavior: Behavior = {
     slowMs: 0,
     offline: false,
+    lost: null,
     failing: false,
     pausedUntil: null,
   };
@@ -142,11 +152,11 @@ export function createStandIn({
     lets: person.lets,
     maySend: members.get(person.memberId)?.maySend ?? false,
   });
-  const sizeOf = (chat: Chat) =>
-    chat.state.people.filter((p) => p.inChat).length;
+  const sizeOf = (state: ChatState) =>
+    state.people.filter((p) => p.inChat).length;
   const mayChat = (chat: Chat): MayChat => ({
     kind: chat.state.kind,
-    size: sizeOf(chat),
+    size: sizeOf(chat.state),
     readOnly: chat.state.readOnly,
     takesMessages: chat.state.takesMessages,
   });
@@ -166,6 +176,15 @@ export function createStandIn({
     isAdmin: person.isAdmin,
     gone: person.gone,
   });
+  /** The chat as this person may know it: as it is, or as it was when they went. */
+  const known = (chat: Chat, person: ChatPerson) =>
+    chat.asTheyLeft.get(person.memberId) ?? chat.state;
+  /** The other people, a one-to-one's even once they've left the chapter. */
+  const othersIn = (state: ChatState, person: ChatPerson) =>
+    state.people.filter(
+      (p) =>
+        p.memberId !== person.memberId && (p.inChat || state.kind === "direct"),
+    );
   /** Who's in it now, which someone who's out of it isn't told. */
   const peopleView = (chat: Chat, viewer: ChatPerson) =>
     viewer.inChat
@@ -243,7 +262,7 @@ export function createStandIn({
   }
 
   function chatView(chat: Chat, person: ChatPerson): ChatView {
-    const { state } = chat;
+    const state = known(chat, person);
     const items = visible(chat, person);
     const messages = items.filter((item) => item.kind === "message");
     const last = messages.at(-1) ?? items.at(-1);
@@ -259,15 +278,8 @@ export function createStandIn({
       settings: state.settings,
       readOnly: state.readOnly,
       takesMessages: state.takesMessages,
-      size: sizeOf(chat),
-      first: state.people
-        .filter(
-          (p) =>
-            p.memberId !== person.memberId &&
-            (p.inChat || state.kind === "direct"),
-        )
-        .slice(0, 4)
-        .map(personView),
+      size: sizeOf(state),
+      first: othersIn(state, person).slice(0, 4).map(personView),
       you: {
         ...mayPerson(person),
         lets: person.lets,
@@ -424,22 +436,27 @@ export function createStandIn({
     const all = [...chats.values()]
       .flatMap((chat) => {
         const person = personIn(chat, memberId);
-        return person && person.leftHow !== "left"
-          ? [chatView(chat, person)]
-          : [];
+        if (!person || person.leftHow === "left") return [];
+        const state = known(chat, person);
+        const names = othersIn(state, person).map((p) => p.name);
+        return [
+          {
+            view: chatView(chat, person),
+            names: [state.name ?? "", ...names].map((n) => n.toLowerCase()),
+          },
+        ];
       })
-      .sort((a, b) => b.movedAt - a.movedAt);
+      .sort((a, b) => b.view.movedAt - a.view.movedAt);
     const words = command.search?.trim().toLowerCase();
-    const shown = all.filter(
-      (chat) =>
-        (command.only !== "unread" || chat.you.unread > 0) &&
-        (command.only !== "groups" || chat.kind !== "direct") &&
-        command.only !== "archived" &&
-        (!words ||
-          [chat.name ?? "", ...chat.first.map((p) => p.name)].some((name) =>
-            name.toLowerCase().includes(words),
-          )),
-    );
+    const shown = all
+      .filter(
+        ({ view, names }) =>
+          (command.only !== "unread" || view.you.unread > 0) &&
+          (command.only !== "groups" || view.kind !== "direct") &&
+          command.only !== "archived" &&
+          (!words || names.some((name) => name.includes(words))),
+      )
+      .map(({ view }) => view);
     const from = command.after
       ? shown.findIndex((chat) => chat.chatId === command.after) + 1
       : 0;
@@ -450,7 +467,7 @@ export function createStandIn({
       you: youOf(memberId, member),
       chats: shown.slice(from, to),
       more: to < shown.length,
-      unread: all.filter((chat) => chat.you.unread > 0).length,
+      unread: all.filter(({ view }) => view.you.unread > 0).length,
       archived: 0,
       archivedUnread: 0,
     };
@@ -497,7 +514,12 @@ export function createStandIn({
       id: messageId,
       at: now(),
       from: tab.memberId,
-      sent,
+      sent: {
+        ...sent,
+        mentions: sent.mentions?.filter(
+          (one) => personIn(chat, one.memberId)?.inChat,
+        ),
+      },
     });
     chat.read.set(tab.memberId, message.n);
     return answered(message);
@@ -508,6 +530,7 @@ export function createStandIn({
   /** How a tab's connection is doing, from how the service is behaving. */
   function currentState(): ConnectionState {
     if (behavior.offline) return { is: "offline" };
+    if (behavior.lost) return { is: behavior.lost };
     if (behavior.pausedUntil !== null)
       return { is: "paused", until: behavior.pausedUntil };
     return { is: "open" };
@@ -525,6 +548,7 @@ export function createStandIn({
     const tab: Tab = {
       memberId,
       signedInAt: now(),
+      shut: false,
       tell(event) {
         if (state.is !== "open") return;
         // A copy, as a real connection would give.
@@ -560,6 +584,7 @@ export function createStandIn({
 
     function start() {
       tab.signedInAt = now();
+      tab.shut = false;
       tabs.add(tab);
       later(() => {
         if (!tabs.has(tab)) return;
@@ -567,8 +592,8 @@ export function createStandIn({
         const letIn =
           members.get(memberId)?.mayUse &&
           !(ended !== undefined && accessEnded(tab.signedInAt, ended));
-        tab.set(letIn ? currentState() : { is: "stopped" });
-        if (!letIn) tabs.delete(tab);
+        if (letIn) tab.set(currentState());
+        else shut(tab);
       });
     }
     start();
@@ -594,7 +619,7 @@ export function createStandIn({
           (command.type === "list" || command.type === "open");
         if (
           asksForScreen ||
-          (command.type === "send" && state.is !== "paused")
+          (command.type === "send" && state.is !== "paused" && !tab.shut)
         ) {
           waiting.push(command);
           return "waiting";
@@ -618,27 +643,49 @@ export function createStandIn({
 
   // ---- HQ's calls ----
 
+  function newChat(id: string, state: ChatState): Chat {
+    const chat: Chat = {
+      id,
+      state,
+      asTheyLeft: new Map(),
+      items: [],
+      read: new Map(),
+    };
+    follow(chat, state);
+    chats.set(id, chat);
+    return chat;
+  }
+
+  /** Takes a newer state, keeping the last one each person who went out was in. */
+  function follow(chat: Chat, state: ChatState) {
+    for (const { memberId, inChat } of state.people) {
+      if (inChat) chat.asTheyLeft.delete(memberId);
+      else if (!chat.asTheyLeft.has(memberId))
+        chat.asTheyLeft.set(memberId, chat.state);
+    }
+    chat.state = state;
+  }
+
   const takes: {
     [N in CallName]?: (body: CallBody<N>, about: string) => CallAnswer<N>;
   } = {
     chat({ state, lines }, id) {
-      const chat = chats.get(id) ?? {
-        id,
-        state,
-        items: [],
-        read: new Map<string, number>(),
-      };
-      const before = chats.has(id) ? chat.state : null;
-      chats.set(id, chat);
+      const before = chats.get(id)?.state ?? null;
+      const chat = chats.get(id) ?? newChat(id, state);
       const newer = !before || state.version > before.version;
-      if (newer) chat.state = state;
+      if (before && newer) follow(chat, state);
       // A line is saved by its key even when the state beside it is old.
       for (const line of lines) {
         if (chat.items.some((item) => item.id === line.key)) continue;
         save(chat, { kind: "line", id: line.key, at: line.at, line });
       }
       if (newer) {
-        for (const person of chat.state.people)
+        const wasIn = new Set(
+          before?.people.flatMap((p) => (p.inChat ? [p.memberId] : [])),
+        );
+        for (const person of state.people) {
+          // Someone already out of it isn't told that anything changed.
+          if (!person.inChat && !wasIn.has(person.memberId)) continue;
           for (const tab of tabsOf(person.memberId))
             tab.tell({
               type: "changed",
@@ -647,6 +694,7 @@ export function createStandIn({
               chat: chatView(chat, person),
               people: peopleView(chat, person),
             });
+        }
       }
       return { version: chat.state.version };
     },
@@ -687,10 +735,13 @@ export function createStandIn({
 
   function end(tab: Tab, at: number) {
     tab.tell({ type: "ended", askAgainAt: signInAgainAt(at) });
-    setTimeout(() => {
-      tab.set({ is: "stopped" });
-      tabs.delete(tab);
-    }, behavior.slowMs);
+    setTimeout(() => shut(tab), behavior.slowMs);
+  }
+
+  function shut(tab: Tab) {
+    tab.shut = true;
+    tab.set({ is: "stopped" });
+    tabs.delete(tab);
   }
 
   async function handle(
@@ -737,8 +788,7 @@ export function createStandIn({
 
   if (start) {
     for (const { id, state } of start.members) members.set(id, state);
-    for (const { id, state } of start.chats)
-      chats.set(id, { id, state, items: [], read: new Map() });
+    for (const { id, state } of start.chats) newChat(id, state);
     const items = [
       ...start.messages.map((message) => ({ ...message, line: null })),
       ...start.chats.flatMap(({ id, lines }) =>
