@@ -107,6 +107,7 @@ const HERE = [
   "server/term-review.ts › statusesGoingIn",
   "server/term-review.ts › willCarryOver",
   "server/term-start.ts › decideGrants",
+  "server/term-start.ts › whoCarriesOn",
 ];
 
 /** Who is doing it, or what an email, a notification or the audit log says as it happens. */

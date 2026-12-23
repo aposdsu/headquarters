@@ -158,7 +158,13 @@ async function add(
   [startsOn, endsOn]: Dates,
   by = w.officer,
 ): Promise<string> {
-  const made = await createTerm(t.db, by, { name, startsOn, endsOn });
+  const made = await createTerm(t.db, by, {
+    name,
+    startsOn,
+    endsOn,
+    // Agreed to, for one that starts as soon as it's added.
+    starts: true,
+  });
   if (!made.ok) throw new Error(JSON.stringify(made));
   return made.data.id;
 }

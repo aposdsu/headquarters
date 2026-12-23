@@ -748,7 +748,8 @@ it("refuses to start a term by making it current until that's agreed to, whether
     const [row] = await t.db.select().from(termStarts);
     return [term.isCurrent, row.carriedAt !== null];
   };
-  // Olive opened the page while Spring ran, and saves in the break.
+  // An admin opened the page while Spring ran, and saves in the break.
+  await t.db.insert(admins).values({ memberId: ids.olive });
   pinClock(new Date("2027-06-10T19:00:00Z"));
   expect(await makeCurrent({ replaces: ids.spring })).toEqual(asks);
   expect(await fall()).toEqual([false, false]);
