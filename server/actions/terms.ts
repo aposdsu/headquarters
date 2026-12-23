@@ -19,6 +19,7 @@ import {
   lockLastAdminCheck,
   NotFound,
   type Actor,
+  wouldBeRefused,
 } from "./define.ts";
 
 // Terms. Naming a term and making
@@ -252,9 +253,6 @@ async function setDates(tx: Database, actor: Actor, input: NewDates) {
   );
 }
 
-/** Thrown to undo what was only tried. */
-class Undo extends Error {}
-
 /**
  * Why these dates would be refused for changing who can change permissions, or
  * null. The form reads it before it asks anything about them. Nothing's saved.
@@ -263,20 +261,11 @@ export const readDatesRefusal = defineRead({
   input: z.object({ termId: z.uuid(), startsOn: day, endsOn: day }),
   permission: DATES,
   feature: "chapter-setup",
-  run: async ({ db, actor, input }): Promise<string | null> => {
-    try {
-      return await db.transaction(async (tx) => {
-        await lockLastAdminCheck(tx);
-        await setDates(tx, actor, input);
-        throw new Undo();
-      });
-    } catch (error) {
-      if (error instanceof Undo) return null;
-      if (!(error instanceof InvalidInput)) throw error;
-      // Dates that are wrong in themselves are the save's to refuse.
-      return error.field === "" ? error.message : null;
-    }
-  },
+  run: ({ db, actor, input }) =>
+    wouldBeRefused(db, async (tx) => {
+      await lockLastAdminCheck(tx);
+      await setDates(tx, actor, input);
+    }),
 });
 
 export const changeTermDates = defineAction({

@@ -10,7 +10,7 @@ import { duesTerms, memberAccountTypes, members, terms } from "./db/schema.ts";
 import { leftOn, loadAccounts } from "./dues.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
-import { scheduleJob } from "./jobs/schedule.ts";
+import { moveWaitingJobs, scheduleJob } from "./jobs/schedule.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 
 // The reminder that dues are coming due: one job per term, a week before the
@@ -37,7 +37,7 @@ export async function scheduleDuesReminder(
   term: { id: string; dueOn: string },
 ): Promise<void> {
   const { timeZone } = await getChapterSettings(tx);
-  const at = chapterTimeOnDay(term.dueOn, timeZone, SEND_HOUR, -DAYS_BEFORE);
+  const at = sendTime(term.dueOn, timeZone);
   if (at.getTime() <= now().getTime()) return;
   await scheduleJob(tx, getQStash(), {
     key: `${DUES_REMINDER_KIND}:${term.id}:${term.dueOn}`,
@@ -46,6 +46,17 @@ export async function scheduleDuesReminder(
     timing: "reminder",
     due: at,
   });
+}
+
+const sendTime = (dueOn: string, timeZone: string) =>
+  chapterTimeOnDay(dueOn, timeZone, SEND_HOUR, -DAYS_BEFORE);
+
+/** Moves the reminders already waiting, after the chapter's time zone changed. */
+export async function moveDuesReminders(tx: Database): Promise<void> {
+  const { timeZone } = await getChapterSettings(tx);
+  await moveWaitingJobs(tx, getQStash(), [DUES_REMINDER_KIND], async (job) => ({
+    due: sendTime(payload.parse(job.payload).dueOn, timeZone),
+  }));
 }
 
 /** The handler for "dues-reminder" jobs. */

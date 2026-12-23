@@ -3,8 +3,9 @@ import { addDays, getDay, set, startOfDay } from "date-fns";
 import { and, asc, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
-import { formatChapterTime } from "../chapter-time.ts";
+import { chapterTimeOnDay, formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
 import { events, members } from "../db/schema.ts";
 import {
   countsTowardProgress,
@@ -17,8 +18,8 @@ import { isOn } from "../features/check.ts";
 import type { GoogleDeps } from "../google/client.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 import { deliverSoon, type Handler, type Handlers } from "../jobs/outbox.ts";
-import { scheduleJob } from "../jobs/schedule.ts";
-import { appUrl } from "../jobs/qstash.ts";
+import { moveWaitingJobs, scheduleJob } from "../jobs/schedule.ts";
+import { appUrl, getQStash } from "../jobs/qstash.ts";
 import { wants } from "../notifications/preferences.ts";
 import { unsubscribeUrls } from "../notifications/unsubscribe.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -55,6 +56,20 @@ export function createWeeklyEventsTask(): DailyTask {
       due: sendAt,
     });
   };
+}
+
+/** Moves the Sunday email already waiting, after the chapter's time zone changed. */
+export async function moveWeeklyEvents(
+  tx: Database,
+  from: string,
+  to: string,
+): Promise<void> {
+  await moveWaitingJobs(tx, getQStash(), [WEEKLY_EVENTS_KIND], async (job) => {
+    const was = new Date(payload.parse(job.payload).sendAt);
+    const sunday = formatChapterTime(was, from, "yyyy-MM-dd");
+    const due = chapterTimeOnDay(sunday, to, SEND_HOUR);
+    return { due, payload: { sendAt: due.toISOString() } };
+  });
 }
 
 const payload = z.object({

@@ -13,7 +13,7 @@ import type { Database } from "./db/index.ts";
 import { taskCompletions, tasks, taskSubmissions } from "./db/schema.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
-import { timeJob } from "./jobs/schedule.ts";
+import { moveWaitingJobs, timeJob } from "./jobs/schedule.ts";
 import type { About, Words } from "./notifications/late.ts";
 import type { NotificationAction } from "./notifications/model.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
@@ -55,13 +55,35 @@ export async function timeTaskReminders(
     });
   await timed(
     DUE_KIND,
-    task.how === "dues"
-      ? null
-      : chapterTimeOnDay(task.dueOn, timeZone, SEND_HOUR, -DAYS_BEFORE),
+    task.how === "dues" ? null : sendTime(DUE_KIND, task.dueOn, timeZone),
   );
-  await timed(
-    OVERDUE_KIND,
-    chapterTimeOnDay(task.dueOn, timeZone, SEND_HOUR, 1),
+  await timed(OVERDUE_KIND, sendTime(OVERDUE_KIND, task.dueOn, timeZone));
+}
+
+/** When a task's reminder goes: before its due date, or the day after it. */
+const sendTime = (kind: string, dueOn: string, timeZone: string) =>
+  chapterTimeOnDay(
+    dueOn,
+    timeZone,
+    SEND_HOUR,
+    kind === DUE_KIND ? -DAYS_BEFORE : 1,
+  );
+
+/** Moves the reminders already waiting, after the chapter's time zone changed. */
+export async function moveTaskReminders(tx: Database): Promise<void> {
+  const { timeZone } = await getChapterSettings(tx);
+  await moveWaitingJobs(
+    tx,
+    getQStash(),
+    [DUE_KIND, OVERDUE_KIND],
+    async (job) => {
+      const { taskId } = payload.parse(job.payload);
+      const [task] = await tx
+        .select({ dueOn: tasks.dueOn })
+        .from(tasks)
+        .where(eq(tasks.id, taskId));
+      return task ? { due: sendTime(job.kind, task.dueOn, timeZone) } : null;
+    },
   );
 }
 

@@ -16,7 +16,7 @@ import { eventSignUps, events, members } from "./db/schema.ts";
 import { notSuggested } from "./events.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
-import { timeJob } from "./jobs/schedule.ts";
+import { moveWaitingJobs, timeJob } from "./jobs/schedule.ts";
 import type { About, Words } from "./notifications/late.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
@@ -46,12 +46,7 @@ export async function timeEventReminders(
   if (eventIds.length === 0) return;
   const { timeZone } = await getChapterSettings(tx);
   const rows = await tx
-    .select({
-      id: events.id,
-      startsAt: events.startsAt,
-      createdAt: events.createdAt,
-      reminder: events.reminder,
-    })
+    .select(timing)
     .from(events)
     .where(and(inArray(events.id, eventIds), notSuggested));
   for (const row of rows) {
@@ -60,15 +55,43 @@ export async function timeEventReminders(
       kind: EVENT_REMINDER_KIND,
       payload: { eventId: row.id },
       timing: "reminder",
-      due: isEventReminder(row.reminder)
-        ? reminderTime(
-            row.reminder,
-            { starts: row.startsAt, madeAt: row.createdAt },
-            timeZone,
-          )
-        : null,
+      due: dueOf(row, timeZone),
     });
   }
+}
+
+/** What an event's reminder time is worked out from. */
+const timing = {
+  id: events.id,
+  startsAt: events.startsAt,
+  createdAt: events.createdAt,
+  reminder: events.reminder,
+};
+
+const dueOf = (
+  row: Pick<typeof events.$inferSelect, "startsAt" | "createdAt" | "reminder">,
+  timeZone: string,
+) =>
+  isEventReminder(row.reminder)
+    ? reminderTime(
+        row.reminder,
+        { starts: row.startsAt, madeAt: row.createdAt },
+        timeZone,
+      )
+    : null;
+
+/** Moves the reminders already waiting, after the chapter's time zone changed. */
+export async function moveEventReminders(tx: Database): Promise<void> {
+  const { timeZone } = await getChapterSettings(tx);
+  await moveWaitingJobs(tx, getQStash(), [EVENT_REMINDER_KIND], async (job) => {
+    const { eventId } = payload.parse(job.payload);
+    const [row] = await tx
+      .select(timing)
+      .from(events)
+      .where(eq(events.id, eventId));
+    const due = row && dueOf(row, timeZone);
+    return due ? { due } : null;
+  });
 }
 
 /** The handler for "event-reminder" jobs. */
