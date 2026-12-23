@@ -125,7 +125,7 @@
     ['nw', [['Phone', '', '(858) 555-0173']]]
   ];
   // [name in the file, label, reason]
-  var UP_SKIPPED = [['Sam Ortiz', 'Unknown HQ ID', 'No member has HQ ID 3f9c27d1.'], ['Maya Chen', 'Bad email', '“maya.chen@gmail” isn’t an email address.'], ['Ethan Brooks', 'Bad phone', '“619-555” isn’t a phone number.'], ['Theo King', 'Email in use', 'Grace Liu already uses this address.']];
+  var UP_SKIPPED = [['Sam Ortiz', 'Unknown HQ ID', 'No member has HQ ID 3f9c27d1.'], ['Maya Chen', 'Bad email', '“maya.chen@gmail” isn’t an email address.'], ['Ethan Brooks', 'Bad phone', '“619-555” isn’t a phone number.'], ['Theo King', 'Email in use', 'Grace Liu already uses this address.'], ['Owen Pratt', 'Account deleted', 'This account was deleted, so there’s nothing to update.']];
   var UP_NOTE = { inv: 'Their invitation goes out.', reinv: 'A new invitation goes to this address.' };
   function upNote(c, mm) {
     if (c[3] === 'flag') return '<div class="up-flag">' + U.lbl('attention', 'Signs in with this') + '<div class="row-meta">' + esc(mm.first) + ' signs in with ' + esc(c[1]) + '. HQ emails a link to the new address, and the email changes once ' + esc(mm.first) + ' opens it.</div></div>';

@@ -496,15 +496,17 @@
     cal: ['calendar', 'Calendar account', CALA, 'Keeps the chapter’s calendars and shares them.', '5 calendar changes are waiting.'],
     files: ['folder', 'Files account', FILESA, 'Uploads files to the chapter’s shared files.', 'Uploads to shared files are off.']
   };
-  function gAccount(ctx, kind, state, ro) {
+  // o.to: a new address, saved while the account is still connected as the old one ; o.view: someone who can't change the addresses
+  function gAccount(ctx, kind, state, ro, o) {
+    o = o || {};
     var d = isD(ctx), acc = G_ACC[kind];
-    var addr = acc[2], title = acc[1], what = acc[3];
+    var addr = o.to || acc[2], title = acc[1], what = acc[3];
     var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), wrong: U.lbl('danger', 'Wrong account'), perm: U.lbl('attention', 'Needs reconnecting'), noaddr: U.lbl('', 'Not set up'), none: U.lbl('', 'Not connected'), connecting: '' }[state];
-    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : state === 'wrong' ? 'Connected as priya.raman@aposdsu.org, not ' + addr + '.' : state === 'perm' ? 'HQ needs a permission it didn’t ask for before.' : '';
+    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : state === 'wrong' ? 'Connected as ' + (o.to ? acc[2] : 'priya.raman@aposdsu.org') + ', not ' + addr + '.' : state === 'perm' ? 'HQ needs a permission it didn’t ask for before.' : '';
     var waiting = state === 'broken' || state === 'wrong' ? '<div class="row-meta ad-bad">' + acc[4] + '</div>' : '';
     var gbtn = function (text, busy) { return '<button type="button" class="btn ' + (d ? 'md' : 'lg') + '"' + (busy ? ' disabled aria-busy="true"' : ' data-act="rs:ch-google:' + kind + ':connecting"') + '>' + (busy ? I('loader-circle', 16, 'spin') : window.GOOGLE_G) + '<span class="lt">' + text + '</span></button>'; };
     var btn = ro ? '' : state === 'none' ? gbtn('Continue with Google') : state === 'connecting' ? gbtn('Connecting…', true) : state === 'broken' || state === 'wrong' || state === 'perm' ? gbtn('Reconnect') : '';
-    var meta = '<div class="row-meta">' + (state === 'noaddr' ? 'A developer sets this account’s address first.' : addr) + '</div>' + (ro ? '' : '<div class="row-meta">' + what + '</div>') + (line ? '<div class="row-meta">' + line + '</div>' : '') + waiting;
+    var meta = '<div class="row-meta">' + (state === 'noaddr' ? 'No address yet.' + (ro || o.view ? '' : ' Add it below.') : addr) + '</div>' + (ro ? '' : '<div class="row-meta">' + what + '</div>') + (line ? '<div class="row-meta">' + line + '</div>' : '') + waiting;
     if (d) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + title + '</div>' + meta + '</div><div class="ad-gright">' + label + btn + '</div></div>';
     // Phones and tablets: the state label on the first line, beside the account's name; the button under the text.
     return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title ad-gtop"><span>' + title + '</span>' + label + '</div>' + meta + (btn ? '<div class="ad-gunder">' + btn + '</div>' : '') + '</div></div>';
@@ -515,8 +517,28 @@
     var flash = st.flash === 'wrong' ? U.flash('danger', 'You signed in as priya.raman@aposdsu.org. Sign in as ' + SEND + ' to connect the sending account.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' })
       : st.flash === 'cancelled' ? U.flash('attention', 'Google wasn’t connected. Connect it when you’re ready.')
       : st.flash === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) : null;
-    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send) + gAccount(ctx, 'cal', cal) + gAccount(ctx, 'files', files) });
-    return frame(ctx, CH, 'google', 'Google connection', body, { lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
+    // The addresses (DESIGN.md › Google connection › Account addresses). st.to: the sending account's new address, saved ; st.typed: what's typed
+    // over it ; st.err: bad | cleared ; st.view: someone who can only see them ; st.ask: send | cal | files | two
+    var to = { send: 'mail@app.aposdsu.org', cal: 'events@app.aposdsu.org', files: 'uploads@app.aposdsu.org' };
+    var stops = { send: 'Emails wait until you connect ', cal: 'Calendar changes wait until you connect ', files: 'Uploads to shared files are off until you connect ' };
+    var also = { send: '.', cal: '. The calendars HQ already made stay in ' + CALA + ', where HQ can’t update them anymore.', files: ' and the system admin chooses their folder again.' };
+    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send, false, { to: st.to ? to.send : null, view: st.view }) + gAccount(ctx, 'cal', cal, false, { view: st.view }) + gAccount(ctx, 'files', files, false, { view: st.view }) });
+    var b = null, overlay = '';
+    if (st.view) body += '<p class="t-small muted" style="margin-top:8px">You need Change chapter settings to change these addresses.</p>';
+    else {
+      var state = { send: send, cal: cal, files: files }, bad = st.err === 'bad' ? 'Enter an email address, like name@example.com.' : st.err === 'cleared' ? 'HQ uses this account, so it needs an address. To switch accounts, type the new one.' : null;
+      var addrF = function (kind, ph) {
+        var hit = bad && kind === (st.err === 'bad' ? 'cal' : 'send'), asked = st.ask === kind || (st.ask === 'two' && kind !== 'files');
+        return U.field({ label: G_ACC[kind][1], inp: { value: hit ? (st.err === 'bad' ? 'calendar' : '') : asked || (st.to && kind === 'send') ? to[kind] : state[kind] === 'noaddr' ? '' : G_ACC[kind][2], ph: ph, state: hit ? 'error' : '' }, err: hit ? bad : null });
+      };
+      b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving, 'chapter');
+      body += '<div style="margin-top:32px"><h2 class="t-section">Account addresses</h2><p class="t-small muted measure" style="margin:4px 0 16px">The Google account HQ signs in as for each job. Save an address, then connect the account above.</p><div class="form ad-form">' +
+        addrF('send', 'notifications@yourchapter.org') + addrF('cal', 'calendar@yourchapter.org') + addrF('files', 'files@yourchapter.org') + '</div></div>';
+      if (st.ask === 'two') overlay = confirmIt(ctx, { title: 'Change 2 accounts?', text: 'HQ stops using the old ones now.', go: 'Change addresses', act: 'rsm:ch-google:ask=',
+        extra: '<div style="margin-top:16px">' + U.box({ body: ['send', 'cal'].map(function (k) { return U.row({ title: G_ACC[k][1], meta: stops[k] + to[k] + also[k] }); }).join('') }) + '</div>' });
+      else if (st.ask) overlay = confirmIt(ctx, { title: 'Change the ' + G_ACC[st.ask][1].toLowerCase() + '?', text: 'From now on HQ uses only ' + to[st.ask] + '. ' + stops[st.ask].replace('connect ', 'connect it') + also[st.ask], go: 'Change address', act: st.ask === 'send' ? 'rsm:ch-google:ask=|to=true|send=wrong' : 'rsm:ch-google:ask=' });
+    }
+    return frame(ctx, CH, 'google', 'Google connection', body, { bar: b && b.bar, deskFoot: b && b.deskFoot, overlay: overlay, lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
   };
 
   // The admins' warning, on every page. st.which: send | cal | files | both (sending and calendar) | two (the files account and one other) | all,
@@ -820,7 +842,7 @@
       // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
       sec('Shared file uploads', (st.files === 'none' ? U.box({ body: U.fact('folder', 'HQ shared files', '<span class="ad-attn">HQ’s files account isn’t connected, so uploads to shared files are off. An admin connects it in Settings › Google connection.</span>') })
         : st.files === 'wrong' ? U.box({ body: U.fact('folder', 'HQ shared files', 'HQ’s files account is connected as priya.raman@aposdsu.org, not files@app.aposdsu.org, so uploads to shared files are off. An admin reconnects it as files@app.aposdsu.org in Settings › Google connection.', { bad: true }) })
-        : (st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
+        : (st.folder === 'again' ? '<p class="ad-attn">HQ’s files account is now uploads@app.aposdsu.org. Uploads to shared files are off until you choose the folder again.</p>' : st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
         : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive · as files@app.aposdsu.org') })) +
         '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>')) +
       '<p class="t-small muted" style="margin-top:24px">Changes apply to new uploads. Files already stored don’t change. <a href="#" data-act="toast:Defaults filled in. Save to use them.">Put back the defaults</a></p>';
