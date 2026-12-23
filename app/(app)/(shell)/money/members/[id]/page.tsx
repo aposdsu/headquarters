@@ -165,6 +165,7 @@ export default async function MemberAccountPage({ params }: Props) {
             email={person.email}
             status={person.status}
             profile={profiles && person.hasProfile ? `/members/${id}` : null}
+            deleted={!person.hasProfile}
             today={today}
             changeable={changeable}
             storeCents={others.reduce((sum, r) => sum + r.amountCents, 0)}
@@ -185,7 +186,15 @@ export default async function MemberAccountPage({ params }: Props) {
               feeMenu={fee}
               changeMenu={(c) => {
                 const d = dues.find((x) => x.termId === c.termId);
-                return d && <DuesChangeMenu member={member} dues={d} />;
+                return (
+                  d && (
+                    <DuesChangeMenu
+                      member={member}
+                      dues={d}
+                      canPutBack={person.hasProfile}
+                    />
+                  )
+                );
               }}
               paymentMenu={(p) => (
                 <PaymentMenu

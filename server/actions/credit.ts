@@ -1,14 +1,16 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { parseDuration } from "../../lib/duration.ts";
 import { listCredits } from "../credit.ts";
 import type { Database } from "../db/index.ts";
 import {
   credits,
+  members,
   requirementParts,
   requirements,
   requirementTerms,
 } from "../db/schema.ts";
+import { holdMembership } from "../members/lock.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { currentTerm } from "../requirements.ts";
 import { amountOf, tellCreditChanged } from "../notifications/credit.ts";
@@ -105,6 +107,18 @@ export const addCredit = defineAction({
     const names = await loadMemberNames(tx, [input.memberId]);
     const memberName = names.get(input.memberId)?.name;
     if (!memberName) throw new NotFound("That member");
+    await holdMembership(tx, [input.memberId]);
+    const [gone] = await tx
+      .select({ id: members.id })
+      .from(members)
+      .where(and(eq(members.id, input.memberId), isNotNull(members.deletedAt)));
+    if (gone) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "memberId",
+        `${memberName}'s account was deleted, so credit can't be added for them.`,
+      );
+    }
 
     // Hand credit the member already has here. A new credit counts after
     // all of it, up to the cap.

@@ -22,6 +22,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { forgetStoppedDriver } from "../carpools.ts";
+import { holdDues } from "../dues.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import { replaceSentLink, sendAgain } from "../invitations.ts";
@@ -749,6 +750,7 @@ export const deleteAccount = defineAction({
     if (member.deletedAt) return { id: member.id, name, changed: false };
     if (!member.removedAt) await removeFromChapter(tx, member, actor.memberId);
     await forgetStoppedDriver(tx, member.id);
+    await holdDues(tx, member.id);
     await forgetMember(tx, member, actor.memberId);
     await forgetGoogleCalendar(tx, member);
     // The last-admin check can still refuse after this, so the photo's

@@ -232,6 +232,8 @@ export async function loadAccounts(
         setAt: duesTerms.setAt,
         accountType: accountTypes.pluralName,
         accountTypeName: accountTypes.name,
+        deletedAt: members.deletedAt,
+        changedById: memberDues.changedByMemberId,
       })
       .from(memberAccountTypes)
       .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
@@ -320,9 +322,16 @@ export async function loadAccounts(
   const day = (at: Date) =>
     formatChapterTime(at, settings.timeZone, "yyyy-MM-dd");
   for (const d of dues) {
-    const usualCents = usual.get(d.termId)?.get(d.accountTypeId)?.amount;
+    const typeCents = usual.get(d.termId)?.get(d.accountTypeId)?.amount;
     // No amount anywhere up the type's chain: it doesn't pay dues.
-    if (usualCents === null || usualCents === undefined) continue;
+    if (typeCents === null || typeCents === undefined) continue;
+    // Dues first set since their account was deleted never charge them.
+    if (d.deletedAt && d.ownCents === null && d.setAt >= d.deletedAt) continue;
+    // What deleting their account held them at is what they were charged, and
+    // no officer's change. Held at nothing, there was no charge.
+    const held = d.deletedAt && !d.changedById ? d.ownCents : null;
+    if (held === 0) continue;
+    const usualCents = Math.min(held ?? typeCents, typeCents);
     of(d.memberId).charges.push({
       kind: "dues",
       id: d.termId,
@@ -426,6 +435,37 @@ export async function loadAccounts(
       ];
     }),
   );
+}
+
+/**
+ * Keeps a member's dues at what they are now, for when their account is
+ * deleted: dues are worked out from the statuses they had, which stay, so
+ * without this a type's dues going up later would charge them more. Terms with
+ * dues they weren't charged are kept at nothing. Lower dues still reach them.
+ */
+export async function holdDues(tx: Database, memberId: string) {
+  const set = await tx.select({ termId: duesTerms.termId }).from(duesTerms);
+  if (!set.length) return;
+  const { charges } = (await loadAccounts(tx, [memberId])).get(memberId)!;
+  const owed = new Map(
+    charges.flatMap((c) =>
+      c.kind === "dues" ? [[c.termId, c.amountCents]] : [],
+    ),
+  );
+  await tx
+    .insert(memberDues)
+    .values(
+      set.map(({ termId }) => ({
+        memberId,
+        termId,
+        cents: owed.get(termId) ?? 0,
+        note: "",
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [memberDues.memberId, memberDues.termId],
+      set: { cents: sql`excluded.cents` },
+    });
 }
 
 /**
@@ -1077,6 +1117,7 @@ export async function getMoneyMember(
     initials: memberInitials(m),
     email: m.email,
     status: m.status,
+    /** Not once their account is deleted, when nothing new can be charged to them either. */
     hasProfile: m.deletedAt === null,
   };
 }
