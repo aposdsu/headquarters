@@ -7,6 +7,7 @@ import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
   chapterSettings,
+  emailSends,
   events,
   eventSignUps,
   featureSwitches,
@@ -239,6 +240,16 @@ describe("a delivery's time", () => {
     },
     60_000,
   );
+
+  it("records nobody as emailed whose turn didn't come before the time ran out", async () => {
+    const email = await groupEmail(await people(200));
+    await email.batches();
+    await processOutbox(t.db, groupEmailHandlers({ google: google() }), {
+      limitMs: 60 * SECOND,
+    });
+    expect(sent.length).toBeGreaterThan(0);
+    expect(await t.db.$count(emailSends)).toBe(sent.length);
+  }, 60_000);
 
   it("leaves the sweep time for its daily tasks, and asks for the rest", async () => {
     const email = await groupEmail(await people(200));

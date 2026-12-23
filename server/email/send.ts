@@ -99,16 +99,6 @@ export async function sendEmails(
     );
   for (const { address } of bouncing) byAddress.delete(address);
   if (byAddress.size === 0) return;
-  await db
-    .insert(emailSends)
-    .values(
-      [...byAddress].map(([address, email]) => ({
-        jobKey,
-        address,
-        kind: email.kind,
-      })),
-    )
-    .onConflictDoNothing();
   const records = new Map(
     (
       await db
@@ -125,14 +115,17 @@ export async function sendEmails(
 
   const paced = deps?.paced ?? (!deps?.fetch && !usesFakeGoogle(deps?.env));
   for (const [address, email] of byAddress) {
-    const record = records.get(address)!;
-    if (record.sentAt) continue;
-    if (record.heldUntil && record.heldUntil > now()) {
-      throw new OverDailyLimit(record.heldUntil);
+    const before = records.get(address);
+    if (before?.sentAt) continue;
+    if (before?.heldUntil && before.heldUntil > now()) {
+      throw new OverDailyLimit(before.heldUntil);
     }
     stopIfOutOfTime();
     const message = await compose(settings, email);
     if (paced) await waitForTurn(db, email.kind, deps?.sleep);
+    // Only now that it's about to be tried: HQ takes a record to mean it may
+    // have reached them.
+    const record = before ?? (await recordTry(db, jobKey, address, email.kind));
     try {
       await googleRequest(
         {
@@ -172,6 +165,19 @@ export async function sendEmails(
     timing: "deadline",
     due: addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES),
   });
+}
+
+async function recordTry(
+  db: Database,
+  jobKey: string,
+  address: string,
+  kind: string,
+) {
+  const [record] = await db
+    .insert(emailSends)
+    .values({ jobKey, address, kind })
+    .returning({ id: emailSends.id });
+  return record!;
 }
 
 /** Emails sent during the chapter's day that starts at `start`. */
