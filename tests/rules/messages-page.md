@@ -1,0 +1,5 @@
+# Messages page
+
+- Page behavior is tested on `/test/components/messages`, the whole page on a stand-in service with made-up people and no sign-in, because a test can then choose the chat, the moment (slow, failed, offline and so on) and what arrives.
+- A `messages-test` event on the window makes things happen there (a message arriving, going offline, an answer to waiting sends); a feature that plugs into the page adds to it rather than adding another way in.
+- The made-up chats and their words are shared by these tests, so a feature that adds made-up content keeps the existing chats' newest messages, order and unread counts.
