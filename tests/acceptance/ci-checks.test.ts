@@ -1019,6 +1019,13 @@ describe("The ci workflow", () => {
     // Nothing else runs in that step, nor hears the token from it.
     expect(given[0]).not.toContain(SCRIPT);
     expect(given[0]).not.toMatch(/\b(pnpm|npm|npx|GITHUB_ENV)\b/);
+    // Unless told not to, checkout leaves it in .git/config for every later step.
+    const checkouts = steps.filter((step) =>
+      /uses:\s*actions\/checkout@/.test(step),
+    );
+    expect(checkouts.length).toBeGreaterThan(0);
+    for (const checkout of checkouts)
+      expect(checkout).toMatch(/^ {10}persist-credentials:\s*false\s*$/m);
     expect(head, "not for the whole workflow").not.toMatch(token);
   });
 
