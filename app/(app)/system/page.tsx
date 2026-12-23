@@ -1,5 +1,6 @@
 import {
   Archive,
+  BellRing,
   Calendar,
   ExternalLink,
   Folder,
@@ -417,12 +418,11 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         return { href: "#backups", danger: true, text: "Backup overdue" };
       case "backups-unreadable":
         return { href: "#backups", text: "Couldn't read the last backup" };
-      // Placeholder copy for push, not yet worded by the designer.
       case "push-refused":
         return {
           href: "#push",
           danger: true,
-          text: "Push notifications not going out",
+          text: "Push notifications not working",
         };
       case "push-other-key":
         return {
@@ -803,10 +803,29 @@ function HoursMeter({
   );
 }
 
-/**
- * Why push isn't going out, while it isn't. Placeholder copy, not yet worded by
- * the designer.
- */
+/** The browsers behind each push service, by its maker. */
+const PUSH_BROWSERS: Record<string, string> = {
+  Apple: "iPhones, iPads and Safari",
+  Google: "Chrome and most Android browsers",
+  Mozilla: "Firefox",
+  Microsoft: "Edge",
+};
+
+/** What to do about the rows above it. */
+function LastRow({ children }: { children: ReactNode }) {
+  return (
+    <p
+      className={cn(
+        "border-t border-border-muted px-4 py-3 text-fg-muted",
+        TYPE.small,
+      )}
+    >
+      {children}
+    </p>
+  );
+}
+
+/** Why push isn't going out, while it isn't. */
 async function PushTrouble({
   readings,
   viewer,
@@ -820,63 +839,71 @@ async function PushTrouble({
   const stopped = keysWrong || refused.length > 0;
   if (!stopped && otherKey === 0) return null;
   const timeZone = await readings.timeZone;
-  const time = (d: Date) => formatChapterTime(d, timeZone, "MMM d 'at' h:mm a");
   const setting = (name: string) => (
     <span className="font-mono wrap-anywhere">{name}</span>
   );
+  const notWorking = <StatusLabel variant="danger">Not working</StatusLabel>;
   return (
     <Box id="push" title="Push notifications">
-      <div className="flex flex-col gap-4 p-4">
-        {stopped && (
-          <Flash variant="danger">
-            {keysWrong ? (
-              <p className="font-semibold">
-                HQ can&apos;t send push notifications: its two keys don&apos;t
-                belong together, or one is wrong.
-              </p>
-            ) : (
-              refused.map(({ maker, since }) => (
-                <p key={maker} className="font-semibold">
-                  {maker} has refused HQ&apos;s push key since {time(since)}, so
-                  its devices get no push.
-                </p>
-              ))
-            )}
+      {keysWrong ? (
+        <Row
+          id="push-keys"
+          Icon={BellRing}
+          title="Every device"
+          label={notWorking}
+        >
+          <p>
+            HQ&apos;s two push keys are wrong or don&apos;t belong together, so
+            nobody gets push.
+          </p>
+        </Row>
+      ) : (
+        refused.map(({ maker, since }) => (
+          <Row
+            key={maker}
+            id={`push-${maker.toLowerCase()}`}
+            Icon={BellRing}
+            title={maker}
+            label={notWorking}
+          >
+            {PUSH_BROWSERS[maker] && <p>{PUSH_BROWSERS[maker]}</p>}
             <p>
-              {viewer === "system-admin" ? (
-                <>
-                  {setting("VAPID_PUBLIC_KEY")} and{" "}
-                  {setting("VAPID_PRIVATE_KEY")} in HQ&apos;s settings on Vercel
-                  have to be the pair from the password manager. Put back both,
-                  then redeploy.
-                </>
-              ) : (
-                ASK_SYSTEM_ADMIN
-              )}
+              {`${maker} has refused HQ's push key since ${formatChapterTime(since, timeZone, "MMM d 'at' h:mm a")}, so these devices get no push.`}
             </p>
-          </Flash>
-        )}
-        {otherKey > 0 && (
-          <Flash variant={devices === 0 ? "danger" : "attention"}>
-            <p className="font-semibold">
-              {plural(otherKey, "device")} turned push on with another key, so
-              push is off there.
-            </p>
-            <p>
-              {viewer === "system-admin" ? (
-                <>
-                  If {setting("VAPID_PUBLIC_KEY")} wasn&apos;t meant to change,
-                  put back the copy from the password manager, then redeploy,
-                  and they get push again. If it was, their owners turn push on
-                  again in Settings.
-                </>
-              ) : (
-                "Their owners can turn it on again in Settings."
-              )}
-            </p>
-          </Flash>
-        )}
-      </div>
+          </Row>
+        ))
+      )}
+      {stopped && (
+        <LastRow>
+          {viewer === "system-admin" ? (
+            <>
+              {setting("VAPID_PUBLIC_KEY")} and {setting("VAPID_PRIVATE_KEY")}{" "}
+              in HQ&apos;s settings on Vercel have to be from the same pair. Put
+              back both copies from the password manager, then redeploy.
+              {!keysWrong && " This goes away once a push gets through."}
+            </>
+          ) : (
+            "A setting HQ needs is missing or wrong, and only the system admin can fix it."
+          )}
+        </LastRow>
+      )}
+      {otherKey > 0 && (
+        <>
+          <Row
+            id="push-other-key"
+            Icon={BellRing}
+            title={plural(otherKey, "device")}
+            label={devices === 0 ? notWorking : <StatusLabel>Off</StatusLabel>}
+          >
+            <p>They turned push on with another key, so push is off there.</p>
+          </Row>
+          <LastRow>
+            {viewer === "system-admin"
+              ? "If HQ's push key wasn't meant to change, put back both copies from the password manager, then redeploy, and they get push again. If it was, each member turns push on again in Settings, under Notifications."
+              : "If that was on purpose, each member turns push on again in Settings, under Notifications. If not, ask the system admin to open this page."}
+          </LastRow>
+        </>
+      )}
     </Box>
   );
 }

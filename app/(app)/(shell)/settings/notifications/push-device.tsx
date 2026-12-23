@@ -19,6 +19,7 @@ type DeviceState =
   | "needs-home-screen"
   | "blocked"
   | "off"
+  | "stopped" // Turned on with another push key than HQ's now.
   | "on";
 
 /** Safari on an iPhone or iPad gives push only to apps on the Home Screen. */
@@ -30,7 +31,10 @@ function needsHomeScreen(): boolean {
   return apple && !matchMedia("(display-mode: standalone)").matches;
 }
 
-async function readDevice(endpoints: string[]): Promise<DeviceState> {
+async function readDevice(
+  endpoints: string[],
+  stopped: string[],
+): Promise<DeviceState> {
   if (needsHomeScreen()) return "needs-home-screen";
   if (
     !("serviceWorker" in navigator) ||
@@ -41,25 +45,28 @@ async function readDevice(endpoints: string[]): Promise<DeviceState> {
   }
   if (Notification.permission === "denied") return "blocked";
   const current = await currentSubscription();
+  if (current && endpoints.includes(current.endpoint)) return "on";
+  if (current && stopped.includes(current.endpoint)) return "stopped";
   // One that isn't theirs is from someone else who used this device.
-  return current && endpoints.includes(current.endpoint) ? "on" : "off";
+  return "off";
 }
 
 /** Null until the browser has answered. */
-function useDeviceState(endpoints: string[]) {
+function useDeviceState(endpoints: string[], stopped: string[] = []) {
   const [state, setState] = useState<DeviceState | null>(null);
   // Text, so a new array of the same devices doesn't ask the browser again.
   const known = endpoints.join("\n");
+  const knownStopped = stopped.join("\n");
   useEffect(() => {
     let current = true;
-    readDevice(known.split("\n")).then(
+    readDevice(known.split("\n"), knownStopped.split("\n")).then(
       (read) => current && setState(read),
       () => current && setState("unsupported"),
     );
     return () => {
       current = false;
     };
-  }, [known]);
+  }, [known, knownStopped]);
   return [state, setState] as const;
 }
 
@@ -99,7 +106,7 @@ async function unsubscribe(): Promise<boolean> {
 
 /** The flash above the table and the line under it, for this device. */
 export function PushDevice({
-  setup: { publicKey, endpoints },
+  setup: { publicKey, endpoints, stopped },
   online,
   children,
 }: {
@@ -107,13 +114,13 @@ export function PushDevice({
   online: boolean;
   children: ReactNode;
 }) {
-  const [state, setState] = useDeviceState(endpoints);
+  const [state, setState] = useDeviceState(endpoints, stopped);
   const [busy, setBusy] = useState(false);
   // Safari wants the browser's question and the subscription straight from the
   // press, so what subscribing needs is ready before it.
   const ready = useRef<ReturnType<typeof prepare>>(undefined);
   useEffect(() => {
-    if (state !== "off") return;
+    if (state !== "off" && state !== "stopped") return;
     ready.current = prepare();
     // The press tries again, and says so if that fails too.
     ready.current.catch(() => {});
@@ -145,23 +152,31 @@ export function PushDevice({
     return true;
   };
 
+  const turnOnButton = (
+    <Button
+      size="small"
+      busy={busy}
+      disabled={!online}
+      onClick={() => void run(turnOn)}
+    >
+      Turn on push for this device
+    </Button>
+  );
+
   return (
     <>
       {state === "off" && (
-        <Flash
-          variant="info"
-          action={
-            <Button
-              size="small"
-              busy={busy}
-              disabled={!online}
-              onClick={() => void run(turnOn)}
-            >
-              Turn on push for this device
-            </Button>
-          }
-        >
+        <Flash variant="info" action={turnOnButton}>
           Push goes to devices where you turn it on.
+        </Flash>
+      )}
+      {state === "stopped" && (
+        <Flash variant="attention" action={turnOnButton}>
+          Push stopped on this device.
+          <span className="block">
+            HQ&apos;s setup for push changed. Turn it on again to keep getting
+            it here.
+          </span>
         </Flash>
       )}
       {state === "blocked" && (
