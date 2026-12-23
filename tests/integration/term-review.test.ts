@@ -23,10 +23,12 @@ import {
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
-import { loadAccess } from "@/server/permissions/check.ts";
+import { can, loadAccess, loadTermAccess } from "@/server/permissions/check.ts";
 import { givesPermissions } from "@/server/permissions/givers.ts";
 import type { Permission } from "@/server/permissions/list.ts";
+import { termsToReady } from "@/server/setup.ts";
 import { loadReviewRows, loadTermReview } from "@/server/term-review.ts";
+import { whatWillCarry, whoCarriesOn } from "@/server/term-start.ts";
 import { loadToDo } from "@/server/term-to-do.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -530,4 +532,44 @@ it("names the term it would carry over from now, and says when that has changed 
   });
   expect(await save(summer.id)).toMatchObject({ ok: true });
   expect(await record()).toMatchObject({ reviewedFrom: null });
+});
+
+it("says who carries on in a position nobody is named for, until someone is", async () => {
+  const { president, historian } = ids;
+  expect(await whoCarriesOn(t.db, ids.fall)).toEqual({
+    [president]: ["Maya Chen"],
+    [historian]: ["Maya Chen"],
+  });
+  expect(await untick(historian)).toMatchObject({ ok: true });
+  expect((await whoCarriesOn(t.db, ids.fall))[historian]).toEqual([]);
+  // Nothing carries over to a term that has begun without being settled.
+  expect(await whoCarriesOn(t.db, ids.spring)).toEqual({});
+});
+
+it("counts who and what will carry over as there already in the term's permissions", async () => {
+  const access = async () => {
+    const carrying = await whatWillCarry(t.db, [ids.fall]);
+    const of = await loadTermAccess(t.db, [ids.fall], [ids.maya], carrying);
+    return can(of(ids.fall, ids.maya), "change-permissions");
+  };
+  expect(await access()).toBe(true);
+  await reviewAsAdmin([
+    { positionId: ids.president, memberId: ids.maya, carry: false },
+  ]);
+  expect(await access()).toBe(false);
+  // Unticked, she has nothing there, whoever reads it without what carries.
+  const plain = await loadTermAccess(t.db, [ids.fall], [ids.maya]);
+  expect(can(plain(ids.fall, ids.maya), "change-permissions")).toBe(false);
+});
+
+it("asks officers at home to review a term from 14 days before, until they have", async () => {
+  const asked = async () =>
+    (await termsToReady(t.db)).find((r) => r.id === ids.fall)?.unreviewed ??
+    false;
+  pinClock(new Date("2027-08-08T19:00:00Z"));
+  expect(await asked()).toBe(false);
+  pinClock(new Date("2027-08-09T19:00:00Z"));
+  expect(await asked()).toBe(true);
+  await reviewAsAdmin([]);
+  expect(await asked()).toBe(false);
 });
