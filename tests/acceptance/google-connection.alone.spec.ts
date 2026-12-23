@@ -1,4 +1,7 @@
 import type { Page } from "@playwright/test";
+import { inArray } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { chapterSettings } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { SEEDED, click, shot } from "./shell-helpers";
 import {
@@ -60,6 +63,37 @@ const CALENDAR_SCOPES = [
 const IDENTITY_SCOPES = ["openid", "email"];
 const CALENDAR_MAY_ALSO =
   "https://www.googleapis.com/auth/calendar.events.readonly";
+
+const FIELD = {
+  sending: "Address for email",
+  calendar: "Address for calendars",
+  files: "Address for file uploads",
+};
+const NOT_AN_ADDRESS = "Enter an email address, like name@example.com.";
+
+const field = (page: Page, account: keyof typeof FIELD) =>
+  page.getByLabel(FIELD[account], { exact: true });
+const save = (page: Page) =>
+  click(page.getByRole("button", { name: "Save changes" }));
+const saved = (page: Page) => page.getByText("Saved.", { exact: true }).first();
+const question = (page: Page, name: string) =>
+  page
+    .getByRole("dialog", { name })
+    .or(page.getByRole("alertdialog", { name }));
+
+async function savedAddresses() {
+  const rows = await getDb()
+    .select()
+    .from(chapterSettings)
+    .where(
+      inArray(chapterSettings.name, [
+        "sendingEmail",
+        "calendarEmail",
+        "filesEmail",
+      ]),
+    );
+  return Object.fromEntries(rows.map((r) => [r.name, r.value]));
+}
 
 const reconnect = (page: Page) =>
   page
@@ -381,6 +415,136 @@ test("Confirm a member without the permission can't finish connecting an account
   } finally {
     await other.close();
   }
+});
+
+// ---- the accounts' addresses -----------------------------------------------------
+
+test("Confirm an admin can type the three account addresses, save them and then connect the sending account", async ({
+  context,
+  page,
+}, testInfo) => {
+  const files = "files@example.test";
+  await setAddresses(false);
+  await signIn(context, SEEDED.admin);
+  await page.goto(SCREEN);
+  await expect(
+    page.getByRole("heading", { name: "Account addresses" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    document.body.dataset.sameLoad = "yes";
+  });
+  await field(page, "sending").fill(ADDRESS.sending);
+  await field(page, "calendar").fill(ADDRESS.calendar);
+  await field(page, "files").fill(files);
+  await save(page);
+
+  await expect(saved(page)).toBeVisible();
+  // The box above shows them, with a button each, on the same page load.
+  for (const address of [ADDRESS.sending, ADDRESS.calendar, files])
+    await expect(page.getByText(address)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Continue with Google" }),
+  ).toHaveCount(3);
+  await expect(page.locator("body")).toHaveAttribute("data-same-load", "yes");
+  await shot(page, testInfo, "account-addresses-saved");
+  expect(await savedAddresses()).toEqual({
+    sendingEmail: ADDRESS.sending,
+    calendarEmail: ADDRESS.calendar,
+    filesEmail: files,
+  });
+
+  await click(accountButton(page, "sending", "Continue with Google"));
+  await signInOnGoogle(page, ADDRESS.sending);
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  expect((await savedConnection("sending"))?.email).toBe(ADDRESS.sending);
+});
+
+test("Confirm something that isn't an email address, or an emptied one, shows an error under its field, takes focus and saves nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const before = {
+    sendingEmail: ADDRESS.sending,
+    calendarEmail: ADDRESS.calendar,
+  };
+  await signIn(context, SEEDED.admin);
+  for (const value of ["not-an-address", ""]) {
+    await page.goto(SCREEN);
+    await field(page, "calendar").fill("dates@example.test");
+    await field(page, "sending").fill(value);
+    await save(page);
+    // One error only: the files address, never set, may stay empty.
+    await expect(page.getByText(NOT_AN_ADDRESS)).toHaveCount(1);
+    await expect(field(page, "sending")).toHaveAccessibleDescription(
+      new RegExp("Enter an email address, like name@example\\.com\\."),
+    );
+    await expect(field(page, "sending")).toBeFocused();
+    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
+    expect(await savedAddresses()).toEqual(before);
+  }
+  await shot(page, testInfo, "account-address-invalid");
+});
+
+test("Confirm changing a connected account's address asks first, and then shows the wrong account until it's reconnected as the new one", async ({
+  context,
+  page,
+}, testInfo) => {
+  const next = "announcements@example.test";
+  const capitals = ADDRESS.sending.toUpperCase();
+  await seedConnection("sending", false);
+  await seedConnection("calendar", true);
+  await signIn(context, SEEDED.admin);
+  await page.goto(SCREEN);
+
+  // Only the letter case differs: nothing to ask.
+  await field(page, "sending").fill(capitals);
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+
+  // Two accounts at once, one of them one Google ended access to.
+  await page.goto(SCREEN);
+  await field(page, "sending").fill(next);
+  await field(page, "calendar").fill("dates@example.test");
+  await save(page);
+  const both = question(page, "Change these accounts?");
+  await expect(
+    both.getByRole("button", { name: "Change addresses" }),
+  ).toBeVisible();
+  await click(both.getByRole("button", { name: "Cancel" }));
+  await expect(both).toHaveCount(0);
+  expect(await savedAddresses()).toEqual({
+    sendingEmail: capitals,
+    calendarEmail: ADDRESS.calendar,
+  });
+
+  await page.goto(SCREEN);
+  await field(page, "sending").fill(next);
+  await save(page);
+  const one = question(page, "Change the sending account?");
+  await expect(one).toBeVisible();
+  await shot(page, testInfo, "change-sending-account-asks");
+  await click(one.getByRole("button", { name: "Change address" }));
+  await expect(one).toHaveCount(0);
+  await expect(page.getByText("Wrong account", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(`Connected as ${ADDRESS.sending}, not ${next}.`),
+  ).toBeVisible();
+  expect((await savedAddresses()).sendingEmail).toBe(next);
+  await shot(page, testInfo, "sending-account-address-changed");
+
+  await click(accountButton(page, "sending", "Reconnect"));
+  await signInOnGoogle(page, next);
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(page.getByText("Wrong account")).toHaveCount(0);
+  expect((await savedConnection("sending"))?.email).toBe(next);
 });
 
 // ---- the files account ----------------------------------------------------------
