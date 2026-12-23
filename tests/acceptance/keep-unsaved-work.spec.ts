@@ -8,16 +8,19 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { execMemberId } from "./events-helpers";
 import {
+  CHANGED,
   changedFlash,
   expectChangedNotice,
+  expectFocusInside,
   expectNoticeInside,
+  flash,
   loadLatest,
   pressRenewing,
   takeTheLatest,
   whileRenewing,
 } from "./keep-unsaved-work-helpers";
 import { THIS_TERM, makeMember, tag } from "./roster-helpers";
-import { SEEDED, click, needsDatabase } from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase } from "./shell-helpers";
 import {
   ENDED_ON_SERVER,
   expectSignedOut,
@@ -156,6 +159,7 @@ test("Confirm the question about who a requirement's change affects also says so
   const ask = page.getByRole("dialog", { name: "Save the new cap?" });
   await expect(ask).toBeVisible();
   await expectNoticeInside(ask);
+  await expectFocusInside(ask);
   await click(ask.getByRole("button", { name: "Cancel" }));
   await expect(field(page, "Cap on outside credit (Optional)")).toHaveValue(
     "30m",
@@ -196,12 +200,84 @@ test("Confirm a requirement deleted by someone else keeps what was typed to copy
   await sql("delete from requirements where id = $1", [r.id]);
   await pressRenewing(page, button(page, "Save changes"));
 
-  await expect(page.getByText(gone("requirement"))).toBeVisible();
+  await expect(flash(page, gone("requirement"))).toBeFocused();
   await expect(field(page, "Name")).toHaveValue(typed);
   await expect(loadLatest(page)).toHaveCount(0);
 
   const response = await page.goto(`${r.path}/edit`);
   expect(response?.status()).toBe(404);
+});
+
+/** Enough on the form that its top is far above its end, on a phone. */
+async function fillToTheEnd(page: Page) {
+  for (const [i, name] of ["Alpha", "Bravo", "Delta", "Echo"].entries()) {
+    await click(button(page, "Add a part"));
+    await field(page, `Part ${i + 2}`).fill(name);
+  }
+  await button(page, "Delete requirement…").scrollIntoViewIfNeeded();
+  await expect(field(page, "Name")).not.toBeInViewport();
+}
+
+test("Confirm on a phone, a save from the bottom of a long form for a deleted requirement brings the notice into view with focus", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only a phone's screen is this far from the top.");
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await click(button(page, "Add a part"));
+  await field(page, "Part 1").fill("Campus");
+  await fillToTheEnd(page);
+  await sql("delete from requirements where id = $1", [r.id]);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  const notice = flash(page, gone("requirement"));
+  await expect(notice).toBeFocused();
+  await expect(notice).toBeInViewport();
+});
+
+test("Confirm on a phone, a refused save from the bottom of a long form that someone else changed brings the notice into view with focus", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only a phone's screen is this far from the top.");
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await sql("update requirements set name = $2 where id = $1", [
+    r.id,
+    `Renamed ${tag()}`,
+  ]);
+  await typeRefusedRequirement(page);
+  await fillToTheEnd(page);
+  await saveRefusedRequirement(page);
+
+  const notice = flash(page, CHANGED);
+  await expect(notice).toBeFocused();
+  await expect(notice).toBeInViewport();
+});
+
+test("Confirm with someone else's change showing, a field with its own error keeps the focus it takes", async ({
+  context,
+  page,
+}) => {
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await sql("update requirements set name = $2 where id = $1", [
+    r.id,
+    `Renamed ${tag()}`,
+  ]);
+  await typeRefusedRequirement(page);
+  await saveRefusedRequirement(page);
+  await expectChangedNotice(page);
+
+  await field(page, "Name").fill("");
+  await click(button(page, "Save changes"));
+  await expect(page.getByText("Give the requirement a name.")).toBeVisible();
+  await expect(field(page, "Name")).toBeFocused();
+  await expect(changedFlash(page)).toBeVisible();
 });
 
 test("Confirm signing out elsewhere while a requirement is open still brings up You're signed out, with what was typed kept", async ({
@@ -298,6 +374,7 @@ test("Confirm a task's form changed by someone else keeps the edits and its ques
 
   await expect(askedToRemove(page)).toBeVisible();
   await expectNoticeInside(askedToRemove(page));
+  await expectFocusInside(askedToRemove(page));
   await click(askedToRemove(page).getByRole("button", { name: "Cancel" }));
   await expectFormKept(page);
   await expectChangedNotice(page);
@@ -350,12 +427,40 @@ test("Confirm a task deleted by someone else keeps its form's edits to copy, say
   expect(deleted.ok, JSON.stringify(deleted)).toBe(true);
   await pressRenewing(page, button(page, "Save form"));
 
-  await expect(page.getByText(gone("task"))).toBeVisible();
+  await expect(flash(page, gone("task"))).toBeFocused();
   await expect(questionText(page, 2)).toHaveValue("More notes");
   await expect(loadLatest(page)).toHaveCount(0);
 
   const response = await page.goto(`${path}/form`);
   expect(response?.status()).toBe(404);
+});
+
+test("Confirm agreeing to remove answers on a task deleted meanwhile closes the question and puts focus on the notice", async ({
+  context,
+  page,
+}) => {
+  const { officer, task, path } = await answeredForm();
+  await signIn(context, officer.email);
+  await page.goto(`${path}/form`);
+  await typeAskedForm(page);
+  await click(button(page, "Save form"));
+  await expect(askedToRemove(page)).toBeVisible();
+  const deleted = await deleteTask(
+    getDb(),
+    { memberId: officer.id },
+    { id: task.id },
+  );
+  expect(deleted.ok, JSON.stringify(deleted)).toBe(true);
+  await pressRenewing(
+    page,
+    askedToRemove(page).getByRole("button", {
+      name: "Save and remove answers",
+    }),
+  );
+
+  await expect(askedToRemove(page)).toHaveCount(0);
+  await expect(flash(page, gone("task"))).toBeFocused();
+  await expectFormKept(page);
 });
 
 // ---- A store item --------------------------------------------------------------
@@ -540,7 +645,7 @@ test("Confirm someone whose permission was taken away keeps what was typed and i
   await sql("delete from grants where member_id = $1", [item.manager.id]);
   await pressRenewing(page, button(page, "Save changes"));
 
-  await expect(page.getByText(NO_PERMISSION)).toBeVisible();
+  await expect(flash(page, NO_PERMISSION)).toBeFocused();
   await expect(description(page)).toHaveValue("Warm and striped.");
 
   await page.goto(`${item.path}/edit`);

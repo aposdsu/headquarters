@@ -8,10 +8,13 @@ import { expect } from "../support/test";
 import { click, control } from "./shell-helpers";
 
 export const CHANGED = "This has changed since you opened it.";
-// Placeholder words, for a form whose save sends everything on it.
+// For a form whose save sends everything on it.
 export const REPLACES = "If you save, your version replaces theirs.";
 
 export const changedFlash = (page: Page) => page.getByText(CHANGED);
+/** The whole flash that says this, which is what takes focus. */
+export const flash = (page: Page, words: string) =>
+  page.getByRole("alert").filter({ hasText: words });
 export const replacesWarning = (page: Page) => page.getByText(REPLACES);
 export const loadLatest = (page: Page) => control(page, "Load the latest");
 
@@ -79,6 +82,11 @@ export async function expectChangedNotice(page: Page) {
 export async function expectNoticeInside(dialog: Locator) {
   await expect(dialog.getByText(CHANGED)).toBeVisible();
   await expect(dialog.getByText(REPLACES)).toBeVisible();
+}
+
+/** Focus is somewhere inside the question, not behind it. */
+export async function expectFocusInside(dialog: Locator) {
+  await expect(dialog.locator(":focus")).toHaveCount(1);
 }
 
 export async function takeTheLatest(page: Page) {

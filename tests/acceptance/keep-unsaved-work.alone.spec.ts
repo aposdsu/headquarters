@@ -6,9 +6,12 @@ import { groups, positionHolders, positions } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
+  CHANGED,
   changedFlash,
   expectChangedNotice,
+  expectFocusInside,
   expectNoticeInside,
+  flash,
   loadLatest,
   pressRenewing,
   replacesWarning,
@@ -37,6 +40,8 @@ import { SEEDED, click, control, needsDatabase } from "./shell-helpers";
 // back.
 
 needsDatabase();
+
+const NO_PERMISSION = "You don't have permission to do that.";
 
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
   (await getDb().$client.query(text, values)).rows as T[];
@@ -312,6 +317,7 @@ test("Confirm Treasurer and President changed by someone else keep the choice th
   await setPositions(chief.id, null);
   await chooseAndBeAsked(page, purser.id);
   await expectNoticeInside(ask(page));
+  await expectFocusInside(ask(page));
 
   await click(ask(page).getByRole("button", { name: "Cancel" }));
   await expect(picked(page, "President")).toHaveText(new RegExp(purser.name));
@@ -353,9 +359,7 @@ test("Confirm Treasurer and President keep the picks and say why when the permis
   await select(page, "President").selectOption(chief.id);
   await pressRenewing(page, save(page).first());
 
-  await expect(
-    page.getByText("You don't have permission to do that."),
-  ).toBeVisible();
+  await expect(flash(page, NO_PERMISSION)).toBeFocused();
   await expect(picked(page, "President")).toHaveText(new RegExp(chief.name));
   await expect(picked(page, "Treasurer")).toHaveText(new RegExp(purser.name));
 
@@ -442,6 +446,8 @@ test("Confirm a graduation order changed by someone else keeps what was chosen w
   await expect(page.getByText(REFUSED).first()).toBeVisible();
   expect(await listed(page)).toEqual([first.name, second.name, third.name]);
   await expectChangedNotice(page);
+  // The toast at the bottom already says so, so focus isn't pulled away.
+  await expect(flash(page, CHANGED)).not.toBeFocused();
 
   await takeTheLatest(page);
   await expect.poll(() => listed(page)).toEqual([second.name, first.name]);
@@ -459,6 +465,22 @@ test("Confirm a graduation order nobody else changed saves with no notice and ke
   expect(await listed(page)).toEqual(chosen);
   await page.goto(TYPES);
   await expect.poll(() => listed(page)).toEqual(chosen);
+});
+
+test("Confirm a graduation order whose permission was taken away keeps what was chosen, with focus on why", async ({
+  context,
+  page,
+}) => {
+  const officer = await makeOfficer("change-chapter-settings");
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  const { first, second, third } = await openOrder(page);
+  await addToOrder(page, third.name);
+  await sql("delete from grants where member_id = $1", [officer.id]);
+  await pressRenewing(page, save(page));
+
+  await expect(flash(page, NO_PERMISSION)).toBeFocused();
+  expect(await listed(page)).toEqual([first.name, second.name, third.name]);
 });
 
 test("Confirm correcting a refused graduation order saves it", async ({
