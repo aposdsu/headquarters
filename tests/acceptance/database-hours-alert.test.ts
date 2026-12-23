@@ -30,10 +30,17 @@
 //       (80%).". The line after it, when on pace to run out:
 //         "At this pace it runs out on February 18, and HQ stops working for
 //         everyone until February 28. Moving HQ to Neon's paid plan before then
-//         avoids it. That would cost about $8.48 for the rest of February."
+//         avoids it. That plan bills every hour the database is awake: about
+//         $8.48 for the rest of February, and about $16.96 for a full month."
 //       Both days are in the chapter's time zone (America/Los_Angeles unless set),
-//       the second the day the period ends. The cost is the hours still to come at
-//       this pace (pace * month length - hours used) at $0.106 an hour. Otherwise
+//       the second the day the period ends. At $0.106 an hour, "the rest of" is
+//       the hours the month is heading for (pace * month length) less those
+//       used, and "a full month" is all the hours it is heading for.
+//       When the run-out moment and the period's end fall on the same day in the
+//       chapter's time zone, the line is only:
+//         "At this pace it runs out on February 28, the same day Neon's month
+//         starts again. HQ stops working for everyone until 4:00 PM that day."
+//       with the period's end as the time, in that zone. Otherwise
 //       the line is "At this pace it ends the month at 79 of 100 hours.". In the
 //       period's first 3 days there is neither.
 //       The email says nothing about data transfer.
@@ -51,7 +58,8 @@
 //           period; a jump past both sends one), or
 //         - it is on pace to run out before the month ends, by the hours' pace
 //           rule (nothing judged in the period's first 3 days).
-//       The line after the first is the hours' one without the cost, or "At this
+//       The line after the first is the hours' one, with the same price, which is
+//       always worked out from the hours, and the same-day wording; or "At this
 //       pace it ends the month at 3.9 of 5 GB.".
 //       Its levels are remembered apart from the hours' ones. At 80% used the
 //       subject is "HQ alert: data transfer at 80%" and the first line "Data
@@ -589,15 +597,17 @@ describe("Data transfer alert", () => {
 
 describe("What the database alert emails say happens next", () => {
   type Mail = ReturnType<typeof readMessage>;
+  // Some date libraries put a no-break space before AM and PM.
+  const spaces = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
   const lines = (m: Mail) =>
-    m.plain
+    spaces(m.plain)
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean);
   const paceLines = (m: Mail) =>
     lines(m).filter((line) => line.startsWith("At this pace"));
   const apostrophes = (html: string) =>
-    html.replace(/&#39;|&#x27;|&apos;/gi, "'");
+    spaces(html).replace(/&#39;|&#x27;|&apos;/gi, "'");
 
   /** The one hours email and the one data email each person was sent. */
   function pairs(mail: Mail[]) {
@@ -611,25 +621,24 @@ describe("What the database alert emails say happens next", () => {
   const runsOut = (on: string, until: string) =>
     `At this pace it runs out on ${on}, and HQ stops working for everyone ` +
     `until ${until}. Moving HQ to Neon's paid plan before then avoids it.`;
-  const cost = (dollars: string) =>
-    ` That would cost about ${dollars} for the rest of February.`;
+  const price = (rest: string, full: string) =>
+    ` That plan bills every hour the database is awake: about ${rest} for ` +
+    `the rest of February, and about ${full} for a full month.`;
 
-  it("Confirm the line under the figures says when it runs out, how long HQ stops and what avoids it, with the cost on the hours email only", async () => {
+  it("Confirm the line under the figures says when it runs out, how long HQ stops, what avoids it and what the paid plan would cost", async () => {
     const w = await world();
     // Feb 15 00:00: 14 of 28 days gone. 80 hours and 4 GB both run out on
-    // Feb 18. 80 more hours at that pace are $8.48.
+    // Feb 18. The month is heading for 160 hours: $8.48 for the 80 still to
+    // come, $16.96 for all of them.
     w.usage({ hours: 80, periodStart: FEB, transferBytes: 4 * GB });
     await w.sweep("2027-02-15T00:00:00Z");
 
     const { hours, data } = pairs(w.sent());
-    const stops = runsOut("February 18", "February 28");
-    for (const [mail, first, next] of [
-      [
-        hours,
-        "Database hours: 80 of 100 hours used this month (80%).",
-        stops + cost("$8.48"),
-      ],
-      [data, "Data transfer: 4 of 5 GB used this month (80%).", stops],
+    const next =
+      runsOut("February 18", "February 28") + price("$8.48", "$16.96");
+    for (const [mail, first] of [
+      [hours, "Database hours: 80 of 100 hours used this month (80%)."],
+      [data, "Data transfer: 4 of 5 GB used this month (80%)."],
     ] as const)
       for (const m of mail) {
         expect(lines(m)[lines(m).indexOf(first) + 1]).toBe(next);
@@ -670,17 +679,58 @@ describe("What the database alert emails say happens next", () => {
   it("Confirm the run-out day is the chapter's, when it is already the next day in UTC", async () => {
     const w = await world();
     // Feb 11 00:00: 10 days gone. 40 hours and 2 GB both run out after 25 days,
-    // at midnight UTC on Feb 26, which is still Feb 25 in Los Angeles. 72 more
-    // hours at that pace are $7.63.
+    // at midnight UTC on Feb 26, which is still Feb 25 in Los Angeles. The month
+    // is heading for 112 hours: $7.63 for the 72 still to come, $11.87 for all.
     w.usage({ hours: 40, periodStart: FEB, transferBytes: 2 * GB });
     await w.sweep("2027-02-11T00:00:00Z");
 
     const { hours, data } = pairs(w.sent());
-    const stops = runsOut("February 25", "February 28");
-    for (const m of hours)
-      expect(paceLines(m)).toEqual([stops + cost("$7.63")]);
-    for (const m of data) expect(paceLines(m)).toEqual([stops]);
+    const next =
+      runsOut("February 25", "February 28") + price("$7.63", "$11.87");
+    for (const m of [...hours, ...data]) expect(paceLines(m)).toEqual([next]);
   });
+
+  it("Confirm the price in the data transfer email is worked out from the hours, not the data", async () => {
+    const w = await world();
+    // Feb 15 00:00: 4 GB runs out on Feb 18, while 20 hours is heading for only
+    // 40: $2.12 for the rest of the month, $4.24 for a full one.
+    w.usage({ hours: 20, periodStart: FEB, transferBytes: 4 * GB });
+    await w.sweep("2027-02-15T00:00:00Z");
+
+    expect(about(w.sent(), DATA)).toEqual(BOTH);
+    expect(w.sent()).toHaveLength(2);
+    for (const m of w.sent())
+      expect(paceLines(m)).toEqual([
+        runsOut("February 18", "February 28") + price("$2.12", "$4.24"),
+      ]);
+  });
+
+  for (const { zone, until } of [
+    { zone: null, until: "4:00 PM" },
+    { zone: "Pacific/Honolulu", until: "2:00 PM" },
+  ])
+    it(`Confirm running out on the day Neon's month starts again says when that day HQ is back, and nothing about the paid plan, in ${zone ?? "America/Los_Angeles"}`, async () => {
+      const w = await world();
+      if (zone)
+        await w.db
+          .insert(w.s.chapterSettings)
+          .values({ name: "timeZone", value: zone });
+      // Feb 15 00:00: 14 of 28 days gone. 50.4 hours and 2.52 GB both run out
+      // at about 18:40 UTC on Feb 28, and the period ends at midnight UTC that
+      // night, which is still Feb 28 there.
+      w.usage({ hours: 50.4, periodStart: FEB, transferBytes: 2.52 * GB });
+      await w.sweep("2027-02-15T00:00:00Z");
+
+      const { hours, data } = pairs(w.sent());
+      const next =
+        "At this pace it runs out on February 28, the same day Neon's month " +
+        `starts again. HQ stops working for everyone until ${until} that day.`;
+      for (const m of [...hours, ...data]) {
+        expect(paceLines(m)).toEqual([next]);
+        expect(apostrophes(m.html)).toContain(next);
+        expect(m.text).not.toMatch(/paid plan|That plan|\$\s?\d/i);
+      }
+    });
 
   it("Confirm the hours email says nothing about data transfer", async () => {
     const w = await world();
