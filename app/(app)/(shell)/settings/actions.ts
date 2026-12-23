@@ -36,6 +36,7 @@ import {
   deleteTerm,
   updateTerm,
 } from "@/server/actions/terms";
+import { reviewStart } from "@/server/actions/term-start";
 import {
   addProfileField,
   deleteProfileField,
@@ -212,6 +213,9 @@ export async function saveTerm(input: unknown) {
 export async function removeTerm(input: unknown) {
   return deleteTerm(getDb(), await getRequestActor(), input);
 }
+
+/** Saves which of last term's things carry over to a term. */
+export const saveReview = async (input: unknown) => run(reviewStart, input);
 
 export const addAccountType = async (input: unknown) =>
   run(createAccountType, input);

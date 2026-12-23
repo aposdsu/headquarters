@@ -4,7 +4,13 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import { termStartChoices, termStarts, terms } from "../db/schema.ts";
-import { can, loadAccess } from "../permissions/check.ts";
+import type { Database } from "../db/index.ts";
+import { can, loadAccess, type Access } from "../permissions/check.ts";
+import {
+  givingCauses,
+  giversOnly,
+  permissionGivings,
+} from "../permissions/givers.ts";
 import type { Permission } from "../permissions/list.ts";
 import { loadTermReview } from "../term-review.ts";
 import { startingTicks } from "../term-start.ts";
@@ -95,6 +101,15 @@ export const reviewStart = defineAction({
       }
     }
 
+    await checkGivers(
+      tx,
+      access,
+      review.carryOver.from.id,
+      sent.flatMap(({ choice: c, carry }) =>
+        "positionId" in c && c.carry !== carry ? c : [],
+      ),
+    );
+
     // What the page didn't send, a part they can't change say, stays.
     const ids = (kind: ReturnType<typeof kindOf>) =>
       sent.flatMap(({ choice: c }) => (kindOf(c) === kind ? keyOf(c) : []));
@@ -143,3 +158,29 @@ export const reviewStart = defineAction({
     recordName: term.name,
   }),
 });
+
+/**
+ * Refuses to change whether someone keeps a position that lets its holders
+ * change permissions, for someone who can't change them: only those who can
+ * decide who else does.
+ */
+async function checkGivers(
+  tx: Database,
+  access: Access,
+  fromTermId: string,
+  changed: { positionId: string; memberId: string }[],
+): Promise<void> {
+  if (!changed.length || can(access, "change-permissions")) return;
+  const before = await permissionGivings(tx);
+  const after = new Set(before);
+  for (const { positionId, memberId } of changed) {
+    after.delete(`${memberId} position ${positionId} ${fromTermId}`);
+  }
+  const causes = await givingCauses(tx, before, after);
+  if (causes) {
+    throw new InvalidInput(
+      "",
+      await giversOnly(tx, access, causes, "assign-positions"),
+    );
+  }
+}

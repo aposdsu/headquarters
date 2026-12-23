@@ -1,0 +1,96 @@
+import { monthDay } from "@/lib/term-changes";
+import { dayDate } from "@/lib/term-dates";
+import type { CarryOver } from "@/server/term-review";
+import type { LeftAlone } from "@/server/term-start";
+import { amountFigure, KIND_WORDS } from "../../../../../requirements/figures";
+
+// The sentences on the page where officers review what carries over to a term,
+// and on the record it becomes.
+
+/** Why nothing was carried into a term HQ leaves alone. */
+export function leftAloneLine(
+  term: { name: string; startsOn: string },
+  because: LeftAlone,
+  begun: boolean,
+): string {
+  const setUp = "Set up what's missing here";
+  if (because === "chosen") {
+    return begun
+      ? `Nothing carried over to ${term.name}. That was chosen when HQ began doing this. ${setUp}.`
+      : `Nothing carries over to ${term.name}. That was chosen when HQ began doing this. ${setUp}, before it starts on ${dayDate(term.startsOn)}.`;
+  }
+  const why =
+    because === "began-while-off"
+      ? "HQ wasn't starting terms by itself when it began"
+      : "it was already under way when HQ began doing this";
+  return `Nothing carried over to ${term.name}, because ${why}. ${setUp}.`;
+}
+
+/** "Hours · Potential New Member 10h · Active 15h". */
+export const amountsLine = ({
+  unit,
+  amounts,
+}: CarryOver["requirements"][number]) =>
+  [
+    KIND_WORDS[unit],
+    ...amounts.map((a) => `${a.accountType} ${amountFigure(unit, a.amount)}`),
+  ].join(" · ");
+
+/** "Group: Executive Board", or for one person, why it starts unticked. */
+export function grantLine(
+  { holder }: CarryOver["grants"][number],
+  started: boolean,
+): string {
+  if (holder.kind === "member") {
+    return started
+      ? `Given to ${holder.name}`
+      : `Given to ${holder.name}. Roles given to one person start unticked.`;
+  }
+  const kind = {
+    group: "Group",
+    position: "Position",
+    "account-type": "Account type",
+  }[holder.kind];
+  return `${kind}: ${holder.name}`;
+}
+
+const listed = (names: string[], word: "and" | "or" = "and") =>
+  names.length > 1
+    ? `${names.slice(0, -1).join(", ")} ${word} ${names.at(-1)}`
+    : names[0]!;
+export const namedLine = (names: string[], term: string) =>
+  `${listed(names)}, named for ${term}`;
+
+export const emptyLine = (empty: string[]) =>
+  `Nobody holds ${listed(empty, "or")}, so ${empty.length > 1 ? "they start" : "it starts"} empty.`;
+
+/** How many are named before they're only counted. */
+const NAMED = 3;
+
+export function alreadySetLines(
+  set: CarryOver["statuses"]["alreadySet"],
+  term: string,
+): string[] {
+  if (set.length > NAMED) {
+    return [
+      `${set.length} members already have a status for ${term}, and keep it.`,
+    ];
+  }
+  return set.map(
+    (m) => `${m.name} is already set to ${m.status} for ${term}, and stays so.`,
+  );
+}
+
+export function withoutStatusLine(n: number, term: string, started: boolean) {
+  const have = n === 1 ? "1 member has" : `${n} members have`;
+  return started
+    ? // Placeholder copy, not yet worded by the designer.
+      `${have} no status in ${term}.`
+    : `${have} no status, so they start ${term} without one.`;
+}
+
+/** After saving, on the way back to Terms. */
+export const savedLine = ({ term, requirementsMoved }: CarryOver) =>
+  requirementsMoved
+    ? `Saved. The rest starts on ${monthDay(term.startsOn)}.`
+    : `Saved. ${term.name} starts with these on ${monthDay(term.startsOn)}.`;

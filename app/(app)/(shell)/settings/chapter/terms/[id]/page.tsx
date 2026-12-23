@@ -1,14 +1,21 @@
+import { CalendarRange, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { termUsage } from "@/server/actions/terms";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { loadReviewRows } from "@/server/term-review";
 import { listTerms } from "@/server/terms";
 import { NoPermission } from "../../../frame";
+import { reviewLine } from "../review-line";
 import { TermForm } from "../term-form";
 
 // Settings › Chapter › Terms › one term.
@@ -32,7 +39,11 @@ export default async function TermPage({
   ]);
   const term = terms.find((t) => t.id === id);
   if (!term) notFound();
-  return (
+  const review =
+    canRename && (await isOn(db, "start-a-term", access))
+      ? (await loadReviewRows(db)).get(term.id)
+      : undefined;
+  const form = (
     <TermForm
       // The page can be kept for going back to: once the term has changed, by
       // another term taking the current mark, say, the form starts again.
@@ -44,5 +55,26 @@ export default async function TermPage({
       canChangeDates={canChangeDates}
       usage={await termUsage(db, term.id)}
     />
+  );
+  if (!review) return form;
+  return (
+    <div className="flex flex-col gap-4">
+      <Link
+        href={`/settings/chapter/terms/${term.id}/start`}
+        className="flex min-h-14 items-center gap-3 rounded-md border border-border-default px-4 py-3 hover:bg-control-hover"
+      >
+        <CalendarRange aria-hidden className="size-5 shrink-0 text-fg-muted" />
+        <span className="min-w-0 flex-1">
+          <span className={cn("block", TYPE.itemTitle)}>
+            {`What ${review.past ? "carried" : "carries"} over from ${review.from}`}
+          </span>{" "}
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {reviewLine(review, timeZone)}
+          </span>
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
+      </Link>
+      {form}
+    </div>
   );
 }

@@ -66,6 +66,7 @@ export function TermForm({
   canRename,
   canChangeDates,
   usage,
+  reviews = false,
 }: {
   term: Term | null;
   /** Every other term. */
@@ -75,6 +76,8 @@ export function TermForm({
   canRename: boolean;
   canChangeDates: boolean;
   usage: TermRecords[];
+  /** A new term that starts later opens the page about what carries over. */
+  reviews?: boolean;
 }) {
   const router = useRouter();
   const saved: Fields = {
@@ -132,8 +135,15 @@ export function TermForm({
         }),
       );
       if (result.ok) {
-        toast.success("Saved.");
-        router.push(LIST);
+        const made = result.data as { id: string } | null;
+        const carries =
+          !term &&
+          reviews &&
+          made &&
+          fields.startsOn > today &&
+          others.some((t) => t.startsOn < fields.startsOn);
+        toast.success(carries ? `Created ${fields.name.trim()}.` : "Saved.");
+        router.push(carries ? `${LIST}/${made.id}/start` : LIST);
       } else if (result.error === "invalid-input") {
         const f: Record<string, string[]> = result.fieldErrors;
         if (term && f.confirmed) {

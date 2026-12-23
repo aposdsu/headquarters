@@ -255,7 +255,7 @@
   ],
   "app/(app)/(shell)/settings/chapter/money": ["chapter-settings", "late-fees"],
   "app/(app)/(shell)/settings/chapter/profile-fields": ["profile-fields"],
-  "app/(app)/(shell)/settings/chapter/terms": ["terms"],
+  "app/(app)/(shell)/settings/chapter/terms": ["start-a-term", "terms"],
   "app/(app)/(shell)/settings/google-calendar": [
     "calendar-connection",
     "flash",
