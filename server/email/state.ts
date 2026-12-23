@@ -3,7 +3,7 @@ import type { Database } from "../db/index.ts";
 import { loadGoogleStatus } from "../google/status.ts";
 import { cannotWork } from "../google/warning.ts";
 
-type EmailState = "works" | "paused" | "stopped";
+export type EmailState = "works" | "paused" | "stopped";
 
 const KEPT_MS = 30_000;
 let kept: { at: number; state: Promise<EmailState> } | undefined;
