@@ -1,6 +1,5 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { useShell } from "../../_shell/nav";
@@ -28,25 +27,31 @@ export function TotalsShapes() {
   );
 }
 
-/** The loading tab, with its totals' shapes on the tabs that have them, so the table is where it'll stay. */
-export function WithTotalsShapes({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const asked = useSearchParams().get("tab");
+/** A tab's table: its header, its column row and 5 rows. */
+export function TableShape() {
+  return (
+    <div
+      aria-busy
+      className="overflow-hidden rounded-md border border-border-default"
+    >
+      <div className="h-12 border-b border-border-default bg-canvas-subtle" />
+      <div className="h-9 border-b border-border-default bg-canvas-subtle" />
+      <SkeletonRows widths={[60, 45, 70, 50, 65]} />
+    </div>
+  );
+}
+
+/**
+ * Who owes what's shape, the tab Money opens on: the totals' beside the table's,
+ * so the table is where it'll stay. Someone who sees no dues opens on a tab
+ * without totals, so theirs is the table's alone.
+ */
+export function BesideTotals({ children }: { children: ReactNode }) {
   const { seesDues } = useShell();
-  // The ledger, budgets and the pages below Money have no totals beside them,
-  // and someone who sees no dues opens on one of those.
-  if (
-    !seesDues ||
-    pathname !== "/money" ||
-    asked === "ledger" ||
-    asked === "budgets"
-  ) {
-    return children;
-  }
-  const tab = asked === "dues-and-fees" ? asked : "who-owes";
+  if (!seesDues) return children;
   return (
     <TotalsGrid
-      hidden={lastSeen.get(tab) === "hidden"}
+      hidden={lastSeen.get("who-owes") === "hidden"}
       boxes={<TotalsShapes />}
     >
       {children}
