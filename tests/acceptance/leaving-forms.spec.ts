@@ -1,7 +1,8 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { rolePermissions, roles } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makePoster, newButton, textBox } from "./announcements-helpers";
@@ -11,6 +12,7 @@ import {
   discardQuestion,
   expectNoDialog,
 } from "./discard-helpers";
+import { requirement } from "./form-errors-helpers";
 import {
   atPath,
   expectLeaveQuestion,
@@ -21,6 +23,13 @@ import {
   textbox,
   typeInto,
 } from "./leaving-helpers";
+import {
+  cell,
+  officerWith,
+  row,
+  signInAndOpen,
+  startEditing,
+} from "./officer-table-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { openSearch, result } from "./search-helpers";
 import {
@@ -63,6 +72,17 @@ async function pressNewRole(page: Page) {
   await atPath(page, "/permissions/roles/new");
   await expect(nameField(page)).toBeVisible();
 }
+
+const pressCancel = (page: Page) =>
+  click(
+    page
+      .getByRole("button", { name: "Cancel", exact: true })
+      .or(page.getByRole("link", { name: "Cancel", exact: true }))
+      .filter({ visible: true })
+      .first(),
+  );
+
+type CancelForm = { field: Locator; list: string };
 
 /** Closes the tab as a person would, and stays when the browser asks. */
 async function expectClosingAsks(page: Page) {
@@ -122,25 +142,51 @@ test("Confirm a new role with a name typed asks before a menu link, Back or clos
   expect(asked).toEqual([]);
 });
 
-test("Confirm Cancel on a new role with a name typed asks, Keep editing stays and Leave goes to the list", async ({
-  context,
-  page,
-}) => {
-  await signIn(context, SEEDED.admin);
-  await openNewRole(page);
-  await typeInto(nameField(page), "Unsaved role");
-  const cancel = () =>
-    click(control(main(page), "Cancel").filter({ visible: true }).first());
+const CANCELLED: [
+  string,
+  (page: Page, context: BrowserContext) => Promise<CancelForm>,
+][] = [
+  [
+    "a new role",
+    async (page, context) => {
+      await signIn(context, SEEDED.admin);
+      await openNewRole(page);
+      return { field: nameField(page), list: "/permissions" };
+    },
+  ],
+  [
+    "Edit profile",
+    async (page, context) => {
+      const me = await makeMember({ lastName: `Cancel${tag()}`, signIn: true });
+      await signIn(context, me.email);
+      await page.goto(`/members/${me.id}/edit`);
+      return {
+        field: textbox(page, "First name"),
+        list: `/members/${me.id}`,
+      };
+    },
+  ],
+];
 
-  await cancel();
-  await keepEditing(page);
-  await atPath(page, "/permissions/roles/new");
-  await expect(nameField(page)).toHaveValue("Unsaved role");
+for (const [form, open] of CANCELLED) {
+  test(`Confirm Cancel on ${form} with something typed asks, Keep editing stays and Leave goes where Cancel does`, async ({
+    context,
+    page,
+  }) => {
+    const { field, list } = await open(page, context);
+    await typeInto(field, "Unsaved");
+    const address = page.url();
 
-  await cancel();
-  await leave(page);
-  await atPath(page, "/permissions");
-});
+    await pressCancel(page);
+    await keepEditing(page);
+    await expect(page).toHaveURL(address);
+    await expect(field).toHaveValue("Unsaved");
+
+    await pressCancel(page);
+    await leave(page);
+    await atPath(page, list);
+  });
+}
 
 test("Confirm a role never asks while nothing is changed, or once what was changed is put back as it was, by a link, Back or closing the tab", async ({
   context,
@@ -564,4 +610,223 @@ test("Confirm choosing a search result with a form changed asks first, Keep edit
   await choose();
   await leave(page);
   await atPath(page, "/leaderboards");
+});
+
+test("Confirm a requirement that was saved doesn't ask when Back returns to its form and a link leaves it, and asks once something is changed there", async ({
+  context,
+  page,
+}) => {
+  const made = await requirement();
+  await signIn(context, SEEDED.exec);
+  await page.goto(made.path);
+  await click(control(page, "Edit").filter({ visible: true }).first());
+  await atPath(page, `${made.path}/edit`);
+  const renamed = `Renamed ${tag()}`;
+  await typeInto(nameField(page), renamed);
+  await click(
+    page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .filter({ visible: true }),
+  );
+  await atPath(page, made.path);
+  await expectNoDialog(page);
+
+  await back(page);
+  await atPath(page, `${made.path}/edit`);
+  await expect(nameField(page)).toHaveValue(renamed);
+  expect(await asksBeforeLeaving(page)).toBe(false);
+  const target = await followLinkAway(page);
+  await atPath(page, target);
+  await expectNoDialog(page);
+
+  await back(page);
+  await atPath(page, `${made.path}/edit`);
+  await typeInto(nameField(page), `${renamed} again`);
+  await followLinkAway(page);
+  await expectLeaveQuestion(page);
+});
+
+test("Confirm the system admin's two-step sign-in settings ask before a link or Cancel once a choice is changed, and Leave from Cancel goes to the settings", async ({
+  page,
+}) => {
+  test.skip(
+    !switchOn("two-step-sign-in"),
+    "The form can't be changed while two-step sign-in is switched off.",
+  );
+  test.setTimeout(120_000);
+  await asSystemAdmin(page, async () => {
+    await page.goto("/system/settings/two-step");
+    const byEmail = page.getByRole("checkbox", {
+      name: /^A code sent by email/,
+    });
+    const was = await byEmail.isChecked();
+    await click(byEmail);
+    const stillChanged = () => expect(byEmail).toBeChecked({ checked: !was });
+    const address = page.url();
+
+    await followLinkAway(page, "System");
+    await keepEditing(page);
+    await expect(page).toHaveURL(address);
+    await stillChanged();
+
+    await pressCancel(page);
+    await keepEditing(page);
+    await expect(page).toHaveURL(address);
+    await stillChanged();
+
+    await pressCancel(page);
+    await leave(page);
+    await atPath(page, "/system/settings");
+  });
+});
+
+const keepEditingButton = (page: Page) =>
+  leaveQuestion(page).getByRole("button", {
+    name: "Keep editing",
+    exact: true,
+  });
+
+test("Confirm after Keep editing, or Escape, focus is back on the link that was pressed", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  await openNewRole(page);
+  await typeInto(nameField(page), "Unsaved role");
+  // A phone's form page has the app bar's way back in place of the menu.
+  const link = isPhone(page)
+    ? page.getByRole("banner").getByRole("link").first()
+    : page
+        .getByRole("link", { name: "Members", exact: true })
+        .filter({ visible: true })
+        .first();
+
+  await link.press("Enter");
+  await expectLeaveQuestion(page);
+  await keepEditingButton(page).press("Enter");
+  await expect(leaveQuestion(page)).toHaveCount(0);
+  await expect(link).toBeFocused();
+
+  await link.press("Enter");
+  await expectLeaveQuestion(page);
+  await page.keyboard.press("Escape");
+  await expect(leaveQuestion(page)).toHaveCount(0);
+  await expect(link).toBeFocused();
+});
+
+test("Confirm after Back and then Keep editing, or Escape, focus is back in the field that had it", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  await openNewRole(page);
+  await typeInto(nameField(page), "Unsaved role");
+
+  await back(page);
+  await expectLeaveQuestion(page);
+  await keepEditingButton(page).press("Enter");
+  await expect(leaveQuestion(page)).toHaveCount(0);
+  await expect(nameField(page)).toBeFocused();
+
+  // The Enter above is what lets the browser stop this second Back.
+  await back(page);
+  await expectLeaveQuestion(page);
+  await page.keyboard.press("Escape");
+  await expect(leaveQuestion(page)).toHaveCount(0);
+  await expect(nameField(page)).toBeFocused();
+});
+
+for (const [item, address] of [
+  ["View profile", (id: string) => `/members/${id}`],
+  ["Edit details", (id: string) => `/members/manage/${id}`],
+] as const) {
+  test(`Confirm ${item} in a row's menu asks first while the Membership table has an unsaved change`, async ({
+    page,
+  }) => {
+    test.skip(isPhone(page), "The table is edited on a desktop only.");
+    const t = tag();
+    const officer = await officerWith(
+      "manage-the-roster",
+      "edit-member-details",
+    );
+    const pat = await makeMember({ lastName: `Menu${t}` });
+    const name = `Pat Menu${t}`;
+    await signInAndOpen(page, officer, t);
+    await startEditing(page);
+    const phone = (await cell(page, name, "Phone")).getByRole("textbox");
+    await phone.fill("619-555-0199");
+    await page.keyboard.press("Tab");
+    await expect(page.getByText("1 unsaved change").first()).toBeVisible();
+
+    const more = row(page, name).getByRole("button", {
+      name: `More for ${name}`,
+      exact: true,
+    });
+    const question = page
+      .getByRole("dialog")
+      .or(page.getByRole("alertdialog"))
+      .filter({ hasText: "Leave without saving?" });
+    const choose = async () => {
+      await click(more);
+      await click(page.getByRole("menuitem", { name: item, exact: true }));
+      await expect(question).toContainText("1 change will be lost.");
+    };
+
+    await choose();
+    await click(question.getByRole("button", { name: "Stay", exact: true }));
+    await expect(question).toHaveCount(0);
+    await expect(phone).toHaveValue("619-555-0199");
+    await expect(more).toBeFocused();
+
+    await choose();
+    await click(question.getByRole("button", { name: "Leave", exact: true }));
+    await atPath(page, address(pat.id));
+  });
+}
+
+test("Confirm someone else's change to a calendar, once it shows on the open form, doesn't count as unsaved", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const { $client } = getDb();
+  const name = `Leaving calendar ${t}`;
+  const { rows } = await $client.query(
+    "insert into calendars (name, color) values ($1, 'blue') returning id",
+    [name],
+  );
+  const id = (rows[0] as { id: string }).id;
+  const list = "/settings/chapter/calendars";
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.goto(list);
+    const open = async () => {
+      await click(main(page).getByRole("link", { name: new RegExp(t) }));
+      await atPath(page, `${list}/${id}`);
+    };
+    await open();
+    await expect(nameField(page)).toHaveValue(name);
+    await pressCancel(page);
+    await atPath(page, list);
+
+    // The form left is kept, and coming back to it brings the new name.
+    const theirs = `Their calendar ${t}`;
+    await $client.query("update calendars set name = $2 where id = $1", [
+      id,
+      theirs,
+    ]);
+    await open();
+    await expect(nameField(page)).toHaveValue(theirs);
+    expect(await asksBeforeLeaving(page)).toBe(false);
+    await pressCancel(page);
+    await atPath(page, list);
+    await expectNoDialog(page);
+
+    await open();
+    await typeInto(nameField(page), `${theirs} of mine`);
+    await pressCancel(page);
+    await expectLeaveQuestion(page);
+  } finally {
+    await $client.query("delete from calendars where id = $1", [id]);
+  }
 });
