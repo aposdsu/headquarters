@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import {
   noPermissionsToday,
   outsideToday,
@@ -49,7 +51,8 @@ type Agreed = {
   /** HQ starting the term as soon as it's saved. */
   starts?: boolean;
 };
-type Errors = Partial<Record<"name" | "startsOn" | "endsOn", string>>;
+const FIELDS = ["name", "startsOn", "endsOn"] as const;
+type Errors = Partial<Record<(typeof FIELDS)[number], string>>;
 
 const LIST = "/settings/chapter/terms";
 
@@ -101,6 +104,7 @@ export function TermForm({
   const [saving, setSaving] = useState(false);
   const { keep, showLatest, leave, refused: notSaved } = useKeptPage();
   const [refused, setRefused] = useState<string | null>(null);
+  const focusRefused = useRefusedField();
   // What saving asks first, one question after the other.
   const [asking, setAsking] = useState<{
     questions: TermQuestion[];
@@ -202,6 +206,8 @@ export function TermForm({
             startsOn: f.startsOn?.[0],
             endsOn: f.endsOn?.[0],
           });
+          const first = FIELDS.find((k) => f[k]);
+          focusRefused(first && `term-${first}`);
         }
       } else if (!notSaved(result.error)) {
         throw new Error(result.error);
@@ -219,11 +225,9 @@ export function TermForm({
     const found = check(fields);
     setChecked(true);
     setErrors(found);
-    const first = (["name", "startsOn", "endsOn"] as const).find(
-      (k) => found[k],
-    );
+    const first = FIELDS.find((k) => found[k]);
     if (first) {
-      document.getElementById(`term-${first}`)?.focus();
+      focusField(`term-${first}`);
       return;
     }
     setRefused(null);

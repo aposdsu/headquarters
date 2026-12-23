@@ -11,6 +11,8 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { keySaved } from "@/lib/kept-rows";
 import { cn, within15s } from "@/lib/utils";
 import type { Choices } from "@/server/free-time";
@@ -81,13 +83,14 @@ export function FieldForm({
   const [saving, setSaving] = useState(false);
   const { keep, showLatest, refused } = useKeptPage();
   const [deleting, setDeleting] = useState(false);
+  const focusRefused = useRefusedField();
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     if (!name.trim()) {
       setErrors({ name: "Give the field a name." });
-      document.getElementById("name")?.focus();
+      focusField("name");
       return;
     }
     setSaving(true);
@@ -125,6 +128,15 @@ export function FieldForm({
         );
         if (other) next.form = other[1][0];
         setErrors(next);
+        focusRefused(
+          next.name
+            ? "name"
+            : next.options
+              ? options.length
+                ? "option-0"
+                : "add-option"
+              : next.audience && "audience",
+        );
       } else if (refused(result.error)) {
         setErrors({});
       } else {
@@ -384,7 +396,10 @@ function Options({
         {options.map((option, i) => (
           <li key={option.key} className="flex items-center gap-2">
             <input
+              id={`option-${i}`}
               aria-label={`Option ${i + 1}`}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error && "options-error"}
               value={option.text}
               onChange={(e) =>
                 onChange(
@@ -411,7 +426,9 @@ function Options({
       </ul>
       {error && <FieldError id="options-error">{error}</FieldError>}
       <button
+        id="add-option"
         type="button"
+        aria-describedby={error && "options-error"}
         onClick={() => onChange([...options, newOption()])}
         className="mt-2 inline-flex min-h-11 items-center gap-1 text-link lg:min-h-8"
       >
@@ -552,7 +569,10 @@ function AudiencePicker({
           className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
         />
         <input
+          id="audience"
           type="search"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error && "audience-error"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           aria-label="Search account types, groups and positions"
