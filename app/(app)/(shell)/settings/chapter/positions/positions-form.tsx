@@ -24,7 +24,7 @@ export function PositionsForm({
   const [chosen, setChosen] = useState(saved);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const { keep, showLatest, refused } = useKeptPage();
+  const { keep, showLatest } = useKeptPage();
 
   function failed() {
     // Placeholder copy, not yet worded by the designer.
@@ -39,10 +39,7 @@ export function PositionsForm({
           presidentPositionId: chosen.president || null,
         }),
       );
-      if (!result.ok && result.error === "forbidden") {
-        refused(result.error);
-        return;
-      }
+      if (!result.ok && result.error === "forbidden") return result.error;
       if (!result.ok) throw new Error(result.error);
       toast.success("Saved.");
       showLatest();
@@ -73,7 +70,7 @@ export function PositionsForm({
 
   return (
     <form noValidate onSubmit={submit}>
-      <KeptNotice />
+      <KeptNotice busy={saving} toasts />
       <div className="flex flex-col gap-4">
         <PositionFields
           groups={groups}

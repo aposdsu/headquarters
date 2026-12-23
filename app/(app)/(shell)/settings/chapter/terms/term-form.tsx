@@ -296,7 +296,7 @@ export function TermForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
-      <KeptNotice thing="term" replaces={false} />
+      <KeptNotice thing="term" replaces={false} busy={saving} />
       <RefusalFlash className="mb-4">{refused}</RefusalFlash>
       <h3 className="mb-4 text-base leading-6 font-semibold">
         {term ? term.name : "New term"}

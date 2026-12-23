@@ -322,7 +322,7 @@ function Form({
 
   return (
     <form onSubmit={submit} noValidate>
-      <KeptNotice thing="item" />
+      <KeptNotice thing="item" busy={saving} />
       {errors.form && (
         <p role="alert" className="mb-4 text-danger-fg">
           {errors.form}

@@ -85,7 +85,7 @@ export function GraduationOrderSection({
         The order Graduate members moves people along, like Potential New Member
         to Active to Alumni.
       </p>
-      <KeptNotice className="mt-4" />
+      <KeptNotice busy={saving} toasts className="mt-4" />
 
       <section
         ref={box}

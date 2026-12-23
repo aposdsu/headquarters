@@ -383,7 +383,7 @@ function Form({
 
   return (
     <form onSubmit={save} noValidate className="pt-2 pb-[69px] lg:pb-0">
-      <KeptNotice thing="requirement" />
+      <KeptNotice thing="requirement" busy={saving} />
       {problems.length > 1 && (
         <Flash variant="danger" className="mb-4">
           <span className="block font-semibold">

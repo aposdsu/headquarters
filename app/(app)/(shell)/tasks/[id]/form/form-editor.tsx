@@ -373,7 +373,7 @@ export function FormEditor({
         className="pb-[69px] lg:pb-0"
       >
         <div className="flex flex-col gap-4">
-          <KeptNotice thing="task" className="" />
+          <KeptNotice thing="task" busy={saving} className="" />
           <div ref={box} className="flex flex-col gap-4">
             {loops.map((message) => (
               <Flash key={message} variant="danger">

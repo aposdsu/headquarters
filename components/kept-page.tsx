@@ -6,6 +6,7 @@ import {
   use,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -30,6 +31,8 @@ type Kept = {
   leave: () => void;
   /** Whether the notice says why this error refused it. */
   refused: (error: string) => boolean;
+  /** How many times the notice was why nothing was saved. */
+  refusals: number;
   notice: Lost | "changed" | null;
 };
 
@@ -38,6 +41,7 @@ const Context = createContext<Kept>({
   showLatest: () => {},
   leave: () => {},
   refused: () => false,
+  refusals: 0,
   notice: null,
 });
 
@@ -67,6 +71,7 @@ export function KeptPage({
     why?: Lost;
     leaving?: true;
   } | null>(null);
+  const [refusals, setRefusals] = useState(0);
   // Left and come back to, it's the latest again.
   useEffect(() => () => setKept(null), []);
   const value = useMemo(
@@ -81,45 +86,83 @@ export function KeptPage({
       leave: () => setKept((before) => before && { ...before, leaving: true }),
       refused: (error) => {
         const why = WHY[error];
-        if (why) setKept((before) => before && { ...before, why });
-        return why !== undefined;
+        if (!why) return false;
+        setKept((before) => before && { ...before, why });
+        setRefusals((n) => n + 1);
+        return true;
       },
+      refusals,
       notice:
         kept && !kept.leaving
           ? (lost ?? kept.why ?? (version === kept.version ? null : "changed"))
           : null,
     }),
-    [children, version, lost, kept],
+    [children, version, lost, kept, refusals],
   );
   if (!kept && lost === "deleted") notFound();
   return <Context value={value}>{kept ? kept.page : children}</Context>;
 }
+
+/** Whether an open question, or a field with its own error, has the focus. */
+const saysWhy = () =>
+  document.activeElement?.matches('[aria-invalid="true"]') ||
+  document.querySelector(
+    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+  ) !== null;
 
 /**
  * What happened to the page while it was kept, at the top of its form. `thing`
  * is what the page edits, as in "This requirement isn't in HQ anymore." A
  * settings page edits nothing that can be deleted, so it has none. `replaces`
  * is false for a form that saves only what was changed on it.
+ *
+ * On a phone the save button can be far below it, so a refused save moves focus
+ * here, unless something nearer already says why: a field, a question, or a
+ * toast for a form that `toasts` its refusals. `busy` is whether the form is
+ * saving. Left out, as in a question, focus stays where it is.
  */
 export function KeptNotice({
   thing,
   replaces = true,
+  busy,
+  toasts = false,
   className = "mb-4",
 }: {
   thing?: string;
   replaces?: boolean;
+  busy?: boolean;
+  toasts?: boolean;
   className?: string;
 }) {
-  const { notice, showLatest } = useKeptPage();
+  const { notice, showLatest, refusals } = useKeptPage();
+  const flash = useRef<HTMLDivElement>(null);
+  const saved = useRef(false);
+  const told = useRef(refusals);
+  useEffect(() => {
+    if (busy === undefined) return;
+    if (busy) {
+      saved.current = true;
+      return;
+    }
+    if (notice === "changed") {
+      // It can arrive before the refusal or after, but only once a save.
+      if (saved.current && !toasts && !saysWhy()) flash.current?.focus();
+      saved.current = false;
+    } else if (notice && told.current !== refusals) {
+      flash.current?.focus();
+      told.current = refusals;
+    }
+  }, [notice, busy, toasts, refusals]);
   if (!notice || (notice === "deleted" && !thing)) return null;
   const words = {
-    // Placeholder copy for the second sentence, not yet worded by the designer.
     changed: `This has changed since you opened it.${replaces ? " If you save, your version replaces theirs." : ""}`,
     deleted: `This ${thing} isn't in HQ anymore.`,
     "not-allowed": "You don't have permission to do that.",
   }[notice];
   return (
     <Flash
+      ref={flash}
+      tabIndex={-1}
       variant="danger"
       className={className}
       action={

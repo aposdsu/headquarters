@@ -161,7 +161,7 @@ export function FieldForm({
 
   return (
     <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
-      <KeptNotice thing="field" />
+      <KeptNotice thing="field" busy={saving} />
       {errors.form && (
         <div
           role="alert"

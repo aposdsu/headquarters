@@ -161,7 +161,9 @@ export function ReviewForm({
       </h3>
       {!over && <p className={cn("text-fg-muted", TYPE.small)}>{intro}</p>}
       {/* When it has only changed, the refusal below says who saved it. */}
-      {notice !== "changed" && <KeptNotice thing="term" className="mt-4" />}
+      {notice !== "changed" && (
+        <KeptNotice thing="term" busy={saving} className="mt-4" />
+      )}
       {carryOver.reviewedFrom && !refused && (
         <Flash variant="attention" className="mt-4">
           {`This was reviewed with what ${carryOver.reviewedFrom} had. ${term.name} carries over from ${carryOver.from.name} now, so review it again.`}
