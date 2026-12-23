@@ -36,7 +36,7 @@ What HQ sends:
 
 | Account | Job | Sender name |
 |---|---|---|
-| `notifications@app.aposdsu.org` | Sends all app email. Reads its own inbox for delivery failures | The app's name from settings, for example "APO SDSU HQ" |
+| `notifications@app.aposdsu.org` | Sends all app email. Reads its own inbox for delivery failures | The app's name from settings, for example "APO SDSU App" |
 | `calendar@app.aposdsu.org` | Owns one calendar per requirement and sends invitations through Google Calendar | Each calendar's own name, such as "Service" |
 | `services@app.aposdsu.org` | The login for HQ's outside services except Vercel (Neon, Cloudflare, Upstash, PostHog, Google Cloud). Sends no email for HQ | Not used as a sender |
 

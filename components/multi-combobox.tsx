@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
+import { showOption } from "@/lib/show-option";
 import { cn } from "@/lib/utils";
 
 // A combobox with search that chooses several, for a long or growing list
@@ -101,7 +102,9 @@ export function MultiCombobox({
             e.preventDefault();
             setOpen(true);
             const step = e.key === "ArrowDown" ? 1 : -1;
-            setActive((at + step + shown.length) % Math.max(shown.length, 1));
+            const next = (at + step + shown.length) % Math.max(shown.length, 1);
+            setActive(next);
+            showOption(`${id}-${next}`);
           } else if (e.key === "Enter" && open && shown[at]) {
             e.preventDefault();
             toggle(shown[at]);

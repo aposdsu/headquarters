@@ -438,6 +438,61 @@ describe("Scanning the current code", () => {
     expect(rows[0]).toMatchObject({ memberId: m.id, method: "qr" });
   });
 
+  it("Confirm a made-up scan is answered expired and nothing else, whether or not the event can be seen or exists, or they're already checked in", async () => {
+    const w = await scanWorld();
+    const m = await w.signedUp();
+    expect((await w.scan(m, north(50))).scan.data.outcome).toBe("checked-in");
+    const others = await w.insert(w.s.accountTypes, {
+      name: "Alumni",
+      pluralName: "Alumni",
+    });
+    const unseen = (
+      await w.create({
+        title: "Not for them",
+        whoCanSee: { accountTypeIds: [others.id] },
+      })
+    ).data.id as string;
+    for (const [what, eventId] of [
+      ["already checked in", w.id],
+      ["an event they can't see", unseen],
+      ["no such event", "5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a11"],
+    ] as const) {
+      const answer = await w.checkIn.scanCheckIn(
+        w.db,
+        { memberId: m.id },
+        // Shaped like a real one, so only checking it can tell.
+        { eventId, pass: "abc123.AAAAAAAAAAAAAAAA", ...north(50) },
+      );
+      expect(answer, what).toEqual({ ok: true, data: { outcome: "expired" } });
+    }
+  });
+
+  it("Confirm a member who is already checked in is told so even once their scan has expired or check-in has closed", async () => {
+    const w = await scanWorld();
+    const clock = await load("@root/server/clock.ts");
+    const m = await w.signedUp();
+    const first = await w.scan(m, north(50));
+    expect(first.scan.data.outcome).toBe("checked-in");
+    const send = async (pass: string) =>
+      (
+        await w.checkIn.scanCheckIn(
+          w.db,
+          { memberId: m.id },
+          { eventId: w.id, pass, ...north(50) },
+        )
+      ).data.outcome;
+
+    // Ten minutes on: the scan's few minutes are up.
+    clock.pinClock(new Date(`${DAY}T14:40:00Z`));
+    expect(await send(first.read.pass)).toBe("already");
+    // Scanned just before check-in closed, and sent just after.
+    clock.pinClock(new Date(`${DAY}T14:59:30Z`));
+    const late = await w.scan(m, north(50));
+    clock.pinClock(new Date(`${DAY}T15:00:30Z`));
+    expect(await send(late.read.pass)).toBe("already");
+    expect(await w.lib.listCheckIns(w.db, w.id)).toHaveLength(1);
+  });
+
   it("Confirm a member far from the organiser's location is refused as too far, with the distance, and is not checked in", async () => {
     const w = await scanWorld();
     const m = await w.signedUp();
@@ -1177,5 +1232,54 @@ describe("Who may check in with a photo without being signed up", () => {
     const listed = await w.join(id);
     expect(accepted(await w.send(listed, id))).toBe(true);
     expect(await w.rows(id)).toHaveLength(1);
+  });
+});
+
+describe("Saving check-in settings from a page that's out of date", () => {
+  it("Confirm a setting nobody touched keeps the other person's value, and one someone else changed since is refused", async () => {
+    const w = await world();
+    const { CHECK_IN_SETTING_ROWS } = await load("@root/server/check-in.ts");
+    const officer = async () => ({
+      memberId: (await w.grantedOnly("change-chapter-settings")).id as string,
+    });
+    const [first, second] = [await officer(), await officer()];
+    const save = (who: { memberId: string }, input: object) =>
+      w.checkIn.saveCheckInSettings(w.db, who, input);
+    const value = async (key: string) =>
+      (
+        (await w.db.select().from(w.s.chapterSettings)) as {
+          name: string;
+          value: string;
+        }[]
+      ).find((r) => r.name === CHECK_IN_SETTING_ROWS[key])?.value;
+    const ok = async (r: Promise<{ ok: boolean }>) => {
+      const done = await r;
+      expect(done.ok, JSON.stringify(done)).toBe(true);
+    };
+
+    // Both pages showed every way on, 800 feet and no walk-ins.
+    await ok(save(first, { photo: false, loaded: { photo: true } }));
+    await ok(save(first, { nearMeters: 500, loaded: { nearMeters: 250 } }));
+    await ok(save(second, { typed: false, loaded: { typed: true } }));
+    expect(await value("photo")).toBe("false");
+    expect(await value("nearMeters")).toBe("500");
+    expect(await value("typed")).toBe("false");
+
+    expect(
+      await save(second, {
+        nearMeters: 100,
+        withoutSignUp: true,
+        loaded: { nearMeters: 250, withoutSignUp: false },
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": [
+          "This has changed since you opened it. Reload the page to see it.",
+        ],
+      },
+    });
+    expect(await value("nearMeters")).toBe("500");
+    expect(await value("withoutSignUp")).not.toBe("true");
   });
 });

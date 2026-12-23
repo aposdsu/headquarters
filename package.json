@@ -20,6 +20,7 @@
     "qstash:schedule": "pnpm lists && node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/qstash-schedule.ts",
     "drive:check": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/drive-key-check.ts",
     "recover": "pnpm lists && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/recover.ts",
+    "finish-deletions": "pnpm lists && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/finish-deletions.ts",
     "switch": "pnpm lists && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/switch.ts",
     "lists": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/lists.ts",
     "postinstall": "pnpm lists"

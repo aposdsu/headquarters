@@ -101,6 +101,8 @@ export function CategoriesField({
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogContent
                 title="Categories"
+                // Each choice applies at once, so there's nothing to discard.
+                changed={false}
                 footer={
                   <Button variant="primary" onClick={() => setOpen(false)}>
                     Done

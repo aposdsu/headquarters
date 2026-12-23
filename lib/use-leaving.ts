@@ -6,9 +6,12 @@ import { useEffect, useRef } from "react";
  * Calls `onLeave` when a link to another page is followed in this tab, by
  * mouse or keyboard, before the next page has loaded. A page that changes its
  * own address after a pause drops that change here: the router keeps only the
- * latest move, so it would call off the page that's opening.
+ * latest move, so it would call off the page that's opening. A form with
+ * unsaved words stops the click (`preventDefault`) and asks first.
  */
-export function useLeaving(onLeave: () => void) {
+export function useLeaving(
+  onLeave: (link: HTMLAnchorElement, click: MouseEvent) => void,
+) {
   const latest = useRef(onLeave);
   useEffect(() => {
     latest.current = onLeave;
@@ -32,7 +35,7 @@ export function useLeaving(onLeave: () => void) {
         link.pathname === window.location.pathname
       )
         return;
-      latest.current();
+      latest.current(link, e);
     }
     // On the document, so it covers the menu's links as well as the page's own.
     document.addEventListener("click", clicked, true);

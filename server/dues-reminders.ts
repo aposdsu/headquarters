@@ -7,14 +7,15 @@ import { chapterTimeOnDay } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { duesTerms, memberAccountTypes, members, terms } from "./db/schema.ts";
-import { loadAccounts } from "./dues.ts";
+import { leftOn, loadAccounts } from "./dues.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 
 // The reminder that dues are coming due: one job per term, a week before the
-// due date, which tells each member who still owes that term's dues.
+// due date, which tells each member who still owes some of that term's dues
+// how much they have left to pay.
 
 const DUES_REMINDER_KIND = "dues-reminder";
 
@@ -75,28 +76,30 @@ export function duesReminderHandlers(): Handlers {
           tx,
           holders.map((h) => h.memberId),
         );
-        // What each member owes differs, so members who owe the same are told together.
-        const byAmount = new Map<number, string[]>();
+        // What's left differs by member, so members with the same left are told together.
+        const byLeft = new Map<number, string[]>();
         for (const account of accounts.values()) {
           const dues = account.charges.find(
             (c) => c.kind === "dues" && c.termId === asked.termId,
           );
-          if (!dues || dues.paidCents >= dues.amountCents) continue;
-          const group = byAmount.get(dues.amountCents) ?? [];
+          const left = dues ? leftOn(dues) : 0;
+          if (!left) continue;
+          const group = byLeft.get(left) ?? [];
           group.push(account.memberId);
-          byAmount.set(dues.amountCents, group);
+          byLeft.set(left, group);
         }
         const name = `${term.name} dues`;
         const day = dayDate(term.dueOn);
-        for (const [cents, memberIds] of byAmount) {
+        for (const [cents, memberIds] of byLeft) {
           await sendNotificationToMembers(tx, memberIds, {
             key: `dues:${asked.termId}:${term.dueOn}`,
             category: "money",
             kind: "dues",
             icon: "wallet",
             text: [
+              { text: `You owe ${money(cents)} for ` },
               { text: name, bold: true },
-              { text: ` of ${money(cents)} are due ${day}.` },
+              { text: `, due ${day}.` },
             ],
             href: "/owe",
             email: { subject: `${name} are due ${day}` },

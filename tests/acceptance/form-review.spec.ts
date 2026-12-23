@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Browser, Page, TestInfo } from "@playwright/test";
+import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import Papa from "papaparse";
 import { getDb } from "../../server/db/index.ts";
@@ -21,7 +21,14 @@ import {
   sendAnswers,
   type Question,
 } from "./task-forms-helpers";
-import { click, control, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  shot,
+} from "./shell-helpers";
 
 // Reviewing a form's submissions, screens: the task's table (/tasks/{id}/members), the page for one
 // submission (/tasks/{id}/members/{memberId}), and Manage requirements for someone who approves.
@@ -232,15 +239,54 @@ test("Confirm an approved submission is reopened, so it waits again and the task
   const s = await waitingTask();
   await signIn(context, s.approver.email);
   await page.goto(s.path);
-  await click(page.getByRole("button", { name: "Approve", exact: true }));
+  const color = (button: Locator) =>
+    button.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  const green = await color(approve);
+  await click(approve);
   await expect.poll(() => completions(s.task.id)).toEqual([s.a.member.id]);
 
-  await click(control(page, /^Reopen/));
-  const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
-  await expect(dialog).toBeVisible();
+  // Written once for each layout, with the other hidden.
+  const reopen = page
+    .getByRole("button", { name: "Reopen…", exact: true })
+    .filter({ visible: true });
+  await expect(reopen).toBeVisible();
+  /** Under the answers on a phone; beside them, in a column, when wider. */
+  const inPlace = async () => {
+    const answers = (await main(page).getByText(s.answer).boundingBox())!;
+    const button = (await reopen.boundingBox())!;
+    if (isPhone(page)) expect(button.y).toBeGreaterThan(answers.y);
+    else expect(button.x).toBeGreaterThan(answers.x + 200);
+  };
+  await inPlace();
+  if (!isPhone(page)) {
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 768, height: 900 });
+    await expect(reopen).toBeVisible();
+    await inPlace();
+    await page.setViewportSize(desktop);
+  }
+  expect(await color(reopen), "a default button").not.toBe(green);
+  await reopen.click();
+  const title = `Reopen ${s.memberName}'s answers?`;
+  const dialog = page
+    .getByRole("dialog", { name: title })
+    .or(page.getByRole("alertdialog", { name: title }));
+  await expect(dialog).toContainText(
+    `They go back to waiting for approval, and the task is no longer done. ${s.memberName} is told.`,
+  );
+  await expect(dialog).toHaveAccessibleDescription(
+    `They go back to waiting for approval, and the task is no longer done. ${s.memberName} is told.`,
+  );
+  // No file was deleted, so nothing is said about one.
+  await expect(dialog).not.toContainText("The file they sent was deleted");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+  const confirm = dialog.getByRole("button", { name: "Reopen", exact: true });
+  expect(await color(confirm), "a green button").toBe(green);
   await shot(page, testInfo, "reopen dialog");
-  await click(dialog.getByRole("button", { name: "Reopen", exact: true }));
+  await confirm.click();
   await expect(dialog).toBeHidden();
+  await expect(page.getByText("Reopened.", { exact: true })).toBeVisible();
 
   await expect(
     page.getByRole("button", { name: "Approve", exact: true }),

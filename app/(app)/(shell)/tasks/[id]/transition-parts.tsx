@@ -3,6 +3,7 @@
 import { UserCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -24,7 +25,8 @@ const CLOSED = "This hand-over has closed, so it can't be changed.";
 /** Shows a refusal's words, or the general failure. */
 function failed(result: ActionResult<unknown>) {
   if (result.ok) return;
-  if (result.error === "closed") toast.error(CLOSED);
+  if (refusalOf(result)) toastRefusal(result, FAILED);
+  else if (result.error === "closed") toast.error(CLOSED);
   else if (result.error === "invalid-input") {
     toast.error(Object.values(result.fieldErrors).flat()[0] ?? FAILED);
   } else toast.error(FAILED);
@@ -150,12 +152,20 @@ export function CompleteForThem({
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  function toggle(next: boolean) {
+    setRefused(null);
+    setOpen(next);
+  }
 
   async function complete() {
     setBusy(true);
+    setRefused(null);
     try {
       const result = await within15s(completeForThem({ transitionId }));
       if (result.ok) setOpen(false);
+      else if (refusalOf(result)) setRefused(refusalOf(result));
       else failed(result);
     } catch {
       toast.error(FAILED);
@@ -167,12 +177,12 @@ export function CompleteForThem({
     <>
       <Button
         className={invisible ? sideButton : undefined}
-        onClick={() => setOpen(true)}
+        onClick={() => toggle(true)}
       >
         <UserCheck aria-hidden />
         Complete it for them
       </Button>
-      <Dialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
+      <Dialog open={open} onOpenChange={(o) => !busy && toggle(o)}>
         <DialogContent
           title={title}
           description={description}
@@ -192,6 +202,7 @@ export function CompleteForThem({
           }
         >
           {warning && <Flash variant="attention">{warning}</Flash>}
+          <RefusalFlash className="mt-3">{refused}</RefusalFlash>
         </DialogContent>
       </Dialog>
     </>

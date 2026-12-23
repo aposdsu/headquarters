@@ -87,7 +87,7 @@ const deleteRecords = defineSystemAction({
         throw new InvalidInput("fileIds", "Remove it from the profile.");
       }
       if (f.kind === "logo" && f.key === logoFileKey) {
-        throw new InvalidInput("fileIds", "Change it in Chapter settings.");
+        throw new InvalidInput("fileIds", "Change it in Settings.");
       }
     }
 

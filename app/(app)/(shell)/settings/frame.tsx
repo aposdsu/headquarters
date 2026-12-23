@@ -220,7 +220,7 @@ export function SettingsList({
                 >
                   <Link
                     href={g.href}
-                    className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+                    className="flex min-h-14 items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
                   >
                     <Icon
                       aria-hidden

@@ -1,11 +1,18 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { deleteAccount, restoreMember } from "@/server/actions/members.ts";
+import {
+  deleteAccount,
+  removeMember,
+  restoreMember,
+} from "@/server/actions/members.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import { eq } from "drizzle-orm";
 import {
   admins,
   featureSwitches,
   grants,
+  groupEmails,
+  groupEmailSkipped,
   members,
   outbox,
   rolePermissions,
@@ -15,7 +22,7 @@ import {
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
-import { listRemoved } from "@/server/members/removal.ts";
+import { countRemoved, listRemoved } from "@/server/members/removal.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import {
   DELETE_OBJECT_KIND,
@@ -26,7 +33,7 @@ import { createTestDb } from "../support/db.ts";
 
 // Deleting an account: the name everyone saw stays while the full names
 // behind it go, the deleted member keeps no admin role or roles of their own
-// this term, past terms' roles stay, the Removed tab says who deleted it, and
+// this term, past terms' roles stay, the Removed tab leaves it out, and
 // nobody restores it. The photo's objects go only once the deletion commits.
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -136,14 +143,32 @@ it("takes away the admin role and this term's roles, and keeps past terms' roles
   expect(adminIds).not.toContain(ids.jordan);
 });
 
-it("lists the deleted account on the Removed tab with who deleted it", async () => {
-  await deleteAccount(t.db, officer(), { memberId: ids.jordan });
-  const [entry] = await listRemoved(t.db);
-  expect(entry).toMatchObject({
-    name: "Jordan Lee",
-    removedBy: "Diego Flores",
-    deleted: { by: "Diego Flores" },
+it("forgets which group emails skipped them, and keeps the emails' counts", async () => {
+  const id = randomUUID();
+  await t.db.insert(groupEmails).values({
+    id,
+    subject: "Meeting moved",
+    body: "<p>Hi</p>",
+    recipientCount: 5,
+    skippedBounced: 1,
+    skippedNoEmail: 1,
   });
+  await t.db.insert(groupEmailSkipped).values([
+    { groupEmailId: id, memberId: ids.jordan, reason: "no-email" },
+    { groupEmailId: id, memberId: ids.other, reason: "bounces" },
+  ]);
+  await deleteAccount(t.db, officer(), { memberId: ids.jordan });
+  const left = await t.db.select().from(groupEmailSkipped);
+  expect(left.map((r) => r.memberId)).toEqual([ids.other]);
+  const [email] = await t.db.select().from(groupEmails);
+  expect(email).toMatchObject({ skippedBounced: 1, skippedNoEmail: 1 });
+});
+
+it("leaves a deleted account out of the Removed tab and its count", async () => {
+  await removeMember(t.db, officer(), { memberId: ids.other });
+  await deleteAccount(t.db, officer(), { memberId: ids.jordan });
+  expect((await listRemoved(t.db)).map((r) => r.id)).toEqual([ids.other]);
+  expect(await countRemoved(t.db)).toBe(1);
 });
 
 it("refuses to restore a deleted account, and deleting it again changes nothing", async () => {

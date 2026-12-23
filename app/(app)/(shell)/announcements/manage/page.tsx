@@ -34,7 +34,7 @@ export default async function ManageAnnouncementsPage({
   const actor = { memberId: access.memberId };
   const [{ timeZone }, posted, scheduled, { tab }] = await Promise.all([
     getChapterSettings(db),
-    listAnnouncements(db, access.memberId, { withOwn: true }),
+    listAnnouncements(db, access.memberId, { managing: true }),
     listScheduledAnnouncements(db, actor),
     searchParams,
   ]);

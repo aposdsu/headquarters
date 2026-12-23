@@ -13,7 +13,13 @@ import { Page } from "../../_shell/page-frame";
 import { actionBar, Box, plural } from "../groups/parts";
 import { NoPermission } from "../settings/frame";
 import { FinishSetup, StartingGrants } from "./finish";
-import { FINISH_HINT, requiredSteps, STEPS } from "./steps";
+import {
+  FINISH_HINT,
+  gapLines,
+  requiredSteps,
+  startsLine,
+  stepWords,
+} from "./steps";
 
 // The setup checklist: what a new chapter sets up, each step ticked once HQ
 // sees it done, then Finish setup, which gives the starting permissions once.
@@ -30,15 +36,13 @@ export default async function SetupPage() {
     );
   }
   const db = getDb();
-  const [{ steps, finished }, chosen, settings] = await Promise.all([
-    setupProgress(db),
-    leaders(db),
-    getChapterSettings(db),
-  ]);
+  const [{ steps, finished, startsLater, gaps }, chosen, settings] =
+    await Promise.all([setupProgress(db), leaders(db), getChapterSettings(db)]);
   const name = appName(settings);
   const { total, done, next } = requiredSteps(steps);
   const left = total - done;
   const grants = startingGrants(chosen);
+  const starts = startsLater && startsLine("These", startsLater);
 
   return (
     <Page
@@ -53,8 +57,38 @@ export default async function SetupPage() {
           {finished.by ? `${finished.by} finished it on` : "It was finished on"}{" "}
           {formatChapterTime(finished.at, settings.timeZone, "EEE, MMM d")}.
           Starting permissions were given then.
+          {startsLater && ` ${startsLine("They", startsLater)}`}
         </Flash>
       )}
+      {gaps.map((gap) => (
+        <Flash key={gap.id} variant="attention" className="mb-4">
+          <span className="block">{gapLines(gap).join(" ")}</span>
+          {gap.nobody.length > 0 && (
+            <>
+              Name someone in{" "}
+              <Link
+                href={`/groups/assign?term=${gap.id}`}
+                className="text-link underline"
+              >
+                Assign positions
+              </Link>
+              .{" "}
+            </>
+          )}
+          {gap.missing.length > 0 && (
+            <>
+              Give them roles in{" "}
+              <Link
+                href={`/permissions?tab=grants&term=${gap.id}`}
+                className="text-link underline"
+              >
+                Permissions, under Grants
+              </Link>
+              .
+            </>
+          )}
+        </Flash>
+      ))}
       <div className="grid grid-cols-1 items-start gap-4 pb-24 md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_296px] lg:pb-0">
         <div className="min-w-0">
           <p className={cn("mb-2 text-fg-muted", TYPE.small)}>
@@ -71,24 +105,26 @@ export default async function SetupPage() {
             />
           </div>
           <Box title="Steps" aside={finished ? "All done" : undefined}>
-            {steps.map((s) => (
-              <ChecklistRow
-                key={s.key}
-                title={STEPS[s.key].title}
-                done={s.done}
-                optional={s.optional}
-                description={s.summary ?? STEPS[s.key].description}
-                href={STEPS[s.key].href}
-                button={
-                  !finished && s.key === next?.key
-                    ? STEPS[s.key].button
-                    : undefined
-                }
-                locked={
-                  s.locked ? "Add groups and positions first." : undefined
-                }
-              />
-            ))}
+            {steps.map((s) => {
+              const words = stepWords(s);
+              return (
+                <ChecklistRow
+                  key={s.key}
+                  title={words.title}
+                  done={s.done}
+                  optional={s.optional}
+                  description={s.summary ?? words.description}
+                  note={s.note}
+                  href={words.href}
+                  button={
+                    !finished && s.key === next?.key ? words.button : undefined
+                  }
+                  locked={
+                    s.locked ? "Add groups and positions first." : undefined
+                  }
+                />
+              );
+            })}
           </Box>
           {finished ? (
             <p className={cn("mt-4 text-fg-muted", TYPE.small)}>
@@ -106,6 +142,7 @@ export default async function SetupPage() {
               <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
                 {FINISH_HINT}
                 {left === 0 && " Roles and invitations can wait until after."}
+                {starts && ` ${starts}`}
               </p>
             </section>
           )}
@@ -116,6 +153,9 @@ export default async function SetupPage() {
               <Box title="Finishing gives">
                 <StartingGrants grants={grants} />
               </Box>
+              {starts && (
+                <p className={cn("mt-2 text-fg-muted", TYPE.small)}>{starts}</p>
+              )}
               {left === 0 && (
                 <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                   Roles and invitations can wait until after.
@@ -140,7 +180,7 @@ export default async function SetupPage() {
                   {plural(left, "required step")} left
                 </span>
               )}
-              <FinishSetup ready={left === 0} grants={grants} />
+              <FinishSetup ready={left === 0} grants={grants} starts={starts} />
               <p className={cn("text-fg-muted max-lg:hidden", TYPE.small)}>
                 {left > 0 &&
                   `Finish the ${plural(left, "required step")} left first. `}

@@ -1,6 +1,7 @@
 // A custom report: one kind of thing, the columns and filters an officer
 // picked, and how its rows filter, sort and total. The screen and the CSV file
-// share these, so a download holds what the table shows.
+// share these, so a download holds what the table shows, less any column that
+// stays on screen.
 //
 // Plain functions with no server imports: the report view runs them in the
 // browser.
@@ -62,7 +63,13 @@ export const READY_MADE = {
 export type ReadyMadeKey = keyof typeof READY_MADE;
 
 export type ColumnType = "text" | "number" | "date";
-export type ReportColumn = { key: string; label: string; type: ColumnType };
+export type ReportColumn = {
+  key: string;
+  label: string;
+  type: ColumnType;
+  /** Never in a downloaded file, which can be forwarded to anyone. */
+  screenOnly?: boolean;
+};
 
 export type Cell = {
   text: string;

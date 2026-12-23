@@ -22,18 +22,12 @@ const ofAccount = (db: Database, accountId: string) =>
 const thisDevice = (ctx: HookContext) =>
   ctx.headers?.get(PUSH_DEVICE_HEADER) || null;
 
-/** Stops push on every device of the account's member. */
-export async function forgetDevices(db: Database, accountId: string) {
-  await db.delete(pushSubscriptions).where(ofAccount(db, accountId));
-}
-
-/** Stops push on every device but the one asking, or on all when it doesn't say which it is. */
-export async function forgetOtherDevices(
+/** Stops push on every device of the account's member, but the one kept if any. */
+export async function forgetDevices(
   db: Database,
-  ctx: HookContext,
   accountId: string,
+  kept?: string | null,
 ) {
-  const kept = thisDevice(ctx);
   await db
     .delete(pushSubscriptions)
     .where(
@@ -42,6 +36,15 @@ export async function forgetOtherDevices(
         kept ? ne(pushSubscriptions.endpoint, kept) : undefined,
       ),
     );
+}
+
+/** Stops push on every device but the one asking, or on all when it doesn't say which it is. */
+export async function forgetOtherDevices(
+  db: Database,
+  ctx: HookContext,
+  accountId: string,
+) {
+  await forgetDevices(db, accountId, thisDevice(ctx));
 }
 
 /** Better Auth's before hook: signing out stops push on the device, while the session still says whose it is. */

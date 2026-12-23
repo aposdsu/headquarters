@@ -395,7 +395,9 @@ function Editor({ data, post, id }: Props & { id: string }) {
               : live
                 ? // Placeholder copy, not yet worded by the designer.
                   "Your changes are published."
-                : "Published. Members were notified.",
+                : "told" in result && result.told
+                  ? "Published. Members were notified."
+                  : "Published.",
         );
         // Going back must not find this post as the draft it no longer is.
         finishPost(data.memberId, id);

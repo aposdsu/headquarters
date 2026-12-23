@@ -6,7 +6,12 @@ import {
   nextRequirementColor,
   type RequirementColor,
 } from "@/lib/requirement-colors";
-import { loadReach, reachedMembers, type AudienceRow } from "@/server/audience";
+import {
+  loadReach,
+  reachedMembers,
+  stillInHq,
+  type AudienceRow,
+} from "@/server/audience";
 import { otherCalendarColors, type CalendarAudience } from "@/server/calendars";
 import type { Database } from "@/server/db";
 import { accountTypes, groups, roles } from "@/server/db/schema";
@@ -96,17 +101,26 @@ export async function loadCalendarFormData(db: Database, access: Access) {
 
 export type CalendarFormData = Awaited<ReturnType<typeof loadCalendarFormData>>;
 
-/** A calendar's saved rows as the form's four choices. */
-export function choiceOf(
-  audience: CalendarAudience,
+/**
+ * A calendar's saved rows as the form's four choices, without anything
+ * deleted since. With nothing left it's still for some people, with nobody
+ * chosen, so the form asks for a new choice.
+ */
+export async function choiceOf(
+  db: Database,
+  saved: CalendarAudience,
   boardId: string | null,
-): AnnouncementAudience {
-  if (audience === "everyone") return { kind: "everyone" };
+): Promise<AnnouncementAudience> {
+  if (saved === "everyone") return { kind: "everyone" };
+  const live = await stillInHq(db, saved);
+  const audience = saved.filter((r) =>
+    live.has((r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId)!),
+  );
   const ids = (k: keyof AudienceRow) => audience.flatMap((r) => r[k] ?? []);
   if (audience.length === 1 && boardId && audience[0]!.groupId === boardId) {
     return { kind: "executive-board" };
   }
-  if (audience.every((r) => r.accountTypeId)) {
+  if (audience.length && audience.every((r) => r.accountTypeId)) {
     return { kind: "account-types", accountTypeIds: ids("accountTypeId") };
   }
   return {

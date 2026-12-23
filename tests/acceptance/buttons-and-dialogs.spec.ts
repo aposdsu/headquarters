@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page, Route } from "@playwright/test";
+import type { BrowserContext, Locator, Page, Route } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { createEvent } from "../../server/actions/events.ts";
@@ -9,7 +9,7 @@ import { eventGuests } from "../../server/db/schema.ts";
 import { makeMember as makeCalendarMember } from "./calendar-helpers";
 import { officer } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
-import { option, searchIn } from "./member-filters-helpers";
+import { pickerRow, searchIn } from "./member-filters-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { THIS_TERM, makeAccountType, makeMember } from "./roster-helpers";
 import {
@@ -21,14 +21,29 @@ import {
   shot,
 } from "./shell-helpers";
 import {
+  LIST as PROFILE_FIELDS,
+  cleanUpFields,
+  makeField,
+} from "./profile-fields-helpers";
+import {
+  boxEntry,
+  mainBox,
+  makeOfficer,
+  ownStars,
+  searchFor,
+  seedFile,
+  starButton,
+} from "./shared-files-helpers";
+import {
   memberIdOf,
   removeSubscribed,
   seedSubscribed,
 } from "./subscribed-calendar-helpers";
 
-// The shared button and dialog, checked on real screens: what a disabled button
-// looks like under the pointer, and where keyboard focus goes when a dialog or
-// Search closes. Each test makes what it changes, with names no other run uses.
+// The shared button, dialog and menu, checked on real screens: what a disabled
+// button looks like under the pointer, where keyboard focus goes when a dialog or
+// Search closes, what pressing a menu's button does while the menu is open or
+// fading out, and that a button keeps keyboard focus while it's busy. Each test makes what it changes, with names no other run uses.
 
 needsDatabase();
 
@@ -237,6 +252,68 @@ test("Confirm closing a dialog with Escape, the X or Cancel puts focus back on t
     await expect(opener, `after closing with ${way}`).toBeFocused();
   }
   await shot(page, testInfo, "focus-back-on-delete-calendar");
+});
+
+test("Confirm a dialog stays closed when its button was pressed twice while its details were loading", async ({
+  context,
+  page,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  await signIn(context, SEEDED.admin);
+  await page.goto(calendar.url);
+  const opener = page.getByRole("button", { name: "Delete calendar…" });
+  const dialog = dialogNamed(page, `Delete ${calendar.name}?`);
+
+  const calendarId = calendar.url.split("/").at(-1)!;
+  // A slow connection: the first request waits for `answerFirst`, and every
+  // later one for `answerRest`. The browser sends them one after the other, so
+  // a second press's request only leaves once the first is answered.
+  let answerFirst = () => {};
+  let answerRest = () => {};
+  const first = new Promise<void>((resolve) => (answerFirst = resolve));
+  const rest = new Promise<void>((resolve) => (answerRest = resolve));
+  let requests = 0;
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (
+      request.headers()["next-action"] &&
+      request.postData()?.includes(calendarId)
+    ) {
+      requests += 1;
+      await (requests === 1 ? first : rest);
+    }
+    await route.continue();
+  });
+
+  // The page may still be loading, when a press does nothing.
+  await expect(async () => {
+    if (requests === 0) await opener.press("Enter");
+    await expect.poll(() => requests, { timeout: 1000 }).toBeGreaterThan(0);
+  }).toPass();
+  // A short wait, because the page gives up on an answer after 15 seconds.
+  await expect
+    .soft(opener, "while the details load")
+    .toHaveAttribute("aria-busy", "true", { timeout: 2000 });
+  // On the keyboard, not the locator, so it's also fine on a disabled button.
+  await page.keyboard.press("Enter");
+
+  answerFirst();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect.soft(opener, "after closing").toBeFocused();
+
+  // Saving waits its turn behind any second answer, so once it's done that
+  // answer has reached the page too.
+  await click(
+    page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .filter({ visible: true }),
+  );
+  answerRest();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await shot(page, testInfo, "stays-closed-after-two-presses");
+  await expect(dialog, "after every answer has arrived").toBeHidden();
 });
 
 test("Confirm a dialog whose field has focus from the start puts focus back on the button that opened it", async ({
@@ -595,7 +672,7 @@ test("Confirm closing a dialog whose button was busy before it opened puts focus
   await page.goto("/group-email/new");
 
   await searchIn(page, page.getByRole("combobox", { name: /^To/ }), to);
-  await click(option(page, to));
+  await click(pickerRow(page, to));
   const done = page.getByRole("button", { name: "Done", exact: true });
   if (await done.isVisible()) await click(done);
   else await page.keyboard.press("Escape");
@@ -624,4 +701,556 @@ test("Confirm closing a dialog whose button was busy before it opened puts focus
     [sender.id],
   );
   expect(sent).toHaveLength(0);
+});
+
+// --- Pressing a menu's button again ------------------------------------------
+
+/**
+ * Two menus on Shared files, because the shared menu comes in two kinds: one that
+ * leaves the page around it usable while it's open, and one that blocks it.
+ */
+const MENUS = ["star", "Sort"] as const;
+
+/** Shared files searched down to one file, with one of its menus and two choices in it. */
+async function menuOnFiles(
+  context: BrowserContext,
+  page: Page,
+  which: (typeof MENUS)[number],
+) {
+  const mark = tag();
+  const member = await makeOfficer(`Officer${mark}`);
+  await signIn(context, member.email);
+  const file = await seedFile({ name: `Handbook ${mark}`, addedBy: member.id });
+  await page.goto("/files");
+  await searchFor(page, mark);
+  const row = boxEntry(mainBox(page), file.name);
+  await expect(row).toHaveCount(1);
+
+  if (which === "star") {
+    const button = starButton(row, file.name);
+    const starred = async (on: boolean) => {
+      await expect
+        .poll(() => ownStars(member.id), "the choice is saved")
+        .toEqual(on ? [file.id] : []);
+      await expect(button).toHaveAttribute("aria-pressed", String(on));
+    };
+    return {
+      button,
+      choices: [
+        { name: "Star for you", worked: () => starred(true) },
+        { name: "Unstar for you", worked: () => starred(false) },
+      ],
+    };
+  }
+  const sorted = (by: string) =>
+    expect(page, "the list is sorted by the choice").toHaveURL(
+      (url) => url.searchParams.get("sort") === by,
+    );
+  return {
+    // While its menu is there, role queries skip the rest of the page.
+    button: page.getByRole("button", {
+      name: "Sort",
+      exact: true,
+      includeHidden: true,
+    }),
+    choices: [
+      { name: "Name", worked: () => sorted("name") },
+      { name: "Last updated", worked: () => sorted("updated") },
+    ],
+  };
+}
+
+const menuItem = (page: Page, name: string) =>
+  page
+    .getByRole("menuitem", { name, exact: true })
+    .or(page.getByRole("menuitemradio", { name, exact: true }));
+
+/** A tap on a phone and a click on a desktop: a menu handles the two differently. */
+const press = (target: Locator, options?: { force: boolean }) =>
+  isPhone(target.page()) ? target.tap(options) : target.click(options);
+
+/** Lets the page draw what the last press changed. */
+const drawn = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let frames = 5;
+        const next = () =>
+          frames-- > 0 ? requestAnimationFrame(next) : done();
+        next();
+      }),
+  );
+
+for (const which of MENUS) {
+  test(`Confirm pressing the ${which} menu's button again while the menu is still fading out after a choice opens it to stay, its items work, and Escape closes it with focus back on its button`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { button, choices } = await menuOnFiles(context, page, which);
+    const menu = page.getByRole("menu", { includeHidden: true });
+    // Holds a closing menu at the start of its fade, so the next press always
+    // lands during it, however slow the run.
+    const hold = await page.addStyleTag({
+      content:
+        "[role=menu][data-state=closed] { animation-play-state: paused !important; }",
+    });
+
+    await press(button);
+    for (const { name, worked } of choices) {
+      await press(menuItem(page, name));
+      await worked();
+      await expect(menu, "the menu is closing").toHaveAttribute(
+        "data-state",
+        "closed",
+      );
+      expect(
+        await menu.evaluate((el) =>
+          el.getAnimations().map((fade) => fade.playState),
+        ),
+        "the menu is still fading out",
+      ).toEqual(["paused"]);
+
+      await press(button);
+      await drawn(page);
+      // Every fade ends, and a menu that is closing goes.
+      await menu.evaluateAll((menus) => {
+        for (const el of menus)
+          for (const fade of el.getAnimations()) fade.finish();
+      });
+      await drawn(page);
+      await expect(
+        menu,
+        "the menu is still open once the fade is done",
+      ).toHaveAttribute("data-state", "open");
+      await expect(menu).toBeVisible();
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+    }
+    await shot(page, testInfo, `${which.toLowerCase()}-menu-open-again`);
+
+    await hold.evaluate((style) => (style as HTMLStyleElement).remove());
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
+
+  test(`Confirm pressing the ${which} menu's button while the menu is open closes it, and it stays closed`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { button, choices } = await menuOnFiles(context, page, which);
+    const menu = page.getByRole("menu", { includeHidden: true });
+    await press(button);
+    await expect(menuItem(page, choices[0]!.name)).toBeVisible();
+
+    // Forced, because an open menu that blocks the page takes the press itself.
+    await press(button, { force: true });
+    await expect(menu).toHaveCount(0);
+    await drawn(page);
+    await expect(menu, "the menu stays closed").toHaveCount(0);
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await shot(page, testInfo, `${which.toLowerCase()}-menu-closed`);
+  });
+}
+
+/** Holds every closing menu at the start of its fade until the returned function is called. */
+async function holdFades(page: Page) {
+  const style = await page.addStyleTag({
+    content:
+      "[role=menu][data-state=closed] { animation-play-state: paused !important; }",
+  });
+  return () => style.evaluate((el) => (el as HTMLStyleElement).remove());
+}
+
+/** The menu is closed, and its fade is held. */
+async function expectFading(menu: Locator) {
+  await expect(menu, "the menu is closing").toHaveAttribute(
+    "data-state",
+    "closed",
+  );
+  expect(
+    await menu.evaluate((el) =>
+      el.getAnimations().map((fade) => fade.playState),
+    ),
+    "the menu is still fading out",
+  ).toEqual(["paused"]);
+}
+
+// The rows of these lists give their menu's button an id of their own. The
+// menus are only opened and closed, because the whole chapter shares what they
+// change.
+
+test("Confirm a row's menu on the Menu settings page, closed with Escape, opens to stay from its button while it's still fading out", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto("/settings/chapter/menu");
+  // A page that can't move has its button disabled.
+  const name = await page
+    .getByRole("main")
+    .getByRole("button", { name: /^More for /, disabled: false })
+    .first()
+    .getAttribute("aria-label");
+  // While the menu is there, role queries skip the rest of the page.
+  const button = page.getByRole("button", {
+    name: name!,
+    exact: true,
+    includeHidden: true,
+  });
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const letFade = await holdFades(page);
+
+  await press(button);
+  await expect(menu).toHaveAttribute("data-state", "open");
+  await page.keyboard.press("Escape");
+  await expectFading(menu);
+
+  await press(button);
+  await drawn(page);
+  await letFade();
+  await menu.evaluateAll((menus) => {
+    for (const el of menus)
+      for (const fade of el.getAnimations()) fade.finish();
+  });
+  await drawn(page);
+  await expect(
+    menu,
+    "the menu is still open once the fade is done",
+  ).toHaveAttribute("data-state", "open");
+  await expect(menu).toBeVisible();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await shot(page, testInfo, "settings-menu-open-again");
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
+test.describe("menus on the Chapter settings lists", () => {
+  test.afterAll(cleanUpFields);
+
+  test("Confirm a row's menu on the Menu, Account types, Blog and Profile fields settings takes its name from its button", async ({
+    context,
+    page,
+  }, testInfo) => {
+    // The chapter starts with no fields of its own, and only those have a menu.
+    const field = await makeField("Menu name");
+    await signIn(context, SEEDED.admin);
+    for (const [path, row] of [
+      ["/settings/chapter/menu", null],
+      ["/settings/chapter/account-types", "Active"],
+      ["/settings/chapter/blog", "Recap"],
+      [PROFILE_FIELDS, field.name],
+    ] as const) {
+      await page.goto(path);
+      const button = page
+        .getByRole("main")
+        .getByRole("button", {
+          name: row ? `More for ${row}` : /^More for /,
+          exact: true,
+          disabled: false,
+        })
+        .first();
+      const name = await button.getAttribute("aria-label");
+      await press(button);
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      // Soft, so one list's menu without a name doesn't hide the others.
+      await expect
+        .soft(menu, `the menu on ${path} has its button's name`)
+        .toHaveAccessibleName(name!);
+      if (path === PROFILE_FIELDS)
+        await shot(page, testInfo, "settings-menu-named");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu", { includeHidden: true })).toHaveCount(
+        0,
+      );
+      await expect(button).toBeFocused();
+    }
+  });
+});
+
+test("Confirm on desktop a star menu closed and opened again from its button during its fade puts focus back on the star when Escape closes it with an item pointed at", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), NO_HOVER);
+  const { button, choices } = await menuOnFiles(context, page, "star");
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const letFade = await holdFades(page);
+
+  await click(button);
+  await expect(menu).toHaveAttribute("data-state", "open");
+  await click(button);
+  await expectFading(menu);
+  await click(button);
+  await drawn(page);
+  await expect(menu, "the menu is open again").toHaveAttribute(
+    "data-state",
+    "open",
+  );
+  await letFade();
+
+  const item = menuItem(page, choices[0]!.name);
+  await item.hover();
+  await expect(item, "pointing at an item moves focus to it").toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await drawn(page);
+  await expect(button, "focus is back on the star").toBeFocused();
+  await shot(page, testInfo, "focus-back-on-star");
+});
+
+// --- Busy buttons ------------------------------------------------------------
+
+/**
+ * Holds the first server action that carries `text` until `fail` breaks its
+ * connection, and lets later ones through. The browser sends actions one after
+ * the other, so a second press's request only leaves once the first has failed.
+ */
+async function holdFirst(page: Page, text: string) {
+  let sent = 0;
+  let fail = () => {};
+  const failed = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (
+      !request.headers()["next-action"] ||
+      !request.postData()?.includes(text)
+    )
+      return route.continue();
+    sent += 1;
+    if (sent > 1) return route.continue();
+    await failed;
+    await route.abort();
+  });
+  return { sent: () => sent, fail };
+}
+
+/** The button is busy and has had time to lose focus, which happens a frame later. */
+async function expectBusy(button: Locator) {
+  await expect(button).toHaveAttribute("aria-busy", "true");
+  await drawn(button.page());
+}
+
+test("Confirm a busy button keeps keyboard focus while a dialog's details load and after loading them fails, and then works again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  await signIn(context, SEEDED.admin);
+  await page.goto(calendar.url);
+  const opener = page.getByRole("button", { name: "Delete calendar…" });
+  const dialog = dialogNamed(page, `Delete ${calendar.name}?`);
+  const details = await holdFirst(page, calendar.url.split("/").at(-1)!);
+
+  // The page may still be loading, when a press does nothing.
+  await expect(async () => {
+    if (details.sent() === 0) await opener.press("Enter");
+    await expect.poll(details.sent, { timeout: 1000 }).toBe(1);
+  }).toPass();
+  await expectBusy(opener);
+  await expect.soft(opener, "focus while the details load").toBeFocused();
+
+  details.fail();
+  await expect(
+    page.getByText("Couldn't open that. Try again.", { exact: true }),
+  ).toBeVisible();
+  await expect(opener).not.toHaveAttribute("aria-busy", "true");
+  await drawn(page);
+  await shot(page, testInfo, "focus-stays-after-failed-load");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener, "focus after loading failed").toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+test("Confirm a form saves once however its busy save button is pressed again, and the button still has keyboard focus when the save fails", async ({
+  context,
+  page,
+}, testInfo) => {
+  // This form leaves it to its button to stop a second save.
+  const family = `Focus ${tag()}`;
+  await signIn(context, SEEDED.admin);
+  await page.goto("/members/family-tree/families/new");
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill(family);
+  const save = page.getByRole("button", { name: /^(Save|Saving…)$/ });
+  const saves = await holdFirst(page, family);
+
+  await save.press("Enter");
+  await expect.poll(saves.sent).toBe(1);
+  await expectBusy(save);
+  await expect.soft(save, "focus while saving").toBeFocused();
+
+  await name.press("Enter");
+  // Forced, because a click waits for a busy button to be ready again.
+  await press(save, { force: true });
+  await page.keyboard.press("Enter");
+  await expectBusy(save);
+
+  saves.fail();
+  await expect(
+    page.getByText("Couldn't save. Reload the page and try again.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await drawn(page);
+  await shot(page, testInfo, "focus-stays-after-failed-save");
+  await expect(save, "focus after the save failed").toBeFocused();
+
+  // Any save the extra presses had asked for would leave before this one.
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  expect(saves.sent(), "the failed save and this one").toBe(2);
+});
+
+for (const scheme of ["light", "dark"] as const)
+  test(`Confirm a busy button looks as it does when disabled, just as faded, with the same cursor and no hover colour, in ${scheme} mode`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(isPhone(page), NO_HOVER);
+    await page.emulateMedia({ colorScheme: scheme });
+    await signIn(context, SEEDED.admin);
+    const cursor = (button: Locator) =>
+      button.evaluate((el) => getComputedStyle(el).cursor);
+
+    // An outlined button.
+    const calendar = await makeCalendar();
+    await page.goto(calendar.url);
+    const opener = page.getByRole("button", { name: "Delete calendar…" });
+    const ready = await restingAndHovered(page, opener);
+    expect(ready.hovered.background).not.toBe(ready.resting.background);
+    const openDialog = await holdSaves(page);
+    await click(opener);
+    await expect(opener).toHaveAttribute("aria-busy", "true");
+    const outlined = await restingAndHovered(page, opener);
+    const faded = { ...ready.resting, opacity: "0.5" };
+    expect.soft(outlined, "the busy outlined button").toEqual({
+      resting: faded,
+      hovered: faded,
+    });
+    expect.soft(await cursor(opener)).toBe("not-allowed");
+    openDialog();
+    const dialog = dialogNamed(page, `Delete ${calendar.name}?`);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    // A green one, which is disabled until someone is chosen.
+    const { dialog: editors, add, choose } = await openAddEditors(page);
+    await expect(add).toBeDisabled();
+    const disabled = await restingAndHovered(page, add);
+    const disabledCursor = await cursor(add);
+    await choose();
+    const finishSave = await holdSaves(page);
+    await click(add);
+    await expect(add).toHaveAttribute("aria-busy", "true");
+    expect
+      .soft(await restingAndHovered(page, add), "the busy green button")
+      .toEqual(disabled);
+    expect.soft(await cursor(add)).toBe(disabledCursor);
+    await shot(page, testInfo, `busy-looks-disabled-${scheme}`);
+    finishSave();
+    await expect(editors).toBeHidden();
+  });
+
+test("Confirm a button that is disabled as well as busy keeps keyboard focus while it's busy", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { officer: sender, to } = await makeGroupEmail();
+  await signIn(context, sender.email);
+  await page.goto("/group-email/new");
+  await searchIn(page, page.getByRole("combobox", { name: /^To/ }), to);
+  await click(pickerRow(page, to));
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await click(done);
+  else await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByText("Covers 1 member", { exact: true }),
+  ).toBeVisible();
+
+  // While it counts who the email covers, Preview is busy, and it and Send are
+  // disabled.
+  const preview = page.getByRole("button", { name: "Preview", exact: true });
+  const dialog = dialogNamed(page, "Preview");
+  const release = await holdSaves(page);
+  await preview.press("Enter");
+  await expectBusy(preview);
+  await shot(page, testInfo, "busy-preview-keeps-focus");
+  await expect(
+    page.getByRole("button", { name: "Send", exact: true }),
+    "a button that is only disabled",
+  ).toBeDisabled();
+  await expect(preview, "focus while it counts").toBeFocused();
+
+  release();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(preview).toBeFocused();
+});
+
+test("Confirm a menu's button that is busy opens no menu when pressed by pointer or keyboard, keeps focus and has no hover colour", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { url } = await makeEventWithGuest();
+  await signIn(context, SEEDED.exec);
+  await page.goto(url);
+  const button = page
+    .getByRole("button", { name: "More actions", exact: true })
+    .filter({ visible: true });
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const dialog = dialogNamed(page, "Delete this event?");
+  if (!isPhone(page)) {
+    const ready = await restingAndHovered(page, button);
+    expect(ready.hovered.background).not.toBe(ready.resting.background);
+  }
+
+  // The button is busy while what deleting would do is read.
+  await openWithKeyboard(button, menu);
+  const release = await holdSaves(page);
+  await menuItem(page, "Delete event…").press("Enter");
+  await expectBusy(button);
+  await expect(menu).toHaveCount(0);
+  await expect(button, "focus once the menu has closed").toBeFocused();
+
+  const pressed = async (how: string) => {
+    await drawn(page);
+    await expect(menu, `no menu after ${how}`).toHaveCount(0);
+    await expect(button, `focus after ${how}`).toBeFocused();
+  };
+  // Forced, because a click waits for a busy button to be ready again.
+  await press(button, { force: true });
+  await pressed("a click or tap");
+  // A menu opens as one of these keys goes down, before any click.
+  for (const key of ["Enter", "Space", "ArrowDown"]) {
+    await page.keyboard.press(key);
+    await pressed(key);
+  }
+  if (!isPhone(page)) {
+    const busy = await restingAndHovered(page, button);
+    expect(busy.hovered, "busy, under the pointer").toEqual(busy.resting);
+  }
+  await shot(page, testInfo, "busy-menu-button-stays-closed");
+  await expect(button, "still busy after every press").toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+
+  release();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
 });

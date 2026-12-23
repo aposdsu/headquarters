@@ -383,3 +383,42 @@ describe("Who may read a requirement's progress", () => {
     expect(r.error).toBe("not-found");
   });
 });
+
+describe("Hours waiting to be counted", () => {
+  it("Confirm each row carries what's waiting, the same figure the member's own progress gives, and never what's only signed up for", async () => {
+    const w = await world();
+    const service = await w.requirement({}, 20 * H);
+    const m = await w.member();
+    // One event over and not closed, and one still to come.
+    for (const [day, amount] of [
+      ["2027-09-09", 3 * H],
+      ["2027-09-15", 2 * H],
+    ] as const) {
+      const startsAt = new Date(`${day}T14:00:00Z`);
+      const e = await w.insert(w.s.events, {
+        title: "Cleanup",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+      });
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: e.id,
+        kind: "attending",
+        position: 0,
+        requirementId: service.id,
+        amount,
+      });
+      await w.db
+        .insert(w.s.eventSignUps)
+        .values({ eventId: e.id, memberId: m.id });
+    }
+    const idle = await w.member();
+    const rows = await w.read(service.id);
+    const [own] = await w.progress.memberProgress(w.db, {
+      memberId: m.id,
+      termId: w.term.id,
+    });
+    expect(own.waiting).toBe(3 * H);
+    expect(rows.find((r) => r.memberId === m.id).waiting).toBe(own.waiting);
+    expect(rows.find((r) => r.memberId === idle.id).waiting).toBe(0);
+  });
+});

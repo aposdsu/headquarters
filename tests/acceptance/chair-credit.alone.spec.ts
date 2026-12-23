@@ -337,7 +337,7 @@ test("Confirm the requirement choices leave out a percentage and a requirement t
   ).toBeDisabled();
   await expect(
     page.getByRole("option", { name: new RegExp(percent) }),
-  ).toHaveAccessibleDescription(/A percentage can't be given as credit/);
+  ).toHaveAccessibleName(/A percentage can't be given as credit/);
   await expect(
     page.getByRole("option", { name: new RegExp(good) }).first(),
   ).toBeEnabled();

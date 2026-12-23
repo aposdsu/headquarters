@@ -8,6 +8,7 @@ import {
   restoreBlogVersion,
   saveBlogDraft,
   sendBackBlogPost,
+  unpublishBlogPost,
 } from "../../server/actions/blog.ts";
 import {
   findBlogPosts,
@@ -330,5 +331,35 @@ describe("one post open on two devices", () => {
       await publishBlogPost(w.db, as, { id, base, fields: start.fields }),
     ).toMatchObject({ ok: false, error: "not-found" });
     expect(await w.rows("select id from blog_posts")).toEqual([]);
+  });
+});
+
+describe("telling members about a post", () => {
+  it("happens once when it's approved again too", async () => {
+    const w = await world();
+    const exec = await w.publisher();
+    const jordan = await w.member("Jordan", "Lee");
+    const id = await w.draft(jordan);
+    const approved = async () => {
+      await w.ok(w.submit(jordan, id));
+      return w.approve(exec, id);
+    };
+    expect(await approved()).toMatchObject({ state: "published", told: true });
+    await w.ok(unpublishBlogPost(w.db, { memberId: exec.id }, { postId: id }));
+    expect(await approved()).toMatchObject({ state: "published", told: false });
+  });
+
+  it("happens once, however often it's unpublished and published", async () => {
+    const w = await world();
+    const exec = await w.publisher();
+    await w.member("Riley", "Reader");
+    const id = await w.draft(exec);
+    const published = () => w.ok(w.publish(exec, id));
+    expect(await published()).toMatchObject({ state: "published", told: true });
+    await w.ok(unpublishBlogPost(w.db, { memberId: exec.id }, { postId: id }));
+    expect(await published()).toMatchObject({
+      state: "published",
+      told: false,
+    });
   });
 });
