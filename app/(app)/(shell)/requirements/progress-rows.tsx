@@ -292,7 +292,7 @@ function barNeed(r: ProgressRow): string {
 function Coming({ words }: { words: string[] }) {
   return words.map((w) => (
     <span key={w} className="text-fg-muted">
-      {"\u00a0· "}
+      <span className="whitespace-nowrap">{" · "}</span>
       <span className="inline-block">{w}</span>
     </span>
   ));
