@@ -135,31 +135,7 @@ export async function expectClearOfBar(
 export const saveButton = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).filter({ visible: true });
 
-/** The app bar's height with one line in it at 200%, its border aside. */
-const ONE_LINE_AT_200 = 112;
-
-/** Fails unless the app bar holds more than one line, as with a back link that wraps. */
-export async function expectTallAppBar(page: Page) {
-  await expect(async () => {
-    const { height, border } = await page
-      .locator("[data-app-bar]")
-      .first()
-      .evaluate((el) => ({
-        height: el.getBoundingClientRect().height,
-        border: parseFloat(getComputedStyle(el).borderBottomWidth),
-      }));
-    expect(
-      height,
-      "set-up: the app bar is taller than with one line",
-    ).toBeGreaterThan(ONE_LINE_AT_200 + border + 1);
-  }).toPass({ timeout: 5000 });
-}
-
-/**
- * A wrong required amount, which the form catches before it sends anything.
- * With text at 200% the page's back link, "Manage requirements", wraps, so the
- * app bar is taller too.
- */
+/** A wrong required amount, which the form catches before it sends anything. */
 export async function expectWrongAmountClear(
   page: Page,
   opened: Opened = asItIs,
@@ -169,8 +145,6 @@ export async function expectWrongAmountClear(
   const r = await requirement();
   await page.goto(`${r.path}/edit`);
   await opened(page);
-  // Anything done on opening here is enlarging the text to 200%.
-  if (opened !== asItIs) await expectTallAppBar(page);
   const amount = page.locator('input[id^="target-"]').last();
   await amount.fill("1:75");
   const id = await amount.getAttribute("id");

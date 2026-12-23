@@ -48,7 +48,6 @@ import { grantOnly, makeInviter } from "./invitations-helpers";
 import {
   barTop,
   expectRefusedKindClear,
-  expectTallAppBar,
   expectWrongAmountClear,
   expectWrongPriceClear,
 } from "./form-errors-helpers";
@@ -3340,7 +3339,7 @@ async function expectScrolledBelowAppBar(target: Locator, what: string) {
   }).toPass({ timeout: 10_000 });
 }
 
-test("Confirm on a phone at 200%, Shift+Tab back to a file's button stops it wholly under an app bar made taller by a folder's long name", async ({
+test("Confirm on a phone at 200%, Shift+Tab back to a file's button stops it wholly under the app bar with a folder's long name in its back link", async ({
   page,
 }) => {
   skipUnlessPhone(page);
@@ -3372,7 +3371,6 @@ test("Confirm on a phone at 200%, Shift+Tab back to a file's button stops it who
     await expect(
       on.locator("[data-app-bar]").getByRole("link", { name: above.name }),
     ).toBeVisible();
-    await expectTallAppBar(on);
     // A file's whole tile is taller than the room between the bars, so this is
     // the button that comes right after its link.
     const button = main(on)
@@ -3381,6 +3379,58 @@ test("Confirm on a phone at 200%, Shift+Tab back to a file's button stops it who
       .nth(2)
       .locator("xpath=following::button[1]");
     await expectShiftTabStopsBelowAppBar(button, "the file's button");
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, a long name in the back link takes two lines and no more, and the link is still called by the whole name", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const member = await makeMember({ lastName: `Back${t}`, signIn: true });
+  const above = await seedFolder({
+    name: `Chapter records every officer keeps ${t}`,
+    createdBy: member.id,
+  });
+  const folder = await seedFolder({
+    name: `Minutes ${t}`,
+    createdBy: member.id,
+    parentId: above.id,
+  });
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await on.goto(`/files/${folder.slug}`);
+    await enlarge(on, "browser");
+    const bar = on.locator("[data-app-bar]");
+    const back = bar.locator(`a[href="/files/${above.slug}"]`);
+    await expect(back).toHaveAccessibleName(above.name);
+    const words = back.getByText(above.name, { exact: true });
+    await expect(async () => {
+      const name = await words.evaluate((el) => ({
+        line: parseFloat(getComputedStyle(el).lineHeight),
+        shown: el.getBoundingClientRect().height,
+        whole: el.scrollHeight,
+      }));
+      expect(
+        name.whole / name.line,
+        "set-up: the whole name takes four lines or more",
+      ).toBeGreaterThan(3.5);
+      expect(Math.round(name.shown / name.line), "lines shown").toBe(2);
+      // No taller than two lines need, or than the bar is with one.
+      const { height, needs } = await bar.evaluate((el, line) => {
+        const style = getComputedStyle(el);
+        return {
+          height: el.getBoundingClientRect().height,
+          needs:
+            Math.max(parseFloat(style.minHeight), 2 * line) +
+            parseFloat(style.borderBottomWidth),
+        };
+      }, name.line);
+      expect(height, "the app bar's height").toBeLessThanOrEqual(needs + 1);
+    }).toPass({ timeout: 5000 });
   } finally {
     await large.close();
   }
@@ -3434,7 +3484,7 @@ test("Confirm on a phone at 200%, a link to a section of the help page shows its
   }
 });
 
-test("Confirm on a phone at 200%, Shift+Tab back to a decision stops it wholly under an app bar made taller by an event's long name", async ({
+test("Confirm on a phone at 200%, Shift+Tab back to a decision stops it wholly under the app bar with an event's long name in its back link", async ({
   page,
 }) => {
   skipUnlessPhone(page);
@@ -3461,7 +3511,6 @@ test("Confirm on a phone at 200%, Shift+Tab back to a decision stops it wholly u
     await expect(
       on.locator("[data-app-bar]").getByRole("link", { name }),
     ).toBeVisible();
-    await expectTallAppBar(on);
     // The second person's, so there's someone above and below.
     const decision = main(on)
       .getByLabel(/^Decision for /)
