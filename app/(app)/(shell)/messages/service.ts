@@ -37,6 +37,10 @@ export type MessagesService = {
   /** Starts a chat with these people, or answers with the one they have. */
   startChat: (memberIds: string[], name?: string) => Promise<Started>;
 
+  /** Doing either twice changes nothing. The other person isn't told. */
+  block: (memberId: string) => Promise<Changed>;
+  unblock: (memberId: string) => Promise<Changed>;
+
   // ---- A group ----
 
   /** Refused with `existing` when that group has exactly these people already. */

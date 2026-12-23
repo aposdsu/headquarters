@@ -8,6 +8,7 @@ import { withUndo } from "@/components/ui/undo";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "./chat-photo";
+import { useHidden } from "./blocking/use-blocked";
 import { useMessages, useParts, useTools } from "./context";
 import { MessageOptions } from "./message-options";
 import { inOrder } from "./part";
@@ -53,7 +54,8 @@ export function Message({
   const [rises] = useState(unsent !== null);
   const name = nameOf(said.from, chat.chatId);
   const time = clockTime(said.at, timeZone);
-  const shown = message && !message.gone && !message.hidden ? message : null;
+  const { view, show } = useHidden(chat, said.view);
+  const shown = message && !view.gone && !view.hidden ? view : null;
   const at = shown && { chat, message: shown, mine };
   const options = at
     ? inOrder(parts.map((part) => part.options?.({ ...at, ...tools })))
@@ -100,7 +102,8 @@ export function Message({
             <span className="sr-only">{`${name}, ${time}: `}</span>
           )}
           <Content
-            said={said}
+            said={view === said.view ? said : { ...said, view }}
+            onShow={show}
             chat={chat}
             mine={mine}
             first={first}
@@ -226,12 +229,15 @@ function UnsentLine({
 /** What a message holds, and its words in a bubble. */
 function Content({
   said,
+  onShow,
   chat,
   mine,
   first,
   last,
 }: {
   said: Said;
+  /** Brings back one written by someone this member blocked. */
+  onShow: () => void;
   chat: ChatView;
   mine: boolean;
   first: boolean;
@@ -253,6 +259,12 @@ function Content({
         )}
       >
         {gone}
+        {!view.gone && (
+          <>
+            {" "}
+            <TextButton onClick={onShow}>Show</TextButton>
+          </>
+        )}
       </p>
     );
   }

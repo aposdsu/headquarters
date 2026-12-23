@@ -254,9 +254,11 @@ export function lastSays(
   if (!last) return "No messages yet";
   if (last.kind === "line")
     return lineSays(last.line, (id) => (id === me ? "you" : nameOf(id)));
-  const words = messageSays(last, says);
+  // A one-to-one shows what was said before a block.
+  const direct = chat.kind === "direct";
+  const words = messageSays(direct ? { ...last, hidden: false } : last, says);
   if (last.from === me) return `You: ${words}`;
-  if (chat.kind === "direct" || last.hidden) return words;
+  if (direct || last.hidden) return words;
   const others = chat.first.map((person: PersonView) => person.name);
   return `${shortName(nameOf(last.from), others)}: ${words}`;
 }

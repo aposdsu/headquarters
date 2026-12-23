@@ -8,6 +8,7 @@ import {
   saveDetails,
   setAdmin,
 } from "@/server/actions/message-groups";
+import { block, unblock } from "@/server/actions/message-blocks";
 import { startChat } from "@/server/actions/messages";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
@@ -17,6 +18,14 @@ import { getRequestActor } from "@/server/request";
 
 export async function startChatWith(input: unknown) {
   return startChat(getDb(), await getRequestActor(), input);
+}
+
+export async function blockMember(input: unknown) {
+  return block(getDb(), await getRequestActor(), input);
+}
+
+export async function unblockMember(input: unknown) {
+  return unblock(getDb(), await getRequestActor(), input);
 }
 
 export async function addToGroup(input: unknown) {

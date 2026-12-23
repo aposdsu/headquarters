@@ -300,6 +300,7 @@
   "app/(app)/(shell)/settings/privacy": [
     "delete-account",
     "loading-screens",
+    "message-blocks",
     "messages-page",
     "notifications",
     "posthog"

@@ -16,6 +16,7 @@ import { TYPE } from "@/components/ui/type";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
+import { useBlocked } from "./blocking/use-blocked";
 import { useMessages, useModel, useTools } from "./context";
 import { inOrder } from "./part";
 import type { Person } from "./service";
@@ -323,6 +324,7 @@ export function PeopleList({
   offSays?: (id: string) => string | null;
   onChoose: (id: string) => void;
 }) {
+  const blocked = useBlocked();
   const { people, peopleFailed, loadPeople } = useMessages();
   if (!people) {
     return peopleFailed ? (
@@ -358,7 +360,13 @@ export function PeopleList({
             person={person}
             checked={chosen?.includes(person.id) ?? null}
             busy={starting !== null}
-            off={offSays?.(person.id) ?? null}
+            {...(blocked.includes(person.id)
+              ? chosen
+                ? {
+                    off: `You blocked ${firstName(person.name)}. Unblock them to add them.`,
+                  }
+                : { off: null, note: "You blocked them" }
+              : { off: offSays?.(person.id) ?? null })}
             onChoose={onChoose}
           />
         </li>
@@ -372,12 +380,15 @@ function PersonLine({
   checked,
   busy,
   off,
+  note = person.detail,
   onChoose,
 }: {
   person: Person;
   checked: boolean | null;
   busy: boolean;
+  /** Why they can't be chosen. */
   off: string | null;
+  note?: string | null;
   onChoose: (id: string) => void;
 }) {
   return (
@@ -400,7 +411,7 @@ function PersonLine({
             TYPE.small,
           )}
         >
-          {off ?? person.detail}
+          {off ?? note}
         </span>
       </span>
       {checked !== null && (
