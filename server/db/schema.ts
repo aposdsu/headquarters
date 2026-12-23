@@ -1832,8 +1832,8 @@ export const events = pgTable(
     calendarId: uuid("calendar_id").references(() => calendars.id, {
       onDelete: "set null",
     }),
-    // It has been on a calendar only some people can see, so it never goes on
-    // a public Google calendar.
+    // It has been on a calendar only some people can see, so it stays off
+    // public Google calendars until someone opens it to everyone themselves.
     keepOffPublic: boolean("keep_off_public").notNull().default(false),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
@@ -1945,6 +1945,23 @@ export const googleEventCopies = pgTable("google_event_copies", {
   eventId: uuid("event_id").primaryKey(),
   googleCalendarId: text("google_calendar_id").notNull(),
 });
+
+/**
+ * Where else in Google a copy of an event may be: noted before HQ writes one
+ * and deleted once Google has said it's there, so a copy whose answer never
+ * came is still found.
+ */
+export const googleCopyWrites = pgTable(
+  "google_copy_writes",
+  {
+    eventId: uuid("event_id").notNull(),
+    googleCalendarId: text("google_calendar_id").notNull(),
+    // Google may still be carrying the write out until then. Null once it has
+    // answered.
+    sendingUntil: timestamp("sending_until", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.googleCalendarId] })],
+);
 
 /**
  * What an event gives: for attending, extra for running it (the organiser

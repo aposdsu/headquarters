@@ -585,7 +585,8 @@ export function CalendarForm({
             <p className="mt-3">
               {change.google === "private"
                 ? "It becomes private in Google, so its public link and its events' public links stop working."
-                : "It becomes public in Google: anyone with its link can see its events."}
+                : // Placeholder copy, not yet worded by the designer.
+                  "It becomes public in Google: anyone with its link can see its events, past ones included. Events that came from another calendar only some people can see stay off it."}
             </p>
           )}
         </DialogContent>

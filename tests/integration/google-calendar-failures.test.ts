@@ -1,0 +1,458 @@
+import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  createCalendar,
+  deleteCalendar,
+  updateCalendar,
+} from "@/server/actions/calendars.ts";
+import { createEvent, updateEvent } from "@/server/actions/events.ts";
+import { createRequirement } from "@/server/actions/requirements.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import {
+  admins,
+  eventGuests,
+  events,
+  featureSwitches,
+  members,
+  outbox,
+  terms,
+} from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import {
+  checkGoogleCalendars,
+  googleCalendarHandlers,
+} from "@/server/google/calendar-sync.ts";
+import { saveGoogleConnection } from "@/server/google/tokens.ts";
+import { processOutbox } from "@/server/jobs/outbox.ts";
+import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
+import { createFakeQstash } from "../acceptance/fake-qstash.ts";
+import { createTestDb } from "../support/db.ts";
+
+// Where an event ends up in Google when a call fails, its answer is lost, or
+// something else changes while Google is answering.
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let api: ReturnType<typeof createFakeCalendarApi>;
+let qstash: ReturnType<typeof createFakeQstash>;
+let actor: { memberId: string };
+let service: string;
+let savedSwitches: string | undefined;
+
+type Call = {
+  method: string;
+  /** After /calendar/v3, decoded. */
+  path: string;
+  body: Record<string, unknown> | null;
+  /** Lets Google carry it out. */
+  send: () => Promise<Response>;
+};
+/** What stands in for Google's answer; nothing lets the call through. */
+type Meddle = (call: Call) => Promise<Response | void> | Response | void;
+let meddle: Meddle | null;
+/** An event on a calendar anyone can read, noted after every call. */
+let watched: { ids: string[]; seen: string[] };
+
+const env = {
+  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+  GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
+  GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
+};
+
+beforeEach(async () => {
+  savedSwitches = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+  for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  api = createFakeCalendarApi();
+  qstash = createFakeQstash();
+  meddle = null;
+  watched = { ids: [], seen: [] };
+  clearSwitchCache();
+  t = await createTestDb();
+  pinClock(new Date("2027-02-10T20:00:00Z"));
+  const [member] = await t.db
+    .insert(members)
+    .values({ firstName: "Riley", lastName: "Nguyen" })
+    .returning();
+  await t.db.insert(admins).values({ memberId: member!.id });
+  actor = { memberId: member!.id };
+  await t.db.insert(terms).values({
+    name: "Spring 2027",
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+    isCurrent: true,
+  });
+  await t.db
+    .insert(featureSwitches)
+    .values(
+      ["requirements", "events", "month-calendar", "google-calendars"].map(
+        (name) => ({ name, state: "everyone" as const }),
+      ),
+    );
+  await saveGoogleConnection(
+    t.db,
+    {
+      account: "calendar",
+      email: "calendar@example.test",
+      refreshToken: "calendar-refresh-token",
+      scopes: ["https://www.googleapis.com/auth/calendar"],
+    },
+    env,
+  );
+  const r = await createRequirement(t.db, actor, {
+    name: "Service",
+    kind: "hours",
+  });
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  service = r.data.id;
+});
+afterEach(async () => {
+  unpinClock();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await t.close();
+  if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = savedSwitches;
+  clearSwitchCache();
+});
+
+const googleFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const send = () => api.fetch(input, init);
+  const path = decodeURIComponent(
+    new URL(String(input)).pathname.replace("/calendar/v3", ""),
+  );
+  const answer =
+    (await meddle?.({
+      method: init?.method ?? "GET",
+      path,
+      body: init?.body ? parsed(String(init.body)) : null,
+      send,
+    })) ?? (await send());
+  for (const id of watched.ids)
+    for (const c of api.calendars())
+      if (c.events.has(googleId(id)) && isPublic(c.summary))
+        watched.seen.push(`${id} on ${c.summary}`);
+  return answer;
+}) as typeof fetch;
+
+function parsed(text: string) {
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+const deps = () => ({
+  fetch: googleFetch,
+  sleep: async () => {},
+  env: { ...process.env, ...env },
+  qstash,
+});
+const deliver = () => processOutbox(t.db, googleCalendarHandlers(deps()));
+const left = async () =>
+  (await t.db.select().from(outbox)).filter(
+    (r) => !r.doneAt && r.kind.startsWith("google"),
+  );
+async function settle() {
+  for (let i = 0; i < 8; i++) {
+    await deliver();
+    if (!(await left()).length) return;
+  }
+  expect(await left(), "work left in the outbox").toEqual([]);
+}
+
+const googleId = (id: string) => id.replaceAll("-", "");
+const isPublic = (name: string) =>
+  api.calendar(name)!.acl.some((rule) => rule.scope.type === "default");
+const holders = (id: string) =>
+  api
+    .calendars()
+    .filter((c) => c.events.has(googleId(id)))
+    .map((c) => c.summary);
+const failed = (status = 500) =>
+  new Response(JSON.stringify({ error: { code: status } }), { status });
+
+const everyone = { kind: "everyone" as const };
+const onlyMe = () => ({
+  kind: "custom" as const,
+  accountTypeIds: [],
+  groupIds: [],
+  positionIds: [],
+  memberIds: [actor.memberId],
+});
+
+async function calendar(name: string, audience: object) {
+  const r = await createCalendar(t.db, actor, { name, audience });
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r.data.id;
+}
+async function share(calendarId: string, audience: object) {
+  const r = await updateCalendar(t.db, actor, { calendarId, audience });
+  if (!r.ok) throw new Error(JSON.stringify(r));
+}
+const input = (calendarId: string | null, title = "Retreat") => ({
+  title,
+  starts: "2027-03-02T14:00",
+  ends: "2027-03-02T16:00",
+  attendCredit: [{ requirementId: service, credit: "2h" }],
+  calendarId,
+});
+async function event(calendarId: string | null) {
+  const r = await createEvent(t.db, actor, input(calendarId));
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r.data.id;
+}
+async function edit(id: string, calendarId: string | null, title?: string) {
+  const r = await updateEvent(t.db, actor, { ...input(calendarId, title), id });
+  if (!r.ok) throw new Error(JSON.stringify(r));
+}
+const HQ = "Chapter HQ";
+
+/** An event that came from another limited calendar, now on Board. */
+async function onBoard() {
+  const from = await calendar("From", onlyMe());
+  const board = await calendar("Board", onlyMe());
+  const id = await event(from);
+  await settle();
+  await edit(id, board);
+  await settle();
+  expect(holders(id)).toEqual(["Board"]);
+  watched.ids = [id];
+  return { id, board };
+}
+
+it("puts an event on a limited calendar only once Google has made it private", async () => {
+  const board = await calendar("Board", everyone);
+  await settle();
+  await share(board, onlyMe());
+  const id = await event(board);
+  watched.ids = [id];
+  meddle = ({ method, path }) =>
+    method === "DELETE" && path.endsWith("/acl/default") ? failed() : undefined;
+  await deliver();
+  await deliver();
+  expect(holders(id)).toEqual([]);
+
+  meddle = null;
+  await settle();
+  expect(isPublic("Board")).toBe(false);
+  expect(holders(id)).toEqual(["Board"]);
+  expect(watched.seen).toEqual([]);
+});
+
+it("doesn't write to a limited calendar when Google won't say who it's shared with", async () => {
+  const board = await calendar("Board", onlyMe());
+  await settle();
+  const id = await event(board);
+  meddle = ({ method, path }) =>
+    method === "GET" && path.endsWith("/acl") ? failed() : undefined;
+  await deliver();
+  expect(holders(id)).toEqual([]);
+
+  meddle = null;
+  await settle();
+  expect(holders(id)).toEqual(["Board"]);
+});
+
+it("leaves one copy when the write after a move fails and the event moves again before the retry", async () => {
+  const { id } = await onBoard();
+  const open = await calendar("Open", everyone);
+  const other = await calendar("Other", onlyMe());
+  // HQ's own private calendar is there already.
+  await edit(await event(other), open);
+  await settle();
+  await edit(id, other);
+  let failing = true;
+  meddle = ({ method, path }) =>
+    failing && method === "PUT" && path.includes("/events/")
+      ? failed()
+      : undefined;
+  await deliver();
+  failing = false;
+
+  await edit(id, open);
+  await settle();
+  expect(holders(id)).toEqual([HQ]);
+  expect(watched.seen).toEqual([]);
+});
+
+it("finds a copy whose answer from Google was lost, and leaves one", async () => {
+  const board = await calendar("Board", onlyMe());
+  const other = await calendar("Other", onlyMe());
+  await settle();
+  const id = await event(board);
+  let lost = false;
+  meddle = async ({ method, path, send }) => {
+    if (lost || method !== "POST" || !path.endsWith("/events")) return;
+    lost = true;
+    await send();
+    return failed(400);
+  };
+  await deliver();
+  expect(holders(id)).toEqual(["Board"]);
+
+  await edit(id, other);
+  await settle();
+  expect(holders(id)).toEqual(["Other"]);
+});
+
+it("takes a copy HQ has no record of off a calendar before opening it", async () => {
+  const { id, board } = await onBoard();
+  const other = await calendar("Other", onlyMe());
+  await settle();
+  const copy = api.find(googleId(id))!.event;
+  await edit(id, other);
+  await settle();
+  api.put(api.calendar("Board")!.id, copy);
+
+  await share(board, everyone);
+  await settle();
+  expect(isPublic("Board")).toBe(true);
+  expect(holders(id)).toEqual(["Other"]);
+  expect(watched.seen).toEqual([]);
+});
+
+it("doesn't open a calendar while an event can't be taken off it", async () => {
+  const { id, board } = await onBoard();
+  await share(board, everyone);
+  meddle = ({ method, path }) =>
+    method === "POST" && path.endsWith("/move") ? failed() : undefined;
+  await deliver();
+  await deliver();
+  expect(isPublic("Board")).toBe(false);
+
+  meddle = null;
+  await settle();
+  expect(isPublic("Board")).toBe(true);
+  expect(holders(id)).toEqual([HQ]);
+  expect(watched.seen).toEqual([]);
+});
+
+it("doesn't open a calendar while an event is being written to it", async () => {
+  const { id, board } = await onBoard();
+  await edit(id, board, "Retreat, renamed");
+  let during = false;
+  meddle = async ({ method, path }) => {
+    if (during || method !== "PUT" || !path.includes("/events/")) return;
+    during = true;
+    await share(board, everyone);
+    await deliver();
+  };
+  await settle();
+  expect(during).toBe(true);
+  expect(isPublic("Board")).toBe(true);
+  expect(holders(id)).toEqual([HQ]);
+  expect(watched.seen).toEqual([]);
+});
+
+it("follows a change saved while Google was answering", async () => {
+  const { id, board } = await onBoard();
+  const open = await calendar("Open", everyone);
+  await settle();
+  await edit(id, board, "Retreat, renamed");
+  let during = false;
+  meddle = async ({ method, path }) => {
+    if (during || method !== "GET" || !path.includes("/events/")) return;
+    during = true;
+    await edit(id, open);
+    await deliver();
+  };
+  await settle();
+  expect(during).toBe(true);
+  expect(holders(id)).toEqual([HQ]);
+  expect(watched.seen).toEqual([]);
+});
+
+it("removes a second copy in the daily check, once", async () => {
+  const { id } = await onBoard();
+  await calendar("Other", onlyMe());
+  await settle();
+  api.put(api.calendar("Other")!.id, api.find(googleId(id))!.event);
+
+  await checkGoogleCalendars(t.db, deps());
+  await settle();
+  expect(holders(id)).toEqual(["Board"]);
+
+  const before = api.changes().length;
+  await checkGoogleCalendars(t.db, deps());
+  await settle();
+  expect(api.changes()).toHaveLength(before);
+});
+
+it("keeps an event where it is while HQ's own private calendar is missing from Google", async () => {
+  const { id } = await onBoard();
+  const open = await calendar("Open", everyone);
+  const other = await event(await calendar("Third", onlyMe()));
+  await settle();
+  await edit(other, open);
+  await settle();
+  await api.fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(api.calendar(HQ)!.id)}`,
+    { method: "DELETE" },
+  );
+
+  await edit(id, open);
+  await deliver();
+  expect(holders(id)).toEqual(["Board"]);
+
+  await checkGoogleCalendars(t.db, deps());
+  await settle();
+  expect(holders(id)).toEqual([HQ]);
+  expect(holders(other)).toEqual([HQ]);
+  expect(watched.seen).toEqual([]);
+});
+
+it("asks for a delivery once HQ's own private calendar is made, for the work that waited for it", async () => {
+  const from = await calendar("From", onlyMe());
+  const id = await event(from);
+  await settle();
+  // Too long ago for the new calendar to be filled with it.
+  await t.db
+    .update(events)
+    .set({
+      startsAt: new Date("2026-10-02T14:00:00Z"),
+      endsAt: new Date("2026-10-02T16:00:00Z"),
+    })
+    .where(eq(events.id, id));
+  const r = await deleteCalendar(t.db, actor, { id: from, moveTo: null });
+  expect(r.ok).toBe(true);
+
+  const asked = qstash.published.length;
+  let deliveries = 0;
+  do await deliver();
+  while (qstash.published.length > asked + deliveries++ && deliveries < 6);
+  expect(await left()).toEqual([]);
+  expect(holders(id)).toEqual([HQ]);
+});
+
+it("hides the guest list with nothing else in the write, so a new time still reaches the guests", async () => {
+  const open = await calendar("Open", everyone);
+  const id = await event(open);
+  await t.db
+    .insert(eventGuests)
+    .values({ eventId: id, name: "Sam", email: "sam@example.com" });
+  await settle();
+  delete api.find(googleId(id))!.event.guestsCanSeeOtherGuests;
+  await checkGoogleCalendars(t.db, deps());
+  const r = await updateEvent(t.db, actor, {
+    ...input(open),
+    id,
+    starts: "2027-03-02T15:00",
+    ends: "2027-03-02T17:00",
+  });
+  expect(r.ok).toBe(true);
+  const from = api.changes().length;
+  await settle();
+
+  const writes = api.changes().slice(from);
+  const quiet = writes.filter((c) => c.query.sendUpdates === "none");
+  expect(quiet.map((c) => [c.method, c.body])).toEqual([
+    ["PATCH", { guestsCanSeeOtherGuests: false }],
+  ]);
+  const told = writes.filter((c) => c.query.sendUpdates === "all");
+  expect(told.at(-1)!.body!.start).toMatchObject({
+    dateTime: "2027-03-02T15:00:00.000Z",
+  });
+});
