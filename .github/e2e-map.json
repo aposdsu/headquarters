@@ -381,7 +381,7 @@
   "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
-  "app/api/messages": ["message-event-cards"],
+  "app/api/messages": ["message-event-cards", "messages-live"],
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
