@@ -9,6 +9,7 @@ import {
   eventSignUps,
   members,
   memberAccountTypes,
+  notificationChoices,
   notifications,
   outbox,
   pushSubscriptions,
@@ -161,8 +162,10 @@ describe("an event reminder", () => {
           says: "Trivia night is tomorrow at 7:00 PM.",
         },
       ],
-      // Until midnight, when it stops being tomorrow.
-      pushes: [{ body: "Trivia night is tomorrow at 7:00 PM.", hours: 1 }],
+      // Words that hold until it starts, for a phone that's off all night.
+      pushes: [
+        { body: "Trivia night is on Wed, Feb 10 at 7:00 PM.", hours: 20 },
+      ],
     });
     expect(
       read.mock.calls.filter(([sql]) => /from "events"/.test(String(sql))),
@@ -190,6 +193,33 @@ describe("an event reminder", () => {
     const late = await deliverAt(at("2027-02-10T18:00"));
     expect(late.emails[0]!.subject).toBe("Today: Trivia night, 7:00 PM");
     expect(late.pushes[0]!.body).toBe("Trivia night is today at 7:00 PM.");
+  });
+
+  it("waits until the event starts for a phone that's off, counting nothing down", async () => {
+    await reminded({ reminder: "2-hours-before" });
+    expect((await deliverAt(at("2027-02-10T17:00"))).pushes).toEqual([
+      { body: "Trivia night is today at 7:00 PM.", hours: 2 },
+    ]);
+  });
+
+  it("waits through the day of an all-day event for a phone that's off", async () => {
+    await reminded({
+      allDay: true,
+      startsAt: at("2027-02-10T00:00"),
+      endsAt: at("2027-02-11T00:00"),
+    });
+    expect((await deliverAt(at("2027-02-09T18:00"))).pushes).toEqual([
+      { body: "Trivia night is on Wed, Feb 10.", hours: 30 },
+    ]);
+  });
+
+  it("isn't sent late to someone who has cancelled since", async () => {
+    const eventId = await reminded();
+    await t.db
+      .update(eventSignUps)
+      .set({ cancelledAt: at("2027-02-09T22:00") })
+      .where(eq(eventSignUps.eventId, eventId));
+    expect(await deliverAt(at("2027-02-10T07:00"))).toEqual(NOTHING);
   });
 
   it("isn't sent once the event has started, or was cancelled meanwhile", async () => {
@@ -258,6 +288,15 @@ describe("a task reminder", () => {
     expect(await deliverAt(at("2027-02-13T07:00"))).toEqual(NOTHING);
   });
 
+  it("is pushed by its date, held up to a day for a phone that's off", async () => {
+    const id = await task();
+    pinClock(at("2027-02-09T09:00"));
+    await remind(id);
+    expect((await deliverAt(at("2027-02-09T09:00"))).pushes).toEqual([
+      { body: "Sign the waiver is due Fri, Feb 12.", hours: 24 },
+    ]);
+  });
+
   it("isn't sent late to someone who has done the task since", async () => {
     const id = await task();
     pinClock(at("2027-02-09T09:00"));
@@ -293,6 +332,12 @@ it("counts the days to the end of term again in a late email about being behind"
     accountTypeId: typeId,
     amount: 600,
   });
+  // The next term follows straight on.
+  await t.db.insert(terms).values({
+    name: "Fall 2027",
+    startsOn: "2027-03-06",
+    endsOn: "2027-07-30",
+  });
   // 14 days before the term ends.
   pinClock(at("2027-02-19T06:00"));
   await createBehindNoticesTask()({ db: t.db, qstash: null });
@@ -306,7 +351,79 @@ it("counts the days to the end of term again in a late email about being behind"
   expect(await subjects("2027-02-20T07:00")).toEqual([
     "You're behind, and Spring 2027 ends in 13 days",
   ]);
+  expect(await subjects("2027-03-05T07:00")).toEqual([
+    "You're behind, and Spring 2027 ends today",
+  ]);
   expect(await subjects("2027-03-06T07:00")).toEqual([]);
+});
+
+describe("an email offering a held spot", () => {
+  /** Ana's offer, held until 11:00 AM, with sign-up emails on and pushes off. */
+  async function offered() {
+    const [event] = await t.db
+      .insert(events)
+      .values({
+        title: "Trivia night",
+        startsAt: at("2027-02-12T19:00"),
+        endsAt: at("2027-02-12T21:00"),
+        attendanceLimit: 1,
+      })
+      .returning();
+    await t.db.insert(notificationChoices).values([
+      { memberId: ana, kind: "sign-up", channel: "email", enabled: true },
+      { memberId: ana, kind: "sign-up", channel: "push", enabled: false },
+    ]);
+    pinClock(at("2027-02-10T09:00"));
+    const { id } = await sendNotification(t.db, {
+      key: "spot-opened:1",
+      memberId: ana,
+      category: "events",
+      kind: "spot-opened",
+      icon: "clock",
+      text: [{ text: "A spot opened for you. Accept it by 11:00 AM." }],
+      href: `/events/${event!.id}`,
+      actions: ["accept-spot", "decline-spot"],
+      trueUntil: at("2027-02-10T11:00"),
+      email: { subject: "A spot opened for you" },
+    });
+    return { eventId: event!.id, offerId: id };
+  }
+  const GONE =
+    "Sorry, we couldn't email you in time. A spot at Trivia night was held for you until 11:00 AM Wed, Feb 10, and it's gone now. You can still join the waiting list, or sign up if there's room.";
+
+  it("goes while the spot is held", async () => {
+    await offered();
+    const { emails } = await deliverAt(at("2027-02-10T10:59"));
+    expect(emails.map((e) => e.subject)).toEqual(["A spot opened for you"]);
+    expect(await inHq()).toHaveLength(1);
+  });
+
+  it("says once, in HQ and by email, that the spot is gone when it couldn't go in time", async () => {
+    await offered();
+    // The offer itself isn't sent; what it queues instead goes next.
+    expect(await deliverAt(at("2027-02-10T11:00"))).toEqual(NOTHING);
+    expect(await inHq()).toContain(GONE);
+    const next = await deliverAt(at("2027-02-10T11:05"));
+    expect(next.emails).toEqual([
+      { subject: "The spot held for you at Trivia night is gone", says: GONE },
+    ]);
+    expect(await inHq()).toHaveLength(2);
+  });
+
+  it("says nothing more to someone who answered it in HQ, or is signed up since", async () => {
+    const { eventId, offerId } = await offered();
+    const answer = (actionDone: string | null) =>
+      t.db
+        .update(notifications)
+        .set({ actionDone })
+        .where(eq(notifications.id, offerId));
+    await answer("decline-spot");
+    expect(await deliverAt(at("2027-02-10T11:00"))).toEqual(NOTHING);
+    await answer(null);
+    await t.db.insert(eventSignUps).values({ eventId, memberId: ana });
+    expect(await deliverAt(at("2027-02-10T11:00"))).toEqual(NOTHING);
+    expect(await inHq()).toHaveLength(1);
+  });
 });
 
 it("doesn't send a kind that can't say it again, once what it says has passed", async () => {
@@ -315,12 +432,12 @@ it("doesn't send a kind that can't say it again, once what it says has passed", 
     key: "k",
     memberId: ana,
     category: "events",
-    kind: "spot-opened",
+    kind: "event-moved",
     icon: "clock",
-    text: [{ text: "Accept it by 11:00 AM Wed, Feb 10." }],
+    text: [{ text: "Come by 11:00 AM." }],
     href: null,
     trueUntil: at("2027-02-10T11:00"),
-    email: { subject: "A spot opened for you" },
+    email: { subject: "Come by" },
   });
   expect((await deliverAt(at("2027-02-10T10:59"))).emails).toHaveLength(1);
   expect(await deliverAt(at("2027-02-10T11:00"))).toEqual(NOTHING);

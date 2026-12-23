@@ -3114,6 +3114,10 @@ async function expectFocus(part: Locator) {
     .toBe(true);
 }
 
+/** A status saying this, as what's read aloud after a choice does. */
+const said = (page: Page, words: string) =>
+  page.getByRole("status").filter({ hasText: words });
+
 const toast = (page: Page, words: string) =>
   page
     .getByRole("region", { name: /^Notifications/ })
@@ -3261,6 +3265,14 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
       const place = keep === "Keep mine" ? "Annex" : "Dock 3";
       await click(keep === "Keep mine" ? mine : theirs);
       await expect(s.placeField(s.b)).toHaveValue(place);
+      await expect(
+        said(
+          s.b,
+          keep === "Keep mine"
+            ? "Location keeps what you typed."
+            : `${s.firstName} changed it to Dock 3.`,
+        ),
+      ).toHaveCount(1);
       if (keep === "Use theirs") {
         await expect(
           toast(s.b, `Location now has ${s.firstName}'s change.`),
@@ -3297,6 +3309,9 @@ test("Confirm Undo after Use theirs brings back what was typed, and saving saves
       s.b.getByRole("button", { name: "Use theirs for Location", exact: true }),
     );
     await expect(s.placeField(s.b)).toHaveValue("Dock 3");
+    await expect(said(s.b, `${s.firstName} changed it to Dock 3.`)).toHaveCount(
+      1,
+    );
     await click(
       toast(s.b, `Location now has ${s.firstName}'s change.`).getByRole(
         "button",
@@ -3304,6 +3319,9 @@ test("Confirm Undo after Use theirs brings back what was typed, and saving saves
       ),
     );
     await expect(s.placeField(s.b)).toHaveValue("Annex");
+    await expect(said(s.b, "Location is back to what you typed.")).toHaveCount(
+      1,
+    );
     await s.saved(s.b);
     expect((await s.stored()).places).toEqual(["Annex"]);
   } finally {
@@ -3358,6 +3376,7 @@ test("Confirm two changed parts get a row each, a chosen row goes and focus move
     });
 
     await click(button("Keep mine for Location"));
+    await expect(said(s.b, "Location keeps what you typed.")).toHaveCount(1);
     await expect(
       s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
     ).toBeVisible();
@@ -3542,6 +3561,7 @@ test("Confirm a part someone else changed that was left alone fills in beside th
     await shot(s.b, testInfo, "also-shows-the-latest");
 
     await click(alert.getByRole("button", { name: "Keep mine for Location" }));
+    await expect(said(s.b, "Location keeps what you typed.")).toHaveCount(1);
     const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
     await expect(status).toContainText(latest);
     await click(status.getByRole("link", { name: "Title", exact: true }));

@@ -376,7 +376,7 @@ describe("a sentence that's hard to make", () => {
       ok: false,
       error: "invalid-input",
       fieldErrors: {
-        "changed.title": ["This changed."],
+        "changed.title": ["it changed after you opened this."],
         "by.title": ["Someone else"],
       },
     });

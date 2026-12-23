@@ -1163,6 +1163,10 @@ test("Confirm from the keyboard, closing or cancelling the popover's Join waitin
     await expect
       .poll(async () => (await waitingIds(s.ev.id)).at(-1))
       .toBe(s.member.id);
+    // Without the popover being opened again.
+    await expect(
+      popover.getByText("You're 3rd on the waiting list."),
+    ).toBeVisible();
     await focusHeld(
       popover,
       popover.getByRole("button", { name: "Leave waiting list" }),
