@@ -350,6 +350,10 @@ async function eventsOn(
   }
 }
 
+// With Google calendars off, a calendar never made in Google opens to everyone
+// with nothing to ask.
+const NEVER_IN_GOOGLE = "Google calendars are switched off in this run.";
+
 /** Chooses Everyone in the chapter on a calendar's page and saves, up to the question. */
 async function openToEveryone(page: Page, id: string, name?: string) {
   await page.goto(`${CALENDARS}/${id}`);
@@ -393,6 +397,7 @@ for (const { what, onlySome, hidden, sentences } of [
     context,
     page,
   }, testInfo) => {
+    test.skip(!switchOn("google-calendars"), NEVER_IN_GOOGLE);
     const t = tag();
     const c = await calendarFor(t, [{ deleted: false }]);
     try {
@@ -440,6 +445,7 @@ test("Confirm opening a calendar whose events changed while the question was ope
   context,
   page,
 }, testInfo) => {
+  test.skip(!switchOn("google-calendars"), NEVER_IN_GOOGLE);
   const t = tag();
   const c = await calendarFor(t, [{ deleted: false }]);
   try {
