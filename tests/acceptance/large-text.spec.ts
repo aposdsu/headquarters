@@ -3645,6 +3645,62 @@ test("Confirm text enlarged on a page that's already open leaves the column head
   }).toPass({ timeout: 5000 });
 });
 
+test("Confirm on a phone, an app bar that changes height on an open page takes the column headers with it, and Shift+Tab back to a checkbox stops below both", async ({
+  context,
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const member = await makeNotified();
+  await signIn(context, member.email);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      get: () => "denied",
+    });
+  });
+  await page.goto("/settings/notifications");
+  // The last part of the page to arrive, so nothing changes after this.
+  await expect(
+    page.getByText("This browser blocks notifications from HQ."),
+  ).toBeVisible();
+  const header = main(page).getByRole("columnheader", {
+    name: "Push",
+    exact: true,
+  });
+  await expect(header).toBeVisible();
+
+  // The bar alone, with the text as it was and nothing else on the page new.
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>("[data-app-bar]")!.style.minHeight =
+      "150px";
+  });
+  const table = main(page).getByRole("table");
+  await table.evaluate((el) =>
+    window.scrollBy(0, el.getBoundingClientRect().top + 100),
+  );
+  expect(
+    await table.evaluate((el) => el.getBoundingClientRect().top),
+    "set-up: the table's top has scrolled under the app bar",
+  ).toBeLessThan(100);
+  await expect(async () => {
+    const bar = await appBarBottom(page);
+    expect(bar, "set-up: the app bar is the taller one").toBeGreaterThan(140);
+    const top = await header.evaluate((el) => el.getBoundingClientRect().top);
+    expect(
+      Math.abs(top - bar),
+      "the header sits at the app bar's bottom edge",
+    ).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5000 });
+
+  await expectShiftTabStopsBelowAppBar(
+    main(page)
+      .getByRole("checkbox", { name: /, Email$/ })
+      .nth(3),
+    "the checkbox",
+    () => header.evaluate((el) => el.getBoundingClientRect().bottom),
+  );
+});
+
 test("Confirm on a phone at 200%, the button for a notification that has just arrived is wholly below the app bar", async ({
   page,
 }) => {
