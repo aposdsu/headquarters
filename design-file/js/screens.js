@@ -1545,7 +1545,9 @@ window.SCR = (function () {
       '<form class="panel" data-act="signin-submit" onsubmit="return false">' + U.field({ label: 'Email', inp: { value: st.error || st.filled ? 'alex.kim@example.edu' : '', live: !!ctx.demo, type: 'email', autocomplete: 'username', aria: 'Email', state: st.focus ? 'focus' : '' } }) +
       U.field({ label: 'Password', right: '<a href="#" data-go="forgot">Forgot password?</a>', inp: { value: st.filled ? '••••••••••' : '', live: !!ctx.demo, type: 'password', autocomplete: 'current-password', aria: 'Password' } }) +
       U.btn('Sign in', { v: 'primary', full: true, size: 'lg', act: 'signin', loading: st.loading, loadingText: 'Signing in…' }) + '</form>' +
-      '<div class="or">or</div>' + '<button type="button" class="btn full lg" data-act="signin">' + window.GOOGLE_G + '<span>Sign in with Google</span></button>' + authFoot());
+      '<div class="or">or</div>' +
+      // st.inapp: opened inside another app, where Google may refuse (DESIGN.md › Sign-in page)
+      (st.inapp ? '<p class="t-small muted" style="margin:0 0 8px;text-align:center">Google may not work inside this app. Open HQ in Safari or Chrome, or use your password.</p>' : '') + '<button type="button" class="btn full lg" data-act="signin">' + window.GOOGLE_G + '<span>Sign in with Google</span></button>' + authFoot());
   };
   S.twostep = function (ctx, st) {
     st = st || {};
