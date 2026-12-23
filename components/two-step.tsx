@@ -260,6 +260,8 @@ export function CodeStep({
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useWait();
+  /** The first code was sent, or couldn't be: until then there's no other to ask for. */
+  const [tried, setTried] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const backup = mode === "backup";
   const sending = useRef(false);
@@ -271,6 +273,7 @@ export function CodeStep({
     onEmailed?.("sending");
     const problem = await sendCode();
     sending.current = false;
+    setTried(true);
     if (problem === "expired") return onExpired(SIGN_IN_AGAIN);
     onFlash(problem?.flash);
     onEmailed?.(problem ? "failed" : "sent");
@@ -347,6 +350,7 @@ export function CodeStep({
       </EarlyForm>
       <div className={cn("mt-4 flex flex-col items-center gap-2", TYPE.small)}>
         {mode === "email" &&
+          (tried || emailed !== "sending") &&
           (wait > 0 ? (
             // Placeholder copy, not yet worded by the designer.
             <p className="text-fg-muted">Send another code in {clock(wait)}</p>
@@ -362,6 +366,7 @@ export function CodeStep({
             onClick={() => {
               setError(undefined);
               setCode("");
+              setTried(false);
               onMode(link.to);
             }}
             className={authLinkClass}
@@ -522,6 +527,7 @@ export function useEmailedCode(
   onEmailed: (news: Emailed) => void,
 ) {
   const [wait, startWait] = useWait();
+  const [tried, setTried] = useState(false);
   const sending = useRef(false);
   async function send() {
     if (sending.current) return;
@@ -530,6 +536,7 @@ export function useEmailedCode(
     onEmailed("sending");
     const problem = await sendCode();
     sending.current = false;
+    setTried(true);
     // Setting up is for someone signed in, so there's no step to run out.
     onFlash(
       problem === "expired"
@@ -539,8 +546,9 @@ export function useEmailedCode(
     onEmailed(problem ? "failed" : "sent");
     if (!problem) startWait();
   }
+  // Until the first was sent, or couldn't be, there's no other to ask for.
   const link =
-    wait > 0 ? (
+    !tried && emailed === "sending" ? null : wait > 0 ? (
       <span className="text-fg-muted">Send a new code in {clock(wait)}</span>
     ) : (
       <button type="button" onClick={send} className={authLinkClass}>
