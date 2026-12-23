@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -55,8 +56,10 @@ import {
   type TableMember,
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
+import { sentOrHeld } from "../invitations-go-out";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
-import { saveFilter as saveFilterAction, saveRows, saveView } from "./actions";
+import { saveFilter as saveFilterAction, saveView } from "./actions";
+import { saveCheckedRows } from "./save-rows";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { DownloadCsvButton } from "@/components/download-csv-button";
@@ -108,6 +111,7 @@ export function OfficerTableView({
   const desktop = useMedia(DESKTOP);
 
   const [search, setSearch] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [sort, setSort] = useState<{ id: string; direction: 1 | -1 }>({
     id: "status",
@@ -127,6 +131,8 @@ export function OfficerTableView({
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [failures, setFailures] = useState<Failure[]>([]);
+  /** Whether the save that had those failures saved any other row. */
+  const [othersSaved, setOthersSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [graduating, setGraduating] = useState(false);
@@ -208,15 +214,20 @@ export function OfficerTableView({
     setFailures([]);
   }
 
+  const { ask, question } = useAddressCheck();
+
   /** Saves rows; null when nothing answered. */
   async function save(rows: ReturnType<typeof toRow>[]) {
     setSaving(true);
     try {
-      const result = await within15s(saveRows(rows));
+      const result = await saveCheckedRows(rows, ask);
       if (!result || "error" in result) throw new Error("refused");
       setFailures(result.failed);
+      setOthersSaved(result.saved.length > 0);
       for (const address of result.invited) {
-        toast.success(`Invitation sent to ${address}.`);
+        toast.success(
+          sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
+        );
       }
       for (const address of result.linked) {
         toast.success(`Link sent to ${address}.`);
@@ -520,6 +531,7 @@ export function OfficerTableView({
 
   return (
     <Page title="Membership" width="full" actions={actions}>
+      {question}
       <UnderlineTabs
         label="Membership"
         tabs={[
@@ -555,6 +567,7 @@ export function OfficerTableView({
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
           />
           <input
+            ref={searchField}
             type="search"
             value={search}
             onChange={(e) => {
@@ -652,10 +665,11 @@ export function OfficerTableView({
 
       {failures.length > 0 && (
         <Flash variant="danger" className="mt-4">
-          {failures.length === 1
-            ? "1 row wasn't saved."
-            : `${failures.length} rows weren't saved.`}{" "}
-          Your other changes are still here.
+          {!othersSaved
+            ? "Nothing was saved."
+            : failures.length === 1
+              ? "1 row wasn't saved. Everything else was."
+              : `${failures.length} rows weren't saved. Everything else was.`}
           {failures.map((f) => (
             <a
               key={f.memberId}
@@ -694,7 +708,10 @@ export function OfficerTableView({
                 No members match &ldquo;{search.trim()}&rdquo;.
                 <button
                   type="button"
-                  onClick={() => setSearch("")}
+                  onClick={() => {
+                    setSearch("");
+                    searchField.current?.focus();
+                  }}
                   className="text-link"
                 >
                   Clear search

@@ -38,6 +38,7 @@ import { mayCorrectAddress, onRestored } from "@/lib/navigation";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved, within15s } from "@/lib/utils";
+import type { ActionResult } from "@/server/actions/define";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
 import type { GoogleCalendar } from "@/server/google/member-calendar";
@@ -51,6 +52,7 @@ import {
   showGoogleCalendar,
   signUp,
 } from "./actions";
+import { JoinDialog } from "./join-dialog";
 import { ShareCalendar } from "./share-calendar";
 import { useSummary } from "./summary-toggle";
 
@@ -68,6 +70,8 @@ const GROUP_HEADING =
   "px-2 pt-2 pb-1 text-xs leading-[18px] font-semibold text-fg-muted";
 const COUNTER =
   "inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-[18px] font-medium tabular-nums";
+const CHIP =
+  "inline-flex min-h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] hover:bg-control-hover";
 const SETTINGS = "/settings/google-calendar";
 const HOUR_PX = 48;
 
@@ -99,6 +103,11 @@ type Props = {
   view: ViewName;
   /** The views to pick from when the address has none: the member's last, by kind of screen. */
   chooseView: { phone: ViewName; large: ViewName } | null;
+  /**
+   * Set when the list is one requirement's events, the ones the member can
+   * still sign up for: its name, and how else to get its credit.
+   */
+  credit: { name: string; byHand: string | null } | null;
   /** Day, Week and Month exist (`month-calendar`). */
   months: boolean;
   /** The member's own Google Calendar can show (`calendar-reading`). */
@@ -113,6 +122,8 @@ type Props = {
   lists: { signedUp: ViewEntry[]; fits: ViewEntry[] | null };
   /** The requirement the suggestions lead with, when there is one. */
   fitsFirst: string | null;
+  /** What "Ask me first" means, while members joining a waiting list may choose it. */
+  askFirstHint: string | null;
   calendars: CalendarRow[];
   google: "ok" | "not-connected" | "failed" | "access-ended";
   googleCalendars: GoogleCalendar[];
@@ -213,6 +224,11 @@ function daysOf(entry: ViewEntry): string[] {
 /** The order a day's entries show in: signed up first, then the chapter's, then the member's own. */
 const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : hasSpot(e) ? 0 : 1);
 
+/** No spot left, counting ones held for members on its waiting list. */
+const isFull = (e: ViewEntry) =>
+  e.action === "join" ||
+  (e.attendanceLimit !== null && e.spotsTaken >= e.attendanceLimit);
+
 /** Signed up, or a spot held for them: both are drawn as theirs. */
 const hasSpot = (e: ViewEntry) => e.signedUp || e.waiting?.kind === "held";
 
@@ -251,6 +267,7 @@ export function EventsCalendar(props: Props) {
   const {
     view,
     chooseView,
+    credit,
     months,
     reading,
     date,
@@ -261,6 +278,7 @@ export function EventsCalendar(props: Props) {
     entries,
     lists,
     fitsFirst,
+    askFirstHint,
     calendars,
     google,
     googleCalendars,
@@ -272,6 +290,13 @@ export function EventsCalendar(props: Props) {
   const [open, setOpen] = useState<{
     id: string;
     anchor: HTMLElement;
+    /** Back from joining its waiting list, so focus goes to its button. */
+    back?: boolean;
+  } | null>(null);
+  // The full event whose waiting list they're joining from its popover.
+  const [joining, setJoining] = useState<{
+    entry: ViewEntry;
+    from: NonNullable<typeof open>;
   } | null>(null);
 
   // The address has no view: open the one the member used last here.
@@ -414,64 +439,94 @@ export function EventsCalendar(props: Props) {
         aria-label="Calendar"
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-2"
       >
+        {credit && (
+          <>
+            {/* From today to the end of the term, so there's nothing to page
+                through and no view to pick. */}
+            <h2 className={cn(SECTION_TITLE, "flex min-h-11 items-center")}>
+              {period.title}
+            </h2>
+            <div>
+              {/* A link, so it works before scripts have loaded. With no view
+                  or Show in the address, Events opens as they left it. */}
+              <Link
+                href="/events"
+                aria-label={`Remove filter: gives credit for ${credit.name}`}
+                className={cn(CHIP, "font-normal")}
+              >
+                <span>
+                  Gives credit for{" "}
+                  <span className="font-semibold">{credit.name}</span>
+                </span>
+                <X aria-hidden className="size-3.5 shrink-0" />
+              </Link>
+            </div>
+          </>
+        )}
         {/* Phones: one header row. */}
-        <div className="flex min-h-11 items-center gap-1 md:hidden">
-          <IconNav label="Previous" onClick={() => go(steps.previous)}>
-            <ChevronLeft aria-hidden />
-          </IconNav>
-          <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
-            {period.title}
-          </h2>
-          <IconNav label="Next" onClick={() => go(steps.next)}>
-            <ChevronRight aria-hidden />
-          </IconNav>
-          <Button size="small" onClick={() => go(today)}>
-            Today
-          </Button>
-          {filterable && (
-            <FilterSheet count={filters}>{panel(true)}</FilterSheet>
-          )}
-        </div>
+        {!credit && (
+          <div className="flex min-h-11 items-center gap-1 md:hidden">
+            <IconNav label="Previous" onClick={() => go(steps.previous)}>
+              <ChevronLeft aria-hidden />
+            </IconNav>
+            <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
+              {period.title}
+            </h2>
+            <IconNav label="Next" onClick={() => go(steps.next)}>
+              <ChevronRight aria-hidden />
+            </IconNav>
+            <Button size="small" onClick={() => go(today)}>
+              Today
+            </Button>
+            {filterable && (
+              <FilterSheet count={filters}>{panel(true)}</FilterSheet>
+            )}
+          </div>
+        )}
 
         {/* Tablet and desktop: the toolbar, one row. Where it can't hold
             everything, the view switch and Filter take a second. */}
-        <div className="hidden flex-wrap items-center gap-2 md:flex">
-          <Button className="lg:h-8" onClick={() => go(today)}>
-            Today
-          </Button>
-          <IconNav label="Previous" onClick={() => go(steps.previous)}>
-            <ChevronLeft aria-hidden />
-          </IconNav>
-          <IconNav label="Next" onClick={() => go(steps.next)}>
-            <ChevronRight aria-hidden />
-          </IconNav>
-          <h2 className={cn(SECTION_TITLE, "shrink-0 grow whitespace-nowrap")}>
-            <ToolbarTitle period={period} />
-          </h2>
-          <div className="flex max-w-full flex-wrap gap-2">
-            {months && (
-              <ViewSwitch views={views} view={shownView} onChange={pick} />
-            )}
-            {filterable && (
-              <FilterPopover count={filters}>{panel(false)}</FilterPopover>
-            )}
+        {!credit && (
+          <div className="hidden flex-wrap items-center gap-2 md:flex">
+            <Button className="lg:h-8" onClick={() => go(today)}>
+              Today
+            </Button>
+            <IconNav label="Previous" onClick={() => go(steps.previous)}>
+              <ChevronLeft aria-hidden />
+            </IconNav>
+            <IconNav label="Next" onClick={() => go(steps.next)}>
+              <ChevronRight aria-hidden />
+            </IconNav>
+            <h2
+              className={cn(SECTION_TITLE, "shrink-0 grow whitespace-nowrap")}
+            >
+              <ToolbarTitle period={period} />
+            </h2>
+            <div className="flex max-w-full flex-wrap gap-2">
+              {months && (
+                <ViewSwitch views={views} view={shownView} onChange={pick} />
+              )}
+              {filterable && (
+                <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
-        {shownShow !== "all" && (
+        {!credit && shownShow !== "all" && (
           <div>
             <button
               type="button"
               aria-label={`Remove filter: ${SHOW_LABELS[shownShow]}`}
               onClick={() => choose("all")}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] font-semibold hover:bg-control-hover"
+              className={cn(CHIP, "font-semibold")}
             >
               {SHOW_LABELS[shownShow]}
               <X aria-hidden className="size-3.5" />
             </button>
           </div>
         )}
-        {hiddenCount > 0 && (
+        {!credit && hiddenCount > 0 && (
           <p className={cn(SMALL, "text-fg-muted")}>
             <span>
               Showing {shownCalendars.length - hiddenCount} of{" "}
@@ -499,6 +554,7 @@ export function EventsCalendar(props: Props) {
         >
           {view === "list" ? (
             <ListView
+              credit={credit}
               onOpen={(id, anchor) => setOpen({ id, anchor })}
               entries={entries}
               days={period.days}
@@ -507,7 +563,11 @@ export function EventsCalendar(props: Props) {
               show={show}
               hiddenCount={hiddenCount}
               onShowAll={showAll}
-              onShowAllEvents={() => choose("all")}
+              // One requirement's events change nothing the member chose, so
+              // leaving them opens Events as they left it.
+              onShowAllEvents={() =>
+                credit ? router.push("/events") : choose("all")
+              }
               fitsOrder={
                 show === "fits" && lists.fits
                   ? new Map<string | null, number>(
@@ -595,7 +655,26 @@ export function EventsCalendar(props: Props) {
         <EventPopover
           entry={opened}
           anchor={open.anchor}
+          back={open.back}
           onClose={() => setOpen(null)}
+          onJoin={() => {
+            // The dialog takes the popover's place, and closing it brings the
+            // popover back.
+            open.anchor.focus();
+            setOpen(null);
+            setJoining({ entry: opened, from: open });
+          }}
+        />
+      )}
+      {joining && (
+        <JoinDialog
+          id={joining.entry.eventId!}
+          place={joining.entry.waitingCount + 1}
+          askFirstHint={askFirstHint}
+          onClose={() => {
+            setJoining(null);
+            setOpen({ ...joining.from, back: true });
+          }}
         />
       )}
     </div>
@@ -1184,7 +1263,7 @@ const WaitingLabel = ({ held }: { held: boolean }) => (
   <Label tone="attention">{held ? "Spot held" : "Waiting list"}</Label>
 );
 
-function Labels({ entry }: { entry: ViewEntry }) {
+function Labels({ entry, full = false }: { entry: ViewEntry; full?: boolean }) {
   const attendance = entry.attendance && ATTENDANCE[entry.attendance];
   const labels = [
     entry.suggestion && <SuggestionLabel key="w" entry={entry} />,
@@ -1200,6 +1279,11 @@ function Labels({ entry }: { entry: ViewEntry }) {
           Signed up
         </Label>
       )
+    ),
+    full && (
+      <Label key="f" tone="default">
+        Full
+      </Label>
     ),
     entry.waiting && (
       <WaitingLabel key="l" held={entry.waiting.kind === "held"} />
@@ -1230,6 +1314,7 @@ function InGoogle({ size = "size-4" }: { size?: string }) {
 // ---- List ---------------------------------------------------------------------
 
 function ListView({
+  credit,
   entries,
   days,
   date,
@@ -1244,6 +1329,7 @@ function ListView({
   cantTell,
   onOpen,
 }: {
+  credit: Props["credit"];
   onOpen: (id: string, anchor: HTMLElement) => void;
   entries: ViewEntry[];
   days: string[];
@@ -1299,18 +1385,21 @@ function ListView({
       {(ranked ? ranked.length === 0 : shown.length === 0) ? (
         <section className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <h3 className={SECTION_TITLE}>
-            {invite
-              ? "Connect Google Calendar to see events that fit your free time."
-              : cantTell
-                ? CANT_TELL
-                : show === "signed-up"
-                  ? `You're not signed up for anything in ${month}.`
-                  : show === "fits"
-                    ? `Nothing fits your free time in ${month}.`
-                    : hiddenCount > 0
-                      ? "No events in the calendars you're showing."
-                      : `No events in ${month}.`}
+            {credit
+              ? `No events to sign up for give ${credit.name} credit right now.`
+              : invite
+                ? "Connect Google Calendar to see events that fit your free time."
+                : cantTell
+                  ? CANT_TELL
+                  : show === "signed-up"
+                    ? `You're not signed up for anything in ${month}.`
+                    : show === "fits"
+                      ? `Nothing fits your free time in ${month}.`
+                      : hiddenCount > 0
+                        ? "No events in the calendars you're showing."
+                        : `No events in ${month}.`}
           </h3>
+          {credit?.byHand && <p className="text-fg-muted">{credit.byHand}</p>}
           {invite ? (
             <Link
               href={SETTINGS}
@@ -1318,7 +1407,7 @@ function ListView({
             >
               Connect Google Calendar
             </Link>
-          ) : cantTell ? null : show !== "all" ? (
+          ) : cantTell ? null : credit || show !== "all" ? (
             <Button className="mt-2" onClick={onShowAllEvents}>
               Show all events
             </Button>
@@ -1375,6 +1464,7 @@ function ListView({
                   key={`${entry.key}:${n}`}
                   entry={entry}
                   time={n > 0 ? `Day ${n + 1} of ${of}` : entry.time}
+                  full={credit !== null && isFull(entry)}
                   onOpen={onOpen}
                 />
               ))}
@@ -1390,6 +1480,7 @@ function ListRow({
   entry,
   time,
   dated = false,
+  full = false,
   onOpen,
 }: {
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1397,6 +1488,8 @@ function ListRow({
   time: string;
   /** The time is led by its date, so it takes the line under the title on every screen. */
   dated?: boolean;
+  /** Says it's full: among events to sign up for, that means its waiting list. */
+  full?: boolean;
 }) {
   const where =
     entry.kind === "google"
@@ -1453,7 +1546,13 @@ function ListRow({
           </span>
           {where}
         </span>
-        <Labels entry={entry} />
+        {/* So nobody opens it looking for a button. */}
+        {entry.opens && (
+          <span className={cn(SMALL, "block text-fg-muted")}>
+            Sign-ups open {entry.opens.day}
+          </span>
+        )}
+        <Labels entry={entry} full={full} />
       </span>
       {entry.kind === "chapter" && (
         <ChevronRight
@@ -1472,7 +1571,7 @@ function ListRow({
       ) : entry.kind === "chapter" ? (
         <Link
           href={`/events/${entry.eventId}`}
-          className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+          className="flex gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
         >
           {body}
         </Link>
@@ -1480,7 +1579,7 @@ function ListRow({
         <button
           type="button"
           onClick={(e) => onOpen(entry.key, e.currentTarget)}
-          className="flex w-full gap-2 px-4 py-3 text-left hover:bg-control-hover"
+          className="flex w-full gap-2 px-4 py-3 text-left focus-inside hover:bg-control-hover"
         >
           {body}
         </button>
@@ -1567,7 +1666,7 @@ function MonthView({
                   <button
                     type="button"
                     onClick={() => onDay(d)}
-                    className="flex h-full w-full flex-col items-center gap-px overflow-hidden px-px py-0.5"
+                    className="flex h-full w-full flex-col items-center gap-px overflow-hidden px-px py-0.5 focus-inside"
                   >
                     <Spoken>{`${name}, open in Day view`}</Spoken>
                     <span aria-hidden className="contents">
@@ -1828,7 +1927,7 @@ function TimeGrid({
                 key={d}
                 type="button"
                 onClick={() => onDay(d)}
-                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px] hover:bg-control-hover"
+                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px] focus-inside hover:bg-control-hover"
               >
                 {label}
                 <Spoken>, open in Day view</Spoken>
@@ -2208,7 +2307,7 @@ function SummaryBox({
             tabIndex={0}
             role="region"
             aria-label={`${title}, ${rows.length}`}
-            className="min-h-0 flex-1 overflow-y-auto"
+            className="min-h-0 flex-1 overflow-y-auto focus-inside"
           >
             <ul>
               {rows.map((e) => (
@@ -2218,7 +2317,7 @@ function SummaryBox({
                 >
                   <Link
                     href={`/events/${e.eventId}`}
-                    className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+                    className="flex gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
                   >
                     <span className="mt-1.5 flex">
                       <Dot entry={e} />
@@ -2374,8 +2473,19 @@ function SubscribedPopover({
   );
 }
 
-/** The popover's button for each thing the member can do, as on the event page. */
-const ACTIONS = {
+/**
+ * The popover's button for each thing the member can do at once, as on the
+ * event page. Joining a waiting list asks first, in its own dialog.
+ */
+const ACTIONS: Record<
+  "sign-up" | "cancel" | "accept" | "leave",
+  {
+    words: string;
+    run: (eventId: string) => Promise<ActionResult<unknown>>;
+    done?: string;
+    failed: string;
+  }
+> = {
   "sign-up": {
     words: "Sign up",
     run: (id: string) => signUp({ id }),
@@ -2400,34 +2510,60 @@ const ACTIONS = {
     failed:
       "Couldn't take you off the waiting list. Check your connection and try again.",
   },
-} as const;
+};
+
+const nothingFocused = () =>
+  !document.activeElement || document.activeElement === document.body;
 
 function EventPopover({
   entry,
   anchor,
+  back = false,
   onClose,
+  onJoin,
 }: {
   entry: ViewEntry;
   anchor: HTMLElement;
+  /** Opens with focus on its button, back from the waiting list's dialog. */
+  back?: boolean;
   onClose: () => void;
+  onJoin: () => void;
 }) {
   const [busy, start] = useTransition();
-  const action = entry.action && ACTIONS[entry.action];
-  const act = () =>
-    action &&
+  const router = useRouter();
+  const action =
+    entry.action && entry.action !== "join" ? ACTIONS[entry.action] : null;
+  const content = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLAnchorElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // Focus lost outside would let the next Tab close the popover.
+  const pressed = useRef(back);
+  useEffect(() => {
+    if (!pressed.current || busy) return;
+    if (nothingFocused() || document.activeElement === content.current) {
+      (button.current ?? title.current)?.focus({ preventScroll: true });
+    }
+  });
+  const act = () => {
+    if (!action) return;
+    // The button can't keep focus while it's busy, and may be replaced.
+    pressed.current = true;
+    content.current?.focus({ preventScroll: true });
     start(async () => {
-      let result: Awaited<ReturnType<typeof action.run>> | null = null;
+      let result: ActionResult<unknown> | null = null;
       try {
         result = await within15s(action.run(entry.eventId!));
       } catch {
         // A dropped or slow request: trying again is safe.
       }
       if (!result?.ok) {
-        const refusal =
-          result && "fieldErrors" in result && result.fieldErrors?.[""]?.[0];
-        toast.error(refusal || action.failed);
-      } else if ("done" in action) toast.success(action.done);
+        const refused = result?.error === "invalid-input" ? result : null;
+        toast.error(refused?.fieldErrors[""]?.[0] ?? action.failed);
+        // Something changed since the page loaded: show where they stand now.
+        if (refused) router.refresh();
+      } else if (action.done) toast.success(action.done);
     });
+  };
   const status = entry.suggestion
     ? entry.suggestion === "waiting"
       ? "Waiting for approval."
@@ -2440,18 +2576,33 @@ function EventPopover({
           ? `A spot is held for you until ${entry.waiting.until}.`
           : entry.waiting
             ? `You're ${ordinal(entry.waiting.place)} on the waiting list.`
-            : entry.window === "locked"
-              ? "Sign-ups are locked."
-              : entry.attendanceLimit !== null
-                ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
-                : // Placeholder copy, not yet worded by the designer.
-                  `${entry.spotsTaken} signed up.`;
+            : entry.action === "join" && entry.waitingCount > 0
+              ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
+              : entry.opens
+                ? `Sign-ups open ${entry.opens.day}, ${entry.opens.time}.`
+                : entry.window === "locked"
+                  ? "Sign-ups are locked."
+                  : entry.attendanceLimit !== null
+                    ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+                    : // Placeholder copy, not yet worded by the designer.
+                      `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />
       <Popover.Portal>
         <Popover.Content
+          ref={content}
           aria-label={entry.title}
+          onOpenAutoFocus={(e) => {
+            if (!back) return;
+            e.preventDefault();
+            (button.current ?? title.current)?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(e) => {
+            // Opened without a trigger, so back to the event on the calendar.
+            e.preventDefault();
+            if (nothingFocused()) anchor.focus({ preventScroll: true });
+          }}
           sideOffset={4}
           collisionPadding={16}
           className="z-50 flex w-80 flex-col rounded-lg border border-border-default bg-canvas p-4 shadow-overlay dark:bg-canvas-subtle"
@@ -2461,6 +2612,7 @@ function EventPopover({
               <Dot entry={entry} size="size-2.5" />
             </span>
             <Link
+              ref={title}
               href={`/events/${entry.eventId}`}
               className={cn(SECTION_TITLE, "min-w-0 flex-1 hover:underline")}
             >
@@ -2499,9 +2651,10 @@ function EventPopover({
             >
               Open event
             </Link>
-            {action && (
-              <Button busy={busy} onClick={act}>
-                {action.words}
+            {/* One button whatever it does next, so it keeps focus. */}
+            {entry.action && (
+              <Button ref={button} busy={busy} onClick={action ? act : onJoin}>
+                {action ? action.words : "Join waiting list"}
               </Button>
             )}
           </div>

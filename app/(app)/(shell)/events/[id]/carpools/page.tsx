@@ -12,7 +12,7 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { canSeeEvent, getEvent } from "@/server/events";
 import { requireFeature } from "@/server/features/page";
-import { loadMemberNames } from "@/server/members/name";
+import { loadNamesOrFormer } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../../_shell/page-frame";
@@ -43,7 +43,7 @@ export default async function CarpoolsPage({
   ]);
   const people = cars.flatMap((c) => [c.driverId, ...c.riderIds]);
   const [names, photos] = await Promise.all([
-    loadMemberNames(db, people),
+    loadNamesOrFormer(db, people),
     loadPhotoUrls(db, people, "small"),
   ]);
   const person = (memberId: string): Person => {

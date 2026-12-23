@@ -10,11 +10,14 @@ import {
 } from "drizzle-orm";
 import { APIError } from "better-auth/api";
 import { MEMBER_REMOVED } from "../../lib/sign-in.ts";
+import { stopSharingWith } from "../calendar-sharing.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
+  accountTypes,
+  memberAccountTypes,
   members,
   positionHolders,
   pushSubscriptions,
@@ -23,9 +26,12 @@ import {
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { can, type Access } from "../permissions/check.ts";
+import { statusesNotCarried } from "../term-start.ts";
 import { syncTransitions } from "../transitions.ts";
+import { addressesToStopSharing } from "./addresses.ts";
 import { loadMemberNames, memberNameColumns, toMemberName } from "./name.ts";
 import { loadPhotoUrls } from "./photos.ts";
+import { loadStatuses } from "./roster.ts";
 
 // Removing a member from the chapter: they're signed out, can't sign in and
 // leave the roster, while their name and history (past terms' positions,
@@ -63,7 +69,8 @@ export async function mayOpenRemoved(
  * Takes a member out of the chapter inside the caller's transaction: they
  * leave their positions in terms that haven't ended, every session of theirs
  * ends, and they're marked removed, so they can't sign in again. Push stops
- * too: signed out, they couldn't turn it off themselves.
+ * too: signed out, they couldn't turn it off themselves. Google stops sharing
+ * the chapter's calendars with them.
  */
 export async function removeFromChapter(
   tx: Database,
@@ -96,6 +103,7 @@ export async function removeFromChapter(
   if (member.accountId) {
     await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
   }
+  await stopSharingWith(tx, await addressesToStopSharing(tx, member));
 }
 
 export type RemovedMember = {
@@ -106,27 +114,29 @@ export type RemovedMember = {
   removedAt: Date;
   /** Who removed them, or null for an officer since deleted. */
   removedBy: string | null;
-  /** Set once their account is deleted: when, and by whom (null for an officer since deleted). */
-  deleted: { at: Date; by: string | null } | null;
 };
 
-/** Everyone removed from the chapter, the most recently removed first. */
+/**
+ * Removed from the chapter and able to come back. Someone whose account was
+ * deleted isn't: there's nothing left to restore.
+ */
+const restorable = and(isNotNull(members.removedAt), isNull(members.deletedAt));
+
+/** Everyone who can be restored, the most recently removed first. */
 export async function listRemoved(db: Database): Promise<RemovedMember[]> {
   const rows = await db
     .select({
       ...memberNameColumns,
       removedAt: members.removedAt,
       removedBy: members.removedByMemberId,
-      deletedAt: members.deletedAt,
-      deletedBy: members.deletedByMemberId,
     })
     .from(members)
-    .where(isNotNull(members.removedAt))
+    .where(restorable)
     .orderBy(desc(members.removedAt), asc(members.id));
   const [names, photos] = await Promise.all([
     loadMemberNames(
       db,
-      rows.flatMap((r) => [r.removedBy ?? [], r.deletedBy ?? []].flat()),
+      rows.flatMap((r) => r.removedBy ?? []),
     ),
     loadPhotoUrls(
       db,
@@ -143,19 +153,66 @@ export async function listRemoved(db: Database): Promise<RemovedMember[]> {
       photoUrl: photos.get(r.id) ?? null,
       removedAt: r.removedAt!,
       removedBy: r.removedBy ? (names.get(r.removedBy)?.name ?? null) : null,
-      deleted: r.deletedAt
-        ? {
-            at: r.deletedAt,
-            by: r.deletedBy ? (names.get(r.deletedBy)?.name ?? null) : null,
-          }
-        : null,
     };
   });
 }
 
-/** How many members are removed from the chapter, for the Removed tab's count. */
-export const countRemoved = (db: Database) =>
-  db.$count(members, isNotNull(members.removedAt));
+/** The status someone removed from the chapter had, which has been deleted since. */
+export type LostStatus = {
+  name: string;
+  /** What they can be given in its place; null for someone who can't choose. */
+  choices: { id: string; name: string }[] | null;
+};
+
+/**
+ * Who among the removed has a status that no longer exists, in a term that
+ * hasn't ended, so restoring them needs another one. By member id.
+ */
+export async function lostStatuses(
+  db: Database,
+  access: Access | null,
+): Promise<Map<string, LostStatus>> {
+  const rows = await db
+    .select({ memberId: members.id, name: accountTypes.name })
+    .from(members)
+    .innerJoin(memberAccountTypes, eq(memberAccountTypes.memberId, members.id))
+    .innerJoin(
+      accountTypes,
+      eq(accountTypes.id, memberAccountTypes.accountTypeId),
+    )
+    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+    .where(
+      and(
+        restorable,
+        isNotNull(accountTypes.deletedAt),
+        inArray(terms.id, await unendedTermIds(db)),
+      ),
+    )
+    // Latest first, so the soonest term's is the one kept.
+    .orderBy(desc(terms.startsOn));
+  // A term that started without them gives them the last status they had.
+  const missed = await statusesNotCarried(db, "everyone-removed");
+  if (missed.length) {
+    const deleted = await db
+      .select({ id: accountTypes.id, name: accountTypes.name })
+      .from(accountTypes)
+      .where(isNotNull(accountTypes.deletedAt));
+    const nameOf = new Map(deleted.map((t) => [t.id, t.name]));
+    for (const { memberId, accountTypeId } of missed) {
+      const name = nameOf.get(accountTypeId);
+      if (name) rows.push({ memberId, name });
+    }
+  }
+  if (!rows.length) return new Map();
+  const choices =
+    access && can(access, "change-a-members-status")
+      ? (await loadStatuses(db)).map(({ id, name }) => ({ id, name }))
+      : null;
+  return new Map(rows.map((r) => [r.memberId, { name: r.name, choices }]));
+}
+
+/** How many members can be restored, for the Removed tab's count. */
+export const countRemoved = (db: Database) => db.$count(members, restorable);
 
 /** How many members aren't removed, for the Members tab's count. */
 export const countMembers = (db: Database) =>

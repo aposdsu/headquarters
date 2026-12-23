@@ -1,9 +1,28 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  notExists,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { getCalendar, type CalendarAudience } from "./calendars.ts";
+import {
+  getCalendar,
+  mayBeOnGoogle,
+  type CalendarAudience,
+} from "./calendars.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import type { Database } from "./db/index.ts";
-import { calendars, googleEventCopies, outbox } from "./db/schema.ts";
+import {
+  calendarAudiences,
+  calendars,
+  googleEventCopies,
+  outbox,
+} from "./db/schema.ts";
 import { canEditEvent, getEvent, type EventDetail } from "./events.ts";
 import { googleEventId } from "./google/calendar-sync.ts";
 import { googleRequest, type GoogleDeps } from "./google/client.ts";
@@ -95,6 +114,106 @@ export async function queueCalendarShare(
   });
 }
 
+type ShareToStop = {
+  calendarId: string;
+  email: string;
+  /** HQ shared it with them, so it's known to be shared. */
+  byHq: boolean;
+};
+
+/**
+ * What there is to stop when these addresses leave: every calendar HQ shared
+ * with one of them, and every one only some people see, in case it was shared
+ * in Google itself. Google answers a stop for someone it wasn't shared with as
+ * already done.
+ */
+export async function sharesToStop(
+  db: Database,
+  addresses: string[],
+): Promise<ShareToStop[]> {
+  if (!addresses.length) return [];
+  const inGoogle = await db
+    .select({ id: calendars.id })
+    .from(calendars)
+    .where(
+      and(
+        isNotNull(calendars.googleCalendarId),
+        isNull(calendars.subscribedGoogleId),
+      ),
+    )
+    .orderBy(calendars.id);
+  const forSome = new Set(
+    (
+      await db
+        .selectDistinct({ id: calendarAudiences.calendarId })
+        .from(calendarAudiences)
+    ).map((c) => c.id),
+  );
+  const found: ShareToStop[] = [];
+  for (const { id } of inGoogle) {
+    const requests = await shareRequests(db, id);
+    for (const email of addresses) {
+      const last = requests.findLast((r) => r.email === email);
+      if (last ? last.kind === CALENDAR_SHARE_KIND : forSome.has(id)) {
+        found.push({ calendarId: id, email, byHq: last !== undefined });
+      }
+    }
+  }
+  return found;
+}
+
+/** Stops Google sharing the chapter's calendars with someone who has left, at these addresses. */
+export async function stopSharingWith(
+  tx: Database,
+  addresses: string[],
+): Promise<void> {
+  if (!addresses.length) return;
+  // Held first, since requests about a calendar are numbered one at a time.
+  await tx
+    .select({ id: calendars.id })
+    .from(calendars)
+    .orderBy(calendars.id)
+    .for("no key update");
+  for (const { calendarId, email } of await sharesToStop(tx, addresses)) {
+    await queueCalendarShare(tx, CALENDAR_UNSHARE_KIND, calendarId, email);
+  }
+}
+
+/**
+ * Deletes HQ's requests about people Google has stopped sharing a calendar
+ * with, so their addresses aren't kept. A request still waiting about the same
+ * person keeps the others, which stop it from undoing them.
+ */
+export async function forgetStoppedShares(db: Database): Promise<void> {
+  const about = [CALENDAR_SHARE_KIND, CALENDAR_UNSHARE_KIND];
+  const other = alias(outbox, "other");
+  const samePerson = and(
+    inArray(other.kind, about),
+    sql`${other.payload}->>'calendarId' = ${outbox.payload}->>'calendarId'`,
+    sql`${other.payload}->>'email' = ${outbox.payload}->>'email'`,
+  );
+  const others = db.select({ id: other.id }).from(other);
+  await db.delete(outbox).where(
+    and(
+      inArray(outbox.kind, about),
+      notExists(others.where(and(samePerson, isNull(other.doneAt)))),
+      // This one is a stop, or came before one.
+      exists(
+        db
+          .select({ id: other.id })
+          .from(other)
+          .where(
+            and(
+              samePerson,
+              eq(other.kind, CALENDAR_UNSHARE_KIND),
+              sql`(${other.payload}->>'number')::int >= (${outbox.payload}->>'number')::int`,
+            ),
+          ),
+      ),
+    ),
+  );
+}
+
 const AclPage = z.object({
   items: z
     .array(
@@ -107,41 +226,55 @@ const AclPage = z.object({
   nextPageToken: z.string().optional(),
 });
 
+/** Everyone Google shares the calendar with by email, and as what. */
+export async function peopleInGoogle(
+  db: Database,
+  googleCalendarId: string,
+  deps: GoogleDeps,
+): Promise<{ email: string; role: string }[]> {
+  const people: { email: string; role: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const query = new URLSearchParams({
+      maxResults: "250",
+      ...(pageToken ? { pageToken } : {}),
+    });
+    const page = await googleRequest(
+      {
+        db,
+        account: "calendar",
+        url: googleUrl(
+          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(googleCalendarId)}/acl?${query}`,
+          deps.env,
+        ),
+        schema: AclPage,
+      },
+      deps,
+    );
+    for (const { role, scope } of page.items) {
+      if (scope.type === "user" && scope.value) {
+        people.push({ email: scope.value.toLowerCase(), role });
+      }
+    }
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return people;
+}
+
 /** The people Google says can see the calendar, or null when it can't be read. */
 async function readersInGoogle(
   db: Database,
   googleCalendarId: string,
   deps: GoogleDeps,
 ): Promise<string[] | null> {
-  const people: string[] = [];
-  let pageToken: string | undefined;
   try {
-    do {
-      const query = new URLSearchParams({
-        maxResults: "250",
-        ...(pageToken ? { pageToken } : {}),
-      });
-      const page = await googleRequest(
-        {
-          db,
-          account: "calendar",
-          url: googleUrl(
-            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(googleCalendarId)}/acl?${query}`,
-            deps.env,
-          ),
-          schema: AclPage,
-        },
-        // No retries: someone is waiting on the page.
-        { timeoutMs: WAIT_MS, retries: 0, ...deps },
-      );
-      for (const { role, scope } of page.items) {
-        if (role === "reader" && scope.type === "user" && scope.value) {
-          people.push(scope.value.toLowerCase());
-        }
-      }
-      pageToken = page.nextPageToken;
-    } while (pageToken);
-    return people;
+    // No retries: someone is waiting on the page.
+    const people = await peopleInGoogle(db, googleCalendarId, {
+      timeoutMs: WAIT_MS,
+      retries: 0,
+      ...deps,
+    });
+    return people.filter((p) => p.role === "reader").map((p) => p.email);
   } catch {
     return null;
   }
@@ -174,12 +307,22 @@ async function sharedWith(
   return [...people].sort();
 }
 
-/** A public calendar's addresses; null for one only some people see, or not in Google yet. */
+/** A public calendar's addresses; null for one only some people see, or not public in Google yet. */
 export async function calendarAddresses(
   db: Database,
-  calendar: { googleId: string | null; audience: CalendarAudience },
+  calendar: {
+    googleId: string | null;
+    audience: CalendarAudience;
+    openingSince: Date | null;
+  },
 ): Promise<{ publicUrl: string; icalUrl: string; addUrl: string } | null> {
-  if (!calendar.googleId || calendar.audience !== "everyone") return null;
+  if (
+    !calendar.googleId ||
+    calendar.audience !== "everyone" ||
+    calendar.openingSince
+  ) {
+    return null;
+  }
   const id = encodeURIComponent(calendar.googleId);
   const { timeZone } = await getChapterSettings(db);
   return {
@@ -234,8 +377,8 @@ function googleEventPage(eventId: string, googleCalendarId: string): string {
 
 /**
  * The event's public Google link, for whoever can edit it. Null for anyone
- * else, on a calendar only some people see, and until Google has the event on
- * the calendar it's on now.
+ * else, on a calendar only some people see, for an event kept off public
+ * calendars, and until its calendar is public in Google and has the event.
  */
 export async function publicLinkOf(
   db: Database,
@@ -244,6 +387,7 @@ export async function publicLinkOf(
 ): Promise<string | null> {
   if (!event.calendarId || !canEditEvent(access, event)) return null;
   if (event.calendarWhoCanSee !== "everyone") return null;
+  if (!mayBeOnGoogle(event, true)) return null;
   const [copy] = await db
     .select({ googleCalendarId: googleEventCopies.googleCalendarId })
     .from(googleEventCopies)
@@ -254,7 +398,12 @@ export async function publicLinkOf(
         eq(calendars.googleCalendarId, googleEventCopies.googleCalendarId),
       ),
     )
-    .where(eq(googleEventCopies.eventId, event.id));
+    .where(
+      and(
+        eq(googleEventCopies.eventId, event.id),
+        isNull(calendars.openingSince),
+      ),
+    );
   return copy ? googleEventPage(event.id, copy.googleCalendarId) : null;
 }
 

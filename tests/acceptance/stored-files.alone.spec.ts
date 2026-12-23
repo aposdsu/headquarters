@@ -20,7 +20,7 @@ import {
 
 needsDatabase();
 
-test("Confirm the current logo can't be selected, says to change it in Chapter settings, and its menu holds only Open", async ({
+test("Confirm the current logo can't be selected, says to change it in Settings, and its menu holds only Open", async ({
   page,
 }, testInfo) => {
   test.setTimeout(180_000);
@@ -45,21 +45,19 @@ test("Confirm the current logo can't be selected, says to change it in Chapter s
         set: { value: logo.key },
       });
     await asSystemAdmin(page, async () => {
-      await openFiles(page, "Chapter settings");
+      await openFiles(page, "Settings");
       // An earlier logo may be listed too; the current one is in use.
-      const row = entries(page, "Chapter settings")
+      const row = entries(page, "Settings")
         .filter({ hasText: "In use" })
         .first();
       await expect(row).toContainText("In use");
       await expect(
-        row.getByRole("link", { name: "Chapter settings" }),
+        row.getByRole("link", { name: "Settings", exact: true }),
       ).toHaveAttribute("href", "/settings/chapter/general");
       const checkbox = row.getByRole("checkbox");
       await expect(checkbox).toBeDisabled();
       await checkbox.hover({ force: true });
-      await expect(
-        page.getByText("Change it in Chapter settings."),
-      ).toBeVisible();
+      await expect(page.getByText("Change it in Settings.")).toBeVisible();
       await click(rowMenu(row));
       const items = page.getByRole("menuitem");
       await expect(items).toHaveCount(1);

@@ -91,6 +91,7 @@ export function Decide({
   }
 
   const openDialog = () => {
+    setNote("");
     setError(undefined);
     setOpen(true);
   };

@@ -91,7 +91,11 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   // without waiting for it.
   const progress = loadProgressTable(db, r);
   const [credits, { timeZone }, roster] = await Promise.all([
-    listCredits(db, { requirementId: r.id, termId: term.id }),
+    listCredits(db, {
+      requirementId: r.id,
+      termId: term.id,
+      viewer: access,
+    }),
     getChapterSettings(db),
     viewer ? loadRoster(db, viewer) : null,
   ]);

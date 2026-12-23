@@ -3,7 +3,6 @@ import { expect } from "../support/test";
 import {
   acceptInvitation,
   button,
-  email,
   expectStep,
   invitePerson,
   phone,
@@ -58,7 +57,6 @@ test("Confirm a new member's pop-up waits past the onboarding steps and opens on
   await expect(popupWindow(page)).toHaveCount(0);
 
   await phone(page).fill("(619) 555-0134");
-  await email(page).fill(`contact-${invited.email}`);
   await click(button(page, "Go to HQ"));
   await expect(
     popupWindow(page).getByRole("heading", { name: title }),

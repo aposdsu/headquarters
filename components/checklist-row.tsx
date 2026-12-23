@@ -16,6 +16,8 @@ export type ChecklistRowProps = {
   optional?: boolean;
   /** What to do while not done, or what was set up once done. */
   description: string;
+  /** A line to notice under it, such as when a done step takes effect. */
+  note?: string;
   href: string;
   /** The next step's button. */
   button?: string;
@@ -28,6 +30,7 @@ export function ChecklistRow({
   done,
   optional = false,
   description,
+  note,
   href,
   button,
   locked,
@@ -51,6 +54,11 @@ export function ChecklistRow({
         <span className={cn("block text-fg-muted", TYPE.small)}>
           {description}
         </span>
+        {note && (
+          <span className={cn("mt-1 block text-attention-fg", TYPE.small)}>
+            {note}
+          </span>
+        )}
         {locked && (
           <span
             className={cn(
@@ -87,7 +95,7 @@ export function ChecklistRow({
         <Link
           href={href}
           prefetch={false}
-          className={cn(row, "hover:bg-control-hover")}
+          className={cn(row, "focus-inside hover:bg-control-hover")}
         >
           {body}
           <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />

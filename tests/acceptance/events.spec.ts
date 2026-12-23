@@ -7,6 +7,7 @@ import { test, expect } from "../support/test";
 import { expect as quick } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
+  calendarAudiences,
   calendars,
   calendarEditors,
   events,
@@ -25,6 +26,7 @@ import {
   updateEvent,
 } from "../../server/actions/events.ts";
 import { getEvent } from "../../server/events.ts";
+import type { EventPart } from "@/lib/event-changes";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../../server/chapter-time.ts";
 import { now } from "../../server/clock.ts";
@@ -42,6 +44,8 @@ import {
   makeMany,
   makeMember,
 } from "./roster-helpers";
+import { officer } from "./closing-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
@@ -103,14 +107,21 @@ const execId = async () =>
       .where(eq(members.email, SEEDED.exec))
   )[0]!.id;
 
+/** An option that isn't offered fails here, by name. */
+const OPTION_MS = 10_000;
+
 /** Works for a native <select> and for a custom one that opens a list. */
 async function choose(field: Locator, option: string | RegExp) {
   const isNative = await field.evaluate((el) => el.tagName === "SELECT");
   if (isNative) {
-    await field.selectOption({ label: String(option) });
+    await field.selectOption({ label: String(option) }, { timeout: OPTION_MS });
   } else {
     await click(field);
-    await field.page().getByRole("option", { name: option }).first().click();
+    await field
+      .page()
+      .getByRole("option", { name: option })
+      .first()
+      .click({ timeout: OPTION_MS });
   }
 }
 
@@ -133,7 +144,10 @@ async function pickPerson(page: Page, picker: string, name: string) {
   const field = page.getByRole("combobox", { name: picker, exact: true });
   await click(field);
   await page.keyboard.type(name);
-  await click(page.getByRole("option", { name: new RegExp(name) }).first());
+  await page
+    .getByRole("option", { name: new RegExp(name) })
+    .first()
+    .click({ timeout: OPTION_MS });
   // A phone's sheet closes with Done; a popover closes with Escape.
   const done = page.getByRole("button", { name: "Done" });
   if (isPhone(page) && (await done.isVisible())) await click(done);
@@ -906,7 +920,10 @@ async function pickAudience(page: Page, nth: number, name: string) {
   if (isPhone(page)) await expect(sheetSearch.last()).toBeVisible();
   if (await sheetSearch.count()) await sheetSearch.last().fill(name);
   else await page.keyboard.type(name);
-  await click(page.getByRole("option", { name: new RegExp(name) }).first());
+  await page
+    .getByRole("option", { name: new RegExp(name) })
+    .first()
+    .click({ timeout: OPTION_MS });
   const done = page.getByRole("button", { name: "Done" });
   if (isPhone(page) && (await done.isVisible())) {
     await click(done);
@@ -1319,7 +1336,7 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
   }
 });
 
-test("Confirm a member sends the times they arrived and left, starting on the event's own, and a leaving time before the arrival is refused with what was typed kept", async ({
+test("Confirm a member sends the times they arrived and left, starting on the event's own, and a leaving time before the arrival is refused with what was typed kept, the sheet asking before discarding a summary or a new time and not after only switching between Summary and Times", async ({
   browser,
 }, testInfo) => {
   const ev = await makeEndedEvent();
@@ -1329,11 +1346,53 @@ test("Confirm a member sends the times they arrived and left, starting on the ev
   try {
     await putOnList(ev.id, member.id);
     await page.goto(`/events/${ev.id}`);
-    await click(control(page, "Submit attendance").first());
+    const open = () => click(control(page, "Submit attendance").first());
     const sheet = page.getByRole("dialog", { name: "Submit attendance" });
-    await click(sheet.getByRole("radio", { name: "Times" }));
+    const summary = sheet.getByRole("radio", { name: "Summary" });
+    const times = sheet.getByRole("radio", { name: "Times" });
+    const what = sheet.getByRole("textbox", { name: "What you did" });
     const arrived = sheet.getByLabel("Arrived", { exact: true });
     const left = sheet.getByLabel("Left", { exact: true });
+
+    // Only switching between Summary and Times leaves nothing to lose.
+    await open();
+    await click(times);
+    await expect(arrived).toHaveValue("2:00 PM");
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+    await open();
+    await click(times);
+    await click(summary);
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+
+    // A typed summary asks, from either side.
+    await open();
+    await what.fill("Sorted cans");
+    await click(times);
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await click(summary);
+    await expect(what).toHaveValue("Sorted cans");
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+
+    // So does a different time.
+    await open();
+    await click(times);
+    await left.fill("3pm");
+    await left.press("Enter");
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await expect(left).toHaveValue("3:00 PM");
+    // Focus is back on the field, whose list may take the next Escape.
+    await click(sheet.getByRole("button", { name: "Close" }));
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+
+    await open();
+    await click(times);
     await expect(arrived).toHaveValue("2:00 PM");
     await expect(left).toHaveValue("4:00 PM");
 
@@ -1830,7 +1889,7 @@ test.describe("Repeating events", () => {
   });
 
   // Three Tuesdays in March 2030: the 5th, 12th and 19th.
-  async function makeSeries() {
+  async function makeSeries(over: Record<string, unknown> = {}) {
     const t = tag();
     const service = await makeRequirementNamed(`Service ${t}`);
     const title = `Series ${t}`;
@@ -1839,6 +1898,7 @@ test.describe("Repeating events", () => {
       starts: "2030-03-05T18:00",
       ends: "2030-03-05T20:00",
       attendCredit: [{ requirementId: service, credit: "1h" }],
+      ...over,
     };
     const actor = { memberId: await execId() };
     const made = await createEvent(getDb(), actor, {
@@ -1877,6 +1937,52 @@ test.describe("Repeating events", () => {
       page.getByText("Saved.").filter({ visible: true }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+  }
+
+  for (const [narrowed, said] of [
+    [[2], "Saved. 1 date still shows to fewer people, as it was set."],
+    [[1, 2], "Saved. 2 dates still show to fewer people, as they were set."],
+  ] as const) {
+    test(`Confirm showing every date to everyone says how many still show to fewer people: ${narrowed.length}`, async ({
+      context,
+      page,
+    }, testInfo) => {
+      await signIn(context, SEEDED.exec);
+      const db = getDb();
+      const t = tag();
+      const [one, two] = await db
+        .insert(groups)
+        .values([{ name: `Crew ${t}` }, { name: `Cast ${t}` }])
+        .returning();
+      const only = (...ids: string[]) => ({
+        accountTypeIds: [],
+        groupIds: ids,
+        positionIds: [],
+      });
+      const { ids, fields, actor } = await makeSeries({
+        whoCanSee: only(one!.id, two!.id),
+      });
+      for (const n of narrowed) {
+        const day = ["05", "12", "19"][n]!;
+        const r = await updateEvent(db, actor, {
+          ...fields,
+          starts: `2030-03-${day}T18:00`,
+          ends: `2030-03-${day}T20:00`,
+          id: ids[n]!,
+          whoCanSee: only(one!.id),
+        });
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+      }
+
+      await openEdit(page, ids[0]!);
+      await choose(audienceSelect(page, "Who can see it"), "Everyone");
+      await click(page.getByRole("button", { name: "Save changes" }));
+      const dialog = page.getByRole("dialog", { name: "Change which events?" });
+      await click(dialog.getByRole("radio", { name: /^All events/ }));
+      await click(dialog.getByRole("button", { name: "Save changes" }));
+      await expect(page.getByText(said, { exact: true })).toBeVisible();
+      await shot(page, testInfo, `fewer-people-${narrowed.length}`);
+    });
   }
 
   test("Confirm saving a change to one date of a series asks which events, with This event chosen, and This event changes only that date", async ({
@@ -3043,4 +3149,1620 @@ test("Confirm from a time between quarter hours, Down and Up take the next and t
   await start.press("ArrowUp");
   await start.press("Enter");
   await expect(start).toHaveValue("2:00 PM");
+});
+
+// ---- two people editing one event ------------------------------------------------
+
+const PLACE_FIELD = "Add a place, address or call link";
+const CHANGED = "This changed while you had it open, so nothing was saved.";
+const CHOOSE = "What you typed is still here. Choose which to keep.";
+const NOTHING_SAVED = "Nothing is saved yet. Save when you're ready.";
+
+/** The part is where the keyboard is, or holds what is. */
+async function expectFocus(part: Locator) {
+  await expect
+    .poll(() =>
+      part.evaluate((el) => {
+        const at = document.activeElement;
+        if (!at || at === document.body || at.tagName === "MAIN") return false;
+        return el.contains(at) || at.contains(el);
+      }),
+    )
+    .toBe(true);
+}
+
+/** A status saying this, as what's read aloud after a choice does. */
+const said = (page: Page, words: string) =>
+  page.getByRole("status").filter({ hasText: words });
+
+const toast = (page: Page, words: string) =>
+  page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("listitem")
+    .filter({ hasText: words });
+
+/** Two officers, both on Edit event for the same new event. */
+async function twoEditors(
+  browser: Browser,
+  over: Record<string, unknown> = {},
+  { sameOfficer = false }: { sameOfficer?: boolean } = {},
+) {
+  const t = tag();
+  const db = getDb();
+  const first = await officer(`First${t}`, "edit-all-calendars");
+  const second = await officer(`Second${t}`, "edit-all-calendars");
+  const made = await createEvent(
+    db,
+    { memberId: await execId() },
+    {
+      title: `Shared ${t}`,
+      starts: "2030-03-02T14:00",
+      ends: "2030-03-02T16:00",
+      locations: [{ text: "Room 1" }],
+      attendCredit: [
+        {
+          requirementId: await makeRequirementNamed(`Service ${t}`),
+          credit: "1h",
+        },
+      ],
+      ...over,
+    },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const id = made.data.id as string;
+  const openAs = async (email: string) => {
+    const context = await browser.newContext();
+    await signIn(context, email);
+    const page = await context.newPage();
+    await openEdit(page, id);
+    return page;
+  };
+  const a = await openAs(first.email);
+  const b = await openAs(sameOfficer ? first.email : second.email);
+  const titleField = (page: Page) =>
+    page.getByLabel("Title").filter({ visible: true });
+  const placeField = (page: Page) =>
+    page.getByPlaceholder(PLACE_FIELD).filter({ visible: true }).first();
+  const save = (page: Page) =>
+    click(
+      page
+        .getByRole("button", { name: "Save changes" })
+        .filter({ visible: true })
+        .first(),
+    );
+  const saved = async (page: Page) => {
+    await save(page);
+    await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+  };
+  const stored = async () => {
+    const e = (await getEvent(db, id))!;
+    return { title: e.title, places: e.locations.map((l) => l.text) };
+  };
+  const close = () => Promise.all([a.context().close(), b.context().close()]);
+  return {
+    t,
+    id,
+    a,
+    b,
+    firstName: `Pat First${t}`,
+    firstId: first.id,
+    titleField,
+    placeField,
+    save,
+    saved,
+    stored,
+    close,
+  };
+}
+
+test("Confirm one officer's new location and another's new title, from a form opened before it, both stay", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.titleField(s.b).fill(`Renamed ${s.t}`);
+    await s.saved(s.b);
+    await expect(
+      s.b.getByRole("heading", { name: `Renamed ${s.t}`, level: 1 }),
+    ).toBeVisible();
+    await expect(
+      MAIN(s.b).getByText("Dock 3").filter({ visible: true }).first(),
+    ).toBeVisible();
+    expect(await s.stored()).toEqual({
+      title: `Renamed ${s.t}`,
+      places: ["Dock 3"],
+    });
+    await shot(s.b, testInfo, "both-edits-kept");
+  } finally {
+    await s.close();
+  }
+});
+
+for (const keep of ["Keep mine", "Use theirs"] as const) {
+  test(`Confirm changing the location someone else just changed says who changed it, keeps what was typed, and ${keep} saves that location`, async ({
+    browser,
+  }, testInfo) => {
+    const s = await twoEditors(browser);
+    try {
+      await s.placeField(s.a).fill("Dock 3");
+      await s.saved(s.a);
+      await s.placeField(s.b).fill("Annex");
+      await s.titleField(s.b).fill(`Renamed ${s.t}`);
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(CHOOSE);
+      await expect(alert).toContainText(
+        `Location: ${s.firstName} changed it to Dock 3.`,
+      );
+      await expectFocus(alert);
+      const theirs = alert.getByRole("button", {
+        name: "Use theirs for Location",
+        exact: true,
+      });
+      const mine = alert.getByRole("button", {
+        name: "Keep mine for Location",
+        exact: true,
+      });
+      await expect(theirs).toHaveText("Use theirs");
+      await expect(mine).toHaveText("Keep mine");
+      await expect(s.b).toHaveURL(/\/edit$/);
+      await expect(s.placeField(s.b)).toHaveValue("Annex");
+      await expect(s.titleField(s.b)).toHaveValue(`Renamed ${s.t}`);
+      expect(await s.stored()).toEqual({
+        title: `Shared ${s.t}`,
+        places: ["Dock 3"],
+      });
+      await shot(s.b, testInfo, "changed-since-you-opened");
+      await click(alert.getByRole("link", { name: "Location", exact: true }));
+      await expect(s.placeField(s.b)).toBeFocused();
+
+      const place = keep === "Keep mine" ? "Annex" : "Dock 3";
+      await click(keep === "Keep mine" ? mine : theirs);
+      await expect(s.placeField(s.b)).toHaveValue(place);
+      await expect(
+        said(
+          s.b,
+          keep === "Keep mine"
+            ? "Location keeps what you typed."
+            : `${s.firstName} changed it to Dock 3.`,
+        ),
+      ).toHaveCount(1);
+      if (keep === "Use theirs") {
+        await expect(
+          toast(s.b, `Location now has ${s.firstName}'s change.`),
+        ).toBeVisible();
+      }
+      await expect(
+        s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+      ).toBeVisible();
+      await expect(alert).toHaveCount(0);
+      await expect(
+        s.b.getByRole("button", { name: /(for Location)$/ }),
+      ).toHaveCount(0);
+      await s.saved(s.b);
+      expect(await s.stored()).toEqual({
+        title: `Renamed ${s.t}`,
+        places: [place],
+      });
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+test("Confirm Undo after Use theirs brings back what was typed, and saving saves it", async ({
+  browser,
+}) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+    await click(
+      s.b.getByRole("button", { name: "Use theirs for Location", exact: true }),
+    );
+    await expect(s.placeField(s.b)).toHaveValue("Dock 3");
+    await expect(said(s.b, `${s.firstName} changed it to Dock 3.`)).toHaveCount(
+      1,
+    );
+    await click(
+      toast(s.b, `Location now has ${s.firstName}'s change.`).getByRole(
+        "button",
+        { name: "Undo" },
+      ),
+    );
+    await expect(s.placeField(s.b)).toHaveValue("Annex");
+    await expect(said(s.b, "Location is back to what you typed.")).toHaveCount(
+      1,
+    );
+    await s.saved(s.b);
+    expect((await s.stored()).places).toEqual(["Annex"]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm two changed parts get a row each, a chosen row goes and focus moves on, and Save changes with a row still open saves nothing", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.titleField(s.a).fill(`Theirs ${s.t}`);
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.titleField(s.b).fill(`Mine ${s.t}`);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toContainText(
+      `Title: ${s.firstName} changed it to "Theirs ${s.t}".`,
+    );
+    await expect(alert).toContainText(
+      `Location: ${s.firstName} changed it to Dock 3.`,
+    );
+    const button = (name: string) =>
+      alert.getByRole("button", { name, exact: true });
+    await expect(alert.getByRole("button")).toHaveCount(4);
+    for (const words of ["Use theirs", "Keep mine"]) {
+      await expect(button(`${words} for Title`)).toHaveAccessibleDescription(
+        `Title: ${s.firstName} changed it to "Theirs ${s.t}".`,
+      );
+      await expect(button(`${words} for Location`)).toHaveAccessibleDescription(
+        `Location: ${s.firstName} changed it to Dock 3.`,
+      );
+    }
+    await shot(s.b, testInfo, "two-parts-changed");
+
+    await click(button("Keep mine for Title"));
+    await expect(button("Use theirs for Title")).toHaveCount(0);
+    await expect(button("Keep mine for Title")).toHaveCount(0);
+    await expect(button("Use theirs for Location")).toBeFocused();
+
+    await s.save(s.b);
+    await expectFocus(alert);
+    await expect(button("Use theirs for Location")).toBeVisible();
+    await expect(s.b).toHaveURL(/\/edit$/);
+    expect(await s.stored()).toEqual({
+      title: `Theirs ${s.t}`,
+      places: ["Dock 3"],
+    });
+
+    await click(button("Keep mine for Location"));
+    await expect(said(s.b, "Location keeps what you typed.")).toHaveCount(1);
+    await expect(
+      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+    ).toBeVisible();
+    await expect(alert).toHaveCount(0);
+    await s.saved(s.b);
+    expect(await s.stored()).toEqual({
+      title: `Mine ${s.t}`,
+      places: ["Annex"],
+    });
+  } finally {
+    await s.close();
+  }
+});
+
+for (const keep of ["Keep this", "Use that"] as const) {
+  test(`Confirm an officer's own change from another window is named as theirs, and ${keep} saves the chosen limit`, async ({
+    browser,
+  }) => {
+    const s = await twoEditors(browser, {}, { sameOfficer: true });
+    try {
+      const limit = (page: Page) =>
+        page.getByLabel("Attendance limit").filter({ visible: true });
+      await limit(s.a).fill("20");
+      await s.saved(s.a);
+      await limit(s.b).fill("25");
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        "Attendance limit: You changed it to 20 in another window.",
+      );
+      for (const words of ["Use that", "Keep this"]) {
+        await expect(
+          alert.getByRole("button", { name: new RegExp(`^${words}`) }),
+        ).toHaveText(words);
+      }
+      await click(alert.getByRole("button", { name: new RegExp(`^${keep}`) }));
+      if (keep === "Use that") {
+        await expect(
+          toast(s.b, "Attendance limit now has your other change."),
+        ).toBeVisible();
+      }
+      const chosen = keep === "Keep this" ? 25 : 20;
+      await expect(limit(s.b)).toHaveValue(String(chosen));
+      await s.saved(s.b);
+      expect((await getEvent(getDb(), s.id))!.attendanceLimit).toBe(chosen);
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+test("Confirm changing only the title from a form that still says everyone keeps the event limited to whom someone else chose", async ({
+  browser,
+}, testInfo) => {
+  const name = `Limit ${tag()}`;
+  const [group] = await getDb().insert(groups).values({ name }).returning();
+  const s = await twoEditors(browser);
+  try {
+    await choose(audienceSelect(s.a, "Who can see it"), "Only some people");
+    await pickAudience(s.a, 0, name);
+    await s.saved(s.a);
+
+    await s.titleField(s.b).fill(`Renamed ${s.t}`);
+    await s.saved(s.b);
+    const event = (await getEvent(getDb(), s.id))!;
+    expect(event.title).toBe(`Renamed ${s.t}`);
+    expect(event.whoCanSee).toMatchObject({ groupIds: [group!.id] });
+    await shot(s.b, testInfo, "limit-kept");
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm the event form refuses the same requirement on two rows of one list, under the second row, and saves once it's changed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const title = `Twice ${t}`;
+  const service = `Service ${t}`;
+  const meetings = `Meetings ${t}`;
+  await makeRequirementNamed(service);
+  await makeRequirementNamed(meetings);
+  await openNew(page);
+  await page.getByLabel("Title").fill(title);
+  const attending = list(page, "Credit for attending");
+  await fillRow(page, "Credit for attending", 0, service, "2h");
+  await click(attending.getByRole("button", { name: "Add credit" }));
+  await fillRow(page, "Credit for attending", 1, service, "1h");
+  const create = page
+    .getByRole("button", { name: "Create event" })
+    .filter({ visible: true })
+    .first();
+  await click(create);
+
+  const rows = attending.getByRole("listitem");
+  const twice = "This requirement is already on the list. Choose another one.";
+  await expect(rows.nth(1).getByText(twice)).toBeVisible();
+  await expect(rows.nth(0).getByText(twice)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/events\/new$/);
+  const saved = async () =>
+    (await getDb().$client.query("select 1 from events where title = $1", [
+      title,
+    ]))!.rows.length;
+  expect(await saved()).toBe(0);
+  await shot(page, testInfo, "requirement-listed-twice");
+
+  await choose(attending.getByLabel("Requirement").nth(1), meetings);
+  await click(create);
+  await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+  expect(await saved()).toBe(1);
+});
+
+// ---- parts filled in beside the rows, and the toasts ------------------------------
+
+/** Everything the Edit event form sends for a new event with these choices. */
+async function formValues(t: string) {
+  const service = await makeRequirementNamed(`Service ${t}`);
+  return {
+    service,
+    values: {
+      title: `Shared ${t}`,
+      starts: "2030-03-02T14:00",
+      ends: "2030-03-02T16:00",
+      allDay: false,
+      locations: [{ text: "Room 1" }],
+      description: "",
+      attendCredit: [{ requirementId: service, credit: "1h" }],
+      driverCredit: [],
+      organiserId: await execId(),
+      chairIds: [],
+      chairCredits: [],
+      volunteerChairs: null,
+      attendanceLimit: null,
+      signUpsOpen: null,
+      signUpsLock: null,
+      whoCanSee: "everyone",
+      whoCanSignUp: "everyone-who-can-see",
+      checkInOpens: "30-before-start",
+      checkInCloses: "at-end",
+      offersTypedCode: false,
+      reminder: "evening-before",
+    } as Record<string, unknown>,
+  };
+}
+
+/** A save by this member from a form that showed `shows` just now. */
+async function saveAs(
+  memberId: string,
+  id: string,
+  shows: Record<string, unknown>,
+  changes: Record<string, unknown>,
+) {
+  const r = await updateEvent(
+    getDb(),
+    { memberId },
+    { ...shows, ...changes, id, loaded: { at: now().getTime(), ...shows } },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+test("Confirm a part someone else changed that was left alone fills in beside the rows, and is still listed after the last choice", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.titleField(s.a).fill(`Theirs ${s.t}`);
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+
+    const latest = "These also show the latest: Title";
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toContainText(latest);
+    await expect(
+      alert.getByRole("link", { name: "Title", exact: true }),
+    ).toBeVisible();
+    await expect(s.titleField(s.b)).toHaveValue(`Theirs ${s.t}`);
+    await shot(s.b, testInfo, "also-shows-the-latest");
+
+    await click(alert.getByRole("button", { name: "Keep mine for Location" }));
+    await expect(said(s.b, "Location keeps what you typed.")).toHaveCount(1);
+    const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
+    await expect(status).toContainText(latest);
+    await click(status.getByRole("link", { name: "Title", exact: true }));
+    await expect(s.titleField(s.b)).toBeFocused();
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm a part two other people changed says Someone else, and Use theirs says the location now has the other change", async ({
+  browser,
+}) => {
+  const t = tag();
+  const { values } = await formValues(t);
+  const s = await twoEditors(browser, values);
+  try {
+    await saveAs(await execId(), s.id, values, { title: `Third ${t}` });
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toContainText(
+      "Location: Someone else changed it to Dock 3.",
+    );
+    await click(alert.getByRole("button", { name: "Use theirs for Location" }));
+    await expect(
+      toast(s.b, "Location now has the other change."),
+    ).toBeVisible();
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm saving clears every toast from choosing theirs", async ({
+  browser,
+}) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.titleField(s.a).fill(`Theirs ${s.t}`);
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.titleField(s.b).fill(`Mine ${s.t}`);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+
+    for (const name of ["Title", "Location"]) {
+      // By keyboard: a toast can sit over the next row on a narrow screen.
+      await s.b
+        .getByRole("button", { name: `Use theirs for ${name}` })
+        .press("Enter");
+    }
+    const chosen = toast(s.b, " now has ");
+    await expect(chosen).toHaveCount(2);
+    await s.saved(s.b);
+    // Well inside the eight seconds each would otherwise stay.
+    await expect(chosen).toHaveCount(0, { timeout: 2_000 });
+  } finally {
+    await s.close();
+  }
+});
+
+// ---- the main requirement changed on an event someone has since limited ----------
+
+for (const ending of ["Keep mine", "Use theirs", "Undo"] as const) {
+  test(`Confirm changing only the main requirement of an event someone has since limited asks who it's for, and ${ending === "Undo" ? "Use theirs then Undo" : ending} saves that choice`, async ({
+    browser,
+  }, testInfo) => {
+    const t = tag();
+    const { values, service } = await formValues(t);
+    const next = `Fellowship ${t}`;
+    const nextId = await makeRequirementNamed(next);
+    const [group] = await getDb()
+      .insert(groups)
+      .values({ name: `Limit ${t}` })
+      .returning();
+    const s = await twoEditors(browser, values);
+    try {
+      await saveAs(s.firstId, s.id, values, {
+        whoCanSee: {
+          accountTypeIds: [],
+          groupIds: [group!.id],
+          positionIds: [],
+        },
+      });
+      const who = audienceSelect(s.b, "Who can see it");
+      const requirement = list(s.b, "Credit for attending")
+        .getByLabel("Requirement")
+        .first();
+      await choose(requirement, next);
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        `Who it's for: ${s.firstName} changed it. Who can see it:`,
+      );
+      await expect(who).toContainText("Everyone");
+      const unsaved = (await getEvent(getDb(), s.id))!;
+      expect(unsaved.attendCredit[0]!.requirementId).toBe(service);
+      await shot(s.b, testInfo, "limited-before-new-requirement");
+
+      const use = ending === "Keep mine" ? "Keep mine" : "Use theirs";
+      await click(
+        alert.getByRole("button", { name: `${use} for Who it's for` }),
+      );
+      if (ending === "Undo") {
+        await click(
+          toast(s.b, "Who it's for now has ").getByRole("button", {
+            name: "Undo",
+          }),
+        );
+      }
+      await s.saved(s.b);
+      const event = (await getEvent(getDb(), s.id))!;
+      expect(event.attendCredit[0]!.requirementId).toBe(nextId);
+      if (ending === "Use theirs") {
+        expect(event.whoCanSee).toMatchObject({ groupIds: [group!.id] });
+      } else {
+        expect(event.whoCanSee).toBe("everyone");
+      }
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+// ---- every part of the form changed by both -------------------------------------
+
+type PartEntry =
+  | {
+      /** The part's name on its row. */
+      name: string;
+      /** What the first officer saves. */
+      theirs: Record<string, unknown>;
+      /** The second officer's choice, made on the form. */
+      enter: (page: Page) => Promise<unknown>;
+      /** The part as the database has it. */
+      read: () => Promise<unknown>;
+      saved: { theirs: unknown; mine: unknown };
+    }
+  | {
+      /** A part two people can't clash on, so it never gets a row. */
+      noRow: string;
+      why: string;
+      theirs: Record<string, unknown>;
+      enter: (page: Page) => Promise<unknown>;
+      read: () => Promise<unknown>;
+      saved: unknown;
+    };
+
+/** An event, and for each part of its form one officer's value and another's. */
+async function everyPart(browser: Browser) {
+  const t = tag();
+  const db = getDb();
+  const { values, service } = await formValues(t);
+  // The pickers list members who can sign in.
+  const person = (lastName: string) => makeMember({ lastName, signIn: true });
+  const organisers = [
+    await person(`Orgtheirs${t}`),
+    await person(`Orgmine${t}`),
+  ];
+  const chairs = [
+    await person(`Chairtheirs${t}`),
+    await person(`Chairmine${t}`),
+  ];
+  const [theirGroup, myGroup] = await db
+    .insert(groups)
+    .values([{ name: `Theirgroup ${t}` }, { name: `Mygroup ${t}` }])
+    .returning();
+  const limited = (id: string) => ({
+    accountTypeIds: [],
+    groupIds: [id],
+    positionIds: [],
+  });
+  const { timeZone } = await getChapterSettings(db);
+  const wall = (d: Date | null) =>
+    d && formatChapterTime(d, timeZone, "yyyy-MM-dd HH:mm");
+  // Next month's 15th, which the date picker reaches in one press.
+  const [year, month] = chapterToday(timeZone).split("-").map(Number);
+  const lock = new Date(Date.UTC(year!, month!, 15, 12));
+
+  const s = await twoEditors(browser, values);
+  const row = async () =>
+    (await db.select().from(events).where(eq(events.id, s.id)))[0]!;
+  const event = async () => (await getEvent(db, s.id))!;
+  const credit = async (of: "attendCredit" | "driverCredit") =>
+    (await event())[of].map((c) => c.amount);
+
+  const parts: Record<EventPart, PartEntry> = {
+    title: {
+      name: "Title",
+      theirs: { title: `Theirs ${t}` },
+      enter: (page) => s.titleField(page).fill(`Mine ${t}`),
+      read: async () => (await row()).title,
+      saved: { theirs: `Theirs ${t}`, mine: `Mine ${t}` },
+    },
+    times: {
+      name: "Date and time",
+      theirs: { starts: "2030-03-02T18:00", ends: "2030-03-02T20:00" },
+      enter: async (page) => {
+        for (const [label, time] of [
+          ["Start time", "9:00 AM"],
+          ["End time", "11:00 AM"],
+        ] as const) {
+          const field = page.getByLabel(label).filter({ visible: true });
+          await field.fill(time);
+          await field.press("Enter");
+        }
+      },
+      read: async () => {
+        const e = await row();
+        return [wall(e.startsAt), wall(e.endsAt)];
+      },
+      saved: {
+        theirs: ["2030-03-02 18:00", "2030-03-02 20:00"],
+        mine: ["2030-03-02 09:00", "2030-03-02 11:00"],
+      },
+    },
+    locations: {
+      name: "Location",
+      theirs: { locations: [{ text: "Dock 3" }] },
+      enter: (page) => s.placeField(page).fill("Annex"),
+      read: async () => (await event()).locations.map((l) => l.text),
+      saved: { theirs: ["Dock 3"], mine: ["Annex"] },
+    },
+    description: {
+      name: "Description",
+      theirs: { description: "<p>Bring water</p>" },
+      enter: (page) =>
+        page.getByRole("textbox", { name: "Description" }).fill("Bring gloves"),
+      read: async () => (await event()).descriptionHtml,
+      // Text typed into an empty editor has no paragraph around it.
+      saved: { theirs: "<p>Bring water</p>", mine: "Bring gloves" },
+    },
+    attendCredit: {
+      name: "Credit for attending",
+      theirs: { attendCredit: [{ requirementId: service, credit: "2h" }] },
+      enter: (page) =>
+        list(page, "Credit for attending")
+          .getByLabel("Credit", { exact: true })
+          .first()
+          .fill("3h"),
+      read: () => credit("attendCredit"),
+      saved: { theirs: [120], mine: [180] },
+    },
+    driverCredit: {
+      name: "Credit for drivers",
+      theirs: { driverCredit: [{ requirementId: service, credit: "4h" }] },
+      enter: async (page) => {
+        await click(
+          list(page, "Credit for drivers").getByRole("button", {
+            name: "Add credit",
+          }),
+        );
+        await fillRow(page, "Credit for drivers", 0, `Service ${t}`, "5h");
+      },
+      read: () => credit("driverCredit"),
+      saved: { theirs: [240], mine: [300] },
+    },
+    organiser: {
+      name: "Organiser",
+      theirs: { organiserId: organisers[0]!.id },
+      enter: async (page) => {
+        // It starts as whoever made the event, and takes typing once cleared.
+        await click(
+          page
+            .getByRole("combobox", { name: "Organiser", exact: true })
+            .getByRole("button", { name: /^Clear / }),
+        );
+        await pickPerson(page, "Organiser", `Orgmine${t}`);
+      },
+      read: async () => (await row()).organiserMemberId,
+      saved: { theirs: organisers[0]!.id, mine: organisers[1]!.id },
+    },
+    chairs: {
+      name: "Event chairs",
+      theirs: { chairIds: [chairs[0]!.id] },
+      enter: (page) => pickPerson(page, "Event chairs", `Chairmine${t}`),
+      read: async () => (await event()).chairIds,
+      saved: { theirs: [chairs[0]!.id], mine: [chairs[1]!.id] },
+    },
+    volunteerChairs: {
+      name: "Volunteer to chair",
+      theirs: { volunteerChairs: 3 },
+      enter: async (page) => {
+        await page
+          .getByRole("checkbox", { name: "Let members volunteer to chair" })
+          .check();
+        await page.locator("#event-volunteerChairs").fill("4");
+      },
+      read: async () => (await row()).volunteerChairs,
+      saved: { theirs: 3, mine: 4 },
+    },
+    attendanceLimit: {
+      name: "Attendance limit",
+      theirs: { attendanceLimit: 20 },
+      enter: (page) =>
+        page
+          .getByLabel("Attendance limit")
+          .filter({ visible: true })
+          .fill("25"),
+      read: async () => (await row()).attendanceLimit,
+      saved: { theirs: 20, mine: 25 },
+    },
+    signUps: {
+      name: "Sign-ups",
+      theirs: { signUpsOpen: "2030-02-01T09:00" },
+      enter: async (page) => {
+        await click(page.getByRole("button", { name: /^Sign-ups lock date/ }));
+        await click(page.getByRole("button", { name: "Next month" }));
+        await click(
+          page.getByRole("button", {
+            name: formatChapterTime(lock, "UTC", "EEE, MMM d"),
+            exact: true,
+          }),
+        );
+      },
+      read: async () => {
+        const e = await row();
+        return [wall(e.signUpsOpenAt), wall(e.signUpsLockAt)];
+      },
+      saved: {
+        theirs: ["2030-02-01 09:00", null],
+        mine: [null, `${lock.toISOString().slice(0, 10)} 17:00`],
+      },
+    },
+    audience: {
+      name: "Who it's for",
+      theirs: { whoCanSee: limited(theirGroup!.id) },
+      enter: async (page) => {
+        await choose(
+          audienceSelect(page, "Who can see it"),
+          "Only some people",
+        );
+        await pickAudience(page, 0, myGroup!.name);
+      },
+      read: async () => {
+        const see = (await event()).whoCanSee;
+        return see === "everyone" ? see : see.groupIds;
+      },
+      saved: { theirs: [theirGroup!.id], mine: [myGroup!.id] },
+    },
+    checkIn: {
+      name: "Check-in",
+      theirs: { checkInOpens: "at-start", checkInCloses: "30-before-end" },
+      enter: (page) =>
+        choose(
+          page.getByRole("combobox", { name: "Check-in closes" }),
+          /^Halfway through/,
+        ),
+      read: async () => {
+        const e = await row();
+        return [e.checkInOpens, e.checkInCloses];
+      },
+      saved: {
+        theirs: ["at-start", "30-before-end"],
+        mine: ["30-before-start", "halfway"],
+      },
+    },
+    typedCode: {
+      noRow: "Typed code",
+      why: "It's on or off, so two people who both change it choose the same.",
+      theirs: { offersTypedCode: true },
+      enter: (page) =>
+        page
+          .getByRole("checkbox", { name: /^Members can type the code/ })
+          .check(),
+      read: async () => (await row()).offersTypedCode,
+      saved: true,
+    },
+    reminder: {
+      name: "Reminder",
+      theirs: { reminder: "2-hours-before" },
+      enter: (page) =>
+        choose(
+          page.getByRole("combobox", { name: "Reminder" }),
+          /^24 hours before/,
+        ),
+      read: async () => (await row()).reminder,
+      saved: { theirs: "2-hours-before", mine: "24-hours-before" },
+    },
+  };
+
+  /** Both change every part, and the second officer is refused. */
+  const clash = async () => {
+    const all = Object.values(parts);
+    await saveAs(
+      s.firstId,
+      s.id,
+      values,
+      Object.assign({}, ...all.map((p) => p.theirs)),
+    );
+    for (const p of all) await p.enter(s.b);
+    await s.save(s.b);
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toBeVisible();
+    for (const p of all) {
+      if ("noRow" in p) {
+        await expect(alert).not.toContainText(`${p.noRow}:`);
+        await expect(
+          alert.getByRole("button", { name: new RegExp(`for ${p.noRow}$`) }),
+        ).toHaveCount(0);
+        continue;
+      }
+      for (const words of ["Use theirs", "Keep mine"]) {
+        await expect(
+          alert.getByRole("button", {
+            name: `${words} for ${p.name}`,
+            exact: true,
+          }),
+        ).toBeVisible();
+      }
+    }
+    const rows = all.filter((p) => !("noRow" in p)).length;
+    await expect(alert.getByRole("button")).toHaveCount(rows * 2);
+  };
+  /** Presses a row's button for every part that has a row, then saves. */
+  const chooseAll = async (words: "Use theirs" | "Keep mine", undo = false) => {
+    for (const p of Object.values(parts)) {
+      if ("noRow" in p) continue;
+      // By keyboard: toasts stack up over the rows.
+      await s.b
+        .getByRole("button", { name: `${words} for ${p.name}`, exact: true })
+        .press("Enter");
+      if (undo) {
+        await toast(s.b, `${p.name} now has `)
+          .getByRole("button", { name: "Undo" })
+          .click();
+      }
+    }
+    await expect(
+      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+    ).toBeVisible();
+    await s.saved(s.b);
+  };
+  /** Every part as the database has it, beside what it should be. */
+  const expectSaved = async (whose: "theirs" | "mine") => {
+    const got: Record<string, unknown> = {};
+    const want: Record<string, unknown> = {};
+    for (const [part, p] of Object.entries(parts)) {
+      got[part] = await p.read();
+      want[part] = "noRow" in p ? p.saved : p.saved[whose];
+    }
+    expect(got).toEqual(want);
+  };
+  return { clash, chooseAll, expectSaved, close: s.close };
+}
+
+for (const { title, words, undo, whose } of [
+  {
+    title: "Keep mine on every row saves the second officer's every part",
+    words: "Keep mine",
+    undo: false,
+    whose: "mine",
+  },
+  {
+    title: "Use theirs on every row saves the first officer's every part",
+    words: "Use theirs",
+    undo: false,
+    whose: "theirs",
+  },
+  {
+    title:
+      "Use theirs then Undo on every row saves the second officer's every part",
+    words: "Use theirs",
+    undo: true,
+    whose: "mine",
+  },
+] as const) {
+  test(`Confirm with every part changed by two officers, ${title}`, async ({
+    browser,
+    page,
+  }) => {
+    // Long, and the rows work the same at both widths.
+    test.skip(isPhone(page), "Desktop only");
+    test.slow();
+    const s = await everyPart(browser);
+    try {
+      await s.clash();
+      await s.chooseAll(words, undo);
+      await s.expectSaved(whose);
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+// ---- an audience holding deleted groups ------------------------------------------
+
+/** An event limited to two new groups, this many of them deleted since. */
+async function limitedEvent(deleted: 1 | 2) {
+  const t = tag();
+  const db = getDb();
+  const made = await db
+    .insert(groups)
+    .values([{ name: `Kept ${t}` }, { name: `Gone ${t}` }])
+    .returning();
+  const [live] = await db
+    .insert(groups)
+    .values({ name: `Added ${t}` })
+    .returning();
+  const id = await makeAudienceEvent({
+    title: `Deleted choices ${t}`,
+    whoCanSee: { groupIds: made.map((g) => g.id) },
+  });
+  for (const g of made.slice(2 - deleted)) {
+    await db
+      .update(groups)
+      .set({ deletedAt: new Date() })
+      .where(eq(groups.id, g.id));
+  }
+  const stored = async () =>
+    (await db.select().from(events).where(eq(events.id, id)))[0]!;
+  return { t, id, kept: made[0]!, live: live!, stored };
+}
+
+/** Save changes, then the event's page: nothing held the save back. */
+async function saveEdit(page: Page, id: string) {
+  await click(
+    page
+      .getByRole("button", { name: "Save changes" })
+      .filter({ visible: true })
+      .first(),
+  );
+  await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+}
+
+test("Confirm adding a group to an event limited to two, one of them since deleted, saves it for the two live groups", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const s = await limitedEvent(1);
+  await openEdit(page, s.id);
+  await pickAudience(page, 0, s.live.name);
+  await saveEdit(page, s.id);
+  const see = (await s.stored()).whoCanSee!;
+  expect([...see.groupIds!].sort()).toEqual([s.kept.id, s.live.id].sort());
+  await shot(page, testInfo, "added-beside-a-deleted-group");
+});
+
+test("Confirm an event whose chosen groups were all deleted can be renamed without choosing anybody, stays limited, and saves a live choice", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const s = await limitedEvent(2);
+  const before = (await s.stored()).whoCanSee;
+  await openEdit(page, s.id);
+  await page.getByLabel("Title").filter({ visible: true }).fill(`New ${s.t}`);
+  await saveEdit(page, s.id);
+  const renamed = await s.stored();
+  expect(renamed.title).toBe(`New ${s.t}`);
+  expect(renamed.whoCanSee).toEqual(before);
+
+  await openEdit(page, s.id);
+  await pickAudience(page, 0, s.live.name);
+  await saveEdit(page, s.id);
+  expect((await s.stored()).whoCanSee).toMatchObject({
+    groupIds: [s.live.id],
+  });
+  await shot(page, testInfo, "all-choices-deleted");
+});
+
+// ---- check-in that no longer fits ------------------------------------------------
+
+for (const alsoMoved of [false, true]) {
+  test(`Confirm shortening an event after someone set a check-in close that only fits a long one${alsoMoved ? " and moved it" : ""} is refused, shows their choice with its error, and saves once a time fits`, async ({
+    browser,
+  }, testInfo) => {
+    const s = await twoEditors(browser, { ends: "2030-03-02T17:00" });
+    try {
+      const closes = (page: Page) =>
+        page.getByRole("combobox", { name: "Check-in closes" });
+      const endTime = s.b.getByLabel("End time").filter({ visible: true });
+      const stored = async () => {
+        const [e] = await getDb()
+          .select()
+          .from(events)
+          .where(eq(events.id, s.id));
+        return {
+          title: e!.title,
+          minutes: (e!.endsAt.getTime() - e!.startsAt.getTime()) / 60_000,
+          closes: e!.checkInCloses,
+        };
+      };
+
+      await choose(closes(s.a), /^1 hour before the end/);
+      if (alsoMoved) await s.placeField(s.a).fill("Dock 3");
+      await s.saved(s.a);
+
+      await endTime.fill("3:00 PM");
+      await endTime.press("Enter");
+      await s.titleField(s.b).fill(`Short ${s.t}`);
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        alsoMoved
+          ? "What you typed is still here. These now show the latest: Location, Check-in"
+          : "What you typed is still here. This now shows the latest: Check-in",
+      );
+      for (const name of alsoMoved ? ["Location", "Check-in"] : ["Check-in"]) {
+        await expect(
+          alert.getByRole("link", { name, exact: true }),
+        ).toBeVisible();
+      }
+      if (alsoMoved) await expect(s.placeField(s.b)).toHaveValue("Dock 3");
+      await expect(
+        alert.getByRole("link", { name: /Choose a (time|later time)/ }),
+      ).toBeVisible();
+      await expect(alert.getByRole("button")).toHaveCount(0);
+      await expect(closes(s.b)).toContainText("1 hour before the end");
+      await expect(closes(s.b)).toHaveAttribute("aria-invalid", "true");
+      await expect(
+        s.b.getByText(/Choose a (time|later time)/).first(),
+      ).toBeVisible();
+      await expect(s.titleField(s.b)).toHaveValue(`Short ${s.t}`);
+      await expect(endTime).toHaveValue("3:00 PM");
+      await expect(s.b).toHaveURL(/\/edit$/);
+      expect(await stored()).toEqual({
+        title: `Shared ${s.t}`,
+        minutes: 180,
+        closes: "1h-before-end",
+      });
+      await shot(s.b, testInfo, "check-in-no-longer-fits");
+
+      await choose(closes(s.b), /^Halfway through/);
+      await s.saved(s.b);
+      expect(await stored()).toEqual({
+        title: `Short ${s.t}`,
+        minutes: 60,
+        closes: "halfway",
+      });
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+// ---- a group made after the form opened ------------------------------------------
+
+for (const keep of ["Keep mine", "Use theirs"] as const) {
+  test(`Confirm limiting an event that someone limited to a group made since the form opened names that group, and ${keep} saves without a second refusal`, async ({
+    browser,
+  }, testInfo) => {
+    const t = tag();
+    const db = getDb();
+    const group = async (name: string) =>
+      (await db.insert(groups).values({ name }).returning())[0]!;
+    const older = await group(`Older ${t}`);
+    const s = await twoEditors(browser);
+    try {
+      // Made after both forms opened, so only a fresh one offers it.
+      const newer = await group(`Newer ${t}`);
+      await s.a.reload();
+      await choose(audienceSelect(s.a, "Who can see it"), "Only some people");
+      await pickAudience(s.a, 0, newer.name);
+      await s.saved(s.a);
+
+      await choose(audienceSelect(s.b, "Who can see it"), "Only some people");
+      await pickAudience(s.b, 0, older.name);
+      await s.titleField(s.b).fill(`Renamed ${s.t}`);
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        `Who it's for: ${s.firstName} changed it. Who can see it:`,
+      );
+      await expect(alert).toContainText(newer.name);
+      await click(
+        alert.getByRole("button", {
+          name: `${keep} for Who it's for`,
+          exact: true,
+        }),
+      );
+
+      const chosen = keep === "Keep mine" ? older : newer;
+      const dropped = keep === "Keep mine" ? newer : older;
+      await expect(
+        s.b.getByRole("button", { name: `Remove ${chosen.name}` }),
+      ).toBeVisible();
+      await expect(
+        s.b.getByRole("button", { name: `Remove ${dropped.name}` }),
+      ).toHaveCount(0);
+      await shot(s.b, testInfo, "group-made-since");
+
+      await s.saved(s.b);
+      const event = (await getEvent(db, s.id))!;
+      expect(event.title).toBe(`Renamed ${s.t}`);
+      expect(event.whoCanSee).toMatchObject({ groupIds: [chosen.id] });
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+// ---- the chapter's public Google calendar -------------------------------------
+
+const HIDES_IN_HQ =
+  "This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.";
+const HIDE_THERE_TOO =
+  "To hide it there too, choose a calendar only some people can see.";
+const ANY_HIDES_IN_HQ = /This only hides it in HQ\./;
+const KEPT_FROM_OUTSIDE =
+  "People outside the chapter can't see it, because it was on a calendar only some people can see.";
+const WILL_BE_SEEN =
+  "When you save, people outside the chapter can see its title, time, place and description too, on the chapter's public Google calendar.";
+const ASK_TITLE = "Let people outside the chapter see this event?";
+const ASK_BODY =
+  "Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it.";
+const ASK_SAVE = "Save and show outside the chapter";
+const CHOSEN = "Only the account types, groups and positions you choose.";
+
+/** A chapter calendar for everyone, and one only a new group can see. */
+async function openAndLimitedCalendars(t: string) {
+  const db = getDb();
+  const [open, limited] = await db
+    .insert(calendars)
+    .values([
+      { name: `Open ${t}`, color: "blue" },
+      { name: `Limited ${t}`, color: "green" },
+    ])
+    .returning();
+  const [group] = await db
+    .insert(groups)
+    .values({ name: `Few ${t}` })
+    .returning();
+  await db
+    .insert(calendarAudiences)
+    .values({ calendarId: limited!.id, groupId: group!.id });
+  return {
+    open: open!,
+    limited: limited!,
+    remove: () =>
+      db
+        .delete(calendars)
+        .where(inArray(calendars.id, [open!.id, limited!.id])),
+  };
+}
+
+const formSays = (page: Page, sentence: string) =>
+  MAIN(page)
+    .getByText(sentence, { exact: true })
+    .filter({ visible: true })
+    .first();
+
+const whoCanSee = (page: Page) => audienceSelect(page, "Who can see it");
+
+async function onlySomePeople(page: Page) {
+  await choose(whoCanSee(page), "Only some people");
+  await expect(formSays(page, CHOSEN)).toBeVisible();
+}
+
+async function everyoneInTheChapter(page: Page) {
+  await choose(whoCanSee(page), "Everyone in the chapter");
+  await expect(formSays(page, CHOSEN)).toHaveCount(0);
+}
+
+const save = (page: Page) =>
+  click(page.getByRole("button", { name: "Save changes" }));
+
+const eventPage = (page: Page, title: string) =>
+  page.getByRole("heading", { name: title, level: 1 });
+
+const question = (page: Page) =>
+  page
+    .getByRole("dialog", { name: ASK_TITLE })
+    .or(page.getByRole("alertdialog", { name: ASK_TITLE }));
+
+test("Confirm choosing Only some people for an event on a calendar for everyone says it only hides it in HQ and how to hide it outside the chapter too", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  const whole = `${HIDES_IN_HQ} ${HIDE_THERE_TOO}`;
+  try {
+    const onOpen = await makeAudienceEvent({
+      title: `Open social ${t}`,
+      calendarId: c.open.id,
+    });
+    const onLimited = await makeAudienceEvent({
+      title: `Small social ${t}`,
+      calendarId: c.limited.id,
+    });
+
+    await openEdit(page, onOpen);
+    await expect(whoCanSee(page)).toContainText("Everyone in the chapter");
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await onlySomePeople(page);
+    await expect(formSays(page, whole)).toBeVisible();
+    await shot(page, testInfo, "only-hides-in-hq");
+    await everyoneInTheChapter(page);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+
+    await openEdit(page, onLimited);
+    await onlySomePeople(page);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm someone who can't choose a calendar only some people can see is told Only some people hides the event only in HQ, without being told to choose one", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Organisers ${t}`);
+  const organiser = await asNewMember(browser, {
+    lastName: `Organiser${t}`,
+    typeId: type.id,
+  });
+  try {
+    const id = await makeAudienceEvent({ title: `Organised social ${t}` });
+    await getDb()
+      .update(events)
+      .set({ organiserMemberId: organiser.member.id })
+      .where(eq(events.id, id));
+    const { page } = organiser;
+
+    await openEdit(page, id);
+    await onlySomePeople(page);
+    await expect(formSays(page, HIDES_IN_HQ)).toBeVisible();
+    await expect(MAIN(page).getByText(HIDE_THERE_TOO)).toHaveCount(0);
+    await shot(page, testInfo, "only-hides-in-hq-no-limited-calendar");
+  } finally {
+    await organiser.context.close();
+  }
+});
+
+test("Confirm an event moved from a calendar for some people to one for everyone says people outside the chapter can't see it, before and after saving", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const title = `Moving social ${t}`;
+    const id = await makeAudienceEvent({ title, calendarId: c.limited.id });
+    await openEdit(page, id);
+    await expect(audienceSelect(page, "Calendar")).toContainText(
+      c.limited.name,
+    );
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+    await onlySomePeople(page);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await shot(page, testInfo, "kept-from-people-outside");
+
+    await choose(audienceSelect(page, "Calendar"), c.limited.name);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+
+    // Its main requirement's calendar is for everyone too.
+    await choose(audienceSelect(page, "Calendar"), /\(main requirement\)/);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+
+    await openEdit(page, id);
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await save(page);
+    await expect(eventPage(page, title)).toBeVisible();
+
+    await openEdit(page, id);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+    await onlySomePeople(page);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm choosing Everyone in the chapter for an event that came from a calendar for some people asks before saving, and saves only once confirmed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const title = `Opening social ${t}`;
+    const id = await makeAudienceEvent({ title, calendarId: c.limited.id });
+    const stored = async () => (await getEvent(getDb(), id))!;
+
+    await openEdit(page, id);
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await onlySomePeople(page);
+    await everyoneInTheChapter(page);
+    await expect(formSays(page, WILL_BE_SEEN)).toBeVisible();
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+    await shot(page, testInfo, "will-be-seen-outside");
+
+    await save(page);
+    const dialog = question(page);
+    await expect(dialog.getByText(ASK_BODY, { exact: true })).toBeVisible();
+    await shot(page, testInfo, "show-outside-question");
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/edit$/);
+    await expect(audienceSelect(page, "Calendar")).toContainText(c.open.name);
+    await expect(whoCanSee(page)).toContainText("Everyone in the chapter");
+    await expect(formSays(page, WILL_BE_SEEN)).toBeVisible();
+    expect((await stored()).calendarId).toBe(c.limited.id);
+
+    await save(page);
+    await click(question(page).getByRole("button", { name: ASK_SAVE }));
+    await expect(eventPage(page, title)).toBeVisible();
+    expect((await stored()).calendarId).toBe(c.open.id);
+    expect((await stored()).keepOffPublic).toBe(false);
+
+    await openEdit(page, id);
+    await expect(audienceSelect(page, "Calendar")).toContainText(c.open.name);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+    await expect(formSays(page, WILL_BE_SEEN)).toHaveCount(0);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm changing the calendar after choosing Everyone in the chapter takes the choice back, and saving then asks nothing", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const title = `Undecided social ${t}`;
+    const id = await makeAudienceEvent({ title, calendarId: c.limited.id });
+
+    await openEdit(page, id);
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await onlySomePeople(page);
+    await everyoneInTheChapter(page);
+    await expect(formSays(page, WILL_BE_SEEN)).toBeVisible();
+
+    await choose(audienceSelect(page, "Calendar"), /\(main requirement\)/);
+    await expect(formSays(page, WILL_BE_SEEN)).toHaveCount(0);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+
+    await save(page);
+    await expect(eventPage(page, title)).toBeVisible();
+    expect((await getEvent(getDb(), id))!.keepOffPublic).toBe(true);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm an ordinary event with Everyone in the chapter picked again shows no line about people outside the chapter and saves without a question", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const id = await makeAudienceEvent({
+      title: `Ordinary social ${t}`,
+      calendarId: c.open.id,
+    });
+    const renamed = `Renamed social ${t}`;
+
+    await openEdit(page, id);
+    await onlySomePeople(page);
+    await everyoneInTheChapter(page);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+    await expect(formSays(page, WILL_BE_SEEN)).toHaveCount(0);
+
+    await page.getByLabel("Title").fill(renamed);
+    await save(page);
+    await expect(eventPage(page, renamed)).toBeVisible();
+  } finally {
+    await c.remove();
+  }
+});
+
+/** Three weekly dates moved together from the limited calendar to the open one. */
+async function seriesKeptOff(
+  t: string,
+  c: Awaited<ReturnType<typeof openAndLimitedCalendars>>,
+) {
+  const title = `Weekly social ${t}`;
+  const renamed = `${title} for all`;
+  const actor = { memberId: await execId() };
+  const fields = {
+    title,
+    starts: "2030-03-05T18:00",
+    ends: "2030-03-05T20:00",
+    attendCredit: [
+      {
+        requirementId: await makeRequirementNamed(`Service ${t}`),
+        credit: "1h",
+      },
+    ],
+  };
+  const made = await createEvent(getDb(), actor, {
+    ...fields,
+    calendarId: c.limited.id,
+    repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const ids = (
+    await getDb().select().from(events).where(eq(events.title, title))
+  )
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .map((e) => e.id);
+  expect(ids).toHaveLength(3);
+  const moved = await updateEvent(getDb(), actor, {
+    ...fields,
+    id: ids[0]!,
+    calendarId: c.open.id,
+    applyTo: "all",
+  });
+  expect(moved.ok, JSON.stringify(moved)).toBe(true);
+
+  return { ids, title, renamed };
+}
+
+const MANY_TITLE = "Let people outside the chapter see these events?";
+const manyBody = (dates: number) =>
+  `The title, time, place and description of ${dates} dates go on the chapter's public Google calendar. Until now, only some people could see them.`;
+
+const asking = (page: Page, title: string) =>
+  page
+    .getByRole("dialog", { name: title })
+    .or(page.getByRole("alertdialog", { name: title }));
+
+/** Chooses Everyone in the chapter on a date and saves those dates, up to the question. */
+async function saveDatesForEveryone(
+  page: Page,
+  id: string,
+  renamed: string,
+  dates: RegExp,
+  ask: { title: string; body: string },
+) {
+  const whichEvents = page.getByRole("dialog", {
+    name: "Change which events?",
+  });
+  await openEdit(page, id);
+  await onlySomePeople(page);
+  await everyoneInTheChapter(page);
+  await expect(formSays(page, WILL_BE_SEEN)).toBeVisible();
+  await page.getByLabel("Title").filter({ visible: true }).fill(renamed);
+  await save(page);
+  await expect(whichEvents).toBeVisible();
+  await expect(asking(page, ASK_TITLE)).toHaveCount(0);
+  await expect(asking(page, MANY_TITLE)).toHaveCount(0);
+  await click(whichEvents.getByRole("radio", { name: dates }));
+  await click(whichEvents.getByRole("button", { name: "Save changes" }));
+  await expect(
+    asking(page, ask.title).getByText(ask.body, { exact: true }),
+  ).toBeVisible();
+}
+
+test("Confirm a date of a series that came from a calendar for some people asks which events first and then about people outside the chapter, and saves only once confirmed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const { ids, title, renamed } = await seriesKeptOff(t, c);
+    const stored = async () =>
+      Promise.all(
+        ids.map(async (id) => {
+          const event = (await getEvent(getDb(), id))!;
+          return [event.title, event.keepOffPublic];
+        }),
+      );
+    const one = { title: ASK_TITLE, body: ASK_BODY };
+    const two = { title: MANY_TITLE, body: manyBody(2) };
+    const three = { title: MANY_TITLE, body: manyBody(3) };
+    const saveForEveryone = (dates: RegExp, ask: typeof one) =>
+      saveDatesForEveryone(page, ids[1]!, renamed, dates, ask);
+    const cancel = async (question: string) => {
+      await click(
+        asking(page, question).getByRole("button", { name: "Cancel" }),
+      );
+      await expect(asking(page, question)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/edit$/);
+      expect(await stored()).toEqual(Array(3).fill([title, true]));
+    };
+
+    await saveForEveryone(/^This event/, one);
+    await cancel(one.title);
+    await saveForEveryone(/^This and following events/, two);
+    await cancel(MANY_TITLE);
+    await saveForEveryone(/^All events/, three);
+    await shot(page, testInfo, "series-show-outside-question");
+    await cancel(MANY_TITLE);
+
+    await saveForEveryone(/^All events/, three);
+    await click(
+      asking(page, MANY_TITLE).getByRole("button", { name: ASK_SAVE }),
+    );
+    await expect(
+      page.getByText("Saved.").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+    expect(await stored()).toEqual(Array(3).fill([renamed, false]));
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm the question about several dates counts only those people outside the chapter couldn't see, and names the date when that is one", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const { ids, renamed } = await seriesKeptOff(t, c);
+    const change = (id: string, values: Partial<typeof events.$inferInsert>) =>
+      getDb().update(events).set(values).where(eq(events.id, id));
+    const named = {
+      title: "Let people outside the chapter see Tue, Mar 12?",
+      body: ASK_BODY,
+    };
+    const ask = async (dates: RegExp, expected: typeof named) => {
+      await saveDatesForEveryone(page, ids[1]!, renamed, dates, expected);
+      await click(
+        asking(page, expected.title).getByRole("button", { name: "Cancel" }),
+      );
+    };
+
+    // A cancelled date isn't counted.
+    await change(ids[2]!, { cancelledAt: new Date() });
+    await ask(/^All events/, { title: MANY_TITLE, body: manyBody(2) });
+    await ask(/^This and following events/, named);
+
+    // Nor is one people outside the chapter can see already.
+    await change(ids[0]!, { keepOffPublic: false });
+    await ask(/^All events/, named);
+    await shot(page, testInfo, "one-date-named");
+  } finally {
+    await c.remove();
+  }
 });

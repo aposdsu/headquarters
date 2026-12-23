@@ -1,6 +1,13 @@
 "use client";
 
-import { Archive, Newspaper, Trash2, UserMinus } from "lucide-react";
+import {
+  Archive,
+  Calendar,
+  Newspaper,
+  Trash2,
+  User,
+  UserMinus,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +18,7 @@ import { Flash } from "@/components/ui/flash";
 import { within15s } from "@/lib/utils";
 import type { BlogImpact } from "@/server/blog/read";
 import { deleteMemberAccount } from "./actions";
-import { removalSummary } from "./removal-words";
+import { keepsCalendarsLine, removalSummary } from "./removal-words";
 import {
   Change,
   ChangesBox,
@@ -56,10 +63,14 @@ export function DeleteDialog({
   const [refused, setRefused] = useState<string | null>(null);
   const { answer, retry } = useRemovalImpact(
     memberId,
-    open && !offer.removed && !offer.lastAdmin,
+    open && !offer.lastAdmin,
   );
   const impact = typeof answer === "object" ? answer : null;
-  const ready = offer.removed || impact !== null;
+  const keeps =
+    impact && keepsCalendarsLine(impact.keepsCalendars, "delete their account");
+  // For someone already removed, nothing else here is about what they lose.
+  const shown =
+    offer.removed && impact ? { ...impact, owedCents: null } : answer;
 
   if (offer.lastAdmin) {
     return (
@@ -74,7 +85,7 @@ export function DeleteDialog({
   const matches = loose(typed) === loose(name);
 
   async function remove() {
-    if (busy || !matches || !ready) return;
+    if (busy || !matches || !impact) return;
     setBusy(true);
     try {
       const result = await within15s(deleteMemberAccount({ memberId }));
@@ -108,7 +119,9 @@ export function DeleteDialog({
     >
       <DialogContent
         title={`Delete ${name}'s account?`}
-        description="This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history."
+        // The name typed is only a check.
+        changed={false}
+        description="This can't be undone. HQ deletes their personal details and keeps their name only in the chapter's own records."
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}
         footer={
@@ -119,7 +132,7 @@ export function DeleteDialog({
             <Button
               variant="danger"
               busy={busy}
-              disabled={!matches || !ready}
+              disabled={!matches || !impact}
               type="submit"
               form="delete-account-form"
             >
@@ -133,7 +146,7 @@ export function DeleteDialog({
             {refused}
           </Flash>
         )}
-        <ChangesBox answer={offer.removed ? null : answer} retry={retry}>
+        <ChangesBox answer={shown} retry={retry}>
           <ul className="divide-y divide-border-muted">
             {impact && !offer.removed && (
               <Change
@@ -150,9 +163,15 @@ export function DeleteDialog({
             <Change
               icon={Archive}
               title="Name kept"
-              detail="On past events, credit and payments"
+              detail="On past sign-up lists, credit, payments, positions and the record of changes"
+            />
+            <Change
+              icon={User}
+              title="Former member everywhere else"
+              detail="The family tree, their profile and reports they shared"
             />
             {offer.blog && <BlogChange {...offer.blog} />}
+            {keeps && <Change icon={Calendar} {...keeps} />}
           </ul>
         </ChangesBox>
         <form

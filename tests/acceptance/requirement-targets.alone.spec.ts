@@ -9,6 +9,7 @@ import {
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
+  amountRow,
   MAIN,
   chapter,
   makeRequirement,
@@ -137,7 +138,17 @@ test("Confirm changing a required amount still shows how many members it affects
   await expect(
     dialog.getByText(`This changes what 3 members owe for ${name} this term.`),
   ).toBeVisible();
-  await expect(dialog.getByText("15h → 18h")).toBeVisible();
+  await expect(
+    amountRow(dialog, `${w.base} 15h → 18h`).getByText("2 members", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    amountRow(dialog, `Types that build on ${w.base} 15h → 18h`).getByText(
+      "1 member",
+      { exact: true },
+    ),
+  ).toBeVisible();
   await shot(page, testInfo, "save-new-amounts-with-many-account-types");
 
   await click(dialog.getByRole("button", { name: "Save new amounts" }));

@@ -4,10 +4,13 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import { deleteRefusal, memberCounts } from "../account-types.ts";
 import { buildsOnChange } from "../builds-on-change.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { accountTypes, featureSwitchAudience, grants } from "../db/schema.ts";
 import { followBuildsOn } from "../dues-tasks.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { listTerms } from "../terms.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Chapter settings › Account types: the kinds of member the chapter has,
@@ -128,6 +131,7 @@ export const createAccountType = defineAction({
   input: z.object({ id: z.uuid().optional(), ...fields }),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const id = input.id ?? randomUUID();
@@ -175,6 +179,7 @@ export const editAccountType = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const self = types.find((t) => t.id === input.id);
@@ -201,6 +206,7 @@ export const moveAccountType = defineAction({
   input: z.object({ id: z.uuid(), direction }),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const from = types.findIndex((t) => t.id === input.id);
@@ -239,16 +245,27 @@ export const deleteAccountType = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx, "update");
     const type = types.find((t) => t.id === input.id);
     if (!type) throw new NotFound("That account type");
 
-    const refusal = deleteRefusal(
-      { ...type, memberCount: (await memberCounts(tx)).get(type.id) ?? 0 },
-      types,
-    );
-    if (refusal) throw new InvalidInput("id", refusal);
+    const refusal = async (termId?: string, when?: string) => {
+      const memberCount = (await memberCounts(tx, termId)).get(type.id) ?? 0;
+      return deleteRefusal({ ...type, memberCount }, types, when);
+    };
+    let why = await refusal();
+    // A term that hasn't ended can have its account types already: deleting
+    // one would leave those members without a type when it starts.
+    const today = chapterToday((await getChapterSettings(tx)).timeZone);
+    for (const term of (await listTerms(tx)).reverse()) {
+      if (why) break;
+      if (term.endsOn >= today) {
+        why = await refusal(term.id, `in ${term.name}`);
+      }
+    }
+    if (why) throw new InvalidInput("id", why);
 
     await tx
       .update(accountTypes)

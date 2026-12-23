@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
-import { dueDay, dueLabel } from "@/lib/due-label";
+import { chargeLabel } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
@@ -72,7 +72,7 @@ export default async function MemberAccountPage({ params }: Props) {
   if (!person) notFound();
   const today = chapterToday(settings.timeZone);
   const overdue = unpaid(account).some(
-    (c) => dueLabel(dueDay(c), today) === "Overdue",
+    (c) => chargeLabel(c, today) === "Overdue",
   );
   const member = {
     id,
@@ -164,7 +164,7 @@ export default async function MemberAccountPage({ params }: Props) {
             member={member}
             email={person.email}
             status={person.status}
-            profile={profiles ? `/members/${id}` : null}
+            profile={profiles && person.hasProfile ? `/members/${id}` : null}
             today={today}
             changeable={changeable}
             storeCents={others.reduce((sum, r) => sum + r.amountCents, 0)}

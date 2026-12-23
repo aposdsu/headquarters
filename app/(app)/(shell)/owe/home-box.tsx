@@ -99,7 +99,7 @@ async function Owed() {
       title: c.name,
       meta: (
         <>
-          <DueLabel dueOn={dueDay(c)} today={today} />
+          <DueLabel charge={c} today={today} />
           {c.kind === "late-fee" ? chargeMeta(c, today) : dueText(c, today)}
         </>
       ),
@@ -109,7 +109,7 @@ async function Owed() {
     ...others.map((r) => ({ ...r, href: r.href ?? "/owe" })),
   ];
   const row =
-    "flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover";
+    "flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover focus-inside";
   return box(
     <>
       {rows.length === 0 && <MutedRow>You don&apos;t owe anything.</MutedRow>}

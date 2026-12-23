@@ -115,7 +115,7 @@ export function TimelineBox({
         <button
           type="button"
           onClick={() => setAll(true)}
-          className="flex min-h-11 w-full items-center border-t border-border-muted px-4 py-2 text-left text-link hover:bg-control-hover"
+          className="flex min-h-11 w-full items-center border-t border-border-muted px-4 py-2 text-left text-link focus-inside hover:bg-control-hover"
         >
           Show earlier entries
         </button>

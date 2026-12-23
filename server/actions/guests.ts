@@ -67,7 +67,7 @@ const email = z
   .string()
   .trim()
   .toLowerCase()
-  .max(254)
+  .max(254, "Not an email address.")
   .pipe(z.union([z.literal(""), z.email("Not an email address.")]))
   .optional()
   .nullable()

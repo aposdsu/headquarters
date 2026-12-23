@@ -51,7 +51,7 @@ it("lists each thing still to pay with its date, Overdue, or Now for one with no
   const charge = (
     name: string,
     dueOn: string | null,
-    more: { addedOn?: string; forDues?: string } = {},
+    more: Partial<Pick<Charge, "kind" | "addedOn" | "forDues">> = {},
   ) => ({
     kind: "fee" as const,
     id: name,
@@ -68,7 +68,10 @@ it("lists each thing still to pay with its date, Overdue, or Now for one with no
           charge("Fall 2026 dues", "2026-10-16"),
           charge("Shirt", null, { addedOn: "2027-03-14" }),
           charge("Retreat fee", null),
-          charge("Late fee", "2027-03-18", { forDues: "Fall 2026 dues" }),
+          charge("Late fee", "2027-03-15", {
+            kind: "late-fee",
+            forDues: "Fall 2026 dues",
+          }),
           charge("Spring 2027 dues", "2027-03-19"),
         ],
         today: "2027-03-15",
@@ -76,8 +79,30 @@ it("lists each thing still to pay with its date, Overdue, or Now for one with no
     ),
   );
   expect(text).toBe(
-    "Due dates Fall 2026 dues Overdue Shirt Overdue Retreat fee Now Late fee, Fall 2026 Thu, Mar 18 Spring 2027 dues Fri, Mar 19",
+    "Due dates Fall 2026 dues Overdue Shirt Overdue Retreat fee Now Late fee, Fall 2026 Overdue Spring 2027 dues Fri, Mar 19",
   );
+});
+
+const RETREAT: Charge = {
+  kind: "fee",
+  id: "retreat",
+  name: "Retreat fee",
+  amountCents: 2000,
+  paidCents: 0,
+  dueOn: null,
+  addedOn: "2027-03-08",
+  termId: "spring",
+  accountType: null,
+  detail: null,
+  usualCents: null,
+  forDues: null,
+};
+const accountWith = (charges: Charge[]) => ({
+  memberId: "jordan",
+  charges,
+  changes: [],
+  payments: [],
+  owedCents: charges.reduce((s, c) => s + c.amountCents - c.paidCents, 0),
 });
 
 it.each([
@@ -86,29 +111,33 @@ it.each([
 ])(
   "says in To pay on %s that a fee added Mar 8 with no due date was due that day",
   (today, row) => {
-    const fee: Charge = {
-      kind: "fee",
-      id: "retreat",
-      name: "Retreat fee",
-      amountCents: 2000,
-      paidCents: 0,
-      dueOn: null,
-      addedOn: "2027-03-08",
-      termId: "spring",
-      accountType: null,
-      detail: null,
-      usualCents: null,
-      forDues: null,
-    };
-    const account = {
-      memberId: "jordan",
-      charges: [fee],
-      changes: [],
-      payments: [],
-      owedCents: 2000,
-    };
+    const account = accountWith([RETREAT]);
     expect(
       words(renderToStaticMarkup(createElement(ToPayBox, { account, today }))),
     ).toContain(row);
   },
 );
+
+it("has the total in To pay's header and no Total row, and a late fee overdue the day it's added", () => {
+  const account = accountWith([
+    RETREAT,
+    {
+      ...RETREAT,
+      kind: "late-fee",
+      id: "spring",
+      name: "Late fee",
+      amountCents: 1000,
+      dueOn: "2027-03-08",
+      detail: "Fall 2026 dues not paid by Sun, Mar 7",
+      forDues: "Fall 2026 dues",
+    },
+  ]);
+  const text = words(
+    renderToStaticMarkup(
+      createElement(ToPayBox, { account, today: "2027-03-08" }),
+    ),
+  );
+  expect(text).toContain("To pay 2 $30.00");
+  expect(text).toContain("Late fee Overdue");
+  expect(text).not.toContain("Total");
+});

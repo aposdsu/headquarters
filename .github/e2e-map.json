@@ -5,6 +5,7 @@
     "announcements-popups",
     "bug-reports",
     "home-blocks",
+    "home-term-ready",
     "notifications-bell-and-opening",
     "search",
     "setup-checklist",
@@ -88,7 +89,9 @@
     "groups-and-positions",
     "loading-screens",
     "position-overrides",
-    "transitions"
+    "position-page",
+    "transitions",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/help": ["help-page"],
   "app/(app)/(shell)/home": ["home-blocks"],
@@ -117,7 +120,8 @@
     "shell-keyboard-focus",
     "sign-in-email-change",
     "signed-out-forms",
-    "toast-position"
+    "toast-position",
+    "two-step-reset"
   ],
   "app/(app)/(shell)/members/family-tree": ["family-tree"],
   "app/(app)/(shell)/members/import": [
@@ -134,6 +138,7 @@
     "dues-changes",
     "late-fees",
     "ledger",
+    "loading-screens",
     "reports",
     "shell-keyboard-focus",
     "store"
@@ -154,7 +159,8 @@
     "feature-switches-page",
     "permission-sources",
     "roles-and-grants",
-    "signed-out-forms"
+    "signed-out-forms",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/profile": [
     "groups-and-positions",
@@ -272,7 +278,11 @@
     "notifications",
     "posthog"
   ],
-  "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
+  "app/(app)/(shell)/setup": [
+    "chapter-settings",
+    "home-term-ready",
+    "setup-checklist"
+  ],
   "app/(app)/(shell)/store": ["file-picker-focus", "store"],
   "app/(app)/(shell)/tasks": [
     "ended-session-links",
@@ -310,7 +320,8 @@
     "system-admin-login",
     "system-page",
     "system-page-access",
-    "system-settings"
+    "system-settings",
+    "two-step-reset"
   ],
   "app/(app)/welcome": ["onboarding"],
   "app/.": ["about-privacy", "installable-app", "shell-navigation", "sign-in"],

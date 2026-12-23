@@ -38,6 +38,7 @@ import {
   signOut,
   storedInBrowser,
 } from "./sign-out-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Forms on tasks, screens: "A form" in the task form's "How it's done", the form
 // editor (/tasks/{id}/form), the member's form (/tasks/{id}/answer) and the task
@@ -93,6 +94,16 @@ import {
 needsDatabase();
 
 const MAIN = (page: Page) => page.getByRole("main");
+/**
+ * The task page's box of what was sent. The form just left can still be in the
+ * page for a moment, its text box holding the same words.
+ */
+const answersBox = (page: Page) =>
+  MAIN(page)
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Your answers", exact: true }),
+    });
 
 const FORM_QUESTIONS: Question[] = [
   { kind: "short", label: "Full name", required: true },
@@ -161,7 +172,7 @@ test("Confirm an officer creates a task done by a form, builds questions of ever
   await signIn(context, officer.email);
   await page.goto("/tasks/new");
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Due date").fill(inDays(5));
+  await page.getByLabel("Due date", { exact: true }).fill(inDays(5));
   const picker = page.getByRole("combobox", {
     name: /Search account types, groups, positions and members/,
   });
@@ -319,8 +330,8 @@ test("Confirm a member opens the task, fills in the form, is stopped and told wh
   const main = MAIN(page);
   await expect(main.getByText("Waiting for approval").first()).toBeVisible();
   await expect(main.getByText("Your answers", { exact: true })).toBeVisible();
-  await expect(main.getByText("Alex Kim")).toBeVisible();
-  await expect(main.getByText("Allergic to cats.")).toBeVisible();
+  await expect(answersBox(page).getByText("Alex Kim")).toBeVisible();
+  await expect(answersBox(page).getByText("Allergic to cats.")).toBeVisible();
   await expect(control(page, "Edit answers").first()).toBeVisible();
   await shot(page, testInfo, "form-sent");
 
@@ -374,8 +385,8 @@ test("Confirm a member edits their answers after sending, the form shows what th
   await click(page.getByRole("button", { name: "Send answers" }));
 
   await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
-  await expect(main.getByText("Second draft.")).toBeVisible();
-  await expect(main.getByText("First draft.")).toHaveCount(0);
+  await expect(answersBox(page).getByText("Second draft.")).toBeVisible();
+  await expect(answersBox(page).getByText("First draft.")).toHaveCount(0);
   await expect(main.getByText("Waiting for approval").first()).toBeVisible();
   await shot(page, testInfo, "form-edited");
 
@@ -664,6 +675,14 @@ test("Confirm Preview in the form editor's header opens the form as a member see
   await expect(
     page.getByText("Members fill this in from the task."),
   ).toBeVisible();
+  await expectUnderlined(page, link);
+  // Back to the task is in that line on desktop only.
+  if (!isPhone(page)) {
+    await expectUnderlined(
+      page,
+      page.getByRole("link", { name: "Back to the task" }),
+    );
+  }
 
   const dialog = await openFormPreview(page);
   await expect(
@@ -1260,8 +1279,8 @@ test("Confirm answers approved while a member was editing them show as approved,
   await expect(
     main.getByText("Approved", { exact: true }).first(),
   ).toBeVisible();
-  await expect(main.getByText(sent)).toBeVisible();
-  await expect(main.getByText(edit)).toHaveCount(0);
+  await expect(answersBox(page).getByText(sent)).toBeVisible();
+  await expect(answersBox(page).getByText(edit)).toHaveCount(0);
   await shot(page, testInfo, "approved-while-editing");
 
   await page.reload();

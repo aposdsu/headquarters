@@ -59,7 +59,7 @@ export async function AnnouncementsBox() {
         <Link
           href="/announcements"
           className={cn(
-            "flex items-center justify-between px-4 py-2.5 text-link hover:bg-control-hover",
+            "flex items-center justify-between px-4 py-2.5 text-link focus-inside hover:bg-control-hover",
             TYPE.body,
           )}
         >

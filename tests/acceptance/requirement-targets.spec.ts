@@ -1,15 +1,31 @@
+import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
   MAIN,
+  amountRow,
   chapter,
   choose,
   makeRequirement,
   requiredAmountsTab,
   save,
 } from "./requirement-targets-helpers";
-import { makeMember, tag as memberTag } from "./roster-helpers";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import {
+  credits,
+  requirementOverrides,
+  requirements,
+} from "../../server/db/schema.ts";
+import {
+  makeAccountType,
+  makeMember,
+  tag as memberTag,
+  THIS_TERM,
+} from "./roster-helpers";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // Required amounts by account type and adjusting one member, screens: the
 // requirement form's "Required amount by account type", the "Save new required
@@ -122,8 +138,17 @@ test("Confirm a change to required amounts shows how many members it affects and
   await expect(
     dialog.getByText(`This changes what 3 members owe for ${name} this term.`),
   ).toBeVisible();
-  await expect(dialog.getByText(w.base)).toBeVisible();
-  await expect(dialog.getByText("15h → 18h")).toBeVisible();
+  await expect(
+    amountRow(dialog, `${w.base} 15h → 18h`).getByText("2 members", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    amountRow(dialog, `Types that build on ${w.base} 15h → 18h`).getByText(
+      "1 member",
+      { exact: true },
+    ),
+  ).toBeVisible();
   await click(dialog.getByRole("button", { name: "Show the 3 members" }));
   for (const m of [w.a, w.b, w.c]) {
     await expect(dialog.getByText(m.lastName)).toBeVisible();
@@ -226,7 +251,7 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
   ).toHaveCount(0);
 });
 
-test("Confirm a reason is required to adjust a member", async ({
+test("Confirm a reason is required to adjust a member, and Escape over a typed amount asks before discarding it", async ({
   context,
   page,
 }) => {
@@ -234,9 +259,23 @@ test("Confirm a reason is required to adjust a member", async ({
   const w = await chapter();
   const id = await makeRequirement(page, `Service ${w.t}`, { [w.base]: "15" });
   await page.goto(`/requirements/${id}/members/${w.a.id}`);
-  await click(control(page, "Adjust for this member").first());
+  const open = () => click(control(page, "Adjust for this member").first());
+  await open();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Required this term").fill("8");
+  const required = dialog.getByLabel("Required this term");
+
+  await required.fill("8");
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(required).toBeFocused();
+  await expect(required).toHaveValue(/^8/);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await open();
+  await expect(required).toHaveValue("");
+
+  await required.fill("8");
   await click(dialog.getByRole("button", { name: "Save adjustment" }));
   await expect(dialog.getByText(/Say why/)).toBeVisible();
   await expect(dialog).toBeVisible();
@@ -276,4 +315,350 @@ test("Confirm the member who was adjusted can't open the officer's pages and is 
     expect(await res.text(), path).not.toContain(reason);
   }
   await other.close();
+});
+
+// The clock can't be pinned here, so the amounts read the same on almost any
+// day of the term: nothing done is behind, 2h meets 1h, and 2h is far short of
+// what 5000h asks by any day but the term's first minutes.
+test("Confirm saving new required amounts says how many more or fewer will be behind, and nothing about it when that doesn't change", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const w = await chapter();
+  const name = `Service ${w.t}`;
+  const id = await makeRequirement(page, name, { [w.base]: "1" });
+  await getDb().insert(credits).values({
+    requirementId: id,
+    termId: THIS_TERM,
+    memberId: w.a.id,
+    amount: 120,
+  });
+  const change = async (amount: string) => {
+    await page.goto(`/requirements/${id}/edit`);
+    await page.getByLabel(w.base, { exact: true }).fill(amount);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    return page.getByRole("dialog", { name: "Save new required amounts?" });
+  };
+  const owe = `This changes what 3 members owe for ${name} this term.`;
+
+  let dialog = await change("1h 30m");
+  await expect(dialog.getByText(`${owe} Nobody is notified.`)).toBeVisible();
+
+  dialog = await change("5000");
+  await expect(
+    dialog.getByText(`${owe} 1 more will be behind. Nobody is notified.`),
+  ).toBeVisible();
+  await shot(page, testInfo, "more-will-be-behind");
+  await click(dialog.getByRole("button", { name: "Save new amounts" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  dialog = await change("1");
+  await expect(
+    dialog.getByText(`${owe} 1 fewer will be behind. Nobody is notified.`),
+  ).toBeVisible();
+});
+
+test("Confirm lowering the cap on outside credit asks first, saying whose counted credit changes and who'll be behind", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const w = await chapter();
+  const id = await makeRequirement(page, `Service ${w.t}`, {
+    [w.base]: "5000",
+  });
+  const where = eq(requirements.id, id);
+  await getDb().update(requirements).set({ outsideCap: 300_000 }).where(where);
+  await getDb().insert(credits).values({
+    requirementId: id,
+    termId: THIS_TERM,
+    memberId: w.a.id,
+    amount: 300_000,
+  });
+  const lower = async () => {
+    await page.goto(`/requirements/${id}/edit`);
+    await page.getByLabel("Cap on outside credit").fill("2h");
+    await click(page.getByRole("button", { name: "Save changes" }));
+    return page.getByRole("dialog", { name: "Save the new cap?" });
+  };
+  const saved = async () =>
+    (await getDb().select().from(requirements).where(where))[0]!.outsideCap;
+
+  let dialog = await lower();
+  await expect(
+    dialog.getByText(
+      /The cap goes from 5,?000h to 2h\. That changes what counts for 1 member\. 1 more will be behind\. Nobody is notified\./,
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "save-the-new-cap");
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toHaveCount(0);
+  expect(await saved()).toBe(300_000);
+
+  dialog = await lower();
+  await click(dialog.getByRole("button", { name: "Save new cap" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(await saved()).toBe(120);
+});
+
+test("Confirm the confirmation has a row for each changed type somebody has, then one for the types that build on it, and no row for a type nobody has", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const w = await chapter();
+  const unused = await makeAccountType(`Unused ${w.t}`);
+  const id = await makeRequirement(page, `Service ${w.t}`, {
+    [w.base]: "15",
+    [unused.name]: "15",
+  });
+
+  await page.goto(`/requirements/${id}/edit`);
+  await page.getByLabel(w.base, { exact: true }).fill("18");
+  await page.getByLabel(unused.name, { exact: true }).fill("20");
+  await click(page.getByRole("button", { name: "Save changes" }));
+  const dialog = page.getByRole("dialog", {
+    name: "Save new required amounts?",
+  });
+
+  const rows = dialog.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(`${w.base} 15h → 18h`);
+  await expect(rows.nth(0).getByText("2 members")).toBeVisible();
+  await expect(rows.nth(1)).toContainText(
+    `Types that build on ${w.base} 15h → 18h`,
+  );
+  await expect(rows.nth(1).getByText("1 member")).toBeVisible();
+  await expect(dialog.getByText(unused.name)).toHaveCount(0);
+  // Nobody is adjusted, so nothing is said about adjustments.
+  await expect(dialog.getByText(/adjusted member/)).toHaveCount(0);
+  await shot(page, testInfo, "a-row-for-each-type-and-its-followers");
+});
+
+test("Confirm a type changed to 0 reads as met, and lifting the 0 reads from 0 to the new amount", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const w = await chapter();
+  const id = await makeRequirement(page, `Service ${w.t}`, { [w.base]: "15" });
+  const change = async (amount: string) => {
+    await page.goto(`/requirements/${id}/edit`);
+    await page.getByLabel(w.base, { exact: true }).fill(amount);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    return page.getByRole("dialog", { name: "Save new required amounts?" });
+  };
+
+  let dialog = await change("0");
+  await expect(amountRow(dialog, `${w.base} 15h → 0, Met`)).toBeVisible();
+  await expect(
+    amountRow(dialog, `Types that build on ${w.base} 15h → 0, Met`),
+  ).toBeVisible();
+  await shot(page, testInfo, "changed-to-zero");
+  await click(dialog.getByRole("button", { name: "Save new amounts" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  dialog = await change("15");
+  await expect(amountRow(dialog, `${w.base} 0 → 15h`)).toBeVisible();
+  await expect(dialog.getByText(/, Met/)).toHaveCount(0);
+});
+
+test("Confirm adjusted members aren't counted in the confirmation, which says how many keep their own amount", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const w = await chapter();
+  const name = `Service ${w.t}`;
+  const id = await makeRequirement(page, name, { [w.base]: "15" });
+  const adjust = (memberId: string) =>
+    getDb().insert(requirementOverrides).values({
+      requirementId: id,
+      termId: THIS_TERM,
+      memberId,
+      amount: 480,
+      reason: "Studying abroad",
+    });
+  const change = async () => {
+    await page.goto(`/requirements/${id}/edit`);
+    await page.getByLabel(w.base, { exact: true }).fill("18");
+    await click(page.getByRole("button", { name: "Save changes" }));
+    return page.getByRole("dialog", { name: "Save new required amounts?" });
+  };
+
+  await adjust(w.a.id);
+  let dialog = await change();
+  await expect(
+    dialog.getByText(`This changes what 2 members owe for ${name} this term.`),
+  ).toBeVisible();
+  await expect(
+    amountRow(dialog, `${w.base} 15h → 18h`).getByText("1 member", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("1 adjusted member keeps their own amount."),
+  ).toBeVisible();
+  await shot(page, testInfo, "one-adjusted-member");
+
+  // The second is in the type that builds on the changed one.
+  await adjust(w.c.id);
+  dialog = await change();
+  await expect(
+    dialog.getByText("2 adjusted members keep their own amount."),
+  ).toBeVisible();
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+});
+
+test("Confirm one member's amount for a requirement underlines the requirement's name in the line with its term", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const w = await chapter();
+  // Shorter than the term's name beside it, so axe compares the two.
+  const name = `R${w.t.slice(0, 5)}`;
+  const id = await makeRequirement(page, name, { [w.base]: "15" });
+  await page.goto(`/requirements/${id}/members/${w.a.id}`);
+  await expectUnderlined(
+    page,
+    MAIN(page).getByRole("link", { name, exact: true }),
+  );
+});
+
+/** A requirement that has this cap and 5000h of credit added by hand for one member. */
+async function handCredited(page: Page, outsideCap: number | null) {
+  const w = await chapter();
+  const name = `Service ${w.t}`;
+  const id = await makeRequirement(page, name, { [w.base]: "5000" });
+  await getDb()
+    .update(requirements)
+    .set({ outsideCap })
+    .where(eq(requirements.id, id));
+  await getDb()
+    .insert(credits)
+    .values({
+      requirementId: id,
+      termId: THIS_TERM,
+      memberId: w.a.id,
+      amount: 5000 * 60,
+    });
+  const change = async (cap: string, amount?: string) => {
+    await page.goto(`/requirements/${id}/edit`);
+    await page.getByLabel("Cap on outside credit").fill(cap);
+    if (amount) await page.getByLabel(w.base, { exact: true }).fill(amount);
+    await click(page.getByRole("button", { name: "Save changes" }));
+  };
+  return { ...w, name, id, change };
+}
+
+test("Confirm a first cap asks, saying that until now all credit added by hand counted", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const r = await handCredited(page, null);
+
+  await r.change("2h");
+  const dialog = page.getByRole("dialog", { name: "Save the new cap?" });
+  await expect(
+    dialog.getByText(
+      "Credit added by hand will count up to 2h a member. Until now it all counted. That changes what counts for 1 member. 1 more will be behind. Nobody is notified.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "a-first-cap");
+  await click(dialog.getByRole("button", { name: "Save new cap" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+});
+
+test("Confirm removing the cap asks to save without one, saying that all credit added by hand will count", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const r = await handCredited(page, 120);
+
+  await r.change("");
+  const dialog = page.getByRole("dialog", { name: "Save without a cap?" });
+  await expect(
+    dialog.getByText(
+      "All credit added by hand will count, not only the first 2h. That changes what counts for 1 member. 1 fewer will be behind. Nobody is notified.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "save-without-a-cap");
+  await click(dialog.getByRole("button", { name: "Save without a cap" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+  const [saved] = await getDb()
+    .select({ cap: requirements.outsideCap })
+    .from(requirements)
+    .where(eq(requirements.id, r.id));
+  expect(saved!.cap).toBeNull();
+});
+
+test("Confirm a cap changed along with required amounts is asked about with the amounts, after the first sentence", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const r = await handCredited(page, null);
+
+  await r.change("2h", "4999");
+  const dialog = page.getByRole("dialog", {
+    name: "Save new required amounts?",
+  });
+  await expect(
+    dialog.getByText(
+      `This changes what 3 members owe for ${r.name} this term. Credit added by hand will count up to 2h a member. Until now it all counted. That changes what counts for 1 member. 1 more will be behind. Nobody is notified.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Save new amounts" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "a-cap-with-new-amounts");
+});
+
+test("Confirm changing how a requirement is counted says which adjustments are removed and why", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const w = await chapter();
+  const id = await makeRequirement(page, `Service ${w.t}`, { [w.base]: "15" });
+  for (const member of [w.a, w.b, w.c]) {
+    await getDb().insert(requirementOverrides).values({
+      requirementId: id,
+      termId: THIS_TERM,
+      memberId: member.id,
+      amount: 480,
+      reason: "Studying abroad",
+    });
+  }
+
+  await page.goto(`/requirements/${id}/edit`);
+  await choose(page, "How it's counted", "A count");
+  await page.getByLabel(w.base, { exact: true }).fill("6");
+  await click(page.getByRole("button", { name: "Save changes" }));
+  const dialog = page.getByRole("dialog", {
+    name: "Save new required amounts?",
+  });
+  await expect(
+    dialog.getByText(
+      "Adjustments for one member are removed, because they were in hours.",
+    ),
+  ).toBeVisible();
+  await expect(
+    amountRow(dialog, "Adjustments removed").getByText("3 members", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await shot(page, testInfo, "adjustments-removed");
 });

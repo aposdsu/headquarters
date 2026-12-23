@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  keepsCalendarsLine,
   removalLines,
   removalSummary,
 } from "@/app/(app)/(shell)/members/removal-words";
@@ -10,6 +11,8 @@ const nothing: RemovalImpact = {
   events: { count: 0, first: null },
   tasks: { count: 0, titles: [] },
   owedCents: null,
+  losesCalendars: false,
+  keepsCalendars: [],
 };
 
 test("says one or several of each thing removing a member ends", () => {
@@ -58,6 +61,8 @@ test("sums it up on one line, with the money only when it's known", () => {
       events: { count: 3, first: null },
       tasks: { count: 0, titles: [] },
       owedCents: 5500,
+      losesCalendars: false,
+      keepsCalendars: [],
     }),
   ).toBe("Leaves 1 position, comes off 3 sign-ups, owes $55.00");
   expect(removalSummary({ ...nothing, owedCents: "hidden" })).toBe(
@@ -66,6 +71,28 @@ test("sums it up on one line, with the money only when it's known", () => {
   expect(
     removalSummary({ ...nothing, tasks: { count: 2, titles: ["A", "B"] } }),
   ).toBe("2 open tasks no longer apply");
+});
+
+test("says why an email of theirs keeps its calendars, and to change it first", () => {
+  expect(keepsCalendarsLine([], "remove them")).toBeNull();
+  expect(
+    keepsCalendarsLine(
+      [{ as: "replies" }, { as: "position", name: "Treasurer" }],
+      "remove them",
+    ),
+  ).toEqual({
+    title: "An email of theirs keeps its Google calendars",
+    detail:
+      "It's also where replies to HQ's emails go. If that should change, change it in Settings, under General, before you remove them. It's also Treasurer's account. If that should change, change it on that position's page before you remove them.",
+  });
+  expect(
+    keepsCalendarsLine(
+      [{ as: "contact" }, { as: "advisor" }],
+      "delete their account",
+    )?.detail,
+  ).toBe(
+    "It's also the chapter's contact address. If that should change, ask whoever looks after HQ's hosting to change it before you delete their account. It's also the advisor's address. If that should change, ask the system admin to change it before you delete their account.",
+  );
 });
 
 test("counts tasks whose event the officer may not see without naming them", () => {

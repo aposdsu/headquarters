@@ -55,6 +55,13 @@ export const members = pgTable(
     // Set when Gmail reported the email undelivered: HQ sends nothing to it
     // until an officer saves a corrected address.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
+    // Who last corrected the email of someone with no account yet, when it was
+    // someone who can't change permissions: whoever gives this member that
+    // permission is asked to check the address.
+    emailCorrectedByMemberId: uuid("email_corrected_by_member_id").references(
+      (): AnyPgColumn => members.id,
+      { onDelete: "set null" },
+    ),
     phone: text("phone"),
     // The birthday without its year, which profiles never show.
     birthdayMonth: smallint("birthday_month"),
@@ -132,6 +139,12 @@ export const accounts = pgTable(
     // When an officer forced a password reset. Until the member sets a new
     // password from the emailed link, their old password is refused.
     passwordResetForcedAt: timestamp("password_reset_forced_at", {
+      withTimezone: true,
+    }),
+    // When someone else last reset their two-step sign-in, and when a sign-in
+    // email an officer chose for them took over: the two are kept a day apart.
+    twoStepResetAt: timestamp("two_step_reset_at", { withTimezone: true }),
+    emailChangedByOfficerAt: timestamp("email_changed_by_officer_at", {
       withTimezone: true,
     }),
     // Kept here because signing out deletes the session that would have said.
@@ -1347,6 +1360,11 @@ export const invitations = pgTable("invitations", {
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  // Why the current link wasn't sent, when HQ knows. Read only while
+  // expires_at is sent_at, which is what marks one as not sent.
+  notSentReason: text("not_sent_reason").$type<
+    "removed" | "bouncing" | "no-email" | "expired" | "email-changed"
+  >(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow()
@@ -1560,6 +1578,12 @@ export const calendars = pgTable(
     color: text("color").notNull(),
     // Google's id for it, once the outbox has made it there.
     googleCalendarId: text("google_calendar_id"),
+    // Since when a calendar for everyone has waited to be public in Google.
+    // Null once it is, and for one only some people can see.
+    openingSince: timestamp("opening_since", { withTimezone: true }),
+    // What stopped the last try to make it public: an event on it that couldn't
+    // be readied, or Google. Null when nothing has, or it isn't waiting.
+    openingHeldBy: text("opening_held_by", { enum: ["events", "google"] }),
     // Set for a subscribed calendar: a Google calendar someone else owns,
     // which HQ only reads. Null for HQ's own calendars.
     subscribedGoogleId: text("subscribed_google_id").unique(),
@@ -1826,6 +1850,9 @@ export const events = pgTable(
     calendarId: uuid("calendar_id").references(() => calendars.id, {
       onDelete: "set null",
     }),
+    // It has been on a calendar only some people can see, so it stays off
+    // public Google calendars until someone opens it to everyone themselves.
+    keepOffPublic: boolean("keep_off_public").notNull().default(false),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -1935,7 +1962,29 @@ export const events = pgTable(
 export const googleEventCopies = pgTable("google_event_copies", {
   eventId: uuid("event_id").primaryKey(),
   googleCalendarId: text("google_calendar_id").notNull(),
+  // What HQ last sent, guest list included, and the details Google answered it
+  // with, as hashes. Google can tidy a description, so its text alone doesn't
+  // say whether a copy is up to date. Null until a write is confirmed.
+  sentHash: text("sent_hash"),
+  returnedHash: text("returned_hash"),
 });
+
+/**
+ * Where else in Google a copy of an event may be: noted before HQ writes one
+ * and deleted once Google has said it's there, so a copy whose answer never
+ * came is still found.
+ */
+export const googleCopyWrites = pgTable(
+  "google_copy_writes",
+  {
+    eventId: uuid("event_id").notNull(),
+    googleCalendarId: text("google_calendar_id").notNull(),
+    // Google may still be carrying the write out until then. Null once it has
+    // answered.
+    sendingUntil: timestamp("sending_until", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.googleCalendarId] })],
+);
 
 /**
  * What an event gives: for attending, extra for running it (the organiser
@@ -3234,9 +3283,37 @@ export const groupEmails = pgTable("group_emails", {
     .defaultNow()
     .$defaultFn(now),
   recipientCount: integer("recipient_count").notNull(),
-  // Members left out because email to them bounced.
+  // Members left out because email to them bounced, and because they had none.
+  // Counts of their own, since who they were goes when an account is deleted.
   skippedBounced: integer("skipped_bounced").notNull(),
+  skippedNoEmail: integer("skipped_no_email").notNull().default(0),
 });
+
+/**
+ * A member a group email left out when it was sent, and why. Kept because
+ * correcting their address takes them off any list worked out later, and the
+ * officer still has to write to them. Deleting an account deletes its rows.
+ * Emails sent before this table have none.
+ */
+export const groupEmailSkipped = pgTable(
+  "group_email_skipped",
+  {
+    groupEmailId: uuid("group_email_id")
+      .notNull()
+      .references(() => groupEmails.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupEmailId, t.memberId] }),
+    check(
+      "group_email_skipped_reason",
+      sql`${t.reason} in ('bounces', 'no-email')`,
+    ),
+  ],
+);
 
 /** Who a group email went to: one account type, group, position or member per row. */
 export const groupEmailAudiences = pgTable(
@@ -3612,5 +3689,89 @@ export const blogPostViews = pgTable(
   (t) => [
     primaryKey({ columns: [t.postId, t.memberId] }),
     index("blog_post_views_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * What HQ does about a term by itself: it carries over what the term before it
+ * had, or it leaves the term alone. That's settled once, when the term is
+ * created while the switch is on for everyone, or for the terms there already,
+ * when the switch goes on. HQ never copies anything into a term that isn't
+ * settled, or that has no row.
+ */
+export const termStarts = pgTable("term_starts", {
+  termId: uuid("term_id")
+    .primaryKey()
+    .references(() => terms.id, { onDelete: "cascade" }),
+  // Null while it has only been reviewed by someone testing the feature.
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+  // Null for one HQ carries over. Otherwise it never does, whatever changes.
+  leftAloneBecause: text("left_alone_because", {
+    enum: ["under-way", "chosen", "began-while-off", "first"],
+  }),
+  // The term it was carried over from, once anything has been.
+  fromTermId: uuid("from_term_id").references(() => terms.id, {
+    onDelete: "set null",
+  }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedByMemberId: uuid("reviewed_by_member_id").references(
+    () => members.id,
+    { onDelete: "set null" },
+  ),
+  // Requirements follow the current mark, so making the term current early
+  // carries them before the rest.
+  requirementsCarriedAt: timestamp("requirements_carried_at", {
+    withTimezone: true,
+  }),
+  requirementsCarriedByMemberId: uuid(
+    "requirements_carried_by_member_id",
+  ).references(() => members.id, { onDelete: "set null" }),
+  // Set once, when the term starts. Nothing is carried again after that.
+  carriedAt: timestamp("carried_at", { withTimezone: true }),
+  // Whose change started it, or null when HQ did the night before.
+  carriedByMemberId: uuid("carried_by_member_id").references(() => members.id, {
+    onDelete: "set null",
+  }),
+  carriedBecause: text("carried_because", {
+    enum: ["night-before", "made-current", "created", "dates-changed"],
+  }),
+});
+
+/**
+ * What an officer chose to carry into a term or leave out, where it differs
+ * from what HQ would do. Starting the term writes the rest, so afterwards
+ * these are the record of what was carried and what wasn't.
+ */
+export const termStartChoices = pgTable(
+  "term_start_choices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => termStarts.termId, { onDelete: "cascade" }),
+    // Someone who held a position last term.
+    positionId: uuid("position_id").references(() => positions.id, {
+      onDelete: "cascade",
+    }),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+    // Last term's grant.
+    grantId: uuid("grant_id").references(() => grants.id, {
+      onDelete: "cascade",
+    }),
+    requirementId: uuid("requirement_id").references(() => requirements.id, {
+      onDelete: "cascade",
+    }),
+    carry: boolean("carry").notNull(),
+  },
+  (t) => [
+    check(
+      "term_start_choices_one_target",
+      sql`num_nonnulls(${t.positionId}, ${t.grantId}, ${t.requirementId}) = 1 and (${t.positionId} is null) = (${t.memberId} is null)`,
+    ),
+    unique("term_start_choices_once")
+      .on(t.termId, t.positionId, t.memberId, t.grantId, t.requirementId)
+      .nullsNotDistinct(),
   ],
 );

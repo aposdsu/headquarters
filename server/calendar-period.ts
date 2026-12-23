@@ -96,6 +96,13 @@ export function periodFor(
   };
 }
 
+/** One list of the days from `first` to `last`, whatever months they're in. */
+export function daysBetween(first: string, last: string): string[] {
+  const days: string[] = [];
+  for (let d = first; d <= last; d = shift(d, 1)) days.push(d);
+  return days;
+}
+
 /** An entry as the page draws it. */
 export type ViewEntry = {
   key: string;
@@ -130,7 +137,10 @@ export type ViewEntry = {
   spotsTaken: number;
   attendanceLimit: number | null;
   action: ChapterEntry["action"];
+  waitingCount: number;
   window: ChapterEntry["window"];
+  /** When sign-ups open, while they haven't: "Mon, Mar 22" and "9:00 AM". */
+  opens: { day: string; time: string } | null;
   /** A subscribed event's description (sanitised HTML) and Google page. */
   description: string | null;
   link: string | null;
@@ -202,7 +212,14 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       spotsTaken: chapter?.spotsTaken ?? 0,
       attendanceLimit: chapter?.attendanceLimit ?? null,
       action: chapter?.action ?? null,
+      waitingCount: chapter?.waitingCount ?? 0,
       window: chapter?.window ?? "locked",
+      opens: chapter?.opensAt
+        ? {
+            day: formatChapterTime(chapter.opensAt, timeZone, "EEE, MMM d"),
+            time: formatChapterTime(chapter.opensAt, timeZone, "h:mm a"),
+          }
+        : null,
       description: theirs?.description ?? null,
       link: theirs?.link ?? null,
     };

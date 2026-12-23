@@ -6,10 +6,12 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { invitations, members, outbox } from "../db/schema.ts";
 import {
-  findInvitationByToken,
+  emailStep,
   INVITE_BATCH_KIND,
   INVITE_EMAIL_KIND,
   invitationLink,
+  invitationToSend,
+  markNotSent,
 } from "../invitations.ts";
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
@@ -49,9 +51,10 @@ export function inviteEmail(input: {
 type Send = typeof sendEmails;
 
 /**
- * Emails one invitation's current link. Nothing is sent when a newer link, an
- * acceptance, a removal or a missing address makes this one pointless. One
- * whose time hasn't come waits in the outbox.
+ * Emails one invitation's current link. Nothing is sent once a newer link or
+ * an acceptance makes this one pointless. One whose time hasn't come waits in
+ * the outbox. One that can't go (they're removed, have no address or one that
+ * bounces, or the link ran out first) shows as not sent.
  */
 async function emailInvitation(
   db: Database,
@@ -59,7 +62,7 @@ async function emailInvitation(
   jobKey: string,
   { invitationId, token }: { invitationId: string; token: string },
 ) {
-  const current = await findInvitationByToken(db, token);
+  const current = await invitationToSend(db, token);
   if (current?.id !== invitationId) return;
   if (current.sentAt > now()) {
     throw new Waiting(
@@ -72,11 +75,15 @@ async function emailInvitation(
       address: members.email,
       invitedBy: invitations.invitedByMemberId,
       removedAt: members.removedAt,
+      bouncedAt: members.emailBouncedAt,
     })
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
     .where(eq(invitations.id, invitationId));
-  if (!row?.address || row.removedAt) return;
+  if (!row || row.removedAt) return markNotSent(db, token, "removed");
+  if (!row.address) return markNotSent(db, token, "no-email");
+  if (row.bouncedAt) return markNotSent(db, token, "bouncing");
+  if (current.expiresAt <= now()) return markNotSent(db, token, "expired");
   const settings = await getChapterSettings(db);
   const app = appName(settings);
   await send({
@@ -126,7 +133,7 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
     const jobKey = `${INVITE_BATCH_KIND}:${batchId}`;
     for (const { invitationId, token } of batch) {
       if (!token) continue;
-      await step(`email:${invitationId}`, () =>
+      await step(emailStep(invitationId), () =>
         emailInvitation(db, send, jobKey, { invitationId, token }),
       );
     }

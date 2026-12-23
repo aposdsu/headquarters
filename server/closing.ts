@@ -35,7 +35,7 @@ import {
 import { countsTowardProgress, requirementsById } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import { PAGE_WAIT, readGuestAnswers } from "./guest-answers.ts";
-import { loadMemberNames } from "./members/name.ts";
+import { deletedAmong, loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
 import { can, type Access } from "./permissions/check.ts";
 import type { Kind } from "./requirements.ts";
@@ -265,6 +265,48 @@ export type ClosingKind = (typeof CLOSING_KINDS)[number];
 export const creditKey = (kind: string, position: number) =>
   `${kind}:${position}`;
 
+type EventCredit = {
+  kind: string;
+  position: number;
+  requirementId: string;
+  amount: number;
+};
+
+/**
+ * A closer's own amounts after the event's credits change. They're kept by
+ * each credit's place in its list, and saving the event numbers the lists
+ * again, so each amount moves to its requirement's new place. One whose
+ * requirement is gone goes too, and so does one that was only the event's own
+ * amount, which follows the event. Null when none of theirs is left.
+ */
+export function movedAmounts(
+  amounts: Record<string, number>,
+  before: EventCredit[],
+  after: EventCredit[],
+): Record<string, number> | null {
+  // A requirement listed twice keeps its order.
+  const byRequirement = (rows: EventCredit[]) => {
+    const seen = new Map<string, number>();
+    return [...rows]
+      .sort((a, b) => a.position - b.position)
+      .map((r) => {
+        const credit = `${r.kind}:${r.requirementId}`;
+        const nth = seen.get(credit) ?? 0;
+        seen.set(credit, nth + 1);
+        return [`${credit}:${nth}`, r] as const;
+      });
+  };
+  const now = new Map(byRequirement(after));
+  const moved = byRequirement(before).flatMap(([credit, was]) => {
+    const amount = amounts[creditKey(was.kind, was.position)];
+    const to = now.get(credit);
+    return to && amount !== undefined && amount !== was.amount
+      ? [[creditKey(to.kind, to.position), amount] as const]
+      : [];
+  });
+  return moved.length ? Object.fromEntries(moved) : null;
+}
+
 /**
  * Where a closed event stands: open (not closed yet), waiting (closed, the
  * second approval still to come) or closed (approved, so credit is given).
@@ -300,6 +342,8 @@ export type ClosingRow = {
   name: string;
   initials: string;
   photoUrl: string | null;
+  /** False once their account is deleted. */
+  hasProfile: boolean;
   /** What happened, in words: "Checked in 9:02 AM". */
   happened: string;
   checkIn: { method: string; at: Date } | null;
@@ -494,6 +538,7 @@ export async function getClosingList(
     ...(event.closedByMemberId ? [event.closedByMemberId] : []),
     ...(event.closeApprovedByMemberId ? [event.closeApprovedByMemberId] : []),
   ]);
+  const deleted = await deletedAmong(db, listed);
   const photos = await loadPhotoUrls(db, listed, "small");
   const clock = (at: Date) =>
     formatChapterTime(at, settings.timeZone, "h:mm a");
@@ -543,6 +588,7 @@ export async function getClosingList(
         name: name.name,
         initials: name.initials,
         photoUrl: photos.get(memberId) ?? null,
+        hasProfile: !deleted.has(memberId),
         happened,
         checkIn: checkIn ? { method: checkIn.method, at: checkIn.at } : null,
         checkInPhotoUrl: checkInPhotos.get(memberId) ?? null,
@@ -689,6 +735,30 @@ export async function decisionsOnTheList(
   ).filter((d) => listed.has(d.memberId));
 }
 
+type CreditLine = {
+  kind: string;
+  position: number;
+  requirementId: string;
+  amount: number;
+};
+
+/**
+ * What an approved decision gives, given the event's attending and driving
+ * credit: driving only to those who drove, and the closer's own amounts where
+ * they changed them.
+ */
+export function creditDecided<L extends CreditLine>(
+  lines: readonly L[],
+  d: Pick<DecisionRow, "drove" | "amounts">,
+): { requirementId: string; amount: number }[] {
+  return lines
+    .filter((l) => l.kind === "attending" || d.drove)
+    .map((l) => ({
+      requirementId: l.requirementId,
+      amount: d.amounts?.[creditKey(l.kind, l.position)] ?? l.amount,
+    }));
+}
+
 /**
  * The credit each approved member gets from the event: its attending
  * amounts, and its driving amounts for those who drove, or the closer's own
@@ -709,13 +779,7 @@ export async function attendanceCredit(
       ),
     );
   return approved.flatMap((d) =>
-    rows
-      .filter((r) => r.kind === "attending" || d.drove)
-      .map((r) => ({
-        memberId: d.memberId,
-        requirementId: r.requirementId,
-        amount: d.amounts?.[creditKey(r.kind, r.position)] ?? r.amount,
-      })),
+    creditDecided(rows, d).map((c) => ({ memberId: d.memberId, ...c })),
   );
 }
 

@@ -472,6 +472,8 @@ export function Builder({
         >
           <DialogContent
             title="Report settings"
+            // Each choice applies at once, so there's nothing to discard.
+            changed={false}
             footer={<Button onClick={() => setPanel(null)}>Done</Button>}
           >
             <div data-kept-with-page className="flex flex-col gap-3">

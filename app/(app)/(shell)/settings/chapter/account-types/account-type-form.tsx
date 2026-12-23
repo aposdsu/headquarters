@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { Button, buttonClass } from "@/components/ui/button";
+import { refusalOf } from "@/components/refusal";
 import { cn, within15s } from "@/lib/utils";
 import { builtOnChain, type AccountTypeRow } from "@/server/account-types";
 import type { ActionResult } from "@/server/actions/define";
@@ -117,12 +119,17 @@ export function AccountTypeForm({
     await save();
   }
 
+  const { withCheck, question } = useAddressCheck();
+
   async function save() {
     setSaving(true);
     try {
-      const result = await within15s(
-        editing ? changeAccountType(input) : addAccountType(input),
+      const result = await withCheck((checked) =>
+        within15s(
+          editing ? changeAccountType(input, checked) : addAccountType(input),
+        ),
       );
+      if (!result) return;
       if (!result.ok) return refused(result);
       toast.success("Saved.");
       router.push(LIST);
@@ -149,7 +156,7 @@ export function AccountTypeForm({
       const bad = (["name", "pluralName", "buildsOnId"] as const).find(
         (k) => next[k],
       );
-      setErrors(bad ? next : { form: FAILED });
+      setErrors(bad ? next : { form: refusalOf(result) ?? FAILED });
       if (bad) document.getElementById(bad)?.focus();
     } else if (result.error === "not-found" && editing) {
       setErrors({
@@ -187,6 +194,7 @@ export function AccountTypeForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      {question}
       {errors.form && (
         <div
           role="alert"
@@ -196,7 +204,7 @@ export function AccountTypeForm({
             aria-hidden
             className="mt-0.5 size-4 shrink-0 text-danger-fg"
           />
-          {errors.form}
+          <span className="whitespace-pre-line">{errors.form}</span>
         </div>
       )}
       <div className="flex flex-col gap-4">

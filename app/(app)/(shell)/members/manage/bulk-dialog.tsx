@@ -73,6 +73,7 @@ export function BulkDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         title={`Edit ${count(members.length)}`}
+        changed={!!value}
         footer={
           <>
             <DialogClose asChild>

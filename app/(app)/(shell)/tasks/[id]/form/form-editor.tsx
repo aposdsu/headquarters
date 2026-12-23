@@ -21,6 +21,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuItemText,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
@@ -340,13 +341,13 @@ export function FormEditor({
             type="button"
             aria-haspopup="dialog"
             onClick={openPreview}
-            className="text-link"
+            className="text-link underline"
           >
             Preview
           </button>
           <Link
             href={`/tasks/${taskId}`}
-            className="ml-2 hidden text-link lg:inline"
+            className="ml-2 hidden text-link underline lg:inline"
           >
             Back to the task
           </Link>
@@ -512,6 +513,8 @@ export function FormEditor({
         {seen && (
           <DialogContent
             title="Preview"
+            // Answers typed in a preview are never kept.
+            changed={false}
             footer={null}
             // The preview's buttons are its own, pinned to the bottom edge.
             bodyClassName="pb-0"
@@ -621,13 +624,10 @@ function SectionBox({
           <DropdownMenuContent align="end">
             {at === 0 ? (
               <DropdownMenuItem disabled className="items-start py-1.5">
-                <Trash2 aria-hidden className="mt-0.5 opacity-50" />
-                <span>
-                  <span className="block opacity-50">Delete section</span>
-                  <span className={cn("block text-fg-muted", TYPE.small)}>
-                    The form starts here
-                  </span>
-                </span>
+                <Trash2 aria-hidden className="mt-0.5" />
+                <DropdownMenuItemText reason="The form starts here">
+                  Delete section
+                </DropdownMenuItemText>
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem

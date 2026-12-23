@@ -1,5 +1,6 @@
 import { plural } from "@/lib/family-tree";
 import { money } from "@/lib/money";
+import type { KeptAddress } from "@/server/members/addresses";
 import type { RemovalImpact } from "@/server/members/removal-impact";
 
 // How the confirmations say what removing a member ends.
@@ -45,4 +46,39 @@ export function removalSummary(impact: RemovalImpact): string {
   if (typeof owedCents === "number") ends.push(`owes ${money(owedCents)}`);
   const line = ends.join(", ");
   return line[0].toUpperCase() + line.slice(1);
+}
+
+const WHY_KEPT = {
+  replies: "where replies to HQ's emails go",
+  contact: "the chapter's contact address",
+  advisor: "the advisor's address",
+};
+
+const WHERE_TO_CHANGE = {
+  replies: "change it in Settings, under General,",
+  contact: "ask whoever looks after HQ's hosting to change it",
+  advisor: "ask the system admin to change it",
+};
+
+/**
+ * Why emails of theirs keep their calendars, and who can change that. HQ
+ * doesn't go back to it afterwards, so each says to do it first.
+ */
+export function keepsCalendarsLine(
+  kept: KeptAddress[],
+  before: "remove them" | "delete their account",
+) {
+  if (!kept.length) return null;
+  return {
+    title: "An email of theirs keeps its Google calendars",
+    detail: kept
+      .map((k) => {
+        const [why, change] =
+          k.as === "position"
+            ? [`${k.name}'s account`, "change it on that position's page"]
+            : [WHY_KEPT[k.as], WHERE_TO_CHANGE[k.as]];
+        return `It's also ${why}. If that should change, ${change} before you ${before}.`;
+      })
+      .join(" "),
+  };
 }

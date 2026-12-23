@@ -366,7 +366,7 @@ describe("What the Stored files page lists", () => {
     });
   });
 
-  it("Confirm only the current logo is locked and links to Chapter settings; an earlier logo is not in use", async () => {
+  it("Confirm only the current logo is locked and links to Settings; an earlier logo is not in use", async () => {
     const w = await world();
     const current = await w.logo();
     const earlier = await w.logo();
@@ -376,7 +376,7 @@ describe("What the Stored files page lists", () => {
       locked: "logo",
       kindLabel: "Logo",
       belongsTo: {
-        label: "Chapter settings",
+        label: "Settings",
         href: "/settings/chapter/general",
       },
     });
@@ -533,6 +533,10 @@ describe("Deleting stored files", () => {
       expect((await w.record(locked.id)).deletedAt).toBeNull();
       expect((await w.record(other.id)).deletedAt).toBeNull();
     }
+    // The refusal says where the logo is changed.
+    expect((await w.remove([logo.id])).fieldErrors.fileIds).toEqual([
+      "Change it in Settings.",
+    ]);
     expect(await w.audits()).toHaveLength(0);
   });
 

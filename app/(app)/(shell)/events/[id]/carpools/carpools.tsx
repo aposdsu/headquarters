@@ -18,6 +18,7 @@ import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/label";
 import { TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
+import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import { change, leave, offer, stop, take } from "./actions";
 
@@ -347,6 +348,12 @@ function CarForm({
   const [at, setAt] = useState<number | null>(car?.leavingAt ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  useOnOpen(open, () => {
+    setSeats(String(car?.seats ?? 3));
+    setFrom(car?.leavingFrom ?? "");
+    setAt(car?.leavingAt ?? null);
+    setError(null);
+  });
 
   async function save() {
     const n = Number(seats);

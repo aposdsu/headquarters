@@ -40,7 +40,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
       if (result.ok) {
         // A full load, so the new session's cookie is sent; replaces this
         // page, so Back can't return to a used link.
-        window.location.replace("/welcome");
+        window.location.replace(result.next);
         return;
       }
       if (result.error === "not-found") {

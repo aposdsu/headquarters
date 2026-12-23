@@ -6,6 +6,7 @@ import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
 import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { cn, within15s } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
@@ -79,6 +81,7 @@ export function UpdateFlow({
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<"changes" | "skipped">("changes");
   const [confirming, setConfirming] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const [step, go] = useSteps("/members/update", (n) =>
@@ -147,14 +150,25 @@ export function UpdateFlow({
       `${count(linked.length, "member gets", "members get")} a link to confirm a new sign-in email`,
   ].filter(Boolean);
 
+  const { withCheck, question } = useAddressCheck();
+
   async function save() {
     if (!sheet || !checked || saving) return;
     setSaving(true);
+    setRefused(null);
     try {
-      const result = await within15s(
-        runUpdate({ id: checked.updateId, ...sheet }),
+      const result = await withCheck((addressesChecked) =>
+        within15s(
+          runUpdate({ id: checked.updateId, ...sheet }, addressesChecked),
+        ),
       );
-      if (!result.ok) throw new Error(result.error);
+      if (!result) return;
+      if (!result.ok) {
+        const why = refusalOf(result);
+        if (!why) throw new Error(result.error);
+        setRefused(why);
+        return;
+      }
       // Nothing left to change: an earlier try that timed out had saved it.
       setDone(
         result.data.updated > 0
@@ -181,6 +195,7 @@ export function UpdateFlow({
 
   return (
     <Page title={TITLE[step - 1]!} width="list" titleInContent>
+      {question}
       <div className={cn("max-w-[640px]", step === 2 && "max-w-none")}>
         <div className="max-w-[640px]">
           <ImportNeedsJavaScript />
@@ -306,6 +321,7 @@ export function UpdateFlow({
                 className="max-w-[640px]"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  setRefused(null);
                   setConfirming(true);
                 }}
               >
@@ -335,7 +351,9 @@ export function UpdateFlow({
                     </Button>
                   </>
                 }
-              />
+              >
+                {refused && <RefusalFlash>{refused}</RefusalFlash>}
+              </DialogContent>
             </Dialog>
           </div>
         )}
