@@ -224,6 +224,8 @@ type GoogleRequest = {
   body?: unknown;
   /** Asks even while the account is known to be stopped. */
   evenIfStopped?: boolean;
+  /** The small read that asks a stopped account again at its time (ask-again.ts). */
+  isAskingAgain?: boolean;
   /**
    * For a call that isn't safe to repeat: a 5xx can come after Google did it,
    * so only being told to slow down is tried again.
@@ -259,22 +261,24 @@ export async function googleAnswer(
   if (!connection) throw new GoogleConnectionBroken(account);
 
   const stops = await stopsOf(db, ["client", account]);
+  const turn = { isRead: request.isAskingAgain ?? false };
   // The stopped services that this call is the one to ask again.
   const asking = new Set<Service>();
   for (const { service, reason } of stops) {
     if (!stopsEverything(reason) || request.evenIfStopped) continue;
     // Put back since, so nobody has refused it yet.
     if (reason === "missing" && missingSettings(env).length === 0) continue;
-    if (await mayAsk(db, service)) {
+    if (await mayAsk(db, service, turn)) {
       asking.add(service);
       continue;
     }
-    for (const other of asking) await letOthersAsk(db, other);
+    for (const other of asking) await letOthersAsk(db, other, turn);
     throw new GoogleStopped(account, reason);
   }
-  const stop = async (service: Service, reason: StopReason, error: Error) => {
-    const isNew = await noteStopped(db, service, reason, {
+  const stop: Asking["stop"] = async (service, reason, error, failure) => {
+    const { isNew, isBack } = await noteStopped(db, service, reason, {
       asked: asking.delete(service),
+      aboutWork: failure !== undefined,
     });
     // Reported once, however much work is refused.
     if (isNew) {
@@ -282,19 +286,20 @@ export async function googleAnswer(
         properties: { account, stopped: `${service}: ${reason}` },
       });
     }
-    return error;
+    // The account has just worked, so this change may be what's refused: that's
+    // a failed try of its own, and it's left to the daily sweep after a few.
+    return isBack && failure ? failure : error;
   };
-  const clear = async (
-    service: Service,
-    isOver: (r: StopReason) => boolean,
-  ) => {
+  const clear: Asking["clear"] = async (service, by, isOver) => {
     const over = stops
       .filter((s) => s.service === service && isOver(s.reason))
       .map((s) => s.reason);
     if (over.length === 0) return;
     asking.delete(service);
     // Everything that waited goes, not only this.
-    if (await clearStopped(db, service, over)) await deliverSoon();
+    if (await clearStopped(db, service, { reasons: over, by })) {
+      await deliverSoon();
+    }
   };
   try {
     return await ask(request, deps, { connection, env, errors, stop, clear });
@@ -308,9 +313,19 @@ type Asking = {
   connection: { refreshToken: string; stored: string };
   env: Env;
   errors: ErrorClient;
-  stop: (service: Service, reason: StopReason, error: Error) => Promise<Error>;
+  /**
+   * Notes the refusal and answers what to throw: `error`, or `failure` when
+   * only this change seems to be refused.
+   */
+  stop: (
+    service: Service,
+    reason: StopReason,
+    error: Error,
+    failure?: Error,
+  ) => Promise<Error>;
   clear: (
     service: Service,
+    by: "read" | "change",
     isOver: (reason: StopReason) => boolean,
   ) => Promise<void>;
 };
@@ -364,7 +379,7 @@ async function ask(
     );
   }
   const { access_token } = checked(tokenResponse, TokenAnswer);
-  await clear("client", () => true);
+  await clear("client", "change", () => true);
 
   const response = await call(
     url,
@@ -381,17 +396,28 @@ async function ask(
     errors,
     once,
   );
+  const change = changeOf(request);
   // The token was made a moment ago, so a 401 is never about its age.
-  if (response.status === 401) {
-    throw await stop(account, "sign-in", new GoogleStopped(account, "sign-in"));
-  }
-  if (refusedByWorkspace(response)) {
-    const why = account === "sending" ? "gmail-off" : "not-allowed";
-    throw await stop(account, why, new GoogleStopped(account, why));
+  const why =
+    response.status === 401
+      ? "sign-in"
+      : !refusedByWorkspace(response)
+        ? null
+        : account === "sending"
+          ? "gmail-off"
+          : "not-allowed";
+  if (why) {
+    throw await stop(
+      account,
+      why,
+      new GoogleStopped(account, why),
+      change
+        ? new GoogleRequestFailed(response.status, reasonOf(response.json))
+        : undefined,
+    );
   }
   // Any other answer is about what was asked, so the account can be used.
-  await clear(account, stopsEverything);
-  const change = changeOf(method, url);
+  await clear(account, change ? "change" : "read", stopsEverything);
   if (lacksPermission(response)) {
     const error = new GoogleNeedsPermission(account);
     // Reported once, however much work needs it.
@@ -420,6 +446,7 @@ async function ask(
   if (change) {
     await clear(
       account,
+      "change",
       (reason) =>
         reason === "limit" ||
         reason === "permission" ||
@@ -445,16 +472,23 @@ export const missingSettings = (env: Env = process.env) =>
  */
 type Change =
   "events" | "invitations" | "sharing" | "calendars" | "upload" | "other";
-function changeOf(method: string, url: string): Change | null {
+function changeOf({ method = "GET", url, body }: GoogleRequest): Change | null {
   if (method === "GET") return null;
   const { pathname, searchParams } = new URL(url);
   if (pathname.includes("/upload/")) return "upload";
   if (/\/acl(\/|$)/.test(pathname)) return "sharing";
   if (pathname.includes("/events")) {
-    return searchParams.get("sendUpdates") === "all" ? "invitations" : "events";
+    return searchParams.get("sendUpdates") === "all" && hasGuests(body)
+      ? "invitations"
+      : "events";
   }
-  return /\/calendars(\/|$)/.test(pathname) ? "calendars" : "other";
+  // Only making one: its name and the like are another kind of change.
+  return pathname.endsWith("/calendars") ? "calendars" : "other";
 }
+
+const hasGuests = (body: unknown) =>
+  (z.object({ attendees: z.array(z.unknown()) }).safeParse(body).data?.attendees
+    .length ?? 0) > 0;
 
 /** What the sign-in address answers when HQ's own details are no good. */
 const errorOf = (json: unknown) =>

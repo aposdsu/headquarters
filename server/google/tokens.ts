@@ -66,7 +66,7 @@ export async function saveGoogleConnection(
     .values(values)
     .onConflictDoUpdate({ target: googleConnections.account, set: values });
   // What Google refused was the connection before this one.
-  await clearStopped(db, connection.account);
+  await clearStopped(db, connection.account, { by: "connecting" });
 }
 
 export async function getGoogleConnection(

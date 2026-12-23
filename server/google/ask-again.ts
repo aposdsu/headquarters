@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import type { Handler } from "../jobs/outbox.ts";
-import { stopsEverything, stopsOf } from "../stopped.ts";
+import { askLaterIfNobodyWill, stopsEverything, stopsOf } from "../stopped.ts";
 import { googleRequest, type GoogleDeps } from "./client.ts";
 import {
   GOOGLE_ACCOUNT_IDS,
@@ -61,6 +61,7 @@ export async function askAgain(
       url: googleUrl(READS[account], deps.env),
       schema: z.object({}),
       evenIfStopped,
+      isAskingAgain: true,
     },
     { retries: 0, ...deps },
   );
@@ -86,5 +87,6 @@ export async function askAllAgain(db: Database, deps?: GoogleDeps) {
       ...deps,
       evenIfStopped: true,
     }).catch(() => {});
+    await askLaterIfNobodyWill(db, service);
   }
 }

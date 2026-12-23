@@ -15,6 +15,7 @@ import {
   GoogleConnectionBroken,
   GoogleNeedsPermission,
   googleRequest,
+  GoogleRequestFailed,
   GoogleStopped,
   type GoogleDeps,
 } from "../google/client.ts";
@@ -205,7 +206,11 @@ export async function sendEmails(
       // Google refused this email, or the account can't send, so it reached
       // nobody. One that had its try keeps its record, or it would have another
       // with every delivery.
-      if (evenIfStopped && error instanceof GoogleStopped) {
+      const isAboutAccount =
+        error instanceof GoogleStopped ||
+        (error instanceof GoogleRequestFailed &&
+          [401, 403].includes(error.status));
+      if (evenIfStopped && isAboutAccount) {
         await db
           .update(emailSends)
           .set({ heldUntil: now() })
@@ -213,6 +218,7 @@ export async function sendEmails(
       } else if (
         !before &&
         (refusedOneEmail(error) ||
+          isAboutAccount ||
           error instanceof GoogleConnectionBroken ||
           error instanceof GoogleNeedsPermission)
       ) {

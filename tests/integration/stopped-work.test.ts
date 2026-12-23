@@ -7,6 +7,7 @@ import {
   accounts,
   chapterSettings,
   outbox,
+  rateLimits,
   scheduledJob,
 } from "@/server/db/schema.ts";
 import {
@@ -15,8 +16,12 @@ import {
   sendPasswordResetEmail,
 } from "@/server/email/password-reset.ts";
 import { sendEmails } from "@/server/email/send.ts";
-import { emailState } from "@/server/email/state.ts";
-import { askAgainAtItsTime, askAllAgain } from "@/server/google/ask-again.ts";
+import { emailState, recentEmailState } from "@/server/email/state.ts";
+import {
+  askAgain,
+  askAgainAtItsTime,
+  askAllAgain,
+} from "@/server/google/ask-again.ts";
 import { googleRequest } from "@/server/google/client.ts";
 import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
@@ -183,7 +188,10 @@ describe("each refusal that only a person or time can change", () => {
 
       pinClock(new Date(START.getTime() + 2 * DAY + HOUR));
       api = works;
-      await ask(account);
+      // What stops everything is over with a read; a limit with a change.
+      await (state === "refused" && !reason.endsWith("-full")
+        ? askAgain(t.db, account, deps)
+        : ask(account));
       const after = (await status())[account];
       expect(after.state).toBe("connected");
       expect(after.stopped).toBeUndefined();
@@ -311,6 +319,8 @@ async function nobodySaves(until: number) {
     // QStash may call a moment early.
     pinClock(new Date(next.runAt.getTime() - 30_000));
     await deliverAll(next.key);
+    // Asked for when a stop clears.
+    await deliverAll();
   }
 }
 
@@ -400,6 +410,126 @@ describe("asking again", () => {
   });
 });
 
+describe("one change Google always refuses", () => {
+  const change = (key: string) => ({
+    key,
+    kind: "change",
+    payload: { key },
+  });
+  const work = {
+    ...handlers,
+    change: async ({ payload }: { payload: unknown }) => {
+      const { key } = payload as { key: string };
+      await googleRequest(
+        {
+          db: t.db,
+          account: "calendar",
+          url: `https://www.googleapis.com/calendar/v3/calendars/${key}/events`,
+          method: "POST",
+          schema: z.object({}),
+        },
+        deps,
+      );
+    },
+  };
+  const deliver = (forJob?: string) => processOutbox(t.db, work, { forJob });
+  const left = async () =>
+    (await t.db.select().from(outbox))
+      .filter((r) => r.kind === "change" && !r.doneAt)
+      .map((r) => [r.key, r.attempts]);
+  async function itsTime() {
+    const [next] = await jobs();
+    pinClock(next!.runAt);
+    await deliver(next!.key);
+  }
+
+  it("uses its own tries, and the work behind it gets through", async () => {
+    api = () =>
+      calls.at(-1)!.url.includes("/bad/")
+        ? refuses(403, "domainPolicy")()
+        : works();
+    await t.db.insert(outbox).values(["bad", "one", "two"].map(change));
+    await deliver();
+    expect(await left()).toEqual([
+      ["bad", 0],
+      ["one", 0],
+      ["two", 0],
+    ]);
+    await itsTime(); // The small read works, so everything may go.
+    await deliver();
+    expect(await left()).toEqual([["bad", 1]]);
+    // What comes later isn't held up by it either.
+    await t.db.insert(outbox).values(change("three"));
+    await deliver();
+    expect(await left()).toEqual([["bad", 2]]);
+    expect(reported).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't mistaken for an account that refuses every change: that waits longer each time", async () => {
+    api = () =>
+      calls.at(-1)!.method === "GET" ? works() : refuses(403, "domainPolicy")();
+    await t.db.insert(outbox).values(["a", "b", "c"].map(change));
+    await deliver();
+    const { count: first } = await asked();
+    await itsTime();
+    calls = [];
+    await deliver();
+    // Two tried, and the third waits with the second.
+    expect(calls).toHaveLength(2);
+    expect(await left()).toEqual([
+      ["a", 1],
+      ["b", 0],
+      ["c", 0],
+    ]);
+    expect((await asked()).count).toBeGreaterThan(first);
+    expect((await status()).calendar.stopped!.since).toEqual(START);
+    expect(reported).toHaveBeenCalledTimes(1);
+  });
+  const asked = async () =>
+    (await t.db.select().from(rateLimits)).find(
+      (r) => r.key === "asked-while-stopped|calendar",
+    )!;
+});
+
+it("two different refusals at the same moment are both noted, and the next leaves one", async () => {
+  await Promise.all([
+    noteStopped(t.db, "sending", "gmail-off"),
+    noteStopped(t.db, "sending", "sign-in"),
+  ]);
+  expect(
+    (await status()).sending.stopped ?? (await status()).sending.brokenAt,
+  ).toBeTruthy();
+  await noteStopped(t.db, "sending", "not-allowed");
+  expect(await stopsOf(t.db, ["sending"])).toEqual([
+    { service: "sending", reason: "not-allowed", since: START },
+  ]);
+});
+
+it("the daily sweep books a time to ask when none is left", async () => {
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  vi.stubGlobal("fetch", deps.fetch);
+  signIn = () => Response.json({ error: "invalid_client" }, { status: 401 });
+  await expect(ask("files")).rejects.toThrow();
+  // The server that was asking stopped before it could book the next.
+  await t.db.delete(scheduledJob);
+  await askAllAgain(t.db);
+  await askAllAgain(t.db);
+  expect(await booked()).toEqual([25]);
+});
+
+it("the password page's answer is read once in half a minute, and again after a failure", async () => {
+  const read = vi.fn(async () => "works" as const);
+  const failing = vi.fn(async () => {
+    throw new Error("no database");
+  });
+  await expect(recentEmailState(failing)).rejects.toThrow();
+  for (let i = 0; i < 5; i++) await recentEmailState(read);
+  expect(read).toHaveBeenCalledTimes(1);
+  pinClock(new Date(START.getTime() + 30_000));
+  await recentEmailState(read);
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
 it("a refused sign-in reads as disconnected, with since when, until it works or it's connected again", async () => {
   for (const again of ["works", "connected"]) {
     api = refuses(401, "authError");
@@ -417,7 +547,10 @@ it("a refused sign-in reads as disconnected, with since when, until it works or 
     api = works;
     if (again === "works") {
       pinClock(new Date(START.getTime() + HOUR));
-      await ask("calendar");
+      await askAgain(t.db, "calendar", deps);
+      expect((await status()).calendar.state).toBe("connected");
+      // Long enough after that the next refusal is one of its own.
+      pinClock(new Date(START.getTime() + 3 * HOUR));
     } else {
       await saveGoogleConnection(
         t.db,
@@ -435,26 +568,41 @@ it("a refused sign-in reads as disconnected, with since when, until it works or 
 });
 
 it("a limit on one kind of calendar change isn't over when another kind works", async () => {
-  const change = (path: string, method = "POST") =>
+  const change = (path: string, { method = "POST", body = {} } = {}) =>
     googleRequest(
       {
         db: t.db,
         account: "calendar",
         url: `https://www.googleapis.com/calendar/v3/calendars${path}`,
         method,
+        body,
         schema: z.object({}),
       },
       deps,
     );
-  const invite = () => change("/c/events?sendUpdates=all");
+  const invite = () =>
+    change("/c/events?sendUpdates=all", {
+      body: { attendees: [{ email: "pat@example.test" }] },
+    });
   api = refuses(403, "quotaExceeded");
   await expect(invite()).rejects.toThrow();
   api = works;
   await change("/c/events?sendUpdates=none");
+  // Nobody is invited to this one.
+  await change("/c/events?sendUpdates=all", { body: { attendees: [] } });
   await change("/c/acl");
   await change("");
   expect((await status()).calendar.state).toBe("paused");
   await invite();
+  expect((await status()).calendar.state).toBe("connected");
+
+  api = refuses(403, "quotaExceeded");
+  await expect(change("")).rejects.toThrow();
+  api = works;
+  await change("/c", { method: "PATCH" });
+  await change("/c", { method: "DELETE" });
+  expect((await status()).calendar.state).toBe("paused");
+  await change("");
   expect((await status()).calendar.state).toBe("connected");
 });
 
@@ -597,9 +745,9 @@ it("one warning shows at a time: Google's, then late reminders, then push", asyn
   await expect(ask("sending")).rejects.toThrow();
   await noteStopped(t.db, "jobs", "token-refused");
   expect(await warned()).toBe("HQ can't send email.");
-  await clearStopped(t.db, "sending");
+  await clearStopped(t.db, "sending", { by: "read" });
   expect(await warned()).toBe("Reminders may go out late.");
-  await clearStopped(t.db, "jobs");
+  await clearStopped(t.db, "jobs", { by: "read" });
   expect(await warned()).toBe("Push notifications have stopped.");
   expect(await adminsWarning(t.db, { push: false, env })).toBeNull();
 });

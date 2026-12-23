@@ -19,6 +19,7 @@ import {
 import { sendEmails } from "@/server/email/send.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox, type Handlers } from "@/server/jobs/outbox.ts";
+import { askAgain } from "@/server/google/ask-again.ts";
 import { stopsOf } from "@/server/stopped.ts";
 import { createFakeGoogle, type Reply } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
@@ -144,6 +145,14 @@ const handlers: Handlers = {
   "bounce-check": async () => {},
 };
 const deliver = () => processOutbox(t.db, handlers);
+/** The small read booked for when it's time to ask a refused account again. */
+const readAgain = async () => {
+  google.respond(`${SEND.replace("/send", "")}?maxResults=1`, {
+    status: 200,
+    json: {},
+  });
+  await askAgain(t.db, "sending", deps());
+};
 const waiting = async () =>
   (await t.db.select().from(outbox))
     .filter((r) => !r.doneAt && KINDS.includes(r.kind))
@@ -286,6 +295,7 @@ describe("each answer Gmail documents", () => {
       // of a permission that reading the mailbox may still lack.
       google.respond(SEND, OK);
       later(15);
+      await readAgain();
       await deliver();
       expect(await waiting()).toEqual([]);
       expect(await stopsOf(t.db, ["sending"])).toEqual([]);
@@ -411,6 +421,7 @@ describe("while Gmail takes no email", () => {
       await deliver();
       // A refused sign-in is asked about again at its time.
       pinClock(new Date(now().getTime() + 15 * MINUTE));
+      await readAgain();
     }
     expect(await waiting()).toEqual([]);
     expect(await refusedAt()).toEqual(START);

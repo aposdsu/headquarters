@@ -33,7 +33,7 @@ export async function checkJobs(
     logError("Couldn't ask QStash whether it takes the token", error);
     return "no-answer";
   }
-  await clearStopped(db, "jobs");
+  await clearStopped(db, "jobs", { by: "read" });
   return "works";
 }
 
