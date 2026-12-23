@@ -409,6 +409,8 @@
     if (st.overlay === 'outside') overlay = confirmIt(ctx, { title: 'Spring 2027 won’t include today', text: 'Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.', go: 'Change dates', act: 'toast:Saved.' });
     // New dates that change who can change permissions, saved by someone who can't
     if (st.givers) form = U.flash('danger', 'Only someone who can change permissions can save these dates, because they change who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>' + form;
+    // Refused, and someone else changed it meanwhile: a term saves only what was changed on it, so nothing of theirs is replaced
+    if (st.kept) form = U.flash('danger', 'This has changed since you opened it.', null, { extra: '<div style="margin-top:8px">' + U.btn('Load the latest', { size: isD(ctx) ? 'sm' : 'md', act: 'rsm:ch-term:kept=|err=' }) + '</div>' }) + form;
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Fall 2027?', text: 'It has no records yet.', go: 'Delete term', act: 'toast:Deleted.' });
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Fall 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ statuses' }) + U.row({ title: '14 positions held' }) + U.row({ title: 'Dues amounts' }) + U.row({ title: '3 hand-overs' }) }) + '</div>');
     var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast, only: st.only });

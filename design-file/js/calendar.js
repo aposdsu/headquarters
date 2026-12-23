@@ -264,7 +264,7 @@
     // crowded day at full width.
     var head = phone && view === 'day' ? '' : '<div class="cal-tg-head"><div></div>' + days.map(function (d) {
       var n = '<b' + (d === TODAY ? ' class="today"' : '') + '>' + dom(d) + '</b>', go = view !== 'day';
-      return '<div class="' + (go ? 'go' : '') + '"' + (go ? ' role="button" tabindex="0" data-act="caldayview:' + d + '" aria-label="' + esc(dayName(d)) + ', open in Day view"' : '') + '>' + '<span class="cal-hd">' + WD[wd(d)] + ' ' + n + '</span></div>';
+      return '<div class="' + (go ? 'go' : '') + '"' + (go ? ' role="button" tabindex="0" data-act="caldayview:' + d + '" aria-label="' + WD[wd(d)] + ' ' + dom(d) + ', open in Day view"' : '') + '>' + '<span class="cal-hd">' + WD[wd(d)] + ' ' + n + '</span></div>';
     }).join('') + '</div>';
     var dayEs = days.map(function (d) { return st.loading ? [] : entries(d, st); });
     var all = dayEs.map(function (es) { return es.filter(function (e) { return e.allDay; }); });
