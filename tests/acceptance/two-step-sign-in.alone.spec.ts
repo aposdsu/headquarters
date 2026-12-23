@@ -1003,6 +1003,7 @@ test("Confirm asking for an emailed code after the code step has run out says to
     await expect(
       m.getByText("Sign in again to get a new code.", { exact: true }),
     ).toBeVisible();
+    await expect(stepHeading(m)).toBeFocused();
     await expect(m.getByText(/Couldn't send the code/)).toHaveCount(0);
     await click(
       m
