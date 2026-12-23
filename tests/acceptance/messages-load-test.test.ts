@@ -20,7 +20,7 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -35,6 +35,9 @@ const SERVICE_DIR = "workers/messages";
 const LOAD_DIR = `${SERVICE_DIR}/load`;
 const WORKFLOW = ".github/workflows/messages-load-test.yml";
 const WORKER = "app-messages-load-test";
+const COPY_CONFIG = `${LOAD_DIR}/wrangler.jsonc`;
+// Deployed over the copy before it's deleted, to delete its objects' data.
+const GONE_CONFIG = `${LOAD_DIR}/gone/wrangler.jsonc`;
 
 function jsonc(rel: string) {
   const ts = require("typescript") as typeof import("typescript");
@@ -274,6 +277,10 @@ function wrangler(list, cwd) {
   if (list.includes("--dry-run")) end(0);
   if (verb === "deploy") {
     state.exists = true;
+    if (/(^|\/)load\/gone\//.test(config.replaceAll("\\", "/"))) {
+      if (scenario.goneDeployFails) end(1, "", UNREACHABLE);
+      end(0, "Deployed " + WORKER);
+    }
     if (scenario.cancelAt === "deploy") { state.cancel = true; end(130); }
     if (scenario.deployFails) end(1, "", UNREACHABLE);
     end(0, "Deployed " + WORKER + "\n  https://" + WORKER + ".made-up.workers.dev");
@@ -390,6 +397,8 @@ type Scenario = {
   part?: "load" | "limits";
   loadFails?: boolean;
   deployFails?: boolean;
+  /** The deploy that deletes the objects' data fails. */
+  goneDeployFails?: boolean;
   deleteFails?: boolean;
   /** Deleting reports success and leaves the Worker there. */
   stubborn?: boolean;
@@ -596,6 +605,8 @@ const deploys = (run: Run) =>
       c.verb === "deploy" &&
       !c.args.includes("--dry-run"),
   );
+const deploysFrom = (run: Run, call: Call, config: string) =>
+  path.resolve(call.config!) === path.join(run.repo, config);
 const isDelete = (c: Call) =>
   (c.kind === "wrangler" && c.verb === "delete") ||
   (c.kind === "curl" && c.method === "DELETE");
@@ -612,6 +623,14 @@ function expectRemoved(run: Run) {
   );
   const removed = run.calls.findLastIndex(isDelete);
   expect(removed, `it was deleted${run.output}`).toBeGreaterThan(-1);
+  expect(
+    run.calls
+      .slice(0, removed)
+      .some(
+        (c) => deploys(run).includes(c) && deploysFrom(run, c, GONE_CONFIG),
+      ),
+    `its data was deleted first${run.output}`,
+  ).toBe(true);
   expect(run.exists, `the Worker is gone${run.output}`).toBe(false);
   expect(
     run.calls.slice(removed + 1).some(isLook),
@@ -720,10 +739,6 @@ describe("The messages load test's workflow", () => {
     const run = clean();
     expect(run.failed, run.output).toBe(false);
     expectRemoved(run);
-    for (const call of deploys(run))
-      expect(path.resolve(call.config!)).toBe(
-        path.join(run.repo, LOAD_DIR, "wrangler.jsonc"),
-      );
     for (const call of run.calls.filter((c) => c.kind === "wrangler")) {
       if (["deploy", "delete", "secret", "rollback"].includes(call.verb!)) {
         expect(call.name, call.args.join(" ")).toBe(WORKER);
@@ -742,12 +757,31 @@ describe("The messages load test's workflow", () => {
         call.args.join(" "),
       ).toMatch(new RegExp(`${WORKER}(?![\\w-])`));
 
-    const at = (test: (c: Call) => boolean) => run.calls.findIndex(test);
-    const loaded = at((c) => c.kind === "load");
-    expect(loaded, `the load was played${run.output}`).toBeGreaterThan(
-      at((c) => c.verb === "deploy" && !c.args.includes("--dry-run")),
-    );
-    expect(at(isDelete)).toBeGreaterThan(loaded);
+    const loaded = run.calls.findIndex((c) => c.kind === "load");
+    expect(loaded, `the load was played${run.output}`).toBeGreaterThan(-1);
+    const removed = run.calls.findIndex(isDelete);
+    expect(removed, "it's deleted after the load").toBeGreaterThan(loaded);
+    const made = deploys(run).filter((c) => run.calls.indexOf(c) < loaded);
+    const after = deploys(run).filter((c) => run.calls.indexOf(c) > loaded);
+    expect(made.length, "the copy is deployed first").toBeGreaterThan(0);
+    for (const call of made)
+      expect(
+        deploysFrom(run, call, COPY_CONFIG),
+        `before the load: ${call.args.join(" ")}`,
+      ).toBe(true);
+    expect(
+      after.length,
+      "its data is deleted by a deploy after the load",
+    ).toBeGreaterThan(0);
+    for (const call of after) {
+      expect(
+        deploysFrom(run, call, GONE_CONFIG),
+        `after the load: ${call.args.join(" ")}`,
+      ).toBe(true);
+      expect(run.calls.indexOf(call), "before the delete").toBeLessThan(
+        removed,
+      );
+    }
   }, 120_000);
 
   it("Confirm the chosen part is the one the script is asked to run", () => {
@@ -804,6 +838,11 @@ describe("The messages load test's workflow", () => {
     120_000,
   );
 
+  it("Confirm the throwaway Worker is still deleted and checked to be gone when deleting its data first fails", () => {
+    const run = play({ goneDeployFails: true });
+    expectRemoved(run);
+  }, 120_000);
+
   it.each([
     ["deleting the Worker fails", { deleteFails: true }],
     ["the Worker is still there after deleting it", { stubborn: true }],
@@ -844,6 +883,34 @@ describe("The throwaway Worker's settings", () => {
     expect(existsSync(path.resolve(at(LOAD_DIR), String(load.main)))).toBe(
       true,
     );
+  });
+
+  it("Confirm removing the copy marks every one of its classes as deleted, with code that holds none of them", async () => {
+    const copy = jsonc(COPY_CONFIG);
+    const gone = jsonc(GONE_CONFIG);
+    expect(gone.name).toBe(WORKER);
+    // Read from the copy's own settings, so a class added later counts too.
+    const classes: string[] = [
+      ...new Set<string>([
+        ...Object.keys(copy.exports),
+        ...copy.durable_objects.bindings.map(
+          (binding: { class_name: string }) => binding.class_name,
+        ),
+      ]),
+    ];
+    expect(classes.length).toBeGreaterThan(0);
+    for (const name of classes)
+      expect(gone.exports?.[name], name).toEqual({
+        type: "durable-object",
+        state: "deleted",
+      });
+    // Cloudflare refuses to delete a class that's still bound or in the code.
+    expect(gone.durable_objects).toBeUndefined();
+    const main = path.resolve(path.dirname(at(GONE_CONFIG)), String(gone.main));
+    const code = await import(/* @vite-ignore */ pathToFileURL(main).href);
+    expect(code.default, "it's still a Worker").toBeDefined();
+    for (const name of classes)
+      expect(Object.keys(code), "the code").not.toContain(name);
   });
 
   it("Confirm the real messages service never includes the load test", () => {
