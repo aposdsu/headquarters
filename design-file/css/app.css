@@ -3273,7 +3273,14 @@
 .app-ui .tbl .cm-in { margin: 2px 0 0 24px; }
 .app-ui .grid-tiles.cm-ftiles { padding-bottom: 0; }
 .app-ui .cm-ftile { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 4px 8px 12px; border: 1px solid var(--border-muted); border-radius: 6px; cursor: pointer; min-width: 0; }
-.app-ui .cm-ftile:hover { background: var(--control-hover); }
+.app-ui .cm-ftile:hover, .app-ui .cm-ftile.is-hover { background: var(--control-hover); }
+/* Large icons, on desktop: a folder's handle takes its icon's place; a file's sits on its preview */
+.app-ui .cm-fic { position: relative; flex: none; display: inline-flex; width: 20px; height: 20px; }
+.app-ui .cm-fic .cm-grip { position: absolute; inset: 0; align-items: center; justify-content: center; opacity: 0; }
+.app-ui .cm-ftile:is(:hover, :focus-within, .is-hover) .cm-fic > .i { opacity: 0; }
+.app-ui .cm-ftile:is(:hover, :focus-within, .is-hover) .cm-grip, .app-ui .tile:is(:hover, :focus-within, .is-hover) .cm-tgrip { opacity: 1; }
+.app-ui .tile-prev { position: relative; }
+.app-ui .cm-tgrip { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; background: var(--canvas); opacity: 0; }
 .app-ui .cm-fnm { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .app-ui .cm-ftile .nm { max-width: 100%; min-width: 0; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-ui .cm-ftile .cm-more { margin: 0; align-self: center; }

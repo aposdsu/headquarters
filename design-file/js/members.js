@@ -650,7 +650,7 @@
   }
 
   // Invitations that were due and couldn't go out, one for each reason (DESIGN.md › Invitations tab › Not sent)
-  var NOT_SENT = [['gl', 'grace.liu@example.edu', 'Not sent Jan 1. Their email was bouncing.'], ['lp', 'liam.patel@example.edu', 'Not sent Jan 1. They weren’t in the chapter that day.'], ['zm', 'zoe.martinez@example.edu', 'Not sent Jan 1. They had no email that day.'], ['rc', 'ryan.cooper@example.edu', 'Not sent Jan 1. Their link had run out.'], ['kt', 'kai.tanaka@example.edu', 'Their email was changed, so the old invitation stopped.']].map(function (x) { return { id: x[0], email: x[1], st: 'notsent', when: x[2], sent: '–', exp: '–' }; });
+  var NOT_SENT = [['gl', 'grace.liu@example.edu', 'Not sent Jan 1. Their email was bouncing.'], ['lp', 'liam.patel@example.edu', 'Not sent Jan 1. They weren’t in the chapter that day.'], ['zm', 'zoe.martinez@example.edu', 'Not sent Jan 1. They had no email that day.'], ['rc', 'ryan.cooper@example.edu', 'Not sent Jan 1. Their link had run out.'], ['kt', 'kai.tanaka@example.edu', 'Their email was changed, so the old invitation stopped.']].map(function (x) { return { id: x[0], email: x[1], st: 'notsent', when: x[2], sent: '—', exp: '—' }; });
   INV_LBL.notsent = ['attention', 'Not sent']; SHOW.notsent = 'Not sent (5)'; SHOW_EMPTY.notsent = 'Every invitation went out.';
   function invitations(ctx, st) {
     var d = isD(ctx), show = st.show || 'open';
@@ -778,6 +778,9 @@
       var none = !n;
       return modal(ctx, { title: 'Graduate ' + list.length + (list.length === 1 ? ' member' : ' members'), cls: 'wide tall', body: gbody, foot: foot(ctx, greenBtn('Graduate ' + n + (n === 1 ? ' member' : ' members'), 'rsx:members:overlay,sel:,:Graduated ' + n + (n === 1 ? ' member.' : ' members.'), { disabled: none })) });
     }
+    // Omar's status was deleted while they were away: restore-status asks for one; restore-noperm is for an officer who can't give one
+    if (ov === 'restore-status') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p><div style="margin-top:16px">' + U.field({ label: 'Status', hint: 'Theirs, Honorary, was deleted.', inp: { value: '', ph: 'Choose a status', select: true, state: st.err ? 'error' : '' }, err: st.err ? 'Choose a status.' : null }) + '</div>', foot: foot(ctx, greenBtn('Restore', 'rsm:members:err=true')) });
+    if (ov === 'restore-noperm') { var clo = U.btn('Close', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay', attrs: { 'data-autofocus': '' } }); return modal(ctx, { title: 'Omar Haddad can’t be restored yet', body: '<p>Their status, Honorary, was deleted, and you can’t give them another. Ask someone who can change members’ statuses to restore them.</p>', foot: clo }); }
     if (ov === 'restore') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:members:overlay::Restored. Omar Haddad can sign in again.')) });
     if (ov === 'lastadmin') return lastAdmin(ctx, 'Diego Flores', 'removed');
     return '';
@@ -984,9 +987,9 @@
     var ov = st.overlay, name = U.name(mm), d = isD(ctx);
     if (!ov) return '';
     if (ov === 'menu' || ov === 'menu-google' || ov === 'menu-admin') return ''; // drawn under its button (S.memberProfile)
-    if (ov === 'remove' || ov === 'remove-none' || ov === 'remove-nomoney') {
+    if (ov === 'remove' || ov === 'remove-none' || ov === 'remove-nomoney' || ov === 'remove-cal') {
       var rows = ov === 'remove-none' ? U.emptyRow('No positions, upcoming sign-ups or open tasks.') :
-        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Read the chapter bylaws') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $123.00', 'Leaves Who owes what. It comes back if they’re restored.'));
+        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Read the chapter bylaws') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $123.00', 'Leaves Who owes what. It comes back if they’re restored.') + (ov !== 'remove-cal' ? '' : U.fact('calendar', 'One of their emails keeps its Google calendars', 'It’s also the chapter’s contact address. Change it in Settings, under General.')));
       return modal(ctx, { title: 'Remove ' + name + ' from the chapter?', body: '<p>They’re signed out and can’t sign in. Their history and their place in the family tree stay, and you can restore them later.</p><div style="margin-top:16px">' + whatChanges(rows) + '</div>' + (ov === 'remove-nomoney' ? '<p class="t-small muted" style="margin-top:8px">You can’t see what they owe. Check with the Treasurer first.</p>' : ''),
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }

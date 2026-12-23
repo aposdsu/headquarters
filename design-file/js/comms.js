@@ -365,12 +365,12 @@
   function fileTiles(ctx, folders, files, flat) {
     var ft = folders.length ? '<div class="grid-tiles cm-ftiles">' + folders.map(function (fo) {
       var open = FX.fmenu === fo.id || starOpen(fo.id);
-      return '<div class="cm-ftile' + dragOver(fo.id) + dragged(fo.id) + '"' + (open ? '' : ' role="link" tabindex="0" data-go="files:' + fo.id + '"') + ' data-fdrop="' + fo.id + '" aria-label="' + esc(fo.name) + ', folder">' + I('folder', 20, 'muted') + '<span class="cm-fnm"><span class="nm">' + esc(fo.name) + '</span>' + allLbl(fo.id) + '</span>' + endOf(ctx, fo, true) + '</div>';
+      return '<div class="cm-ftile' + (FX.hov === fo.id ? ' is-hover' : '') + dragOver(fo.id) + dragged(fo.id) + '"' + (open ? '' : ' role="link" tabindex="0" data-go="files:' + fo.id + '"') + ' data-fdrop="' + fo.id + '" aria-label="' + esc(fo.name) + ', folder">' + (FX.manage && isD(ctx) ? '<span class="cm-fic">' + I('folder', 20, 'muted') + '<span class="cm-grip" draggable="true" data-drag="' + fo.id + '" title="Drag to move" aria-hidden="true">' + I('grip-vertical', 16) + '</span></span>' : I('folder', 20, 'muted')) + '<span class="cm-fnm"><span class="nm">' + esc(fo.name) + '</span>' + allLbl(fo.id) + '</span>' + endOf(ctx, fo, true) + '</div>';
     }).join('') + '</div>' : '';
     return ft + (files.length ? '<div class="grid-tiles' + (ft ? ' cm-after' : '') + '">' + files.map(function (f) {
       var prev = f.th && !f.gone && THUMB[f.th] ? '<img class="fp-timg" src="' + THUMB[f.th] + '" alt="">' : I(f.gone ? 'circle-alert' : KIND[f.kind][1], 32);
       var line = f.gone ? '<div style="margin-top:4px">' + U.lbl('danger', 'No longer available') + '</div>' : isAll(f.id) ? '<div style="margin-top:4px">' + allLbl(f.id) + '</div>' : '<div class="t-small muted">' + (f.site ? kindLine(f) : 'Updated ' + esc(f.updated)) + '</div>';
-      return '<div class="tile' + dragged(f.id) + '" tabindex="0"' + (f.gone ? '' : ' role="link" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '><div class="tile-prev' + (f.gone ? ' cm-tile-bad' : '') + '">' + prev + '</div><div class="tile-foot"><div style="flex:1;min-width:0"><div class="nm">' + esc(f.name) + '</div>' +
+      return '<div class="tile' + (FX.hov === f.id ? ' is-hover' : '') + dragged(f.id) + '" tabindex="0"' + (f.gone ? '' : ' role="link" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '><div class="tile-prev' + (f.gone ? ' cm-tile-bad' : '') + '">' + prev + (FX.manage && isD(ctx) ? '<span class="cm-grip cm-tgrip" draggable="true" data-drag="' + f.id + '" title="Drag to move" aria-hidden="true">' + I('grip-vertical', 16) + '</span>' : '') + '</div><div class="tile-foot"><div style="flex:1;min-width:0"><div class="nm">' + esc(f.name) + '</div>' +
         line + (flat && inLine(f) ? '<div class="t-small muted">' + inLine(f) + '</div>' : '') + '</div>' + endOf(ctx, f) + '</div></div>';
     }).join('') + '</div>' : '');
   }
@@ -694,7 +694,7 @@
     var rmf = String(st.rmf || '').split(',');
     var folders = own ? FOLDERS.concat(st.newf ? [{ id: 'nf', name: 'Spring formal', parent: st.folder === 'nf' ? '' : String(st.folder || ''), by: D.me, added: 'Mar 15', updated: 'Mar 15' }] : []).filter(function (fo) { return rmf.indexOf(fo.id) < 0; }) : [];
     var ids = function (v, dflt) { return (v == null ? (own ? dflt : '') : String(v)).split(',').filter(Boolean); };
-    FX = { manage: manage, canAll: role !== 'member', folders: folders, par: {}, inMap: {}, folder: '', starm: st.starm || '', fmenu: st.fmenu || '', drag: st.drag || '', over: st.over || '', mine: ids(st.mine, 'f2'), all: ids(st.all, 'f1,policies') };
+    FX = { manage: manage, canAll: role !== 'member', folders: folders, par: {}, inMap: {}, folder: '', starm: st.starm || '', fmenu: st.fmenu || '', drag: st.drag || '', over: st.over || '', hov: st.hov || '', mine: ids(st.mine, 'f2'), all: ids(st.all, 'f1,policies') };
     FX.own = own;
     String(st.mv || '').split(',').filter(Boolean).forEach(function (m) { var p = m.split('>'); if (fdr(p[0])) FX.par[p[0]] = p[1] || ''; else FX.inMap[p[0]] = p[1] || ''; });
     var cur = fdr(st.folder) ? st.folder : '', here = fdr(cur), trail = pathTo(cur);
