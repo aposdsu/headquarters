@@ -8,7 +8,14 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createElement } from "react";
 import { prerender } from "react-dom/static";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { z } from "zod";
 import GooglePage from "@/app/(app)/(shell)/settings/chapter/google/page.tsx";
 import { startGoogleConnect } from "@/app/(app)/(shell)/settings/chapter/google/actions.ts";
@@ -113,7 +120,7 @@ const server = (key: string | undefined) => ({
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let actor: { memberId: string };
 let calls: string[];
-let logged: ReturnType<typeof vi.spyOn>;
+let logged: MockInstance<typeof console.error>;
 
 const google = (async (input: RequestInfo | URL) => {
   calls.push(String(input));
