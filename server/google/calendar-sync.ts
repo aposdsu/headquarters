@@ -1,5 +1,17 @@
+import { createHash } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
-import { and, asc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import {
   CALENDAR_DELETE_KIND,
@@ -10,31 +22,44 @@ import {
   eventCalendar,
   GUEST_KIND,
   googleCalendarsOn,
+  isForEveryone,
+  mayBeOnGoogle,
+  placeInGoogle,
+  type GooglePlace,
+  PRIVATE_CALENDAR_KIND,
+  PRIVATE_CALENDAR_ROW,
+  privateCalendarId,
   queueCalendarCreate,
   queueEventSync,
+  queuePrivateCalendarCreate,
 } from "../calendars.ts";
-import { getChapterSettings } from "../chapter-settings.ts";
+import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
-  calendarAudiences,
   calendars,
+  chapterSettings,
   eventGuests,
   events,
+  googleCopyWrites,
   googleEventCopies,
+  outbox,
 } from "../db/schema.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 import type { QStashClient } from "../jobs/qstash.ts";
 import {
   deliverSoon,
+  queueSideEffect,
   Waiting,
   type Handler,
   type Handlers,
   type Step,
 } from "../jobs/outbox.ts";
 import {
+  GoogleBadResponse,
   GoogleConnectionBroken,
   GoogleRequestFailed,
+  GoogleUnavailable,
   googleRequest,
   type GoogleDeps,
 } from "./client.ts";
@@ -51,6 +76,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // The daily check looks at events that ended up to a week ago, and every
 // upcoming one.
 const CHECK_FROM_MS = 7 * DAY_MS;
+// The daily check hides guests from each other on this many existing events a
+// day, so Google never gets a burst of writes.
+const GUEST_LISTS_A_DAY = 25;
+const GUEST_LISTS_KIND = "google-guest-lists";
+// How long Google may still carry out a write whose answer never came.
+const SENDING_MS = 10 * 60 * 1000;
 
 /** Google's client options, and the QStash to ask for deliveries (tests pass a fake). */
 type Deps = GoogleDeps & { qstash?: QStashClient | null };
@@ -62,6 +93,15 @@ const CalendarAnswer = z.object({ summary: z.string().optional() });
 /** Google's id for an HQ event: its id without hyphens, which is base32hex. */
 export function googleEventId(eventId: string): string {
   return eventId.replaceAll("-", "").toLowerCase();
+}
+
+/** The HQ event a Google id was made from, or null for one HQ didn't make. */
+function hqEventId(googleId: string): string | null {
+  const parts =
+    /^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(
+      googleId,
+    );
+  return parts && parts.slice(1).join("-");
 }
 
 function calendarUrl(googleCalendarId: string, rest = ""): string {
@@ -114,18 +154,144 @@ async function readCalendar(db: Database, id: string) {
   return calendar;
 }
 
-/** Whether everyone in the chapter can see the calendar: it has no audience rows. */
-async function forEveryone(db: Database, id: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: calendarAudiences.id })
-    .from(calendarAudiences)
-    .where(eq(calendarAudiences.calendarId, id))
-    .limit(1);
-  return !row;
-}
-
 /** Anyone can see it, so its events' public links work outside the chapter. */
 const PUBLIC_RULE = { role: "reader", scope: { type: "default" } };
+
+/**
+ * Makes the Google calendar public or private to match who can see it in HQ,
+ * and looks again once Google has answered: a change saved in between may have
+ * been carried out first. Events that can't be on a public calendar leave
+ * before it becomes one.
+ */
+async function matchSharing(
+  db: Database,
+  deps: Deps,
+  calendarId: string,
+  googleCalendarId: string,
+): Promise<void> {
+  let open = await isForEveryone(db, calendarId);
+  for (;;) {
+    if (open) {
+      await clearBeforeOpening(db, deps, calendarId, googleCalendarId);
+      open = await isForEveryone(db, calendarId);
+    }
+    if (open) {
+      await request(db, deps, calendarUrl(googleCalendarId, "/acl"), Made, {
+        method: "POST",
+        body: PUBLIC_RULE,
+      });
+    } else {
+      await makePrivate(db, deps, googleCalendarId);
+    }
+    const still = await isForEveryone(db, calendarId);
+    if (still === open) {
+      await db
+        .update(calendars)
+        .set({ openingSince: null })
+        .where(eq(calendars.id, calendarId));
+      return;
+    }
+    open = still;
+  }
+}
+
+/** Google names the rule for "anyone" after its scope. */
+const makePrivate = (db: Database, deps: Deps, googleCalendarId: string) =>
+  remove(db, deps, calendarUrl(googleCalendarId, "/acl/default"));
+
+/**
+ * Readies a calendar to open to everyone: takes off every copy that doesn't
+ * belong on it once it's public, and brings the rest up to date. It asks Google
+ * what's there, however long ago it was, so a copy HQ has no record of goes
+ * too. A copy just written counts as up to date once Google has accepted it.
+ * Throws while that isn't done, or a copy may still be on its way there, and
+ * the calendar stays private.
+ */
+async function clearBeforeOpening(
+  db: Database,
+  deps: Deps,
+  calendarId: string,
+  googleCalendarId: string,
+) {
+  const onTheirWay = await db
+    .select({
+      keepOffPublic: events.keepOffPublic,
+      whoCanSee: events.whoCanSee,
+    })
+    .from(googleCopyWrites)
+    .innerJoin(events, eq(events.id, googleCopyWrites.eventId))
+    .where(
+      and(
+        eq(googleCopyWrites.googleCalendarId, googleCalendarId),
+        gt(googleCopyWrites.sendingUntil, now()),
+      ),
+    );
+  if (onTheirWay.some((event) => !mayBeOnGoogle(event, true))) {
+    throw new Error("An event is still being written to the calendar.");
+  }
+  const { timeZone } = await getChapterSettings(db);
+  const accepted = new Set<string>();
+  // An edit saved meanwhile is found by looking again.
+  for (let pass = 0; pass < PASSES; pass++) {
+    let ready = true;
+    for (const copy of await listGoogleEvents(db, deps, googleCalendarId)) {
+      const id = copy.status === "cancelled" ? null : hqEventId(copy.id);
+      if (!id) continue;
+      const [event] = await db.select().from(events).where(eq(events.id, id));
+      const place =
+        event && !event.cancelledAt ? await placeInGoogle(db, event) : null;
+      if (place?.calendarId === calendarId) {
+        const body = googleBody(event!, timeZone);
+        if (matches(copy, body)) continue;
+        const last = await lastWrite(db, id);
+        const sent = sentHash(body, await attendeesOf(db, id));
+        if (
+          last?.sentHash === sent &&
+          (accepted.has(id) || last.returnedHash === detailsHash(copy))
+        ) {
+          continue;
+        }
+      }
+      ready = false;
+      await noteCopy(db, id, googleCalendarId);
+      await syncEvent(db, deps, atOnce, id);
+      accepted.add(id);
+    }
+    if (ready) return;
+  }
+  throw new Error("The calendar's events kept changing.");
+}
+
+const AclPage = z.object({
+  items: z
+    .array(z.object({ scope: z.object({ type: z.string() }) }))
+    .default([]),
+  nextPageToken: z.string().optional(),
+});
+
+/** Whether Google lets anyone read the calendar. */
+async function isPublicInGoogle(
+  db: Database,
+  deps: Deps,
+  googleCalendarId: string,
+): Promise<boolean> {
+  let pageToken: string | undefined;
+  do {
+    const query = new URLSearchParams({
+      maxResults: "250",
+      ...(pageToken ? { pageToken } : {}),
+    });
+    const page = await request(
+      db,
+      deps,
+      calendarUrl(googleCalendarId, `/acl?${query}`),
+      AclPage,
+    );
+    if (page.items.some((rule) => rule.scope.type === "default")) return true;
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return false;
+}
 
 /**
  * Makes the calendar in Google, public when it's for everyone in the
@@ -157,19 +323,63 @@ function createCalendar(deps: Deps): Handler {
     const googleCalendarId = (await readCalendar(db, calendarId))
       ?.googleCalendarId;
     if (!googleCalendarId) return;
-    if (await forEveryone(db, calendarId)) {
-      await step("public", async () => {
-        await request(db, deps, calendarUrl(googleCalendarId, "/acl"), Made, {
-          method: "POST",
-          body: PUBLIC_RULE,
-        });
-      });
+    if (await isForEveryone(db, calendarId)) {
+      await step("public", () =>
+        matchSharing(db, deps, calendarId, googleCalendarId),
+      );
     }
     // Its events go in now: their own rows ran before it existed and wait
     // for a later delivery.
     for (const eventId of await eventsBelongingOn(db, calendarId)) {
-      await syncEvent(db, deps, step, eventId, `event:${eventId}:`);
+      await syncEvent(db, deps, step, eventId, `event:${eventId}:`, {
+        makingCalendar: true,
+      });
     }
+  };
+}
+
+/** Recent and upcoming events that aren't cancelled. */
+async function recentEvents(db: Database) {
+  const from = new Date(now().getTime() - CHECK_FROM_MS);
+  return db
+    .select({
+      id: events.id,
+      keepOffPublic: events.keepOffPublic,
+      whoCanSee: events.whoCanSee,
+    })
+    .from(events)
+    .where(and(gt(events.endsAt, from), isNull(events.cancelledAt)));
+}
+
+/**
+ * Makes HQ's own private calendar in Google, which holds the events that can't
+ * be on a public one so that their guests keep their invitations, and puts
+ * them in. Only its own kind of row makes it.
+ */
+function createPrivateCalendar(deps: Deps): Handler {
+  return async ({ step, db }) => {
+    if (!(await privateCalendarId(db))) {
+      const settings = await getChapterSettings(db);
+      await step("create", async () => {
+        const made = await request(db, deps, `${API}/calendars`, Made, {
+          method: "POST",
+          body: { summary: appName(settings), timeZone: settings.timeZone },
+        });
+        await db
+          .insert(chapterSettings)
+          .values({ name: PRIVATE_CALENDAR_ROW, value: made.id })
+          .onConflictDoNothing();
+      });
+    }
+    const id = await privateCalendarId(db);
+    if (!id) return;
+    for (const event of await recentEvents(db)) {
+      if (mayBeOnGoogle(event, true)) continue;
+      if ((await placeInGoogle(db, event))?.googleCalendarId !== id) continue;
+      await syncEvent(db, deps, step, event.id, `event:${event.id}:`);
+    }
+    // What waited for the calendar can go out now.
+    await deliverSoon(deps.qstash);
   };
 }
 
@@ -178,11 +388,7 @@ async function eventsBelongingOn(
   db: Database,
   calendarId: string,
 ): Promise<string[]> {
-  const from = new Date(now().getTime() - CHECK_FROM_MS);
-  const recent = await db
-    .select({ id: events.id })
-    .from(events)
-    .where(and(gt(events.endsAt, from), isNull(events.cancelledAt)));
+  const recent = await recentEvents(db);
   const on: string[] = [];
   for (const { id } of recent) {
     if ((await eventCalendar(db, id))?.id === calendarId) on.push(id);
@@ -215,22 +421,7 @@ function shareCalendar(deps: Deps): Handler {
     const calendar = await readCalendar(db, calendarId);
     // Not made yet, it's made public or private as it is then.
     if (!calendar?.googleCalendarId) return;
-    if (await forEveryone(db, calendarId)) {
-      await request(
-        db,
-        deps,
-        calendarUrl(calendar.googleCalendarId, "/acl"),
-        Made,
-        { method: "POST", body: PUBLIC_RULE },
-      );
-    } else {
-      // Google names the rule for "anyone" after its scope.
-      await remove(
-        db,
-        deps,
-        calendarUrl(calendar.googleCalendarId, "/acl/default"),
-      );
-    }
+    await matchSharing(db, deps, calendarId, calendar.googleCalendarId);
   };
 }
 
@@ -251,9 +442,7 @@ function deleteCalendar(deps: Deps): Handler {
     }
     if (!googleCalendarId) return;
     await step("delete", () => remove(db, deps, calendarUrl(googleCalendarId)));
-    await db
-      .delete(googleEventCopies)
-      .where(eq(googleEventCopies.googleCalendarId, googleCalendarId));
+    await forgetCalendar(db, googleCalendarId);
   };
 }
 
@@ -273,6 +462,7 @@ const GoogleEvent = z.object({
   start: GoogleTime.optional(),
   end: GoogleTime.optional(),
   guestsCanInviteOthers: z.boolean().optional(),
+  guestsCanSeeOtherGuests: z.boolean().optional(),
 });
 type GoogleEvent = z.infer<typeof GoogleEvent>;
 
@@ -311,14 +501,43 @@ async function attendeesOf(db: Database, eventId: string) {
   }));
 }
 
-const Answers = z.object({
-  status: z.string().optional(),
+const Copy = GoogleEvent.partial({ id: true }).extend({
   attendees: z
     .array(
       z.object({ email: z.string(), responseStatus: z.string().optional() }),
     )
     .optional(),
 });
+
+/** Google's copy of the event, or null when it has none there. */
+async function readCopy(
+  db: Database,
+  deps: GoogleDeps,
+  googleCalendarId: string,
+  googleId: string,
+) {
+  try {
+    const copy = await request(
+      db,
+      deps,
+      eventUrl(googleCalendarId, googleId),
+      Copy,
+    );
+    return copy.status === "cancelled" ? null : copy;
+  } catch (error) {
+    if (!isGone(error)) throw error;
+    return null;
+  }
+}
+
+const answersIn = (copy: Awaited<ReturnType<typeof readCopy>>) =>
+  new Map(
+    (copy?.attendees ?? []).flatMap((a) =>
+      a.responseStatus
+        ? [[a.email.toLowerCase(), a.responseStatus] as const]
+        : [],
+    ),
+  );
 
 /** What each guest has answered in Google's copy of the event, by email. */
 export async function answersOnGoogle(
@@ -327,24 +546,8 @@ export async function answersOnGoogle(
   googleCalendarId: string,
   googleId: string,
 ) {
-  const answers = new Map<string, string>();
-  try {
-    const copy = await request(
-      db,
-      deps,
-      eventUrl(googleCalendarId, googleId),
-      Answers,
-    );
-    if (copy.status === "cancelled") return answers;
-    for (const a of copy.attendees ?? []) {
-      if (a.responseStatus)
-        answers.set(a.email.toLowerCase(), a.responseStatus);
-    }
-  } catch (error) {
-    // No copy yet: every guest is new to Google.
-    if (!isGone(error)) throw error;
-  }
-  return answers;
+  // With no copy yet, every guest is new to Google.
+  return answersIn(await readCopy(db, deps, googleCalendarId, googleId));
 }
 
 /** HQ's event as Google's copy should be. */
@@ -370,6 +573,8 @@ export function googleBody(event: EventRow, timeZone: string) {
       : { dateTime: event.endsAt.toISOString(), timeZone },
     // The guest list changes only through HQ or a guest's own answer.
     guestsCanInviteOthers: false,
+    // Guests don't get each other's names and addresses.
+    guestsCanSeeOtherGuests: false,
   };
 }
 
@@ -382,6 +587,39 @@ function sameTime(
     copy?.dateTime !== undefined &&
     new Date(copy.dateTime).getTime() === new Date(want.dateTime).getTime()
   );
+}
+
+const hash = (value: unknown) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("base64url");
+
+const timeKey = (t: { dateTime?: string; date?: string } | undefined) =>
+  t?.date ?? (t?.dateTime ? new Date(t.dateTime).getTime() : null);
+
+/** An event's details in Google, without its guests or their answers. */
+const detailsHash = (copy: Omit<GoogleEvent, "id"> | Body) =>
+  hash([
+    copy.summary ?? "",
+    copy.description ?? "",
+    copy.location ?? "",
+    timeKey(copy.start),
+    timeKey(copy.end),
+    copy.guestsCanInviteOthers === false,
+  ]);
+
+/** What a write tells the guests: the details, and who's invited. */
+const sentHash = (body: Body, guests: { email: string }[]) =>
+  hash([detailsHash(body), guests.map((g) => g.email.toLowerCase()).sort()]);
+
+/** What HQ last sent of the event, and what Google answered, if a write was confirmed. */
+async function lastWrite(db: Database, eventId: string) {
+  const [row] = await db
+    .select({
+      sentHash: googleEventCopies.sentHash,
+      returnedHash: googleEventCopies.returnedHash,
+    })
+    .from(googleEventCopies)
+    .where(eq(googleEventCopies.eventId, eventId));
+  return row;
 }
 
 /** Whether Google's copy says what HQ would send. */
@@ -425,11 +663,207 @@ async function recordCopy(
     });
 }
 
+/** Forgets every copy on a calendar that's gone from Google. */
+async function forgetCalendar(db: Database, googleCalendarId: string) {
+  for (const table of [googleEventCopies, googleCopyWrites]) {
+    await db.delete(table).where(eq(table.googleCalendarId, googleCalendarId));
+  }
+}
+
+const noteOf = (eventId: string, googleCalendarId: string) =>
+  and(
+    eq(googleCopyWrites.eventId, eventId),
+    eq(googleCopyWrites.googleCalendarId, googleCalendarId),
+  );
+
+/** Remembers that a copy of the event may be on this calendar, so the next sync looks there. */
+async function noteCopy(
+  db: Database,
+  eventId: string,
+  googleCalendarId: string,
+  sendingUntil: Date | null = null,
+) {
+  const note = { eventId, googleCalendarId, sendingUntil };
+  const save = db.insert(googleCopyWrites).values(note);
+  if (!sendingUntil) return void (await save.onConflictDoNothing());
+  await save.onConflictDoUpdate({
+    target: [googleCopyWrites.eventId, googleCopyWrites.googleCalendarId],
+    set: { sendingUntil },
+  });
+}
+
+const notSending = () =>
+  or(
+    isNull(googleCopyWrites.sendingUntil),
+    lte(googleCopyWrites.sendingUntil, now()),
+  );
+
+/** Whether Google has a copy of the event on this calendar. */
+const isThere = async (
+  db: Database,
+  deps: Deps,
+  googleCalendarId: string,
+  googleId: string,
+) => (await readCopy(db, deps, googleCalendarId, googleId)) !== null;
+
+/** A write Google accepted, as the hashes HQ keeps of it. */
+type Written = { sentHash: string; returnedHash: string };
+
+const rememberWrite = (db: Database, eventId: string, written: Written) =>
+  db
+    .update(googleEventCopies)
+    .set(written)
+    .where(eq(googleEventCopies.eventId, eventId));
+
+/** What a write found when it asked HQ again, just before going out. */
+type Ready = "ready" | "cancelled" | "changed";
+
 /**
- * Brings one event's Google copy in line with HQ, in steps named with
- * `prefix`. A copy on another calendar is moved, so it keeps its identity;
- * a copy of an event that's cancelled, gone from HQ, or on no calendar, is
- * deleted.
+ * Sends a write that can put a copy of the event on `place`. The copy is noted
+ * first, then HQ is asked again whether the event still belongs there with the
+ * same details, so a calendar that's opening either sees the note or is seen here. A private
+ * calendar is written to only once Google says it is private.
+ */
+async function sendTo(
+  db: Database,
+  deps: Deps,
+  eventId: string,
+  place: GooglePlace & { googleCalendarId: string },
+  makingCalendar: boolean,
+  isCurrent: (event: EventRow) => boolean,
+  /** Answers with what was written, unless it only moved the copy. */
+  send: () => Promise<Written | void>,
+): Promise<Ready> {
+  const { googleCalendarId } = place;
+  await noteCopy(
+    db,
+    eventId,
+    googleCalendarId,
+    new Date(now().getTime() + SENDING_MS),
+  );
+  let mayBeGoing = false;
+  try {
+    const [event] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, eventId));
+    if (!event || event.cancelledAt) return "cancelled";
+    const still = await placeInGoogle(db, event);
+    if (
+      still?.googleCalendarId !== googleCalendarId ||
+      still.isPublic !== place.isPublic ||
+      !isCurrent(event)
+    ) {
+      return "changed";
+    }
+    if (!place.isPublic) {
+      if (place.calendarId && !makingCalendar) {
+        await refuseWhileSharingChanges(db, place.calendarId);
+      }
+      if (await isPublicInGoogle(db, deps, googleCalendarId)) {
+        await makePrivate(db, deps, googleCalendarId);
+      }
+    }
+    mayBeGoing = true;
+    const written = await send();
+    await recordCopy(db, eventId, googleCalendarId);
+    if (written) await rememberWrite(db, eventId, written);
+    await db.delete(googleCopyWrites).where(noteOf(eventId, googleCalendarId));
+    return "ready";
+  } catch (error) {
+    // Unless Google never answered, nothing is still on its way.
+    mayBeGoing &&= !(
+      error instanceof GoogleRequestFailed ||
+      error instanceof GoogleUnavailable ||
+      error instanceof GoogleBadResponse ||
+      error instanceof Waiting
+    );
+    throw error;
+  } finally {
+    if (!mayBeGoing) {
+      await db
+        .update(googleCopyWrites)
+        .set({ sendingUntil: null })
+        .where(noteOf(eventId, googleCalendarId));
+    }
+  }
+}
+
+/** Throws while another delivery is making this calendar public or private. The write is tried again soon. */
+async function refuseWhileSharingChanges(db: Database, calendarId: string) {
+  const [running] = await db
+    .select({ id: outbox.id })
+    .from(outbox)
+    .where(
+      and(
+        inArray(outbox.kind, [CALENDAR_KIND, CALENDAR_SHARING_KIND]),
+        sql`${outbox.payload}->>'calendarId' = ${calendarId}`,
+        isNull(outbox.doneAt),
+        gt(outbox.claimedUntil, now()),
+      ),
+    )
+    .limit(1);
+  if (running) throw new Error("The calendar's sharing is still changing.");
+}
+
+/**
+ * Finds the event's copy when it may be on more calendars than HQ's record
+ * says, keeps the one where it belongs, or else the recorded one, and removes
+ * the rest. Answers where it is.
+ */
+async function settleCopies(
+  db: Database,
+  deps: Deps,
+  eventId: string,
+  recorded: string | null,
+  belongsOn: string,
+): Promise<string | null> {
+  const noted = await db
+    .select({ id: googleCopyWrites.googleCalendarId })
+    .from(googleCopyWrites)
+    .where(eq(googleCopyWrites.eventId, eventId));
+  if (!noted.length) return recorded;
+  const googleId = googleEventId(eventId);
+  const found: string[] = [];
+  for (const id of new Set([
+    ...(recorded ? [recorded] : []),
+    ...noted.map((n) => n.id),
+  ])) {
+    if (await isThere(db, deps, id, googleId)) found.push(id);
+  }
+  const kept = found.includes(belongsOn) ? belongsOn : (found[0] ?? null);
+  for (const id of found) {
+    if (id === kept) continue;
+    // The guests keep the copy that stays, so they hear nothing of this one.
+    await remove(db, deps, eventUrl(id, googleId, "?sendUpdates=none"));
+  }
+  // Another copy than the recorded one says nothing of what HQ last sent.
+  if (kept !== recorded) await recordCopy(db, eventId, null);
+  await recordCopy(db, eventId, kept);
+  await db
+    .delete(googleCopyWrites)
+    .where(and(eq(googleCopyWrites.eventId, eventId), notSending()));
+  return kept;
+}
+
+type SyncOptions = {
+  /** The guest whose answer someone just changed in HQ. */
+  answeredGuestId?: string;
+  /** Called by the row that's making the event's calendar. */
+  makingCalendar?: boolean;
+};
+
+// A change saved while Google answers starts the event over, this many times
+// at most before the row is tried again later.
+const PASSES = 5;
+
+/**
+ * Brings one event's Google copy in line with HQ, in a step named with
+ * `prefix`. A copy on another calendar is moved, so it keeps its identity and
+ * its guests; a copy of an event that's cancelled, gone from HQ, or on no
+ * calendar, is deleted. It starts from where the copy is each time, so a retry
+ * after a failure half way never leaves a second one, and a public calendar
+ * only ever gets the event as it is now.
  */
 async function syncEvent(
   db: Database,
@@ -437,26 +871,51 @@ async function syncEvent(
   step: Step,
   eventId: string,
   prefix = "",
-  answeredGuestId?: string,
+  options: SyncOptions = {},
 ): Promise<void> {
+  await step(`${prefix}sync`, async () => {
+    for (let pass = 0; pass < PASSES; pass++) {
+      if (await syncOnce(db, deps, eventId, options)) return;
+    }
+    throw new Error("The event kept changing while Google was answering.");
+  });
+}
+
+/** One pass of `syncEvent`. False when HQ changed meanwhile, so it starts over. */
+async function syncOnce(
+  db: Database,
+  deps: Deps,
+  eventId: string,
+  { answeredGuestId, makingCalendar = false }: SyncOptions,
+): Promise<boolean> {
   const googleId = googleEventId(eventId);
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
-  const target = event ? await eventCalendar(db, eventId) : null;
-  const current = await copyOf(db, eventId);
+  const target = event ? await placeInGoogle(db, event) : null;
+  const recorded = await copyOf(db, eventId);
 
   if (!event || !target || event.cancelledAt) {
-    // A cancelled event may be in Google without a record, when a write got
-    // there but failed before saying so.
-    const on =
-      current ?? (event?.cancelledAt ? target?.googleCalendarId : null);
-    if (!on) return;
-    await step(`${prefix}delete`, async () => {
+    const noted = await db
+      .select({ id: googleCopyWrites.googleCalendarId })
+      .from(googleCopyWrites)
+      .where(eq(googleCopyWrites.eventId, eventId));
+    const on = new Set([
+      ...(recorded ? [recorded] : []),
+      ...noted.map((n) => n.id),
+      // The daily check can find a cancelled event's copy where it belonged.
+      ...(event?.cancelledAt && !recorded && target?.googleCalendarId
+        ? [target.googleCalendarId]
+        : []),
+    ]);
+    for (const id of on) {
       // Google tells its guests it's off, and says nothing when it's already
       // gone.
-      await remove(db, deps, eventUrl(on, googleId, "?sendUpdates=all"));
-      await recordCopy(db, eventId, null);
-    });
-    return;
+      await remove(db, deps, eventUrl(id, googleId, "?sendUpdates=all"));
+    }
+    await recordCopy(db, eventId, null);
+    await db
+      .delete(googleCopyWrites)
+      .where(and(eq(googleCopyWrites.eventId, eventId), notSending()));
+    return true;
   }
 
   const destination = target.googleCalendarId;
@@ -465,7 +924,7 @@ async function syncEvent(
     // its events in as it does. That delivery is asked for once, when this
     // queues the row and the account works, so a calendar that can't be
     // made never keeps asking.
-    const queued = await queueCalendarCreate(db, target.id);
+    const queued = await target.queueCreate();
     if (
       queued &&
       (await getGoogleConnection(db, "calendar"))?.status === "connected"
@@ -474,34 +933,20 @@ async function syncEvent(
     }
     throw new Waiting("The event's calendar isn't in Google yet.");
   }
-
-  if (current && current !== destination) {
-    await step(`${prefix}move`, async () => {
-      try {
-        await request(
-          db,
-          deps,
-          eventUrl(
-            current,
-            googleId,
-            `/move?destination=${encodeURIComponent(destination)}`,
-          ),
-          Anything,
-          { method: "POST" },
-        );
-        await recordCopy(db, eventId, destination);
-      } catch (error) {
-        // Not there to move, as when its calendar was deleted: it's written
-        // to its calendar below.
-        if (!isGone(error)) throw error;
-        await recordCopy(db, eventId, null);
-      }
-    });
-  }
+  const place = { ...target, googleCalendarId: destination };
 
   const { timeZone } = await getChapterSettings(db);
-  await step(`${prefix}write`, async () => {
-    const kept = await answersOnGoogle(db, deps, destination, googleId);
+  const details = googleBody(event, timeZone);
+  const isCurrent = (now: EventRow) =>
+    JSON.stringify(googleBody(now, timeZone)) === JSON.stringify(details);
+  /**
+   * The event as Google should have it, with the answers it holds on
+   * `calendar`, and whether that copy is still as HQ last sent it, so its guests
+   * have nothing new to hear.
+   */
+  const readyFor = async (calendar: string) => {
+    const copy = await readCopy(db, deps, calendar, googleId);
+    const kept = answersIn(copy);
     const attendees = (await attendeesOf(db, eventId)).map(
       ({ id, ...guest }) => ({
         ...guest,
@@ -511,64 +956,194 @@ async function syncEvent(
           guest.responseStatus,
       }),
     );
-    // Cancelled while Google was answering: writing now would invite its
-    // guests again.
-    const [still] = await db
-      .select({ cancelledAt: events.cancelledAt })
-      .from(events)
-      .where(eq(events.id, eventId));
-    if (still?.cancelledAt) return;
-    await writeEvent(db, deps, eventId, destination, {
-      ...googleBody(event, timeZone),
-      attendees,
-    });
-  });
+    const last = await lastWrite(db, eventId);
+    const told =
+      answeredGuestId === undefined &&
+      copy !== null &&
+      last?.sentHash === sentHash(details, attendees) &&
+      last.returnedHash === detailsHash(copy);
+    return { body: { ...details, attendees }, told };
+  };
+
+  const current = await settleCopies(db, deps, eventId, recorded, destination);
+  let told = false;
+  if (current && current !== destination) {
+    // Bound for a public calendar, it gets its details before anyone can read
+    // it there. Bound for a private one, it gets them after.
+    if (place.isPublic) {
+      const before = await readyFor(current);
+      const [still] = await db
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId));
+      // Cancelled while Google was answering: writing would invite its guests
+      // again.
+      if (!still || still.cancelledAt) return true;
+      if (!isCurrent(still)) return false;
+      if (!before.told) {
+        const written = await updateCopy(db, deps, current, before.body);
+        if (written) await rememberWrite(db, eventId, written);
+      }
+      told = true;
+    }
+    const moved = await sendTo(
+      db,
+      deps,
+      eventId,
+      place,
+      makingCalendar,
+      isCurrent,
+      () => moveCopy(db, deps, googleId, current, place),
+    );
+    if (moved === "cancelled") return true;
+    if (moved === "changed") return false;
+  }
+
+  const last = await readyFor(destination);
+  const written = await sendTo(
+    db,
+    deps,
+    eventId,
+    place,
+    makingCalendar,
+    isCurrent,
+    // The guests hear of each change once.
+    () => writeEvent(db, deps, destination, last.body, !told && !last.told),
+  );
+  if (written !== "ready") {
+    // Writing a cancelled event would invite its guests again. A copy moved
+    // just now still has to go.
+    return written === "cancelled" && current === destination;
+  }
+
+  const [still] = await db.select().from(events).where(eq(events.id, eventId));
+  return (
+    still !== undefined &&
+    !still.cancelledAt &&
+    isCurrent(still) &&
+    (await placeInGoogle(db, still))?.googleCalendarId === destination
+  );
+}
+
+type InvitingBody = Body & {
+  attendees: {
+    email: string;
+    displayName: string;
+    responseStatus: string;
+  }[];
+};
+
+const updatesTo = (tellGuests: boolean) =>
+  `?sendUpdates=${tellGuests ? "all" : "none"}`;
+
+const writtenAs = (body: InvitingBody, answer: Omit<GoogleEvent, "id">) => ({
+  sentHash: sentHash(body, body.attendees),
+  returnedHash: detailsHash(answer),
+});
+
+async function replaceCopy(
+  db: Database,
+  deps: Deps,
+  googleCalendarId: string,
+  body: InvitingBody,
+  tellGuests: boolean,
+): Promise<Written> {
+  const answer = await request(
+    db,
+    deps,
+    eventUrl(googleCalendarId, body.id, updatesTo(tellGuests)),
+    Copy,
+    { method: "PUT", body },
+  );
+  return writtenAs(body, answer);
+}
+
+/** Replaces a copy that's there, and makes none when it isn't. */
+async function updateCopy(
+  db: Database,
+  deps: Deps,
+  googleCalendarId: string,
+  body: InvitingBody,
+): Promise<Written | null> {
+  try {
+    return await replaceCopy(db, deps, googleCalendarId, body, true);
+  } catch (error) {
+    if (!isGone(error)) throw error;
+    return null;
+  }
+}
+
+/** Moves the event's copy, guests and all, from one calendar to another. */
+async function moveCopy(
+  db: Database,
+  deps: Deps,
+  googleId: string,
+  from: string,
+  to: GooglePlace & { googleCalendarId: string },
+) {
+  const drop = () =>
+    remove(db, deps, eventUrl(from, googleId, "?sendUpdates=none"));
+  try {
+    await request(
+      db,
+      deps,
+      eventUrl(
+        from,
+        googleId,
+        `/move?destination=${encodeURIComponent(to.googleCalendarId)}`,
+      ),
+      Anything,
+      { method: "POST" },
+    );
+  } catch (error) {
+    // One is there already, so it's written over and this one goes.
+    if (error instanceof GoogleRequestFailed && error.status === 409) {
+      return drop();
+    }
+    if (!isGone(error)) throw error;
+    // Not there to move, as when its calendar was deleted: it's written to its
+    // calendar next.
+    if (!(await isThere(db, deps, from, googleId))) return;
+    // The calendar it's going to is missing. It stays where it is until that
+    // one is made again, unless anyone could read it there.
+    if (!to.isPublic && (await isPublicInGoogle(db, deps, from))) await drop();
+    throw error;
+  }
 }
 
 /**
  * Replaces Google's copy with `body`, or makes it under HQ's id when it isn't
- * there, so a repeat never makes a second copy. Google emails the guests: an
- * invitation to anyone new, and the change to everyone else.
+ * there, so a repeat never makes a second copy. When told to, Google emails the
+ * guests: an invitation to anyone new, and the change to everyone else.
  */
 async function writeEvent(
   db: Database,
   deps: Deps,
-  eventId: string,
   googleCalendarId: string,
-  body: Body & {
-    attendees: {
-      email: string;
-      displayName: string;
-      responseStatus: string;
-    }[];
-  },
-) {
-  const query = "?sendUpdates=all";
-  const put = () =>
-    request(db, deps, eventUrl(googleCalendarId, body.id) + query, Anything, {
-      method: "PUT",
-      body,
-    });
+  body: InvitingBody,
+  tellGuests: boolean,
+): Promise<Written> {
+  const put = () => replaceCopy(db, deps, googleCalendarId, body, tellGuests);
   try {
-    await put();
+    return await put();
   } catch (error) {
     if (!isGone(error)) throw error;
     try {
-      await request(
+      const answer = await request(
         db,
         deps,
-        calendarUrl(googleCalendarId, "/events") + query,
-        Made,
+        calendarUrl(googleCalendarId, `/events${updatesTo(tellGuests)}`),
+        Copy,
         { method: "POST", body },
       );
+      return writtenAs(body, answer);
     } catch (inner) {
       // Google keeps a deleted event's id, so that copy is brought back.
       if (!(inner instanceof GoogleRequestFailed && inner.status === 409))
         throw inner;
-      await put();
+      return put();
     }
   }
-  await recordCopy(db, eventId, googleCalendarId);
 }
 
 const EventPayload = z.object({
@@ -576,10 +1151,30 @@ const EventPayload = z.object({
   guestId: z.uuid().optional(),
 });
 
+const GuestListsPayload = z.object({ eventIds: z.array(z.uuid()) });
+
+/** Changes only this, so whatever else changed still reaches the guests from its own row. */
+async function hideGuestList(db: Database, deps: Deps, eventId: string) {
+  const on = await copyOf(db, eventId);
+  if (!on) return;
+  try {
+    await request(
+      db,
+      deps,
+      eventUrl(on, googleEventId(eventId), "?sendUpdates=none"),
+      Anything,
+      { method: "PATCH", body: { guestsCanSeeOtherGuests: false } },
+    );
+  } catch (error) {
+    if (!isGone(error)) throw error;
+  }
+}
+
 /** The handlers for the kinds server/calendars.ts queues. */
 export function googleCalendarHandlers(deps: Deps = {}): Handlers {
   return {
     [CALENDAR_KIND]: createCalendar(deps),
+    [PRIVATE_CALENDAR_KIND]: createPrivateCalendar(deps),
     [CALENDAR_NAME_KIND]: renameCalendar(deps),
     [CALENDAR_SHARING_KIND]: shareCalendar(deps),
     [CALENDAR_DELETE_KIND]: deleteCalendar(deps),
@@ -590,7 +1185,16 @@ export function googleCalendarHandlers(deps: Deps = {}): Handlers {
     // A guest was added, removed or answered for: the same write.
     [GUEST_KIND]: async ({ payload, step, db }) => {
       const { eventId, guestId } = EventPayload.parse(payload);
-      await syncEvent(db, deps, step, eventId, "guests:", guestId);
+      await syncEvent(db, deps, step, eventId, "guests:", {
+        answeredGuestId: guestId,
+      });
+    },
+    // The day's share of events to hide guests from each other on.
+    [GUEST_LISTS_KIND]: async ({ payload, step, db }) => {
+      const { eventIds } = GuestListsPayload.parse(payload);
+      for (const eventId of eventIds) {
+        await step(`event:${eventId}`, () => hideGuestList(db, deps, eventId));
+      }
     },
   };
 }
@@ -606,13 +1210,13 @@ async function listGoogleEvents(
   db: Database,
   deps: Deps,
   googleCalendarId: string,
-  from: Date,
+  from?: Date,
 ): Promise<GoogleEvent[]> {
   const all: GoogleEvent[] = [];
   let pageToken: string | undefined;
   do {
     const query = new URLSearchParams({
-      timeMin: from.toISOString(),
+      ...(from ? { timeMin: from.toISOString() } : {}),
       maxResults: "2500",
       ...(pageToken ? { pageToken } : {}),
     });
@@ -634,9 +1238,10 @@ const atOnce: Step = (_name, fn) => fn();
 /**
  * Compares each chapter calendar's recent and upcoming events in Google with
  * HQ's, and puts back whatever differs: a copy changed or deleted in Google,
- * one on the wrong calendar, and events HQ doesn't have. A calendar missing
- * from Google is queued to be made, and a repair that fails is left to the
- * outbox, which retries it.
+ * one on the wrong calendar, and events HQ doesn't have. A calendar only some
+ * people can see is made private again if Google lets anyone read it. A
+ * calendar missing from Google is queued to be made, and a repair that fails is
+ * left to the outbox, which retries it.
  */
 export async function checkGoogleCalendars(
   db: Database,
@@ -661,14 +1266,15 @@ export async function checkGoogleCalendars(
   }
 
   const from = new Date(now().getTime() - CHECK_FROM_MS);
-  const { timeZone } = await getChapterSettings(db);
+  const settings = await getChapterSettings(db);
+  const { timeZone } = settings;
   const recent = await db.select().from(events).where(gt(events.endsAt, from));
-  const copied = new Set(
+  const copied = new Map(
     recent.length === 0
       ? []
       : (
           await db
-            .select({ eventId: googleEventCopies.eventId })
+            .select()
             .from(googleEventCopies)
             .where(
               inArray(
@@ -676,20 +1282,20 @@ export async function checkGoogleCalendars(
                 recent.map((e) => e.id),
               ),
             )
-        ).map((c) => c.eventId),
+        ).map((c) => [c.eventId, c] as const),
   );
   // Where each recent HQ event belongs in Google, by Google's event id.
   const belongs = new Map<string, { event: EventRow; on: string | null }>();
   for (const event of recent) {
     // A cancelled one belongs on none, so a copy found anywhere is removed.
-    const target = event.cancelledAt ? null : await eventCalendar(db, event.id);
+    const target = event.cancelledAt ? null : await placeInGoogle(db, event);
     belongs.set(googleEventId(event.id), {
       event,
       on: target?.googleCalendarId ?? null,
     });
   }
 
-  const made = await db
+  const chapterCalendars = await db
     .select({
       id: calendars.id,
       name: calendars.name,
@@ -697,8 +1303,37 @@ export async function checkGoogleCalendars(
     })
     .from(calendars)
     .where(isNotNull(calendars.googleCalendarId));
+  const ownId = await privateCalendarId(db);
+  const made = [
+    ...chapterCalendars,
+    // HQ's own private one has no calendar in HQ.
+    ...(ownId
+      ? [{ id: null, name: appName(settings), googleCalendarId: ownId }]
+      : []),
+  ];
+  const invited = Map.groupBy(
+    await db
+      .select({ eventId: eventGuests.eventId, email: eventGuests.email })
+      .from(eventGuests)
+      .where(isNotNull(eventGuests.email)),
+    (g) => g.eventId,
+  );
+  /** Google's copy says what HQ sent, or has only been tidied by Google since. */
+  const upToDate = (copy: GoogleEvent, event: EventRow) => {
+    const body = googleBody(event, timeZone);
+    if (matches(copy, body)) return true;
+    const last = copied.get(event.id);
+    const guests = (invited.get(event.id) ?? []).map((g) => ({
+      email: g.email!,
+    }));
+    return (
+      last?.sentHash === sentHash(body, guests) &&
+      last.returnedHash === detailsHash(copy)
+    );
+  };
   const seen = new Set<string>();
   const repair = new Set<string>();
+  const guestsToHide: EventRow[] = [];
   const strays: { googleCalendarId: string; googleId: string }[] = [];
   for (const calendar of made) {
     const googleCalendarId = calendar.googleCalendarId!;
@@ -718,20 +1353,36 @@ export async function checkGoogleCalendars(
         });
         result.repaired++;
       }
+      if (
+        !(calendar.id && (await isForEveryone(db, calendar.id))) &&
+        (await isPublicInGoogle(db, deps, googleCalendarId))
+      ) {
+        if (calendar.id) {
+          await matchSharing(db, deps, calendar.id, googleCalendarId);
+        } else {
+          await makePrivate(db, deps, googleCalendarId);
+        }
+        result.repaired++;
+      }
       found = await listGoogleEvents(db, deps, googleCalendarId, from);
     } catch (error) {
       // Everything waits for the account to be connected again.
       if (error instanceof GoogleConnectionBroken) return result;
       if (!isGone(error)) throw error;
       // Deleted in Google: it's made again, and its events written into it.
-      await db
-        .update(calendars)
-        .set({ googleCalendarId: null })
-        .where(eq(calendars.id, calendar.id));
-      await db
-        .delete(googleEventCopies)
-        .where(eq(googleEventCopies.googleCalendarId, googleCalendarId));
-      await queueCalendarCreate(db, calendar.id, today);
+      await forgetCalendar(db, googleCalendarId);
+      if (calendar.id) {
+        await db
+          .update(calendars)
+          .set({ googleCalendarId: null })
+          .where(eq(calendars.id, calendar.id));
+        await queueCalendarCreate(db, calendar.id, today);
+      } else {
+        await db
+          .delete(chapterSettings)
+          .where(eq(chapterSettings.name, PRIVATE_CALENDAR_ROW));
+        await queuePrivateCalendarCreate(db, today);
+      }
       result.queued++;
       continue;
     }
@@ -741,16 +1392,19 @@ export async function checkGoogleCalendars(
       if (!hq) {
         strays.push({ googleCalendarId, googleId: copy.id });
       } else if (hq.on !== googleCalendarId) {
-        // HQ may have no record of a cancelled event's copy, so where it
-        // was found is where it's removed from.
-        if (hq.event.cancelledAt) {
-          await recordCopy(db, hq.event.id, googleCalendarId);
-        }
+        // HQ's record may say it's elsewhere or nowhere, so where it was
+        // found is noted for the repair to look at.
+        await noteCopy(db, hq.event.id, googleCalendarId);
         repair.add(hq.event.id);
       } else {
         seen.add(copy.id);
-        if (!matches(copy, googleBody(hq.event, timeZone))) {
+        if (!upToDate(copy, hq.event)) {
           repair.add(hq.event.id);
+        } else if (
+          copy.guestsCanSeeOtherGuests !== false &&
+          invited.has(hq.event.id)
+        ) {
+          guestsToHide.push(hq.event);
         }
       }
     }
@@ -760,6 +1414,14 @@ export async function checkGoogleCalendars(
     if (!seen.has(googleId) && (on || copied.has(event.id))) {
       repair.add(event.id);
     }
+  }
+
+  // Copies whose write was never confirmed, however long ago the event was.
+  for (const { eventId } of await db
+    .select({ eventId: googleCopyWrites.eventId })
+    .from(googleCopyWrites)
+    .where(notSending())) {
+    repair.add(eventId);
   }
 
   for (const eventId of repair) {
@@ -772,6 +1434,18 @@ export async function checkGoogleCalendars(
       await queueEventSync(db, eventId);
       result.queued++;
     }
+  }
+  if (guestsToHide.length) {
+    guestsToHide.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    // One row a day, however often the check runs.
+    const queued = await queueSideEffect(db, {
+      key: `${GUEST_LISTS_KIND}:${today}`,
+      kind: GUEST_LISTS_KIND,
+      payload: {
+        eventIds: guestsToHide.slice(0, GUEST_LISTS_A_DAY).map((e) => e.id),
+      },
+    });
+    if (queued) result.queued++;
   }
   for (const stray of strays) {
     try {

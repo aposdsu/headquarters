@@ -1566,6 +1566,9 @@ export const calendars = pgTable(
     color: text("color").notNull(),
     // Google's id for it, once the outbox has made it there.
     googleCalendarId: text("google_calendar_id"),
+    // Since when a calendar for everyone has waited to be public in Google.
+    // Null once it is, and for one only some people can see.
+    openingSince: timestamp("opening_since", { withTimezone: true }),
     // Set for a subscribed calendar: a Google calendar someone else owns,
     // which HQ only reads. Null for HQ's own calendars.
     subscribedGoogleId: text("subscribed_google_id").unique(),
@@ -1832,6 +1835,9 @@ export const events = pgTable(
     calendarId: uuid("calendar_id").references(() => calendars.id, {
       onDelete: "set null",
     }),
+    // It has been on a calendar only some people can see, so it stays off
+    // public Google calendars until someone opens it to everyone themselves.
+    keepOffPublic: boolean("keep_off_public").notNull().default(false),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -1941,7 +1947,29 @@ export const events = pgTable(
 export const googleEventCopies = pgTable("google_event_copies", {
   eventId: uuid("event_id").primaryKey(),
   googleCalendarId: text("google_calendar_id").notNull(),
+  // What HQ last sent, guest list included, and the details Google answered it
+  // with, as hashes. Google can tidy a description, so its text alone doesn't
+  // say whether a copy is up to date. Null until a write is confirmed.
+  sentHash: text("sent_hash"),
+  returnedHash: text("returned_hash"),
 });
+
+/**
+ * Where else in Google a copy of an event may be: noted before HQ writes one
+ * and deleted once Google has said it's there, so a copy whose answer never
+ * came is still found.
+ */
+export const googleCopyWrites = pgTable(
+  "google_copy_writes",
+  {
+    eventId: uuid("event_id").notNull(),
+    googleCalendarId: text("google_calendar_id").notNull(),
+    // Google may still be carrying the write out until then. Null once it has
+    // answered.
+    sendingUntil: timestamp("sending_until", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.googleCalendarId] })],
+);
 
 /**
  * What an event gives: for attending, extra for running it (the organiser

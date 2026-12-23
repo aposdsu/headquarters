@@ -10,6 +10,7 @@ import {
   groups,
 } from "../../server/db/schema.ts";
 import { officer, tag } from "./closing-helpers";
+import { makeAudienceEvent } from "./events-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Calendars in chapter settings, screens. Who sees what, Google and the
@@ -255,6 +256,184 @@ test("Confirm a calendar whose only choice was deleted shows nothing chosen, and
     await click(page.getByRole("button", { name: "Save changes" }));
     await expect.poll(c.name).toBe(`Renamed ${t}`);
     expect(await c.groupIds()).toEqual([live!.id]);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm the delete dialog of a calendar only some people can see says the same people see each event in HQ and people outside the chapter still see none", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const c = await calendarFor(t, [{ deleted: false }]);
+  try {
+    await makeAudienceEvent({ title: `Retreat ${t}`, calendarId: c.id });
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await click(page.getByRole("button", { name: "Delete calendar…" }));
+    await expect(
+      dialog(page).getByText(
+        "The same people can see each event in HQ, and people outside the chapter still can't see any of them.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "delete-limited-calendar");
+    await click(dialog(page).getByRole("button", { name: "Cancel" }));
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm opening a calendar only some people can see to everyone says it becomes public in Google and that events from other such calendars stay off it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const c = await calendarFor(t, [{ deleted: false }]);
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await click(
+      main(page).getByRole("combobox", { name: "Who can see it" }).first(),
+    );
+    await click(
+      page.getByRole("option", { name: "Everyone in the chapter" }).first(),
+    );
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(
+      dialog(page).getByText(
+        "It becomes public in Google: anyone with its link can see its events, past ones included. Events that came from another calendar only some people can see stay off it.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "calendar-becomes-public");
+  } finally {
+    await c.remove();
+  }
+});
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+
+/** A calendar for everyone that Google has been opening for this long, or has open. */
+async function openingCalendar(t: string) {
+  const db = getDb();
+  const [made] = await db
+    .insert(calendars)
+    .values({
+      name: `Opening ${t}`,
+      color: "blue",
+      googleCalendarId: `opening-${t}@group.calendar.google.com`,
+    })
+    .returning();
+  const id = made!.id;
+  return {
+    id,
+    name: made!.name,
+    since: (ago: number | null) =>
+      db
+        .update(calendars)
+        .set({
+          openingSince: ago === null ? null : new Date(Date.now() - ago),
+        })
+        .where(eq(calendars.id, id)),
+    remove: () => db.delete(calendars).where(eq(calendars.id, id)),
+  };
+}
+
+const AT_FIRST =
+  "Google is opening it to people outside the chapter. That usually takes a few minutes.";
+const PRIVATE_STILL =
+  "HQ couldn't check all its events in Google, so it stays private there. Everyone in the chapter sees it already.";
+const TRIES_AGAIN = `${PRIVATE_STILL} HQ tries again at least once a day.`;
+const STILL_TRYING = `${PRIVATE_STILL} HQ is still trying. Ask the system admin to look into it.`;
+const NOT_OPEN = "Not open yet";
+
+test("Confirm a calendar Google is still opening says so on its page, then warns there and in the list, until it's open", async ({
+  context,
+  page,
+}, testInfo) => {
+  const c = await openingCalendar(tag());
+  const flash = `People outside the chapter can't see ${c.name} yet.`;
+  const said = (words: string) => main(page).getByText(words).first();
+  const unsaid = async (...words: string[]) => {
+    for (const w of words) await expect(main(page).getByText(w)).toHaveCount(0);
+  };
+  const row = () => main(page).getByRole("link", { name: new RegExp(c.name) });
+  const openPage = async () => {
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await expect(page.getByLabel("Name")).toBeVisible();
+  };
+  try {
+    await signIn(context, SEEDED.admin);
+
+    await c.since(3 * MINUTE);
+    await openPage();
+    await expect(said(AT_FIRST)).toBeVisible();
+    await unsaid(flash, PRIVATE_STILL);
+    await shot(page, testInfo, "calendar-opening");
+    await page.goto(CALENDARS);
+    await expect(row()).toBeVisible();
+    await expect(row()).not.toContainText(NOT_OPEN);
+
+    for (const [ago, second, other] of [
+      [11 * MINUTE, TRIES_AGAIN, STILL_TRYING],
+      [47 * HOUR, TRIES_AGAIN, STILL_TRYING],
+      [49 * HOUR, STILL_TRYING, TRIES_AGAIN],
+    ] as const) {
+      await c.since(ago);
+      await openPage();
+      await expect(said(flash)).toBeVisible();
+      await expect(said(second)).toBeVisible();
+      await unsaid(AT_FIRST, other);
+      await page.goto(CALENDARS);
+      await expect(row()).toContainText(NOT_OPEN);
+    }
+    await openPage();
+    await shot(page, testInfo, "calendar-not-open-yet");
+
+    await c.since(null);
+    await openPage();
+    await unsaid(AT_FIRST, flash, PRIVATE_STILL);
+    await page.goto(CALENDARS);
+    await expect(row()).toBeVisible();
+    await expect(row()).not.toContainText(NOT_OPEN);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm the share screen of a calendar Google is still opening has no public address and says its links show when it's ready", async ({
+  context,
+  page,
+}, testInfo) => {
+  const c = await openingCalendar(tag());
+  const waiting =
+    "HQ is still opening this calendar in Google. Its links show here when it's ready.";
+  const sheet = page.getByRole("dialog", { name: `Share ${c.name} calendar` });
+  const openShare = async () => {
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await click(main(page).getByRole("button", { name: "Share", exact: true }));
+    await expect(sheet).toBeVisible();
+  };
+  try {
+    await signIn(context, SEEDED.admin);
+
+    await c.since(3 * MINUTE);
+    await openShare();
+    await expect(sheet.getByText(waiting)).toBeVisible();
+    await expect(sheet.getByText("Public URL to this calendar")).toHaveCount(0);
+    await expect(sheet.getByText("Public address in iCal format")).toHaveCount(
+      0,
+    );
+    await expect(sheet).not.toContainText("calendar.google.com");
+    await shot(page, testInfo, "share-while-opening");
+
+    await c.since(null);
+    await openShare();
+    await expect(sheet.getByText("Public URL to this calendar")).toBeVisible();
+    await expect(sheet.getByText(waiting)).toHaveCount(0);
   } finally {
     await c.remove();
   }

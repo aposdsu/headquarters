@@ -37,6 +37,7 @@ import {
   queueCalendarDelete,
   queueCalendarRename,
   queueCalendarSharing,
+  watchCalendars,
   type CalendarAudience,
 } from "../calendars.ts";
 import { now } from "../clock.ts";
@@ -568,6 +569,7 @@ export const deleteCalendar = defineAction({
       throw new InvalidInput("moveTo", MOVE_ERROR);
     }
     await keepReach(tx, calendar.id, on);
+    const markMoved = await watchCalendars(tx, on);
     const moving = await eventsToMove(tx, calendar.id);
     if (input.moveTo && on.length) {
       await tx
@@ -580,6 +582,7 @@ export const deleteCalendar = defineAction({
     }
     // Events still on it go back to their main requirement's calendar.
     await tx.delete(calendars).where(eq(calendars.id, calendar.id));
+    await markMoved();
     return { id: calendar.id, name: calendar.name };
   },
   audit: audit("Deleted a calendar"),
@@ -980,6 +983,8 @@ export const describeCalendarSharing = defineRead({
     const adding = await addingSettings(db, actor.memberId);
     return {
       public: isPublic,
+      /** Google hasn't opened it to everyone yet. */
+      opening: calendar.openingSince !== null,
       addresses: await calendarAddresses(db, calendar),
       people: shares ? (await calendarSharing(db, calendar.id)).people : null,
       adding: adding !== null && adding.on && !adding.stopped,

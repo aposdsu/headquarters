@@ -27,6 +27,7 @@ import {
   subscribe,
 } from "./actions";
 import type { CalendarFormData } from "./form-data";
+import { OPENING } from "./opening-words";
 
 // A chapter calendar's form: its name, color and who can see it. Saving a
 // change that takes it away from people asks first, and deleting it asks
@@ -101,6 +102,8 @@ export function CalendarForm({
     name: string;
     color: RequirementColor;
     audience: AnnouncementAudience;
+    /** It's for everyone, and Google is still opening it. */
+    openingSoon?: boolean;
   } | null;
   data: CalendarFormData;
   /** The other chapter calendars its events can move to. */
@@ -436,6 +439,9 @@ export function CalendarForm({
           <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
             People with Manage calendars always see every calendar.
           </p>
+          {kind === "everyone" && calendar?.openingSoon && (
+            <p className={cn("mt-1 text-fg-muted", TYPE.small)}>{OPENING}</p>
+          )}
           {kind !== "everyone" && (
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
               {subscribed
@@ -585,7 +591,8 @@ export function CalendarForm({
             <p className="mt-3">
               {change.google === "private"
                 ? "It becomes private in Google, so its public link and its events' public links stop working."
-                : "It becomes public in Google: anyone with its link can see its events."}
+                : // Placeholder copy, not yet worded by the designer.
+                  "It becomes public in Google: anyone with its link can see its events, past ones included. Events that came from another calendar only some people can see stay off it."}
             </p>
           )}
         </DialogContent>
@@ -658,8 +665,8 @@ export function CalendarForm({
               </Field>
               {calendar?.audience.kind !== "everyone" && (
                 <p className={cn("text-fg-muted", TYPE.small)}>
-                  Each event keeps who could see it, so moving them shows them
-                  to nobody new.
+                  The same people can see each event in HQ, and people outside
+                  the chapter still can&apos;t see any of them.
                 </p>
               )}
             </div>

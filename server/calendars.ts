@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { AudienceRow } from "./audience.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
@@ -7,9 +7,11 @@ import {
   calendarAudiences,
   calendarEditors,
   calendars,
+  chapterSettings,
   eventCredits,
   events,
   requirements,
+  type EventAudience,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import { queueEventCopies } from "./google/member-copies.ts";
@@ -25,6 +27,7 @@ export const CALENDAR_KIND = "google-calendar";
 export const CALENDAR_NAME_KIND = "google-calendar-name";
 export const CALENDAR_DELETE_KIND = "google-calendar-delete";
 export const CALENDAR_SHARING_KIND = "google-calendar-sharing";
+export const PRIVATE_CALENDAR_KIND = "google-private-calendar";
 export const EVENT_KIND = "google-event";
 export const GUEST_KIND = "google-event-attendees";
 
@@ -43,11 +46,46 @@ export async function queueCalendarCreate(
   calendarId: string,
   again?: string,
 ): Promise<boolean> {
+  await noteOpening(tx, calendarId);
   return queueSideEffect(tx, {
     key: `${CALENDAR_KIND}:${calendarId}${again ? `:${again}` : ""}`,
     kind: CALENDAR_KIND,
     payload: { calendarId },
   });
+}
+
+/**
+ * Notes since when a calendar for everyone has waited to be public in Google,
+ * keeping the first time while it's still waiting, and clears it for any other.
+ */
+export async function noteOpening(
+  tx: Database,
+  calendarId: string,
+): Promise<void> {
+  const openingSince = (await isForEveryone(tx, calendarId))
+    ? sql`coalesce(${calendars.openingSince}, ${now()})`
+    : null;
+  await tx
+    .update(calendars)
+    .set({ openingSince })
+    .where(eq(calendars.id, calendarId));
+}
+
+/** How long a calendar has waited to open: minutes are usual, days need someone to look into it. */
+export type Opening = "soon" | "late" | "stuck";
+
+const LATE_MS = 10 * 60 * 1000;
+// The third day.
+const STUCK_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** Null for a calendar that's public in Google, or isn't for everyone. */
+export function openingOf(calendar: {
+  audience: CalendarAudience;
+  openingSince: Date | null;
+}): Opening | null {
+  if (calendar.audience !== "everyone" || !calendar.openingSince) return null;
+  const waited = now().getTime() - calendar.openingSince.getTime();
+  return waited >= STUCK_MS ? "stuck" : waited >= LATE_MS ? "late" : "soon";
 }
 
 /**
@@ -58,6 +96,7 @@ export async function queueCalendarSharing(
   tx: Database,
   calendarId: string,
 ): Promise<void> {
+  await noteOpening(tx, calendarId);
   await queueSideEffect(tx, {
     key: `${CALENDAR_SHARING_KIND}:${calendarId}:${randomUUID()}`,
     kind: CALENDAR_SHARING_KIND,
@@ -178,6 +217,173 @@ export async function eventCalendar(
   return main?.calendar ?? null;
 }
 
+/** Whether everyone in the chapter can see the calendar, which makes it public in Google. False once it's deleted. */
+export async function isForEveryone(
+  db: Database,
+  calendarId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ limitedBy: calendarAudiences.id })
+    .from(calendars)
+    .leftJoin(calendarAudiences, eq(calendarAudiences.calendarId, calendars.id))
+    .where(eq(calendars.id, calendarId))
+    .limit(1);
+  return row !== undefined && row.limitedBy === null;
+}
+
+/** What decides where an event may be in Google. */
+type Audienced = {
+  keepOffPublic: boolean;
+  whoCanSee: EventAudience | "everyone" | null;
+};
+
+/**
+ * May this event be on this Google calendar? One that has been on a calendar
+ * only some people can see goes only on private ones. The event's own "Who can
+ * see it" applies in HQ, so it isn't asked here.
+ */
+export function mayBeOnGoogle(
+  event: Audienced,
+  calendarIsPublic: boolean,
+): boolean {
+  if (!calendarIsPublic) return true;
+  return !event.keepOffPublic;
+}
+
+// The chapter_settings row holding Google's id for HQ's own private calendar.
+export const PRIVATE_CALENDAR_ROW = "privateGoogleCalendar";
+
+/** Google's id for the private calendar HQ keeps for events that can't go on their own, once it's made. */
+export async function privateCalendarId(db: Database): Promise<string | null> {
+  const [row] = await db
+    .select({ value: chapterSettings.value })
+    .from(chapterSettings)
+    .where(eq(chapterSettings.name, PRIVATE_CALENDAR_ROW));
+  return row?.value ?? null;
+}
+
+/** Queues making HQ's private calendar, as `queueCalendarCreate` does a chapter calendar. */
+export async function queuePrivateCalendarCreate(
+  tx: Database,
+  again?: string,
+): Promise<boolean> {
+  return queueSideEffect(tx, {
+    key: `${PRIVATE_CALENDAR_KIND}${again ? `:${again}` : ""}`,
+    kind: PRIVATE_CALENDAR_KIND,
+    payload: {},
+  });
+}
+
+/** Where an event's copy goes in Google. */
+export type GooglePlace = {
+  /** The chapter's calendar; null for HQ's own private one. */
+  calendarId: string | null;
+  /** Anyone can read what's on it. */
+  isPublic: boolean;
+  /** Null until the calendar is made there. */
+  googleCalendarId: string | null;
+  /** Queues making it; true when this call queued it. */
+  queueCreate: () => Promise<boolean>;
+};
+
+/**
+ * The Google calendar an event goes on: its own calendar's, or HQ's private
+ * one when it can't be there. Guests keep their invitation either way. Null
+ * for an event on no calendar.
+ */
+export async function placeInGoogle(
+  db: Database,
+  event: Audienced & { id: string },
+): Promise<GooglePlace | null> {
+  const calendar = await eventCalendar(db, event.id);
+  if (!calendar) return null;
+  const isPublic = await isForEveryone(db, calendar.id);
+  if (mayBeOnGoogle(event, isPublic)) {
+    return {
+      calendarId: calendar.id,
+      isPublic,
+      googleCalendarId: calendar.googleCalendarId,
+      queueCreate: () => queueCalendarCreate(db, calendar.id),
+    };
+  }
+  return {
+    calendarId: null,
+    isPublic: false,
+    googleCalendarId: await privateCalendarId(db),
+    queueCreate: () => queuePrivateCalendarCreate(db),
+  };
+}
+
+/** Which of these events are on a calendar only some people can see, with that calendar. */
+async function onLimitedCalendars(
+  tx: Database,
+  eventIds: string[],
+): Promise<Map<string, string>> {
+  if (!eventIds.length) return new Map();
+  const on = await eventsWithCalendar(tx).where(inArray(events.id, eventIds));
+  const audiences = await loadCalendarAudiences(tx);
+  return new Map(
+    on.flatMap(({ eventId, calendarId }) =>
+      calendarId && whoCanSeeCalendar(audiences, calendarId) !== "everyone"
+        ? [[eventId, calendarId] as const]
+        : [],
+    ),
+  );
+}
+
+/**
+ * Call before a change that can move events to another calendar, and call what
+ * it answers once they've moved: each that left a calendar only some people
+ * can see is kept off public Google calendars from then on.
+ */
+export async function watchCalendars(
+  tx: Database,
+  eventIds: string[],
+): Promise<() => Promise<void>> {
+  const before = await onLimitedCalendars(tx, eventIds);
+  return async () => {
+    if (!before.size) return;
+    const after = await eventsWithCalendar(tx).where(
+      inArray(events.id, [...before.keys()]),
+    );
+    const left = after
+      .filter((e) => e.calendarId !== before.get(e.eventId))
+      .map((e) => e.eventId);
+    if (!left.length) return;
+    await tx
+      .update(events)
+      .set({ keepOffPublic: true })
+      .where(inArray(events.id, left));
+  };
+}
+
+/**
+ * Lets events kept off public Google calendars on them again, once someone has
+ * opened them to everyone in the chapter: those of these that everyone can
+ * see now, on a calendar for everyone. Answers which ones.
+ */
+export async function allowOnPublic(
+  tx: Database,
+  eventIds: string[],
+): Promise<string[]> {
+  const limited = await onLimitedCalendars(tx, eventIds);
+  const open = eventIds.filter((id) => !limited.has(id));
+  if (!open.length) return [];
+  const allowed = await tx
+    .update(events)
+    .set({ keepOffPublic: false })
+    .where(
+      and(
+        inArray(events.id, open),
+        eq(events.keepOffPublic, true),
+        isNull(events.whoCanSee),
+        isNull(events.suggestionState),
+      ),
+    )
+    .returning({ id: events.id });
+  return allowed.map((e) => e.id);
+}
+
 /** Who can see a calendar: its audience rows, or everyone in the chapter with none. */
 export type CalendarAudience = "everyone" | AudienceRow[];
 
@@ -243,6 +449,8 @@ export type CalendarSummary = {
   /** A Google calendar someone else owns, which HQ only reads. */
   subscribed: boolean;
   audience: CalendarAudience;
+  /** Since when it has waited to be public in Google; null when it isn't waiting. */
+  openingSince: Date | null;
   /** Events on it that haven't started yet, cancelled ones left out. */
   upcomingEvents: number;
 };
@@ -253,6 +461,7 @@ const summary = {
   color: calendars.color,
   requirementId: calendars.requirementId,
   googleId: calendars.googleCalendarId,
+  openingSince: calendars.openingSince,
   subscribed: sql<boolean>`${calendars.subscribedGoogleId} is not null`,
 };
 
