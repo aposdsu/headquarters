@@ -76,6 +76,7 @@ export function standInService(
         state: {
           version: 1,
           kind,
+          startedBy: me.id,
           name: (kind === "group" && name) || null,
           description: null,
           photo: null,

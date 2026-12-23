@@ -2,6 +2,7 @@ import { z } from "zod";
 import { connectLive } from "@/lib/messages/client";
 import { keepTyped, readTyped } from "@/lib/messages/drafts";
 import type { ActionResult } from "@/server/actions/define";
+import { within15s } from "@/lib/utils";
 import { startChatWith } from "./actions";
 import type { MessagesService } from "./service";
 
@@ -16,9 +17,18 @@ const person = z.object({
 });
 const everyone = z.object({ people: z.array(person) });
 
+/**
+ * What an action answers, or null when it fails or takes over 15 seconds, so
+ * nothing on the page waits for good. Every call to HQ goes through this or has
+ * a limit of its own.
+ */
+export const answered = <T>(
+  action: Promise<ActionResult<T>>,
+): Promise<ActionResult<T> | null> => within15s(action).catch(() => null);
+
 /** Why an action said no, in its own words, or null for one with none to show. */
-export function wordsOf(result: ActionResult<unknown>): string | null {
-  if (result.ok || result.error !== "invalid-input") return null;
+export function wordsOf(result: ActionResult<unknown> | null): string | null {
+  if (!result || result.ok || result.error !== "invalid-input") return null;
   return Object.values(result.fieldErrors)[0]?.[0] ?? null;
 }
 
@@ -49,14 +59,16 @@ export function liveService(me: string): MessagesService {
     },
     async people() {
       // The browser keeps the answer for an hour.
-      const answer = await fetch("/api/messages/people");
+      const answer = await fetch("/api/messages/people", {
+        signal: AbortSignal.timeout(15_000),
+      });
       if (!answer.ok) throw new Error("HQ didn't list the members.");
       return everyone.parse(await answer.json()).people;
     },
     async startChat(memberIds, name) {
       const id = crypto.randomUUID();
-      const result = await startChatWith({ id, memberIds, name });
-      return result.ok
+      const result = await answered(startChatWith({ id, memberIds, name }));
+      return result?.ok
         ? {
             ok: true,
             chatId: result.data.id,

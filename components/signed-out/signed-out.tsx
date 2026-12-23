@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { dropDrafts } from "@/lib/drafts";
 import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
 import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
+import { dropTyped } from "@/lib/messages/drafts";
 import { onSaveAnswers, type Refused } from "@/lib/signed-out";
 import {
   changedForms,
@@ -54,6 +55,7 @@ export function SignedOut({
     if (signIn !== "/session-ended") return;
     try {
       dropDrafts(sessionStorage, owner);
+      dropTyped(sessionStorage, owner);
     } catch {
       // Storage is turned off, so nothing was kept.
     }

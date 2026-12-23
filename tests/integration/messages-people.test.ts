@@ -378,6 +378,8 @@ it("leaves everyone's place alone in a chat that can only be read", async () => 
   );
   await t.db.transaction((tx) => leaveChats(tx, a));
   expect(await t.db.$count(chatMembers, isNull(chatMembers.leftAt))).toBe(2);
+  // Nobody started it: it's the chapter's.
+  expect((await loadChatState(t.db, chat!.id))!.startedBy).toBeUndefined();
 });
 
 it("tells the service about a device's old owner when it changes hands", async () => {
@@ -503,6 +505,8 @@ it("calls someone whose account was deleted a former member, in their chats and 
     .set({ accountId: null, removedAt: TODAY, deletedAt: TODAY })
     .where(eq(members.id, b));
   const state = (await loadChatState(t.db, chat.id))!;
+  // Until someone writes in it, only they are told of it.
+  expect(state.startedBy).toBe(a);
   expect(state.people.find((p) => p.memberId === b)).toMatchObject({
     name: "Former member",
     gone: "account-deleted",
