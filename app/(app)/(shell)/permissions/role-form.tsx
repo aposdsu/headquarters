@@ -70,13 +70,15 @@ export function RoleForm({
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const shown = (permissions: string[]) =>
+    permissions.filter((p) => !hidden.includes(p));
   // One id for this form, so a double submit or a retry makes one role.
   const [id] = useState(() => crypto.randomUUID());
 
   const change = (nextName: string, nextChosen: string[]) => {
     setName(nextName);
     setChosen(nextChosen);
-    if (checked) setErrors(check(nextName, nextChosen));
+    if (checked) setErrors(check(nextName, shown(nextChosen)));
   };
   const toggle = (permission: string, on: boolean) =>
     change(
@@ -90,7 +92,7 @@ export function RoleForm({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const found = check(name, chosen);
+    const found = check(name, shown(chosen));
     setChecked(true);
     setErrors(found);
     if (found.name || found.permissions) return showFirst(found);
@@ -172,7 +174,7 @@ export function RoleForm({
             id="permissions-count"
             className={cn("mt-1 text-fg-muted", TYPE.small)}
           >
-            {chosen.filter((p) => !hidden.includes(p)).length} chosen
+            {shown(chosen).length} chosen
           </p>
           {errors.permissions && (
             <FieldError id="permissions-error">{errors.permissions}</FieldError>

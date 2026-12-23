@@ -12,6 +12,7 @@ import { loadPositionNames } from "../position-names.ts";
 import { listTerms, termForToday } from "../terms.ts";
 import { loadAccess, type Source } from "./check.ts";
 import { PERMISSIONS, type Permission } from "./list.ts";
+import { hiddenPermissions } from "./offered.ts";
 
 /** A source with everything its line names. */
 export type NamedSource =
@@ -151,9 +152,11 @@ export async function loadPermissionSources(db: Database, memberId: string) {
     ];
   }
 
-  /** In HQ's list order. */
+  const hidden = await hiddenPermissions(db);
+  /** In HQ's list order, without the ones whose feature is off for everyone. */
   const list = (from: Map<Permission, Source[]>): SourcedPermission[] =>
     PERMISSIONS.flatMap((p) => {
+      if (hidden.has(p.name)) return [];
       const sources = from.get(p.name)?.flatMap(named);
       return sources?.length
         ? [{ permission: p.name, label: p.label, heading: p.heading, sources }]
