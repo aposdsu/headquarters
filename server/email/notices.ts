@@ -4,62 +4,100 @@
 // say it gave up on one person while it's still trying another. So each
 // person's own fields decide (the delivery report standard, RFC 3464), and the
 // status code says whose fault it is (RFC 3463).
+//
+// Every mail system writes its own, and of any size, so there's a limit to how
+// much of one is read. The email it returns is never taken for its own words.
 
 /** A piece of an email, as Gmail's API gives it. */
 export type Part = {
   mimeType?: string;
   headers?: { name: string; value: string }[];
-  body?: { data?: string; attachmentId?: string };
+  body?: { size?: number; data?: string; attachmentId?: string };
   parts?: Part[];
 };
 
 export type Notice = {
   /** In lower case: mail to them can never arrive. */
   badAddresses: string[];
+  /** The status codes of the people it gave up on for any other reason. */
+  otherReasons: string[];
   /** False when it holds no reason at all that HQ can read. */
   understood: boolean;
 };
+
+/** As much of a report, or of a notice's own text, as is read. Most take a few KB. */
+export const LONGEST_REPORT = 100_000;
+const DEEPEST = 10;
+const MOST_PARTS = 200;
+/** HQ sends each person an email of their own, so a notice names one or a few. */
+const MOST_PEOPLE = 50;
 
 const DELIVERY_REPORT = "message/delivery-status";
 /** The email that failed, which can hold anything. */
 const RETURNED = new Set(["message/rfc822", "text/rfc822-headers"]);
 
+const typeOf = (part: Part) => part.mimeType?.toLowerCase() ?? "";
+
+/** The notice's own parts, each before what's in it, without the email it returns. */
+function ownParts(message: Part): Part[] {
+  const found: Part[] = [];
+  const add = (part: Part, depth: number) => {
+    if (RETURNED.has(typeOf(part)) || depth > DEEPEST) return;
+    if (found.length >= MOST_PARTS) return;
+    found.push(part);
+    for (const inside of part.parts ?? []) {
+      if (found.length >= MOST_PARTS) return;
+      add(inside, depth + 1);
+    }
+  };
+  add(message, 0);
+  return found;
+}
+
 /** Every part that holds a delivery report, for text Gmail keeps apart from the message. */
 export const reportParts = (message: Part): Part[] =>
-  message.mimeType?.toLowerCase() === DELIVERY_REPORT
-    ? [message]
-    : (message.parts ?? []).flatMap(reportParts);
+  ownParts(message).filter((part) => typeOf(part) === DELIVERY_REPORT);
 
-/** Which addresses the notice says are no good. */
+/** Which addresses the notice says are no good, and why the others failed. */
 export function readNotice(message: Part): Notice {
   const reports = reportParts(message).map(fieldText).join("\n\n");
+  const text = shownText(message);
   // Some mail systems write the same fields in the notice's own text.
-  const people = perPerson(reports || shownText(message));
+  const people = perPerson((reports || text).slice(0, LONGEST_REPORT));
   if (people.length > 0) {
+    const failed = people.filter((p) => p.gaveUp);
     return {
-      badAddresses: people.flatMap((p) =>
-        p.gaveUp && isBadAddress(p.code) ? [p.address] : [],
+      badAddresses: failed
+        .filter((p) => isBadAddress(p.code))
+        .map((p) => p.address),
+      otherReasons: failed.flatMap((p) =>
+        p.code !== null && !isBadAddress(p.code) ? [p.code] : [],
       ),
       understood: people.some((p) => p.code !== null),
     };
   }
   // No fields: the notice names someone, and its text quotes the other server.
   // With several people it can't be told whose answer that is.
-  const text = shownText(message);
+  const listed = header(message, "X-Failed-Recipients")?.slice(
+    0,
+    LONGEST_REPORT,
+  );
   const named = [
     ...new Set(
       (
-        header(message, "X-Failed-Recipients")?.match(ADDRESS) ??
+        listed?.match(ADDRESS) ??
         [...text.matchAll(NOT_DELIVERED_TO)].map((m) => m[1]!)
       ).map(tidy),
     ),
   ];
   const codes = answers(text);
+  const other = codes.find((code) => !isBadAddress(code));
   return {
     badAddresses:
-      named.length === 1 && codes.length > 0 && codes.every(isBadAddress)
+      named.length === 1 && codes.length > 0 && other === undefined
         ? named
         : [],
+    otherReasons: other === undefined ? [] : [other],
     understood: codes.length > 0,
   };
 }
@@ -74,7 +112,7 @@ type Person = {
 
 /** Each person's fields: blocks of "Name: value" lines with an empty line between. */
 function perPerson(text: string): Person[] {
-  return text
+  const people = text
     .replace(/\r\n/g, "\n")
     .split(/\n[ \t]*\n/)
     .flatMap((block) => {
@@ -106,19 +144,23 @@ function perPerson(text: string): Person[] {
         },
       ];
     });
+  return people.slice(0, MOST_PEOPLE);
 }
 
-// About the sender's address, or an address that was fine.
-const NOT_THEIR_ADDRESS = new Set(["5", "7", "8"]);
+/**
+ * The codes that say nobody will ever get mail there: no such mailbox (1), no
+ * such domain (2), not an address at all (3), moved with no new address (6),
+ * and a domain that takes no mail (10). The others about an address say too
+ * little, or are about the sender's.
+ */
+const BAD_ADDRESS = new Set(["5.1.1", "5.1.2", "5.1.3", "5.1.6", "5.1.10"]);
+const isBadAddress = (code: string | null) =>
+  code !== null && BAD_ADDRESS.has(code);
 
-/** For good (5), and because of the address (5.1): nobody has it, or there's no such domain. */
-function isBadAddress(code: string | null): boolean {
-  const [kind, about, detail] = (code ?? "").split(".");
-  return kind === "5" && about === "1" && !NOT_THEIR_ADDRESS.has(detail!);
-}
-
-const ADDRESS = /[^\s<>,;"']+@[^\s<>,;"']+/g;
-const NOT_DELIVERED_TO = /delivered to\s*<?([^\s<>,;"']+@[^\s<>,;"']+)/gi;
+// As long as an address can be.
+const ADDRESS = /[^\s<>,;"'@]{1,64}@[^\s<>,;"'@]{1,255}/g;
+const NOT_DELIVERED_TO =
+  /delivered to\s{0,10}<?([^\s<>,;"'@]{1,64}@[^\s<>,;"'@]{1,255})/gi;
 /** The other server's answer: "550 5.1.1 no such user", or "550-5.1.1". */
 const ANSWERED =
   /\b(?:4\d\d[ -]#?(4\.\d{1,3}\.\d{1,3})|5\d\d[ -]#?(5\.\d{1,3}\.\d{1,3}))\b/g;
@@ -127,33 +169,44 @@ const ANSWERED =
 const answers = (text: string) =>
   [...text.matchAll(ANSWERED)].map((m) => (m[1] ?? m[2])!);
 
-const tidy = (address: string) => address.replace(/[.)]+$/, "").toLowerCase();
+/** Without the full stop or bracket a sentence puts after it. */
+function tidy(address: string): string {
+  let end = address.length;
+  while (end > 0 && /[.)]/.test(address[end - 1]!)) end--;
+  return address.slice(0, end).toLowerCase();
+}
 
 function header(part: Part, name: string): string | undefined {
   return part.headers?.find((h) => h.name.toLowerCase() === name.toLowerCase())
     ?.value;
 }
 
+// Base64 takes four letters for three bytes.
 const ownText = (part: Part) =>
   part.body?.data
-    ? Buffer.from(part.body.data, "base64url").toString("utf8")
+    ? Buffer.from(
+        part.body.data.slice(0, Math.ceil((LONGEST_REPORT * 4) / 3)),
+        "base64url",
+      ).toString("utf8")
     : "";
 
 /** A report's fields as text, also where they were read as parts with headers. */
-function fieldText(part: Part): string {
-  return [
-    ownText(part),
-    ...(part.parts ?? []).map((p) =>
+const fieldText = (report: Part): string =>
+  ownParts(report)
+    .map((part) =>
       [
-        (p.headers ?? []).map((h) => `${h.name}: ${h.value}`).join("\n"),
-        fieldText(p),
+        part === report
+          ? ""
+          : (part.headers ?? [])
+              .slice(0, MOST_PARTS)
+              .map((h) => `${h.name}: ${h.value.slice(0, LONGEST_REPORT)}`)
+              .join("\n"),
+        ownText(part),
       ].join("\n\n"),
-    ),
-  ].join("\n\n");
-}
+    )
+    .join("\n\n")
+    .slice(0, LONGEST_REPORT);
 
 /** What the notice itself says, without the email it returns. */
-function shownText(part: Part): string {
-  if (RETURNED.has(part.mimeType?.toLowerCase() ?? "")) return "";
-  return [ownText(part), ...(part.parts ?? []).map(shownText)].join("\n\n");
-}
+const shownText = (message: Part): string =>
+  ownParts(message).map(ownText).join("\n\n").slice(0, LONGEST_REPORT);

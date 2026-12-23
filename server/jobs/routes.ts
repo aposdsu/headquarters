@@ -29,6 +29,9 @@ type Deps = {
 const DELIVERY_MS = 200 * 1000;
 const SWEEP_MS = 120 * 1000;
 
+/** Reading failure notices: the sweep's last task does it. */
+const DAILY_TASKS_DO = ["bounce-check"];
+
 // QStash calls again this often when a call fails, its own default.
 const QSTASH_RETRIES = 3;
 
@@ -69,7 +72,10 @@ export async function handleSweep(
   // Every pending row, including ones deliveries gave up on. One still
   // failing waits for tomorrow rather than repeating the whole sweep.
   await askInCaseThisDies(request, qstash!);
-  const result = await processOutbox(db, handlers, { limitMs: SWEEP_MS });
+  const result = await processOutbox(db, handlers, {
+    limitMs: SWEEP_MS,
+    leave: DAILY_TASKS_DO,
+  });
 
   let failed = !(await askForTheRest(qstash!, "sweep", result));
   for (const task of tasks) {

@@ -20,10 +20,9 @@ import {
 } from "../google/client.ts";
 import { readRefreshToken } from "../google/tokens.ts";
 import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
-import { scheduleJob } from "../jobs/schedule.ts";
 import { turnFor } from "../jobs/priority.ts";
-import { slotFor } from "../jobs/slots.ts";
-import { appUrl, getQStash } from "../jobs/qstash.ts";
+import { appUrl } from "../jobs/qstash.ts";
+import { bookBounceCheck } from "./bounces.ts";
 import { takesTurns, waitForTurn } from "./pace.ts";
 import { refusedOneEmail, Refusals } from "./refusals.ts";
 
@@ -206,15 +205,7 @@ export async function sendEmails(
     madeProgress();
   }
 
-  // One check reads every notice that has come, so emails share their slot's.
-  const due = addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES);
-  await scheduleJob(db, getQStash(), {
-    key: `bounce-check:${slotFor("deadline", due).toISOString()}`,
-    kind: "bounce-check",
-    payload: {},
-    timing: "deadline",
-    due,
-  });
+  await bookBounceCheck(db, addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES));
   await refusals.finish();
 }
 

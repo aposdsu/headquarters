@@ -27,7 +27,7 @@ const notice = (
       : []),
     {
       mimeType: "message/rfc822",
-      // What was sent can say anything, so it never counts.
+      // What was sent can say anything, so it doesn't count.
       parts: [
         {
           mimeType: "text/plain",
@@ -46,12 +46,15 @@ const REPORTING = "Reporting-MTA: dns; mail.example.net\n\n";
 const bad = (n: Part) => readNotice(n).badAddresses;
 
 it.each([
-  ["5.1.0", true],
+  ["5.1.0", false], // something about the address, but not what
   ["5.1.1", true], // no such mailbox
   ["5.1.2", true], // no such domain
   ["5.1.3", true],
   ["5.1.6", true], // moved, with no new address
   ["5.1.10", true], // a domain that takes no email
+  ["5.1.4", false], // more than one person's
+  ["5.1.5", false],
+  ["5.1.9", false],
   ["5.1.7", false], // the sender's own address
   ["5.1.8", false],
   ["5.2.1", false], // turned off, for now
@@ -70,6 +73,8 @@ it.each([
     notice(REPORTING + about("pat@example.org", "failed", status)),
   );
   expect(read.badAddresses).toEqual(isBad ? ["pat@example.org"] : []);
+  // Any other failure is counted by its code.
+  expect(read.otherReasons).toEqual(isBad ? [] : [status]);
   expect(read.understood).toBe(true);
 });
 
@@ -214,5 +219,79 @@ it("says when it can't read a reason, such as our own sending limit's notice", (
     text: "You have reached a limit for sending mail. Your message was not sent.",
     headers: { "X-Failed-Recipients": "pat@example.org" },
   });
-  expect(readNotice(n)).toEqual({ badAddresses: [], understood: false });
+  expect(readNotice(n)).toEqual({
+    badAddresses: [],
+    otherReasons: [],
+    understood: false,
+  });
+});
+
+it("never takes a report inside the returned email for the notice's own", () => {
+  const inside: Part = {
+    mimeType: "message/delivery-status",
+    body: data(about("sam@example.org", "failed", "5.1.1")),
+  };
+  const n: Part = {
+    mimeType: "multipart/report",
+    parts: [
+      { mimeType: "text/plain", body: data("It didn't arrive.") },
+      {
+        mimeType: "MESSAGE/RFC822",
+        parts: [{ mimeType: "multipart/report", parts: [inside] }],
+      },
+    ],
+  };
+  expect(readNotice(n)).toEqual({
+    badAddresses: [],
+    otherReasons: [],
+    understood: false,
+  });
+});
+
+it("reads the start of a huge report, and nobody past the first fifty people", () => {
+  const letters = "a".repeat(5_000_000);
+  for (const field of [
+    letters,
+    "a@".repeat(2_000_000),
+    ".".repeat(5_000_000),
+    "a.b-c ".repeat(800_000),
+    " ".repeat(5_000_000),
+  ]) {
+    const report = `${REPORTING}${about("pat@example.org", "failed", "5.1.1")}\nFinal-Recipient: rfc822; ${field}\nAction: failed\nStatus: 5.1.1\n`;
+    expect(bad(notice(report))).toContain("pat@example.org");
+    readNotice(
+      notice("", {
+        text: `delivered to ${field}`,
+        headers: { "X-Failed-Recipients": field },
+      }),
+    );
+  }
+  const crowd = Array.from({ length: 500 }, (_, i) =>
+    about(`p${i}@example.org`, "failed", "5.1.1"),
+  ).join("\n");
+  expect(bad(notice(REPORTING + crowd))).toHaveLength(50);
+});
+
+it("stops at a fixed depth and number of parts", () => {
+  const good = {
+    mimeType: "message/delivery-status",
+    body: data(about("pat@example.org", "failed", "5.1.1")),
+  };
+  let deep: Part = {
+    mimeType: "message/delivery-status",
+    body: data(about("sam@example.org", "failed", "5.1.1")),
+  };
+  for (let i = 0; i < 5_000; i++) {
+    deep = { mimeType: "multipart/mixed", parts: [deep] };
+  }
+  expect(bad({ mimeType: "multipart/report", parts: [good, deep] })).toEqual([
+    "pat@example.org",
+  ]);
+  const wide = Array.from({ length: 100_000 }, () => ({
+    mimeType: "text/plain",
+    body: data("x"),
+  }));
+  expect(bad({ mimeType: "multipart/report", parts: [good, ...wide] })).toEqual(
+    ["pat@example.org"],
+  );
 });

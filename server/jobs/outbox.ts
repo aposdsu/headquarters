@@ -1,5 +1,16 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
@@ -149,6 +160,7 @@ export async function deliverSoon(
  * Without it, the rows left to the sweep go before everything else, and when
  * the time runs out the rest of them get their tries back, so the deliveries
  * after it carry on with them.
+ * `leave` names kinds this run doesn't take.
  * `limitMs` is how long to go on starting work. `more` says it ran out after
  * getting something done, and `heldUntil` when the last hold ends of the rows
  * other deliveries have: the caller asks for another delivery for either. One
@@ -161,7 +173,13 @@ export async function processOutbox(
     maxAttempts = Infinity,
     forJob,
     limitMs,
-  }: { maxAttempts?: number; forJob?: string; limitMs?: number } = {},
+    leave = [],
+  }: {
+    maxAttempts?: number;
+    forJob?: string;
+    limitMs?: number;
+    leave?: readonly string[];
+  } = {},
 ): Promise<{
   processed: number;
   failed: number;
@@ -185,6 +203,7 @@ export async function processOutbox(
         Number.isFinite(maxAttempts)
           ? lt(outbox.attempts, maxAttempts)
           : undefined,
+        leave.length > 0 ? notInArray(outbox.kind, [...leave]) : undefined,
       ),
     )
     .orderBy(asc(outbox.createdAt));
