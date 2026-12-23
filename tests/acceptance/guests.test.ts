@@ -1238,6 +1238,76 @@ describe("Guests and the Google calendar holding their event", () => {
     expect(w.statuses()).toEqual({ "sam@example.com": "accepted" });
   });
 
+  it("Confirm a guest invited by email keeps their invitation and their answer when Everyone in the chapter is chosen and the event goes on the public Google calendar", async () => {
+    const w = await world();
+    const manager = await w.member();
+    const role = (
+      await w.db.insert(w.s.roles).values({ name: "Calendars" }).returning()
+    )[0];
+    await w.db
+      .insert(w.s.rolePermissions)
+      .values({ roleId: role.id, permission: "manage-calendars" });
+    const [term] = await w.db.select().from(w.s.terms);
+    await w.db
+      .insert(w.s.grants)
+      .values({ roleId: role.id, termId: term.id, memberId: manager.id });
+    const cal = await load("@root/server/actions/calendars.ts");
+    const make = async (name: string, extra: Row = {}) => {
+      const r = await cal.createCalendar(w.db, w.as(manager), {
+        name,
+        ...extra,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+      return r.data.id as string;
+    };
+    const limited = await make("Committee", {
+      audience: {
+        kind: "custom",
+        accountTypeIds: [],
+        groupIds: [],
+        positionIds: [],
+        memberIds: [manager.id],
+      },
+    });
+    const open = await make("Open");
+    const move = async (calendarId: string) => {
+      const r = await w.evActions.updateEvent(w.db, w.as(w.creator), {
+        ...w.eventInput(),
+        id: w.eventId,
+        calendarId,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+    };
+    await move(limited);
+    await deliverAll(w);
+    await w.add(w.organiser, { email: "sam@example.com" });
+    await deliverAll(w);
+    w.answersInGoogle("sam@example.com", "accepted");
+
+    await move(open);
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    const on = w.api.calendars().filter((c) => c.events.has(w.googleId));
+    expect(on).toHaveLength(1);
+    expect(on[0]!.acl.map((rule) => rule.scope.type)).not.toContain("default");
+    expect(w.statuses()).toEqual({ "sam@example.com": "accepted" });
+
+    const saved = await w.evActions.updateEvent(w.db, w.as(w.creator), {
+      ...w.eventInput(),
+      id: w.eventId,
+      choseEveryone: true,
+    });
+    expect(saved.ok, messages(saved)).toBe(true);
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    const after = w.api.calendars().filter((c) => c.events.has(w.googleId));
+    expect(after.map((c) => c.summary)).toEqual(["Open"]);
+    expect(after[0]!.acl.map((rule) => rule.scope.type)).toContain("default");
+    expect(w.statuses()).toEqual({ "sam@example.com": "accepted" });
+  });
+
   /**
    * Upcoming events, each with a guest invited by email, whose Google copies
    * lack the setting that hides guests from each other. Returned soonest

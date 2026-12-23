@@ -3165,3 +3165,67 @@ test("Confirm moving a saved event from a calendar for some people to one for ev
     await c.remove();
   }
 });
+
+test("Confirm choosing Everyone in the chapter for an event moved off a calendar for some people says it will also show on the public Google calendar, until the calendar changes again", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  const willShow = "It will also show on the chapter's public Google calendar.";
+  const chosen = "Only the account types, groups and positions you choose.";
+  const chooseEveryoneAgain = async () => {
+    await choose(audienceSelect(page, "Who can see it"), "Only some people");
+    await expect(said(page, chosen)).toBeVisible();
+    await choose(
+      audienceSelect(page, "Who can see it"),
+      "Everyone in the chapter",
+    );
+    await expect(said(page, chosen)).toHaveCount(0);
+  };
+  try {
+    const title = `Opening social ${t}`;
+    const id = await makeAudienceEvent({ title, calendarId: c.limited.id });
+    const ordinary = await makeAudienceEvent({
+      title: `Ordinary social ${t}`,
+      calendarId: c.open.id,
+    });
+
+    await openEdit(page, ordinary);
+    await expect(audienceSelect(page, "Calendar")).toContainText(c.open.name);
+    await expect(said(page, willShow)).toHaveCount(0);
+
+    await openEdit(page, id);
+    await chooseEveryoneAgain();
+    await expect(said(page, willShow)).toHaveCount(0);
+
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await expect(said(page, NOT_PUBLIC)).toBeVisible();
+    await expect(said(page, willShow)).toHaveCount(0);
+    await chooseEveryoneAgain();
+    await expect(said(page, willShow)).toBeVisible();
+    await expect(said(page, NOT_PUBLIC)).toHaveCount(0);
+    await shot(page, testInfo, "will-also-show-on-public-calendar");
+
+    await choose(audienceSelect(page, "Calendar"), c.limited.name);
+    await expect(said(page, willShow)).toHaveCount(0);
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await expect(said(page, NOT_PUBLIC)).toBeVisible();
+    await expect(said(page, willShow)).toHaveCount(0);
+
+    await chooseEveryoneAgain();
+    await expect(said(page, willShow)).toBeVisible();
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(
+      page.getByRole("heading", { name: title, level: 1 }),
+    ).toBeVisible();
+
+    await openEdit(page, id);
+    await expect(audienceSelect(page, "Calendar")).toContainText(c.open.name);
+    await expect(said(page, NOT_PUBLIC)).toHaveCount(0);
+    await expect(said(page, willShow)).toHaveCount(0);
+  } finally {
+    await c.remove();
+  }
+});
