@@ -87,6 +87,8 @@ export type UploadImage = (
 
 export function RichTextEditor({
   id,
+  describedBy,
+  error,
   label,
   initialHtml,
   onChange,
@@ -111,6 +113,9 @@ export function RichTextEditor({
   /** 10 lines to start (8 on phones), growing to 20: for a whole letter. */
   tall?: boolean;
   id: string;
+  /** The id of its error, and the error. */
+  describedBy?: string;
+  error?: string;
   label: string;
   /** The HTML it opens with; the editor keeps its own copy after that. */
   initialHtml: string;
@@ -399,6 +404,8 @@ export function RichTextEditor({
             id={id}
             role="textbox"
             aria-label={label}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
             aria-multiline
             contentEditable
             suppressContentEditableWarning

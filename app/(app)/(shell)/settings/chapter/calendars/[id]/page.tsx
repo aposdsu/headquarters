@@ -225,10 +225,10 @@ function Facts({ facts }: { facts: { label: string; value: ReactNode }[] }) {
       {facts.map((f) => (
         <div
           key={f.label}
-          className="flex flex-col gap-1 border-border-muted px-4 py-2 not-first:border-t md:flex-row md:gap-4"
+          className="flex flex-col gap-1 border-border-muted px-4 py-2 not-first:border-t md:flex-row md:flex-wrap md:gap-4"
         >
           <dt className={cn("text-fg-muted md:w-40", TYPE.small)}>{f.label}</dt>
-          <dd>{f.value}</dd>
+          <dd className="min-w-0 flex-1 md:min-w-40">{f.value}</dd>
         </div>
       ))}
     </dl>

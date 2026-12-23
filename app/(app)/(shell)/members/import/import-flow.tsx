@@ -528,9 +528,9 @@ export function ImportFlow({
                 {sheet.columns.map((c, i) => (
                   <li
                     key={i}
-                    className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:flex-row md:items-center md:justify-between md:gap-4"
+                    className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-20 md:flex-1">
                       <p
                         id={`column-${i}`}
                         className={cn("truncate", TYPE.itemTitle)}
@@ -546,7 +546,7 @@ export function ImportFlow({
                       value={mapping[i]}
                       onChange={(v) => setField(i, v as Field)}
                       options={isExport ? EXPORT_OPTIONS : FIELD_OPTIONS}
-                      className="md:w-60 md:shrink-0"
+                      className="max-w-full md:w-60 md:shrink-0"
                     />
                   </li>
                 ))}
@@ -569,9 +569,9 @@ export function ImportFlow({
                   {kindValues.map((k) => (
                     <li
                       key={k}
-                      className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:flex-row md:items-center md:justify-between md:gap-4"
+                      className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-20 md:flex-1">
                         <p className={cn("truncate", TYPE.itemTitle)}>
                           {kindName(k)}
                         </p>
@@ -598,7 +598,7 @@ export function ImportFlow({
                               }))),
                           { value: SKIP, label: "Don't import" },
                         ]}
-                        className="md:w-60 md:shrink-0"
+                        className="max-w-full md:w-60 md:shrink-0"
                       />
                     </li>
                   ))}

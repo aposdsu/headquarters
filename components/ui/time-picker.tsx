@@ -24,6 +24,7 @@ const LIST_WIDTH = 200;
 
 export function TimePicker({
   id,
+  describedBy,
   label,
   value,
   onChange,
@@ -33,6 +34,8 @@ export function TimePicker({
   className,
 }: {
   id?: string;
+  /** The id of its error. */
+  describedBy?: string;
   /** The field's accessible name, such as "Start time". */
   label: string;
   value: number | null;
@@ -116,6 +119,7 @@ export function TimePicker({
           open && active >= 0 ? `${listId}-${active}` : undefined
         }
         aria-invalid={error || undefined}
+        aria-describedby={describedBy}
         autoComplete="off"
         placeholder="Time"
         value={text}
@@ -123,7 +127,8 @@ export function TimePicker({
           setTyping(e.target.value);
           if (!open) show();
         }}
-        onFocus={show}
+        // Over a wrong time's message, the list would hide why it's wrong.
+        onFocus={() => !error && show()}
         onClick={() => !open && show()}
         onBlur={() => {
           setOpen(false);

@@ -721,7 +721,7 @@ function ChartSelects({
     <div
       className={cn(
         "flex gap-2 px-4 pt-3",
-        stacked ? "flex-col md:flex-row" : "flex-wrap",
+        stacked ? "flex-col md:flex-row md:flex-wrap" : "flex-wrap",
       )}
     >
       <label className="flex min-w-0 flex-1 flex-col gap-1 md:flex-none">

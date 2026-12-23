@@ -47,6 +47,7 @@ import {
 import { officer } from "./closing-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
+import { pickAudience } from "./audience-picker-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
 // Events, screens: /events/new (the form), /events/{id} (the event page) and
@@ -905,31 +906,6 @@ test("Confirm the description editor's link popover adds a typed link with nothi
 //   in the new audience." (or "N people ... aren't ...");
 // - an event page for a member who can see it but not sign up has no "Sign up"
 //   button, and an event the member can't see answers not found (status 404).
-
-const AUDIENCE_PICKER = "Search account types, groups and positions";
-
-async function pickAudience(page: Page, nth: number, name: string) {
-  // A sheet that is still closing (the previous pick's, or a select's) blocks
-  // pointer events on the page and swallows the click that opens this one.
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const picker = page.getByPlaceholder(AUDIENCE_PICKER).nth(nth);
-  await click(picker);
-  // On a phone the sheet opens with focus on its Close button, so type into
-  // the sheet's own search field when there is one.
-  const sheetSearch = page.getByRole("dialog").getByRole("combobox");
-  if (isPhone(page)) await expect(sheetSearch.last()).toBeVisible();
-  if (await sheetSearch.count()) await sheetSearch.last().fill(name);
-  else await page.keyboard.type(name);
-  await page
-    .getByRole("option", { name: new RegExp(name) })
-    .first()
-    .click({ timeout: OPTION_MS });
-  const done = page.getByRole("button", { name: "Done" });
-  if (isPhone(page) && (await done.isVisible())) {
-    await click(done);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  } else await page.keyboard.press("Escape");
-}
 
 const audienceSelect = (page: Page, label: string) =>
   page.getByLabel(label, { exact: true }).filter({ visible: true }).first();
