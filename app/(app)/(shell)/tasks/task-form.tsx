@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   MemberPicker,
@@ -67,7 +68,9 @@ function audienceOf(chosen: string[]) {
   };
 }
 
-export function TaskForm({
+export const TaskForm = startsAfresh(OpenTaskForm);
+
+function OpenTaskForm({
   task,
   terms,
   choices,

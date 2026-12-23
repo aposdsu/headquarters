@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
@@ -20,7 +21,9 @@ import {
 
 type Errors = { groupId?: string; positionId?: string };
 
-export function LeadersForm({
+export const LeadersForm = startsAfresh(OpenLeadersForm);
+
+function OpenLeadersForm({
   groups,
   finished,
   ...saved

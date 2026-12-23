@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,9 @@ export type RoleFormRole = {
   covers: number;
 };
 
-export function RoleForm({
+export const RoleForm = startsAfresh(OpenRoleForm);
+
+function OpenRoleForm({
   role,
   hidden,
 }: {

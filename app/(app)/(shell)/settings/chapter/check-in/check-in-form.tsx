@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
@@ -25,7 +26,9 @@ const NEAR_WORDS: Record<NearMeters, string> = {
   500: "About 1,600 feet",
 };
 
-export function CheckInForm({ saved }: { saved: CheckInSettings }) {
+export const CheckInForm = startsAfresh(OpenCheckInForm);
+
+function OpenCheckInForm({ saved }: { saved: CheckInSettings }) {
   const [fields, setFields] = useState(saved);
   const [kept, setKept] = useState(saved);
   const [saving, setSaving] = useState(false);

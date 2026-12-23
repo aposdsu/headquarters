@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -31,7 +32,9 @@ function check(f: Fields): Errors {
   return errors;
 }
 
-export function AddMemberForm({
+export const AddMemberForm = startsAfresh(OpenAddMemberForm);
+
+function OpenAddMemberForm({
   statuses,
   term,
 }: {

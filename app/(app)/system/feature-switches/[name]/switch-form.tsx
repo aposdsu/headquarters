@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MemberPicker } from "@/components/member-picker";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,9 @@ const NOBODY = "Choose at least one person, group, position or account type.";
 
 const key = (c: { kind: string; id: string }) => `${c.kind}:${c.id}`;
 
-export function SwitchForm({
+export const SwitchForm = startsAfresh(OpenSwitchForm);
+
+function OpenSwitchForm({
   name,
   label,
   saved,

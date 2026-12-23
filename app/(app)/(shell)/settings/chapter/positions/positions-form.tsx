@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
@@ -17,7 +18,9 @@ import {
   type Positions,
 } from "../../../setup/leaders/positions";
 
-export function PositionsForm({
+export const PositionsForm = startsAfresh(OpenPositionsForm);
+
+function OpenPositionsForm({
   groups,
   saved,
 }: {

@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
@@ -75,7 +76,9 @@ type SetUp = { definition: Definition; sort: Sort | null; leftOut: number };
 const defaultsFor = (subject: Subject, data: ReportData) =>
   DEFAULT_COLUMNS[subject].filter((k) => data.columns.some((c) => c.key === k));
 
-export function Builder({
+export const Builder = startsAfresh(OpenBuilder);
+
+function OpenBuilder({
   saved,
   initial,
   initialData,

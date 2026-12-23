@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MoneyInput } from "@/components/money-field";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
@@ -37,7 +38,9 @@ type Type = {
 
 const DUE_ERROR = "Enter a due date.";
 
-export function DuesForm({
+export const DuesForm = startsAfresh(OpenDuesForm);
+
+function OpenDuesForm({
   term,
   dueOn: savedDue,
   types,

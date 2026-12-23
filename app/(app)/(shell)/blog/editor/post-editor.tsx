@@ -4,6 +4,7 @@ import { ChevronDown, Ellipsis, History, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { withUndo } from "@/components/ui/undo";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ScheduleDialog } from "@/components/schedule-dialog";
@@ -120,18 +121,16 @@ const barButton =
 type Props = { data: EditorData; post?: EditorPost };
 
 /**
- * Writes a new post, or edits `post`. The app keeps a page it left as it was,
- * so without the key New post would open the last one again and write over it.
- * Going back still finds the words where they were.
+ * Writes a new post, or edits `post`. Opened again as it was left, New post
+ * would write over the last one.
  */
-export function PostEditor(props: Props) {
-  const { bfcacheId } = useRouter();
+export const PostEditor = startsAfresh(function PostEditor(props: Props) {
   return props.post ? (
-    <Editor key={bfcacheId} id={props.post.id} {...props} />
+    <Editor id={props.post.id} {...props} />
   ) : (
-    <NewPost key={bfcacheId} {...props} />
+    <NewPost {...props} />
   );
-}
+});
 
 /**
  * A new post's id stays with its place in the browser's history. Reloading, or

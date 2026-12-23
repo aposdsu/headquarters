@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
@@ -41,7 +42,9 @@ const NO_AUDIENCE: Audience = {
 /** Built-ins HQ always asks for during onboarding. */
 const ALWAYS_ASKED = ["name", "phone", "email"];
 
-export function FieldForm({
+export const FieldForm = startsAfresh(OpenFieldForm);
+
+function OpenFieldForm({
   editing,
   choices,
 }: {

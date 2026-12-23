@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { PickOne, type PickableKind } from "@/components/member-picker";
@@ -41,7 +42,9 @@ const HOLDER_FIELD: Record<Holder, string> = {
 
 type Errors = { roleId?: string; holder?: string; termId?: string };
 
-export function GrantForm({
+export const GrantForm = startsAfresh(OpenGrantForm);
+
+function OpenGrantForm({
   roles,
   terms,
   defaults,

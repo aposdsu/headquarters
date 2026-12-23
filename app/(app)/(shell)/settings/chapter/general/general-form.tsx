@@ -3,6 +3,7 @@
 import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { LogoMark } from "@/components/logo-mark";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
@@ -78,7 +79,9 @@ function check({ name, contactEmail, color, workspaceDomain }: Fields): Errors {
   return errors;
 }
 
-export function GeneralForm({
+export const GeneralForm = startsAfresh(OpenGeneralForm);
+
+function OpenGeneralForm({
   requirements,
   saved,
   sendingEmail,

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,9 @@ const ORDER = ["email", "password"] as const;
 const IDS = { email: "new-email", password: "password" };
 const BACK = "/settings/account";
 
-export function ChangeEmailForm() {
+export const ChangeEmailForm = startsAfresh(OpenChangeEmailForm);
+
+function OpenChangeEmailForm() {
   const router = useRouter();
   const [fields, setFields] = useState<Fields>({ email: "", password: "" });
   const [errors, setErrors] = useState<Errors>({});

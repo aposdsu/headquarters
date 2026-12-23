@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -24,7 +25,9 @@ import { sentOrHeld } from "../../invitations-go-out";
 import { saveCheckedRows } from "../save-rows";
 import { CellEditor } from "../cell-editor";
 
-export function EditMember({
+export const EditMember = startsAfresh(OpenEditMember);
+
+function OpenEditMember({
   member,
   columns,
 }: {
