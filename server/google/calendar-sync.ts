@@ -62,6 +62,7 @@ import {
   GoogleNeedsPermission,
   GoogleRequestFailed,
   GoogleUnavailable,
+  refusedForGood,
   googleRequest,
   type GoogleDeps,
 } from "./client.ts";
@@ -777,6 +778,10 @@ const notSending = () =>
     lte(googleCopyWrites.sendingUntil, now()),
   );
 
+/** Google refused, and would again: it isn't a limit, or Google being down. */
+const staysRefused = (error: unknown) =>
+  error instanceof GoogleNeedsPermission || refusedForGood(error);
+
 /** Whether Google has a copy of the event on this calendar. */
 const isThere = async (
   db: Database,
@@ -1150,14 +1155,21 @@ async function updateCopy(
   return true;
 }
 
-/** Moves the event's copy, guests and all, from one calendar to another. */
+/**
+ * Moves the event's copy, guests and all, from one calendar to another. A copy
+ * leaving a public calendar for a private one goes even when Google won't move
+ * it, since who can see it matters more than its guests' answers: it's taken off
+ * the public one here, and written to its own next. A failure that may pass gets
+ * one more try first, so a hiccup doesn't cost the answers.
+ */
 async function moveCopy(
   db: Database,
   deps: Deps,
   googleId: string,
   from: string,
   to: GooglePlace & { googleCalendarId: string },
-) {
+  triedOnce = false,
+): Promise<void> {
   const drop = () =>
     remove(db, deps, eventUrl(from, googleId, "?sendUpdates=none"));
   try {
@@ -1178,7 +1190,19 @@ async function moveCopy(
     if (error instanceof GoogleRequestFailed && error.status === 409) {
       return drop();
     }
-    if (!isGone(error)) throw error;
+    if (!isGone(error)) {
+      if (
+        to.isPublic ||
+        error instanceof GoogleConnectionBroken ||
+        !(await isPublicInGoogle(db, deps, from))
+      ) {
+        throw error;
+      }
+      if (!triedOnce && !staysRefused(error)) {
+        return moveCopy(db, deps, googleId, from, to, true);
+      }
+      return drop();
+    }
     // Not there to move, as when its calendar was deleted: it's written to its
     // calendar next.
     if (!(await isThere(db, deps, from, googleId))) return;
