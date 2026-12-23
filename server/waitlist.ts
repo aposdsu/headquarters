@@ -31,7 +31,7 @@ import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { slotFor } from "./jobs/slots.ts";
-import { reachedOne, refusedOne } from "./notifications/model.ts";
+import { missedOne, reachedOne } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { loadAccess } from "./permissions/check.ts";
 
@@ -557,14 +557,14 @@ async function endHold(
       );
   }
   await settleOffer(tx, event.id, memberId, offeredAt, null);
-  // A push every device refused for good is finished, so it's never late, and
-  // only the end of the hold can say the spot is gone.
+  // A push that found no device, or was refused for good, is finished, so it's
+  // never late, and only the end of the hold can say the spot is gone.
   const key = offerKey(event.id, memberId, offeredAt);
   const [offer] = await tx
     .select({ id: notifications.id, href: notifications.href })
     .from(notifications)
     .where(eq(notifications.key, key));
-  if (offer && refusedOne(await pushSteps(tx, offer.id))) {
+  if (offer && missedOne(await pushSteps(tx, offer.id))) {
     await saySpotGone(tx, { key, memberId, href: offer.href }, heldUntil);
   }
 }
