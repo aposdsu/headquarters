@@ -140,7 +140,7 @@
     var cancel = U.btn('Cancel', { size: bsz(ctx), act: close });
     return isP(ctx) ? SCR.sheet(ctx, { title: 'Add editors', body: body, foot: go + cancel, stack: true }) : SCR.dialog(ctx, { title: 'Add editors', body: body, foot: cancel + go });
   }
-  function removedToast(st) { return st.removed != null && st.removed !== '' && !st.toast ? U.toast('Removed.', 'ok', 'Undo') : st.toast; }
+  function removedToast(st) { return st.removed != null && st.removed !== '' && !st.toast ? U.toast('Removed.', 'ok', 'Undo', st.keys) : st.toast; }
 
   /* ================= The Calendars group ================= */
   // st.loading ; st.empty (no chapter or subscribed calendars) ; st.cant (HQ can't read the subscribed calendar) ; st.noSub (the
