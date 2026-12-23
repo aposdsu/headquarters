@@ -86,9 +86,14 @@ window.U = (function () {
   var STATUS = {
     pace: ['success', 'On pace'], behind: ['danger', 'Behind'], met: ['done', 'Met'], cant: ['danger', 'Can’t meet']
   };
+  // " · Adjusted" and its info button, on the top line so the bottom line keeps both figures on one row. p.adjTip: open; p.adjAct: what the button does.
+  function adjMark(p) {
+    return !p.adjusted ? '' : '<span class="muted" style="font-weight:400"> · Adjusted</span><span class="rq-adj">' + btn('', { v: 'icon', icon: 'info', aria: 'About Adjusted', size: 'sm', act: p.adjAct }) +
+      (p.adjTip ? '<span class="tip rq-tip" role="tooltip">An officer changed this amount for this term.</span>' : '') + '</span>';
+  }
   function progRow(p) {
     var st = STATUS[p.status];
-    var top = '<div class="prog-top"><span class="row-title">' + esc(p.name) + '</span>' + (st ? lbl(st[0], st[1], p.status === 'met' ? 'check' : null) : '') + '</div>';
+    var top = '<div class="prog-top"><span class="row-title">' + esc(p.name) + adjMark(p) + '</span>' + (st ? lbl(st[0], st[1], p.status === 'met' ? 'check' : null) : '') + '</div>';
     // This calendar year and all time: plain totals, since a required amount is set for a term. Spelled as whole
     // phrases so a line too long for the row breaks between them.
     // The sample term is the year's first, so "This year" is the term's figure. A row with no all-time sample has only ever had this term.
@@ -97,13 +102,21 @@ window.U = (function () {
     if (p.status === 'count') return '<div class="row" style="display:block">' + top + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(p.done) + '</span></div>' + past + '</div>';
     var bad = p.status === 'behind' || p.status === 'cant';
     // The member's own progress also shows what they've signed up for (Kingsley, 2026-12-08): a hatched segment after the
-    // done part, and "9h 30m of 15h done · 6h signed up" with what's left to sign up for on the right. p.signed: its width in %.
+    // done part, and "9h 30m of 15h done · 6h signed up" with what's left to sign up for on the right. p.signed: its width in %, what's waiting to be counted included.
     var sg = p.signed != null && p.status !== 'met' && p.status !== 'count';
     var seg = sg && p.signed > 0 ? '<s class="pb-s" style="width:' + Math.min(p.signed, 100 - p.pct) + '%"></s>' : '';
-    var left = p.zeroTxt != null ? esc(p.done) + (p.zeroTxt ? ' <span class="muted">· ' + esc(p.zeroTxt) + '</span>' : '') : sg ? esc(p.done) + (/attended$/.test(p.done) ? '' : ' done') + (p.signedTxt ? ' <span class="muted">· ' + esc(p.signedTxt) + ' signed up</span>' : '') : esc(p.done);
+    // An event that has ended and isn't closed yet stays in the segment, as "3h waiting to be counted" (p.waitTxt).
+    var also = [p.waitTxt ? p.waitTxt + ' waiting to be counted' : '', p.signedTxt ? p.signedTxt + ' signed up' : ''].filter(Boolean);
+    // Each part keeps its "·" at its end, so a line that wraps never starts with one.
+    var parts = [esc(p.done) + (sg && p.zeroTxt == null && !/attended$/.test(p.done) ? ' done' : '')].concat((p.zeroTxt != null ? [p.zeroTxt] : sg ? also : []).concat(p.excused || []).filter(Boolean).map(function (t) { return '<span class="muted">' + esc(t) + '</span>'; }));
+    var left = parts.map(function (t, i) { return '<span class="pb-pt">' + t + (i < parts.length - 1 ? '<span class="muted">&nbsp;·</span>' : '') + '</span>'; }).join(' ');
+    // What's left to sign up for is the way out of Behind: it opens the events that count. Behind with enough signed up: Your sign-ups.
+    var to = !(sg && p.more) ? '' : /to sign up for$/.test(p.more) ? 'events:' + p.name : bad ? 'events:your-sign-ups' : '';
+    var need = esc(sg && p.more ? p.more : p.need);
+    if (to) need = '<a href="#" data-go="' + esc(to) + '" aria-label="' + esc(p.more + ', ' + p.name) + '">' + need + '</a>';
     return '<div class="row' + (p.counts ? ' prog-row-c' : '') + '" style="display:block">' + top +
-      '<div class="pbar' + (bad ? ' behind' : '') + (seg ? ' has-s' : '') + '" role="progressbar" aria-valuenow="' + p.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(p.name + ', ' + p.aria + (sg && p.signedTxt ? ', ' + p.signedTxt + ' signed up' : '')) + '"><i style="width:' + p.pct + '%"></i>' + seg + '</div>' +
-      '<div class="prog-bot"><span>' + left + (p.excused ? ' <span class="muted">· ' + esc(p.excused) + '</span>' : '') + '</span><span class="need' + (bad ? ' bad' : '') + '">' + esc(sg && p.more ? p.more : p.need) + '</span></div>' + past +
+      '<div class="pbar' + (bad ? ' behind' : '') + (seg ? ' has-s' : '') + '" role="progressbar" aria-valuenow="' + p.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(p.name + ', ' + p.aria + (sg ? also.map(function (t) { return ', ' + t; }).join('') : '')) + '"><i style="width:' + p.pct + '%"></i>' + seg + '</div>' +
+      '<div class="prog-bot"><span>' + left + '</span><span class="need' + (bad ? ' bad' : '') + '">' + need + '</span></div>' + past +
       (p.counts ? '<div class="prog-counts">' + p.counts + '</div>' : '') + '</div>';
   }
   function meterRow(mt, loading) {
@@ -362,7 +375,7 @@ window.U = (function () {
   function linkMetaOf(u, h) {
     if (!h || /(^|\.)example\.(com|org)$/.test(h) || /nopreview/.test(u)) return null; // a page with no preview: the link stays plain
     if (h === 'drive.google.com') return /private/.test(u)
-      ? { kind: 'drive', min: true, site: 'Google Drive', fav: 'D', title: 'Pledge retreat photos' } // a private file: the minimal card
+      ? { kind: 'drive', min: true, site: 'Google Drive', fav: 'D', title: 'Rush week sign-in sheet', priv: true } // a private file: the minimal card, for the writer only
       : { kind: 'drive', site: 'Google Drive', fav: 'D', title: /waiver/.test(u) ? 'Conservancy waiver.pdf' : 'Spring 2027 service log.pdf', desc: 'PDF', img: 'right', alt: 'The PDF’s first page' };
     if (h === 'docs.google.com') {
       if (/\/forms\//.test(u)) return { kind: 'drive', site: 'Google Forms', fav: 'F', title: 'Dues payment plan request', desc: 'Google Form', img: 'right', alt: 'The form’s header' };
@@ -392,7 +405,7 @@ window.U = (function () {
     var im = function (p) { return '<span class="lp-im ' + p + '" role="img" aria-label="' + esc((m.alt || 'Preview image') + ' (placeholder image)') + '">' + (m.kind === 'video' ? '<span class="lp-play" aria-hidden="true">' + I('play', 24) + '</span>' : I('image', 24)) + '</span>'; };
     var body = m.kind === 'x'
       ? site + '<div class="lp-auth"><span class="lp-an">' + esc(m.author) + '</span> <span class="lp-ah">' + esc(m.handle) + '</span></div><div class="lp-post">' + esc(m.text) + '</div>'
-      : site + '<div class="lp-title">' + esc(m.title) + '</div>' + (m.desc && !m.min ? '<div class="lp-desc">' + esc(m.desc) + '</div>' : '');
+      : site + '<div class="lp-title">' + esc(m.title) + '</div>' + (m.desc && !m.min ? '<div class="lp-desc">' + esc(m.desc) + '</div>' : '') + (m.priv && o.edit ? '<div class="lp-warn">' + I('circle-alert', 16) + '<span>Only people given access can open this. Share it so anyone with the link can view.</span></div>' : '');
     var inner = (pos === 'top' ? im('top') : '') + '<div class="lp-txt">' + body + (pos === 'post' ? im('post') : '') + '</div>' + (pos === 'right' ? im('right') : '');
     var cls = 'lp lp-' + (m.kind || 'web') + (pos ? ' lp-i' + pos : '') + (m.min ? ' lp-min' : '') + (o.edit ? ' lp-edit' : '');
     var label = (m.kind === 'x' ? m.author + ', ' + m.handle : m.title) + ', ' + m.site + ', opens in a new tab';
@@ -404,7 +417,7 @@ window.U = (function () {
   function linkText(parts) {
     return parts.map(function (p) {
       if (typeof p === 'string') return '<p class="measure">' + esc(p) + '</p>';
-      var m = p.card === false ? null : linkMeta(p.url);
+      var m = p.card === false ? null : linkMeta(p.url); if (m && m.priv) m = null; // readers never see a private file's name
       return '<p class="measure lp-p"><a class="ul" href="' + esc(/^https?:/.test(p.url) ? p.url : 'https://' + p.url) + '" target="_blank" rel="noopener" data-act="toast:Opens in a new tab.">' + esc(p.url.replace(/^https?:\/\//, '')) + '</a></p>' + (m ? linkCard(m) : '');
     }).join('');
   }
