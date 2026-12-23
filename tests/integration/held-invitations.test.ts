@@ -451,7 +451,8 @@ it("remembers why an invitation wasn't sent, until it's sent again", async () =>
     .update(invitations)
     .set({ sentAt: DECEMBER, expiresAt: invitationExpiry(DECEMBER) })
     .where(eq(invitations.id, late.invitationId));
-  await openHq();
+  pinClock(OPENS);
+  expect(await deliver()).toMatchObject({ failed: 0 });
 
   await set(gone.id, { removedAt: null });
   await set(bouncing.id, { emailBouncedAt: null });
