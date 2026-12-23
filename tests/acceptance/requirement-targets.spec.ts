@@ -13,6 +13,7 @@ import { getDb } from "../../server/db/index.ts";
 import { credits, requirements } from "../../server/db/schema.ts";
 import { makeMember, tag as memberTag, THIS_TERM } from "./roster-helpers";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Required amounts by account type and adjusting one member, screens: the
 // requirement form's "Required amount by account type", the "Save new required
@@ -365,4 +366,20 @@ test("Confirm lowering the cap on outside credit asks first, saying whose counte
   await click(dialog.getByRole("button", { name: "Save new cap" }));
   await expect(page.getByText("Saved.")).toBeVisible();
   expect(await saved()).toBe(120);
+});
+
+test("Confirm one member's amount for a requirement underlines the requirement's name in the line with its term", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const w = await chapter();
+  // Shorter than the term's name beside it, so axe compares the two.
+  const name = `R${w.t.slice(0, 5)}`;
+  const id = await makeRequirement(page, name, { [w.base]: "15" });
+  await page.goto(`/requirements/${id}/members/${w.a.id}`);
+  await expectUnderlined(
+    page,
+    MAIN(page).getByRole("link", { name, exact: true }),
+  );
 });

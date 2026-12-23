@@ -651,7 +651,12 @@ const SETTINGS: Record<
       ["behind", true, true, ["falling-behind"]],
       ["task-added", true, false, ["task-added"]],
       ["task-due", true, true, ["task-due", "task-overdue"]],
-      ["form-answered", true, false, ["form-approved", "form-sent-back"]],
+      [
+        "form-answered",
+        true,
+        false,
+        ["form-approved", "form-sent-back", "form-reopened"],
+      ],
       ["dues", true, true, ["dues", "late-fee"]],
       ["store-order", false, true, ["store-order-paid"]],
       ["announcement", false, false, ["announcement"]],

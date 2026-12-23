@@ -228,7 +228,7 @@ export function BudgetDialog({
                         <Link
                           href={`/money/budgets/${taken.id}`}
                           onClick={close}
-                          className="text-link"
+                          className="text-link underline"
                         >
                           Open it
                         </Link>

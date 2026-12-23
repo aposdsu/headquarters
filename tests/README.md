@@ -23,12 +23,12 @@ Nothing from the worktree is mounted into Docker. Keep it that way: Docker Deskt
 **On a pull request,** `quick` (lint, typecheck and the migration check), `tests` (Vitest, split over two runners), `screenshots` and `e2e (changed specs)` run side by side. `e2e (pick specs)` runs `scripts/e2e-specs.ts` first, which picks, at both widths:
 
 - the specs the branch adds or changes;
-- the specs of every app folder it changes, from the map in `.github/e2e-map.json`;
+- the specs of every app folder it changes, and of the shared files the map names, from the map in `.github/e2e-map.json`;
 - the specs that import a file it changes, such as a test helper.
 
 They're split over one to four runners, up to 300 tests each. When four can't finish them, the importing specs are left to the merge queue, then the mapped ones; a notice on the run lists what was left.
 
-**The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning.
+**The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning. A file outside `app/` that pages all over the app use, such as `components/ui/button.tsx`, can be listed by its path, with the features that test it most directly; one that isn't listed shows no warning.
 
 **In the merge queue,** `quick`, `tests` and `screenshots` run again, and the full `e2e` runs on the combined change, split across ten runners (four desktop, four phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed Playwright or Vitest test once; pull request runs have no retries.
 

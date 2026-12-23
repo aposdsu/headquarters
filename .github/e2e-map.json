@@ -5,6 +5,7 @@
     "announcements-popups",
     "bug-reports",
     "home-blocks",
+    "home-term-ready",
     "notifications-bell-and-opening",
     "search",
     "setup-checklist",
@@ -88,6 +89,7 @@
     "groups-and-positions",
     "loading-screens",
     "position-overrides",
+    "position-page",
     "transitions"
   ],
   "app/(app)/(shell)/help": ["help-page"],
@@ -273,7 +275,11 @@
     "notifications",
     "posthog"
   ],
-  "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
+  "app/(app)/(shell)/setup": [
+    "chapter-settings",
+    "home-term-ready",
+    "setup-checklist"
+  ],
   "app/(app)/(shell)/store": ["file-picker-focus", "store"],
   "app/(app)/(shell)/tasks": [
     "ended-session-links",
@@ -366,5 +372,17 @@
     "waits-for-switch"
   ],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
-  "app/unsubscribe": ["notifications", "notifications-unsubscribe"]
+  "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
+  "components/ui/button.tsx": [
+    "bug-reports",
+    "buttons-and-dialogs",
+    "delete-account",
+    "early-press",
+    "error-check",
+    "force-password-reset",
+    "guests",
+    "people-import",
+    "sign-in-email-change",
+    "stored-files"
+  ]
 }

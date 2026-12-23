@@ -376,6 +376,8 @@ test("Confirm finishing setup asks first with the permissions it gives, then sho
   await expect(
     page.getByRole("heading", { name: "Home" }).first(),
   ).toBeVisible();
+  // The box loads by itself, so wait for it before saying it's empty.
+  await expect(page.getByTestId("home-setup")).toHaveCount(1);
   await expect(homeBoxLink(page)).toHaveCount(0);
   const menu = await openMenu(page);
   await expectMenuOrder(page, menu, [
@@ -414,6 +416,11 @@ test("Confirm someone who isn't an admin sees no setup box and no permission for
       await expect(
         page.getByRole("heading", { name: "Home" }).first(),
       ).toBeVisible();
+      // Someone who can change permissions has the box, which loads by itself;
+      // the others may have no element for it.
+      if (email === helper.email) {
+        await expect(page.getByTestId("home-setup")).toHaveCount(1);
+      }
       await expect(homeBoxLink(page)).toHaveCount(0);
       for (const path of ["/setup", "/setup/leaders"]) {
         await page.goto(path);

@@ -160,7 +160,7 @@ function SentItem({ e }: { e: SentRow }) {
     <li className="border-border-muted not-first:border-t">
       <Link
         href={href(e.id)}
-        className="block px-4 py-3 hover:bg-control-hover"
+        className="block px-4 py-3 focus-inside hover:bg-control-hover"
       >
         <span className="flex items-start gap-2">
           <span className={cn(TYPE.itemTitle, "line-clamp-2 min-w-0 flex-1")}>

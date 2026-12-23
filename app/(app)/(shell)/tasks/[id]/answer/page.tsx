@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { getRequestAccess } from "@/server/request";
@@ -39,11 +40,12 @@ export default async function AnswerPage({
       </Page>
     );
   }
-  const [form, own, today, uploadSettings] = await Promise.all([
+  const [form, own, today, uploadSettings, { timeZone }] = await Promise.all([
     getTaskForm(db, access, id),
     getOwnSubmission(db, access, id),
     taskToday(db),
     getUploadSettings(db),
+    getChapterSettings(db),
   ]);
   if (!form) notFound();
   if (own?.state === "approved" || today > task.closesOn) {
@@ -82,6 +84,7 @@ export default async function AnswerPage({
         initial={initial}
         uploadSettings={uploadSettings}
         sentAt={own?.submittedAt.getTime() ?? null}
+        timeZone={timeZone}
       />
     </Page>
   );

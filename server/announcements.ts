@@ -9,7 +9,11 @@ import {
   type BannerTone,
   type Priority,
 } from "../lib/announcements.ts";
-import { reachedLine, type OfferedType } from "../lib/included-types.ts";
+import {
+  reachedLine,
+  type Chosen,
+  type OfferedType,
+} from "../lib/included-types.ts";
 import type { Actor } from "./actions/define.ts";
 import { reachedMembers, reachesMember, typesInOrder } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
@@ -53,17 +57,21 @@ export async function audienceMembers(
 async function audienceNames(
   db: Database,
   memberIds: readonly string[],
-): Promise<{ names: Map<string, string>; types: OfferedType[] }> {
+): Promise<{ names: Map<string, Chosen>; types: OfferedType[] }> {
   const [types, allGroups, allPositions, people] = await Promise.all([
     typesInOrder(db),
     db.select({ id: groups.id, name: groups.name }).from(groups),
-    db.select({ id: positions.id, name: positions.name }).from(positions),
+    db
+      .select({ id: positions.id, name: positions.name, group: groups.name })
+      .from(positions)
+      .innerJoin(groups, eq(groups.id, positions.groupId)),
     loadMemberNames(db, memberIds),
   ]);
-  const names = new Map<string, string>();
-  for (const g of allGroups) names.set(g.id, g.name);
-  for (const p of allPositions) names.set(p.id, p.name);
-  for (const [id, m] of people) names.set(id, m.name);
+  const names = new Map<string, Chosen>();
+  for (const g of allGroups) names.set(g.id, { name: g.name });
+  for (const { id, name, group } of allPositions)
+    names.set(id, { name, group });
+  for (const [id, m] of people) names.set(id, { name: m.name });
   return { names, types };
 }
 
@@ -85,7 +93,7 @@ function audienceLine(
   return reachedLine(
     types,
     audience.accountTypeIds,
-    others.map((id) => names.get(id)).filter((n): n is string => !!n),
+    others.flatMap((id) => names.get(id) ?? []),
   );
 }
 

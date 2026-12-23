@@ -54,16 +54,25 @@ const DAYS_AHEAD = 30;
 const isSoon = (term: TermRow, today: string) =>
   term.isCurrent || term.startsOn <= addDays(today, DAYS_AHEAD);
 
-/** The term today is in, and the ones coming up that are worth a look, soonest first. */
-function termsToCheck(terms: TermRow[], today: string): TermRow[] {
+/**
+ * The term today is in, and the ones coming up that are worth a look, soonest
+ * first: every one that can't wait for Home, only the next for setup.
+ */
+function termsToCheck(
+  terms: TermRow[],
+  today: string,
+  forHome: boolean,
+): TermRow[] {
   const running = terms.find((t) => includesDay(t, today));
   const ahead = terms
     .filter((t) => t.startsOn > today)
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
   return [
     ...(running ? [running] : []),
-    ...ahead.filter(
-      (t, i) => t.isCurrent || (i === 0 && (!running || isSoon(t, today))),
+    ...ahead.filter((t, i) =>
+      forHome
+        ? isSoon(t, today)
+        : t.isCurrent || (i === 0 && (!running || isSoon(t, today))),
     ),
   ];
 }
@@ -82,6 +91,7 @@ export async function setupGaps(
     groups,
     treasurerId,
     starting,
+    forHome = false,
   }: {
     terms: TermRow[];
     today: string;
@@ -89,9 +99,11 @@ export async function setupGaps(
     treasurerId: string | undefined;
     /** The permissions finishing setup gives each of them. */
     starting: Record<Who, readonly Permission[]>;
+    /** Every term that can't wait, not only the next. */
+    forHome?: boolean;
   },
 ): Promise<Gap[]> {
-  const checked = termsToCheck(terms, today);
+  const checked = termsToCheck(terms, today, forHome);
   const all = groups.flatMap((g) =>
     g.positions.map((p) => ({
       id: p.id,

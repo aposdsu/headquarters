@@ -612,8 +612,8 @@ async function replaceDeletedStatus(
     )
     .orderBy(asc(terms.startsOn));
   if (!theirs.length) return null;
-  // Held until this commits, so none of them can be deleted meanwhile, and in
-  // the order deleting one takes them, so the two never wait for each other.
+  // Held until this commits, so none of them can be deleted meanwhile. Only
+  // their keys, so changing what a status builds on doesn't wait for this.
   const types = await tx
     .select({
       id: accountTypes.id,
@@ -628,24 +628,19 @@ async function replaceDeletedStatus(
       ]),
     )
     .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
-    .for("share");
+    .for("key share");
   const typeOf = (id: string | undefined) => types.find((t) => t.id === id);
   const gone = theirs.filter((t) => typeOf(t.accountTypeId)?.deletedAt);
   if (!gone.length) return null;
   if (!can(await loadAccess(tx, actor.memberId), "change-a-members-status")) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "",
-      "Their old status was deleted. Someone who can change a member's status can restore them.",
+      `Their status, ${typeOf(gone[0].accountTypeId)!.name}, was deleted, and you can't give them another. Ask an admin to restore them.`,
     );
   }
   const chosen = typeOf(accountTypeId);
   if (!chosen || chosen.deletedAt) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput(
-      "accountTypeId",
-      `Their status, ${typeOf(gone[0].accountTypeId)!.name}, was deleted. Choose another one.`,
-    );
+    throw new InvalidInput("accountTypeId", "Choose a status.");
   }
   for (const { termId } of gone) {
     await recordStatuses(tx, termId, [{ memberId, accountTypeId: chosen.id }]);
