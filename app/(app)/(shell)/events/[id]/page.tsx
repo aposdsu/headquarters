@@ -77,7 +77,6 @@ import {
 import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
 import {
-  FORMER_MEMBER,
   loadMemberNames,
   loadNamesOrFormer,
   organiserOf,
@@ -299,8 +298,7 @@ export default async function EventPage({
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
   const tell =
-    organiser &&
-    organiser.name !== FORMER_MEMBER &&
+    organiser?.inChapter &&
     event.organiserId !== access.memberId &&
     loadedAt < event.ends
       ? ` If you can't come, tell ${organiser.name}.`

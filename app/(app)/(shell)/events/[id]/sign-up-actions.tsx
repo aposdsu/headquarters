@@ -237,6 +237,10 @@ export function SignUpActions({
       "Couldn't decline the spot. Check your connection and try again.",
     );
 
+  // On phones and tablets the spots fact says it.
+  const cantCancel = "cantCancel" in state && (
+    <span className="hidden lg:inline">{state.cantCancel}</span>
+  );
   let status: ReactNode = null;
   let main: ReactNode = null;
   let noteButton = false;
@@ -301,7 +305,7 @@ export function SignUpActions({
     ) : (
       <Status
         icon={<CircleCheck aria-hidden className="text-success-fg" />}
-        under={state.window === "locked" ? "Sign-ups are locked" : undefined}
+        under={cantCancel}
       >
         {"You're signed up"}
       </Status>
@@ -321,12 +325,7 @@ export function SignUpActions({
     status = (
       <Status
         icon={<CircleCheck aria-hidden className="text-success-fg" />}
-        under={
-          state.window !== "open" && (
-            // On phones and tablets the spots fact says it.
-            <span className="hidden lg:inline">{state.cantCancel}</span>
-          )
-        }
+        under={cantCancel}
       >
         {"You're signed up"}
       </Status>
