@@ -265,17 +265,19 @@ export function PaymentDialog({
             }),
       );
       if (result.ok) {
+        // The first try's member, who may not be the one chosen now.
+        const paidBy =
+          "memberId" in result.data ? result.data.memberId : who.id;
         if (payment) toast.success("Saved.");
         else if (
           !saidKeptFirst(
             result,
             // Not on the page it already shows on.
-            result.data.memberId === member?.id
+            paidBy === member?.id
               ? undefined
               : {
                   label: "View",
-                  onClick: () =>
-                    router.push(`/money/members/${result.data.memberId}`),
+                  onClick: () => router.push(`/money/members/${paidBy}`),
                 },
           )
         ) {

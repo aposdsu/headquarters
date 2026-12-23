@@ -407,8 +407,7 @@ async function perform<S extends z.ZodType, T>(
       : runs;
   try {
     let committed: object | undefined;
-    let keptFirst = false;
-    const data = await db.transaction(async (tx) => {
+    const { data, keptFirst } = await db.transaction(async (tx) => {
       committed = tx;
       // Before any other lock, so two sends at once make one and both hear so.
       if (request) await takeRequestTurn(tx, spec.name, request);
@@ -428,19 +427,16 @@ async function perform<S extends z.ZodType, T>(
           i === 0 ? request : null,
         );
       }
-      if (request && !entries.length && typeof actor === "object") {
-        keptFirst = await sentSomethingElse(
-          tx,
-          spec.name,
-          actor.memberId,
-          request,
-        );
-      }
-      return result;
+      const keptFirst =
+        request &&
+        !entries.length &&
+        typeof actor === "object" &&
+        (await sentSomethingElse(tx, spec.name, actor.memberId, request));
+      return { data: result, keptFirst };
     });
     // Work queued in the outbox goes out once the change has committed.
     if (committed) await deliverQueued(db, committed);
-    return { ok: true, data, ...(keptFirst && { keptFirst }) };
+    return { ok: true, data, ...(keptFirst && { keptFirst: true as const }) };
   } catch (error) {
     if (error instanceof NotFound) return { ok: false, error: "not-found" };
     if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
