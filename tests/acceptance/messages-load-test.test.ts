@@ -20,21 +20,23 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(path.join(ROOT, "package.json"));
 const at = (rel: string) => path.join(ROOT, rel);
-function read(rel: string) {
-  expect(existsSync(at(rel)), `${rel} exists`).toBe(true);
-  return readFileSync(at(rel), "utf8").replaceAll("\r\n", "\n");
-}
+// A missing file fails the read itself, with an error that names it.
+const read = (rel: string) =>
+  readFileSync(at(rel), "utf8").replaceAll("\r\n", "\n");
 
 const SERVICE_DIR = "workers/messages";
 const LOAD_DIR = `${SERVICE_DIR}/load`;
 const WORKFLOW = ".github/workflows/messages-load-test.yml";
 const WORKER = "app-messages-load-test";
+const COPY_CONFIG = `${LOAD_DIR}/wrangler.jsonc`;
+// Deployed over the copy before it's deleted, to delete its objects' data.
+const GONE_CONFIG = `${LOAD_DIR}/gone/wrangler.jsonc`;
 
 function jsonc(rel: string) {
   const ts = require("typescript") as typeof import("typescript");
@@ -234,13 +236,29 @@ function remove() {
   end(0, "Successfully deleted " + WORKER);
 }
 
-function configFile(list, cwd) {
+// Read straight away, since a file looked for first can change before it's read.
+function textOf(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
+
+/** The settings file wrangler would use, and what it says. */
+function settings(list, cwd) {
   const given = valueOf(list, "--config", "-c");
-  if (given) return path.resolve(cwd, given);
+  if (given) {
+    const file = path.resolve(cwd, given);
+    return { file, text: textOf(file) || "" };
+  }
   for (let dir = cwd; ; dir = path.dirname(dir)) {
-    for (const name of ["wrangler.json", "wrangler.jsonc", "wrangler.toml"])
-      if (fs.existsSync(path.join(dir, name))) return path.join(dir, name);
-    if (dir === path.dirname(dir)) return "";
+    for (const name of ["wrangler.json", "wrangler.jsonc", "wrangler.toml"]) {
+      const file = path.join(dir, name);
+      const text = textOf(file);
+      if (text !== undefined) return { file, text };
+    }
+    if (dir === path.dirname(dir)) return { file: "", text: "" };
   }
 }
 
@@ -252,13 +270,12 @@ function wrangler(list, cwd) {
       !["--config", "-c", "--name", "--cwd", "--env", "-e"].includes(list[i - 1]),
   );
   const [verb, sub] = words;
-  const config = configFile(list, cwd);
-  let configName = "";
-  if (config && fs.existsSync(config))
-    configName = (fs.readFileSync(config, "utf8").match(/"name"\s*:\s*"([^"]+)"/) || [])[1] || "";
+  const { file: config, text } = settings(list, cwd);
+  const configName = (text.match(/"name"\s*:\s*"([^"]+)"/) || [])[1] || "";
   const name =
     valueOf(list, "--name") || (verb === "delete" && sub) || configName;
   const secrets = valueOf(list, "--secrets-file");
+  const secretsFile = secrets ? path.resolve(cwd, secrets) : "";
   const call = {
     kind: "wrangler",
     verb,
@@ -268,12 +285,17 @@ function wrangler(list, cwd) {
     config,
     environment: valueOf(list, "--env", "-e") || "",
     stdin: verb === "secret" || verb === "deploy" ? stdin() : "",
-    file: secrets ? fs.readFileSync(path.resolve(cwd, secrets), "utf8") : "",
+    secretsFile,
+    file: secretsFile ? fs.readFileSync(secretsFile, "utf8") : "",
   };
   note(call);
   if (list.includes("--dry-run")) end(0);
   if (verb === "deploy") {
     state.exists = true;
+    if (/(^|\/)load\/gone\//.test(config.replaceAll("\\", "/"))) {
+      if (scenario.goneDeployFails) end(1, "", UNREACHABLE);
+      end(0, "Deployed " + WORKER);
+    }
     if (scenario.cancelAt === "deploy") { state.cancel = true; end(130); }
     if (scenario.deployFails) end(1, "", UNREACHABLE);
     end(0, "Deployed " + WORKER + "\n  https://" + WORKER + ".made-up.workers.dev");
@@ -390,6 +412,8 @@ type Scenario = {
   part?: "load" | "limits";
   loadFails?: boolean;
   deployFails?: boolean;
+  /** The deploy that deletes the objects' data fails. */
+  goneDeployFails?: boolean;
   deleteFails?: boolean;
   /** Deleting reports success and leaves the Worker there. */
   stubborn?: boolean;
@@ -410,6 +434,7 @@ type Call = {
   config?: string;
   environment?: string;
   file?: string;
+  secretsFile?: string;
   url?: string;
   method?: string;
 };
@@ -479,6 +504,8 @@ function play(scenario: Scenario = {}) {
     scalar(head, "defaults", 0)?.match(/working-directory:\s*(\S+)/)?.[1];
   let output = "";
   const ran: number[] = [];
+  /** Secrets files still on disk once the step that handed them over ended. */
+  const left: string[] = [];
 
   list.forEach((step, index) => {
     contexts.env = { ...carried };
@@ -568,6 +595,13 @@ function play(scenario: Scenario = {}) {
     Object.assign(carried, written(files.ENV));
 
     const state = JSON.parse(readFileSync(stateFile, "utf8"));
+    for (const call of state.calls as Call[])
+      if (
+        call.step === index &&
+        call.secretsFile &&
+        existsSync(call.secretsFile)
+      )
+        left.push(call.secretsFile);
     const cancelledHere = state.cancel && !status.cancelled;
     if (cancelledHere) status.cancelled = true;
     const ok = result.status === 0 && !cancelledHere;
@@ -584,7 +618,7 @@ function play(scenario: Scenario = {}) {
     exists: boolean;
     calls: Call[];
   };
-  return { ...status, ...state, output, repo, ran };
+  return { ...status, ...state, output, repo, ran, left };
 }
 
 type Run = ReturnType<typeof play>;
@@ -596,6 +630,8 @@ const deploys = (run: Run) =>
       c.verb === "deploy" &&
       !c.args.includes("--dry-run"),
   );
+const deploysFrom = (run: Run, call: Call, config: string) =>
+  path.resolve(call.config!) === path.join(run.repo, config);
 const isDelete = (c: Call) =>
   (c.kind === "wrangler" && c.verb === "delete") ||
   (c.kind === "curl" && c.method === "DELETE");
@@ -612,6 +648,14 @@ function expectRemoved(run: Run) {
   );
   const removed = run.calls.findLastIndex(isDelete);
   expect(removed, `it was deleted${run.output}`).toBeGreaterThan(-1);
+  expect(
+    run.calls
+      .slice(0, removed)
+      .some(
+        (c) => deploys(run).includes(c) && deploysFrom(run, c, GONE_CONFIG),
+      ),
+    `its data was deleted first${run.output}`,
+  ).toBe(true);
   expect(run.exists, `the Worker is gone${run.output}`).toBe(false);
   expect(
     run.calls.slice(removed + 1).some(isLook),
@@ -720,10 +764,6 @@ describe("The messages load test's workflow", () => {
     const run = clean();
     expect(run.failed, run.output).toBe(false);
     expectRemoved(run);
-    for (const call of deploys(run))
-      expect(path.resolve(call.config!)).toBe(
-        path.join(run.repo, LOAD_DIR, "wrangler.jsonc"),
-      );
     for (const call of run.calls.filter((c) => c.kind === "wrangler")) {
       if (["deploy", "delete", "secret", "rollback"].includes(call.verb!)) {
         expect(call.name, call.args.join(" ")).toBe(WORKER);
@@ -742,12 +782,31 @@ describe("The messages load test's workflow", () => {
         call.args.join(" "),
       ).toMatch(new RegExp(`${WORKER}(?![\\w-])`));
 
-    const at = (test: (c: Call) => boolean) => run.calls.findIndex(test);
-    const loaded = at((c) => c.kind === "load");
-    expect(loaded, `the load was played${run.output}`).toBeGreaterThan(
-      at((c) => c.verb === "deploy" && !c.args.includes("--dry-run")),
-    );
-    expect(at(isDelete)).toBeGreaterThan(loaded);
+    const loaded = run.calls.findIndex((c) => c.kind === "load");
+    expect(loaded, `the load was played${run.output}`).toBeGreaterThan(-1);
+    const removed = run.calls.findIndex(isDelete);
+    expect(removed, "it's deleted after the load").toBeGreaterThan(loaded);
+    const made = deploys(run).filter((c) => run.calls.indexOf(c) < loaded);
+    const after = deploys(run).filter((c) => run.calls.indexOf(c) > loaded);
+    expect(made.length, "the copy is deployed first").toBeGreaterThan(0);
+    for (const call of made)
+      expect(
+        deploysFrom(run, call, COPY_CONFIG),
+        `before the load: ${call.args.join(" ")}`,
+      ).toBe(true);
+    expect(
+      after.length,
+      "its data is deleted by a deploy after the load",
+    ).toBeGreaterThan(0);
+    for (const call of after) {
+      expect(
+        deploysFrom(run, call, GONE_CONFIG),
+        `after the load: ${call.args.join(" ")}`,
+      ).toBe(true);
+      expect(run.calls.indexOf(call), "before the delete").toBeLessThan(
+        removed,
+      );
+    }
   }, 120_000);
 
   it("Confirm the chosen part is the one the script is asked to run", () => {
@@ -790,6 +849,22 @@ describe("The messages load test's workflow", () => {
   }, 180_000);
 
   it.each([
+    ["passes", {}],
+    ["fails", { deployFails: true }],
+  ] as const)(
+    "Confirm the file holding the secret is off the disk once the deploy step %s",
+    (_, scenario) => {
+      const run = play(scenario);
+      expect(
+        deploys(run).some((call) => call.secretsFile),
+        `wrangler was handed a file${run.output}`,
+      ).toBe(true);
+      expect(run.left, run.output).toEqual([]);
+    },
+    120_000,
+  );
+
+  it.each([
     ["the load test fails", { loadFails: true }],
     ["the deploy fails partway", { deployFails: true }],
     ["it's cancelled during the deploy", { cancelAt: "deploy" }],
@@ -803,6 +878,11 @@ describe("The messages load test's workflow", () => {
     },
     120_000,
   );
+
+  it("Confirm the throwaway Worker is still deleted and checked to be gone when deleting its data first fails", () => {
+    const run = play({ goneDeployFails: true });
+    expectRemoved(run);
+  }, 120_000);
 
   it.each([
     ["deleting the Worker fails", { deleteFails: true }],
@@ -821,17 +901,8 @@ describe("The messages load test's workflow", () => {
 });
 
 describe("The throwaway Worker's settings", () => {
-  let load: Record<string, unknown> & {
-    observability?: { logs?: { invocation_logs?: boolean } };
-    main?: string;
-  };
-  beforeAll(() => {
-    if (existsSync(at(`${LOAD_DIR}/wrangler.jsonc`)))
-      load = jsonc(`${LOAD_DIR}/wrangler.jsonc`);
-  });
-
   it("Confirm the throwaway Worker has a name of its own, the real one's two objects, no record of each call and no bucket", () => {
-    expect(load, `${LOAD_DIR}/wrangler.jsonc exists`).toBeDefined();
+    const load = jsonc(COPY_CONFIG);
     const real = jsonc(`${SERVICE_DIR}/wrangler.jsonc`);
     expect(load.name).toBe(WORKER);
     expect(load.durable_objects).toEqual(real.durable_objects);
@@ -844,6 +915,34 @@ describe("The throwaway Worker's settings", () => {
     expect(existsSync(path.resolve(at(LOAD_DIR), String(load.main)))).toBe(
       true,
     );
+  });
+
+  it("Confirm removing the copy marks every one of its classes as deleted, with code that holds none of them", async () => {
+    const copy = jsonc(COPY_CONFIG);
+    const gone = jsonc(GONE_CONFIG);
+    expect(gone.name).toBe(WORKER);
+    // Read from the copy's own settings, so a class added later counts too.
+    const classes: string[] = [
+      ...new Set<string>([
+        ...Object.keys(copy.exports),
+        ...copy.durable_objects.bindings.map(
+          (binding: { class_name: string }) => binding.class_name,
+        ),
+      ]),
+    ];
+    expect(classes.length).toBeGreaterThan(0);
+    for (const name of classes)
+      expect(gone.exports?.[name], name).toEqual({
+        type: "durable-object",
+        state: "deleted",
+      });
+    // Cloudflare refuses to delete a class that's still bound or in the code.
+    expect(gone.durable_objects).toBeUndefined();
+    const main = path.resolve(path.dirname(at(GONE_CONFIG)), String(gone.main));
+    const code = await import(/* @vite-ignore */ pathToFileURL(main).href);
+    expect(code.default, "it's still a Worker").toBeDefined();
+    for (const name of classes)
+      expect(Object.keys(code), "the code").not.toContain(name);
   });
 
   it("Confirm the real messages service never includes the load test", () => {
