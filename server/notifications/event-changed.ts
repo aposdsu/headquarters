@@ -15,7 +15,7 @@ import {
 } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
-import { notificationEmail } from "./email.ts";
+import { NOTIFICATION_EMAIL, notificationEmail } from "./email.ts";
 import type { NotificationIcon, TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
 import { sendNotification } from "./send.ts";
@@ -180,7 +180,11 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
       .orderBy(asc(members.id));
 
     let queued = false;
-    const refusals = new Refusals(db, lastTry);
+    const refusals = new Refusals(db, {
+      kind: NOTIFICATION_EMAIL,
+      jobKey,
+      lastTry,
+    });
     for (const memberId of new Set(signedUp.map((s) => s.id))) {
       const rows = signedUp.filter((s) => s.id === memberId);
       const made: (ReturnType<typeof notice> & { id: string })[] = [];

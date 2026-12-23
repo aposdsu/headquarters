@@ -648,6 +648,14 @@ describe("an email Gmail won't take", () => {
     expect(await t.db.$count(members, isNotNull(members.emailBouncedAt))).toBe(
       0,
     );
+  /** An email of this kind that Gmail took this many minutes ago. */
+  const taken = (kind: string, minutes: number) =>
+    t.db.insert(emailSends).values({
+      jobKey: "earlier",
+      address: "earlier@example.test",
+      kind,
+      sentAt: new Date(START.getTime() - minutes * 60 * SECOND),
+    });
   const states = async () => {
     const list = await listInvitations(t.db);
     return (state: string) => list.filter((i) => i.state === state);
@@ -728,13 +736,8 @@ describe("an email Gmail won't take", () => {
     const first = ["waiting0@", "waiting1@", "waiting2@"];
     await invited(25, START);
     const handlers = batches(refusing(first, 400, refusal));
-    // Gmail took someone else's email a while ago.
-    await t.db.insert(emailSends).values({
-      jobKey: "earlier",
-      address: "earlier@example.test",
-      kind: "notification",
-      sentAt: new Date(START.getTime() - 30 * 60 * SECOND),
-    });
+    // Another batch's invitation just went out.
+    await taken("invite-email", 5);
     await processOutbox(t.db, handlers);
     everyoneOnce(22);
     for (let tries = 1; tries < DELIVERY_MAX_ATTEMPTS; tries++) {
@@ -743,6 +746,55 @@ describe("an email Gmail won't take", () => {
     everyoneOnce(22);
     expect((await states())("not-sent")).toHaveLength(3);
     await nobodyMarked();
+  });
+
+  it.each([
+    ["another kind just went out", "password-reset-email", 1],
+    ["the last invitation went out a while ago", "invite-email", 11],
+  ])("stops the batch and marks nobody when %s", async (_what, kind, ago) => {
+    await invited(25, START);
+    await taken(kind, ago);
+    const broken = batches(refusing(EVERYONE, 400, refusal));
+    for (let tries = 0; tries <= DELIVERY_MAX_ATTEMPTS; tries++) {
+      expect(await processOutbox(t.db, broken)).toMatchObject({ failed: 1 });
+    }
+    expect((await states())("waiting")).toHaveLength(25);
+    await processOutbox(t.db, batches(google()));
+    everyoneOnce(25);
+  });
+
+  it("ends a day later for one person whose batch reached the rest", async () => {
+    await invited(25, START);
+    const handlers = batches(refusing([ONE], 400, refusal));
+    for (let tries = 1; tries < DELIVERY_MAX_ATTEMPTS; tries++) {
+      await processOutbox(t.db, handlers);
+    }
+    pass(24 * 3600 * SECOND);
+    expect(await processOutbox(t.db, handlers)).toMatchObject({
+      processed: 1,
+      failed: 0,
+    });
+    expect((await states())("not-sent").map((i) => i.email)).toEqual([ONE]);
+  });
+
+  it("keeps the rest of a batch when the fault began partway through it", async () => {
+    await invited(25, START);
+    const deps = google();
+    const breaks: GoogleDeps = {
+      ...deps,
+      fetch: (async (url: string, init?: RequestInit) =>
+        url === SEND && sent.length >= 10
+          ? Response.json({ error: refusal }, { status: 400 })
+          : deps.fetch!(url, init)) as typeof fetch,
+    };
+    await processOutbox(t.db, batches(breaks));
+    pass(3600 * SECOND);
+    for (let tries = 0; tries <= DELIVERY_MAX_ATTEMPTS; tries++) {
+      await processOutbox(t.db, batches(breaks));
+    }
+    expect((await states())("not-sent")).toEqual([]);
+    await processOutbox(t.db, batches(google()));
+    everyoneOnce(25);
   });
 
   it("isn't given up on at the last try when Gmail has taken nothing lately", async () => {
@@ -790,6 +842,8 @@ describe("an email Gmail won't take", () => {
       email: { subject: "Dues are due Friday" },
     });
     const deps = refusing([ONE, "m0@example.test"], 400, refusal);
+    // Someone else's notice goes out as usual.
+    await taken("notification", 1);
     const handlers = {
       ...groupEmailHandlers({ google: deps }),
       "notification-email": createNotificationEmailHandler(deps),

@@ -116,7 +116,11 @@ export function sendInvitationEmail(send: Send = sendEmails): Handler {
     try {
       await emailInvitation(db, send, key, { invitationId, token });
     } catch (error) {
-      const refusals = new Refusals(db, lastTry);
+      const refusals = new Refusals(db, {
+        kind: INVITE_EMAIL_KIND,
+        jobKey: key,
+        lastTry,
+      });
       await refusals.pass(error);
       await refusals.finish();
       await markNotSent(db, token, null);
@@ -141,7 +145,11 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
     // One job key for the whole batch, so Gmail's failure notices are checked
     // once for it and not once for every person.
     const jobKey = `${INVITE_BATCH_KIND}:${batchId}`;
-    const refusals = new Refusals(db, lastTry);
+    const refusals = new Refusals(db, {
+      kind: INVITE_EMAIL_KIND,
+      jobKey,
+      lastTry,
+    });
     const refused: string[] = [];
     for (const { invitationId, token } of batch) {
       if (!token) continue;

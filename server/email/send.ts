@@ -126,7 +126,11 @@ export async function sendEmails(
 
   const paced = takesTurns(deps?.env);
   let connected = false;
-  const refusals = new Refusals(db, lastTry);
+  const refusals = new Refusals(db, {
+    kind: emails[0]!.kind,
+    jobKey,
+    lastTry,
+  });
   for (const [address, email] of byAddress) {
     const before = records.get(address);
     if (before?.sentAt) continue;

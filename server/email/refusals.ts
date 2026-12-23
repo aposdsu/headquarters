@@ -1,4 +1,4 @@
-import { gt } from "drizzle-orm";
+import { and, eq, gt, isNotNull, type SQL } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { emailSends } from "../db/schema.ts";
@@ -24,7 +24,10 @@ export const refusedOneEmail = (error: unknown): boolean =>
 /** This many refused, with nothing going out, means every email is at fault. */
 const ALL_AT_FAULT = 3;
 
-const LATELY_MS = 60 * 60 * 1000;
+const LATELY_MS = 10 * 60 * 1000;
+
+/** The emails a loop sends: their kind, and the job they're recorded under. */
+type Job = { kind: string; jobKey: string; lastTry?: boolean };
 
 /**
  * Lets a loop that emails people carry on after Gmail refuses one of them.
@@ -32,14 +35,14 @@ const LATELY_MS = 60 * 60 * 1000;
  */
 export class Refusals {
   private readonly db: Database;
-  private readonly lastTry: boolean;
+  private readonly job: Job;
   private first: unknown;
   private count = 0;
   private sent = false;
 
-  constructor(db: Database, lastTry = false) {
+  constructor(db: Database, job: Job) {
     this.db = db;
-    this.lastTry = lastTry;
+    this.job = job;
   }
 
   /** One went out, so a refusal is about its own email. */
@@ -52,31 +55,55 @@ export class Refusals {
     if (!refusedOneEmail(error)) throw error;
     this.first ??= error;
     this.count++;
-    if (this.count >= ALL_AT_FAULT && !(await this.gmailTakesOthers())) {
+    if (this.count >= ALL_AT_FAULT && !(await this.othersGoOut())) {
       throw error;
     }
   }
 
   /**
    * After the loop: fails the work if anyone was refused, so it's tried
-   * again. At the last try it ends instead, unless Gmail takes nobody's
-   * emails, since the refused ones can still go once that's put right.
+   * again. At the last try it ends instead when the fault is those people's
+   * own: others like it go out, or only a few are left of a job that reached
+   * the rest. Otherwise they can still go once the fault is put right.
    */
   async finish(): Promise<void> {
     if (this.count === 0) return;
-    if (this.lastTry && (await this.gmailTakesOthers())) return;
+    if (
+      this.job.lastTry &&
+      ((await this.othersGoOut()) ||
+        (this.count < ALL_AT_FAULT && (await this.reachedSomeone())))
+    ) {
+      return;
+    }
     throw this.first;
   }
 
-  /** Whether Gmail took any email in this loop, or of any kind lately. */
-  private async gmailTakesOthers(): Promise<boolean> {
-    if (this.sent) return true;
-    const [taken] = await this.db
+  /**
+   * Whether Gmail took any email in this loop, or of the same kind lately.
+   * Another kind says nothing: HQ builds each in its own way.
+   */
+  private async othersGoOut(): Promise<boolean> {
+    this.sent ||= await this.taken(
+      and(
+        eq(emailSends.kind, this.job.kind),
+        gt(emailSends.sentAt, new Date(now().getTime() - LATELY_MS)),
+      ),
+    );
+    return this.sent;
+  }
+
+  private reachedSomeone(): Promise<boolean> {
+    return this.taken(
+      and(eq(emailSends.jobKey, this.job.jobKey), isNotNull(emailSends.sentAt)),
+    );
+  }
+
+  private async taken(which: SQL | undefined): Promise<boolean> {
+    const [found] = await this.db
       .select({ id: emailSends.id })
       .from(emailSends)
-      .where(gt(emailSends.sentAt, new Date(now().getTime() - LATELY_MS)))
+      .where(which)
       .limit(1);
-    this.sent = taken !== undefined;
-    return this.sent;
+    return found !== undefined;
   }
 }

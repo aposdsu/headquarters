@@ -38,6 +38,9 @@ type Cancelled = {
 
 type Send = typeof sendEmails;
 
+/** The kind its emails are recorded as. */
+const EMAIL_KIND = "event-cancelled";
+
 /** "Tue, Mar 2" in the chapter's time zone. */
 const dayOf = (at: Date, timeZone: string) =>
   formatChapterTime(at, timeZone, "EEE, MMM d");
@@ -97,7 +100,7 @@ export function eventCancelledEmail(input: {
       : []),
   ].join("\n");
   return {
-    kind: "event-cancelled",
+    kind: EMAIL_KIND,
     to,
     subject,
     text,
@@ -163,7 +166,7 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
     }
 
     let queued = false;
-    const refusals = new Refusals(db, lastTry);
+    const refusals = new Refusals(db, { kind: EMAIL_KIND, jobKey, lastTry });
     for (const [memberId, person] of people) {
       const mine = dates.filter((d) => person.ids.has(d.id));
       for (const date of mine) {

@@ -28,9 +28,10 @@ const AHEAD: Record<Turn, number> = { "at-once": 9, invitation: 2, rest: 0 };
 export const takesTurns = (env?: Record<string, string | undefined>) =>
   !usesFakeGoogle(env);
 
-// Nobody takes a turn further ahead than this. A stored one that is, such as
-// from a clock that was wrong, starts again from now, so no wait is longer.
-const FURTHEST_MS = (AHEAD["at-once"] + 1) * TURN_MS;
+// Nobody takes a turn further ahead than 10 of them. A stored one a minute past
+// that, more than two servers' clocks differ by, came from a clock that was
+// wrong and starts again from now, so no wait is ever longer.
+const FURTHEST_MS = (AHEAD["at-once"] + 1) * TURN_MS + 60_000;
 
 /** Takes a turn at `at` and answers 0, or how long to wait before asking again. */
 async function takeTurn(db: Database, turn: Turn, at: number): Promise<number> {
