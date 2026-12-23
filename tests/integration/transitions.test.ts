@@ -14,6 +14,7 @@ import {
 } from "@/server/actions/transitions.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  admins,
   auditLog,
   featureSwitches,
   grants,
@@ -36,7 +37,7 @@ import { loadAccess } from "@/server/permissions/check.ts";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin.ts";
 import { positionAccountsOf } from "@/server/shared-files/check.ts";
 import { listOwnTasks } from "@/server/tasks.ts";
-import { ACCOUNT_STEPS } from "@/server/transitions.ts";
+import { ACCOUNT_STEPS, loadTransition } from "@/server/transitions.ts";
 import { createTestDb } from "../support/db.ts";
 
 // A position's transition around the edges the acceptance tests leave: the
@@ -426,6 +427,55 @@ it("keeps the account steps when someone who holds it in both terms leaves the c
   expect(await mark("password")).toBe(false);
   await removeFromChapter(t.db, { id: ids.sam, accountId: null }, ids.maya);
   expect(await mark("password")).toBe(true);
+});
+
+it("stays open with its account steps when the only holder goes, until the incoming one finishes", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  const transition = await start();
+  const input = { transitionId: transition.id };
+  const mark = (step: string) =>
+    markTransitionStep(t.db, as(ids.grace), { ...input, step, done: true });
+  expect((await mark("backup-phone")).ok).toBe(true);
+  // Someone else has to be able to change permissions once Maya goes.
+  await t.db.insert(admins).values({ memberId: ids.sam });
+  expect(
+    await removeHolder(t.db, as(ids.sam), {
+      positionId: ids.position,
+      termId: ids.now,
+      memberId: ids.maya,
+    }),
+  ).toMatchObject({ ok: true });
+
+  const open = (await loadTransition(t.db, { taskId: transition.taskId }))!;
+  expect(open.someoneLeft).toBe(true);
+  expect(open.people).toMatchObject({ outgoing: [], staying: [] });
+  // What Grace did already still counts.
+  expect(Object.keys(open.steps)).toEqual(["backup-phone"]);
+  expect((await loadAccess(t.db, ids.grace)).positionIds).toEqual([]);
+  expect((await tickOffTransition(t.db, as(ids.grace), input)).ok).toBe(false);
+  for (const step of ACCOUNT_STEPS) await mark(step);
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+    ok: true,
+    data: { finished: true },
+  });
+  expect((await loadAccess(t.db, ids.grace)).positionIds).toEqual([
+    ids.position,
+  ]);
+});
+
+it("doesn't begin for a position nobody holds", async () => {
+  await t.db.delete(positionHolders);
+  await t.db.insert(admins).values({ memberId: ids.sam });
+  const added = await addHolders(t.db, as(ids.sam), {
+    positionId: ids.position,
+    termId: ids.next,
+    memberIds: [ids.grace],
+  });
+  expect(added.ok).toBe(true);
+  expect(await t.db.select().from(positionTransitions)).toEqual([]);
 });
 
 it("keeps to the one step when the holder who was leaving stays on after all", async () => {

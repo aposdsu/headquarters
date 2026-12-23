@@ -84,6 +84,18 @@ describe("the position account's steps", () => {
     );
   });
 
+  it("say nothing about who stays when nobody does", () => {
+    const h = joining();
+    h.someoneLeft = true;
+    h.people.staying = [];
+    expect(stepWords(h, "two-step").description).toBe(
+      "Remove the phone of anyone who no longer holds Treasurer.",
+    );
+    expect(stepWords(h, "password").description).toBe(
+      "Then anyone who no longer holds Treasurer can't sign in.",
+    );
+  });
+
   it("come first on the row of someone joining", () => {
     expect(rowLine(joining(), "grace")).toBe("Get the position account first");
     const got = { by: grace, at };

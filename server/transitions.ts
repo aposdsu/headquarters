@@ -187,8 +187,9 @@ export async function transitionsOn(
  * Keeps a position's transition in step with its holders after they change
  * this term or next. It starts once next term has holders who don't hold the
  * position now and it has holders now, and its task is on both terms'
- * holders' lists. One that hasn't finished goes when either side is left
- * empty; a finished one stays as it is. When the last one leaving goes after
+ * holders' lists. One that hasn't finished goes when nobody is named for next
+ * term, and stays when nobody holds the position any more: whoever comes in
+ * still has its account to take over. A finished one stays as it is. When the last one leaving goes after
  * the incoming side ticked it off, that tick was all it waited for, so it
  * finishes. True while an unfinished one exists.
  */
@@ -222,7 +223,7 @@ export async function syncTransition(
   let tickedBy: string | null = null;
   const people = await peopleIn(tx, position.id, pair.from.id, pair.to.id);
   const holdersNow = [...people.outgoing, ...people.staying];
-  if (holdersNow.length === 0 || people.incoming.length === 0) {
+  if (!people.incoming.length || (!holdersNow.length && !existing)) {
     // Its row, steps and ticks go with the task.
     if (existing) await tx.delete(tasks).where(eq(tasks.id, existing.taskId));
     return false;
