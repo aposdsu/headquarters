@@ -21,6 +21,7 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import type { Database } from "@/server/db/index.ts";
+import { holdEmails } from "@/server/email/limit.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
   audienceLines,
@@ -31,6 +32,7 @@ import {
 } from "@/server/group-email.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
+import { noteStopped } from "@/server/stopped.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Runs after sending has looked for an earlier try and before it saves, where
@@ -408,4 +410,42 @@ it("says a waiting email can't go out while the sending account is connected as 
 
   await t.db.update(googleConnections).set({ brokenAt: NOW });
   expect(await cantSend()).toBe(true);
+});
+
+it("says HQ tries again while Gmail's limit lasts, but not once the account lacks the permission to send", async () => {
+  const id = randomUUID();
+  await t.db.insert(groupEmails).values({
+    id,
+    sentByMemberId: officer.memberId,
+    subject: "Dues",
+    body: "<p>Hi</p>",
+    recipientCount: 2,
+    skippedBounced: 0,
+  });
+  await t.db
+    .insert(outbox)
+    .values({ key: `group-email:${id}`, kind: "group-email", payload: { id } });
+  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+  const email = "sending@example.test";
+  await saveGoogleConnection(t.db, {
+    account: "sending",
+    email,
+    refreshToken: "refresh",
+    scopes: [],
+  });
+  await holdEmails(t.db, { kind: "sending", retryAt: null });
+  const shown = async () =>
+    (await getGroupEmail(
+      t.db,
+      (await loadAccess(t.db, officer.memberId))!,
+      id,
+    ))!;
+  expect(await shown()).toMatchObject({
+    cantSend: false,
+    heldUntil: expect.any(Date),
+  });
+
+  await noteStopped(t.db, "sending", "permission");
+  await t.db.update(googleConnections).set({ refusedAt: NOW });
+  expect(await shown()).toMatchObject({ cantSend: true, heldUntil: null });
 });

@@ -5,13 +5,19 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EarlyForm } from "@/components/early-form";
+import { startsAfresh } from "@/components/starts-afresh";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
 import { pushDeviceHeader } from "@/lib/push-device";
-import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
+import {
+  FORGOT_EMAIL_KEY,
+  postAuth,
+  TOO_MANY_TODAY,
+  tooManyResets,
+} from "@/lib/sign-in";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, saved } from "@/lib/utils";
@@ -44,7 +50,10 @@ function check(fields: Fields, hasPassword: boolean): Errors {
   };
 }
 
-export function ChangePasswordForm({
+/** It never asks before it's left: a password is typed again anyway. */
+export const ChangePasswordForm = startsAfresh(OpenChangePasswordForm);
+
+function OpenChangePasswordForm({
   email,
   hasPassword,
 }: {
@@ -128,7 +137,9 @@ export function ChangePasswordForm({
     }
     setFailed(
       answer.status === 429
-        ? "Too many tries. Try again in a few minutes."
+        ? answer.code === TOO_MANY_TODAY
+          ? tooManyResets(TOO_MANY_TODAY)
+          : "Too many tries. Try again in a few minutes."
         : // Placeholder copy, not yet worded by the designer.
           "Couldn't change your password. Try again.",
     );

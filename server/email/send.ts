@@ -15,6 +15,9 @@ import {
   GoogleConnectionBroken,
   GoogleNeedsPermission,
   googleRequest,
+  GoogleRequestFailed,
+  GoogleStopped,
+  mayBeDone,
   type GoogleDeps,
 } from "../google/client.ts";
 import { readRefreshToken } from "../google/tokens.ts";
@@ -25,6 +28,7 @@ import { appUrl } from "../jobs/qstash.ts";
 import { bookBounceCheck } from "./bounces.ts";
 import { createErrorClient } from "../errors.ts";
 import {
+  EMAILS_PAUSED,
   emailLimit,
   holdEmails,
   isHolding,
@@ -63,9 +67,7 @@ export type Email = {
 /** Gmail takes no more email for now; the job waits for its next try (limit.ts). */
 export class OverDailyLimit extends Waiting {
   constructor(until: Date) {
-    super(
-      `Gmail's limit is reached; trying again after ${until.toISOString()}.`,
-    );
+    super(`${EMAILS_PAUSED} trying again after ${until.toISOString()}.`);
     this.name = "OverDailyLimit";
   }
 }
@@ -185,6 +187,9 @@ export async function sendEmails(
     // say whether it keeps a Message-ID we set or how soon a sent email can be
     // found, so without trying both with a real account, the search could hold
     // up a password reset for an email that never went.
+    // As with Gmail's limit: a refusal may be over, and nobody else would find
+    // out before the next time to ask.
+    const evenIfStopped = !before && turnFor(email.kind) === "at-once";
     try {
       await googleRequest(
         {
@@ -194,15 +199,31 @@ export async function sendEmails(
           method: "POST",
           body: { raw: message.toString("base64url") },
           schema: z.object({ id: z.string() }),
+          evenIfStopped,
         },
         deps,
       );
     } catch (error) {
       // Google refused this email, or the account can't send, so it reached
-      // nobody.
-      if (
+      // nobody. One that had its try keeps its record, or it would have another
+      // with every delivery.
+      // Unless it may have gone in an earlier try of the same call: then the
+      // record stays as it is, for one that may have reached them.
+      const reachedNobody = !mayBeDone(error);
+      const isAboutAccount =
+        error instanceof GoogleStopped ||
+        (error instanceof GoogleRequestFailed &&
+          [401, 403].includes(error.status));
+      if (evenIfStopped && isAboutAccount && reachedNobody) {
+        await db
+          .update(emailSends)
+          .set({ heldUntil: now() })
+          .where(eq(emailSends.id, record.id));
+      } else if (
         !before &&
+        reachedNobody &&
         (refusedOneEmail(error) ||
+          isAboutAccount ||
           error instanceof GoogleConnectionBroken ||
           error instanceof GoogleNeedsPermission)
       ) {
@@ -221,10 +242,12 @@ export async function sendEmails(
           { properties: { limit: refused.kind, answer: refused.answer } },
         );
       }
-      await db
-        .update(emailSends)
-        .set({ heldUntil: until })
-        .where(eq(emailSends.id, record.id));
+      if (reachedNobody) {
+        await db
+          .update(emailSends)
+          .set({ heldUntil: until })
+          .where(eq(emailSends.id, record.id));
+      }
       throw new OverDailyLimit(until);
     }
     await db

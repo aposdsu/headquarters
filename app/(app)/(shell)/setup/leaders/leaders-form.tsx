@@ -3,12 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
 import { Field, fieldClass } from "@/components/ui/field";
 import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
 import {
@@ -20,7 +22,9 @@ import {
 
 type Errors = { groupId?: string; positionId?: string };
 
-export function LeadersForm({
+export const LeadersForm = startsAfresh(OpenLeadersForm);
+
+function OpenLeadersForm({
   groups,
   finished,
   ...saved
@@ -44,6 +48,8 @@ export function LeadersForm({
     typed: [groupId, chosen],
     saving,
   });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave();
 

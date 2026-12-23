@@ -4,6 +4,7 @@ import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -20,6 +21,7 @@ import { MemberAvatar } from "@/components/ui/avatar";
 import { useRefusedField } from "@/components/use-refused-field";
 import { durationInWords, parseDuration } from "@/lib/duration";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { readAmount, resolveTargets } from "@/lib/targets";
 import { cn, within15s } from "@/lib/utils";
@@ -134,7 +136,9 @@ type Props = {
   types: FormAccountType[];
 };
 
-export function RequirementForm(props: Props) {
+export const RequirementForm = startsAfresh(OpenRequirementForm);
+
+function OpenRequirementForm(props: Props) {
   // The page is kept for when the member comes back, so after a requirement is
   // created an empty form, with a new id, waits for the next one.
   const [round, setRound] = useState(0);
@@ -317,7 +321,14 @@ function Form({
       );
       if (result.ok) {
         setAffects(null);
-        toast.success("Saved.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`/requirements/${newId}/edit`),
+          })
+        ) {
+          toast.success("Saved.");
+        }
         nowSaved();
         startTransition(() => {
           if (saved) setSaving(false);

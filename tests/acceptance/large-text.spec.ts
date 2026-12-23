@@ -3553,28 +3553,34 @@ test("Confirm on a phone at normal size and 200%, a long report's view switch an
     await expect(
       main(on).getByRole("link", { name: new RegExp(listed) }),
     ).toHaveCount(30);
+    // A custom report counts rows, whatever it lists.
+    const heading = main(on).getByRole("heading", { name: "30 rows" });
+    await expect(heading).toBeVisible();
     // Half way down, well past where both rows start to stick.
     await on.evaluate(() =>
       window.scrollTo(0, document.documentElement.scrollHeight / 2),
     );
     expect(await on.evaluate(() => window.scrollY)).toBeGreaterThan(500);
-    await expect(async () => {
-      const bar = await appBarBottom(on);
-      const views = await stuckRow(
-        main(on).getByRole("radiogroup", { name: "View" }),
-      );
-      const count = await stuckRow(
-        main(on).getByRole("heading", { name: "30 members" }),
-      );
-      expect(views.top, `${size}: the switch`).toBeGreaterThanOrEqual(bar - 1);
-      expect(count.top, `${size}: the count`).toBeGreaterThanOrEqual(
-        views.bottom - 1,
-      );
-      expect(
-        count.top - views.bottom,
-        `${size}: the gap between the two`,
-      ).toBeLessThanOrEqual(2);
-    }).toPass({ timeout: 5000 });
+    // A wrong measurement fails with the numbers it read.
+    await expect
+      .poll(
+        async () => {
+          const bar = await appBarBottom(on);
+          const views = await stuckRow(
+            main(on).getByRole("radiogroup", { name: "View" }),
+          );
+          const count = await stuckRow(heading);
+          const gap = count.top - views.bottom;
+          return views.top >= bar - 1 && gap >= -1 && gap <= 2
+            ? "stacked"
+            : `bar ends at ${bar}, switch ${views.top} to ${views.bottom}, count starts at ${count.top}`;
+        },
+        {
+          message: `${size}: the switch sticks below the app bar, and the count right under it`,
+          timeout: 5000,
+        },
+      )
+      .toBe("stacked");
   };
 
   await signIn(context, viewer.email);
@@ -3591,7 +3597,7 @@ test("Confirm on a phone at normal size and 200%, a long report's view switch an
     const member = main(large.page)
       .getByRole("link", { name: new RegExp(listed) })
       .nth(15);
-    const count = main(large.page).getByRole("heading", { name: "30 members" });
+    const count = main(large.page).getByRole("heading", { name: "30 rows" });
     await expectShiftTabStopsBelowAppBar(
       member,
       "the member's link",

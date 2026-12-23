@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { inPieces } from "../in-pieces.ts";
 import { getObject, getStorage } from "../storage/client.ts";
 
 // Answers for the blog's public files, read from storage alone: no sign-in,
@@ -13,7 +14,7 @@ export async function publicFile(
   // Read on each visit, never while the app is built.
   await io();
   const bytes = await getObject(getStorage().bucket, key);
-  return new Response(bytes ? new Uint8Array(bytes) : empty, {
+  return new Response(bytes ? inPieces(bytes) : empty, {
     headers: {
       "Content-Type": contentType,
       "X-Content-Type-Options": "nosniff",

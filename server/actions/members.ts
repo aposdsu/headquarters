@@ -5,6 +5,7 @@ import { createAuth } from "../auth.ts";
 import { queueRebuild } from "../blog/rebuild.ts";
 import { forgetAuthor } from "../blog/remove.ts";
 import { now } from "../clock.ts";
+import { sentBefore } from "../first-try.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -46,9 +47,11 @@ import {
   givesPermissions,
 } from "../members/sign-in-guard.ts";
 import { correctedBy } from "../members/address-check.ts";
+import { isStillInvited } from "../members/email-bounces.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
-import { queueMembers, queueResend } from "../messages/queue.ts";
+import { accountDeleted } from "../messages/access.ts";
+import { queueResend } from "../messages/queue.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
@@ -181,18 +184,20 @@ export const addMember = defineAction({
   permission: "manage-the-roster",
   feature: "roster",
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  once: (input) => input,
+  run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx
       .select(memberNameColumns)
       .from(members)
       .where(eq(members.id, id));
     if (existing) {
-      // A retry of a save that already went through. An id that belongs to
-      // someone else isn't a retry.
+      // A retry of a save that already went through, the name changed since or
+      // not. An id that belongs to someone else isn't a retry.
       if (
-        existing.firstName !== input.firstName ||
-        existing.lastName !== input.lastName
+        (existing.firstName !== input.firstName ||
+          existing.lastName !== input.lastName) &&
+        !(await sentBefore(tx, "members.add", actor.memberId, id))
       ) {
         throw new InvalidInput("id", "That id belongs to another member.");
       }
@@ -466,6 +471,8 @@ export const changeMemberEmail = defineAction({
       .set({
         email: input.email,
         emailBouncedAt: null,
+        // Late notices about another address don't name this one.
+        emailWorkingSince: changed ? null : now(),
         ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
       })
       .where(eq(members.id, input.memberId))
@@ -538,6 +545,51 @@ export const changeMemberEmail = defineAction({
     recordId: member.id,
     recordName: member.name,
   }),
+});
+
+/**
+ * An officer saying a bouncing address works, so HQ emails it again. What was
+ * skipped meanwhile isn't sent. Only an email sent after this can bring the
+ * mark back (readBounces). Someone still invited isn't done here: they need
+ * the invitation that bounced sent again, and that clears the mark.
+ */
+export const markEmailWorking = defineAction({
+  name: "members.mark-email-working",
+  input: z.object({ memberId: z.uuid() }),
+  permission: "manage-the-roster",
+  feature: "roster",
+  run: async ({ tx, input }) => {
+    const [member] = await tx
+      .select({ ...memberNameColumns, bouncedAt: members.emailBouncedAt })
+      .from(members)
+      .where(and(notDeleted(input.memberId), isNull(members.removedAt)))
+      .for("update");
+    if (!member || (await isStillInvited(tx, member.id))) {
+      throw new NotFound("That member");
+    }
+    const changed = member.bouncedAt !== null;
+    if (changed) {
+      await tx
+        .update(members)
+        .set({ emailBouncedAt: null, emailWorkingSince: now() })
+        .where(eq(members.id, member.id));
+    }
+    return {
+      id: member.id,
+      name: memberName(member),
+      firstName: shownFirstName(member),
+      changed,
+    };
+  },
+  audit: (_input, member) =>
+    member.changed
+      ? {
+          summary: `Marked ${member.name}'s email as working`,
+          recordType: "member",
+          recordId: member.id,
+          recordName: member.name,
+        }
+      : null,
 });
 
 /**
@@ -878,6 +930,7 @@ export const deleteAccount = defineAction({
         pronouns: null,
         email: null,
         emailBouncedAt: null,
+        emailWorkingSince: null,
         phone: null,
         birthdayMonth: null,
         birthdayDay: null,
@@ -887,9 +940,7 @@ export const deleteAccount = defineAction({
         deletedByMemberId: actor.memberId,
       })
       .where(eq(members.id, member.id));
-    // Every chat they were in is sent again, without their name.
-    await queueMembers(tx, [member.id]);
-    await queueResend(tx, [member.id], { every: true });
+    await accountDeleted(tx, member.id);
     return { id: member.id, name, changed: true };
   },
   // Only the name: nothing deleted is written down again here.

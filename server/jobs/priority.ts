@@ -8,6 +8,7 @@ const OPENING = ["invitations-open"];
 /** Someone is at a screen waiting for it, or has to know at once. */
 const AT_ONCE = [
   "password-reset-email",
+  "password-changed-email",
   "two-step-code-email",
   "two-step-reset-email",
   "email-change-confirm",
@@ -16,6 +17,8 @@ const AT_ONCE = [
   // Someone was signed out or lost Messages, and is still connected to it.
   "messages-follow",
   "messages-access",
+  // The messages service needs the app's address before it hears of anyone.
+  "messages-settings",
 ];
 
 /** Invitations sent by hand, and what replaces one. */
@@ -51,11 +54,16 @@ function rank(kind: string): number {
 }
 
 /** Pending rows in the order they go, keeping the order given within each. */
-export function inOrder<T extends { kind: string; leftToSweep: boolean }>(
-  rows: readonly T[],
-): T[] {
-  // Only the daily sweep has any left to it, and it has one try at them.
-  const place = (row: T) => rank(row.kind) - (row.leftToSweep ? 10 : 0);
+export function inOrder<
+  T extends { kind: string; leftToSweep: boolean; wasRefused?: boolean },
+>(rows: readonly T[]): T[] {
+  // Only the daily sweep has any left to it, and it has one try at them. Work
+  // that was refused itself comes after all the rest (outbox.ts), but for what
+  // someone is waiting for: a code would stop working before its turn.
+  const place = (row: T) =>
+    row.wasRefused && !AT_ONCE.includes(row.kind)
+      ? 100
+      : rank(row.kind) - (row.leftToSweep ? 10 : 0);
   return [...rows].sort((a, b) => place(a) - place(b));
 }
 

@@ -9,6 +9,11 @@ import {
   panelClass,
 } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
+import {
+  EmailPausedLine,
+  EmailStoppedFlash,
+  useEmailState,
+} from "@/components/email-state";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -45,6 +50,7 @@ export function ForgotForm({ app }: { app: string }) {
   // Counts the links sent, so each one starts its own wait.
   const [sends, setSends] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const emailState = useEmailState(sends);
 
   async function send(address: string) {
     setBusy(true);
@@ -87,6 +93,8 @@ export function ForgotForm({ app }: { app: string }) {
         heading="Check your email"
         line={`If ${maskEmail(sentTo)} has an ${app} account, a link to set a new password is on its way. It works for 1 hour.`}
       >
+        {emailState === "stopped" && <EmailStoppedFlash />}
+        {emailState === "paused" && <EmailPausedLine />}
         {failed && (
           <Flash variant="danger" className="mt-4">
             {failed}
@@ -107,6 +115,7 @@ export function ForgotForm({ app }: { app: string }) {
       heading="Reset your password"
       line="Enter the email you sign in with. HQ emails you a link to set a new password."
     >
+      {emailState === "stopped" && <EmailStoppedFlash />}
       {failed && (
         <Flash variant="danger" className="mt-4">
           {failed}

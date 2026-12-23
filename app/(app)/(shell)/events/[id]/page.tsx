@@ -25,6 +25,7 @@ import { checkInWindow } from "@/lib/check-in-times";
 import { ordinal } from "@/lib/leaderboard";
 import { richTextPreviewLinks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
+import { ROOM_NOW } from "@/lib/waiting-words";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
 import { publicLinkOf } from "@/server/calendar-sharing";
 import { getCalendar, mayBeOnGoogle } from "@/server/calendars";
@@ -53,16 +54,14 @@ import {
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
-  isFull,
-  mayJoinEvent,
   requirementsById,
   seriesSummary,
   signUpContacts,
-  signUpWindow,
   type EventDetail,
   type Guest,
   type SignUpWindow,
 } from "@/server/events";
+import { memberStanding, type MemberStanding } from "@/server/event-standing";
 import { createErrorClient } from "@/server/errors";
 import { canLinkMinutes, getEventMinutes } from "@/server/event-minutes";
 import { isOn } from "@/server/features/check";
@@ -78,6 +77,7 @@ import {
 import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
 import {
+  FORMER_MEMBER,
   loadMemberNames,
   loadNamesOrFormer,
   organiserOf,
@@ -96,8 +96,8 @@ import {
   closesSoon,
   getWaitlistSettings,
   loadWaitlist,
-  standingOf as waitlistStanding,
   waitlistClosesAt,
+  type WaitlistEntry,
 } from "@/server/waitlist";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
@@ -236,9 +236,19 @@ export default async function EventPage({
   const closer = !event.cancelled && canCloseEvent(access, event);
   const credited =
     closer && closing !== "open" ? await membersCredited(db, event.id) : 0;
-  const window = signUpWindow(event, loadedAt);
+  const waitlist = (await isOn(db, "waiting-list", access))
+    ? await loadWaitlist(db, event.id)
+    : null;
+  const standing = memberStanding(
+    access,
+    { ...event, cancelled: event.cancelled !== null },
+    waitlist,
+    loadedAt,
+  );
+  // Someone already on the list keeps their spot, and can still leave it,
+  // after who can sign up changes.
+  const { window, signedUp, mayJoin } = standing;
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
-  const signedUp = event.signedUpIds.includes(access.memberId);
   const calendar = event.calendarId
     ? await getCalendar(db, event.calendarId)
     : null;
@@ -288,9 +298,18 @@ export default async function EventPage({
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
-  // Someone already on the list keeps their spot, and can still leave it,
-  // after who can sign up changes.
-  const mayJoin = mayJoinEvent(access, event);
+  const tell =
+    organiser &&
+    organiser.name !== FORMER_MEMBER &&
+    event.organiserId !== access.memberId &&
+    loadedAt < event.ends
+      ? ` If you can't come, tell ${organiser.name}.`
+      : "";
+  const cantCancel = `${
+    window.state === "not-open"
+      ? "Sign-ups aren't open yet."
+      : "Sign-ups are locked."
+  }${tell}`;
   const closedBy = event.closedById ? names.get(event.closedById) : null;
   const state: SignUpState = event.closedAt
     ? {
@@ -306,11 +325,15 @@ export default async function EventPage({
     : !mayJoin && !signedUp
       ? { window: "not-allowed" }
       : window.state === "not-open"
-        ? { window: "not-open", opens }
-        : { window: window.state, signedUp, full: isFull(event) };
-  const waiting = await waitingList(db, access, event, loadedAt, (d) =>
-    time(d, "h:mm a EEE, MMM d"),
-  );
+        ? { window: "not-open", signedUp, opens, cantCancel }
+        : window.state === "locked"
+          ? { window: "locked", signedUp, full: standing.full, cantCancel }
+          : { window: "open", signedUp, full: standing.full };
+  const waiting =
+    waitlist &&
+    (await waitingList(db, event, waitlist, standing, loadedAt, (d) =>
+      time(d, "h:mm a EEE, MMM d"),
+    ));
   // Anyone who can edit the event changes its list, at any time until it
   // closes.
   const changeable =
@@ -598,6 +621,13 @@ export default async function EventPage({
             inGoogle={inGoogle?.calendarName ?? null}
             window={window}
             opens={opens}
+            cantCancel={
+              (state.window === "not-open" || state.window === "locked") &&
+              signedUp &&
+              !event.cancelled
+                ? cantCancel
+                : null
+            }
             locks={at}
             repeats={repeats}
             carpools={carpools?.line ?? null}
@@ -605,7 +635,7 @@ export default async function EventPage({
             waiting={waiting?.count ?? 0}
             heldUntil={waiting?.heldUntil ?? null}
             inLine={
-              state.window === "open" &&
+              (state.window === "open" || state.window === "not-open") &&
               !signedUp &&
               waiting?.view?.standing.kind === "waiting"
                 ? waiting.view.standing
@@ -748,35 +778,25 @@ async function checkInAction(
 /**
  * The event's waiting list as the member sees it: how many are on it, the
  * spot held for them, and, while it's open (until sign-ups lock, or the
- * start), where they stand and what joining offers. Null while the
- * waiting list is switched off.
+ * start), where they stand and what joining offers.
  */
 async function waitingList(
   db: ReturnType<typeof getDb>,
-  access: Access,
   event: EventDetail,
+  list: WaitlistEntry[],
+  { waiting, roomNow: room }: MemberStanding,
   at: Date,
   when: (d: Date) => string,
 ): Promise<{
   count: number;
   heldUntil: string | null;
   view: WaitlistView | null;
-} | null> {
-  if (!(await isOn(db, "waiting-list", access))) return null;
-  const [list, settings] = await Promise.all([
-    loadWaitlist(db, event.id),
-    getWaitlistSettings(db),
-  ]);
+}> {
+  const settings = await getWaitlistSettings(db);
   const open =
     !event.cancelled && !event.closedAt && at < waitlistClosesAt(event);
   if (!open) return { count: list.length, heldUntil: null, view: null };
-  const standing = waitlistStanding(list, access.memberId);
-  // The list can pass someone over while they couldn't see the event.
-  const room = !isFull(event) && mayJoinEvent(access, event);
-  const heldUntil =
-    standing.kind === "held" && standing.holdUntil > at
-      ? when(standing.holdUntil)
-      : null;
+  const heldUntil = waiting?.kind === "held" ? when(waiting.until) : null;
   return {
     count: list.length,
     heldUntil,
@@ -786,16 +806,16 @@ async function waitingList(
             kind: "held",
             acceptBy: `Accept it by ${heldUntil}, or it goes to the next person on the waiting list.`,
           }
-        : standing.kind === "waiting"
+        : waiting?.kind === "waiting"
           ? {
               kind: "waiting",
-              place: standing.place,
+              place: waiting.place,
               room,
               how: room
-                ? "There's room now, so you can sign up."
+                ? ROOM_NOW
                 : closesSoon(event, at)
                   ? "Sign-ups lock soon, so the next spot is yours at once."
-                  : standing.askFirst && settings.askFirst
+                  : list[waiting.place - 1]?.askFirst && settings.askFirst
                     ? "HQ asks you first when a spot opens."
                     : "You get the next spot at once.",
             }
@@ -841,6 +861,7 @@ function Facts({
   inGoogle,
   window,
   opens,
+  cantCancel,
   locks,
   repeats,
   carpools,
@@ -870,6 +891,8 @@ function Facts({
   inGoogle: string | null;
   window: SignUpWindow;
   opens: string;
+  /** For someone signed up while they can't cancel, in place of the window. */
+  cantCancel: string | null;
   locks: (at: Date) => string;
 }) {
   const count = event.spotsTaken;
@@ -878,12 +901,17 @@ function Facts({
       ? `${count} signed up`
       : `${count} of ${event.attendanceLimit} signed up`) +
     (waiting > 0 ? ` · ${waiting} waiting` : "");
+  const notOpen = window.state === "not-open";
   const when2 =
-    window.state === "locked"
+    cantCancel ??
+    (window.state === "locked"
       ? "Sign-ups are locked"
-      : window.state === "not-open"
-        ? opens
-        : event.signUpsLockAt && `Sign-ups lock ${locks(event.signUpsLockAt)}`;
+      : notOpen
+        ? // A held spot can be accepted all the same, so nothing says otherwise.
+          heldUntil
+          ? null
+          : opens
+        : event.signUpsLockAt && `Sign-ups lock ${locks(event.signUpsLockAt)}`);
   return (
     <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4 lg:order-2">
       <Fact icon={<CalendarDays aria-hidden className="size-4" />}>{when}</Fact>
@@ -924,12 +952,14 @@ function Facts({
             )}
           </span>
         )}
-        {when2 && (
+        {when2 && !(notOpen && inLine) && (
           <span
             className={cn(
               "block text-fg-muted",
               TYPE.small,
               inLine && "max-lg:hidden",
+              // On desktop the action box says it.
+              cantCancel && "lg:hidden",
             )}
           >
             {when2}

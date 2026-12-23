@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MoneyInput } from "@/components/money-field";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
@@ -14,6 +15,7 @@ import { focusField } from "@/lib/focus-field";
 import { resolveTargets } from "@/lib/targets";
 import { dayDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { FormButtons } from "../../../members/form-buttons";
 import { Affected } from "../../../groups/parts";
 import { setDues } from "../../actions";
@@ -37,7 +39,9 @@ type Type = {
 
 const DUE_ERROR = "Enter a due date.";
 
-export function DuesForm({
+export const DuesForm = startsAfresh(OpenDuesForm);
+
+function OpenDuesForm({
   term,
   dueOn: savedDue,
   types,
@@ -60,6 +64,11 @@ export function DuesForm({
   const leaving = useAskBeforeLeaving({
     typed: [dueOn, amounts],
     saving,
+  });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => {
+    setSaving(false);
+    setConfirming(false);
   });
   const focusRefused = useRefusedField();
 

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { now } from "../clock.ts";
+import { sentBefore } from "../first-try.ts";
 import type { Database } from "../db/index.ts";
 import { invitations, members } from "../db/schema.ts";
 import { correctedBy } from "../members/address-check.ts";
@@ -74,6 +76,7 @@ export const inviteMember = defineAction({
   permission: "invite-and-import-members",
   feature: "invitations",
   permissionGiversCheck: true,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx
@@ -82,12 +85,13 @@ export const inviteMember = defineAction({
       .leftJoin(invitations, eq(invitations.memberId, members.id))
       .where(eq(members.id, id));
     if (existing) {
-      // A retry of an invitation that already went out. An id that belongs to
-      // someone else isn't a retry.
+      // A retry of an invitation that already went out, the name changed since
+      // or not. An id that belongs to someone else isn't a retry.
       if (
         !existing.invitationId ||
-        existing.firstName !== input.firstName ||
-        existing.lastName !== input.lastName
+        ((existing.firstName !== input.firstName ||
+          existing.lastName !== input.lastName) &&
+          !(await sentBefore(tx, "invitations.invite", actor.memberId, id)))
       ) {
         throw new InvalidInput("id", "That id belongs to another member.");
       }
@@ -210,6 +214,8 @@ export const changeInvitationEmail = defineAction({
       .set({
         email: input.email,
         emailBouncedAt: null,
+        // Late notices about another address don't name this one.
+        emailWorkingSince: changed ? null : now(),
         ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
       })
       .where(eq(members.id, row.id));

@@ -194,6 +194,23 @@ test("Confirm nothing a member typed, no name, id or link of theirs reaches Post
   }
   expect(sent.filter((s) => s.includes("/i/v1/logs"))).toEqual([]);
 
+  // A tap on a link that carries their id and address, with the page kept.
+  await page.evaluate(() =>
+    window.addEventListener(
+      "click",
+      (e) => {
+        if ((e.target as Element).closest("a")) e.preventDefault();
+      },
+      true,
+    ),
+  );
+  const taps = count("$autocapture");
+  await click(page.getByRole("link", { name: "Open Jordan Lee, member" }));
+  await arrives("$autocapture", taps);
+  expect(page.url()).toContain("/test/posthog?");
+  // What was tapped went too, so the check below reads it.
+  expect(sent).toContain("$elements_chain");
+
   // The recording holds the page itself, not only its size.
   expect(sent).toContain("tagName");
   expect(sent.some((s) => s.endsWith("/test/posthog"))).toBe(true);

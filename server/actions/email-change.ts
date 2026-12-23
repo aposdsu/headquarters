@@ -317,7 +317,11 @@ const confirm = defineAction({
     if (!changed) throw new NotFound("That link");
     await tx
       .update(members)
-      .set({ email: pending.email, emailBouncedAt: null })
+      .set({
+        email: pending.email,
+        emailBouncedAt: null,
+        emailWorkingSince: null,
+      })
       .where(eq(members.id, member.id));
     await tx
       .delete(verifications)

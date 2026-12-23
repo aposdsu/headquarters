@@ -94,10 +94,11 @@ async function expectClosingAsks(page: Page) {
   expect(page.isClosed()).toBe(false);
 }
 
-test("Confirm a new role with a name typed asks before a menu link, Back or closing the tab, Keep editing keeps the name and Leave goes where it was asked to", async ({
+test("Confirm a new role with an unsaved name asks before a menu link, Back or closing the tab, and once left, its link opens it empty while the form gone back to keeps the name", async ({
   context,
   page,
 }, testInfo) => {
+  test.skip(isPhone(page), "An officer's form; one width shows it.");
   await signIn(context, SEEDED.admin);
   await openNewRole(page);
   const address = page.url();
@@ -128,6 +129,9 @@ test("Confirm a new role with a name typed asks before a menu link, Back or clos
   await leave(page);
   await atPath(page, target);
   await expectNoDialog(page);
+  await back(page);
+  await atPath(page, "/permissions/roles/new");
+  await expect(nameField(page)).toHaveValue(typed);
 
   await openNewRole(page);
   await typeInto(nameField(page), typed);
@@ -135,6 +139,9 @@ test("Confirm a new role with a name typed asks before a menu link, Back or clos
   await leave(page);
   await atPath(page, "/permissions");
   await expectNoDialog(page);
+  await pressNewRole(page);
+  await expect(nameField(page)).toHaveValue("");
+  expect(await asksBeforeLeaving(page)).toBe(false);
 
   // What was left behind doesn't hold up the page that's open now.
   const asked = recordDialogs(page);
@@ -275,7 +282,11 @@ test("Confirm a new role that was saved never asks, on the page it goes to or ba
 
     await back(page);
     await atPath(page, "/permissions/roles/new");
-    await expect(nameField(page)).toBeVisible();
+    // Empty and ready for another role.
+    await expect(nameField(page)).toHaveValue("");
+    await expect(
+      page.getByRole("button", { name: "Create role", exact: true }),
+    ).toBeEnabled();
     expect(await asksBeforeLeaving(page)).toBe(false);
     const target = await followLinkAway(page);
     await atPath(page, target);
@@ -426,8 +437,12 @@ const FORMS: [string, Form][] = [
       await signIn(context, SEEDED.treasurer);
       await page.goto("/money/dues/fall-2026");
       const due = page.getByLabel("Due date", { exact: true });
-      await typeInto(due, "2099-03-19");
-      return () => expect(due).toHaveValue("2099-03-19");
+      // Other specs save this term's dues, so the date typed is one that isn't
+      // already there.
+      const typed =
+        (await due.inputValue()) === "2099-03-19" ? "2099-03-20" : "2099-03-19";
+      await typeInto(due, typed);
+      return () => expect(due).toHaveValue(typed);
     },
   ],
 ];
@@ -778,10 +793,11 @@ test("Confirm View profile in a row's menu asks first while the Membership table
   await atPath(page, `/members/${pat.id}`);
 });
 
-test("Confirm someone else's change to a calendar, once it shows on the open form, doesn't count as unsaved", async ({
+test("Confirm someone else's change to a calendar, once it shows on the form gone back to, doesn't count as unsaved", async ({
   context,
   page,
 }) => {
+  test.skip(isPhone(page), "An officer's form; one width shows it.");
   const t = tag();
   const { $client } = getDb();
   const name = `Leaving calendar ${t}`;
@@ -794,32 +810,40 @@ test("Confirm someone else's change to a calendar, once it shows on the open for
   try {
     await signIn(context, SEEDED.admin);
     await page.goto(list);
-    const open = async () => {
-      await click(main(page).getByRole("link", { name: new RegExp(t) }));
-      await atPath(page, `${list}/${id}`);
-    };
-    await open();
+    await click(main(page).getByRole("link", { name: new RegExp(t) }));
+    await atPath(page, `${list}/${id}`);
     await expect(nameField(page)).toHaveValue(name);
+    await click(nameField(page));
     await pressCancel(page);
     await atPath(page, list);
 
-    // The form left is kept, and coming back to it brings the new name.
     const theirs = `Their calendar ${t}`;
     await $client.query("update calendars set name = $2 where id = $1", [
       id,
       theirs,
     ]);
-    await open();
+    // Back finds the form that was left, still as it was.
+    await back(page);
+    await atPath(page, `${list}/${id}`);
+    await expect(nameField(page)).toHaveValue(name);
+
+    // Saving another field brings their name onto this form.
+    await click(
+      page
+        .getByRole("radiogroup", { name: "Color", exact: true })
+        .getByRole("radio", { checked: false })
+        .first(),
+    );
+    await click(
+      page
+        .getByRole("button", { name: "Save changes", exact: true })
+        .filter({ visible: true }),
+    );
     await expect(nameField(page)).toHaveValue(theirs);
-    expect(await asksBeforeLeaving(page)).toBe(false);
+    await expect.poll(() => asksBeforeLeaving(page)).toBe(false);
     await pressCancel(page);
     await atPath(page, list);
     await expectNoDialog(page);
-
-    await open();
-    await typeInto(nameField(page), `${theirs} of mine`);
-    await pressCancel(page);
-    await expectLeaveQuestion(page);
   } finally {
     await $client.query("delete from calendars where id = $1", [id]);
   }

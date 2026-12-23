@@ -15,6 +15,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   LocationField,
@@ -81,6 +82,7 @@ import {
 } from "@/lib/check-in-times";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { Page } from "../../_shell/page-frame";
 import {
@@ -671,7 +673,9 @@ export function asSent(
  * member navigates away and back, and a fresh form gets a fresh id, so the
  * next New event is a new event.
  */
-export function EventForm(props: FormProps) {
+export const EventForm = startsAfresh(OpenEventForm);
+
+function OpenEventForm(props: FormProps) {
   const [round, setRound] = useState(0);
   return (
     <FormBody key={round} {...props} onSaved={() => setRound((r) => r + 1)} />
@@ -1519,8 +1523,12 @@ function FormBody({
         // it now is.
         const linksFailed = await saveLinks();
         setChanged(false);
+        const keptFirst = saidKeptFirst(result, {
+          label: "Edit",
+          onClick: () => router.push(`/events/${newId}/edit`),
+        });
         if (linksFailed) toast.error(linksFailed);
-        else {
+        else if (!keptFirst) {
           const { suggested, resubmitted, keptOwn = 0 } = result.data;
           toast.success(
             suggested || resubmitted
@@ -2867,7 +2875,7 @@ function CreditList({
                   {main ? (
                     <span
                       className={cn(
-                        "flex size-10 shrink-0 items-center justify-center text-fg-muted lg:size-8",
+                        "flex size-9 shrink-0 items-center justify-center text-fg-muted md:size-10 lg:size-8",
                         TYPE.small,
                       )}
                     >

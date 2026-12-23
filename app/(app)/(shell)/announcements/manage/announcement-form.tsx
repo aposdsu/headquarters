@@ -16,6 +16,7 @@ import {
   LinkPreviewSkeleton,
 } from "@/components/link-preview-card";
 import { MemberPicker } from "@/components/member-picker";
+import { startsAfresh } from "@/components/starts-afresh";
 import { ScheduleDialog } from "@/components/schedule-dialog";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -48,6 +49,7 @@ import {
   reachedLine,
   typeLine,
 } from "@/lib/included-types";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { lastingError } from "@/lib/lasting-error";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { cn, within15s } from "@/lib/utils";
@@ -106,15 +108,8 @@ const notSaved = lastingError("Couldn't save the announcement. Try again.");
 
 type Props = { data: FormData; draft?: AnnouncementDraft };
 
-/**
- * The new announcement form, or the edit form with `draft`. The app keeps a
- * page it left as it was, so without the key New announcement would open the
- * last one again, still posting. Going back still finds the words where they
- * were.
- */
-export function AnnouncementForm(props: Props) {
-  return <Form key={useRouter().bfcacheId} {...props} />;
-}
+/** The new announcement form, or the edit form with `draft`. */
+export const AnnouncementForm = startsAfresh(Form);
 
 function Form({ data, draft }: Props) {
   const router = useRouter();
@@ -424,13 +419,11 @@ function Form({ data, draft }: Props) {
       if (result.ok && result.data.changed) {
         // An earlier try got through and only its answer was lost.
         const { posted } = result.data;
-        toast.error(
-          `It ${posted ? "had already posted" : "was already scheduled"}. Your changes weren't saved. Edit it to add them.`,
+        saidKeptFirst(
+          { keptFirst: true },
           {
-            action: {
-              label: "Edit",
-              onClick: () => router.push(`${MANAGE}/${id}`),
-            },
+            label: "Edit",
+            onClick: () => router.push(`${MANAGE}/${id}`),
           },
         );
         saved();

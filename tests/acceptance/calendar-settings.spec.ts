@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { changeAudience } from "../support/calendar-audience.ts";
@@ -12,6 +12,7 @@ import {
   members,
 } from "../../server/db/schema.ts";
 import { officer, tag } from "./closing-helpers";
+import { back } from "./discard-helpers";
 import { makeMember } from "./calendar-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { memberIdOf } from "./subscribed-calendar-helpers";
@@ -28,7 +29,7 @@ const main = (page: Page) => page.getByRole("main");
 const dialog = (page: Page) =>
   page.getByRole("dialog").or(page.getByRole("alertdialog"));
 
-test("Confirm someone with Manage calendars makes a calendar, sees it listed for everyone, is refused a name that's taken, and can delete it again", async ({
+test("Confirm someone with Manage calendars makes a calendar and another from the form gone back to, is refused a name that's taken, and can delete one", async ({
   context,
   page,
 }, testInfo) => {
@@ -63,6 +64,29 @@ test("Confirm someone with Manage calendars makes a calendar, sees it listed for
   await expect(row).toContainText("Everyone in the chapter");
   await expect(row).toContainText("No upcoming events");
   await shot(page, testInfo, "calendars-list");
+
+  // One width is enough. Back finds the form empty, and what's saved from it
+  // is a second calendar, not the first one sent again.
+  if (!isPhone(page)) {
+    const second = `Mixers ${Date.now()}`;
+    await back(page);
+    await expect(page).toHaveURL(/\/settings\/chapter\/calendars\/new$/);
+    await expect(page.getByLabel("Name")).toHaveValue("");
+    await page.getByLabel("Name").fill(second);
+    await click(page.getByRole("button", { name: "Create calendar" }));
+    await expect(page).toHaveURL(/\/settings\/chapter\/calendars$/);
+    for (const made of [name, second]) {
+      await expect(
+        main(page).getByRole("link", { name: new RegExp(made) }),
+      ).toBeVisible();
+    }
+    const saved = await getDb()
+      .select({ name: calendars.name })
+      .from(calendars)
+      .where(inArray(calendars.name, [name, second]));
+    expect(saved.map((c) => c.name).sort()).toEqual([second, name].sort());
+    await getDb().delete(calendars).where(eq(calendars.name, second));
+  }
 
   await page.goto(`${CALENDARS}/new`);
   await page.getByLabel("Name").fill(name.toUpperCase());

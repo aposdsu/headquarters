@@ -19,7 +19,7 @@ erDiagram
 
 ### Tables
 
-**`audit_log`**: one entry per action, in the action's transaction. Key: `at`, `actor_kind` (member, system-admin, developer, hq; a member's entry names the member, any other names none), `actor_member_id` (`on delete restrict`), `action`, `summary` (words only, never input or personal details), `record_type`/`record_id`/`record_name`. Append only.
+**`audit_log`**: one entry per action, in the action's transaction. Key: `at`, `actor_kind` (member, system-admin, developer, hq; a member's entry names the member, any other names none), `actor_member_id` (`on delete restrict`), `action`, `summary` (words only, never input or personal details), `record_type`/`record_id`/`record_name`, and `request_id`/`request_hash` (the ID a form sent to make something new, and a keyed hash of what it sent; unique per action, null for everything else and for entries from before, and never shown). Append only, with one exception: when something is made again after being deleted, those two move from the older entry to the newest.
 
 **`feature_switch`**: one row per feature still being built: `state` off, some or everyone, `changed_at`, `changed_by_member_id`. No row: off in production, on elsewhere.
 
@@ -27,7 +27,7 @@ erDiagram
 
 **`chapter_settings`**: key/value chapter settings; no row means the default. `lastTerm` is the last term with records that included today, which a new term carries over in a break; only HQ writes it (`server/term-source.ts`). See [Chapter settings](shared-pieces.md#h-chapter-settings).
 
-**`outbox`**: work outside HQ, queued in the change's transaction and carried out with retries. Key: `key` (unique), `kind`, `payload`, `done_steps`, `attempts`, `last_error`, `claimed_until`, `done_at`.
+**`outbox`**: work outside HQ, queued in the change's transaction and carried out with retries. Key: `key` (unique), `kind`, `payload`, `done_steps`, `attempts`, `last_error`, `claimed_until`, `done_at`. Delete: the daily sweep deletes the finished jobs that sent a notification's email or push after 30 days; the other kinds that send email go after 12 months, and the rest stay.
 
 **`scheduled_job`**: work for later, in a 15-minute slot; handed to QStash within 7 days (`handed_over_at`), moved to the outbox when due (`queued_at`).
 

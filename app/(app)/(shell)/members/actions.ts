@@ -12,6 +12,7 @@ import {
   deleteAccount,
   describeRemoval,
   forcePasswordReset,
+  markEmailWorking,
   removeMember,
   removeMemberPhoto,
   restoreMember,
@@ -70,6 +71,16 @@ export async function removePhoto(input: unknown) {
 
 export async function forceReset(input: unknown) {
   return forcePasswordReset(getDb(), await getRequestActor(), input);
+}
+
+export async function markWorking(input: unknown) {
+  const result = await markEmailWorking(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
 }
 
 export async function changeSignInEmail(input: unknown) {

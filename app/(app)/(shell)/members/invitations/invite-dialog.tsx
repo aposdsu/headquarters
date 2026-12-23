@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { within15s } from "@/lib/utils";
 import type { EmailOwner } from "@/server/invitations";
 import { invite } from "./actions";
@@ -71,7 +72,9 @@ export function InviteDialog({
     try {
       const result = await within15s(invite({ id, ...fields }));
       if (result.ok) {
-        toast.success(`Invitation sent to ${result.data.name}.`);
+        if (!saidKeptFirst(result)) {
+          toast.success(`Invitation sent to ${result.data.name}.`);
+        }
         onInvited(result.data.id);
         return;
       }

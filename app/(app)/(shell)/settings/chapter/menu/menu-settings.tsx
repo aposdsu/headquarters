@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { cn, within15s } from "@/lib/utils";
+import { saidKeptFirst } from "@/lib/kept-first";
 import type { MenuLink, MenuPage, MenuPageGroup } from "@/server/menu";
 import {
   addLink,
@@ -74,12 +75,13 @@ export function MenuSettingsView({
     if (focus) document.getElementById(focus)?.focus();
   }, [focus, groups, links]);
 
+  // The rest of Home's group, whether shown or not: four with Messages on.
+  const others = groups[0]?.pages.length === 5 ? "four" : "three";
+
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       <p className={cn("text-fg-muted", small)}>
-        Pages move and hide within their group. Home is always first; on phones
-        it and the next three of its group are the tabs at the bottom, and every
-        page is in the menu.
+        {`Pages move and hide within their group. Home is always first; on phones it and the next ${others} of its group are the tabs at the bottom, and every page is in the menu.`}
       </p>
       {groups.map((group) => (
         <PageBox key={group.heading} group={group} onMoved={setFocus} />
@@ -312,7 +314,11 @@ function LinksBox({
         <Plus aria-hidden />
         Add link
       </Button>
-      <LinkDialog editing={editing} onClose={() => setEditing(null)} />
+      <LinkDialog
+        editing={editing}
+        onClose={() => setEditing(null)}
+        onEdit={setEditing}
+      />
       <RemoveDialog link={removing} onClose={() => setRemoving(null)} />
     </div>
   );
@@ -419,13 +425,17 @@ const ADDRESS = "Enter an address that starts with https:// or http://.";
 function LinkDialog({
   editing,
   onClose,
+  onEdit,
 }: {
   editing: MenuLink | "new" | null;
   onClose: () => void;
+  onEdit: (link: MenuLink) => void;
 }) {
   return (
     <Dialog open={editing !== null} onOpenChange={(open) => !open && onClose()}>
-      {editing && <LinkForm editing={editing} onClose={onClose} />}
+      {editing && (
+        <LinkForm editing={editing} onClose={onClose} onEdit={onEdit} />
+      )}
     </Dialog>
   );
 }
@@ -433,9 +443,11 @@ function LinkDialog({
 function LinkForm({
   editing,
   onClose,
+  onEdit,
 }: {
   editing: MenuLink | "new";
   onClose: () => void;
+  onEdit: (link: MenuLink) => void;
 }) {
   const isNew = editing === "new";
   const [name, setName] = useState(isNew ? "" : editing.name);
@@ -473,9 +485,17 @@ function LinkForm({
       const input = { id, name: name.trim(), url: url.trim() };
       const result = await within15s(isNew ? addLink(input) : editLink(input));
       if (result.ok) {
-        toast.success(
-          isNew ? "Link added. Members see it in their menu." : "Saved.",
-        );
+        const { id, name, url } = result.data;
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => onEdit({ id, name, url }),
+          })
+        ) {
+          toast.success(
+            isNew ? "Link added. Members see it in their menu." : "Saved.",
+          );
+        }
         onClose();
       } else if (result.error === "invalid-input") {
         setErrors({

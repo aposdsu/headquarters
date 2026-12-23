@@ -31,6 +31,7 @@ import type { DeleteOffer } from "./delete-account";
 import type { LostStatus } from "@/server/members/removal";
 import type { ProgressRow } from "@/server/progress";
 import { ProgressRows } from "../requirements/progress-rows";
+import { MessageLink } from "../messages/message-link";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
 // Phones: a centred header, Edit profile, then the About, Contact, Positions and Progress boxes. Tablet and desktop:
@@ -59,7 +60,9 @@ export function MemberProfile({
   viewer,
   audienceNames,
   forceReset,
+  bouncedOn,
   permissionsHref,
+  canMessage = false,
   remove,
   deleteAccount,
   removed,
@@ -73,8 +76,12 @@ export function MemberProfile({
   audienceNames: Record<string, string>;
   /** Set for whoever may see where this member's permissions come from. */
   permissionsHref?: string;
+  /** Whether the viewer can write to them in Messages. */
+  canMessage?: boolean;
   /** Set for officers who may force a password reset: in the "…" menu. */
   forceReset?: ForceResetOffer;
+  /** The day their email first bounced, for whoever can mark it as working: in the "…" menu. */
+  bouncedOn?: string;
   /** Set for officers who may remove members: in the "…" menu. */
   remove?: RemoveOffer;
   /** Set for officers who may delete accounts: in the "…" menu. */
@@ -245,6 +252,7 @@ export function MemberProfile({
       </Box>
     ) : null;
 
+  const message = canMessage && <MessageLink memberId={p.id} />;
   const edit = canEdit && (
     <Link
       href={`/members/${p.id}/edit`}
@@ -311,15 +319,22 @@ export function MemberProfile({
             {removed.by && ` by ${removed.by}`}.
           </Flash>
         )}
-        {(edit || forceReset || remove || deleteAccount) && (
+        {(message ||
+          edit ||
+          forceReset ||
+          bouncedOn ||
+          remove ||
+          deleteAccount) && (
           <div className={cn("flex flex-wrap gap-2", LEFT)}>
+            {message && <div className="min-w-20 flex-1">{message}</div>}
             {edit && <div className="min-w-20 flex-1">{edit}</div>}
-            {(forceReset || remove || deleteAccount) && (
+            {(forceReset || bouncedOn || remove || deleteAccount) && (
               <MemberMenu
                 memberId={p.id}
                 name={p.name}
                 firstName={p.firstName}
                 forceReset={forceReset}
+                bouncedOn={bouncedOn}
                 remove={remove}
                 deleteAccount={deleteAccount}
               />

@@ -630,8 +630,9 @@ describe("Parallel migrations: catching clashes", () => {
     );
 
     // What's checked is what the run checked out, the merged result, against
-    // the commit it was merged onto: main's for a pull request, the queue's
-    // base in the merge queue.
+    // main: the commit it was merged onto for a pull request, and main's tip in
+    // the merge queue, so a change behind another in the queue is compared with
+    // everything that hasn't landed and not only with the one before it.
     const checkout = quick
       .split(/\n {6}- /)
       .find((s) => s.includes("actions/checkout"));
@@ -641,10 +642,33 @@ describe("Parallel migrations: catching clashes", () => {
     expect(step).toContain("BASE: ${{ needs.changes.outputs.base }}");
     const changes = job("changes");
     expect(changes).toMatch(/pull_request\) base=\$\(git rev-parse HEAD\^1\)/);
-    expect(changes).toContain(
-      "QUEUE_BASE: ${{ github.event.merge_group.base_sha }}",
+    expect(changes).toMatch(
+      /merge_group\) base=\$\(git ls-remote origin refs\/heads\/main \| cut -f1\) ;;/,
     );
-    expect(changes).toMatch(/merge_group\) base=\$QUEUE_BASE/);
+  });
+
+  it("Confirm the merge queue also checks the migrations against the change ahead, a pull request only against main, and either check failing fails the step", () => {
+    const main = "a".repeat(40);
+    const ahead = "b".repeat(40);
+
+    // In the queue, behind another change.
+    const behind = runCheckStep(main, ahead);
+    expect(behind.status, behind.output).toBe(0);
+    expect(behind.checked.sort()).toEqual([main, ahead]);
+    // The checkout is shallow, so each commit is fetched to compare with.
+    expect(behind.fetched).toEqual(expect.arrayContaining([main, ahead]));
+
+    // A pull request has no change ahead, and the first in the queue has main.
+    for (const none of ["", main]) {
+      const alone = runCheckStep(main, none);
+      expect(alone.status, alone.output).toBe(0);
+      expect([...new Set(alone.checked)]).toEqual([main]);
+    }
+
+    for (const bad of [main, ahead]) {
+      const failed = runCheckStep(main, ahead, bad);
+      expect(failed.status, `a failed check against ${bad[0]}`).not.toBe(0);
+    }
   });
 
   it("Confirm the committed migrations pass the check", async () => {
@@ -654,6 +678,59 @@ describe("Parallel migrations: catching clashes", () => {
     expect(migrationProblems(realFolder, realJournal)).toEqual([]);
   });
 });
+
+// Git's own bash on Windows, where a plain `bash` can be another system's.
+function bashPath() {
+  if (process.platform !== "win32") return "bash";
+  const git = spawnSync("git", ["--exec-path"], { encoding: "utf8" });
+  return resolve(git.stdout.trim(), "../../../bin/bash.exe");
+}
+
+// Runs the script of the workflow's migration check as GitHub would, with main's
+// tip and the change ahead in the queue ("" outside it), and with git and pnpm
+// stood in for, to see which commits it fetches and checks against.
+function runCheckStep(main: string, ahead: string, failsAgainst = "none") {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/^\s*#.*\n/gm, "");
+  const step = ci
+    .split(/\n {6}- /)
+    .find((s) => s.includes('pnpm db:check "$BASE"'));
+  expect(step, "a step runs the check").toBeDefined();
+  const values: Record<string, string> = {
+    "needs.changes.outputs.base": main,
+    "github.event.merge_group.base_sha": ahead,
+  };
+  const env: Record<string, string> = {};
+  for (const [, name, expression] of step!.matchAll(
+    /^ {10}(\w+): \$\{\{ *([\w.]+) *\}\}$/gm,
+  ))
+    env[name] = values[expression] ?? "";
+  // The block under `run: |`, up to the first line indented less than it.
+  const script = step!.match(/^ {8}run: \|\n((?: {10}.*(?:\n|$)|\n)+)/m)?.[1];
+  expect(script, "the step runs a script").toBeDefined();
+  const stubs = [
+    'git() { echo "git $*"; }',
+    'pnpm() { echo "pnpm $*"; [ "$2" != "$FAILS_AGAINST" ]; }',
+  ];
+  const result = spawnSync(
+    bashPath(),
+    ["-e", "-c", [...stubs, script!.replace(/^ {10}/gm, "")].join("\n")],
+    {
+      encoding: "utf8",
+      env: { ...process.env, ...env, FAILS_AGAINST: failsAgainst },
+    },
+  );
+  const lines = (result.stdout ?? "").split("\n");
+  return {
+    status: result.status,
+    output: (result.stdout ?? "") + (result.stderr ?? ""),
+    checked: lines.flatMap((l) => l.match(/^pnpm db:check (\S*)$/)?.[1] ?? []),
+    fetched: lines
+      .filter((l) => l.startsWith("git fetch "))
+      .flatMap((l) => l.split(" ")),
+  };
+}
 
 describe("Parallel migrations: generating the next one", () => {
   it("Confirm the schema after two parallel migrations contains both changes, and the next migration builds on both", async () => {
@@ -1188,4 +1265,59 @@ describe("Parallel migrations: nothing lines migration pull requests up", () => 
     }
     expect(stale).toEqual([]);
   });
+});
+
+describe("Parallel migrations: behind another change in the queue", () => {
+  it(
+    "Confirm editing or deleting a migration the change ahead adds fails the check against that change, though not against main, and leaving it alone passes",
+    async () => {
+      const repo = repository();
+      try {
+        const file = repo.branch("ahead", () =>
+          repo.addTableAtEnd("ahead_table", "aheadTable"),
+        );
+        const path = join(repo.dir, "drizzle", file);
+        const snapshot = join(
+          repo.dir,
+          `drizzle/meta/${file.slice(0, 14)}_snapshot.json`,
+        );
+        const behind = (name: string, change: () => void) => {
+          repo.git("checkout", "-q", "-b", name, "ahead");
+          change();
+          repo.commit(name);
+        };
+
+        for (const [name, change] of [
+          ["edits", () => appendFileSync(path, "\n-- edited behind\n")],
+          [
+            "deletes",
+            () => {
+              rmSync(path);
+              rmSync(snapshot);
+            },
+          ],
+        ] as const) {
+          behind(name, change);
+          const check = repo.run("db:check", "ahead");
+          expect(check.status, check.output).not.toBe(0);
+          expect(check.output).toContain(file);
+          // Not on main yet, so only the change ahead shows it.
+          const againstMain = repo.run("db:check", "main");
+          expect(againstMain.status, againstMain.output).toBe(0);
+        }
+
+        behind("leaves", () => {
+          repo.addTableAtEnd("behind_table", "behindTable");
+          repo.generate("behind");
+        });
+        for (const ref of ["ahead", "main"]) {
+          const check = repo.run("db:check", ref);
+          expect(check.status, check.output).toBe(0);
+        }
+      } finally {
+        repo.close();
+      }
+    },
+    SLOW,
+  );
 });

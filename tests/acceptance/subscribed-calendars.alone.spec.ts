@@ -5,8 +5,9 @@ import { calendars, chapterSettings } from "../../server/db/schema.ts";
 import { saveGoogleConnection } from "../../server/google/tokens.ts";
 import { signIn } from "../support/auth";
 import { setGoogle, setMode } from "./calendar-helpers";
+import { back } from "./discard-helpers";
 import { test, expect } from "./google-connection-helpers";
-import { SEEDED, click, shot } from "./shell-helpers";
+import { SEEDED, click, isPhone, shot } from "./shell-helpers";
 import { queuedReads, removeSubscribed } from "./subscribed-calendar-helpers";
 
 // Finding and adding a calendar from outside HQ, with HQ's calendar account
@@ -30,6 +31,10 @@ async function connected() {
   const account = `hq-${tag}@example.com`;
   const googleId = `${tag}@group.calendar.google.com`;
   const googleName = `Gamma Omicron ${tag}`;
+  const other = {
+    id: `${tag}-other@group.calendar.google.com`,
+    name: `Delta Pi ${tag}`,
+  };
   await saveGoogleConnection(
     getDb(),
     {
@@ -54,8 +59,9 @@ async function connected() {
         { title: "Next year", start: days(300), end: days(300.1) },
       ],
     },
+    { ...other, events: [] },
   ]);
-  return { account, googleId, googleName, tag };
+  return { account, googleId, googleName, other, tag };
 }
 
 const subscribedTo = (googleId: string) =>
@@ -64,10 +70,11 @@ const subscribedTo = (googleId: string) =>
     .from(calendars)
     .where(eq(calendars.subscribedGoogleId, googleId));
 
-test("Confirm someone with Manage calendars pastes a public link, sees the calendar's Google name and event count, and adds it under a name of their own", async ({
+test("Confirm someone with Manage calendars pastes a public link, sees the calendar's Google name and event count, finds the search empty after leaving it, adds it under a name of their own, and another after Back", async ({
   context,
   page,
 }, testInfo) => {
+  test.skip(isPhone(page), "An officer's form; one width shows it.");
   const theirs = await connected();
   const name = `GO ${theirs.tag}`;
   try {
@@ -76,18 +83,24 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
     await expect(
       page.getByRole("heading", { name: "Subscribed calendars" }),
     ).toBeVisible();
-    await click(
-      page.getByRole("link", { name: /Add subscribed calendar/ }).first(),
-    );
-    await expect(page).toHaveURL(new RegExp(`${SUBSCRIBE}$`));
+    const openByLink = async () => {
+      await click(
+        page.getByRole("link", { name: /Add subscribed calendar/ }).first(),
+      );
+      await expect(page).toHaveURL(new RegExp(`${SUBSCRIBE}$`));
+    };
+    await openByLink();
     const main = page.getByRole("main");
     await expect(main).toContainText(HQ_ADDRESS);
-    await page
-      .getByLabel("Calendar ID or link")
-      .fill(
-        `https://calendar.google.com/calendar/embed?src=${encodeURIComponent(theirs.googleId)}&ctz=America%2FLos_Angeles`,
-      );
-    await click(page.getByRole("button", { name: "Find calendar" }));
+    const find = async (googleId = theirs.googleId) => {
+      await page
+        .getByLabel("Calendar ID or link")
+        .fill(
+          `https://calendar.google.com/calendar/embed?src=${encodeURIComponent(googleId)}&ctz=America%2FLos_Angeles`,
+        );
+      await click(page.getByRole("button", { name: "Find calendar" }));
+    };
+    await find();
     await expect(main).toContainText(theirs.googleName);
     await expect(main).toContainText("2 events in the next 6 months");
     await expect(page.getByLabel("Name in HQ")).toHaveValue(theirs.googleName);
@@ -95,6 +108,19 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
       `Only changes the name in HQ. In Google it stays ${theirs.googleName}.`,
     );
     await shot(page, testInfo, "found");
+
+    // Left without adding it, its link opens an empty search again.
+    await click(
+      page
+        .getByRole("navigation", { name: "Settings", exact: true })
+        .getByRole("link", { name: "Calendars", exact: true }),
+    );
+    await expect(page).toHaveURL(new RegExp(`${CALENDARS}$`));
+    await openByLink();
+    await expect(page.getByLabel("Calendar ID or link")).toHaveValue("");
+    await expect(page.getByLabel("Name in HQ")).toHaveCount(0);
+    await find();
+    await expect(page.getByLabel("Name in HQ")).toHaveValue(theirs.googleName);
 
     await page.getByLabel("Name in HQ").fill(name);
     await click(page.getByRole("radio", { name: "Green" }));
@@ -116,6 +142,18 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
     });
     expect((await queuedReads(saved!.id)).length).toBeGreaterThan(0);
 
+    // Back finds the search again, and what's added from it is a second one.
+    await back(page);
+    await expect(page).toHaveURL(new RegExp(`${SUBSCRIBE}$`));
+    await expect(page.getByLabel("Calendar ID or link")).toHaveValue("");
+    await expect(page.getByLabel("Name in HQ")).toHaveCount(0);
+    await find(theirs.other.id);
+    await expect(page.getByLabel("Name in HQ")).toHaveValue(theirs.other.name);
+    await click(page.getByRole("button", { name: "Add calendar" }));
+    await expect(page).toHaveURL(/\/settings\/chapter\/calendars$/);
+    expect(await subscribedTo(theirs.other.id)).toHaveLength(1);
+    expect(await subscribedTo(theirs.googleId)).toHaveLength(1);
+
     await click(row);
     await expect(page).toHaveURL(
       new RegExp(`${CALENDARS}/subscribed/${saved!.id}$`),
@@ -127,8 +165,9 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
       page.getByRole("button", { name: "Update now" }),
     ).toBeVisible();
   } finally {
-    for (const row of await subscribedTo(theirs.googleId))
-      await removeSubscribed(row.id);
+    for (const googleId of [theirs.googleId, theirs.other.id])
+      for (const row of await subscribedTo(googleId))
+        await removeSubscribed(row.id);
   }
 });
 

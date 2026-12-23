@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -20,11 +21,15 @@ import {
   type Column,
   type TableMember,
 } from "@/server/members/table-view";
+import { LINK } from "../../change-sign-in-email";
 import { sentOrHeld } from "../../invitations-go-out";
+import { useMarkEmailWorking } from "../../mark-email-working";
 import { saveCheckedRows } from "../save-rows";
 import { CellEditor } from "../cell-editor";
 
-export function EditMember({
+export const EditMember = startsAfresh(OpenEditMember);
+
+function OpenEditMember({
   member,
   columns,
 }: {
@@ -39,8 +44,11 @@ export function EditMember({
     message: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
-  // A bouncing address is what brought them here, so it comes first.
-  const ordered = member.bounced
+  const { markEmailWorking } = useMarkEmailWorking();
+  // A bouncing address is what brought them here, so it comes first, and stays
+  // there once it's marked as working.
+  const [emailFirst] = useState(member.bounced);
+  const ordered = emailFirst
     ? [...columns].sort(
         (a, b) => Number(b.id === "email") - Number(a.id === "email"),
       )
@@ -116,6 +124,27 @@ export function EditMember({
                 key={c.id}
                 id={`edit-${c.id}`}
                 label={c.label}
+                hint={
+                  c.id === "email" &&
+                  member.bounced && (
+                    <>
+                      Emails to this address bounce. Check it with{" "}
+                      {member.firstName}.
+                      {member.bouncedOn && (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            onClick={() => void markEmailWorking(member.id)}
+                            className={LINK}
+                          >
+                            Mark email as working
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )
+                }
                 error={wrong}
               >
                 {(props) => (

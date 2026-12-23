@@ -119,20 +119,40 @@ function focusPage() {
  * and the focus with it. Watches until the member moves on by themselves.
  */
 function moveOnIfRemoved(opener: HTMLElement, openers: HTMLElement[]) {
+  const dialog = opener.closest<HTMLElement>(DIALOG);
   const stop = () => {
     removed.disconnect();
-    document.removeEventListener("focusin", stop);
+    document.removeEventListener("focusin", movedOn);
     document.removeEventListener("pointerdown", stop);
+  };
+  // A menu that closes gives its button the focus again: that isn't them.
+  const movedOn = ({ target }: FocusEvent) => {
+    if (target !== opener) stop();
   };
   const removed = new MutationObserver(() => {
     if (opener.isConnected) return;
     stop();
+    // The dialog it was in is closing, which puts the focus back itself.
+    if (dialog && (!dialog.isConnected || dialog.dataset.state === "closed")) {
+      return;
+    }
     if (!nothingFocused()) return;
     if (!focusFirstOf(openers.filter((o) => o !== opener))) focusPage();
   });
   removed.observe(document.body, { childList: true, subtree: true });
-  document.addEventListener("focusin", stop);
+  document.addEventListener("focusin", movedOn);
   document.addEventListener("pointerdown", stop);
+}
+
+/**
+ * For a control that goes once what it does is saved, called as it's pressed.
+ * For a menu's item, that's the menu's button. If it goes while it has the
+ * focus, focus moves to what opened the dialog it was in, or else to the
+ * page's title.
+ */
+export function moveOnWhenGone() {
+  const openers = openersNow();
+  if (openers[0]) moveOnIfRemoved(openers[0], openers);
 }
 
 /**

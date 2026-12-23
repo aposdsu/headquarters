@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "pnpm lists && next dev",
-    "build": "pnpm lists && next build",
+    "build": "pnpm lists && next build && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-live-build.ts",
     "start": "next start",
     "lint": "eslint && prettier --check . && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-address.ts",
     "format": "prettier --write .",

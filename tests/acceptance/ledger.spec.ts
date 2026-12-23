@@ -1,9 +1,24 @@
 import { readFile } from "node:fs/promises";
-import type { Page, Request } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
+import { addEntry } from "../../server/actions/ledger.ts";
+import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
 import { getDb } from "../../server/db/index.ts";
-import { ledgerEntries } from "../../server/db/schema.ts";
+import {
+  grants,
+  ledgerEntries,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { arrangeBudget, makeBudgetGroup } from "./budgets-helpers";
+import {
+  THIS_TERM,
+  arrangeDues,
+  makeAccountType,
+  makeTreasurer,
+} from "./dues-helpers";
+import { lineCount } from "./layout-helpers";
 import {
   arrangeEntry,
   makeLedgerKeeper,
@@ -33,7 +48,7 @@ import {
 // "Category" ("All categories"); on phones they're behind "Filter". The box
 // header reads "<n> entries" and its aside "Net $754.50" ("Net −$120.00"); the
 // "Total" row follows; "Clear filters" shows when nothing matches. "Download
-// CSV" is a text button on tablet and desktop, a 40px icon button on phones.
+// CSV" is a text button on tablet and desktop, a 36px icon button on phones.
 // Every test makes its own category and dates its entries in 2099 (the filter test, in a year of its own), filtering
 // by those dates, so no other test's entries are counted.
 //
@@ -48,6 +63,9 @@ import {
 needsDatabase();
 
 const main = (page: Page) => page.getByRole("main");
+/** An entry's note where it shows: the page also holds it for the other width. */
+const noteShown = (page: Page, note: string) =>
+  main(page).getByText(note).filter({ visible: true });
 const LEDGER = "/money?tab=ledger";
 
 /** Sets From and To (and Category when given), opening the filter panel on phones. */
@@ -97,8 +115,8 @@ test("Confirm the Treasurer records money in and money out with a date, amount, 
   await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category });
   await expect(main(page).getByText("2 entries")).toBeVisible();
   await expect(main(page).getByText("Net $222.50")).toBeVisible();
-  await expect(main(page).getByText(`Car wash ${t}`)).toBeVisible();
-  await expect(main(page).getByText(`Banners ${t}`)).toBeVisible();
+  await expect(noteShown(page, `Car wash ${t}`)).toBeVisible();
+  await expect(noteShown(page, `Banners ${t}`)).toBeVisible();
   await shot(page, testInfo, "ledger with an entry in and out");
 });
 
@@ -145,7 +163,7 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await signIn(context, keeper.email);
   await openMoneyByLinks(page, "Ledger");
   await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category });
-  await click(main(page).getByText(`Paper ${t}`));
+  await click(noteShown(page, `Paper ${t}`));
   const dialog = page.getByRole("dialog", { name: "Edit entry" });
   await dialog.getByRole("textbox", { name: "Amount" }).fill("125.50");
   await click(dialog.getByRole("button", { name: "Save entry" }));
@@ -154,7 +172,7 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
 
   const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   const note = dialog.getByLabel("What it was for");
-  await click(main(page).getByText(`Paper ${t}`));
+  await click(noteShown(page, `Paper ${t}`));
   await note.fill(`Card stock ${t}`);
   await click(dialog.getByRole("button", { name: "Delete entry…" }));
   await expect(confirm.getByText("Delete this entry?")).toBeVisible();
@@ -170,7 +188,7 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   const address = page.url();
   const question = confirm.getByText("Delete this entry?");
   const remove = dialog.getByRole("button", { name: "Delete entry…" });
-  await click(main(page).getByText(`Paper ${t}`));
+  await click(noteShown(page, `Paper ${t}`));
   await note.fill(`Card stock ${t}`);
   await click(remove);
   await expect(question).toBeVisible();
@@ -190,10 +208,10 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await expectNoDialog(page);
   await expect(page).toHaveURL(address);
   // Neither saved nor deleted.
-  await expect(main(page).getByText(`Paper ${t}`)).toBeVisible();
+  await expect(noteShown(page, `Paper ${t}`)).toBeVisible();
 
   // Nothing changed: Back leaves the page.
-  await click(main(page).getByText(`Paper ${t}`));
+  await click(noteShown(page, `Paper ${t}`));
   await click(remove);
   await expect(question).toBeVisible();
   await back(page);
@@ -202,7 +220,7 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
 
   await openMoneyByLinks(page, "Ledger");
   await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category });
-  await click(main(page).getByText(`Paper ${t}`));
+  await click(noteShown(page, `Paper ${t}`));
   await click(dialog.getByRole("button", { name: "Delete entry…" }));
   await expect(confirm.getByText("Delete this entry?")).toBeVisible();
   await shot(page, testInfo, "delete entry confirmation");
@@ -245,6 +263,54 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
   await filterBy(page, { from: `${y}-01-01`, to: `${y}-12-31` });
   await expect(main(page).getByText("3 entries")).toBeVisible();
   await expect(main(page).getByText("Net $120.00")).toBeVisible();
+
+  // Each entry's note ends with its direction and date.
+  const order = () =>
+    main(page)
+      .getByRole("row")
+      .allTextContents()
+      .then((rows) =>
+        rows.flatMap(
+          (row) => /(in|out) \d{4}-(\d\d-\d\d)/.exec(row)?.[0] ?? [],
+        ),
+      );
+  const [feb10, feb11, jun10] = [
+    `in ${y}-02-10`,
+    `out ${y}-02-11`,
+    `in ${y}-06-10`,
+  ];
+  await expect.poll(order, "newest first").toEqual([jun10, feb11, feb10]);
+  const header = (name: string) =>
+    main(page)
+      .getByRole("columnheader")
+      .filter({ has: page.getByRole("button", { name, exact: true }) });
+  const press = (name: string) =>
+    click(header(name).getByRole("button", { name, exact: true }));
+  const sorted = async (
+    name: string,
+    sort: string,
+    way: "ascending" | "descending",
+    entries: string[],
+  ) => {
+    await expect.poll(order, sort).toEqual(entries);
+    await expect(header(name)).toHaveAttribute("aria-sort", way);
+    expect(new URL(page.url()).searchParams.get("sort")).toBe(sort);
+  };
+  if (isPhone(page)) {
+    await expect(header("Date")).toHaveText(/^What\s*Date/);
+    // By its sign, so money out comes after money in.
+    await press("Amount");
+    await sorted("Amount", "amount", "descending", [feb10, jun10, feb11]);
+    await press("Amount");
+    await sorted("Amount", "amount-up", "ascending", [feb11, jun10, feb10]);
+    await page.reload();
+    await sorted("Amount", "amount-up", "ascending", [feb11, jun10, feb10]);
+  } else {
+    await press("Out");
+    await expect.poll(async () => (await order())[0], "out").toBe(feb11);
+    await expect(header("Out")).toHaveAttribute("aria-sort", "descending");
+    expect(new URL(page.url()).searchParams.get("sort")).toBe("out");
+  }
 
   await filterBy(page, { from: `${y}-01-01`, to: `${y}-03-31` });
   await expect(main(page).getByText("2 entries")).toBeVisible();
@@ -305,7 +371,7 @@ test("Confirm Download CSV gives a file of exactly the entries the filters show,
   await signIn(context, keeper.email);
   await page.goto(LEDGER);
   await filterBy(page, { from: "2099-02-01", to: "2099-02-28", category });
-  await expect(main(page).getByText(`Shown ${t}`)).toBeVisible();
+  await expect(noteShown(page, `Shown ${t}`)).toBeVisible();
 
   const button = page.getByRole("button", {
     name: "Download CSV",
@@ -313,7 +379,13 @@ test("Confirm Download CSV gives a file of exactly the entries the filters show,
   });
   if (isPhone(page)) {
     const box = (await button.boundingBox())!;
-    expect([Math.round(box.width), Math.round(box.height)]).toEqual([40, 40]);
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([36, 36]);
+    const filter = await page
+      .getByRole("button", { name: /^Filter/ })
+      .boundingBox();
+    expect(Math.round(box.height), "as tall as Filter").toBe(
+      Math.round(filter!.height),
+    );
   }
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -632,7 +704,7 @@ test("Confirm a tablet's and a desktop's ledger pages through the entries with 2
   });
   const next = main(page).getByRole("button", { name: "Next", exact: true });
   const newest = main(page).getByText(`Row 119 ${t}`);
-  const fiftyFirst = main(page).getByText(`Row 069 ${t}`);
+  const fiftyFirst = noteShown(page, `Row 069 ${t}`);
 
   for (const width of [1280, 768]) {
     await page.setViewportSize({ width, height: 900 });
@@ -762,7 +834,7 @@ test("Confirm a ledger address with page numbers that make no sense shows the fi
       said(page, isPhone(page) ? "50 of 60" : "1–50 of 60"),
       junk,
     ).toBeVisible();
-    await expect(main(page).getByText(`Row 059 ${t}`)).toBeVisible();
+    await expect(noteShown(page, `Row 059 ${t}`)).toBeVisible();
   }
 });
 
@@ -826,7 +898,7 @@ test("Confirm a ledger address past the last page shows the last page on a table
     await page.goto(address(y, category, "&page=9"));
     await expect(said(page, "101–120 of 120")).toBeVisible();
     await expect(entryRows(page, t)).toHaveCount(20);
-    await expect(main(page).getByText(`Row 000 ${t}`)).toBeVisible();
+    await expect(noteShown(page, `Row 000 ${t}`)).toBeVisible();
     await expect(
       main(page).getByRole("button", { name: "Next", exact: true }),
     ).toBeDisabled();
@@ -875,4 +947,183 @@ test("Confirm on a phone Show 50 more moves focus to the first new row again aft
   await showMoreFocuses("the first time");
   await filterBy(page, { from: `${y}-01-02`, to: `${y}-12-31` });
   await showMoreFocuses("after a filter change");
+});
+
+/** A member with a sign-in whose only grant is "Manage the store", this term. */
+async function makeStoreKeeper(lastName: string) {
+  const db = getDb();
+  const member = await makeMember({ lastName, signIn: true });
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Store ${tag()}` })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "manage-the-store" });
+  await db
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: member.id });
+  return member;
+}
+
+/**
+ * How many pixels of a table cell, or of the words in it, stick out of the box
+ * around its table (which hides them or has to be scrolled) or of the window.
+ */
+const outsideBox = (cell: Locator) =>
+  cell.evaluate((el) => {
+    let box = el.closest("table")!.parentElement!;
+    while (
+      box.tagName !== "MAIN" &&
+      getComputedStyle(box).overflowX === "visible"
+    ) {
+      box = box.parentElement!;
+    }
+    const left = box.getBoundingClientRect().left + box.clientLeft;
+    const right = Math.min(
+      left + box.clientWidth,
+      document.documentElement.clientWidth,
+    );
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    return Math.max(
+      0,
+      ...[el.getBoundingClientRect(), words.getBoundingClientRect()].flatMap(
+        (part) => [Math.max(left, 0) - part.left, part.right - right],
+      ),
+    );
+  });
+
+/** The cell of a row that says this amount, checked to be all on screen. */
+async function expectAmountInBox(row: Locator, amount: string, what: string) {
+  const cell = row.getByRole("cell").filter({ hasText: amount });
+  await expect(cell, what).toBeVisible();
+  await expect
+    .poll(() => outsideBox(cell), { message: `${what} is cut off` })
+    .toBeLessThanOrEqual(0.5);
+}
+
+test("Confirm a 320px phone shows every amount on a budget's Spending, the ledger and Who owes what without scrolling, and a store order's Total whole once scrolled to", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Sets a narrow phone's width.");
+  const t = tag();
+  const y = ownYear(t);
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  const group = await makeBudgetGroup();
+  const budgetId = await arrangeBudget(keeper, group);
+  // Long words in the note and the category are what push a table wide.
+  const note = `Embroidered quarter-zip sweatshirts and knit beanies for the spring recruitment merchandise table ${t}`;
+  const added = await addEntry(
+    getDb(),
+    { memberId: keeper.id },
+    {
+      direction: "out",
+      date: `${y}-03-06`,
+      amount: "1234.56",
+      category: `Merchandise ${t}`,
+      note,
+      budgetId,
+    },
+  );
+  if (!added.ok) throw new Error(JSON.stringify(added));
+
+  const type = await makeAccountType(`Narrow type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const storeKeeper = await makeStoreKeeper(`Storekeeper${t}`);
+  const last = `Montgomery ${t}`;
+  const member = await makeMember({
+    firstName: "Alexandria",
+    lastName: last,
+    typeId: type.id,
+    signIn: true,
+  });
+  await arrangeDues(treasurer, type.id, "1250.00");
+  const item = await createStoreItem(
+    getDb(),
+    { memberId: storeKeeper.id },
+    {
+      name: `Embroidered Quarter-Zip Sweatshirt ${t}`,
+      sizes: [{ size: "XL", price: "1250.00" }],
+    },
+  );
+  if (!item.ok) throw new Error(`createStoreItem: ${JSON.stringify(item)}`);
+
+  try {
+    const placed = await placeOrder(
+      getDb(),
+      { memberId: member.id },
+      { itemId: item.data.id, size: "XL", quantity: 1 },
+    );
+    if (!placed.ok) throw new Error(JSON.stringify(placed));
+    await page.setViewportSize({ width: 320, height: 700 });
+    const rows = main(page).getByRole("row");
+    const total = main(page).getByRole("row", { name: /^Total/ });
+
+    await signIn(context, keeper.email);
+    await page.goto(`/money/budgets/${budgetId}`);
+    await expectAmountInBox(
+      rows.filter({ hasText: note }),
+      "$1,234.56",
+      "Spending's amount",
+    );
+    await expectAmountInBox(total, "$1,234.56", "Spending's Total");
+    await shot(page, testInfo, "narrow-budget-spending");
+
+    await page.goto(`${LEDGER}&from=${y}-01-01&to=${y}-12-31`);
+    const entry = rows.filter({ hasText: note });
+    await expectAmountInBox(entry, "$1,234.56", "the ledger's amount");
+    await expectAmountInBox(total, "$1,234.56", "the ledger's Total");
+    expect(
+      await main(page)
+        .getByRole("table")
+        .evaluate((el) => {
+          let box = el.parentElement!;
+          while (
+            box.tagName !== "MAIN" &&
+            getComputedStyle(box).overflowX === "visible"
+          ) {
+            box = box.parentElement!;
+          }
+          return box.scrollWidth - box.clientWidth;
+        }),
+      "the ledger scrolls sideways",
+    ).toBeLessThanOrEqual(0);
+    await shot(page, testInfo, "narrow-ledger");
+
+    await context.clearCookies();
+    await signIn(context, treasurer.email);
+    await page.goto("/money");
+    await page.getByRole("searchbox", { name: /Search members/ }).fill(t);
+    await expectAmountInBox(
+      rows.filter({ hasText: last }),
+      "$2,500.00",
+      "what the member owes",
+    );
+    await shot(page, testInfo, "narrow-who-owes-what");
+
+    await context.clearCookies();
+    await signIn(context, storeKeeper.email);
+    await page.goto("/store");
+    await click(page.getByRole("tab", { name: /^Orders/ }));
+    const cell = rows
+      .filter({ hasText: last })
+      .getByRole("cell")
+      .filter({ hasText: "$1,250.00" });
+    await cell.evaluate((el) =>
+      el.scrollIntoView({ block: "center", inline: "end" }),
+    );
+    await expect
+      .poll(() => outsideBox(cell), { message: "the order's Total is cut off" })
+      .toBeLessThanOrEqual(0.5);
+    expect(await lineCount(cell), "the order's Total wraps").toBe(1);
+    await shot(page, testInfo, "narrow-store-orders");
+  } finally {
+    // Left unpaid, it would stay in the orders list for every later test.
+    await getDb().$client.query(
+      "delete from store_orders where member_id = $1",
+      [member.id],
+    );
+  }
 });

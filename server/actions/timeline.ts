@@ -51,6 +51,7 @@ export const addTimelineNote = defineAction({
   }),
   permission: "manage-the-roster",
   feature: "member-timeline",
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const member = await named(tx, input.memberId);
     const added = await tx

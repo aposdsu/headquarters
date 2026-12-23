@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -18,7 +19,9 @@ import { saveSettings } from "../../save";
 
 const LIST = "/system/settings/alerts";
 
-export function AlertForm({
+export const AlertForm = startsAfresh(OpenAlertForm);
+
+function OpenAlertForm({
   meter,
   saved,
   people,
@@ -72,7 +75,14 @@ export function AlertForm({
       className="flex flex-col gap-4 pb-24 lg:pb-0"
     >
       {leaving.question}
-      <CheckboxRow checked={fields.on} onCheckedChange={(on) => set({ on })}>
+      <CheckboxRow
+        checked={fields.on}
+        onCheckedChange={(on) => set({ on })}
+        detail={
+          meter === "database-hours" &&
+          "Also warns about the 5 GB of data the database can send out a month. HQ stops for everyone when either runs out."
+        }
+      >
         Send this alert
       </CheckboxRow>
       <fieldset

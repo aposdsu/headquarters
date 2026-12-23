@@ -36,7 +36,7 @@ import {
   weeklyEventsHandlers,
 } from "@/server/email/weekly-events.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import type { GoogleDeps } from "@/server/google/client.ts";
+import { GoogleStopped, type GoogleDeps } from "@/server/google/client.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { groupEmailKey } from "@/server/group-email.ts";
 import {
@@ -1231,7 +1231,7 @@ describe("the pace", () => {
         { status: 403 },
       );
     };
-    await expect(one("group-email")).rejects.toThrow("Google answered 403.");
+    await expect(one("group-email")).rejects.toBeInstanceOf(GoogleStopped);
     expect(asked).toBe(1);
   });
 });
@@ -1256,6 +1256,22 @@ describe("what goes first", () => {
       "group-email",
       "notification-email",
     ]);
+  });
+
+  it("is the rest before what was refused itself, unless someone waits for it", () => {
+    const row = (kind: string, wasRefused = false) => ({
+      kind,
+      leftToSweep: false,
+      wasRefused,
+    });
+    expect(
+      inOrder([
+        row("push", true),
+        row("group-email"),
+        row("two-step-code-email", true),
+        row("invite-email"),
+      ]).map((r) => r.kind),
+    ).toEqual(["two-step-code-email", "invite-email", "group-email", "push"]);
   });
 
   it("names only kinds HQ has", () => {

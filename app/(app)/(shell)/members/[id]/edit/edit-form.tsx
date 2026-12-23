@@ -4,6 +4,7 @@ import { Check, ChevronDown, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
 import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { saveProfile } from "../../actions";
 import {
   daysIn,
@@ -76,7 +78,9 @@ const NAMES = [
 /** Built-ins with places of their own on the form; the rest are chapter details. */
 const CONTACT = ["phone", "email", "birthday", "birth-year", "home-address"];
 
-export function EditProfileForm({
+export const EditProfileForm = startsAfresh(OpenEditProfileForm);
+
+function OpenEditProfileForm({
   memberId,
   initials,
   name,
@@ -142,6 +146,8 @@ export function EditProfileForm({
     ],
     saving,
   });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave({ record: true });
 

@@ -37,7 +37,8 @@ export type MenuIcon =
   | "gauge"
   | "shield"
   | "toggle-right"
-  | "settings";
+  | "settings"
+  | "message-square";
 
 export type MenuItem = {
   label: string;
@@ -244,7 +245,7 @@ export type MenuPage = MenuItem & {
   first: boolean;
   /** Shown to everyone with its permission; it moves but can't be hidden. */
   alwaysShown: boolean;
-  /** One of the three pages after Home that are phone tabs. */
+  /** One of the pages after Home that are phone tabs: the rest of its group. */
   phoneTab: boolean;
 };
 
@@ -264,7 +265,6 @@ export function menuPageGroups(
 ): MenuPageGroup[] {
   const headings = ["Your pages", "Chapter", "Officer"] as const;
   return MENU.slice(0, CUSTOMIZABLE).map(({ items }, i) => {
-    let tabs = 0;
     return {
       heading: headings[i],
       pages: arrange(items, settings.order)
@@ -275,7 +275,7 @@ export function menuPageGroups(
         .map(({ label, href, icon }) => {
           const shown =
             ALWAYS_SHOWN.has(href) || !settings.hidden.includes(href);
-          const phoneTab = i === 0 && href !== "/" && shown && tabs++ < 3;
+          const phoneTab = i === 0 && href !== "/" && shown;
           return {
             label,
             href,

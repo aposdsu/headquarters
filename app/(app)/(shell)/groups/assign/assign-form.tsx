@@ -4,6 +4,7 @@ import { CircleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
@@ -37,7 +38,9 @@ const pickerId = (positionId: string) => `holders-${positionId}`;
 const same = (a: string[], b: string[]) =>
   a.length === b.length && a.every((x) => b.includes(x));
 
-export function AssignForm({
+export const AssignForm = startsAfresh(OpenAssignForm);
+
+function OpenAssignForm({
   term,
   started,
   elsewhere,

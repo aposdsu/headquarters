@@ -1,6 +1,16 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
-import { and, asc, desc, eq, gt, isNotNull, isNull, lte } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   loneLinks,
@@ -228,26 +238,59 @@ export async function listAnnouncements(
     managing = false,
   }: { search?: string; limit?: number; managing?: boolean },
 ): Promise<AnnouncementView[]> {
-  const [access, rows] = await Promise.all([
-    loadAccess(db, viewerMemberId),
-    // ponytail: every posted announcement is read and checked here; a
-    // chapter posts a few hundred a year. Filter in SQL if that grows.
-    db
-      .select()
+  const access = await loadAccess(db, viewerMemberId);
+  const mayRead = (r: Pick<Row, "postedBy" | "audience">) =>
+    managing ? mayManage(access, r) : reachesMember(access, r.audience);
+  // Home shows the newest few on every visit, so only those are read whole.
+  // Searching needs the names, so it reads them all.
+  if (limit !== undefined && !search.trim()) {
+    return toViews(db, await newestPosted(db, mayRead, limit));
+  }
+  // ponytail: every posted announcement is read and checked here; a
+  // chapter posts a few hundred a year. Filter in SQL if that grows.
+  const rows = await db
+    .select()
+    .from(announcements)
+    .where(isNotNull(announcements.postedAt))
+    .orderBy(...NEWEST_FIRST);
+  const views = await toViews(db, rows.filter(mayRead));
+  return views.filter((v) => matches(v, search)).slice(0, limit);
+}
+
+const NEWEST_FIRST = [desc(announcements.postedAt), desc(announcements.id)];
+
+/**
+ * The newest posted announcements that pass `mayRead`. Who each is for is read
+ * a few at a time until enough are found, then those ones whole.
+ */
+async function newestPosted(
+  db: Database,
+  mayRead: (r: Pick<Row, "postedBy" | "audience">) => boolean,
+  limit: number,
+): Promise<Row[]> {
+  const batch = Math.max(10, limit);
+  const ids: string[] = [];
+  for (let offset = 0; ids.length < limit; offset += batch) {
+    const rows = await db
+      .select({
+        id: announcements.id,
+        postedBy: announcements.postedBy,
+        audience: announcements.audience,
+      })
       .from(announcements)
       .where(isNotNull(announcements.postedAt))
-      .orderBy(desc(announcements.postedAt), desc(announcements.id)),
-  ]);
-  const readable = rows.filter((r) =>
-    managing ? mayManage(access, r) : reachesMember(access, r.audience),
-  );
-  // Searching needs the names, so only the newest are turned into rows when
-  // there's no search.
-  const views = await toViews(
-    db,
-    search.trim() ? readable : readable.slice(0, limit),
-  );
-  return views.filter((v) => matches(v, search)).slice(0, limit);
+      .orderBy(...NEWEST_FIRST)
+      .limit(batch)
+      .offset(offset);
+    ids.push(...rows.filter(mayRead).map((r) => r.id));
+    if (rows.length < batch) break;
+  }
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(announcements)
+    .where(inArray(announcements.id, ids.slice(0, limit)))
+    .orderBy(...NEWEST_FIRST);
 }
 
 /**

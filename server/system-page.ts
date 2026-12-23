@@ -8,22 +8,27 @@ import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import {
   FREE_CU_HOURS,
-  PAID_DOLLARS_PER_CU_HOUR,
+  FREE_TRANSFER_BYTES,
   TIMEOUT_MS,
+  paidCost,
   periodEnd,
-  projectUsage,
+  projectMonth,
   readUsage,
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
-import { emailsHeld } from "./email/limit.ts";
+import { countJobsWaiting } from "./jobs/stopped-jobs.ts";
+import { stopsOf } from "./stopped.ts";
+import { emailLimit } from "./email/limit.ts";
 import { emailsSentToday } from "./email/send.ts";
+import { errorsRefusedAt } from "./error-quota.ts";
 import {
   loadGoogleStatus,
   oldestWaiting,
   type AccountStatus,
 } from "./google/status.ts";
 import { googleKeyWorks, type GoogleAccount } from "./google/tokens.ts";
+import { cannotWork } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
@@ -32,11 +37,12 @@ import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
 // What the System page shows, read when it opens and never in the background.
 
-const TRANSFER_LIMIT_BYTES = 5_000_000_000;
 const HOUR_MS = 60 * 60 * 1000;
 const STORAGE_NEAR = 0.8;
 // The first hours of a day say too little about its pace.
 const MIN_DAY_PACE_HOURS = 3;
+// PostHog's month has started again by then, whatever day it starts on.
+const REFUSED_LOOK_MS = 31 * 24 * HOUR_MS;
 
 export type SystemPage = Awaited<ReturnType<typeof readSystemPage>>;
 type Env = Record<string, string | undefined>;
@@ -96,12 +102,14 @@ export { storageFigures } from "./meter-alerts.ts";
 /** What needs a look about one of HQ's Google accounts, if anything does. */
 function accountTrouble<A extends GoogleAccount>(
   account: A,
-  { state }: Pick<AccountStatus, "state">,
+  { state, cantSend }: Pick<AccountStatus, "state" | "cantSend">,
 ) {
   if (state === "broken" || state === "unreadable") {
     return `${account}-disconnected` as const;
   }
-  return state === "wrong-account" && (`${account}-wrong-account` as const);
+  if (state === "refused") return `${account}-not-working` as const;
+  if (state === "wrong-account") return `${account}-wrong-account` as const;
+  return cantSend === true && ("sending-cant-send" as const);
 }
 
 type Deps = { db: Database; fetch?: typeof fetch; env?: Env };
@@ -123,12 +131,32 @@ export function startSystemPage(deps: Deps) {
 
   const database = readDatabase(fetchImpl, env, readAt, timeZone);
 
+  const google = attempt(async () => {
+    const accounts = await loadGoogleStatus(db, env);
+    const held = (["sending", "calendar"] as const).filter(
+      (a) => accounts[a].waiting > 0,
+    );
+    return {
+      read: true as const,
+      accounts,
+      waiting: {
+        emails: accounts.sending.waiting,
+        calendarChanges: accounts.calendar.waiting,
+        oldestAt: await oldestWaiting(db, held),
+      },
+    };
+  }).then((r) => r ?? { read: false as const });
+
   const emails = attempt(async () => {
     // The chapter's own: another zone's midnight would count another day.
     const zone = await chapterZone;
     const day = startOfDay(new TZDate(readAt, zone));
     // What Gmail itself says, which counts whatever HQ's own count is.
-    const held = await emailsHeld(db);
+    const connection = await google;
+    const held =
+      connection.read && cannotWork(connection.accounts.sending)
+        ? null
+        : await emailLimit(db);
     return {
       ...dayPace(
         await emailsSentToday(db),
@@ -147,9 +175,14 @@ export function startSystemPage(deps: Deps) {
     const since = new Date(readAt);
     since.setUTCHours(0, 0, 0, 0);
     const resetsAt = addHours(since, 24);
+    const [stop] = await stopsOf(db, ["jobs"]);
     return {
       ...dayPace(await jobCallsToday(db), JOBS_A_DAY, since, resetsAt, readAt),
       resetsAt,
+      // QStash refuses HQ's token.
+      ...(stop && {
+        stopped: { since: stop.since, waiting: await countJobsWaiting(db) },
+      }),
     };
   }).then((r) =>
     r ? { read: true as const, ...r } : { read: false as const },
@@ -174,22 +207,6 @@ export function startSystemPage(deps: Deps) {
     async () => (await getUnrecordedFiles(db)).length,
   );
 
-  const google = attempt(async () => {
-    const accounts = await loadGoogleStatus(db, env);
-    const held = (["sending", "calendar"] as const).filter(
-      (a) => accounts[a].waiting > 0,
-    );
-    return {
-      read: true as const,
-      accounts,
-      waiting: {
-        emails: accounts.sending.waiting,
-        calendarChanges: accounts.calendar.waiting,
-        oldestAt: await oldestWaiting(db, held),
-      },
-    };
-  }).then((r) => r ?? { read: false as const });
-
   const backups = attempt(async () => {
     const newest = await newestBackupAt(db);
     const age = newest ? readAt.getTime() - newest.getTime() : null;
@@ -206,6 +223,11 @@ export function startSystemPage(deps: Deps) {
     ...(await loadPushStatus(db, env)),
   })).then((r) => r ?? { read: false as const });
 
+  const errors = attempt(async () => ({
+    read: true as const,
+    refusedAt: await errorsRefusedAt(db),
+  })).then((r) => r ?? { read: false as const });
+
   const all = Promise.all([
     zoneRead,
     timeZone,
@@ -217,6 +239,7 @@ export function startSystemPage(deps: Deps) {
     google,
     backups,
     push,
+    errors,
   ]).then((readings) => {
     const [
       zoneRead,
@@ -229,6 +252,7 @@ export function startSystemPage(deps: Deps) {
       google,
       backups,
       push,
+      errors,
     ] = readings;
     // In the boxes' order, after what the whole page rests on.
     const kinds = [
@@ -237,14 +261,20 @@ export function startSystemPage(deps: Deps) {
         ? "database-unreadable"
         : database.hours.status !== "within-limit" && "compute-runs-out",
       database.read &&
-        database.transfer.usedBytes >= database.transfer.limitBytes &&
-        "transfer-used-up",
+        (database.transfer.status === "limit-reached"
+          ? "transfer-used-up"
+          : database.transfer.status === "runs-out-early" &&
+            "transfer-runs-out"),
       !emails.read
         ? "emails-unreadable"
         : emails.held
           ? "emails-held"
           : emails.runsOutAt && "emails-run-out",
-      !jobs.read ? "jobs-unreadable" : jobs.runsOutAt && "jobs-run-out",
+      !jobs.read
+        ? "jobs-unreadable"
+        : jobs.stopped
+          ? "jobs-not-working"
+          : jobs.runsOutAt && "jobs-run-out",
       !storage.read
         ? "storage-unreadable"
         : storage.status === "over-limit"
@@ -257,6 +287,9 @@ export function startSystemPage(deps: Deps) {
       google.read && accountTrouble("sending", google.accounts.sending),
       google.read && accountTrouble("calendar", google.accounts.calendar),
       google.read && accountTrouble("files", google.accounts.files),
+      google.read &&
+        google.accounts.calendar.state === "paused" &&
+        "calendar-paused",
       !google.read && "google-unreadable",
       !backups.read
         ? "backups-unreadable"
@@ -265,6 +298,11 @@ export function startSystemPage(deps: Deps) {
         (push.keysWrong || push.refused.length > 0) &&
         "push-refused",
       push.read && push.otherKey > 0 && "push-other-key",
+      !errors.read
+        ? "errors-unreadable"
+        : errors.refusedAt &&
+          readAt.getTime() - errors.refusedAt.getTime() <= REFUSED_LOOK_MS &&
+          "errors-refused",
     ] as const;
     const needsLook = kinds.flatMap((k) =>
       typeof k === "string" ? [{ kind: k }] : [],
@@ -280,6 +318,7 @@ export function startSystemPage(deps: Deps) {
       google,
       backups,
       push,
+      errors,
       needsLook,
     };
   });
@@ -297,6 +336,7 @@ export function startSystemPage(deps: Deps) {
     googleKeyWorks: googleKeyWorks(env),
     backups,
     push,
+    errors,
     all,
   };
 }
@@ -314,7 +354,12 @@ async function readDatabase(
   const usage = await attempt(() => readUsage(fetchImpl, env));
   if (!usage) return { read: false as const };
   const zone = await timeZone;
-  const { monthEndHours, runsOutAt } = projectUsage(usage, readAt);
+  const pace = (used: number, free: number) =>
+    projectMonth(used, free, usage.periodStart, readAt);
+  const hoursPace = pace(usage.hours, FREE_CU_HOURS);
+  const runsOutAt = hoursPace?.runsOutAt ?? null;
+  const transferRunsOutAt =
+    pace(usage.transferBytes, FREE_TRANSFER_BYTES)?.runsOutAt ?? null;
   return {
     read: true as const,
     hours: {
@@ -325,14 +370,21 @@ async function readDatabase(
       runsOutOn: runsOutAt
         ? formatChapterTime(runsOutAt, zone, "yyyy-MM-dd")
         : null,
-      paidCost: runsOutAt
-        ? Math.max(monthEndHours - usage.hours, 0) * PAID_DOLLARS_PER_CU_HOUR
-        : null,
+      paidCost:
+        hoursPace && runsOutAt
+          ? paidCost(usage.hours, hoursPace.monthEnd)
+          : null,
       resetsAt: periodEnd(usage.periodStart),
     },
     transfer: {
       usedBytes: usage.transferBytes,
-      limitBytes: TRANSFER_LIMIT_BYTES,
+      limitBytes: FREE_TRANSFER_BYTES,
+      status: dayStatus(
+        usage.transferBytes,
+        FREE_TRANSFER_BYTES,
+        transferRunsOutAt,
+      ),
+      runsOutAt: transferRunsOutAt,
     },
   };
 }

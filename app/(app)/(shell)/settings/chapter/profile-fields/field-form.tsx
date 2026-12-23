@@ -3,8 +3,9 @@
 import { CircleAlert, Plus, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { startTransition, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { startsAfresh, useStartOver } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
@@ -15,6 +16,7 @@ import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { keySaved } from "@/lib/kept-rows";
 import { cn, within15s } from "@/lib/utils";
 import type { Choices } from "@/server/free-time";
@@ -41,7 +43,9 @@ const NO_AUDIENCE: Audience = {
 /** Built-ins HQ always asks for during onboarding. */
 const ALWAYS_ASKED = ["name", "phone", "email"];
 
-export function FieldForm({
+export const FieldForm = startsAfresh(OpenFieldForm);
+
+function OpenFieldForm({
   editing,
   choices,
 }: {
@@ -49,6 +53,7 @@ export function FieldForm({
   choices: Choices;
 }) {
   const router = useRouter();
+  const startOver = useStartOver();
   const builtIn = !!editing?.builtIn;
   const locked = editing?.key === "name";
   const importOnly = editing?.whoEdits === "nobody";
@@ -129,10 +134,20 @@ export function FieldForm({
         editing ? editField(input) : addField(input),
       );
       if (result.ok) {
-        toast.success("Saved.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`${LIST}/${id}`),
+          })
+        ) {
+          toast.success("Saved.");
+        }
         leaving.saved();
-        showLatest();
-        router.push(LIST);
+        startTransition(() => {
+          if (!editing) startOver();
+          showLatest();
+          router.push(LIST);
+        });
         return;
       }
       if (refuse(result)) {

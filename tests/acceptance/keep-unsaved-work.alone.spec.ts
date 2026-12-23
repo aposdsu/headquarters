@@ -32,6 +32,7 @@ import {
   watchRequests,
 } from "./keep-unsaved-work-helpers";
 import { keepRows } from "./chapter-settings-helpers";
+import { back } from "./discard-helpers";
 import { leave } from "./leaving-helpers";
 import { asksBeforeLeaving } from "./sign-out-helpers";
 import {
@@ -428,14 +429,13 @@ test("Confirm coming back to a term after its name was refused leaves focus alon
   await saveTakenName(page);
   await expect(name).toBeFocused();
 
-  // Through HQ's own links, so the page is kept as it was left.
   await click(control(main(page), "Cancel").filter({ visible: true }).first());
   await leave(page);
   await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
   const settled = watchRequests(page);
-  await click(control(main(page), new RegExp(term.name)).first());
+  // Back finds the form as it was left. Opened by its link it would be new.
+  await back(page);
   await expect(page).toHaveURL(new RegExp(`${TERMS}/${term.id}$`));
-  // Still showing, so this is the form that was left and not a new one.
   await expect(page.getByText(TAKEN).filter({ visible: true })).toBeVisible();
   await settled();
   await expect(name).not.toBeFocused();

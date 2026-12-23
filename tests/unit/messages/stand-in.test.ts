@@ -7,6 +7,7 @@ import {
   type ConnectionState,
   type EventOf,
   type EventType,
+  type Line,
   type MessagesEvent,
 } from "@/lib/messages/contract";
 import { signCall } from "@/lib/messages/sign";
@@ -63,9 +64,14 @@ const say = (chatId: string, text: string) => ({
 });
 
 /** HQ sends a chat's state. */
-async function put(service: StandIn, chatId: string, state: ChatState) {
+async function put(
+  service: StandIn,
+  chatId: string,
+  state: ChatState,
+  lines: Line[] = [],
+) {
   const path = callPath("chat", chatId);
-  const sent: CallBody<"chat"> = { state, lines: [] };
+  const sent: CallBody<"chat"> = { state, lines };
   const body = JSON.stringify(sent);
   const headers = await signCall(
     STAND_IN_SECRETS,
@@ -173,6 +179,72 @@ describe("Someone who's out of a chat", () => {
     );
     expect(chat.name).toBe("Welcome back");
     expect(people).toHaveLength(5);
+  });
+});
+
+describe("A new group nobody has written in", () => {
+  const chatId = "00000000-0000-4000-8000-000000000301";
+  const added = {
+    key: "new:added",
+    at: NOW,
+    byMemberId: hannah,
+    what: "added" as const,
+    memberIds: [maya, noah],
+  };
+  /** Hannah starts one with Maya and Noah in it. */
+  async function started() {
+    const service = createStandIn();
+    const from = service.held.chat(CHATS.formal)!;
+    const people = from.people
+      .filter((p) => [hannah, maya, noah].includes(p.memberId))
+      .map((p) => ({ ...p, periods: [{ from: NOW - 1, until: null }] }));
+    const state: ChatState = {
+      ...from,
+      name: "Surprise",
+      startedBy: hannah,
+      people,
+    };
+    await put(service, chatId, state, [added]);
+    return { service, state };
+  }
+  const listed = async (tab: Awaited<ReturnType<typeof tabOf>>) =>
+    (await tab.ask({ type: "list" }, "list")).chats.some(
+      (chat) => chat.chatId === chatId,
+    );
+
+  it("never turns up for someone taken out before the first message", async () => {
+    const { service, state } = await started();
+    const out = (p: ChatState["people"][number]) =>
+      p.memberId === maya
+        ? {
+            ...p,
+            inChat: false,
+            leftHow: "removed" as const,
+            periods: [{ from: NOW - 1, until: Date.now() }],
+          }
+        : p;
+    const tab = await tabOf(service, maya);
+    await put(service, chatId, {
+      ...state,
+      version: 2,
+      people: state.people.map(out),
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    service.write({ chatId, from: hannah, text: "Don't tell Maya" });
+    await settle();
+    expect(tab.events).toEqual([]);
+    expect(await listed(tab)).toBe(false);
+    expect(await listed(await tabOf(service, noah))).toBe(true);
+  });
+
+  it("isn't announced by reading a gray line in it", async () => {
+    const { service } = await started();
+    const phone = await tabOf(service, maya);
+    const laptop = await tabOf(service, maya);
+    await phone.ask({ type: "open", chatId }, "chat");
+    await phone.ask({ type: "read", chatId, upTo: added.key }, "done");
+    expect(phone.events.map((e) => e.type)).toEqual(["chat", "done"]);
+    expect(laptop.events).toEqual([]);
   });
 });
 

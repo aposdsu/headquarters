@@ -117,6 +117,13 @@ export const ownPassword = (accountId: string): Limit => ({
   seconds: 10 * MINUTE,
 });
 
+/** Changing a password with the current one. Only changes that went through count. */
+const passwordChange = (accountId: string): Limit => ({
+  key: `password-change-today|${accountId}`,
+  max: 10,
+  seconds: LONGEST_SECONDS,
+});
+
 /** Links to confirm a new sign-in email, first or sent again: as many as resets. */
 const newEmailLinks = (memberId: string): Limit[] => [
   { key: `new-email|${memberId}`, max: 5, seconds: 15 * MINUTE },
@@ -152,6 +159,9 @@ const asksForPassword = (ctx: HookContext) =>
   field(ctx, "password") !== undefined ||
   field(ctx, "currentPassword") !== undefined;
 
+const changesPassword = (ctx: HookContext) =>
+  ctx.path === "/change-password" && asksForPassword(ctx);
+
 async function take(db: Database, limits: Limit[]): Promise<void> {
   const refused = await takeTries(db, limits);
   if (!refused) return;
@@ -172,7 +182,12 @@ export async function takeSignInTry(db: Database, ctx: HookContext) {
     if (email !== undefined) await take(db, askingForReset(ctx, email));
   } else if (asksForPassword(ctx)) {
     const session = await getSessionFromCtx(ctx);
-    if (session) await take(db, [ownPassword(session.user.id)]);
+    if (!session) return;
+    const { id } = session.user;
+    await take(db, [
+      ownPassword(id),
+      ...(changesPassword(ctx) ? [passwordChange(id)] : []),
+    ]);
   }
 }
 
@@ -186,9 +201,17 @@ export const takeEmailedCode = (db: Database, accountId: string) =>
     { key: `emailed-code|${accountId}`, max: 5, seconds: 10 * MINUTE },
   ]);
 
-/** Better Auth's after hook: only wrong passwords and codes count. */
+/**
+ * Better Auth's after hook: only wrong passwords and codes count, and only
+ * changes of password that weren't refused.
+ */
 export async function giveSignInTryBack(db: Database, ctx: HookContext) {
-  if (!ctx.request || ctx.context.returned instanceof APIError) return;
+  if (!ctx.request) return;
+  if (ctx.context.returned instanceof APIError) {
+    const session = changesPassword(ctx) && (await getSessionFromCtx(ctx));
+    if (session) await giveTriesBack(db, [passwordChange(session.user.id)]);
+    return;
+  }
   if (ctx.path === "/sign-in/email") {
     const email = field(ctx, "email");
     if (email !== undefined) await giveTriesBack(db, signingIn(ctx, email));

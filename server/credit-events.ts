@@ -73,9 +73,9 @@ export async function loadCreditEvents(
   const { audiences, visible } = await whatTheySee(db, access.memberId, access);
   // Only an event that starts in the term gives its credit to the term.
   const starts = chapterDayStart(startsOn, timeZone);
-  const rows = visible(await eventsBetween(db, audiences, at, to)).filter(
-    (e) => e.startsAt >= starts && !e.cancelledAt && !e.suggestionState,
-  );
+  const rows = visible(
+    await eventsBetween(db, access.memberId, audiences, { from: at, to }),
+  ).filter((e) => e.startsAt >= starts && !e.cancelledAt && !e.suggestionState);
   const giving = new Set(
     rows.length
       ? (

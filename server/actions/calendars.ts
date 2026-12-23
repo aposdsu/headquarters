@@ -95,15 +95,19 @@ const MOVE_ERROR = "Choose where its events go.";
 const NO_TYPES = "Choose at least one account type.";
 const NOBODY = "Choose who can see it.";
 
-type Saved = { id: string; name: string };
+/** `repeat` when the first try had made it already. */
+type Saved = { id: string; name: string; repeat?: true };
 type Choice = z.output<typeof audienceChoice>;
 
-const audit = (summary: string) => (_input: unknown, r: Saved) => ({
-  summary,
-  recordType: "calendar",
-  recordId: r.id,
-  recordName: r.name,
-});
+const audit = (summary: string) => (_input: unknown, r: Saved) =>
+  r.repeat
+    ? null
+    : {
+        summary,
+        recordType: "calendar",
+        recordId: r.id,
+        recordName: r.name,
+      };
 
 const name = z.string().trim().min(1, NAME_ERROR).max(40, LENGTH_ERROR);
 
@@ -250,13 +254,14 @@ export const createCalendar = defineAction({
     .superRefine(chosen),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }): Promise<Saved> => {
     if (input.id) {
       const [made] = await tx
         .select({ id: calendars.id, name: calendars.name })
         .from(calendars)
         .where(eq(calendars.id, input.id));
-      if (made) return made;
+      if (made) return { ...made, repeat: true };
     }
     await checkCalendarNameFree(tx, input.name);
     const color =
@@ -889,13 +894,14 @@ export const subscribeCalendar = defineAction({
     .superRefine(chosen),
   permission: PERMISSION,
   feature: SUBSCRIBED,
+  once: (input) => input,
   run: async ({ tx, input }): Promise<Saved> => {
     if (input.id) {
       const [made] = await tx
         .select({ id: calendars.id, name: calendars.name })
         .from(calendars)
         .where(eq(calendars.id, input.id));
-      if (made) return made;
+      if (made) return { ...made, repeat: true };
     }
     await checkNotInHq(tx, input.googleId);
     await checkCalendarNameFree(tx, input.name);

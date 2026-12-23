@@ -4,6 +4,7 @@ import { Plus, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { MoneyInput } from "@/components/money-field";
@@ -16,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { keySaved } from "@/lib/kept-rows";
 import { moneyText, readMoney } from "@/lib/money";
 import { renderSquare, startCrop } from "@/lib/photo-crop";
@@ -90,7 +92,9 @@ function check(name: string, oneSize: boolean, rows: Row[]): Errors {
   return errors;
 }
 
-export function ItemForm({ saved }: { saved: SavedItem | null }) {
+export const ItemForm = startsAfresh(OpenItemForm);
+
+function OpenItemForm({ saved }: { saved: SavedItem | null }) {
   // The page is kept for when the member comes back, so after an item is
   // created an empty form, with a new key, waits for the next one.
   const [round, setRound] = useState(0);
@@ -262,7 +266,14 @@ function Form({
       );
       if (result.ok) {
         setChanged(false);
-        toast.success(saved ? "Saved." : "Item created.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`/store/${id}/edit`),
+          })
+        ) {
+          toast.success(saved ? "Saved." : "Item created.");
+        }
         startTransition(() => {
           if (saved) setSaving(false);
           else created();
