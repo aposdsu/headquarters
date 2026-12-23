@@ -315,7 +315,7 @@ function Content({
   );
 }
 
-function Bubble({
+export function Bubble({
   text,
   mine,
   first,

@@ -63,7 +63,10 @@ export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
 function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
   const { model, parts, nav, timeZone } = useMessages();
   const { chatId } = chat;
-  const text = useModel((state) => state.drafts[chatId] ?? "");
+  // All of them: a part that changes what goes with the text sets the same text
+  // again, so the box is drawn with it.
+  const drafts = useModel((state) => state.drafts);
+  const text = drafts[chatId] ?? "";
   const refused = useModel((state) => state.refused[chatId]);
   const field = useRef<HTMLTextAreaElement>(null);
   const problemId = useId();
