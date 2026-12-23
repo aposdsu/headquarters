@@ -233,7 +233,10 @@ async function removedWithADeletedStatus() {
   return { gone, active };
 }
 const mayChangeStatuses = async () => {
-  const [role] = await t.db.select().from(roles);
+  const [role] = await t.db
+    .select()
+    .from(roles)
+    .where(eq(roles.name, "Remover"));
   await t.db
     .insert(rolePermissions)
     .values({ roleId: role.id, permission: "change-a-members-status" });
