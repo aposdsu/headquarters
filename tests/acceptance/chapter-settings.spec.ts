@@ -266,7 +266,7 @@ test("Confirm the logo field refuses a file that isn't a PNG, and a PNG under 51
   await shot(page, testInfo, "settings-logo-too-small");
 });
 
-test("Confirm Menu has a box per group with Home always first, three phone tabs after it, and Membership and Groups and positions always shown", async ({
+test("Confirm Menu has a box per group with Home always first, the phone tabs after it, and Membership and Groups and positions always shown", async ({
   context,
   page,
 }, testInfo) => {
@@ -278,7 +278,7 @@ test("Confirm Menu has a box per group with Home always first, three phone tabs 
   ).toBeVisible();
   await expect(
     page.getByText(
-      "Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and every page is in the menu.",
+      `Pages move and hide within their group. Home is always first; on phones it and the next ${switchOn("messages") ? "four" : "three"} of its group are the tabs at the bottom, and every page is in the menu.`,
     ),
   ).toBeVisible();
 
@@ -288,7 +288,9 @@ test("Confirm Menu has a box per group with Home always first, three phone tabs 
     ).toBeVisible();
   }
   await expect(m.getByText("Always first", { exact: true })).toBeVisible();
-  await expect(m.getByText("Phone tab", { exact: true })).toHaveCount(3);
+  await expect(m.getByText("Phone tab", { exact: true })).toHaveCount(
+    switchOn("messages") ? 4 : 3,
+  );
 
   // Rows in menu order, top to bottom.
   const order = [
@@ -296,6 +298,7 @@ test("Confirm Menu has a box per group with Home always first, three phone tabs 
     "Events",
     "Requirements",
     "What I owe",
+    ...(switchOn("messages") ? ["Messages"] : []),
     "Members",
     "Leaderboards",
     "Shared files",

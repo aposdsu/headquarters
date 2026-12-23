@@ -292,7 +292,13 @@ describe("buildMenu with the chapter's menu settings", () => {
     expect(chapter).not.toContain("/leaderboards");
     expect(chapter.indexOf("/store")).toBeLessThan(chapter.indexOf("/members"));
     expect(group("Officer")).not.toContain("/money");
-    expect(group(null)).toEqual(["/", "/events", "/tasks", "/owe"]);
+    expect(group(null)).toEqual([
+      "/",
+      "/events",
+      "/tasks",
+      "/owe",
+      "/messages",
+    ]);
   });
 
   it("Confirm an order that lists a page of another group never moves it there", async () => {
@@ -450,7 +456,7 @@ describe("Moving pages within their group", () => {
     expect(await w.auditRows()).toHaveLength(2);
   });
 
-  it("Confirm the first three pages after Home are the phone tabs, so moving a page up makes it a tab", async () => {
+  it("Confirm moving a page up its group puts it among the pages right after Home, which are the phone tabs", async () => {
     const w = await menuWorld();
     // Home, Events, Requirements, What I owe: What I owe up twice is the first tab.
     for (let i = 0; i < 2; i++) {
@@ -460,7 +466,13 @@ describe("Moving pages within their group", () => {
       });
       expect(r.ok).toBe(true);
     }
-    expect(await w.hrefsIn(null)).toEqual(["/", "/owe", "/events", "/tasks"]);
+    expect(await w.hrefsIn(null)).toEqual([
+      "/",
+      "/owe",
+      "/events",
+      "/tasks",
+      "/messages",
+    ]);
   });
 
   it("Confirm Home can't be moved and nothing can move above Home", async () => {
@@ -477,7 +489,13 @@ describe("Moving pages within their group", () => {
       direction: "up",
     });
     expect(above.error).toBe("invalid-input");
-    expect(await w.hrefsIn(null)).toEqual(["/", "/events", "/tasks", "/owe"]);
+    expect(await w.hrefsIn(null)).toEqual([
+      "/",
+      "/events",
+      "/tasks",
+      "/owe",
+      "/messages",
+    ]);
   });
 
   it("Confirm a page can't move past the end of its group or into another group", async () => {
