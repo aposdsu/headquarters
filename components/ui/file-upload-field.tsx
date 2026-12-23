@@ -133,7 +133,7 @@ export function FileUploadField({
                     data-choose-file
                     aria-describedby={describedBy}
                     onClick={pick}
-                    className="text-link"
+                    className="text-link underline"
                   >
                     choose a file
                   </button>

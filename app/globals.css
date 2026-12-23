@@ -35,6 +35,15 @@
   }
 }
 
+/* The event form's two columns, on desktop. */
+@custom-variant form-columns {
+  @media (width >= 64rem) {
+    :where(html:not([data-no-form-columns])) & {
+      @slot;
+    }
+  }
+}
+
 /* Color tokens: light here, dark below, so HQ follows the device. The shadcn
    variables, then HQ's own tokens. Only the tokens a built screen uses so far;
    add the rest as screens need them. */
@@ -406,6 +415,17 @@ body {
   font-family: var(--font-sans);
   /* A word too long for its box goes on the next line rather than being cut. */
   overflow-wrap: break-word;
+}
+
+/* A browser's own dropdown keeps what's chosen on one line and cuts it. With
+   larger text, browsers that can draw it as a plain box do: a long choice wraps
+   and the field gets taller. The list still opens as the browser's own. */
+[data-large-text] select {
+  appearance: base-select;
+  height: auto;
+  min-height: 2.25rem;
+  padding-block: 0.25rem;
+  white-space: pre-wrap;
 }
 
 /* Outside Tailwind's layers, so it beats a plain outline-none. Where a box shows
