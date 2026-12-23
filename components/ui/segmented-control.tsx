@@ -130,7 +130,7 @@ export function SegmentedControl<V extends string>({
             {o.icon && (
               <o.icon
                 aria-hidden
-                className="mr-2 size-4 shrink-0 text-fg-muted"
+                className="mr-1 size-4 shrink-0 text-fg-muted"
               />
             )}
             <span className="truncate @max-[15.5rem]:whitespace-normal">
