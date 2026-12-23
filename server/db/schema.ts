@@ -22,6 +22,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AnnouncementAudience } from "../../lib/announcements.ts";
 import type { BlogFields, PostState, Readers } from "../../lib/blog.ts";
+import type { ReportedMessage } from "../../lib/messages/parts/reports.ts";
 import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
@@ -3958,3 +3959,94 @@ export const chatMembers = pgTable(
  * whatever order they arrive in.
  */
 export const messagesMemberVersion = pgSequence("messages_member_version");
+
+/** One of a group's details as it was when the group was reported. */
+export type ReportedDetail = {
+  value: string;
+  /** Who set it and when; null when HQ doesn't know. */
+  memberId: string | null;
+  at: string | null;
+};
+
+/**
+ * A message someone reported, with a copy of it and up to 10 before it, or a
+ * group's name, photo and description. The one place HQ holds what members
+ * wrote to each other. Deleted 12 months after it was made.
+ */
+export const messageReports = pgTable(
+  "message_reports",
+  {
+    // The id the browser made, so sending one twice makes one.
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: ["message", "group"] }).notNull(),
+    chatId: uuid("chat_id").references(() => chats.id, {
+      onDelete: "set null",
+    }),
+    // Oldest first: the reported one is the last.
+    messages: jsonb("messages")
+      .$type<ReportedMessage[]>()
+      .notNull()
+      .default([]),
+    groupDetails:
+      jsonb("group_details").$type<
+        Partial<Record<"name" | "description" | "photo", ReportedDetail>>
+      >(),
+    reporterMemberId: uuid("reporter_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    // Null for a group: whoever set its details is who that report is about.
+    reportedMemberId: uuid("reported_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason", {
+      enum: ["harassment", "unsafe", "spam", "other"],
+    }).notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    messageRemovedAt: timestamp("message_removed_at", { withTimezone: true }),
+    messageRemovedByMemberId: uuid("message_removed_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedByMemberId: uuid("closed_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    closingNote: text("closing_note"),
+  },
+  (t) => [
+    check(
+      "message_reports_kind",
+      sql`${t.kind} in ('message', 'group') and (${t.kind} = 'group') = (${t.groupDetails} is not null) and (${t.kind} = 'message') = (jsonb_array_length(${t.messages}) > 0)`,
+    ),
+    check(
+      "message_reports_reason",
+      sql`${t.reason} in ('harassment', 'unsafe', 'spam', 'other')`,
+    ),
+    check(
+      "message_reports_closed",
+      sql`${t.closedAt} is not null or (${t.closedByMemberId} is null and ${t.closingNote} is null)`,
+    ),
+  ],
+);
+
+/** Members who can't write messages, react or start chats until someone turns it back on. */
+export const messageSendingOff = pgTable("message_sending_off", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  turnedOffAt: timestamp("turned_off_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$defaultFn(now),
+  turnedOffByMemberId: uuid("turned_off_by_member_id").references(
+    () => members.id,
+    { onDelete: "set null" },
+  ),
+  reportId: uuid("report_id").references(() => messageReports.id, {
+    onDelete: "set null",
+  }),
+});
