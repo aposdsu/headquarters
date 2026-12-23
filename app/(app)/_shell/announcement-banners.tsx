@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { AnnouncementBannerStrip } from "@/components/announcement-banner";
+import { cn } from "@/lib/utils";
 import { closeAnnouncementBanner } from "./announcement-actions";
+import { useBannerFolded } from "./banner-fold";
 import { useShell } from "./nav";
 
 /**
@@ -16,6 +18,7 @@ export function AnnouncementBanners() {
   const { banners } = useShell();
   const [closed, setClosed] = useState<string[]>([]);
   const [at, setAt] = useState(0);
+  const folded = useBannerFolded();
   const live = banners.filter((b) => !closed.includes(b.id));
   if (!live.length) return null;
   const index = Math.min(at, live.length - 1);
@@ -37,24 +40,41 @@ export function AnnouncementBanners() {
     toast.error("Couldn't close the banner. Try again.");
   }
 
+  // Folding takes the area's height, and then everything in it.
   return (
-    <AnnouncementBannerStrip
-      tone={banner.tone}
-      poster={banner.poster}
-      execBoard={banner.execBoard}
-      text={banner.text}
-      readItHref={`/announcements#announcement-${banner.id}`}
-      position={
-        live.length > 1
-          ? {
-              at: index + 1,
-              of: live.length,
-              onPrevious: () => setAt(index - 1),
-              onNext: () => setAt(index + 1),
-            }
-          : undefined
-      }
-      onClose={() => void close()}
-    />
+    <div
+      inert={folded}
+      className={cn(
+        "grid transition-[grid-template-rows,visibility] duration-200 ease-out motion-reduce:transition-none",
+        folded ? "invisible grid-rows-[0fr]" : "grid-rows-[1fr]",
+      )}
+    >
+      <div
+        className={cn(
+          "min-h-0 min-w-0",
+          // The banner reaches past the page's padding, so this does too.
+          folded && "-mx-4 overflow-hidden px-4",
+        )}
+      >
+        <AnnouncementBannerStrip
+          tone={banner.tone}
+          poster={banner.poster}
+          execBoard={banner.execBoard}
+          text={banner.text}
+          readItHref={`/announcements#announcement-${banner.id}`}
+          position={
+            live.length > 1
+              ? {
+                  at: index + 1,
+                  of: live.length,
+                  onPrevious: () => setAt(index - 1),
+                  onNext: () => setAt(index + 1),
+                }
+              : undefined
+          }
+          onClose={() => void close()}
+        />
+      </div>
+    </div>
   );
 }

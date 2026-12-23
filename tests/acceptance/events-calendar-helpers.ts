@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Locator,
+  Page,
+} from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { expect as baseExpect, test } from "../support/test";
@@ -99,8 +105,12 @@ export async function closeContext(context: BrowserContext | undefined) {
 }
 
 /** A browser context signed in as that email, with one page; closed again if signing in fails. */
-export async function signedInPage(browser: Browser, email: string) {
-  const context = await browser.newContext();
+export async function signedInPage(
+  browser: Browser,
+  email: string,
+  options?: BrowserContextOptions,
+) {
+  const context = await browser.newContext(options);
   try {
     await signIn(context, email);
     return { context, page: await context.newPage() };
@@ -110,12 +120,16 @@ export async function signedInPage(browser: Browser, email: string) {
   }
 }
 
-export async function asNewMember(browser: Browser, lastName: string) {
+export async function asNewMember(
+  browser: Browser,
+  lastName: string,
+  options?: BrowserContextOptions,
+) {
   const member = await makeMember({
     lastName: `${lastName}${randomUUID().slice(0, 4)}`,
     signIn: true,
   });
-  return { member, ...(await signedInPage(browser, member.email)) };
+  return { member, ...(await signedInPage(browser, member.email, options)) };
 }
 
 /**
@@ -280,3 +294,76 @@ export async function chooseShow(page: Page, show: Show) {
 
 export const showChip = (page: Page, show: Show) =>
   page.getByRole("button", { name: `Remove filter: ${show}` });
+
+// The hour grid of Day and Week, and a day too crowded for it, which gets
+// wider and scrolls sideways inside its box.
+
+/** An event's block in Day or Week: a link on a phone, a button on larger screens. */
+export const gridBlock = (page: Page, title: string) =>
+  main(page).getByRole(isPhone(page) ? "link" : "button", {
+    name: new RegExp(title),
+  });
+
+/** The box around part of the grid that scrolls one way. Null when nothing does. */
+export async function scrollerOf(part: Locator, axis: "x" | "y") {
+  const handle = await part.evaluateHandle((el, axis) => {
+    for (
+      let box = el.parentElement;
+      box && box !== document.body;
+      box = box.parentElement
+    ) {
+      const style = getComputedStyle(box);
+      const [overflow, over] =
+        axis === "x"
+          ? [style.overflowX, box.scrollWidth - box.clientWidth]
+          : [style.overflowY, box.scrollHeight - box.clientHeight];
+      if ((overflow === "auto" || overflow === "scroll") && over > 1) {
+        return box;
+      }
+    }
+    return null;
+  }, axis);
+  return handle.asElement();
+}
+
+/**
+ * The 9 AM label of the grid on the screen, not of one waiting off screen for a
+ * swipe. No test that looks for it puts an event at 9 AM.
+ */
+export const hourLabel = (page: Page) =>
+  main(page)
+    .getByText("9 AM", { exact: true })
+    .locator("xpath=self::*[not(ancestor-or-self::*[@inert])]");
+
+/** Where the hours end on the right. */
+export async function hoursRight(page: Page) {
+  const box = (await hourLabel(page).boundingBox())!;
+  return box.x + box.width;
+}
+
+export async function leftmost(blocks: Locator) {
+  const all = await blocks.all();
+  const boxes = await Promise.all(all.map((b) => b.boundingBox()));
+  const xs = boxes.map((b) => b!.x);
+  const at = xs.indexOf(Math.min(...xs));
+  return all[at]!;
+}
+
+/** The crowded day is in view from its start: its first event is beside the hours. */
+export async function expectAtDayStart(
+  page: Page,
+  blocks: Locator,
+  message: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const box = (await (await leftmost(blocks)).boundingBox())!;
+        const gap = box.x - (await hoursRight(page));
+        // The label's own space from the grid, and the block's from its day.
+        return gap > 0 && gap <= 18 ? "beside the hours" : `${gap}px away`;
+      },
+      { message },
+    )
+    .toBe("beside the hours");
+}
