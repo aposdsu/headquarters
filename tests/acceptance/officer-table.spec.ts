@@ -1253,7 +1253,9 @@ test("Confirm going Back to a member's edit page after saving a new position sho
   await expect(saved).toBeVisible();
   await expect(page).toHaveURL(table);
   expect(await held()).toEqual([first!.id]);
-  // So the next "Saved." can only be the second save's.
+  // So the next "Saved." can only be the second save's. A message stays while
+  // the pointer rests on it, as it may where Save was clicked, so move it off.
+  await page.mouse.move(0, 0);
   await expect(saved).toHaveCount(0, { timeout: 15_000 });
 
   await page.goBack();
