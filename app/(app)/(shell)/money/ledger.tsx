@@ -1,6 +1,13 @@
 "use client";
 
-import { BookOpen, Download, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  BookOpen,
+  Download,
+  SlidersHorizontal,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -12,6 +19,11 @@ import { Select } from "@/components/ui/select";
 import { TableScroll } from "@/components/ui/table-scroll";
 import { TextCell } from "@/components/ui/text-cell";
 import { TYPE } from "@/components/ui/type";
+import {
+  pressed,
+  type LedgerSort,
+  type LedgerSortColumn,
+} from "@/lib/ledger-sort";
 import { money } from "@/lib/money";
 import { dayDate, shortDate } from "@/lib/term-dates";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
@@ -45,6 +57,7 @@ export type LedgerView = {
   from: string;
   to: string;
   category: string;
+  sort: LedgerSort;
   start: { from: string; to: string };
   /** Anything in the ledger at all, filters aside. */
   anyEntries: boolean;
@@ -155,6 +168,18 @@ export function Ledger({
         />
       </label>
     </>
+  );
+  const sortButton = (column: LedgerSortColumn, label: string) => (
+    <SortButton
+      label={label}
+      sorted={sortedBy(column, v.sort)}
+      right={column !== "date"}
+      onClick={() => {
+        // The newest first is how it starts, so it isn't in the address.
+        const next = pressed(column, v.sort);
+        go({ sort: next === "date" ? null : next });
+      }}
+    />
   );
   const categoryOptions = [
     { value: ALL, label: "All categories" },
@@ -304,16 +329,36 @@ export function Ledger({
                 >
                   {/* On phones, one column holds what it was for with the
                       rest under it, so nothing scrolls sideways. */}
-                  <Th className="bg-canvas-subtle px-4 md:sticky md:left-0 md:z-10">
-                    <span className="md:hidden">What</span>
-                    <span className="max-md:hidden">Date</span>
+                  <Th
+                    sorted={sortedBy("date", v.sort)}
+                    className="bg-canvas-subtle px-4 md:sticky md:left-0 md:z-10"
+                  >
+                    <span className="flex gap-3">
+                      <span className="md:hidden">What</span>
+                      {sortButton("date", "Date")}
+                    </span>
                   </Th>
                   <Th className="max-md:hidden">What</Th>
-                  <Th className="text-right max-md:px-4 lg:hidden">Amount</Th>
+                  <Th
+                    sorted={sortedBy("amount", v.sort)}
+                    className="text-right max-md:px-4 lg:hidden"
+                  >
+                    {sortButton("amount", "Amount")}
+                  </Th>
                   <Th className="max-md:hidden">Category</Th>
                   <Th className="max-md:hidden">Budget</Th>
-                  <Th className="text-right max-lg:hidden">In</Th>
-                  <Th className="text-right max-lg:hidden">Out</Th>
+                  <Th
+                    sorted={sortedBy("in", v.sort)}
+                    className="text-right max-lg:hidden"
+                  >
+                    {sortButton("in", "In")}
+                  </Th>
+                  <Th
+                    sorted={sortedBy("out", v.sort)}
+                    className="text-right max-lg:hidden"
+                  >
+                    {sortButton("out", "Out")}
+                  </Th>
                   <Th className="max-lg:hidden">Recorded by</Th>
                 </tr>
               </thead>
@@ -495,16 +540,61 @@ function DateFilter({
   );
 }
 
+type Sorted = "ascending" | "descending" | undefined;
+
+const sortedBy = (column: LedgerSortColumn, sort: LedgerSort): Sorted =>
+  sort === column
+    ? "descending"
+    : sort === `${column}-up`
+      ? "ascending"
+      : undefined;
+
+function SortButton({
+  label,
+  sorted,
+  right,
+  onClick,
+}: {
+  label: string;
+  sorted: Sorted;
+  /** At the right edge of its column, over the figures. */
+  right: boolean;
+  onClick: () => void;
+}) {
+  const Icon = !sorted
+    ? ArrowUpDown
+    : sorted === "ascending"
+      ? ArrowUp
+      : ArrowDown;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "relative flex items-center gap-1 whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-3 lg:before:hidden",
+        right && "ml-auto",
+        sorted && "text-fg-default",
+      )}
+    >
+      {label}
+      <Icon aria-hidden className="size-3" />
+    </button>
+  );
+}
+
 function Th({
   children,
+  sorted,
   className,
 }: {
   children: ReactNode;
+  sorted?: Sorted;
   className?: string;
 }) {
   return (
     <th
       scope="col"
+      aria-sort={sorted}
       className={cn(
         "h-9 px-3 font-semibold whitespace-nowrap lg:px-4",
         className,
