@@ -260,8 +260,11 @@ it("reads a few rows for each chat on a list, however long or large it is", asyn
   const everyone = await newChat([ana, ...many]);
   const writer = await connect(many[0]);
   let last = "";
-  for (let i = 0; i < 60; i += 1)
+  for (let i = 0; i < 60; i += 1) {
+    // Slowly enough for the limit on messages in a minute.
+    tick(2_000);
     last = (await say(writer, everyone, `number ${i}`)).id;
+  }
   const tab = await connect(ana);
   await read(tab, everyone, last);
 

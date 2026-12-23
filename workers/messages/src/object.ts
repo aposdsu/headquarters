@@ -15,7 +15,9 @@ import {
   type SignIn,
 } from "../../../lib/messages/sign.ts";
 import { Connections, isOpen } from "./connections.ts";
+import { isDailyLimit, nextReset } from "./daily-limit.ts";
 import { Due } from "./due.ts";
+import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
 import { Refused, type Chapter } from "./part.ts";
 import { letIn } from "./parts/access.ts";
@@ -27,18 +29,45 @@ import { mayUse, visible } from "./visible.ts";
 
 /** Who a connection the Worker let through is for. Never passed on from outside. */
 export const WHO_HEADER = "X-App-Who";
+/** Until when messages are paused, on an answer that lets nobody in. */
+export const PAUSED_HEADER = "X-App-Paused";
+
+/** The same database, keeping the cursor of each query for its rows written. */
+const watched = (
+  sql: SqlStorage,
+  cursors: { readonly rowsWritten: number }[],
+): SqlStorage =>
+  ({
+    exec: (query: string, ...values: unknown[]) => {
+      const cursor = sql.exec(query, ...values);
+      cursors.push(cursor);
+      return cursor;
+    },
+  }) as SqlStorage;
 
 /** Does something with a connection, now or once what's written is kept. */
 type Do = (act: () => void) => void;
+
+const sayPaused = (until: number) =>
+  new Response(null, {
+    status: 503,
+    headers: { [PAUSED_HEADER]: String(until) },
+  });
 
 /** Every chat in the chapter. There's one of these, named "chapter". */
 export class ChapterMessages extends DurableObject<Env> {
   private readonly connections: Connections;
   private readonly due: Due;
+  private readonly limits: Limits;
+  /** The day's limit is reached, and nothing works until then. */
+  private pausedUntil: number | null = null;
+  /** The load test sends more over one connection than any tab does. */
+  protected readonly mostAMinute: number = MOST_A_MINUTE;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.connections = new Connections(ctx);
+    this.limits = new Limits(ctx.storage.sql, this.connections);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     const chapter = this.chapter((act) => act());
     this.due = new Due(
@@ -59,6 +88,8 @@ export class ChapterMessages extends DurableObject<Env> {
   /** Opens a connection the Worker has already checked. */
   async fetch(request: Request): Promise<Response> {
     try {
+      const paused = await this.paused();
+      if (paused !== null) return sayPaused(paused);
       const who = JSON.parse(
         decodeURIComponent(request.headers.get(WHO_HEADER)!),
       ) as SignIn;
@@ -76,6 +107,7 @@ export class ChapterMessages extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: browser });
     } catch (error) {
       logFailure("open a connection", error);
+      if (isDailyLimit(error)) return sayPaused(this.pause());
       return new Response(null, { status: 503 });
     }
   }
@@ -86,8 +118,23 @@ export class ChapterMessages extends DurableObject<Env> {
   ): Promise<void> {
     // One that was closed can go on sending until it answers.
     if (!isOpen(connection)) return;
+    if (!this.limits.mayGoOn(connection, this.mostAMinute)) {
+      this.limits.leaving(connection);
+      this.connections.close(connection, CLOSED.tooFast);
+      return;
+    }
     const event = this.answer(connection, typeof sent === "string" ? sent : "");
     this.connections.send(connection, event);
+    if (event.type === "refused" && event.why === "paused") this.pause();
+  }
+
+  webSocketClose(connection: WebSocket): void {
+    if (this.pausedUntil === null) this.limits.leaving(connection);
+  }
+
+  /** Until when messages are paused, or null. */
+  async status(): Promise<number | null> {
+    return this.paused();
   }
 
   /** Does one of HQ's calls. "unknown" when nothing here handles it yet. */
@@ -95,10 +142,17 @@ export class ChapterMessages extends DurableObject<Env> {
     name: CallName,
     about: string | null,
     body: unknown,
-  ): Promise<{ answer: CallAnswer<CallName> } | "unknown" | "failed"> {
+  ): Promise<
+    | { answer: CallAnswer<CallName> }
+    | { pausedUntil: number }
+    | "unknown"
+    | "failed"
+  > {
     const handler = registry.calls.get(name);
     if (!handler) return "unknown";
     try {
+      const paused = await this.paused();
+      if (paused !== null) return { pausedUntil: paused };
       return {
         answer: this.keep((chapter) => handler(chapter, about ?? "", body)),
       };
@@ -106,7 +160,7 @@ export class ChapterMessages extends DurableObject<Env> {
       // Caught here and not by the Worker: Cloudflare logs whatever an object
       // throws, with its message.
       logFailure(`call ${name}`, error);
-      return "failed";
+      return isDailyLimit(error) ? { pausedUntil: this.pause() } : "failed";
     }
   }
 
@@ -119,9 +173,32 @@ export class ChapterMessages extends DurableObject<Env> {
       // day's writes. It isn't thrown for Cloudflare to try again, which would
       // log its message.
       await this.ctx.storage
-        .setAlarm(Date.now() + 60_000)
+        .setAlarm(isDailyLimit(error) ? this.pause() : Date.now() + 60_000)
         .catch((again) => logFailure("set the alarm again", again));
     }
+  }
+
+  /**
+   * Until when messages are paused, or null. Once that's over, whatever was due
+   * and couldn't set its alarm is taken up again.
+   */
+  private async paused(): Promise<number | null> {
+    if (this.pausedUntil === null) return null;
+    if (Date.now() < this.pausedUntil) return this.pausedUntil;
+    this.pausedUntil = null;
+    await this.due.recover();
+    return null;
+  }
+
+  /** Tells every tab that messages are paused, and closes it. */
+  private pause(): number {
+    const until = nextReset(Date.now());
+    this.pausedUntil = until;
+    for (const one of this.connections.all()) {
+      this.connections.send(one, { type: "paused", until });
+      this.connections.close(one, CLOSED.paused);
+    }
+    return until;
   }
 
   /** Does one command. Whatever goes wrong in it is its sender's alone. */
@@ -141,9 +218,21 @@ export class ChapterMessages extends DurableObject<Env> {
       if (place === null) throw new Refused("not-found");
       const handler = registry.commands.get(command.type);
       if (!handler) throw new Error("Nothing handles this command");
-      const event = this.keep((chapter) =>
-        // Only a command about a chat has a place, and its handler asks for one.
-        handler(chapter, { memberId, connection, place: place! }, command),
+      this.limits.check(memberId, command);
+      const cursors: { readonly rowsWritten: number }[] = [];
+      const event = this.keep(
+        (chapter) => {
+          // Only a command about a chat has a place, and its handler asks for one.
+          const answer = handler(
+            chapter,
+            { memberId, connection, place: place! },
+            command,
+          );
+          const rows = cursors.reduce((sum, one) => sum + one.rowsWritten, 0);
+          this.limits.count(connection, command, rows);
+          return answer;
+        },
+        watched(this.ctx.storage.sql, cursors),
       );
       return event ?? { type: "done", requestId: command.requestId };
     } catch (error) {
@@ -155,26 +244,35 @@ export class ChapterMessages extends DurableObject<Env> {
           ...(error.until !== undefined && { until: error.until }),
         };
       logFailure(`command ${command.type}`, error);
-      return { type: "refused", requestId, why: "failed" };
+      return isDailyLimit(error)
+        ? {
+            type: "refused",
+            requestId,
+            why: "paused",
+            until: nextReset(Date.now()),
+          }
+        : { type: "refused", requestId, why: "failed" };
     }
   }
 
   /** Keeps all that's written, or none of it when it throws, then sends. */
-  private keep<T>(run: (chapter: Chapter) => T): T {
+  private keep<T>(run: (chapter: Chapter) => T, sql?: SqlStorage): T {
     const waiting: (() => void)[] = [];
     const result = this.ctx.storage.transactionSync(() =>
-      run(this.chapter((act) => waiting.push(act))),
+      run(this.chapter((act) => waiting.push(act), sql)),
     );
     for (const act of waiting) act();
     return result;
   }
 
-  private chapter(then: Do): Chapter {
-    const { sql } = this.ctx.storage;
+  private chapter(then: Do, sql = this.ctx.storage.sql): Chapter {
     const send = (to: WebSocket, event: MessagesEvent) =>
       then(() => this.connections.send(to, event));
     const close = (connection: WebSocket, code: number) =>
-      then(() => this.connections.close(connection, code));
+      then(() => {
+        this.limits.leaving(connection);
+        this.connections.close(connection, code);
+      });
     const chapter: Chapter = {
       sql,
       connections: this.connections,

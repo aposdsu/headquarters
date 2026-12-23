@@ -1,0 +1,313 @@
+import type {
+  Command,
+  CommandType,
+  Refusal,
+} from "../../../lib/messages/contract.ts";
+import type { Connections } from "./connections.ts";
+import { nextReset } from "./daily-limit.ts";
+import { logFailure } from "./log.ts";
+import { Refused } from "./part.ts";
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** Things sent over one connection in a minute, whatever they are. */
+export const MOST_A_MINUTE = 120;
+
+type Kind = "messages" | "changes" | "searches" | "links";
+const MOST: Record<Kind, { minute: number; day: number; why: Refusal }> = {
+  messages: { minute: 30, day: 500, why: "day-limit" },
+  changes: { minute: 30, day: 500, why: "day-limit" },
+  searches: { minute: Infinity, day: 200, why: "search-day-limit" },
+  links: { minute: Infinity, day: 100, why: "links-day-limit" },
+};
+const KINDS = Object.keys(MOST) as Kind[];
+
+/** What each command counts as. Null for what's only looking. */
+const COUNTED: Record<CommandType, Kind | null> = {
+  send: "messages",
+  edit: "changes",
+  delete: "changes",
+  react: "changes",
+  vote: "changes",
+  "end-poll": "changes",
+  pin: "changes",
+  remove: "changes",
+  "remove-card": "changes",
+  "pin-chat": "changes",
+  mute: "changes",
+  archive: "changes",
+  "delete-chat": "changes",
+  mark: "changes",
+  search: "searches",
+  "read-link": "links",
+  // Files have a limit of their own, by how many and how big they are.
+  attach: null,
+  list: null,
+  open: null,
+  leave: null,
+  older: null,
+  newer: null,
+  read: null,
+  visible: null,
+  voters: null,
+  links: null,
+  media: null,
+  typing: null,
+};
+
+/** A quarter of the rows the free plan lets the whole service write in a day. */
+const CHAT_ROWS = 25_000;
+
+/**
+ * Counting mustn't use up what it protects, so what's counted is kept in memory
+ * and on the connection, which costs no row, and is saved only this often. A
+ * crash loses at most this much of it.
+ */
+const SAVE_EVERY = 25;
+const SAVE_ROWS_EVERY = 250;
+/** A connection has room for more, but not for every chat there is. */
+const CHATS_KEPT = 50;
+
+/** How many since midnight UTC, and in the minute that began at `from`. */
+type Tally = { today: number; from: number; inMinute: number };
+/** What a member has done, all their connections together. */
+export type Counts = {
+  day: number;
+  /** How many things in all today, and at how many it was last saved. */
+  all: number;
+  saved: number;
+} & Record<Kind, Tally>;
+/** Rows written in chats through one connection that aren't saved yet. */
+export type Unsaved = { day: number; rows: Record<string, number> };
+
+const today = () => Math.floor(Date.now() / DAY);
+const none = (): Tally => ({ today: 0, from: 0, inMinute: 0 });
+
+/** The same counts on a later day: a minute goes on over midnight. */
+function onDay(counts: Counts, day: number): Counts {
+  if (counts.day >= day) return counts;
+  const next: Counts = { ...counts, day, all: 0, saved: 0 };
+  for (const kind of KINDS) next[kind] = { ...counts[kind], today: 0 };
+  return next;
+}
+
+/** Counts what members and chats do, and refuses what's past a limit. */
+export class Limits {
+  private readonly members = new Map<string, Counts>();
+  private readonly chats = new Map<string, { day: number; rows: number }>();
+  private readonly sent = new WeakMap<
+    WebSocket,
+    { from: number; count: number }
+  >();
+
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly connections: Connections,
+  ) {}
+
+  /** Counts something sent over a connection. False once it's too much. */
+  mayGoOn(connection: WebSocket, most: number): boolean {
+    const now = Date.now();
+    const before = this.sent.get(connection);
+    const next =
+      before && now - before.from < MINUTE
+        ? { from: before.from, count: before.count + 1 }
+        : { from: now, count: 1 };
+    this.sent.set(connection, next);
+    return next.count <= most;
+  }
+
+  /** Refuses a command from someone, or in a chat, that's at a limit. */
+  check(memberId: string, command: Command): void {
+    const kind = COUNTED[command.type];
+    if (!kind) return;
+    const now = Date.now();
+    const { today: soFar, from, inMinute } = this.countsOf(memberId)[kind];
+    const { minute, day, why } = MOST[kind];
+    const writes = kind === "messages" || kind === "changes";
+    const refusal =
+      soFar >= day
+        ? new Refused(why, nextReset(now))
+        : now - from < MINUTE && inMinute >= minute
+          ? new Refused("too-fast")
+          : writes &&
+              "chatId" in command &&
+              this.rowsIn(command.chatId) >= CHAT_ROWS
+            ? new Refused("chat-day-limit", nextReset(now))
+            : null;
+    if (refusal && !this.isSaved(command)) throw refusal;
+  }
+
+  /** Counts a command that was done, and the rows it wrote. */
+  count(connection: WebSocket, command: Command, rows: number): void {
+    if (rows > 0 && "chatId" in command)
+      this.countRows(connection, command.chatId, rows);
+    const kind = COUNTED[command.type];
+    // What changed nothing, such as a message sent again, costs nothing.
+    const isWritten = kind === "messages" || kind === "changes";
+    if (!kind || (isWritten && rows === 0)) return;
+    const { memberId } = this.connections.attached(connection);
+    const now = Date.now();
+    const counts = this.countsOf(memberId);
+    const tally = counts[kind];
+    const sameMinute = now - tally.from < MINUTE;
+    const next: Counts = {
+      ...counts,
+      all: counts.all + 1,
+      [kind]: {
+        today: tally.today + 1,
+        from: sameMinute ? tally.from : now,
+        inMinute: sameMinute ? tally.inMinute + 1 : 1,
+      },
+    };
+    if (next.all - next.saved >= SAVE_EVERY) this.save(memberId, next);
+    this.members.set(memberId, next);
+    this.connections.update(connection, { counts: next });
+  }
+
+  /**
+   * Keeps what a connection holds when it closes: on another one, which costs
+   * nothing, or saved when there's none.
+   */
+  leaving(connection: WebSocket): void {
+    try {
+      const { memberId, unsaved } = this.connections.attached(connection);
+      const counts = this.countsOf(memberId);
+      const [other] = this.connections
+        .of(memberId)
+        .filter((one) => one !== connection);
+      if (other) this.connections.update(other, { counts });
+      else if (counts.all > counts.saved) {
+        const next = { ...counts };
+        this.save(memberId, next);
+        this.members.set(memberId, next);
+        // It can be heard to close twice.
+        this.connections.update(connection, { counts: next });
+      }
+      if (!unsaved) return;
+      this.connections.update(connection, { unsaved: undefined });
+      if (unsaved.day !== today()) return;
+      const [anyone] = this.connections
+        .all()
+        .filter((one) => one !== connection);
+      for (const [chatId, rows] of Object.entries(unsaved.rows))
+        if (anyone) this.keepRows(anyone, chatId, rows);
+        else this.saveRows(chatId, rows);
+    } catch (error) {
+      // A count that's lost lets someone do a little more, and that's all.
+      logFailure("keep the counts of a connection", error);
+    }
+  }
+
+  // ---- Members ----
+
+  /** What someone has done today, from wherever the newest count is. */
+  private countsOf(memberId: string): Counts {
+    const day = today();
+    const known = this.members.get(memberId);
+    if (known) return onDay(known, day);
+    const [row] = this.sql.exec<{ counts: string | null }>(
+      "SELECT counts FROM members WHERE id = ?",
+      memberId,
+    );
+    const newest = [
+      row?.counts ? (JSON.parse(row.counts) as Counts) : null,
+      // The object may have slept, or it was put here as another one closed.
+      ...this.connections
+        .of(memberId)
+        .map((one) => this.connections.attached(one).counts),
+    ]
+      .filter((one) => one != null)
+      .sort((a, b) => b.day - a.day || b.all - a.all)
+      .at(0);
+    const counts = onDay(
+      newest ?? {
+        day,
+        all: 0,
+        saved: 0,
+        messages: none(),
+        changes: none(),
+        searches: none(),
+        links: none(),
+      },
+      day,
+    );
+    this.members.set(memberId, counts);
+    return counts;
+  }
+
+  private save(memberId: string, counts: Counts): void {
+    counts.saved = counts.all;
+    this.sql.exec(
+      "UPDATE members SET counts = ? WHERE id = ?",
+      JSON.stringify(counts),
+      memberId,
+    );
+  }
+
+  /** A message sent again because its answer was lost. It was saved, and is answered so. */
+  private isSaved(command: Command): boolean {
+    return (
+      command.type === "send" &&
+      this.sql
+        .exec("SELECT 1 FROM messages WHERE id = ?", command.messageId)
+        .toArray().length > 0
+    );
+  }
+
+  // ---- Chats ----
+
+  /** The rows written in a chat today. */
+  private rowsIn(chatId: string): number {
+    const day = today();
+    const known = this.chats.get(chatId);
+    if (known?.day === day) return known.rows;
+    let rows = this.savedRows(chatId, day);
+    for (const one of this.connections.all()) {
+      const { unsaved } = this.connections.attached(one);
+      if (unsaved?.day === day) rows += unsaved.rows[chatId] ?? 0;
+    }
+    this.chats.set(chatId, { day, rows });
+    return rows;
+  }
+
+  private countRows(connection: WebSocket, chatId: string, rows: number): void {
+    const day = today();
+    this.chats.set(chatId, { day, rows: this.rowsIn(chatId) + rows });
+    this.keepRows(connection, chatId, rows);
+  }
+
+  /** Keeps rows on a connection until they're worth saving. */
+  private keepRows(connection: WebSocket, chatId: string, rows: number): void {
+    const day = today();
+    const { unsaved } = this.connections.attached(connection);
+    const held = unsaved?.day === day ? { ...unsaved.rows } : {};
+    held[chatId] = (held[chatId] ?? 0) + rows;
+    const isFull = Object.keys(held).length > CHATS_KEPT;
+    for (const [id, some] of Object.entries(held)) {
+      if (!isFull && some < SAVE_ROWS_EVERY) continue;
+      this.saveRows(id, some);
+      delete held[id];
+    }
+    this.connections.update(connection, { unsaved: { day, rows: held } });
+  }
+
+  private savedRows(chatId: string, day: number): number {
+    const [chat] = this.sql.exec<{ spent_day: number; spent_rows: number }>(
+      "SELECT spent_day, spent_rows FROM chats WHERE id = ?",
+      chatId,
+    );
+    return chat?.spent_day === day ? chat.spent_rows : 0;
+  }
+
+  private saveRows(chatId: string, rows: number): void {
+    const day = today();
+    this.sql.exec(
+      "UPDATE chats SET spent_day = ?, spent_rows = ? WHERE id = ?",
+      day,
+      this.savedRows(chatId, day) + rows,
+      chatId,
+    );
+  }
+}

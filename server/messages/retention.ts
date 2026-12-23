@@ -6,6 +6,7 @@ import { chatMembers, chats, members } from "../db/schema.ts";
 import {
   madeProgress,
   stopIfOutOfTime,
+  Waiting,
   type Handler,
   type Step,
 } from "../jobs/outbox.ts";
@@ -121,6 +122,8 @@ export async function checkChats(db: Database, step: Step): Promise<void> {
     try {
       await step(name, run);
     } catch (error) {
+      // Paused for the day, so the rest would be refused as well.
+      if (error instanceof Waiting) throw error;
       failures.push(error);
       if (failures.length === MOST_FAILED) break;
     }
