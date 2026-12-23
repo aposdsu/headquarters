@@ -269,6 +269,7 @@ test("Confirm the account menu holds Your profile, Settings and Sign out", async
   for (const name of ["Your profile", "Settings", "Sign out"]) {
     await expect(menu.getByText(name, { exact: true })).toBeVisible();
   }
+  await expect(menu.getByRole("menuitem")).toHaveCount(3);
   await expect(menu.getByText("Chapter settings")).toHaveCount(0);
   await shot(page, testInfo, "account-menu");
 });

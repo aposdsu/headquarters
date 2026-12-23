@@ -219,7 +219,7 @@ export function Rows(props: ViewProps) {
       <Link
         href={folderHref(folder.slug)}
         prefetch={false}
-        className={cn(row, "hover:bg-control-hover")}
+        className={cn(row, "focus-inside hover:bg-control-hover")}
       >
         <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
           <Folder aria-hidden className="size-4 text-fg-muted" />
@@ -318,7 +318,7 @@ export function Rows(props: ViewProps) {
           <OpenLink
             {...props}
             file={file}
-            className={cn(row, "hover:bg-control-hover")}
+            className={cn(row, "focus-inside hover:bg-control-hover")}
           >
             {body}
           </OpenLink>
@@ -641,11 +641,18 @@ function FolderTiles({
           <Link
             href={folderHref(folder.slug)}
             prefetch={false}
-            className="flex h-full flex-col px-3 pb-2 hover:bg-control-hover"
+            className="flex h-full flex-col px-3 pb-2 focus-inside hover:bg-control-hover"
           >
             {/* With only the name, the tile is 48px tall. */}
             <span className="-mb-2 flex h-[46px] items-center gap-2 pr-8">
-              <Folder aria-hidden className="size-5 shrink-0 text-fg-muted" />
+              <Folder
+                aria-hidden
+                className={cn(
+                  "size-5 shrink-0 text-fg-muted",
+                  drag &&
+                    "group-focus-within/tile:opacity-0 group-hover/tile:opacity-0",
+                )}
+              />
               <span
                 className={cn(
                   "truncate text-fg-default",
@@ -668,7 +675,11 @@ function FolderTiles({
             <DragHandle
               item={managedFolder(folder)}
               onStart={drag.start}
-              className={cn(TILE_HANDLE, "absolute top-0 left-0")}
+              // In the folder icon's place, which hides meanwhile.
+              className={cn(
+                TILE_HANDLE,
+                "absolute top-[13px] left-3 size-5 bg-transparent",
+              )}
             />
           )}
           <span className="absolute top-0 right-1 flex h-[46px] items-center">
@@ -698,7 +709,8 @@ function FileTiles(props: ViewProps) {
             kind={file.kind}
             unavailable={file.unavailable}
             iconClass="size-8"
-            className="aspect-[4/3] w-full rounded-none border-b border-border-muted outline-none"
+            // Beneath the link's focus ring, which goes round the whole tile.
+            className="-z-1 aspect-[4/3] w-full rounded-none border-b border-border-muted outline-none"
           />
         );
         const text = (
@@ -747,7 +759,7 @@ function FileTiles(props: ViewProps) {
             key={file.id}
             data-index={i}
             className={cn(
-              "group/tile relative overflow-hidden rounded-md border border-border-muted",
+              "group/tile relative isolate overflow-hidden rounded-md border border-border-muted",
               faded(file.id, drag),
             )}
           >
@@ -757,7 +769,12 @@ function FileTiles(props: ViewProps) {
                 {text}
               </div>
             ) : (
-              <OpenLink {...props} file={file} saysKind className="group block">
+              <OpenLink
+                {...props}
+                file={file}
+                saysKind
+                className="group block focus-inside"
+              >
                 {picture}
                 {text}
               </OpenLink>

@@ -49,6 +49,8 @@ export function TablePanel({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           title={title}
+          // Each choice applies at once, so there's nothing to discard.
+          changed={false}
           footer={
             footer ?? <Button onClick={() => onOpenChange(false)}>Done</Button>
           }

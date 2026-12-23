@@ -48,6 +48,10 @@ import {
   whoFor,
   TZ,
 } from "./announcements-helpers";
+import {
+  expectNewMessageEachFailure,
+  holdAndFail,
+} from "./failed-tries-helpers";
 
 // Announcements, screens: reading them (Announcements, home, notifications,
 // search) and writing them (Manage announcements and its form). What the actions
@@ -932,6 +936,7 @@ test("Confirm the Announcements page's own search narrows to text, poster or aud
   await shot(page, testInfo, "no-announcements-match");
   await click(page.getByRole("button", { name: "Clear search" }));
   await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
   await expect(rowOf(page, car)).toBeVisible();
 });
 
@@ -1072,6 +1077,9 @@ test("Confirm a changed second try at an announcement that had already posted sa
     "It had already posted. Your changes weren't saved. Edit it to add them.",
   );
   await expect(toast).toBeVisible();
+  await expect(
+    page.getByText("Couldn't save the announcement. Try again."),
+  ).toHaveCount(0);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await expect(
     page.getByRole("heading", { name: "Manage announcements" }),
@@ -1106,8 +1114,64 @@ test("Confirm a second try with the same words at an announcement that had alrea
   await click(postButton(page));
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, text)).toBeVisible();
+  await expect(
+    page.getByText("Couldn't save the announcement. Try again."),
+  ).toHaveCount(0);
   await shot(page, testInfo, "posted-on-second-try");
   expect(await textsPostedBy(poster.id)).toEqual([text]);
+});
+
+test("Confirm a second try the server refuses for the words clears the lost try's error and says why at the field", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Refused");
+  const text = textOf("Refused the second time");
+
+  await signIn(context, poster.email);
+  await postWithAnswerLost(page, poster.id, type.plural, text);
+
+  // The form catches empty words itself, so they're emptied on the way.
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const body = request.postData();
+    if (request.headers()["next-action"] && body?.includes(text)) {
+      await route.fallback({ postData: body.replace(text, "") });
+    } else {
+      await route.fallback();
+    }
+  });
+  await click(postButton(page));
+
+  await expect(
+    said(page, "Write the announcement before posting it."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Couldn't save the announcement. Try again."),
+  ).toHaveCount(0);
+  expect(await textsPostedBy(poster.id)).toEqual([text]);
+});
+
+test("Confirm a second failed try at an announcement takes the first error away and raises a new one", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Failing");
+  const text = textOf("Never gets through");
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(text);
+  await onlyType(page, type.plural);
+  await expectNewMessageEachFailure(
+    page,
+    text,
+    page.getByText("Couldn't save the announcement. Try again."),
+    () => click(postButton(page)),
+  );
+  expect(await textsPostedBy(poster.id)).toEqual([]);
 });
 
 /** A type with two members, and another that builds on it with one. */
@@ -1382,4 +1446,51 @@ test("Confirm a link elsewhere in the app, pressed with something typed, asks 'L
   await shot(page, testInfo, "leave-by-a-link");
   await click(dialog.getByRole("button", { name: "Leave" }));
   await expect(page).toHaveURL(target);
+});
+
+test("Confirm a failed try's error stays through leaving and opening a new form, and goes when that one posts", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Afresh");
+  const lost = textOf("Left unsent");
+  const sent = textOf("Sent from the next form");
+  const notSaved = page.getByText("Couldn't save the announcement. Try again.");
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(lost);
+  await onlyType(page, type.plural);
+  const tries = await holdAndFail(page, lost);
+  await click(postButton(page));
+  await tries.underWay();
+  tries.fail();
+  await expect(notSaved).toBeVisible();
+  await page.unroute("**/*");
+
+  // By the app's own links: loading a page afresh would drop the message
+  // anyway. Pressed with the keyboard, since it can lie over them on a phone.
+  await page
+    .getByRole("button", { name: "Cancel", exact: true })
+    .or(
+      page.getByRole("link", {
+        name: /^(Cancel|(Back to )?Manage announcements)$/,
+      }),
+    )
+    .filter({ visible: true })
+    .first()
+    .press("Enter");
+  await leaveDialog(page).getByRole("button", { name: "Leave" }).press("Enter");
+  await onManage(page);
+  await newButton(page).first().press("Enter");
+  await expect(textBox(page)).toHaveValue("");
+  await expect(notSaved).toBeVisible();
+
+  await textBox(page).fill(sent);
+  await onlyType(page, type.plural);
+  await postButton(page).press("Enter");
+  await expect(said(page, "Posted.")).toBeVisible();
+  await expect(notSaved).toHaveCount(0);
+  expect(await textsPostedBy(poster.id)).toEqual([sent]);
 });

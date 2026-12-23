@@ -44,11 +44,6 @@ export function ScheduleDialog({
     <Dialog open onOpenChange={(open) => !open && !busy && onDone(null)}>
       <DialogContent
         title={title}
-        // Escape in an open time list closes the list, not the dialog.
-        onEscapeKeyDown={(e) => {
-          const el = e.target as HTMLElement;
-          if (el.getAttribute("aria-expanded") === "true") e.preventDefault();
-        }}
         footer={
           <>
             <DialogClose asChild>

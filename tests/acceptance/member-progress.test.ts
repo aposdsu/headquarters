@@ -490,12 +490,12 @@ describe("Events a member is signed up for", () => {
  * pace), and a way to sign them up for events. An event dated before
  * September 11 has ended and isn't closed.
  */
-async function eightOfFifteen() {
+async function eightOfFifteen(counted = 8 * H) {
   const w = await world();
   await w.insert(w.s.featureSwitches, { name: "events", state: "everyone" });
   const service = await w.requirement({}, [w.term], 15 * H);
   const m = await w.member();
-  await w.credit(service.id, m.id, 8 * H);
+  await w.credit(service.id, m.id, counted);
   const organiser = await w.grantedOnly("edit-all-calendars");
   const actor = { memberId: organiser.id };
   const events = await load("@root/server/actions/events.ts");
@@ -534,6 +534,13 @@ async function eightOfFifteen() {
         .join("")
         .replace(/\s+/g, " "),
       bar: /role="img" aria-label="([^"]*)"/.exec(html)?.[1],
+      // Each link's address and accessible name.
+      links: [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map((a) => ({
+        href: /href="([^"]*)"/.exec(a[1]!)?.[1],
+        name:
+          /aria-label="([^"]*)"/.exec(a[1]!)?.[1] ??
+          a[2]!.split(/<[^>]*>/).join(""),
+      })),
     };
   };
 
@@ -611,5 +618,41 @@ describe("What's left to sign up for", () => {
     const enough = await w.ownRow();
     expect(enough.text).toContain("Signed up for enough");
     expect(enough.text).not.toContain("more to sign up for");
+  });
+});
+
+describe("The way from a progress row to more events", () => {
+  it("Confirm what's left to sign up for is a link to the events that give that requirement's credit, named with the requirement", async () => {
+    const w = await eightOfFifteen();
+    expect((await w.ownRow()).links).toEqual([
+      {
+        href: `/events?credit=${w.service.id}`,
+        name: "7h more to sign up for, Service",
+      },
+    ]);
+  });
+
+  it("Confirm Signed up for enough is a link to the member's sign-ups while behind, plain text on pace, and Done for this term is never a link", async () => {
+    const behind = await eightOfFifteen(1 * H);
+    for (const day of ["14", "15", "16"]) await behind.signedUpFor(day, "5h");
+    const row = await behind.ownRow();
+    expect(row.text).toContain("Signed up for enough");
+    expect(row.links).toEqual([
+      {
+        href: "/events?show=signed-up",
+        name: "Signed up for enough, Service",
+      },
+    ]);
+
+    const onPace = await eightOfFifteen();
+    await onPace.signedUpFor("14", "4h");
+    await onPace.signedUpFor("15", "4h");
+    const fine = await onPace.ownRow();
+    expect(fine.text).toContain("Signed up for enough");
+    expect(fine.links).toEqual([]);
+
+    const met = await (await eightOfFifteen(15 * H)).ownRow();
+    expect(met.text).toContain("Done for this term");
+    expect(met.links).toEqual([]);
   });
 });

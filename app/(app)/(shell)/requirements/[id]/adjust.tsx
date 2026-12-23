@@ -331,7 +331,7 @@ export function AdjustmentsBox({
               type="button"
               disabled={!editable}
               onClick={() => setChanging(a)}
-              className="flex w-full items-start gap-3 px-4 py-3 text-left enabled:hover:bg-control-hover"
+              className="flex w-full items-start gap-3 px-4 py-3 text-left focus-inside enabled:hover:bg-control-hover"
             >
               <MemberAvatar initials={a.member.initials} size={32} />
               <span className="min-w-0 flex-1">

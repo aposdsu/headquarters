@@ -189,7 +189,7 @@ export function PositionPermissions({
                 <Link
                   href={`/permissions/roles/${r.roleId}`}
                   prefetch={false}
-                  className="flex min-h-14 items-center gap-2 px-4 py-2 hover:bg-control-hover"
+                  className="flex min-h-14 items-center gap-2 px-4 py-2 focus-inside hover:bg-control-hover"
                 >
                   {text}
                   <ChevronRight aria-hidden className="size-4 text-fg-muted" />
@@ -247,7 +247,7 @@ export function PositionPermissions({
             <button
               type="button"
               onClick={start}
-              className="flex min-h-11 w-full items-center gap-2 px-4 text-link hover:bg-control-hover"
+              className="flex min-h-11 w-full items-center gap-2 px-4 text-link focus-inside hover:bg-control-hover"
             >
               <Plus aria-hidden className="size-4" />
               Add an override

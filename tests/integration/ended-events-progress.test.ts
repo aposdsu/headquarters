@@ -13,6 +13,8 @@ import {
   admins,
   chapterSettings,
   credits,
+  eventChairCredits,
+  eventChairs,
   eventCredits,
   eventLinks,
   events,
@@ -21,6 +23,7 @@ import {
   memberAccountTypes,
   members,
   notifications,
+  requirementOverrides,
   requirements,
   requirementTargets,
   requirementTerms,
@@ -325,6 +328,58 @@ describe("a close that needs a second approval", () => {
     });
   });
 
+  it("counts driving credit once the closer has said who drove", async () => {
+    const service = await requirement("hours", 20 * H);
+    const e = await event(service, 3 * H);
+    await t.db.insert(eventCredits).values({
+      eventId: e,
+      kind: "driving",
+      position: 0,
+      requirementId: service,
+      amount: H,
+    });
+    // Nobody has said yet whether they drove.
+    expect((await figures(service)).waiting).toBe(3 * H);
+    ok(
+      await saveDecisions(t.db, officer, {
+        eventId: e,
+        decisions: [{ memberId: me, decision: "approved", drove: true }],
+      }),
+    );
+    await close(e);
+    expect((await figures(service)).waiting).toBe(4 * H);
+    ok(await approveClose(t.db, approver, { eventId: e }));
+    expect(await figures(service)).toEqual({
+      done: 4 * H,
+      waiting: 0,
+      signedUp: 0,
+    });
+  });
+
+  it("counts an approved chair who never signed up, on hours and on a percentage", async () => {
+    await t.db
+      .insert(chapterSettings)
+      .values({ name: "chairCredit", value: "true" });
+    for (const [kind, amount] of [
+      ["hours", 3 * H],
+      ["percentage", 1],
+    ] as const) {
+      const id = await requirement(kind, kind === "hours" ? 20 * H : 75, kind);
+      const e = await event(id, amount, { signedUp: false });
+      await t.db.insert(eventChairs).values({ eventId: e, memberId: me });
+      await t.db.insert(eventChairCredits).values({
+        eventId: e,
+        memberId: me,
+        requirementId: id,
+        amount: 1,
+      });
+      expect((await figures(id)).waiting).toBe(0);
+      await decide(e, "approved");
+      await close(e);
+      expect((await figures(id)).waiting).toBe(amount);
+    }
+  });
+
   it("doesn't wait for hours the closer turned down", async () => {
     const service = await requirement("hours", 20 * H);
     const e = await event(service, 3 * H);
@@ -373,6 +428,54 @@ describe("linked events, which give their credit once every part is closed", () 
     await decide(first, "rejected");
     await close(first);
     expect((await figures(service)).waiting).toBe(0);
+  });
+
+  it("shows nothing signed up for at a later part once they missed one, and keeps it when they were excused", async () => {
+    for (const [decision, signedUp] of [
+      ["rejected", 0],
+      ["excused", 2 * H],
+    ] as const) {
+      const service = await requirement("hours", 20 * H, decision);
+      const [{ id: linkId }] = await t.db
+        .insert(eventLinks)
+        .values({ name: decision })
+        .returning({ id: eventLinks.id });
+      const over = await event(service, 3 * H, { linkId });
+      await event(service, 2 * H, { linkId, endedAgo: -24 * H * MINUTE });
+      expect((await figures(service)).signedUp).toBe(2 * H);
+      await decide(over, decision);
+      await close(over);
+      expect(await figures(service)).toEqual({
+        done: 0,
+        waiting: 0,
+        signedUp,
+      });
+    }
+  });
+
+  it("counts a part that's over and that they never signed up for as missed, but not one still to come", async () => {
+    const service = await requirement("hours", 20 * H);
+    const [{ id: linkId }] = await t.db
+      .insert(eventLinks)
+      .values({ name: "Retreat" })
+      .returning({ id: eventLinks.id });
+    await event(service, 15 * H, { linkId, endedAgo: 2 * MINUTE });
+    await event(service, 2 * H, {
+      linkId,
+      endedAgo: -24 * H * MINUTE,
+      signedUp: false,
+    });
+    // They can still sign up for the part to come.
+    expect((await figures(service)).waiting).toBe(15 * H);
+    expect(await told()).toEqual([]);
+    pinClock(new Date(NOW.getTime() + 25 * H * MINUTE));
+    expect(await figures(service)).toEqual({
+      done: 0,
+      waiting: 0,
+      signedUp: 0,
+    });
+    // Nothing is coming, so it doesn't hold back the notice.
+    expect(await told()).toHaveLength(1);
   });
 });
 
@@ -458,6 +561,81 @@ describe("telling a member they're behind", () => {
     // 3 of the 4 are needed, over half of those left. With the 2 that are
     // waiting it's 1 of the 2 left, which isn't.
     expect((await row(meetings)).status).toBe("behind");
+    expect(await told()).toEqual([]);
+  });
+
+  it("names a requirement they can't meet any more, and who can help", async () => {
+    const meetings = await requirement("percentage", 75, "Meetings");
+    for (const day of [2, 3]) {
+      const e = await event(meetings, 1, { endedAgo: day * 24 * H * MINUTE });
+      await decide(e, "rejected");
+      await close(e);
+    }
+    await event(meetings, 1, { endedAgo: -24 * H * MINUTE });
+    expect((await row(meetings)).status).toBe("cant-meet");
+    const help = "Ask an officer what you can do.";
+    expect((await told()).map((n) => n.text)).toEqual([
+      `You can't meet Meetings this term. ${help}`,
+    ]);
+
+    // Behind on another one too, 14 days before the term ends.
+    await requirement("hours", 20 * H);
+    pinClock(new Date("2027-04-16T12:00:00Z"));
+    const later = (await told()).map((n) => n.text);
+    expect(later).toContain(
+      `You're behind on Service. You can't meet Meetings this term. ${help}`,
+    );
+    expect(later.find((text) => text.startsWith("Spring 2027"))).toContain(
+      `, and you're behind on Service. You can't meet Meetings this term. ${help}`,
+    );
+  });
+
+  it("doesn't say they can't meet one while more meetings may still be added", async () => {
+    const meetings = await requirement("percentage", 75, "Meetings");
+    const e = await event(meetings, 1);
+    await decide(e, "rejected");
+    await close(e);
+    // The only meeting so far, missed, with 49 days of the term left. One
+    // that's over and not closed isn't one to come either.
+    await event(meetings, 1, { signedUp: false });
+    expect((await row(meetings)).status).toBe("cant-meet");
+    expect(await told()).toEqual([]);
+
+    // Hours are still named, on their own.
+    await requirement("hours", 20 * H);
+    expect((await told()).map((n) => n.text)).toEqual([
+      "You're behind on Service.",
+    ]);
+  });
+
+  it("says they can't meet it once two weeks are left, whatever is scheduled", async () => {
+    const meetings = await requirement("percentage", 75, "Meetings");
+    const e = await event(meetings, 1);
+    await decide(e, "rejected");
+    await close(e);
+    pinClock(new Date("2027-04-15T12:00:00Z")); // 15 days before the end
+    expect(await told()).toEqual([]);
+    pinClock(new Date("2027-04-16T12:00:00Z"));
+    // The week's summary and the end of term email.
+    const texts = (await told()).map((n) => n.text);
+    expect(texts).toHaveLength(2);
+    for (const text of texts) expect(text).toContain("can't meet Meetings");
+  });
+
+  it("stops naming one they can't meet once their amount is lowered", async () => {
+    const meetings = await requirement("percentage", 75, "Meetings");
+    const e = await event(meetings, 1);
+    await decide(e, "rejected");
+    await close(e);
+    await event(meetings, 1, { endedAgo: -24 * H * MINUTE });
+    expect((await row(meetings)).status).toBe("cant-meet");
+    await t.db.insert(requirementOverrides).values({
+      requirementId: meetings,
+      termId: term,
+      memberId: me,
+      amount: 0,
+      reason: "Studying abroad",
+    });
     expect(await told()).toEqual([]);
   });
 

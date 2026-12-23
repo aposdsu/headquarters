@@ -9,6 +9,7 @@ import type { Handler } from "../jobs/outbox.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { settingFor } from "./kinds.ts";
+import { wordsNow } from "./late.ts";
 import { plainText, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
 import { unsubscribeUrls } from "./unsubscribe.ts";
@@ -20,18 +21,22 @@ const payload = z.object({
   // Gone from the row once the email is sent.
   subject: z.string().min(1).max(200).optional(),
   details: z.array(z.string().min(1).max(500)).max(4).optional(),
+  trueUntil: z.iso.datetime().optional(),
 });
 
 /** The handler for "notification-email" rows; tests pass the fake Google's `deps`. */
 export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
   return async ({ payload: raw, db }) => {
-    const { notificationId, subject, details = [] } = payload.parse(raw);
+    const { notificationId, subject, details, trueUntil } = payload.parse(raw);
+    // Sent already.
     if (!subject) return;
     const [row] = await db
       .select({
         memberId: notifications.memberId,
+        key: notifications.key,
         kind: notifications.kind,
         parts: notifications.parts,
+        href: notifications.href,
         firstName: members.firstName,
         lastName: members.lastName,
         address: members.email,
@@ -49,6 +54,25 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
     ) {
       return;
     }
+    const text = row.parts as TextPart[];
+    const words = await wordsNow(
+      db,
+      row.kind,
+      {
+        key: row.key,
+        via: "email",
+        memberId: row.memberId,
+        href: row.href,
+        text,
+      },
+      {
+        text,
+        subject,
+        details,
+        trueUntil: trueUntil ? new Date(trueUntil) : undefined,
+      },
+    );
+    if (!words) return;
 
     await sendEmails(
       {
@@ -62,9 +86,9 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
               name: `${row.firstName} ${row.lastName}`,
               address: row.address,
             },
-            subject,
-            details,
-            parts: row.parts as TextPart[],
+            subject: words.subject,
+            details: words.details,
+            parts: words.text,
             path: `/notifications/open/${notificationId}`,
             app: appName(await getChapterSettings(db)),
           }),

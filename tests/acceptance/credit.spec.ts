@@ -5,6 +5,7 @@ import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
+  events,
   grants,
   requirementParts,
   requirements,
@@ -12,9 +13,14 @@ import {
   rolePermissions,
   roles,
 } from "../../server/db/schema.ts";
-import { makeMember, tag, THIS_TERM } from "./roster-helpers";
+import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { endedEvent } from "./closing-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
+import {
+  answerDiscard,
+  discardQuestion,
+  expectNoDialog,
+} from "./discard-helpers";
 
 // Credit added by hand, screens: a requirement's page (/requirements/{id}) with
 // its Credit tab, the "Add credit" dialog and "Delete credit…". The server
@@ -161,6 +167,44 @@ test("Confirm an officer adds 2 hours of credit with a note through one duration
       .first(),
   ).toBeVisible();
   await shot(page, testInfo, "credit-added");
+});
+
+test("Confirm Add credit asks before Escape, the x or the backdrop closes it over a typed note, Keep editing returning to the note, while its Cancel closes at once", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerFor();
+  const service = await makeRequirement();
+  await signIn(context, officer.email);
+  await openCreditTab(page, service.id);
+  const open = () =>
+    click(page.getByRole("button", { name: "Add credit" }).first());
+  const dialog = page.getByRole("dialog", { name: "Add credit" });
+  const note = dialog.getByLabel("Note");
+  const typed = "Food drive";
+  const keptEditing = async () => {
+    await answerDiscard(page, "Keep editing");
+    await expect(note).toBeFocused();
+    await expect(note).toHaveValue(typed);
+  };
+
+  await open();
+  await note.fill(typed);
+  await click(dialog.getByRole("button", { name: "Close", exact: true }));
+  await expect(discardQuestion(page)).toBeVisible();
+  await shot(page, testInfo, "discard-credit");
+  await keptEditing();
+  await page.mouse.click(5, 5);
+  await keptEditing();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await open();
+  await expect(note).toHaveValue("");
+  await note.fill(typed);
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expectNoDialog(page);
 });
 
 test("Confirm the amount can be typed as 1:30 and 90m and is refused when it can't be read", async ({
@@ -347,4 +391,48 @@ test("Confirm credit from closing an event names the event and links to it, whil
   ).toBeVisible();
   await click(link);
   await expect(page).toHaveURL(new RegExp(`/events/${ev.id}$`));
+});
+
+test("Confirm credit from an event the officer can't see reads From an event you can't see, never its title or a link", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerFor();
+  const student = await makeMember({ lastName: `Student${tag()}` });
+  const service = await makeRequirement();
+  const type = await makeAccountType(`Closed audience ${tag()}`);
+  const title = `Private dinner ${tag()}`;
+  const db = getDb();
+  const startsAt = new Date("2030-03-02T18:00:00Z");
+  const [event] = await db
+    .insert(events)
+    .values({
+      title,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 3_600_000),
+      whoCanSee: { accountTypeIds: [type.id], groupIds: [], positionIds: [] },
+    })
+    .returning({ id: events.id });
+  await db.insert(credits).values({
+    requirementId: service.id,
+    termId: THIS_TERM,
+    memberId: student.id,
+    amount: 120,
+    source: "event",
+    eventId: event!.id,
+  });
+  await signIn(context, officer.email);
+  await openCreditTab(page, service.id);
+  const main = page.getByRole("main");
+  await expect(
+    main
+      .getByText(/From an event you can't see/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await expect(main.getByText(title)).toHaveCount(0);
+  await expect(
+    main.getByRole("link", { name: /From an event|Private dinner/ }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "credit-from-unseen-event");
 });

@@ -42,6 +42,7 @@ import {
   typeOf,
 } from "./invitations-helpers";
 import { sidewaysScroll } from "./layout-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Inviting one person and the invitation list, screens: the invite dialog, the
 // toasts, the list with each invitation's state and sent date, "Fix email" on
@@ -170,6 +171,7 @@ test("Confirm inviting an email that belongs to a member says This email belongs
   await expect(dialog.getByLabel("Email", { exact: true })).toHaveValue(
     jordan.email,
   );
+  await expectUnderlined(page, view);
   await shot(page, testInfo, "email-belongs-to-member");
 
   expect(await memberRow(jordan.email)).toHaveLength(1);

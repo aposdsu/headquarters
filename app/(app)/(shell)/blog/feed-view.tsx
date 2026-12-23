@@ -217,7 +217,7 @@ function Archive({
                   onChoose(on ? "" : month);
                 }}
                 className={cn(
-                  "flex min-h-11 items-center justify-between gap-2 px-4 hover:bg-control-hover focus-visible:-outline-offset-2",
+                  "flex min-h-11 items-center justify-between gap-2 px-4 focus-inside hover:bg-control-hover",
                   on && "bg-control-hover",
                 )}
               >

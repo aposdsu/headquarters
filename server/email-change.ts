@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { maskEmail } from "../lib/sign-in.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -280,7 +280,7 @@ export async function resendEmailChange(
   };
 }
 
-/** The addresses every other member is waiting to change to. */
+/** The addresses other current members are changing to, while the link they were sent works. */
 export async function pendingEmailsBut(
   db: Database,
   memberId: string,
@@ -288,10 +288,15 @@ export async function pendingEmailsBut(
   const rows = await db
     .select({ value: verifications.value, expiresAt: verifications.expiresAt })
     .from(verifications)
+    .innerJoin(
+      members,
+      eq(verifications.identifier, sql`${PREFIX}::text || ${members.id}::text`),
+    )
     .where(
       and(
-        like(verifications.identifier, `${PREFIX}%`),
-        ne(verifications.identifier, PREFIX + memberId),
+        ne(members.id, memberId),
+        isNull(members.removedAt),
+        gt(verifications.expiresAt, now()),
       ),
     );
   return rows.map((r) => read(r).email);

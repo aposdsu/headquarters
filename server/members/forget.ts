@@ -20,7 +20,6 @@ import {
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
-  accounts,
   announcementDismissals,
   announcements,
   budgetAudiences,
@@ -56,7 +55,6 @@ import {
   savedReports,
   scheduledJob,
   sharedFileStars,
-  signInMethods,
   taskAudiences,
   tasks,
   taskSubmissions,

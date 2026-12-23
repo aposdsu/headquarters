@@ -107,6 +107,8 @@ function AddFileDialog({
   // One id for this dialog, so a double submit adds one file.
   const [id] = useState(() => crypto.randomUUID());
   const [name, setName] = useState("");
+  /** The name the file or page came with. */
+  const [ownName, setOwnName] = useState("");
   const [nameError, setNameError] = useState<string>();
   const [adding, setAdding] = useState(false);
   const field = useLinkCheck<LinkCheck>({
@@ -114,21 +116,26 @@ function AddFileDialog({
     share: turnOnSharing,
     pick: pickFromDrive,
     onFound: (found) => {
-      if (found.status === "passed") setName(found.file.title);
+      if (found.status === "passed") cameWith(found.file.title);
     },
   });
+
+  function cameWith(title: string) {
+    setName(title);
+    setOwnName(title);
+  }
 
   function switchTo(next: "upload" | "link") {
     clear();
     field.change("", false);
-    setName("");
+    cameWith("");
     setNameError(undefined);
     setSide(next);
   }
 
   function chooseUpload(file: File) {
     // Its name without the extension, as long as a name in HQ can be.
-    setName(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
+    cameWith(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
     setNameError(undefined);
     void begin(file);
   }
@@ -218,6 +225,9 @@ function AddFileDialog({
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
         title="Add file"
+        // Closing over an upload or a checked link adds nothing, so it doesn't
+        // ask. A name typed over the file's own does.
+        changed={!over && (sending || passed !== null) && name !== ownName}
         onInteractOutside={interrupt}
         onEscapeKeyDown={interrupt}
         onOpenAutoFocus={(e) => {

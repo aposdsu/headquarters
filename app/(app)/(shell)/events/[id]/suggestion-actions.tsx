@@ -140,7 +140,10 @@ export function SuggestionActions({
               )}
               <Button
                 size="bar"
-                onClick={() => setDeclining(true)}
+                onClick={() => {
+                  setReason("");
+                  setDeclining(true);
+                }}
                 className={cn(
                   "lg:order-2 lg:h-10 lg:w-full lg:font-medium",
                   !decide.passed && "order-1",

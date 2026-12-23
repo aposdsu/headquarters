@@ -49,7 +49,7 @@ export function Changes({ changes }: { changes: Change[] }) {
             <button
               type="button"
               onClick={() => setShown(shown + PAGE)}
-              className="flex min-h-11 w-full items-center px-4 text-link"
+              className="flex min-h-11 w-full items-center px-4 text-link focus-inside"
             >
               Show more
             </button>

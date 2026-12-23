@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -16,6 +16,7 @@ import { isOn, switchState } from "./features/check.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { taskAudience, taskToday } from "./tasks.ts";
+import { termIncludingToday } from "./terms.ts";
 
 // Transitions: a position passing from one term's holders to the next.
 // Giving next term's holders a position that has holders now starts one, as a
@@ -107,6 +108,60 @@ async function peopleIn(
 export function sideOf(people: People, memberId: string): Side | null {
   if (people.incoming.includes(memberId)) return "incoming";
   return people.outgoing.includes(memberId) ? "outgoing" : null;
+}
+
+/**
+ * Who has each position's permissions today, for those a term's own holders
+ * don't decide: this term's holders have them until the position's hand-over is
+ * finished, and next term's from then on. In a break nobody does. A position
+ * left out is one whose holders in this term have them now.
+ */
+export async function heldElsewhere(
+  db: Database,
+  termId: string,
+  positionIds: string[],
+): Promise<Record<string, string[]>> {
+  const running = await termIncludingToday(db);
+  const done = running
+    ? await db
+        .select({
+          positionId: positionTransitions.positionId,
+          termId: positionTransitions.toTermId,
+        })
+        .from(positionTransitions)
+        .where(
+          and(
+            eq(positionTransitions.fromTermId, running.id),
+            isNotNull(positionTransitions.completedAt),
+          ),
+        )
+    : [];
+  const handedTo = new Map(done.map((d) => [d.positionId, d.termId]));
+  const deciding = (id: string) => handedTo.get(id) ?? running?.id;
+  const elsewhere = positionIds.filter((id) => deciding(id) !== termId);
+  const held =
+    running && elsewhere.length
+      ? await db
+          .select()
+          .from(positionHolders)
+          .where(
+            and(
+              inArray(positionHolders.positionId, elsewhere),
+              inArray(positionHolders.termId, [
+                running.id,
+                ...handedTo.values(),
+              ]),
+            ),
+          )
+      : [];
+  return Object.fromEntries(
+    elsewhere.map((id) => [
+      id,
+      held
+        .filter((h) => h.positionId === id && h.termId === deciding(id))
+        .map((h) => h.memberId),
+    ]),
+  );
 }
 
 /**

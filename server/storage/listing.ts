@@ -16,7 +16,11 @@ import {
   taskSubmissions,
   unrecordedFiles,
 } from "../db/schema.ts";
-import { loadMemberNames, loadNamesOrFormer } from "../members/name.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  loadNamesOrFormer,
+} from "../members/name.ts";
 import { fileAnswersOf, type Answers } from "../task-form-model.ts";
 import { TASK_SUBMISSION } from "../task-uploads.ts";
 import { getStorageUsed } from "./check.ts";
@@ -132,7 +136,14 @@ export async function listStoredFiles(
     : [];
   const postsById = new Map(blogRows.map((p) => [p.id, p]));
   const people = files
-    .flatMap((f) => [f.uploadedBy, f.deletedBy, f.belongsToId])
+    .flatMap((f) => [
+      f.uploadedBy,
+      f.deletedBy,
+      f.belongsToId,
+      ...(f.belongsToType === TASK_SUBMISSION
+        ? [f.belongsToId.split(":")[1]]
+        : []),
+    ])
     .filter((id): id is string => !!id && uuid.test(id));
   const orFormer = await loadNamesOrFormer(db, people);
   const [eventRows, attached, memberRows, uploaders, sharedRows, sentRows] =
@@ -252,7 +263,7 @@ export async function listStoredFiles(
         const name = orFormer.get(f.belongsToId)?.name;
         belongsTo = {
           label: `${name}'s profile`,
-          href: `/members/${f.belongsToId}`,
+          href: name === FORMER_MEMBER ? null : `/members/${f.belongsToId}`,
         };
         inUse = f.kind === "profile-photo" && !!f.confirmedAt;
         if (inUse) locked = "profile-photo";
@@ -270,7 +281,7 @@ export async function listStoredFiles(
       const [taskId = "", memberId = ""] = f.belongsToId.split(":");
       const title = taskTitles.get(taskId);
       if (title) {
-        const sender = nameOf(memberId);
+        const sender = orFormer.get(memberId)?.name;
         belongsTo = {
           label: sender ? `${title}, ${sender}` : title,
           href: `/tasks/${taskId}/members`,
@@ -299,7 +310,7 @@ export async function listStoredFiles(
       locked = "blog-public";
     } else if (f.belongsToType === "chapter-settings") {
       belongsTo = {
-        label: "Chapter settings",
+        label: "Settings",
         href: "/settings/chapter/general",
       };
       inUse = f.kind === "logo" && settings.logoFileKey === f.key;

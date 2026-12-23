@@ -39,6 +39,13 @@ const words = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** Each link's address and accessible name. */
+const links = (html: string) =>
+  [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map((m) => ({
+    href: /href="([^"]*)"/.exec(m[1]!)?.[1]?.replaceAll("&amp;", "&"),
+    name: words(/aria-label="([^"]*)"/.exec(m[1]!)?.[1] ?? m[2]!),
+  }));
+
 async function world({
   percent = 75,
   coming = 0,
@@ -46,6 +53,9 @@ async function world({
   excused = 0,
   soFar = false,
   now = DURING,
+  attended = 0,
+  missed = 0,
+  waiting = 0,
 } = {}) {
   (await load("server/clock.ts")).pinClock(now);
   const { createTestDb } = await load("tests/support/db.ts");
@@ -130,6 +140,25 @@ async function world({
       .values({ eventId: e.id, memberId: me.id, decision: "excused" });
   }
 
+  // Meetings already closed, and meetings over but not closed that the member
+  // was signed up for.
+  const past = async (day: number, closed: boolean) => {
+    const starts = new Date(Date.UTC(2027, 8, day, 18));
+    return event(starts, closed ? starts : null);
+  };
+  for (let i = 0; i < attended + missed; i++) {
+    const e = await past(5 + i, true);
+    if (i < attended) {
+      await db
+        .insert(s.eventAttendanceDecisions)
+        .values({ eventId: e.id, memberId: me.id, decision: "approved" });
+    }
+  }
+  for (let i = 0; i < waiting; i++) {
+    const e = await past(25 + i, false);
+    await db.insert(s.eventSignUps).values({ eventId: e.id, memberId: me.id });
+  }
+
   const { memberProgress, requirementProgress } =
     await load("server/progress.ts");
 
@@ -145,6 +174,8 @@ async function world({
     return {
       status: rows[0].status as string,
       text: words(html),
+      links: links(html),
+      id: meetings.id,
       bar: /role="img" aria-label="([^"]*)"/.exec(html)?.[1],
     };
   };
@@ -275,5 +306,90 @@ describe("A percentage requirement before any meeting is done", () => {
       expect.arrayContaining(["No events yet", "75%", "–", "On pace"]),
     );
     expect(cells.join(" ")).not.toMatch(/0 of 0|\(0\)/);
+  });
+});
+
+describe("A percentage requirement once meetings are done", () => {
+  it("Confirm the member's own row says how many more to sign up for, less those attended, waiting and signed up, and links to the events that count", async () => {
+    const w = await world({ attended: 3, missed: 1, coming: 8 });
+    const own = await w.row(true);
+    expect(own.text).toContain("3 of 12 attended");
+    expect(own.text).toContain("6 more to sign up for");
+    expect(own.text).not.toContain("of the 8 left");
+    expect(own.bar).toBe("33%, needs 6 of the 8 left");
+    expect(own.links).toEqual([
+      {
+        href: `/events?credit=${own.id}`,
+        name: "6 more to sign up for, Meetings",
+      },
+    ]);
+
+    const officers = await w.row(false);
+    expect(officers.text).toContain("Needs 6 of the 8 left");
+    expect(officers.text).not.toContain("sign up for");
+    expect(officers.links).toEqual([]);
+
+    const some = await (
+      await world({
+        attended: 3,
+        missed: 1,
+        waiting: 1,
+        coming: 7,
+        signedUp: 2,
+      })
+    ).row(true);
+    expect(some.text).toContain("3 more to sign up for");
+  });
+
+  it("Confirm Signed up for enough links to the member's sign-ups only while behind, and Met, Can't meet and so-far rows link nowhere", async () => {
+    const behind = await (
+      await world({ attended: 3, missed: 1, coming: 8, signedUp: 6 })
+    ).row(true);
+    expect(behind.status).toBe("behind");
+    expect(behind.links).toEqual([
+      {
+        href: "/events?show=signed-up",
+        name: "Signed up for enough, Meetings",
+      },
+    ]);
+
+    const onPace = await (
+      await world({
+        percent: 50,
+        attended: 3,
+        missed: 1,
+        coming: 8,
+        signedUp: 3,
+      })
+    ).row(true);
+    expect(onPace.status).toBe("on-pace");
+    expect(onPace.text).toContain("Signed up for enough");
+    expect(onPace.links).toEqual([]);
+
+    const cant = await (await world({ missed: 4, coming: 8 })).row(true);
+    expect(cant.text).toContain("Needs 9, only 8 left");
+    expect(cant.text).not.toContain("sign up");
+    expect(cant.links).toEqual([]);
+
+    const met = await (await world({ attended: 9, coming: 3 })).row(true);
+    expect(met.text).toContain("Done for this term");
+    expect(met.links).toEqual([]);
+
+    const soFar = await (
+      await world({ attended: 3, missed: 1, coming: 8, soFar: true })
+    ).row(true);
+    expect(soFar.text).toContain("75% required");
+    expect(soFar.text).not.toContain("sign up");
+    expect(soFar.links).toEqual([]);
+  });
+});
+
+describe("Meetings waiting to be counted, on the officer's table", () => {
+  it("Confirm a meeting over and not closed shows as 1 waiting under the member's figure, and one only signed up for doesn't", async () => {
+    const waiting = await (await world({ waiting: 1, coming: 11 })).cells();
+    expect(waiting.join(" | ")).toMatch(/0 of 12 ?1 waiting/);
+
+    const signedUp = await (await world({ coming: 12, signedUp: 2 })).cells();
+    expect(signedUp.join(" | ")).not.toMatch(/waiting|signed up/);
   });
 });

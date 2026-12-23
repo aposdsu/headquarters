@@ -78,6 +78,7 @@ import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
 import {
   loadMemberNames,
+  loadNamesOrFormer,
   organiserOf,
   type MemberName,
 } from "@/server/members/name";
@@ -808,7 +809,9 @@ async function carpoolsLine(
   const standing = standingOf(cars, access.memberId, dropped);
   const driver =
     standing.kind === "riding"
-      ? (await loadMemberNames(db, [standing.driverId])).get(standing.driverId)
+      ? (await loadNamesOrFormer(db, [standing.driverId])).get(
+          standing.driverId,
+        )
       : null;
   const own = cars.find((c) => c.driverId === access.memberId);
   return {

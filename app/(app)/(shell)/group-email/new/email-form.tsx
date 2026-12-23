@@ -38,6 +38,7 @@ import {
   pickedTypes,
   reachedLine,
 } from "@/lib/included-types";
+import { lastingError } from "@/lib/lasting-error";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { useHydrated } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
@@ -96,7 +97,7 @@ const pickable = (c: GroupChoice): PickableMember => ({
   name: c.name,
   initials: "",
   kind: c.kind,
-  detail: `${KIND[c.kind]} · ${plural(c.members, "member")}${c.kind === "saved-filter" ? " now" : ""}`,
+  detail: `${[KIND[c.kind], c.group].filter(Boolean).join(" · ")} · ${plural(c.members, "member")}${c.kind === "saved-filter" ? " now" : ""}`,
 });
 
 /** The send's audience from what's chosen. */
@@ -112,7 +113,7 @@ function audienceOf(chosen: GroupChoice[]) {
 }
 
 // Placeholder copy, not yet worded by the designer.
-const CANT_COUNT = "Couldn't count who it goes to. Try again.";
+const notCounted = lastingError("Couldn't count who it goes to. Try again.");
 
 // Placeholder copy, not yet worded by the designer.
 const noUploads: UploadImage = async () => ({
@@ -286,6 +287,7 @@ function Form({
     if (message) found.body = message;
     setErrors(found);
     if (Object.keys(found).length) return;
+    notCounted.clear();
     setCounting("send");
     try {
       setFailed(false);
@@ -293,7 +295,7 @@ function Form({
       if (copies(now)) setConfirm(now);
       else setErrors({ audience: NOBODY });
     } catch {
-      toast.error(CANT_COUNT);
+      notCounted.show();
     }
     setCounting(null);
   }
@@ -350,13 +352,14 @@ function Form({
   async function openPreview() {
     let sample: Recipient[] = [];
     if (chosen.length) {
+      notCounted.clear();
       setCounting("preview");
       try {
         sample = (await cover(chosen)).sample;
       } catch {
         // Without a count there's no telling who gets it, or that nobody does.
         setCounting(null);
-        toast.error(CANT_COUNT);
+        notCounted.show();
         return;
       }
       setCounting(null);
@@ -549,9 +552,7 @@ function Form({
               audience={reachedLine(
                 types,
                 chosenIds,
-                chosen
-                  .filter((c) => c.kind !== "account-type")
-                  .map((c) => c.name),
+                chosen.filter((c) => c.kind !== "account-type"),
               )}
               sample={preview.sample}
               at={preview.at}
@@ -599,7 +600,7 @@ function Form({
                   key={c.id}
                   className="border-border-muted px-4 py-2 not-first:border-t"
                 >
-                  {c.name} ·{" "}
+                  {[c.name, c.group].filter(Boolean).join(" · ")} ·{" "}
                   {covering(builtOn(types, c.id), plural(c.members, "member"))}
                 </li>
               ))}

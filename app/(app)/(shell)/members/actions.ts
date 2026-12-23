@@ -20,7 +20,8 @@ import {
 } from "@/server/actions/members";
 import { resetTwoStep } from "@/server/actions/two-step";
 import { getDb } from "@/server/db";
-import { getRequestActor } from "@/server/request";
+import { lostStatuses } from "@/server/members/removal";
+import { getRequestAccess, getRequestActor } from "@/server/request";
 
 // The Members pages' Server Actions: each calls its action for whoever is
 // signed in (the actions hold every rule), then refreshes, so the shell's
@@ -111,8 +112,15 @@ export async function removeFromChapter(input: unknown) {
   return removeMember(getDb(), await getRequestActor(), input);
 }
 
-export async function restore(input: unknown) {
-  return restoreMember(getDb(), await getRequestActor(), input);
+export async function restore(input: { memberId: string } & object) {
+  const db = getDb();
+  const result = await restoreMember(db, await getRequestActor(), input);
+  if (result.ok || result.error !== "invalid-input") return result;
+  // Their status was deleted while the dialog was open: it asks for another.
+  const lost = (await lostStatuses(db, await getRequestAccess())).get(
+    input.memberId,
+  );
+  return lost ? { ...result, lost } : result;
 }
 
 export async function deleteMemberAccount(input: unknown) {

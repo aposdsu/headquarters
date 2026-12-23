@@ -13,8 +13,8 @@ import { listOwnTasks } from "../tasks.ts";
 import { transitionsOn } from "../transitions.ts";
 import {
   addressesToStopSharing,
-  whyKept,
-  type KeptAddress,
+  whatIsKept,
+  type KeptCalendars,
 } from "./addresses.ts";
 import { unendedTermIds } from "./removal.ts";
 
@@ -39,7 +39,7 @@ export type RemovalImpact = {
   /** HQ shared a calendar in Google with them, and stops. */
   losesCalendars: boolean;
   /** What else addresses of theirs are, which keeps those their calendars. */
-  keepsCalendars: KeptAddress[];
+  keepsCalendars: KeptCalendars;
 };
 
 /** What removing a member changes, as the officer asking may know it. */
@@ -69,14 +69,15 @@ async function calendarSharing(db: Database, memberId: string) {
     .select({ id: members.id, accountId: members.accountId })
     .from(members)
     .where(eq(members.id, memberId));
-  if (!member) return { losesCalendars: false, keepsCalendars: [] };
+  if (!member)
+    return { losesCalendars: false, keepsCalendars: { emails: 0, why: [] } };
   const stops = await sharesToStop(
     db,
     await addressesToStopSharing(db, member),
   );
   return {
     losesCalendars: stops.some((s) => s.byHq),
-    keepsCalendars: await whyKept(db, member),
+    keepsCalendars: await whatIsKept(db, member),
   };
 }
 

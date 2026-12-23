@@ -17,6 +17,7 @@ import {
   terms,
 } from "@/server/db/schema";
 import { listAccountTypes } from "@/server/account-types";
+import { sameAudience } from "@/server/actions/events";
 import { loadReach } from "@/server/audience";
 import {
   descriptionForReading,
@@ -397,7 +398,9 @@ export async function loadFormData(
           keptOffPublic:
             event !== null &&
             (event.keepOffPublic || event.calendarWhoCanSee !== "everyone"),
-          dates: event?.seriesId ? await hiddenDates(db, event.seriesId) : [],
+          dates: event?.seriesId
+            ? await hiddenDates(db, event, event.seriesId)
+            : [],
         }
       : null,
     people,
@@ -429,10 +432,11 @@ export async function loadFormData(
 }
 
 /**
- * The dates of a series people outside the chapter can't see now, with what
- * decides whether they could once everyone in the chapter may see them.
+ * The dates of a series people outside the chapter can't see now, with whether
+ * each would show to them once this one does. A date with an audience or a
+ * calendar of its own keeps it when this one opens to more people.
  */
-async function hiddenDates(db: Database, seriesId: string) {
+async function hiddenDates(db: Database, event: EventDetail, seriesId: string) {
   const audiences = await loadCalendarAudiences(db);
   const on = new Map(
     (await eventsWithCalendar(db).where(eq(events.seriesId, seriesId))).map(
@@ -444,7 +448,9 @@ async function hiddenDates(db: Database, seriesId: string) {
       id: events.id,
       startsAt: events.startsAt,
       keepOffPublic: events.keepOffPublic,
+      calendarId: events.calendarId,
       whoCanSee: events.whoCanSee,
+      whoCanSignUp: events.whoCanSignUp,
     })
     .from(events)
     .where(
@@ -460,8 +466,11 @@ async function hiddenDates(db: Database, seriesId: string) {
     if (!d.keepOffPublic && !limited) return [];
     return {
       at: d.startsAt.getTime(),
-      forEveryone: d.whoCanSee === null,
-      onLimitedCalendar: limited,
+      showsWithThis:
+        (d.whoCanSee === null && !limited) ||
+        (d.calendarId === event.pickedCalendarId &&
+          sameAudience(d.whoCanSee, event.whoCanSee) &&
+          sameAudience(d.whoCanSignUp, event.whoCanSignUp)),
     };
   });
 }

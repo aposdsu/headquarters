@@ -84,7 +84,7 @@ function Row({
     <li className="border-border-muted not-first:border-t">
       <Link
         href={`${LIST}/${calendar.id}`}
-        className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-control-hover lg:min-h-11"
+        className="flex min-h-14 items-center gap-3 px-4 py-2 focus-inside hover:bg-control-hover lg:min-h-11"
       >
         <span
           aria-hidden
@@ -247,7 +247,7 @@ export default async function CalendarsPage() {
                   >
                     <Link
                       href={`${LIST}/subscribed/${c.id}`}
-                      className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-control-hover lg:min-h-11"
+                      className="flex min-h-14 items-center gap-3 px-4 py-2 focus-inside hover:bg-control-hover lg:min-h-11"
                     >
                       <span
                         aria-hidden
