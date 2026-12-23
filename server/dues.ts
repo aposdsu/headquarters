@@ -23,6 +23,7 @@ import {
   memberName,
   memberNameSql,
   shownFirstName,
+  loadMemberNames,
 } from "./members/name.ts";
 import { can, type Access } from "./permissions/check.ts";
 import { TREASURER_ROW } from "./setup.ts";
@@ -936,6 +937,13 @@ export type DuesTotals = {
   due: DueDate[];
 };
 
+/** Who has paid toward a fee: their name when it's only one, and the total. */
+export type PaidToward = {
+  members: number;
+  cents: number;
+  name: string | null;
+};
+
 /** The Dues and fees tab: a term's dues per account type, its one-off fees and its totals. */
 export async function loadDuesAndFees(db: Database, termId: string) {
   const [[due], types, usual, feeRows, accounts, settings] = await Promise.all([
@@ -1023,6 +1031,35 @@ export async function loadDuesAndFees(db: Database, termId: string) {
     if (deletedAt) fee.deleted++;
     byFee.set(id, fee);
   }
+  // Payments toward a fee hold it: it can't be removed until they are.
+  const payers = new Map<string, { ids: string[]; cents: number }>();
+  for (const [memberId, account] of accounts) {
+    for (const c of account.charges) {
+      if (c.kind !== "fee" || c.termId !== termId || c.paidCents === 0)
+        continue;
+      const paid = payers.get(c.id) ?? { ids: [], cents: 0 };
+      paid.ids.push(memberId);
+      paid.cents += c.paidCents;
+      payers.set(c.id, paid);
+    }
+  }
+  const names = await loadMemberNames(
+    db,
+    [...payers.values()].flatMap((p) => (p.ids.length === 1 ? p.ids : [])),
+  );
+  const paidToward = (feeId: string): PaidToward | null => {
+    const paid = payers.get(feeId);
+    return paid
+      ? {
+          members: paid.ids.length,
+          cents: paid.cents,
+          name:
+            paid.ids.length === 1
+              ? (names.get(paid.ids[0]!)?.name ?? null)
+              : null,
+        }
+      : null;
+  };
   const charges = [...accounts.values()].flatMap((a) =>
     a.charges.filter((c) => c.termId === termId),
   );
@@ -1060,6 +1097,7 @@ export async function loadDuesAndFees(db: Database, termId: string) {
       addedOn: formatChapterTime(createdAt, settings.timeZone, "yyyy-MM-dd"),
       members: list.length,
       cents: mostCommon(list),
+      paid: paidToward(f.id),
     })),
   };
 }
