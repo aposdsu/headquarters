@@ -1,4 +1,4 @@
-import { and, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -230,10 +230,11 @@ export async function changeSwitch(
     const targets: Found[] = [];
     for (const text of who) targets.push(await resolve(tx, text));
     const at = now();
+    // Changing another switch leaves Messages as it was.
     const [before] = await tx
       .select({ state: featureSwitches.state })
       .from(featureSwitches)
-      .where(eq(featureSwitches.name, name));
+      .where(eq(featureSwitches.name, "messages"));
     await storeSwitch(tx, {
       name,
       state: state as State,
@@ -245,8 +246,8 @@ export async function changeSwitch(
       memberId: null,
     });
     if (follows) {
-      const wasOn = before !== undefined && before.state !== "off";
-      await queueFollow(tx, name === "messages" && state === "off" && wasOn);
+      const was = !before ? "unset" : before.state === "off" ? "off" : "on";
+      await queueFollow(tx, was);
     }
     const result =
       state === "everyone"

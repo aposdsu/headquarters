@@ -4,7 +4,7 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { accounts, admins, chatMembers, members } from "../db/schema.ts";
-import { isOnForAnyoneNow, whoHas } from "../features/check.ts";
+import { defaultState, isOnForAnyoneNow, whoHas } from "../features/check.ts";
 import { transactionThenDeliver } from "../jobs/outbox.ts";
 import { getTwoStepSettings } from "../two-step.ts";
 import {
@@ -80,16 +80,18 @@ export async function keepingAccessInStep<T>(
 /**
  * A switch was changed from the command line, which leaves it to the app to
  * tell the service. Who had Messages before isn't known, so it's told about
- * everyone, unless it's off and was already (`ended` is false).
+ * everyone, unless it's off and was already. What a switch nobody had set meant
+ * is this copy's to say: off on the live site, on in a preview.
  */
 export async function followSwitch(
   db: Database,
-  { ended }: { ended: boolean },
+  { was }: { was: "on" | "off" | "unset" },
 ): Promise<void> {
   if (!messagesService()) return;
   await transactionThenDeliver(db, async (tx) => {
     const on = await isOnForAnyoneNow(tx, "messages");
-    if (!on && !ended) return;
+    const wasOn = was === "on" || (was === "unset" && defaultState() !== "off");
+    if (!on && !wasOn) return;
     const may = await whoMayUse(tx);
     const everyone = await tx
       .select({ id: members.id })

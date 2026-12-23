@@ -30,14 +30,6 @@ export const MESSAGES_ACCESS = "messages-access";
 export const MESSAGES_SETTINGS = "messages-settings";
 export const MESSAGES_RESEND = "messages-resend";
 export const MESSAGES_FOLLOW = "messages-follow";
-const KINDS = [
-  MESSAGES_CHAT,
-  MESSAGES_MEMBER,
-  MESSAGES_ACCESS,
-  MESSAGES_SETTINGS,
-  MESSAGES_RESEND,
-  MESSAGES_FOLLOW,
-];
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
@@ -46,7 +38,9 @@ export const accessPayload = memberPayload.extend({
 });
 
 export const resendPayload = memberPayload.extend({ every: z.boolean() });
-export const followPayload = z.object({ ended: z.boolean().default(true) });
+/** What Messages was before: "unset" when nobody had ever set its switch. */
+const was = z.enum(["on", "off", "unset"]);
+export const followPayload = z.object({ was: was.default("on") });
 
 type Queued = {
   key?: string;
@@ -90,9 +84,22 @@ function firstAsk(tx: Database, kind: string, payload: unknown): boolean {
 const LONGEST_MS = 12 * 60 * 60_000;
 
 /**
- * Takes away the jobs still waiting while Messages is off for everyone. Those
- * from the last 12 hours stay, since one may be ending the access of someone
- * who's still connected; after that nobody can be.
+ * The kinds of job that are worth nothing once nobody can be connected. Never
+ * members' states or the chats sent again: while Messages is off those are only
+ * from someone losing it or being deleted, and they take a name or a device out
+ * of the service. They read the state as they run, so a late one does no harm.
+ */
+const WORTH_NOTHING_LATER = [
+  MESSAGES_CHAT,
+  MESSAGES_ACCESS,
+  MESSAGES_SETTINGS,
+  MESSAGES_FOLLOW,
+];
+
+/**
+ * Takes away jobs of those kinds that are still waiting while Messages is off
+ * for everyone. The ones from the last 12 hours stay, since one may be ending
+ * the access of someone who's still connected.
  */
 export async function dropWaiting(tx: Database): Promise<void> {
   if (await isOnForAnyoneNow(tx, "messages")) return;
@@ -101,7 +108,7 @@ export async function dropWaiting(tx: Database): Promise<void> {
     .delete(outbox)
     .where(
       and(
-        inArray(outbox.kind, KINDS),
+        inArray(outbox.kind, WORTH_NOTHING_LATER),
         isNull(outbox.doneAt),
         lt(outbox.createdAt, new Date(at.getTime() - LONGEST_MS)),
         or(isNull(outbox.claimedUntil), lt(outbox.claimedUntil, at)),
@@ -196,14 +203,16 @@ export async function queueResend(
 /**
  * A switch was changed from someone's computer, which knows neither whether the
  * app has a messages service nor what a switch nobody set means there. So it's
- * queued whatever this copy has, and the app works out who it's on for. `ended`
- * says that Messages was on and this turned it off for everyone.
+ * queued whatever this copy has, and the app works out who it's on for.
  */
-export const queueFollow = (tx: Database, ended: boolean) =>
+export const queueFollow = (
+  tx: Database,
+  was: z.output<typeof followPayload>["was"],
+) =>
   queueSideEffect(tx, {
     key: `${MESSAGES_FOLLOW}:${crypto.randomUUID()}`,
     kind: MESSAGES_FOLLOW,
-    payload: { ended } satisfies z.input<typeof followPayload>,
+    payload: { was } satisfies z.input<typeof followPayload>,
   });
 
 /** Only the live app says its name and address, so a preview's copy sends no push. */

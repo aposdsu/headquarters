@@ -230,7 +230,12 @@ it("drops what's still waiting once the switch has been off for longer than a co
   await queue("just now", "messages-access", HOUR);
   await queue("someone's email", "password-reset-email", 24 * HOUR);
   await daily();
-  expect((await waiting()).map((r) => r.key)).toEqual(["just now"]);
+  // A member's state and their chats can be taking out a name, so they wait.
+  expect((await waiting()).map((r) => r.key).sort()).toEqual([
+    "just now",
+    "old member",
+    "old resend",
+  ]);
   expect(await t.db.$count(outbox, eq(outbox.key, "someone's email"))).toBe(1);
 
   // With the switch on they're all still wanted.
@@ -263,6 +268,49 @@ it("brings the chats up to date when the switch comes back", async () => {
   expect(service.held.member(a)).toMatchObject({ mayUse: true });
   // Someone still without it, whose state the service had from before.
   expect(service.held.member(c)).toMatchObject({ mayUse: false, devices: [] });
+});
+
+it("takes a deleted member's name out even when the service was down and the switch stays off", async () => {
+  const by = await officer();
+  const [a, b] = [await person(), await person()];
+  await turn("everyone");
+  const direct = await chat(a, [b]);
+  await deliver();
+  await turn("off");
+  await deliver();
+
+  const theirs = () =>
+    service.held.chat(direct)?.people.find((p) => p.memberId === b);
+  service.answerCalls("fail");
+  expect((await deleteAccount(t.db, by, { memberId: b })).ok).toBe(true);
+  await processOutbox(t.db, handlers);
+  for (let day = 1; day <= 3; day++) {
+    pinClock(new Date(START.getTime() + day * 24 * HOUR));
+    await processOutbox(t.db, handlers);
+    await daily();
+  }
+  expect(theirs()?.name).toContain("Pat");
+
+  service.answerCalls("answer");
+  await deliver();
+  expect(theirs()).toMatchObject({
+    name: "Former member",
+    gone: "account-deleted",
+  });
+  expect(service.held.member(b)).toMatchObject({ mayUse: false, devices: [] });
+});
+
+it("ends everyone's access in a preview when the command line turns off a switch nobody had set", async () => {
+  // Never set, a switch is on in a preview and off on the live site.
+  vi.stubEnv("VERCEL_ENV", "preview");
+  const a = await person();
+  await daily();
+  await deliver();
+  const tab = service.connect(a);
+  await vi.waitFor(() => expect(tab.state).toEqual({ is: "open" }));
+  await changeSwitch(t.db, "messages", "off", []);
+  await processOutbox(t.db, handlers);
+  await vi.waitFor(() => expect(tab.state).toEqual({ is: "stopped" }));
 });
 
 it("takes a deleted member's name out of the chats they were in, whatever the switch says", async () => {
