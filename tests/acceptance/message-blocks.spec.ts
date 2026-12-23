@@ -339,7 +339,7 @@ test("Confirm choosing someone you blocked and have no chat with says to unblock
   await click(grace);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
-    page.getByRole("textbox", { name: "Message Grace", exact: true }),
+    page.getByRole("textbox", { name: "Message Grace Liu", exact: true }),
   ).toBeVisible();
 });
 

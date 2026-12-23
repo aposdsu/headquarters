@@ -1384,12 +1384,11 @@ test("Confirm a gray line about what someone you blocked did says neither who no
   const unsaid = "The group's name was changed";
   const a = await browserFor(browser, testInfo, alice);
   await a.page.goto(`/messages/${group.id}`);
-  // Until someone writes, only whoever started it has it.
-  await anyBox(a.page).fill("Rides on Saturday");
-  await click(a.page.getByRole("button", { name: "Send", exact: true }));
-  await expect(said(a.page, "Rides on Saturday")).toBeVisible();
-  await expect(a.page.getByText("Sending…")).toHaveCount(0);
+  await expect(anyBox(a.page)).toBeVisible();
 
+  // Nobody writes: a row shows a gray line only until someone has. Until then
+  // only Alice, who started the group, has it in her list, and the others can
+  // still open it by its address.
   const b = await browserFor(browser, testInfo, bob);
   await b.page.goto(`/messages/${group.id}`);
   await expect(anyBox(b.page)).toBeVisible();
