@@ -4,6 +4,7 @@ import {
   letsFrom,
   may,
   mayPost,
+  mayRead,
   whyNot,
   type MayChat,
   type MayPerson,
@@ -179,6 +180,33 @@ describe("When the answer is no to all six, group admins included", () => {
         expect(allowed({ ...anyone, ...who }, { ...one, ...where })).toEqual(
           [],
         );
+  });
+});
+
+describe("What someone may read", () => {
+  const twice = [
+    { from: 100, until: 200 },
+    { from: 300, until: null },
+  ];
+
+  it.each<[number, boolean]>([
+    [99, false],
+    [100, true],
+    [199, true],
+    [200, false],
+    [299, false],
+    [300, true],
+    [1_000_000, true],
+  ])(
+    "at %i is %s, for someone who left at 200 and came back at 300",
+    (at, yes) => {
+      expect(mayRead(twice, at)).toBe(yes);
+    },
+  );
+
+  it("is nothing without a period, or in one that ended as it began", () => {
+    expect(mayRead([], 100)).toBe(false);
+    expect(mayRead([{ from: 100, until: 100 }], 100)).toBe(false);
   });
 });
 
