@@ -54,7 +54,10 @@ class FakeSocket implements Socket {
   ) {}
   send(data: unknown) {
     this.sent.push(String(data));
+    if (data === PING && this.answers) setTimeout(() => this.says(PONG));
   }
+  /** Whether pings are answered, as the service does while it's there. */
+  answers = true;
   /** The tab let go of it. */
   close() {
     this.readyState = 3;
@@ -336,7 +339,6 @@ it("waits longer each time it can't stay open", async () => {
 
   // A minute without trouble, and the next comes at once again.
   await settle(MINUTE);
-  t.last.says(PONG);
   const before = t.sockets.length;
   t.last.shuts(1001);
   await settle(1);
@@ -452,7 +454,6 @@ it("pings only while it's on screen, and takes no answer for a lost connection",
   const [socket] = t.sockets;
   await settle(45_000);
   expect(socket!.pings).toBe(1);
-  socket!.says(PONG);
   await settle(20_000);
   t.see(false);
   await settle(10 * MINUTE);
@@ -460,6 +461,7 @@ it("pings only while it's on screen, and takes no answer for a lost connection",
   expect(connection.state).toEqual({ is: "open" });
 
   // Back on screen it asks at once, and this time nothing answers.
+  socket!.answers = false;
   t.see(true);
   expect(socket!.pings).toBe(2);
   await settle(9_999);
@@ -604,9 +606,9 @@ it("gives nothing of theirs to whoever signed in since", async () => {
   const t = setUp();
   const onGone = vi.fn();
   const { connection } = await t.open({ onGone });
-  t.last.shuts(CLOSED.signInAgain);
-  connection.send(write("private"));
   t.world.hq = "someone-else";
+  t.last.shuts(CLOSED.signInAgain);
+  expect(connection.send(write("private"))).toBe("waiting");
   await settle(HOUR);
   expect(t.sockets).toHaveLength(1);
   expect(onGone).toHaveBeenCalledOnce();
