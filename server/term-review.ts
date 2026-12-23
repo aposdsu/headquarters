@@ -563,7 +563,7 @@ export async function loadReviewRows(
       else state = "left-alone";
     }
     const by = start?.reviewedByMemberId;
-    const counts = start && (!from || isReviewed(start, from.id));
+    const counts = start && isReviewed(start, (from ?? before.term).id);
     rows.set(term.id, {
       from: (from ?? before.term).name,
       state,
