@@ -17,8 +17,8 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import { firstEmailRefused } from "../members/sign-in-guard.ts";
-import { loadAccess } from "../permissions/check.ts";
 import {
+  accessNow,
   defineAction,
   InvalidInput,
   lockLastAdminCheck,
@@ -169,6 +169,7 @@ export const changeInvitationEmail = defineAction({
   feature: "invitations",
   run: async ({ tx, actor, input }) => {
     await lockLastAdminCheck(tx);
+    const access = await accessNow(tx, actor, "invite-and-import-members");
     const [row] = await tx
       .select({
         ...memberNameColumns,
@@ -190,7 +191,6 @@ export const changeInvitationEmail = defineAction({
         "They already accepted their invitation.",
       );
     }
-    const access = await loadAccess(tx, actor.memberId);
     const refused = await firstEmailRefused(tx, access, {
       id: row.id,
       firstName: shownFirstName(row),
