@@ -403,7 +403,10 @@ export const previewPeopleImport = defineRead({
       }),
       ready,
       noEmail,
+      // Of these, the ones an earlier try of this file made: importing again
+      // does nothing to them.
       existing,
+      fromFirstTry: madeBefore.size,
       wontImport: results.length - ready - existing,
       invitationsFrom: await heldUntil(db),
     };

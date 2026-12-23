@@ -2,6 +2,7 @@
 
 import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -34,7 +35,6 @@ import {
   useInvitationsFrom,
 } from "../invitations-go-out";
 import { useSteps } from "../use-steps";
-import { KEPT_FIRST } from "@/lib/kept-first";
 import { preview, runImport } from "./actions";
 import {
   accountTypeValues,
@@ -78,6 +78,8 @@ type Previewed = {
   /** How many of the ready have no email, so nobody contacts them. */
   noEmail: number;
   existing: number;
+  /** How many of those an earlier try of this file made, whose answer never came. */
+  fromFirstTry: number;
   wontImport: number;
   invitationsFrom: HeldUntil;
 };
@@ -147,24 +149,16 @@ const LOOK_THROUGH: Record<"check" | "ready" | "wont" | "none", string> = {
   none: "Everyone in this file is already in HQ or can't be imported.",
 };
 
-/**
- * What to say when an earlier try made people this one asked something else for,
- * or null when it didn't. This one can still have added others.
- */
-function keptWords(count: number, isAll?: true) {
-  if (count === 0) return null;
-  // Placeholder copy, not yet worded by the designer.
-  return isAll
-    ? KEPT_FIRST
-    : `Your first try did go through for ${people(count)}. What you changed for them after it wasn't saved.`;
-}
+/** How many people importing would add, or fill in details for. */
+const leftToDo = ({ ready, existing, fromFirstTry }: Previewed) =>
+  ready + existing - fromFirstTry;
 
 /** Where the officer should look, now that the preview reads differently. */
 function whatChanged(
   before: Previewed,
   after: Previewed,
 ): keyof typeof LOOK_THROUGH {
-  if (after.ready + after.existing === 0) return "none";
+  if (leftToDo(after) === 0) return "none";
   const some = (
     test: (now: Previewed["rows"][number], was: typeof now) => boolean,
   ) => after.rows.some((now, i) => test(now, before.rows[i]));
@@ -193,6 +187,7 @@ export function ImportFlow({
   accountTypes,
   apoonline,
   canChangeZone,
+  canOpenMembers,
 }: {
   accountTypeId: string | null;
   accountTypes: { id: string; name: string }[];
@@ -200,7 +195,10 @@ export function ImportFlow({
   apoonline: boolean;
   /** They can open the chapter setting for the time zone. */
   canChangeZone: boolean;
+  /** They can open Membership's Members tab. */
+  canOpenMembers: boolean;
 }) {
+  const router = useRouter();
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<SheetRows | null>(null);
@@ -284,8 +282,11 @@ export function ImportFlow({
   }
 
   // Its own steps aren't leaving: they share one address.
+  // An earlier try did all there is to do, so there's nothing to lose.
+  const allDone =
+    checked !== null && checked.fromFirstTry > 0 && leftToDo(checked) === 0;
   const leaving = useAskBeforeLeaving({
-    changed: sheet !== null,
+    changed: sheet !== null && !allDone,
     saving: importing,
     onLeave: remove,
   });
@@ -405,9 +406,21 @@ export function ImportFlow({
       const { madeBefore, updated = 0, invitationsOn } = result.data;
       // An earlier try that timed out may have made them.
       const imported = result.data.imported + madeBefore;
-      const kept = keptWords(result.data.keptAsMade, result.keptFirst);
-      if (kept) toast.error(kept);
-      if (another && kept) return;
+      const { keptAsMade } = result.data;
+      if (keptAsMade > 0) {
+        toast.error(
+          `Your first try did go through. What you changed after it for ${people(keptAsMade)} wasn't saved.`,
+          canOpenMembers
+            ? {
+                action: {
+                  label: "View",
+                  onClick: () => router.push("/members/manage"),
+                },
+              }
+            : undefined,
+        );
+        if (another) return;
+      }
       if (another) {
         toast.success(
           imported === 0
@@ -663,10 +676,21 @@ export function ImportFlow({
                 </Flash>
               </div>
             ) : (
-              <p className="text-fg-muted">
-                Nothing is saved until you import, and HQ doesn&apos;t keep the
-                file.
-              </p>
+              <>
+                {checked.fromFirstTry > 0 && (
+                  <Flash variant="attention" className="mb-3 max-w-[640px]">
+                    <strong>Your first try did go through.</strong> It added{" "}
+                    {people(checked.fromFirstTry)}, and importing again
+                    won&apos;t change them.
+                  </Flash>
+                )}
+                {!allDone && (
+                  <p className="text-fg-muted">
+                    {checked.fromFirstTry > 0 ? "Nothing else" : "Nothing"} is
+                    saved until you import, and HQ doesn&apos;t keep the file.
+                  </p>
+                )}
+              </>
             )}
             <p className="mt-3">
               <strong>{checked.ready}</strong> ready
@@ -847,16 +871,18 @@ export function ImportFlow({
               }}
             >
               <FormButtons
+                // The first try's people count in neither.
                 submit={
-                  checked.ready === 0 && checked.existing > 0
-                    ? `Update ${people(checked.existing)}`
-                    : `Import ${people(checked.ready)}`
+                  allDone
+                    ? { label: "See invitations", href: "/members/invitations" }
+                    : checked.ready === 0 && leftToDo(checked) > 0
+                      ? `Update ${people(leftToDo(checked))}`
+                      : `Import ${people(checked.ready)}`
                 }
                 busy={importing}
                 busyLabel="Importing…"
                 disabled={
-                  checked.ready + checked.existing === 0 ||
-                  (!isExport && !accountTypeId)
+                  leftToDo(checked) === 0 || (!isExport && !accountTypeId)
                 }
                 cancelLabel="Back"
                 onCancel={() => window.history.back()}
