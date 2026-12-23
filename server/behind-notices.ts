@@ -1,11 +1,13 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { daysBetween } from "../lib/repeat.ts";
 import { addDays, dayDate } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterToday } from "./chapter-time.ts";
+import { chapterDayStart, chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { memberAccountTypes, members } from "./db/schema.ts";
 import { deliverSoon, queuedWorkIn } from "./jobs/outbox.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
+import type { About, Words } from "./notifications/late.ts";
 import type { TextPart } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
@@ -74,7 +76,7 @@ export function createBehindNoticesTask(): DailyTask {
         if (behind.length === 0) continue;
         if (weekly) await sendSummary(tx, term.id, memberId, day, behind);
         if (emailDay) {
-          await sendEndOfTermEmail(tx, term, memberId, behindEmailDays, behind);
+          await sendEndOfTermEmail(tx, term, memberId, timeZone, behind);
         }
       }
       return queuedWorkIn(tx);
@@ -105,11 +107,45 @@ async function sendSummary(
   });
 }
 
+type TermEnd = { name: string; endsOn: string };
+
+/** The email's subject today, or null once the term has ended. */
+function termEndSubject(term: TermEnd, timeZone: string) {
+  const today = chapterToday(timeZone);
+  const days = daysBetween(today, term.endsOn);
+  if (days < 0) return null;
+  const when =
+    days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  return {
+    subject: `You're behind, and ${term.name} ends ${when}`.slice(
+      0,
+      SUBJECT_MAX,
+    ),
+    trueUntil: chapterDayStart(today, timeZone, 1),
+  };
+}
+
+/**
+ * The email before the term ends, sent on a later day than it was made: the
+ * same sentence, which gives the date, under a subject that counts again.
+ */
+export async function termEndWordsNow(
+  db: Database,
+  { key, text }: About,
+): Promise<Words | null> {
+  // The term it was made for: the next one may have started since.
+  const termId = key.split(":")[1];
+  const term = termId && (await getTerm(db, termId));
+  const email =
+    term && termEndSubject(term, (await getChapterSettings(db)).timeZone);
+  return email ? { text, ...email } : null;
+}
+
 async function sendEndOfTermEmail(
   tx: Database,
-  term: { id: string; name: string; endsOn: string },
+  term: TermEnd & { id: string },
   memberId: string,
-  days: number,
+  timeZone: string,
   behind: string[],
 ) {
   await sendNotification(tx, {
@@ -127,11 +163,6 @@ async function sendEndOfTermEmail(
       { text: "." },
     ],
     href: "/tasks",
-    email: {
-      subject: `You're behind, and ${term.name} ends in ${days} days`.slice(
-        0,
-        SUBJECT_MAX,
-      ),
-    },
+    email: termEndSubject(term, timeZone) ?? undefined,
   });
 }
