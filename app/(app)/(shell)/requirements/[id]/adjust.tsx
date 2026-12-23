@@ -68,6 +68,8 @@ export function AdjustDialog({
     existing ? amountText(kind, existing.amount) : "",
   );
   const [reason, setReason] = useState(existing?.reason ?? "");
+  // The fields started from the adjustment of someone picked here.
+  const [filled, setFilled] = useState(false);
   const [checked, setChecked] = useState(false);
   const [refused, setRefused] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
@@ -78,22 +80,17 @@ export function AdjustDialog({
     existing ?? adjustments.find((a) => a.member.id === id);
   const adjusted = adjustmentOf(picked);
 
-  /** Someone's adjustment as the fields hold it, or both empty. */
-  const fieldsOf = (id: string | null) => {
-    const a = adjustmentOf(id);
-    return {
-      amount: a ? amountText(kind, a.amount) : "",
-      reason: a?.reason ?? "",
-    };
-  };
-
-  /** Picking someone brings their adjustment, unless something's been typed. */
+  /**
+   * Picking someone brings their adjustment. Only what was typed into empty
+   * fields stays: one member's amount and reason, edited or not, never carry
+   * over to another.
+   */
   function pick(id: string | null) {
-    const was = fieldsOf(picked);
-    if (amount === was.amount && reason === was.reason) {
-      const next = fieldsOf(id);
-      setAmount(next.amount);
-      setReason(next.reason);
+    if (filled || (!amount && !reason)) {
+      const next = adjustmentOf(id);
+      setAmount(next ? amountText(kind, next.amount) : "");
+      setReason(next?.reason ?? "");
+      setFilled(Boolean(next));
     }
     setPicked(id);
   }
@@ -112,6 +109,7 @@ export function AdjustDialog({
     setPicked(null);
     setAmount(existing ? amountText(kind, existing.amount) : "");
     setReason(existing?.reason ?? "");
+    setFilled(false);
     setChecked(false);
     setRefused({});
   }
