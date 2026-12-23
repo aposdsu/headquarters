@@ -703,6 +703,30 @@ test("Confirm after signing out Forgot password opens empty, though Settings' li
   await shot(page, testInfo, "forgot-password-after-signing-out");
 });
 
+test("Confirm Forgot password keeps the filled-in email when sending fails", async ({
+  context,
+  page,
+}) => {
+  const m = await makeMember();
+  await context.addCookies(await freshSession(m.email));
+  await page.goto("/settings/account/password");
+  await click(page.getByRole("link", { name: "Forgot password?" }));
+  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+
+  const send = "**/api/auth/request-password-reset";
+  await page.route(send, (route) => route.abort());
+  await click(page.getByRole("button", { name: "Email me a link" }));
+  await expect(page.getByText(/Couldn.t send the link/)).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+
+  await page.unroute(send);
+  await click(page.getByRole("button", { name: "Email me a link" }));
+  await expect(
+    page.getByRole("heading", { name: "Check your email" }),
+  ).toBeVisible();
+  await resetLinkFor(m.id);
+});
+
 test("Confirm signing out ends the session and pages behind sign-in send the member to the sign-in screen at /", async ({
   context,
   page,
