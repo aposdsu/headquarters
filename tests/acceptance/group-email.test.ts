@@ -52,7 +52,7 @@
 //       skipped: { memberId, name, email }[] }   the members left out because their
 //       email bounces
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -70,6 +70,7 @@ beforeEach(() => {
   delete process.env.APP_SWITCHES;
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
   else process.env.APP_SWITCHES = savedSwitches;
   try {
@@ -276,6 +277,8 @@ async function world() {
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
+  // The pages read the connection with the server's own key.
+  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", env.GOOGLE_TOKEN_ENCRYPTION_KEY);
   await tokens.saveGoogleConnection(
     db,
     {

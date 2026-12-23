@@ -43,8 +43,11 @@ import { expectGone, plantDrafts, signOut } from "./sign-out-helpers";
 // the chapter asks for during onboarding are in onboarding.alone.spec.ts.
 
 const EXPIRED = "This invitation has expired";
-const USED = "This invitation was already used";
-const ASK_AGAIN = "Ask an officer to send you a new one.";
+const USED = "You already have an account";
+const USED_LINE =
+  "Sign in with your email. It's the one your invitation went to, unless you've changed it since.";
+const OPEN_NEWEST =
+  "Open the newest invitation in your email. If that one doesn't work either, ask an officer to send another.";
 
 const randomAddress = () =>
   `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`;
@@ -306,7 +309,7 @@ test("Confirm a member who signs out halfway through onboarding returns to the s
   await shot(page, testInfo, "onboarding-returned");
 });
 
-test("Confirm an expired, replaced or unknown invitation link says it has expired and to ask an officer for a new one", async ({
+test("Confirm an expired, replaced or unknown invitation link says it has expired and to open the newest invitation", async ({
   page,
 }, testInfo) => {
   const expired = await invitePerson();
@@ -321,7 +324,7 @@ test("Confirm an expired, replaced or unknown invitation link says it has expire
   ]) {
     await page.goto(link);
     await expect(heading(page, EXPIRED)).toBeVisible();
-    await expect(page.getByText(ASK_AGAIN)).toBeVisible();
+    await expect(page.getByText(OPEN_NEWEST)).toBeVisible();
     await expect(passwordField(page)).toHaveCount(0);
     await expect(buttonOrLink(page, "Sign in")).toHaveCount(0);
   }
@@ -343,7 +346,7 @@ test("Confirm a link that expires while its page is open makes no account", asyn
   expect((await memberState(invited.memberId)).account_id).toBeNull();
 });
 
-test("Confirm a used invitation link says it was already used and to ask an officer for a new one, and its Sign in button opens the sign-in screen", async ({
+test("Confirm a used invitation link says you already have an account and offers Sign in and Forgot password?, without sending you to an officer", async ({
   context,
   page,
 }, testInfo) => {
@@ -353,7 +356,9 @@ test("Confirm a used invitation link says it was already used and to ask an offi
 
   await page.goto(invited.link);
   await expect(heading(page, USED)).toBeVisible();
-  await expect(page.getByText(ASK_AGAIN)).toBeVisible();
+  await expect(page.getByText(USED_LINE)).toBeVisible();
+  await expect(buttonOrLink(page, "Forgot password?")).toBeVisible();
+  await expect(page.getByText(/officer/i)).toHaveCount(0);
   await expect(passwordField(page)).toHaveCount(0);
   await shot(page, testInfo, "invitation-used");
   await click(buttonOrLink(page, "Sign in"));

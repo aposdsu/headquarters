@@ -1,0 +1,356 @@
+// Events shared in a chat: adding one, its card in every state, and signing up
+// from it. These tests use the test-only Messages page (see
+// messages-page.spec.ts) and answer /api/messages/events themselves, so they
+// can choose what a card is told. Sharing a real event and signing up for it
+// takes the signed-in app's chats, so that's in messages-live.spec.ts. What HQ
+// answers is tested in message-event-cards.test.ts.
+import type { Locator, Page, Route } from "@playwright/test";
+import type { SharedEvent } from "../../lib/messages/shared-event.ts";
+import { checkAccessibility, expect, test } from "../support/test";
+import { sidewaysScroll } from "./layout-helpers";
+import { click, needsDatabase, shot } from "./shell-helpers";
+
+needsDatabase();
+
+const PAGE = "/test/components/messages?chat=jl";
+const API = "**/api/messages/events*";
+
+const log = (page: Page) => page.getByRole("log");
+const box = (page: Page) =>
+  page.getByRole("textbox", { name: "Message Jordan Lee", exact: true });
+const button = (scope: Page | Locator, name: string | RegExp) =>
+  scope.getByRole("button", { name, exact: typeof name === "string" });
+const dialog = (page: Page) => page.getByRole("dialog");
+
+const idOf = (n: number) =>
+  `0b7a5f0e-1c2d-4e3f-8a9b-${String(n).padStart(12, "0")}`;
+const madeUp = (n: number, more: Partial<SharedEvent> = {}): SharedEvent => ({
+  id: idOf(n),
+  title: `Beach cleanup ${n}`,
+  when: "Thu, Mar 18 · 2:00–5:00 PM",
+  place: "De Anza Cove",
+  spots: { taken: 14, limit: 20 },
+  counts: "Service · 3 hours",
+  standing: { is: "can-sign-up" },
+  ...more,
+});
+
+/** Answers for HQ with these events, and notes which were asked for. */
+async function answerWith(
+  page: Page,
+  events: SharedEvent[],
+  {
+    everyone = true,
+    overlaps,
+    posted = [],
+  }: {
+    everyone?: boolean;
+    overlaps?: Record<string, string>;
+    /** Collects what HQ was asked about who can see an event. */
+    posted?: unknown[];
+  } = {},
+) {
+  const asked: string[][] = [];
+  await page.route(API, async (route: Route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      posted.push(request.postDataJSON());
+      return route.fulfill({ json: { everyone } });
+    }
+    const params = new URL(request.url()).searchParams;
+    if (params.has("upcoming")) return route.fulfill({ json: { events } });
+    const ids = params.get("ids")!.split(",");
+    asked.push(ids);
+    const lines: unknown[] = [
+      { events: events.filter((event) => ids.includes(event.id)) },
+      ...(overlaps ? [{ overlaps }] : []),
+    ];
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body: lines.map((line) => `${JSON.stringify(line)}\n`).join(""),
+    });
+  });
+  return asked;
+}
+
+const addressOf = (page: Page, id: string) =>
+  `${new URL(page.url()).origin}/events/${id}`;
+
+/** Pastes an event's link and sends it. */
+async function share(page: Page, event: { id: string; title?: string }) {
+  await box(page).fill(addressOf(page, event.id));
+  if (event.title) {
+    await expect(button(page, `Remove ${event.title}`)).toBeVisible();
+  }
+  await click(button(page, "Send"));
+}
+
+test("Confirm every state a card can be in says what was designed", async ({
+  page,
+}, testInfo) => {
+  const states: [Partial<SharedEvent>, says: string, leadsTo: string | null][] =
+    [
+      [{ standing: { is: "cancelled" } }, "Cancelled", null],
+      [{ standing: { is: "over" } }, "This event is over", null],
+      [
+        { standing: { is: "not-for-you" } },
+        "Only some people can sign up",
+        null,
+      ],
+      [
+        { standing: { is: "not-open", opens: "Tue, Mar 16 at 5:00 PM" } },
+        "Sign-ups open Tue, Mar 16 at 5:00 PM",
+        null,
+      ],
+      [{ standing: { is: "signed-up" } }, "You're signed up", "View event"],
+      [{ standing: { is: "locked" } }, "Sign-ups are locked", null],
+      [
+        { standing: { is: "held" } },
+        "A spot is held for you",
+        "Accept or decline",
+      ],
+      [{ standing: { is: "waiting", place: 4 } }, "You're 4th in line", null],
+      [
+        { standing: { is: "full", hasWaitlist: true } },
+        "This event is full",
+        "Join the waiting list",
+      ],
+    ];
+  const events = states.map(([more], i) => madeUp(i + 1, more));
+  await answerWith(page, events);
+  await page.goto(PAGE);
+  for (const [i, [, says, leadsTo]] of states.entries()) {
+    const event = events[i]!;
+    await share(page, event);
+    const card = log(page)
+      .locator("[data-row]")
+      .filter({ has: page.getByRole("link", { name: event.title }) });
+    await expect(card.getByText(says, { exact: true })).toBeVisible();
+    await expect(card.getByText(event.when)).toBeVisible();
+    await expect(card.getByText("De Anza Cove")).toBeVisible();
+    await expect(card.getByText("14 of 20 spots")).toBeVisible();
+    await expect(card.getByText("Service · 3 hours")).toBeVisible();
+    for (const other of [
+      "View event",
+      "Accept or decline",
+      "Join the waiting list",
+    ].filter((name) => name !== leadsTo)) {
+      await expect(card.getByRole("link", { name: other })).toHaveCount(0);
+    }
+    await expect(button(card, "Sign up")).toHaveCount(0);
+    if (leadsTo) {
+      await expect(card.getByRole("link", { name: leadsTo })).toHaveAttribute(
+        "href",
+        `/events/${event.id}`,
+      );
+    }
+    await shot(page, testInfo, `event-card-${event.standing.is}`);
+  }
+  await checkAccessibility(page);
+  expect(await sidewaysScroll(page)).toBe(0);
+});
+
+test("Confirm a card says what the event overlaps, in light and dark", async ({
+  page,
+}, testInfo) => {
+  const event = madeUp(1);
+  await answerWith(page, [event], {
+    overlaps: { [event.id]: "Study night" },
+  });
+  await page.goto(PAGE);
+  await share(page, event);
+  await expect(log(page).getByText("Overlaps Study night")).toBeVisible();
+  await expect(button(log(page), "Sign up")).toBeVisible();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await checkAccessibility(page);
+    await shot(page, testInfo, `event-card-overlaps-${colorScheme}`);
+  }
+});
+
+test("Confirm someone who can't see an event gets only its link, whatever the reason", async ({
+  page,
+}, testInfo) => {
+  const event = madeUp(1);
+  const hidden = idOf(2);
+  await answerWith(page, [event]);
+  await page.goto(PAGE);
+  await expect(box(page)).toBeVisible();
+  for (const id of [event.id, hidden]) {
+    await page.evaluate((shared) => {
+      const detail = {
+        kind: "receive",
+        chat: "jl",
+        from: "jl",
+        text: "",
+        event: shared,
+      };
+      window.dispatchEvent(new CustomEvent("messages-test", { detail }));
+    }, id);
+  }
+  await expect(
+    log(page).getByRole("link", { name: event.title }),
+  ).toBeVisible();
+  await expect(
+    log(page).getByRole("link", { name: addressOf(page, hidden) }),
+  ).toBeVisible();
+  await expect(log(page).getByText("14 of 20 spots")).toHaveCount(1);
+  await shot(page, testInfo, "event-link-only");
+
+  // Nor can they share it: its link stays a link in the box.
+  await box(page).fill(addressOf(page, hidden));
+  await expect(button(page, /^Remove /)).toHaveCount(0);
+  await expect(box(page)).toHaveValue(addressOf(page, hidden));
+});
+
+test("Confirm the sender is told when only some people in the chat can see the event, and taking it off puts its link back", async ({
+  page,
+}, testInfo) => {
+  const event = madeUp(1);
+  const posted: unknown[] = [];
+  await answerWith(page, [event], { everyone: false, posted });
+  await page.goto(PAGE);
+  const address = addressOf(page, event.id);
+  await box(page).fill(`Come along ${address}`);
+  await expect(box(page)).toHaveValue(/^Come along ?$/);
+  await expect(
+    page.getByText(
+      "Only some people in this chat can see this event. The others get just the link.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "event-only-some-see");
+  // HQ is asked about this event in the open chat, and told nothing about who
+  // is in it: it knows that itself.
+  const open = await page
+    .locator('[data-chat][aria-current="true"]')
+    .getAttribute("data-chat");
+  expect(open, "the open chat's id").toBeTruthy();
+  expect(posted).toEqual([{ event: event.id, chat: open }]);
+  await click(button(page, `Remove ${event.title}`));
+  await expect(box(page)).toHaveValue(`Come along ${address}`);
+  await expect(button(page, `Remove ${event.title}`)).toHaveCount(0);
+});
+
+test("Confirm /event opens Share an event with what was typed after it, Back closes it, and the one chosen is sent as a card with no warning when everyone can see it", async ({
+  page,
+}) => {
+  const posted: unknown[] = [];
+  const study = madeUp(2, { title: "Study night" });
+  await answerWith(page, [madeUp(1), study], { posted });
+  await page.goto(PAGE);
+  await box(page).fill("/event study");
+  await click(button(page, "Send"));
+  const sheet = dialog(page);
+  await expect(button(sheet, /^Study night/)).toBeVisible();
+  await expect(button(sheet, /^Beach cleanup/)).toHaveCount(0);
+  await sheet.getByRole("searchbox").fill("nothing like it");
+  await expect(
+    sheet.getByText('No upcoming events match "nothing like it".'),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(box(page)).toBeVisible();
+
+  await box(page).fill("/event study");
+  await click(button(page, "Send"));
+  await click(button(sheet, /^Study night/));
+  await expect(button(page, "Remove Study night")).toBeVisible();
+  await expect.poll(() => posted.length).toBe(1);
+  await click(button(page, "Send"));
+  await expect(
+    log(page).getByRole("link", { name: "Study night" }),
+  ).toHaveAttribute("href", `/events/${study.id}`);
+  await expect(page.getByText(/Only some people in this chat/)).toHaveCount(0);
+});
+
+test("Confirm Share an event that gets no answer ends in Try again, and the sender is told when HQ couldn't say who can see the event", async ({
+  page,
+}, testInfo) => {
+  const event = madeUp(1);
+  let answers = false;
+  await page.route(API, async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") return route.fulfill({ status: 500 });
+    if (!request.url().includes("upcoming")) {
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: `${JSON.stringify({ events: [event] })}\n`,
+      });
+    }
+    // The first is never answered.
+    if (answers) return route.fulfill({ json: { events: [event] } });
+    answers = true;
+  });
+  await page.goto(PAGE);
+  await box(page).fill("/event");
+  await click(button(page, "Send"));
+  const again = button(dialog(page), "Try again");
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  await click(again);
+  await click(button(dialog(page), /^Beach cleanup 1/));
+  await expect(
+    page.getByText(/^Couldn't check who in this chat can see this event\./),
+  ).toBeVisible();
+  await shot(page, testInfo, "event-who-sees-unknown");
+});
+
+test("Confirm a look-alike address on another site is only a link", async ({
+  page,
+}) => {
+  const event = madeUp(1);
+  const asked = await answerWith(page, [event]);
+  await page.goto(PAGE);
+  const address = `https://else.example/events/${event.id}`;
+  await box(page).fill(address);
+  await click(button(page, "Send"));
+  await expect(log(page).getByRole("link", { name: address })).toBeVisible();
+  await expect(log(page).getByText(event.title)).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test("Confirm 10 cards that come on screen together are read in one request, an hour open asks nothing more, and one back on screen is read again", async ({
+  page,
+}) => {
+  const events = Array.from({ length: 10 }, (_, i) => madeUp(i + 1));
+  const asked = await answerWith(page, events);
+  await page.clock.install();
+  const { width } = page.viewportSize()!;
+  // Tall enough that all ten are on screen as they arrive.
+  await page.setViewportSize({ width, height: 3200 });
+  await page.goto(PAGE);
+  await expect(box(page)).toBeVisible();
+  await page.evaluate(
+    (ids) => {
+      for (const event of ids) {
+        const detail = {
+          kind: "receive",
+          chat: "jl",
+          from: "jl",
+          text: "",
+          event,
+        };
+        window.dispatchEvent(new CustomEvent("messages-test", { detail }));
+      }
+    },
+    events.map((e) => e.id),
+  );
+  await expect(log(page).getByText("14 of 20 spots")).toHaveCount(10);
+  expect(asked.map((ids) => [...ids].sort())).toEqual([
+    events.map((e) => e.id),
+  ]);
+
+  await page.clock.fastForward("01:00:00");
+  await page.clock.runFor(1000);
+  expect(asked, "nothing is asked on a timer").toHaveLength(1);
+
+  // A short window leaves cards off screen; going between the ends of the chat
+  // brings them back.
+  await page.setViewportSize({ width, height: 700 });
+  const card = (i: number) =>
+    log(page).getByRole("link", { name: events[i]!.title, exact: true });
+  for (const i of [9, 0, 9]) {
+    await card(i).scrollIntoViewIfNeeded();
+    await expect(card(i)).toBeInViewport();
+  }
+  await expect.poll(() => asked.length).toBeGreaterThan(1);
+});

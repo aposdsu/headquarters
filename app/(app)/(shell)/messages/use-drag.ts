@@ -15,17 +15,21 @@ export function useDrag(
   {
     enabled,
     onBack,
+    onSwiping,
     onTimes,
   }: {
     enabled: boolean;
     onBack: () => void;
+    /** Whether a finger is taking the pane away, so what's under it shows. */
+    onSwiping: (swiping: boolean) => void;
     onTimes: (shown: boolean) => void;
   },
 ) {
-  const latest = useRef({ onBack, onTimes });
+  const latest = useRef({ onBack, onSwiping, onTimes });
   useEffect(() => {
-    latest.current = { onBack, onTimes };
+    latest.current = { onBack, onSwiping, onTimes };
   });
+  const settling = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const el = pane.current;
     if (!el || !enabled) return;
@@ -46,7 +50,9 @@ export function useDrag(
         if (Math.abs(across) < down * 1.5) return void (from = null);
         if (across > 0 && from.x - el.getBoundingClientRect().left < EDGE) {
           doing = "back";
+          clearTimeout(settling.current);
           el.style.transition = "none";
+          latest.current.onSwiping(true);
         } else if (across < 0) {
           doing = "times";
           latest.current.onTimes(true);
@@ -76,9 +82,15 @@ export function useDrag(
         if (goes) {
           // Stays off to the side until the page has taken it away.
           el.style.transform = "translateX(100%)";
-          setTimeout(() => el.style.removeProperty("transform"), 400);
+          settling.current = setTimeout(() => {
+            el.style.removeProperty("transform");
+            latest.current.onSwiping(false);
+          }, 400);
           latest.current.onBack();
-        } else el.style.removeProperty("transform");
+        } else {
+          el.style.removeProperty("transform");
+          latest.current.onSwiping(false);
+        }
       }
       from = null;
       doing = null;
@@ -88,6 +100,11 @@ export function useDrag(
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
     return () => {
+      if (doing === "back") {
+        el.style.removeProperty("transition");
+        el.style.removeProperty("transform");
+        latest.current.onSwiping(false);
+      }
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", end);

@@ -149,6 +149,25 @@ export async function usableUploads(
   return new Set(rows.map((r) => r.id));
 }
 
+/** Everything a member uploaded to a task that HQ has since deleted, sent or not. */
+export async function deletedUploads(
+  db: Database,
+  owner: { taskId: string; memberId: string },
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: storedFiles.id })
+    .from(storedFiles)
+    .where(
+      and(
+        eq(storedFiles.kind, KIND),
+        eq(storedFiles.belongsToType, TASK_SUBMISSION),
+        eq(storedFiles.belongsToId, uploadsOf(owner.taskId, owner.memberId)),
+        isNotNull(storedFiles.deletedAt),
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
 /** What HQ knows of a file named in the answers. */
 export type UploadInfo = {
   contentType: string;

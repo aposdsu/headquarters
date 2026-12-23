@@ -539,13 +539,12 @@ describe("actOnNotification", () => {
     expect((await w.rows())[0].read_at).not.toBeNull();
     expect(await w.audits()).toBe(before + 1);
 
-    const again = await actOnNotification(w.db, w.ana, {
-      id: n.id,
-      action: "decline-spot",
-    });
-    expect(again.ok).toBe(false);
-    expect(["invalid-input", "not-found"]).toContain(again.error);
-    expect(await w.audits()).toBe(before + 1);
+    for (const action of ["decline-spot", "accept-spot"] as const) {
+      const again = await actOnNotification(w.db, w.ana, { id: n.id, action });
+      expect(again.ok, action).toBe(false);
+      expect(["invalid-input", "not-found"]).toContain(again.error);
+      expect(await w.audits()).toBe(before + 1);
+    }
   });
 
   it("Confirm an action the notification doesn't list, someone else's notification and an unknown one are refused and change nothing", async () => {

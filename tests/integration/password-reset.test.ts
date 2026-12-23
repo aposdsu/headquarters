@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import { createAuth } from "@/server/auth.ts";
 import {
+  accounts,
   members,
   outbox,
   sessions,
@@ -101,13 +102,31 @@ describe("asking for a reset link", () => {
     expect(await t.db.select().from(outbox)).toHaveLength(before);
   });
 
-  it("refuses a sixth try from one address within 15 minutes", async () => {
-    const from = "198.51.100.77";
-    const statuses = [];
-    for (let i = 0; i < 6; i++) {
-      statuses.push((await ask(`limit-${i}@example.test`, from)).status);
+  it("answers the same for the system admin login, whose password only the recovery command sets, and queues nothing", async () => {
+    const { id } = await createAccount(t.db, {
+      email: "system-login@example.test",
+      password: "the-first-password",
+      name: "System admin",
+    });
+    await t.db
+      .update(accounts)
+      .set({ isSystemAdmin: true })
+      .where(eq(accounts.id, id));
+    const unknown = await ask("nobody-3@example.test");
+    const system = await ask("system-login@example.test");
+    expect(system.status).toBe(unknown.status);
+    expect(await system.json()).toEqual(await unknown.json());
+    expect(await queued(id)).toEqual([]);
+  });
+
+  it("refuses a sixth try for one account within 15 minutes, wherever it's from, and answers the same with no account", async () => {
+    const id = await member("limit@example.test");
+    for (const email of ["limit@example.test", "no-limit@example.test"]) {
+      const statuses = [];
+      for (let i = 0; i < 6; i++) statuses.push((await ask(email)).status);
+      expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
     }
-    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(await queued(id)).toHaveLength(5);
   });
 });
 

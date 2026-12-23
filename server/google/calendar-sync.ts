@@ -133,7 +133,11 @@ function request<T>(
   deps: Deps,
   url: string,
   schema: z.ZodType<T>,
-  init: { method?: string; body?: unknown } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<T> {
   return googleRequest(
     { db, account: "calendar", url: googleUrl(url, deps.env), schema, ...init },
@@ -692,6 +696,8 @@ async function attendeesOf(db: Database, eventId: string) {
 }
 
 const Copy = GoogleEvent.partial({ id: true }).extend({
+  /** Names this version of it: another one means something changed. */
+  etag: z.string().optional(),
   attendees: z
     .array(
       z.object({ email: z.string(), responseStatus: z.string().optional() }),
@@ -1086,6 +1092,10 @@ type SyncOptions = {
   makingCalendar?: boolean;
 };
 
+/** Google refused a write because its copy isn't the version HQ read anymore. */
+const isOutOfDate = (error: unknown) =>
+  error instanceof GoogleRequestFailed && error.status === 412;
+
 // A change saved while Google answers starts the event over, this many times
 // at most before the row is tried again later.
 const PASSES = 5;
@@ -1109,7 +1119,12 @@ async function syncEvent(
   await step(`${prefix}sync`, async () => {
     try {
       for (let pass = 0; pass < PASSES; pass++) {
-        if (await syncOnce(db, deps, eventId, options)) return;
+        try {
+          if (await syncOnce(db, deps, eventId, options)) return;
+        } catch (error) {
+          // Google's copy changed since it was read, so it's read again.
+          if (!isOutOfDate(error)) throw error;
+        }
       }
       throw new Error("The event kept changing while Google was answering.");
     } catch (error) {
@@ -1244,7 +1259,8 @@ async function syncOnce(
     const queued = await target.queueCreate();
     if (
       queued &&
-      (await getGoogleConnection(db, "calendar"))?.status === "connected"
+      (await getGoogleConnection(db, "calendar", deps.env))?.status ===
+        "connected"
     ) {
       await deliverSoon(deps.qstash);
     }
@@ -1282,7 +1298,7 @@ async function syncOnce(
       copy !== null &&
       last?.sentHash === sentHash(details, attendees) &&
       last.returnedHash === detailsHash(copy);
-    return { body: { ...details, attendees }, told };
+    return { body: { ...details, attendees }, told, etag: copy?.etag };
   };
 
   const current = await settleCopies(db, deps, eventId, recorded, destination);
@@ -1303,7 +1319,14 @@ async function syncOnce(
       // With no copy there anymore, the guests hear of it from the one made next.
       told =
         before.told ||
-        (await updateCopy(db, deps, eventId, current, before.body));
+        (await updateCopy(
+          db,
+          deps,
+          eventId,
+          current,
+          before.body,
+          before.etag,
+        ));
     }
     const moved = await sendTo(
       db,
@@ -1327,7 +1350,15 @@ async function syncOnce(
     makingCalendar,
     isCurrent,
     // The guests hear of each change once.
-    () => writeEvent(db, deps, destination, last.body, !told && !last.told),
+    () =>
+      writeEvent(
+        db,
+        deps,
+        destination,
+        last.body,
+        !told && !last.told,
+        last.etag,
+      ),
   );
   if (written !== "ready") {
     // Writing a cancelled event would invite its guests again. A copy moved
@@ -1360,19 +1391,24 @@ const writtenAs = (body: InvitingBody, answer: Omit<GoogleEvent, "id">) => ({
   returnedHash: detailsHash(answer),
 });
 
+/**
+ * With an `etag`, Google takes the write only while its copy is still that
+ * version, so a guest who answers after HQ read the answers keeps theirs.
+ */
 async function replaceCopy(
   db: Database,
   deps: Deps,
   googleCalendarId: string,
   body: InvitingBody,
   tellGuests: boolean,
+  etag?: string,
 ): Promise<Written> {
   const answer = await request(
     db,
     deps,
     eventUrl(googleCalendarId, body.id, updatesTo(tellGuests)),
     Copy,
-    { method: "PUT", body },
+    { method: "PUT", body, headers: etag ? { "If-Match": etag } : {} },
   );
   return writtenAs(body, answer);
 }
@@ -1387,10 +1423,18 @@ async function updateCopy(
   eventId: string,
   googleCalendarId: string,
   body: InvitingBody,
+  etag?: string,
 ): Promise<boolean> {
   const sending = await noteSending(db, eventId, googleCalendarId);
   try {
-    const written = await replaceCopy(db, deps, googleCalendarId, body, true);
+    const written = await replaceCopy(
+      db,
+      deps,
+      googleCalendarId,
+      body,
+      true,
+      etag,
+    );
     await rememberWrite(db, eventId, written);
   } catch (error) {
     if (hasEnded(error)) {
@@ -1471,10 +1515,12 @@ async function writeEvent(
   googleCalendarId: string,
   body: InvitingBody,
   tellGuests: boolean,
+  etag?: string,
 ): Promise<Written> {
-  const put = () => replaceCopy(db, deps, googleCalendarId, body, tellGuests);
+  const put = (match?: string) =>
+    replaceCopy(db, deps, googleCalendarId, body, tellGuests, match);
   try {
-    return await put();
+    return await put(etag);
   } catch (error) {
     if (!isGone(error)) throw error;
     try {

@@ -8,14 +8,17 @@ import type {
   ChatState,
   CommandOf,
   MessagesEvent,
+  MessageView,
 } from "../../../../lib/messages/contract.ts";
 import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
-import { itemsFor, type MessageRow } from "../view.ts";
+import { markRead } from "../read.ts";
+import { showChat, unseenChat } from "../unseen.ts";
+import { itemsFor, unreadIn, type MessageRow } from "../view.ts";
 import type { Visible } from "../visible.ts";
 
 /** What `may` needs to know, from HQ's last states. */
-function asked(
+export function asked(
   sql: SqlStorage,
   { memberId, chatId, seat }: Visible,
 ): { person: MayPerson; chat: MayChat } {
@@ -93,25 +96,33 @@ function send(
   // Refused and not left out: whoever sent it would think it was all there.
   if (
     message.files?.length ||
-    message.event ||
     message.poll ||
     message.replyTo ||
     message.mentions?.length
   )
     throw new Refused("bad-request");
 
+  const unseen = unseenChat(sql, chatId);
   const at = Date.now();
   const n = nextNumber(sql, chatId);
   const silent = message.silent ?? false;
+  // Only which event it is: HQ says what each person may see of it, each time.
+  const card = message.event
+    ? JSON.stringify({
+        kind: "event",
+        eventId: message.event,
+      } satisfies MessageView["card"])
+    : null;
   sql.exec(
-    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, silent)
-     VALUES (?, ?, ?, 'message', ?, ?, ?, ?)`,
+    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, card, silent)
+     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?)`,
     chatId,
     n,
     messageId,
     memberId,
     text,
     at,
+    card,
     silent ? 1 : 0,
   );
   const row: MessageRow = {
@@ -125,8 +136,19 @@ function send(
     deleted_at: null,
     removed_at: null,
     line: null,
+    card,
     silent: silent ? 1 : 0,
   };
+  // The first message anyone has written there. Whoever didn't know of the chat
+  // gets the whole of it first, on every tab, the one that wrote this included.
+  if (unseen)
+    showChat(
+      chapter,
+      chatId,
+      ({ memberId: theirs, seat }) =>
+        seat.inChat && theirs !== unseen.startedBy,
+      { withPeople: false },
+    );
   chapter.tellChat(
     chatId,
     at,
@@ -136,8 +158,25 @@ function send(
     }),
     connection,
   );
+  // Read is what was on screen, so not for a message sent from another chat, or
+  // after waiting offline. Only when that clears something: it's one more row,
+  // in place of the one this tab would write by saying it has read them.
+  const onScreen = chapter.connections.attached(connection).chatId === chatId;
+  if (onScreen && unreadIn(sql, place).count > 0) markRead(chapter, place, n);
   return sent(n, at);
 }
 
 /** Sending a message, and passing it on. */
-export default { name: "sending", commands: { send } } satisfies Part;
+export default {
+  name: "sending",
+  commands: { send },
+  erased: {
+    message: ({ sql }, chatId, messageId) => {
+      sql.exec(
+        "UPDATE messages SET card = NULL WHERE chat_id = ? AND id = ?",
+        chatId,
+        messageId,
+      );
+    },
+  },
+} satisfies Part;

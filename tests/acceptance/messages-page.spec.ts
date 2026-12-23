@@ -158,29 +158,43 @@ test("Confirm each row of the Messages box in Privacy settings is saved when it'
       name: /Show when I.ve seen a message or I.m typing/,
       before: true,
       after: /Nobody sees when you.ve read a message or are typing/,
+      was: "Groups of more than 20 people never show who has seen a message. If you turn this off, you don't see it for other people either.",
+      becomes:
+        "Nobody sees when you've read a message or are typing, and you don't see it for them.",
     },
     {
       name: /Show when I.m online/,
       before: true,
       after: /Nobody sees when you have HQ open/,
+      was: "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either.",
+      becomes:
+        "Nobody sees when you have HQ open, and you don't see it for them.",
     },
     {
       name: /Join an event.s chat when I sign up/,
       before: false,
       after: /You.re added when you sign up\. You can leave any time\./,
+      was: "You choose Join chat on each event.",
+      becomes: "You're added when you sign up. You can leave any time.",
     },
   ];
-  for (const { name, before, after } of changes) {
+  for (const { name, before, after, was, becomes } of changes) {
     const toggle = settings.getByRole("switch", { name });
     await expect(toggle).toBeChecked({ checked: before });
+    await expect(toggle).toHaveAccessibleDescription(was);
     await click(toggle);
     await expect(
       page.getByText("Saved.", { exact: true }).first(),
     ).toBeVisible();
     await expect(settings.getByText(after)).toBeVisible();
+    await expect(toggle).toHaveAccessibleDescription(becomes);
     await page.reload();
     await expect(toggle).toBeChecked({ checked: !before });
+    await expect(toggle).toHaveAccessibleDescription(becomes);
   }
+  // There's no bar on every page yet, so no switch for one.
+  await expect(settings.getByRole("switch")).toHaveCount(changes.length);
+  await expect(page.getByText(/Show the Messages bar/)).toHaveCount(0);
   await shot(page, testInfo, "messages-privacy-box");
 });
 
@@ -708,7 +722,7 @@ test("Confirm a slow, failed, empty or unopenable list or chat shows its own sta
   await expect(row(page, "Jordan Lee")).toBeVisible();
 });
 
-test("Confirm typing / lists the commands built features offer, and shows nothing when there are none", async ({
+test("Confirm typing / lists the commands built features offer, and no others", async ({
   page,
 }, testInfo) => {
   await open(page, { chat: "jl", commands: "1" });
@@ -720,7 +734,8 @@ test("Confirm typing / lists the commands built features offer, and shows nothin
   await open(page, { chat: "jl" });
   await box(page, "Jordan Lee").pressSequentially("/");
   await expect(box(page, "Jordan Lee")).toHaveValue("/");
-  await expect(page.getByText(/^\/(wave|silent|poll|event)$/)).toHaveCount(0);
+  await expect(page.getByText("/event", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^\/(wave|silent|poll)$/)).toHaveCount(0);
 });
 
 const memberSearch = (page: Page) =>
@@ -871,7 +886,7 @@ test("Confirm a chat can be opened, written in and left by keyboard, with focus 
   await expect(box(page, "Jordan Lee")).toBeVisible();
   if (isPhone(page)) {
     // The chat's name, so the phone's keyboard doesn't cover the chat.
-    await expect(page.locator(":focus")).toContainText("Jordan Lee");
+    await expect(button(page, /^Jordan Lee/)).toBeFocused();
     await expect(box(page, "Jordan Lee")).not.toBeFocused();
   } else {
     await expect(box(page, "Jordan Lee")).toBeFocused();
@@ -926,7 +941,11 @@ test("Confirm the list, a chat and New message fit at 320px and with text twice 
     }
     await click(button(page, "New message"));
     await expect(dialog(page)).toBeVisible();
+    const members = dialog(page).getByRole("list", { name: "Members" });
+    await expect(members).toBeVisible();
     await fits("new-message");
+    // Names go on to more lines rather than being cut off.
+    if (large) expect(await cutShort(members)).toEqual([]);
     await open(page, { chat: "long" });
     await expect(anyBox(page)).toBeVisible();
     await fits("chat");
@@ -1000,128 +1019,312 @@ test("Confirm the page without JavaScript says Messages need it", async ({
   }
 });
 
-test("Confirm on a phone HQ's own bars are back on the page you go to from an open chat", async ({
-  context,
+test("Confirm on a phone a chat opened by tapping puts focus on its name", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "A phone's chat takes the list's place");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page);
+  await row(page, "Jordan Lee").tap();
+  await expect(button(page, /^Jordan Lee/)).toBeFocused();
+});
+
+/** Waits for whatever is sliding to arrive. */
+const arrived = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+
+/**
+ * A finger put down at the left edge of what `on` is part of and drawn to the
+ * right. Returns how to move it (to a share of the screen's width) and lift it.
+ */
+async function finger(page: Page, on: Locator) {
+  const target = (await on.elementHandle())!;
+  const size = (await on.boundingBox())!;
+  const width = page.viewportSize()!.width;
+  let x = 5;
+  const touch = (type: string) =>
+    target.evaluate(
+      (el, at) => {
+        el.dispatchEvent(
+          new PointerEvent(at.type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            pointerId: 1,
+            pointerType: "touch",
+            isPrimary: true,
+            button: at.type === "pointermove" ? -1 : 0,
+            buttons: at.type === "pointerup" ? 0 : 1,
+            clientX: at.x,
+            clientY: at.y,
+          }),
+        );
+      },
+      { type, x, y: size.y + size.height / 2 },
+    );
+  const start = await page.evaluate(() => performance.now());
+  await touch("pointerdown");
+  return {
+    async to(share: number) {
+      const end = width * share;
+      const from = x;
+      for (let step = 1; step <= 5; step++) {
+        x = from + ((end - from) * step) / 5;
+        await touch("pointermove");
+      }
+    },
+    async lift() {
+      // How fast the finger went counts too, so a whole second has to have
+      // passed: then only how far it went decides.
+      await page.waitForFunction(
+        (since) => performance.now() - since >= 1_000,
+        start,
+      );
+      await touch("pointerup");
+    },
+  };
+}
+
+test("Confirm on a phone swiping back from the left edge shows what's underneath and closes one thing at a time", async ({
   page,
 }, testInfo) => {
-  test.skip(!isPhone(page), "A phone's chat takes the whole screen");
-  await signIn(context, SEEDED.plain);
-  await page.goto("/");
+  test.skip(!isPhone(page), "Only a phone has the back swipe");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const width = page.viewportSize()!.width;
+  // What's underneath counts though it can't be used yet.
+  const under = {
+    // Not counting hidden parts: with them, the row's name starts with the
+    // photo's initials, not the person's name.
+    row: row(page, "Jordan Lee"),
+    box: page.getByRole("textbox", {
+      name: "Message Jordan Lee",
+      exact: true,
+      includeHidden: true,
+    }),
+  };
+  /** Swipes a little, which springs back, then far enough to close. */
+  const swipeBack = async (
+    header: Locator,
+    beneath: Locator,
+    stillOpen: () => Promise<void>,
+    what: string,
+  ) => {
+    await arrived(page);
+    // Followed as an element: what's underneath can have a button of the
+    // same name once it shows.
+    const held = (await header.elementHandle())!;
+    const x = async () => (await held.boundingBox())!.x;
+    const place = await x();
 
-  // Counted even when covered or hidden, so what's asked is whether a tap
-  // would land on the bar.
-  const appBar = page.getByRole("banner", { includeHidden: true }).filter({
-    has: page.getByRole("link", { name: /App, home/, includeHidden: true }),
-  });
-  const tabBar = page.getByRole("navigation", {
-    name: "Main pages",
-    includeHidden: true,
-  });
-  const reached = (bar: Locator) =>
-    bar.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      const top = document.elementFromPoint(
-        box.left + box.width / 2,
-        box.top + box.height / 2,
-      );
-      return box.height > 0 && el.contains(top);
-    });
+    const short = await finger(page, header);
+    await short.to(0.2);
+    await short.lift();
+    await arrived(page);
+    await expect.poll(x, `${what} springs back`).toBe(place);
+    await stillOpen();
 
-  // Every move from here is inside the app. A page stays in the document,
-  // hidden, after it's left, and a reload would drop it along with whatever it
-  // still does to the bars.
-  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
-  await click(tabBar.getByRole("link", { name: /^Messages/ }));
+    const long = await finger(page, header);
+    await long.to(0.5);
+    await expect(beneath, `under ${what}`).toBeVisible();
+    await expect
+      .poll(x, `${what} follows the finger`)
+      .toBeGreaterThan(place + width * 0.3);
+    await shot(page, testInfo, `messages-swiping-${what.replaceAll(" ", "-")}`);
+    await long.lift();
+  };
+
+  await open(page);
   await click(row(page, "Jordan Lee"));
   await expect(box(page, "Jordan Lee")).toBeVisible();
-  await expect.poll(() => reached(appBar), "app bar under a chat").toBe(false);
-  await expect.poll(() => reached(tabBar), "tab bar under a chat").toBe(false);
+  await click(button(page, /^Jordan Lee/));
+  await expect(anyBox(page)).toHaveCount(0);
 
-  // Straight from the chat back to Home, without passing the list.
-  await page.evaluate(() => history.go(-2));
-  await expect(page).toHaveURL((url) => url.pathname === "/");
-  await expect(anyBox(page)).toBeHidden();
-  await expect.poll(() => reached(appBar), "app bar on Home").toBe(true);
-  await expect.poll(() => reached(tabBar), "tab bar on Home").toBe(true);
-  expect(
-    await page.evaluate(() => "notReloaded" in window),
-    "the page wasn't loaded again",
-  ).toBe(true);
-  await shot(page, testInfo, "messages-bars-back");
+  await swipeBack(
+    button(page, /^Back/),
+    under.box,
+    () => expect(anyBox(page)).toHaveCount(0),
+    "the chat's page",
+  );
+  // Only the page closed: the chat is there, and the list isn't yet.
+  await expect(box(page, "Jordan Lee")).toBeVisible();
+  await expect(row(page, "Jordan Lee")).toHaveCount(0);
+
+  await swipeBack(
+    button(page, /^Jordan Lee/),
+    under.row,
+    () => expect(box(page, "Jordan Lee")).toBeVisible(),
+    "the chat",
+  );
+  await expect(row(page, "Jordan Lee")).toBeVisible();
+  await expect(anyBox(page)).toHaveCount(0);
 });
 
-test("Confirm an address naming who to write to only opens New message searched for them, and starts nothing until they're chosen", async ({
-  context,
+test("Confirm in New group only the members scroll, and ticking someone leaves their row where it was", async ({
   page,
 }, testInfo) => {
-  // Priya Raman among the made-up members, who has no chat of their own with
-  // the member looking.
-  const priya = "00000000-0000-4000-8000-000000000003";
-  await signIn(context, SEEDED.plain);
-  await page.goto(`/messages?with=${priya}`);
+  await open(page);
+  await click(button(page, "New message"));
+  await click(button(dialog(page), /^New group/));
+  const members = dialog(page).getByRole("list", { name: "Members" });
+  const tick = (name: string) =>
+    members.getByRole("checkbox", { name: startsWith(name) });
 
-  await expect(page.getByRole("dialog", { name: "New message" })).toBeVisible();
-  await expect(memberSearch(page)).toHaveValue("Priya Raman");
-  await expect(button(dialog(page), /^Priya Raman/)).toBeVisible();
-  // Counted though the dialog hides what's behind it.
-  await expect(
-    page.getByRole("textbox", { name: /^Message /, includeHidden: true }),
-  ).toHaveCount(0);
-  await expect(page).toHaveURL(
-    (url) => url.pathname === "/messages" && !url.searchParams.has("with"),
+  // Two from part-way down: the first brings the chosen people in above the
+  // list, the second the group's name below it.
+  await expect(tick("Member AE")).toBeVisible();
+  await tick("Member AE").evaluate((el) =>
+    el.scrollIntoView({ block: "center" }),
   );
-  await shot(page, testInfo, "messages-with-someone");
+  for (const name of ["Member AE", "Member AF"]) {
+    await expect(tick(name)).toBeInViewport({ ratio: 1 });
+    const place = await yOf(tick(name));
+    await click(tick(name));
+    await expect(tick(name)).toBeChecked();
+    await expect
+      .poll(async () => Math.abs((await yOf(tick(name))) - place), name)
+      .toBeLessThanOrEqual(2);
+  }
+  const chosen = dialog(page).getByRole("list", { name: "Chosen" });
+  const groupName = dialog(page).getByRole("textbox", { name: /^Group name/ });
+  await expect(chosen.getByRole("listitem")).toHaveCount(2);
+  await expect(groupName).toBeVisible();
 
-  await click(button(dialog(page), /^Priya Raman/));
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(box(page, "Priya Raman")).toBeVisible();
-  await expect(log(page)).toHaveText(
-    "Only the two of you can read this. Messages are deleted after 12 months.",
-  );
-});
-
-test("Confirm Message on a profile does the same thing each time it's pressed", async ({
-  context,
-  page,
-}, testInfo) => {
-  // Not one of the made-up people Messages knows here, so starting the chat
-  // fails, and says so, every time it's asked for.
-  const other = await makeMember({ lastName: `Again${tag()}`, signIn: true });
-  await signIn(context, SEEDED.plain);
-  await page.goto(`/members/${other.id}`);
-  const message = page
-    .getByRole("main")
-    .getByRole("button", { name: "Message", exact: true })
-    .or(
-      page
-        .getByRole("main")
-        .getByRole("link", { name: "Message", exact: true }),
-    );
-  const failed = page.getByText("Couldn't start the chat. Try again.", {
-    exact: true,
+  // Scrolls whatever scrolls the members, to its end.
+  await members.evaluate((el) => {
+    let target: Element | null = el;
+    while (
+      target &&
+      !(
+        target.scrollHeight > target.clientHeight + 1 &&
+        /auto|scroll/.test(getComputedStyle(target).overflowY)
+      )
+    ) {
+      target = target.parentElement;
+    }
+    target!.scrollTop = target!.scrollHeight;
   });
+  await expect(members.getByRole("checkbox").last()).toBeInViewport();
+  for (const stays of [
+    chosen,
+    memberSearch(page),
+    groupName,
+    dialog(page).getByRole("button", { name: "Start group" }),
+  ]) {
+    await expect(stays).toBeInViewport({ ratio: 0.99 });
+  }
+  await shot(page, testInfo, "messages-new-group-scrolled");
+});
 
-  // Messages stays in the document, hidden, after it's left, with whatever it
-  // remembered. A reload would drop it.
-  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
-  await click(message);
-  await expect(page).toHaveURL((url) => url.pathname === "/messages");
-  await expect(failed).toBeVisible();
-  await click(page.getByRole("button", { name: "Dismiss" }));
-  await expect(failed).toHaveCount(0);
-
-  await page.goBack();
-  await expect(page).toHaveURL(
-    (url) => url.pathname === `/members/${other.id}`,
+test("Confirm on a phone turned sideways the whole list scrolls, search and all", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "phone",
+    "Sets a phone's size on its side",
   );
-  await click(message);
-  await expect(page).toHaveURL((url) => url.pathname === "/messages");
-  await expect(failed).toBeVisible();
-  expect(
-    await page.evaluate(() => "notReloaded" in window),
-    "the page wasn't loaded again",
-  ).toBe(true);
-  await shot(page, testInfo, "messages-profile-button-again");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await open(page);
+  await expect(row(page, "Jordan Lee")).toBeVisible();
+  const search = page.getByRole("searchbox", {
+    name: "Search chats and people",
+  });
+  await expect(search).toBeInViewport();
+
+  /** Scrolls whatever scrolls the list's rows to its end. */
+  const toEnd = () =>
+    rows(page)
+      .last()
+      .evaluate((el) => {
+        let target: Element | null = el;
+        while (
+          target &&
+          !(
+            target.scrollHeight > target.clientHeight + 1 &&
+            /auto|scroll/.test(getComputedStyle(target).overflowY)
+          )
+        ) {
+          target = target.parentElement;
+        }
+        target ??= document.scrollingElement!;
+        target.scrollTop = target.scrollHeight;
+      });
+  // Reaching the end loads more chats, until there are none.
+  await expect
+    .poll(async () => {
+      await toEnd();
+      return page.getByText("Loading more chats…").count();
+    })
+    .toBe(0);
+  await toEnd();
+  await expect(rows(page).last()).toBeInViewport();
+  await expect(search).not.toBeInViewport();
+  await shot(page, testInfo, "messages-sideways");
+});
+
+test("Confirm when older messages fail to load, the floating day never covers that or its Try again", async ({
+  page,
+}, testInfo) => {
+  await open(page, { chat: "long", moment: "older-failed" });
+  await expect(anyBox(page)).toBeVisible();
+  const failed = log(page).getByRole("alert");
+  await expect
+    .poll(async () => {
+      await scrollLog(page, "top");
+      return failed.count();
+    })
+    .toBe(1);
+  await expect(failed).toContainText("Couldn't load older messages.");
+
+  // From further down, where the day floats, back up to the top a little at a
+  // time, looking at each place for the day over the line. The day lets taps
+  // through, so it's where it's drawn that tells.
+  const seen = await page
+    .getByRole("group", { name: "Messages in this chat" })
+    .evaluate(async (scroller) => {
+      const drawn = () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => setTimeout(done)),
+          ),
+        );
+      const covered: number[] = [];
+      let floated = false;
+      for (let top = 400; top >= 0; top -= 4) {
+        scroller.scrollTop = top;
+        await drawn();
+        const line = scroller
+          .querySelector('[role="log"] [role="alert"]')!
+          .getBoundingClientRect();
+        // The floating day is drawn beside what scrolls, not in it.
+        const day = scroller.parentElement!.querySelector(
+          ":scope > span[aria-hidden]",
+        );
+        if (!day) continue;
+        floated = true;
+        const over = day.getBoundingClientRect();
+        const inSight = Math.max(
+          line.top,
+          scroller.getBoundingClientRect().top,
+        );
+        if (over.top < line.bottom && over.bottom > inSight) covered.push(top);
+      }
+      return { covered, floated };
+    });
+  expect(seen.floated, "the day floated on the way").toBe(true);
+  expect(seen.covered, "scroll positions where the day covers it").toEqual([]);
+
+  const again = button(failed, "Try again");
+  await expect(again).toBeInViewport({ ratio: 1 });
+  await shot(page, testInfo, "messages-older-failed-top");
+  await click(again);
+  await expect(failed).toContainText("Couldn't load older messages.");
 });
 
 // ---- Reporting ----

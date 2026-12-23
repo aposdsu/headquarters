@@ -22,6 +22,7 @@ import { letIn } from "./parts/access.ts";
 import * as registry from "./registry.ts";
 import { runSteps } from "./steps.ts";
 import { tables } from "./tables.ts";
+import { unseenChat } from "./unseen.ts";
 import { mayUse, visible } from "./visible.ts";
 
 /** Who a connection the Worker let through is for. Never passed on from outside. */
@@ -195,9 +196,11 @@ export class ChapterMessages extends DurableObject<Env> {
       // Asked of each member with a tab open, not of everyone in the chat: that
       // reads one row for each, however big the chat is.
       tellChat: (chatId, sentAt, eventFor, besides) => {
+        const unseen = unseenChat(sql, chatId);
         for (const memberId of this.connections.memberIds()) {
           const place = visible(sql, memberId, chatId);
           if (!place?.seat.inChat || !place.at(sentAt)) continue;
+          if (unseen && unseen.startedBy !== memberId) continue;
           const event = eventFor(place);
           for (const to of this.connections.of(memberId))
             if (to !== besides) send(to, event);
@@ -206,6 +209,10 @@ export class ChapterMessages extends DurableObject<Env> {
       fill: (place, messages) => {
         for (const part of registry.parts)
           part.fill?.(chapter, place, messages);
+      },
+      eraseKept: (chatId, messageId) => {
+        for (const part of registry.parts)
+          part.erased?.message?.(chapter, chatId, messageId);
       },
     };
     return chapter;

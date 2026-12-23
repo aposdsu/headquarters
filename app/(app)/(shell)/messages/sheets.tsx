@@ -71,12 +71,16 @@ export function Sheets({
         </DialogContent>
       </Dialog>
       <Dialog {...props("extra", extra !== null)}>
-        <DialogContent
-          title={extra?.title ?? ""}
-          footer={extra?.footer ?? null}
-        >
-          {extra?.body}
-        </DialogContent>
+        {extra && "Whole" in extra ? (
+          <extra.Whole />
+        ) : (
+          <DialogContent
+            title={extra?.title ?? ""}
+            footer={extra?.footer ?? null}
+          >
+            {extra?.body}
+          </DialogContent>
+        )}
       </Dialog>
     </>
   );

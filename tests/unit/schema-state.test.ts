@@ -84,6 +84,33 @@ describe("schemaState", () => {
     expect(leaves).toEqual(["m2", "m3"]);
   });
 
+  it("doesn't take an index whose keys are in another order for a change, so two migrations after a handwritten one don't clash", () => {
+    const f = folder();
+    const indexed = f.add(1, "start", START, (t) => {
+      t[PEOPLE].indexes.people_email_idx = index("email");
+    });
+    // What drizzle-kit writes for a migration made with --custom.
+    const byHand = f.add(2, "m1", indexed, (t) => {
+      const [column] = index("email").columns;
+      t[PEOPLE].indexes.people_email_idx = {
+        columns: [
+          { isExpression: column.isExpression, expression: column.expression },
+        ],
+        name: "people_email_idx",
+      };
+    });
+    for (const [day, name] of [
+      [3, "b"],
+      [4, "c"],
+    ] as const) {
+      f.add(day, "m2", byHand, (t) => {
+        t[PEOPLE].indexes.people_email_idx = index("email");
+        t[PEOPLE].columns[name] = { name };
+      });
+    }
+    expect(schemaState(f.dir).leaves).toEqual(["m3", "m4"]);
+  });
+
   const dropColumn = (t: Tables) => {
     delete t[PEOPLE].columns.email;
   };

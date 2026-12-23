@@ -88,13 +88,7 @@ const start = defineAction({
     }
 
     if (kind === "group") {
-      const limit = await groupLimit(tx);
-      if (people.length > limit) {
-        throw refuse(
-          "group-full",
-          `A group can have ${limit} people, you included.`,
-        );
-      }
+      refuseFullGroup(people.length, await groupLimit(tx));
     }
     const [taken] = await tx
       .select({ id: chats.id })
@@ -129,8 +123,18 @@ const start = defineAction({
   audit: () => null,
 });
 
+/** Refuses a group of more people than one can have. */
+export function refuseFullGroup(size: number, limit: number) {
+  if (size > limit) {
+    throw refuse(
+      "group-full",
+      `A group can have ${limit} people, you included.`,
+    );
+  }
+}
+
 /** Refuses in the same words whatever the reason, so it never says why. */
-async function everyoneCanGetMessages(
+export async function everyoneCanGetMessages(
   tx: Database,
   memberIds: string[],
   kind: "direct" | "group",

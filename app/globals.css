@@ -35,6 +35,29 @@
   }
 }
 
+/* Messages with one thing at a time, each over the last: phones, and tablets
+   whose list would be too narrow to read. And with its list beside the chat. */
+@custom-variant one-pane {
+  @media (width < 48rem) {
+    @slot;
+  }
+  @media (width >= 48rem) and (width < 64rem) {
+    :where(html[data-one-message-pane]) & {
+      @slot;
+    }
+  }
+}
+@custom-variant two-panes {
+  @media (width >= 64rem) {
+    @slot;
+  }
+  @media (width >= 48rem) and (width < 64rem) {
+    :where(html:not([data-one-message-pane])) & {
+      @slot;
+    }
+  }
+}
+
 /* Color tokens: light here, dark below, so HQ follows the device. The shadcn
    variables, then HQ's own tokens. Only the tokens a built screen uses so far;
    add the rest as screens need them. */
@@ -401,10 +424,20 @@
 }
 
 /* On a phone, a page that covers the screen covers these bars too, so they
-   can't be reached behind it. */
+   can't be reached behind it. The same goes for a tablet's bars and rail while
+   its Messages show one thing at a time. */
 @media (width < 48rem) {
   body:has([data-covers-page])
     :is([data-app-bar], [data-bottom-bar]):not([data-covers-page] *) {
+    visibility: hidden;
+  }
+}
+@media (width >= 48rem) and (width < 64rem) {
+  html[data-one-message-pane]
+    body:has([data-covers-page])
+    :is([data-app-bar], [data-rail], [data-bottom-bar]):not(
+      [data-covers-page] *
+    ) {
     visibility: hidden;
   }
 }

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getRequestAccess } from "@/server/request";
 import { getVenmoAccount, setsVenmo } from "@/server/store";
+import { KeptPage } from "@/components/kept-page";
 import { NoPermission } from "../../frame";
 import { MoneyForm } from "./money-form";
 
@@ -17,6 +18,16 @@ export default async function MoneySettingsPage() {
   if (!access) notFound();
   if (!(await isOn(db, "dues", access)) && !(await isOn(db, "store", access)))
     notFound();
-  if (!(await setsVenmo(db, access))) return <NoPermission />;
-  return <MoneyForm saved={(await getVenmoAccount(db)) ?? ""} />;
+  if (!(await setsVenmo(db, access))) {
+    return (
+      <KeptPage lost="not-allowed">
+        <NoPermission />
+      </KeptPage>
+    );
+  }
+  return (
+    <KeptPage>
+      <MoneyForm saved={(await getVenmoAccount(db)) ?? ""} />
+    </KeptPage>
+  );
 }

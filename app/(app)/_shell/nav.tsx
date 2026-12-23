@@ -37,7 +37,10 @@ import { usePathname } from "next/navigation";
 import { createContext, use, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { MenuGroup, MenuIcon, MenuItem } from "@/server/menu";
+import { Counter } from "@/components/ui/label";
+import { BellBadge } from "./bell";
 import type { Shell } from "./load";
+import { countWords, useMessagesCount, withCount } from "./messages-count";
 
 // The icon for each destination, the same in the sidebar, the rail and the
 // phone drawer.
@@ -190,15 +193,17 @@ function NavLink({
   onNavigate?: () => void;
 }) {
   const Icon = ICONS[item.icon];
+  const count = useMessagesCount();
+  const unread = item.href === "/messages" && count ? count : null;
   const props = {
     onClick: onNavigate,
     "aria-current": current ? ("page" as const) : undefined,
-    "aria-label": iconsOnly ? item.label : undefined,
+    "aria-label": iconsOnly ? withCount(item.label, unread) : undefined,
     title: iconsOnly ? item.label : undefined,
     className: cn(
       "text-fg-default focus-inside",
       iconsOnly
-        ? "flex min-h-8 w-10 items-center justify-center rounded-md hover:bg-control-hover"
+        ? "relative flex min-h-8 w-10 items-center justify-center rounded-md hover:bg-control-hover"
         : navItem(size),
       current && "bg-control-hover font-semibold",
     ),
@@ -207,6 +212,15 @@ function NavLink({
     <>
       <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
       {!iconsOnly && <span className="min-w-0">{item.label}</span>}
+      {unread !== null &&
+        (iconsOnly ? (
+          <BellBadge count={unread} ring="canvas" dot />
+        ) : (
+          <span className="ml-auto flex h-[1lh] items-center">
+            <Counter>{countWords(unread)}</Counter>
+            <span className="sr-only"> unread</span>
+          </span>
+        ))}
     </>
   );
   // The chapter's links open in a new tab.

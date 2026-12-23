@@ -17,7 +17,7 @@ import { endOtherSessions } from "./sessions.ts";
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
-async function isSystemAdminAccount(db: Database, accountId: string) {
+export async function isSystemAdminAccount(db: Database, accountId: string) {
   const [account] = await db
     .select({ isSystemAdmin: accounts.isSystemAdmin })
     .from(accounts)

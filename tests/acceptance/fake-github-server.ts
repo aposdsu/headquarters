@@ -9,6 +9,8 @@
 //   GET  /repos/{owner}/{name}/installation           app JWT -> {id}
 //   POST /app/installations/{id}/access_tokens              app JWT -> {token, expires_at}
 //   POST /repos/{owner}/{name}/issues                 installation token -> {number, html_url}
+//   GET  /repos/{owner}/{name}/issues                 installation token -> issues, newest first
+//     (labels, state, per_page and page; only open ones unless state=all)
 //   GET  /{owner}/{name}/issues/{number}              the issue's page (html_url)
 // The app JWT must be RS256, signed with the test private key, with the test app
 // id as its issuer and no more than 10 minutes long.
@@ -45,6 +47,7 @@ export type FakeIssue = {
   body: string;
   labels: string[];
   html_url: string;
+  closed?: boolean;
 };
 
 const REPO = `/repos/${GITHUB_APP_REPOSITORY}`;
@@ -87,15 +90,25 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
 
 /**
  * Starts the fake on `port` (0: any free port). Set `down` to make every
- * GitHub call answer 503.
+ * GitHub call answer 503, and `loseAnswer` to have the next issue filed but
+ * its answer never arrive.
  */
 export async function startFakeGitHub(port = 0) {
   const issues: FakeIssue[] = [];
   const tokens = new Set<string>();
-  const fake = { url: "", issues, down: false, close: async () => {} };
+  const fake = {
+    url: "",
+    issues,
+    down: false,
+    loseAnswer: false,
+    close: async () => {},
+  };
 
   const server = createServer(async (req, res) => {
-    const path = new URL(req.url ?? "/", "http://localhost").pathname;
+    const { pathname: path, searchParams: query } = new URL(
+      req.url ?? "/",
+      "http://localhost",
+    );
     const method = req.method ?? "GET";
     const bearer = /^(?:Bearer|token) (.+)$/i.exec(
       req.headers.authorization ?? "",
@@ -126,6 +139,22 @@ export async function startFakeGitHub(port = 0) {
           expires_at: new Date(Date.now() + 3_600_000).toISOString(),
         });
       }
+      if (method === "GET" && path === `${REPO}/issues`) {
+        if (!bearer || !tokens.has(bearer))
+          return send(res, 401, { message: "Bad credentials" });
+        const label = query.get("labels");
+        const size = Number(query.get("per_page") ?? 30);
+        const from = (Number(query.get("page") ?? 1) - 1) * size;
+        return send(
+          res,
+          200,
+          issues
+            .filter((i) => !label || i.labels.includes(label))
+            .filter((i) => query.get("state") === "all" || !i.closed)
+            .reverse()
+            .slice(from, from + size),
+        );
+      }
       if (method === "POST" && path === `${REPO}/issues`) {
         if (!bearer || !tokens.has(bearer))
           return send(res, 401, { message: "Bad credentials" });
@@ -141,6 +170,10 @@ export async function startFakeGitHub(port = 0) {
           labels: labels ?? [],
           html_url,
         });
+        if (fake.loseAnswer) {
+          fake.loseAnswer = false;
+          return void req.socket.destroy();
+        }
         return send(res, 201, { number, html_url });
       }
       send(res, 404, { message: "Not Found" });

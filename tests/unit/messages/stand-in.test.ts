@@ -7,6 +7,7 @@ import {
   type ConnectionState,
   type EventOf,
   type EventType,
+  type Line,
   type MessagesEvent,
 } from "@/lib/messages/contract";
 import { signCall } from "@/lib/messages/sign";
@@ -63,9 +64,14 @@ const say = (chatId: string, text: string) => ({
 });
 
 /** HQ sends a chat's state. */
-async function put(service: StandIn, chatId: string, state: ChatState) {
+async function put(
+  service: StandIn,
+  chatId: string,
+  state: ChatState,
+  lines: Line[] = [],
+) {
   const path = callPath("chat", chatId);
-  const sent: CallBody<"chat"> = { state, lines: [] };
+  const sent: CallBody<"chat"> = { state, lines };
   const body = JSON.stringify(sent);
   const headers = await signCall(
     STAND_IN_SECRETS,
@@ -176,6 +182,72 @@ describe("Someone who's out of a chat", () => {
   });
 });
 
+describe("A new group nobody has written in", () => {
+  const chatId = "00000000-0000-4000-8000-000000000301";
+  const added = {
+    key: "new:added",
+    at: NOW,
+    byMemberId: hannah,
+    what: "added" as const,
+    memberIds: [maya, noah],
+  };
+  /** Hannah starts one with Maya and Noah in it. */
+  async function started() {
+    const service = createStandIn();
+    const from = service.held.chat(CHATS.formal)!;
+    const people = from.people
+      .filter((p) => [hannah, maya, noah].includes(p.memberId))
+      .map((p) => ({ ...p, periods: [{ from: NOW - 1, until: null }] }));
+    const state: ChatState = {
+      ...from,
+      name: "Surprise",
+      startedBy: hannah,
+      people,
+    };
+    await put(service, chatId, state, [added]);
+    return { service, state };
+  }
+  const listed = async (tab: Awaited<ReturnType<typeof tabOf>>) =>
+    (await tab.ask({ type: "list" }, "list")).chats.some(
+      (chat) => chat.chatId === chatId,
+    );
+
+  it("never turns up for someone taken out before the first message", async () => {
+    const { service, state } = await started();
+    const out = (p: ChatState["people"][number]) =>
+      p.memberId === maya
+        ? {
+            ...p,
+            inChat: false,
+            leftHow: "removed" as const,
+            periods: [{ from: NOW - 1, until: Date.now() }],
+          }
+        : p;
+    const tab = await tabOf(service, maya);
+    await put(service, chatId, {
+      ...state,
+      version: 2,
+      people: state.people.map(out),
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    service.write({ chatId, from: hannah, text: "Don't tell Maya" });
+    await settle();
+    expect(tab.events).toEqual([]);
+    expect(await listed(tab)).toBe(false);
+    expect(await listed(await tabOf(service, noah))).toBe(true);
+  });
+
+  it("isn't announced by reading a gray line in it", async () => {
+    const { service } = await started();
+    const phone = await tabOf(service, maya);
+    const laptop = await tabOf(service, maya);
+    await phone.ask({ type: "open", chatId }, "chat");
+    await phone.ask({ type: "read", chatId, upTo: added.key }, "done");
+    expect(phone.events.map((e) => e.type)).toEqual(["chat", "done"]);
+    expect(laptop.events).toEqual([]);
+  });
+});
+
 describe("Searching the list", () => {
   it("finds a chat by anyone in it, however many there are", async () => {
     const tab = await tabOf(createStandIn(), maya);
@@ -197,6 +269,158 @@ describe("A message someone sends", () => {
     const kinds = (events: MessagesEvent[]) => events.map((e) => e.type);
     expect(kinds(phone.events)).toEqual(["sent"]);
     expect(kinds(laptop.events)).toEqual(["message"]);
+  });
+});
+
+describe("How far someone has read when they send a message", () => {
+  const unreadIn = async (
+    tab: Awaited<ReturnType<typeof tabOf>>,
+    chatId: string,
+  ) =>
+    (await tab.ask({ type: "list" }, "list")).chats.find(
+      (c) => c.chatId === chatId,
+    )?.you.unread;
+
+  it("is up to it when they have the chat open, on their other tabs too", async () => {
+    const service = createStandIn();
+    const phone = await tabOf(service, maya);
+    const laptop = await tabOf(service, maya);
+    expect(await unreadIn(phone, CHATS.jordan)).toBe(1);
+    await phone.ask({ type: "open", chatId: CHATS.jordan }, "chat");
+    await phone.ask(say(CHATS.jordan, "On my way"), "sent");
+    expect(await unreadIn(phone, CHATS.jordan)).toBe(0);
+    expect(laptop.events.at(-1)).toMatchObject({
+      type: "changed",
+      chatId: CHATS.jordan,
+      chat: { you: { unread: 0 } },
+    });
+  });
+
+  it("stays where it was when another chat is open, or none", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    await tab.ask(say(CHATS.jordan, "From nowhere"), "sent");
+    expect(await unreadIn(tab, CHATS.jordan)).toBe(1);
+
+    await tab.ask({ type: "open", chatId: CHATS.jordan }, "chat");
+    await tab.ask({ type: "open", chatId: CHATS.formal }, "chat");
+    await tab.ask(say(CHATS.jordan, "From another chat"), "sent");
+    expect(await unreadIn(tab, CHATS.jordan)).toBe(1);
+
+    await tab.ask({ type: "open", chatId: CHATS.jordan }, "chat");
+    await tab.ask({ type: "leave" }, "done");
+    await tab.ask(say(CHATS.jordan, "After closing it"), "sent");
+    expect(await unreadIn(tab, CHATS.jordan)).toBe(1);
+  });
+
+  it("leaves what came in unread when the message waited and they moved on", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    await tab.ask({ type: "open", chatId: CHATS.jordan }, "chat");
+    service.behave({ offline: true });
+    tab.send(say(CHATS.jordan, "Written offline"));
+    tab.send({ type: "leave" });
+    service.write({
+      chatId: CHATS.jordan,
+      from: jordan,
+      text: "Change of plan",
+    });
+    service.behave({ offline: false });
+    await settle();
+    expect(tab.events.at(-1)?.type).toBe("sent");
+    expect(await unreadIn(tab, CHATS.jordan)).toBe(2);
+  });
+});
+
+describe("Changing a message", () => {
+  const newest = async (
+    tab: Awaited<ReturnType<typeof tabOf>>,
+    chatId: string,
+  ) =>
+    (await tab.ask({ type: "open", chatId }, "chat")).items.findLast(
+      (item) => item.kind === "message",
+    )!;
+
+  it("keeps one reaction from each person, the most used first", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const { id: messageId } = await newest(tab, CHATS.formal);
+    const react = (memberId: string, emoji: string | null) =>
+      service.change(memberId, {
+        type: "react",
+        chatId: CHATS.formal,
+        messageId,
+        emoji,
+      });
+    expect(react(hannah, "😂")).toBeNull();
+    expect(react(noah, "🎉")).toBeNull();
+    expect(react(MEMBERS.priya, "🎉")).toBeNull();
+    expect(await newest(tab, CHATS.formal)).toMatchObject({
+      reactions: [
+        { emoji: "🎉", memberIds: [noah, MEMBERS.priya] },
+        { emoji: "😂", memberIds: [hannah] },
+      ],
+    });
+    react(noah, "😂");
+    react(MEMBERS.priya, null);
+    expect(await newest(tab, CHATS.formal)).toMatchObject({
+      reactions: [{ emoji: "😂", memberIds: [hannah, noah] }],
+    });
+    expect(react(jordan, "🎉")).toBe("not-found");
+  });
+
+  it("edits your own words for 5 minutes, and says so only when they changed", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const mine = say(CHATS.jordan, "See you their");
+    await tab.ask(mine, "sent");
+    const edit = (memberId: string, text: string) =>
+      service.change(memberId, {
+        type: "edit",
+        chatId: CHATS.jordan,
+        messageId: mine.messageId,
+        text,
+      });
+    expect(edit(maya, "See you their")).toBeNull();
+    expect(await newest(tab, CHATS.jordan)).toMatchObject({ editedAt: null });
+    expect(edit(jordan, "Not mine to change")).toBe("not-allowed");
+    expect(edit(maya, " ")).toBe("empty");
+    const editedAt = Date.now();
+    expect(edit(maya, "See you there")).toBeNull();
+    expect(await newest(tab, CHATS.jordan)).toMatchObject({
+      text: "See you there",
+      editedAt,
+    });
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+    expect(edit(maya, "Too late")).toBe("edit-too-late");
+  });
+
+  it("deletes your own for everyone, off the list and out of what's unread", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const { id: messageId } = await newest(tab, CHATS.jordan);
+    const remove = (memberId: string) =>
+      service.change(memberId, {
+        type: "delete",
+        chatId: CHATS.jordan,
+        messageId,
+      });
+    expect(remove(maya)).toBe("not-allowed");
+    expect(remove(jordan)).toBeNull();
+    expect(remove(jordan)).toBeNull();
+    await settle();
+    expect(tab.events.findLast((e) => e.type === "changed")).toMatchObject({
+      messages: [{ id: messageId, text: "", gone: "deleted" }],
+      chat: { you: { unread: 0 }, last: { id: messageId, text: "" } },
+    });
+    expect(
+      service.change(maya, {
+        type: "react",
+        chatId: CHATS.jordan,
+        messageId,
+        emoji: "🎉",
+      }),
+    ).toBe("gone");
   });
 });
 

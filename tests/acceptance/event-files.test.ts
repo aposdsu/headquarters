@@ -37,6 +37,7 @@ import {
   expect,
   it,
 } from "vitest";
+import { deleteQueuedObjects, failSaves } from "../support/stored-objects.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 import { startLinkPages, type LinkPages } from "./link-test-pages.ts";
 
@@ -501,8 +502,29 @@ describe("Removing a file from an event", () => {
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect((await w.list(id)).files).toEqual([]);
     expect((await w.storedRow(fileId)).deletedAt).not.toBeNull();
+    await deleteQueuedObjects(w.db);
     expect(w.fake.keys()).not.toContain(key);
     expect((await w.audits()) - before).toBeGreaterThanOrEqual(1);
+  });
+
+  it("Confirm an uploaded file whose removal couldn't be saved is still on the event and still stored", async () => {
+    const w = await world();
+    const id = await w.makeEvent();
+    const fileId = await w.stored(w.organiser, id);
+    await w.add(w.organiser, id, [
+      { type: "upload", fileId, name: "Flyer.png" },
+    ]);
+    const { key } = await w.storedRow(fileId);
+    const [file] = (await w.list(id)).files;
+
+    await failSaves(w.db);
+    await expect(
+      w.remove(w.organiser, id, file!.id as string),
+    ).rejects.toThrow();
+    await deleteQueuedObjects(w.db);
+    expect((await w.list(id)).files).toHaveLength(1);
+    expect((await w.storedRow(fileId)).deletedAt).toBeNull();
+    expect(w.fake.keys()).toContain(key);
   });
 
   it("Confirm removing a link just takes it off the event", async () => {

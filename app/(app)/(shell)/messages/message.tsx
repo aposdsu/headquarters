@@ -1,15 +1,15 @@
 "use client";
 
 import { CircleAlert, Ellipsis } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { TYPE } from "@/components/ui/type";
 import { withUndo } from "@/components/ui/undo";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "./chat-photo";
-import { useMessages, useParts, useTools } from "./context";
-import { MessageOptions } from "./message-options";
+import { useMessages, useParts } from "./context";
+import { useMessageOptions } from "./message-options";
 import { inOrder } from "./part";
 import type { Row, Said } from "./rows";
 import { TextButton } from "./states";
@@ -19,6 +19,7 @@ import {
   goneSays,
   isOnlyEmoji,
   pieces,
+  type Piece,
   shortName,
 } from "./words";
 
@@ -44,7 +45,6 @@ export function Message({
 }) {
   const { me, timeZone, nameOf } = useMessages();
   const parts = useParts();
-  const tools = useTools();
   const { message, unsent } = said;
   const mine = said.from === me;
   const group = chat.kind !== "direct";
@@ -54,112 +54,119 @@ export function Message({
   const time = clockTime(said.at, timeZone);
   const shown = message && !message.gone && !message.hidden ? message : null;
   const at = shown && { chat, message: shown, mine };
-  const options = at
-    ? inOrder(parts.map((part) => part.options?.({ ...at, ...tools })))
-    : [];
+  const body = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const options = useMessageOptions(at, {
+    body,
+    more,
+    onTap: () => onTap(said.id),
+  });
 
   return (
-    <div
-      data-row={said.id}
-      data-at={said.at}
-      onClick={(e) => {
-        // Links and buttons in a message do their own thing.
-        if ((e.target as Element).closest("a, button")) return;
-        if (window.matchMedia("(pointer: coarse)").matches) onTap(said.id);
-      }}
-      onDoubleClick={(e) => {
-        if (!at || (e.target as Element).closest("a, button")) return;
-        for (const part of parts) part.onDoubleTap?.({ ...at, ...tools });
-      }}
-      className={cn("group/message relative px-3", first ? "mt-3" : "mt-0.5")}
-    >
+    <>
       <div
-        className={cn("flex items-end gap-2", mine && "flex-row-reverse")}
-        style={{ transform: "translateX(calc(var(--aside, 0px) * -1))" }}
+        data-row={said.id}
+        data-at={said.at}
+        {...options.row}
+        className={cn(
+          "group/message relative px-3",
+          first ? "mt-3" : "mt-0.5",
+          // Holding a message is for its options, not for choosing its words.
+          options.has &&
+            "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
+        )}
       >
-        {group && !mine && (
-          <span className="w-[min(1.875rem,9vw)] shrink-0">
-            {last && <PersonPhoto memberId={said.from} size="message" />}
+        <div
+          className={cn("flex items-end gap-2", mine && "flex-row-reverse")}
+          style={{ transform: "translateX(calc(var(--aside, 0px) * -1))" }}
+        >
+          {group && !mine && (
+            <span className="w-[min(1.875rem,9vw)] shrink-0">
+              {last && <PersonPhoto memberId={said.from} size="message" />}
+            </span>
+          )}
+          <div
+            ref={body}
+            className={cn(
+              "flex max-w-[min(78%,27.5rem)] min-w-0 flex-col",
+              mine ? "items-end" : "items-start",
+              rises &&
+                "transition-none fade-in-30 slide-in-from-bottom-7 motion-safe:animate-in motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]",
+            )}
+          >
+            {group && !mine && first ? (
+              <span className={cn("px-3 pb-0.5 font-semibold", TYPE.small)}>
+                <span aria-hidden>{shortName(name, names)}</span>
+                <span className="sr-only">{`${name}, ${time}: `}</span>
+              </span>
+            ) : (
+              <span className="sr-only">{`${name}, ${time}: `}</span>
+            )}
+            <Content
+              said={said}
+              chat={chat}
+              mine={mine}
+              first={first}
+              last={last}
+            />
+            {at &&
+              parts.map(
+                ({ UnderMessage }, i) =>
+                  UnderMessage && <UnderMessage key={i} {...at} />,
+              )}
+          </div>
+          {options.has && (
+            <button
+              ref={more}
+              type="button"
+              {...options.button}
+              aria-label={`Options for ${mine ? "your" : `${name}'s`} message, ${time}`}
+              className="flex size-7 shrink-0 items-center justify-center self-center rounded-full opacity-0 group-hover/message:opacity-100 hover:bg-control-hover focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:hidden"
+            >
+              <Ellipsis aria-hidden className="size-4" />
+            </button>
+          )}
+          <span
+            aria-hidden
+            className={cn(
+              "self-center whitespace-nowrap text-fg-muted tabular-nums pointer-coarse:hidden",
+              "invisible group-hover/message:visible",
+              TYPE.small,
+            )}
+          >
+            {time}
+          </span>
+        </div>
+        {times && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute top-1/2 right-3 -translate-y-1/2 text-fg-muted tabular-nums",
+              TYPE.small,
+            )}
+          >
+            {time}
           </span>
         )}
-        <div
-          className={cn(
-            "flex max-w-[min(78%,27.5rem)] min-w-0 flex-col",
-            mine ? "items-end" : "items-start",
-            rises &&
-              "transition-none fade-in-30 slide-in-from-bottom-7 motion-safe:animate-in motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]",
-          )}
-        >
-          {group && !mine && first ? (
-            <span className={cn("px-3 pb-0.5 font-semibold", TYPE.small)}>
-              <span aria-hidden>{shortName(name, names)}</span>
-              <span className="sr-only">{`${name}, ${time}: `}</span>
-            </span>
-          ) : (
-            <span className="sr-only">{`${name}, ${time}: `}</span>
-          )}
-          <Content
-            said={said}
-            chat={chat}
-            mine={mine}
-            first={first}
-            last={last}
-          />
-          {at &&
-            parts.map(
-              ({ UnderMessage }, i) =>
-                UnderMessage && <UnderMessage key={i} {...at} />,
+        {tapped && !unsent && (
+          <Under mine={mine} group={group}>
+            <span className="tabular-nums">{time}</span>
+            {options.has && (
+              <button
+                type="button"
+                {...options.button}
+                className="relative min-h-6 shrink-0 px-2 font-semibold text-link before:absolute before:inset-x-0 before:-inset-y-2.5"
+              >
+                Options
+              </button>
             )}
-        </div>
-        {at && options.length > 0 && (
-          <MessageOptions
-            at={at}
-            label={`Options for ${mine ? "your" : `${name}'s`} message, ${time}`}
-            options={options}
-            className="size-7 self-center rounded-full opacity-0 group-hover/message:opacity-100 hover:bg-control-hover focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden"
-          >
-            <Ellipsis aria-hidden className="size-4" />
-          </MessageOptions>
+          </Under>
         )}
-        <span
-          aria-hidden
-          className={cn(
-            "self-center whitespace-nowrap text-fg-muted tabular-nums pointer-coarse:hidden",
-            "invisible group-hover/message:visible",
-            TYPE.small,
-          )}
-        >
-          {time}
-        </span>
+        {unsent && <UnsentLine id={unsent.id} state={unsent.state} />}
       </div>
-      {times && (
-        <span
-          aria-hidden
-          className={cn(
-            "absolute top-1/2 right-3 -translate-y-1/2 text-fg-muted tabular-nums",
-            TYPE.small,
-          )}
-        >
-          {time}
-        </span>
-      )}
-      {tapped && !unsent && (
-        <Under mine={mine} group={group}>
-          <span className="tabular-nums">{time}</span>
-          {at && options.length > 0 && (
-            <MessageOptions
-              at={at}
-              label="Options"
-              options={options}
-              className="relative min-h-6 px-2 font-semibold text-link before:absolute before:inset-x-0 before:-inset-y-2.5"
-            >
-              Options
-            </MessageOptions>
-          )}
-        </Under>
-      )}
-      {unsent && <UnsentLine id={unsent.id} state={unsent.state} />}
-    </div>
+      {/* Beside the row and not in it, or a tap in the options would reach it too. */}
+      {options.view}
+    </>
   );
 }
 
@@ -285,17 +292,23 @@ function Content({
 /** Words in a bubble, for a part that draws a message in its own way too. */
 export function Bubble({
   text,
+  href,
   mine,
   first,
   last,
 }: {
   text: string;
+  /** Where all of it leads, when it's one link. */
+  href?: string;
   mine: boolean;
   first: boolean;
   last: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const start = open ? null : folded(text);
+  const shown: Piece[] = href
+    ? [{ text, href, newTab: true }]
+    : pieces(start ?? text);
   return (
     <div
       className={cn(
@@ -309,7 +322,7 @@ export function Bubble({
           : [!first && "rounded-tl-md", !last && "rounded-bl-md"],
       )}
     >
-      {pieces(start ?? text).map((piece, i) =>
+      {shown.map((piece, i) =>
         piece.href ? (
           <a
             key={i}

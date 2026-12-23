@@ -1,7 +1,13 @@
 "use client";
 
 import { Check, CircleAlert, Search, Users, X } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import {
+  useDeferredValue,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -55,6 +61,17 @@ export function NewMessage() {
   const openChat = (chat: ChatView) =>
     nav.go({ chatId: chat.chatId, about: false });
 
+  const members = (
+    <PeopleList
+      me={me}
+      search={search}
+      chosen={group ? chosen : null}
+      starting={starting}
+      onChoose={(id) => (group ? toggle(id) : void begin([id]))}
+    />
+  );
+  const problem = failed && <Problem>{failed}</Problem>;
+
   return (
     <DialogContent
       title={group ? "New group" : "New message"}
@@ -76,95 +93,9 @@ export function NewMessage() {
         ) : null
       }
     >
-      {picked.length > 0 && (
-        <ul
-          aria-label="Chosen"
-          className="mb-2 flex flex-wrap gap-x-1.5 gap-y-2.5 pt-1"
-        >
-          {picked.map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                aria-label={`Remove ${person.name}`}
-                onClick={() => toggle(person.id)}
-                className={cn(
-                  "relative flex min-h-8.5 items-center gap-1 rounded-full bg-control-hover pr-2 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5",
-                  TYPE.small,
-                )}
-              >
-                {firstName(person.name)}
-                <X aria-hidden className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {group && chosen.length === 1 && (
-        <p className={cn("mb-2 text-fg-muted", TYPE.small)}>
-          Choose at least one more person.
-        </p>
-      )}
-      {twin && (
-        <div
-          role="status"
-          className="mb-3 flex items-center gap-3 rounded-lg border border-border-default bg-canvas-subtle px-3 py-2.5"
-        >
-          <ChatPhoto chat={twin} size="header" />
-          <span className="min-w-0">
-            <span className="block font-semibold">
-              You already have a chat with these people
-            </span>
-            {chatName(twin)}
-            {twin.you.archived && ", archived"}
-          </span>
-        </div>
-      )}
-      {group && chosen.length > 1 && !twin && (
-        <div className="mb-3">
-          <Field id="group-name" label="Group name" optional>
-            {(props) => (
-              <input
-                {...props}
-                maxLength={LIMITS.chatName}
-                autoComplete="off"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={picked
-                  .map((person) => firstName(person.name))
-                  .join(", ")}
-                className={cn(fieldClass(), "text-ellipsis")}
-              />
-            )}
-          </Field>
-        </div>
-      )}
-      {failed && (
-        <p
-          role="alert"
-          className={cn(
-            "mb-2 flex items-start gap-1.5 text-danger-fg",
-            TYPE.small,
-          )}
-        >
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {failed}
-        </p>
-      )}
-      <div className="relative mb-2">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          type="search"
-          aria-label="Search members"
-          placeholder="Search members"
-          autoComplete="off"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          className={cn(fieldClass(), "pl-9")}
-        />
-      </div>
+      <Chosen people={picked} onRemove={toggle} />
+      {!group && problem}
+      <SearchField label="Search members" value={typed} onChange={setTyped} />
       {!group && !search && (
         <>
           <button type="button" className={line} onClick={() => setGroup(true)}>
@@ -200,19 +131,165 @@ export function NewMessage() {
           )}
         </>
       )}
-      <PeopleList
-        me={me}
-        search={search}
-        chosen={group ? chosen : null}
-        starting={starting}
-        onChoose={(id) => (group ? toggle(id) : void begin([id]))}
-      />
+      {group ? <ScrollingMembers>{members}</ScrollingMembers> : members}
+      {group && (chosen.length > 0 || problem) && (
+        <div className="shrink-0 pt-3">
+          {chosen.length === 1 && (
+            <p className={cn("text-fg-muted", TYPE.small)}>
+              Choose at least one more person.
+            </p>
+          )}
+          {twin && <SameChat chat={twin} />}
+          {chosen.length > 1 && !twin && (
+            <Field id="group-name" label="Group name" optional>
+              {(props) => (
+                <input
+                  {...props}
+                  maxLength={LIMITS.chatName}
+                  autoComplete="off"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={picked
+                    .map((person) => firstName(person.name))
+                    .join(", ")}
+                  className={cn(fieldClass(), "text-ellipsis")}
+                />
+              )}
+            </Field>
+          )}
+          {problem && <div className="mt-2">{problem}</div>}
+        </div>
+      )}
     </DialogContent>
   );
 }
 
+/**
+ * The members of a new group, which scroll on their own between who's chosen
+ * and the group's name. Those grow as people are ticked, so the row just
+ * pressed is put back where it was. With too little room for that, on a short
+ * screen or with large text, the rest scrolls too.
+ */
+function ScrollingMembers({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const pressed = useRef<{ row: Element; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!pressed.current) return;
+    const { row, top } = pressed.current;
+    pressed.current = null;
+    box.current!.scrollTop += row.getBoundingClientRect().top - top;
+  });
+  return (
+    <div
+      ref={box}
+      onClickCapture={(e) => {
+        const row = (e.target as Element).closest("li");
+        if (row)
+          pressed.current = { row, top: row.getBoundingClientRect().top };
+      }}
+      className="-mx-4 min-h-40 overflow-y-auto overscroll-contain px-4"
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The people chosen so far; pressing one takes them out again. */
+export function Chosen({
+  people,
+  onRemove,
+}: {
+  people: readonly Person[];
+  onRemove: (id: string) => void;
+}) {
+  if (people.length === 0) return null;
+  return (
+    <ul
+      aria-label="Chosen"
+      className="mb-2 flex shrink-0 flex-wrap gap-x-1.5 gap-y-2.5 pt-1"
+    >
+      {people.map((person) => (
+        <li key={person.id}>
+          <button
+            type="button"
+            aria-label={`Remove ${person.name}`}
+            onClick={() => onRemove(person.id)}
+            className={cn(
+              "relative flex min-h-8.5 items-center gap-1 rounded-full bg-control-hover pr-2 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5",
+              TYPE.small,
+            )}
+          >
+            {firstName(person.name)}
+            <X aria-hidden className="size-3.5" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Says there's a chat with these people already, and which, when this tab has it. */
+export function SameChat({ chat }: { chat?: ChatView }) {
+  return (
+    <div
+      role="status"
+      className="mb-3 flex items-center gap-3 rounded-lg border border-border-default bg-canvas-subtle px-3 py-2.5"
+    >
+      {chat && <ChatPhoto chat={chat} size="header" />}
+      <span className="min-w-0">
+        <span className="block font-semibold">
+          You already have a chat with these people
+        </span>
+        {chat && chatName(chat)}
+        {chat?.you.archived && ", archived"}
+      </span>
+    </div>
+  );
+}
+
+/** Why it didn't work, above the list. */
+export function Problem({ children }: { children: string }) {
+  return (
+    <p
+      role="alert"
+      className={cn("mb-2 flex items-start gap-1.5 text-danger-fg", TYPE.small)}
+    >
+      <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      {children}
+    </p>
+  );
+}
+
+export function SearchField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (typed: string) => void;
+}) {
+  return (
+    <div className="relative mb-2 shrink-0">
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
+      />
+      <input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(fieldClass(), "pl-9")}
+      />
+    </div>
+  );
+}
+
 /** The group these people already share, among the chats this tab knows. */
-function samePeople(
+export function samePeople(
   chats: Readonly<Record<string, ChatView>>,
   chosen: readonly string[],
 ): ChatView | null {
@@ -229,11 +306,12 @@ function samePeople(
   );
 }
 
-function PeopleList({
+export function PeopleList({
   me,
   search,
   chosen,
   starting,
+  offSays,
   onChoose,
 }: {
   me: string;
@@ -241,6 +319,8 @@ function PeopleList({
   /** Null while choosing one person opens the chat. */
   chosen: readonly string[] | null;
   starting: readonly string[] | null;
+  /** Why someone can't be chosen, in place of their position; null for the rest. */
+  offSays?: (id: string) => string | null;
   onChoose: (id: string) => void;
 }) {
   const { people, peopleFailed, loadPeople } = useMessages();
@@ -271,13 +351,14 @@ function PeopleList({
     );
   }
   return (
-    <ul aria-label="Members">
+    <ul aria-label="Members" className="@container">
       {found.map((person) => (
         <li key={person.id}>
           <PersonLine
             person={person}
             checked={chosen?.includes(person.id) ?? null}
             busy={starting !== null}
+            off={offSays?.(person.id) ?? null}
             onChoose={onChoose}
           />
         </li>
@@ -290,26 +371,36 @@ function PersonLine({
   person,
   checked,
   busy,
+  off,
   onChoose,
 }: {
   person: Person;
   checked: boolean | null;
   busy: boolean;
+  off: string | null;
   onChoose: (id: string) => void;
 }) {
   return (
     <button
       type="button"
       {...(checked !== null && { role: "checkbox", "aria-checked": checked })}
-      disabled={busy}
+      disabled={busy || off !== null}
       onClick={() => onChoose(person.id)}
       className={line}
     >
       <PersonPhoto memberId={person.id} size="header" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{person.name}</span>
-        <span className={cn("block truncate text-fg-muted", TYPE.small)}>
-          {person.detail}
+      <span className="min-w-0 flex-1 wrap-anywhere">
+        {/* With large text there's too little of a name left to cut it short. */}
+        <span className="block truncate @max-[18rem]:whitespace-normal">
+          {person.name}
+        </span>
+        <span
+          className={cn(
+            "block truncate text-fg-muted @max-[18rem]:whitespace-normal",
+            TYPE.small,
+          )}
+        >
+          {off ?? person.detail}
         </span>
       </span>
       {checked !== null && (

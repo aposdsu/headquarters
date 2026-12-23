@@ -38,7 +38,8 @@ export interface Chapter {
   tell(memberId: string, event: MessagesEvent): void;
   /**
    * Sends to every connection of the people in a chat now who may read
-   * something from then, each their own version of it. `besides` is left out.
+   * something from then, each their own version of it. `besides` is left out,
+   * and so is everyone who doesn't know of the chat yet.
    */
   tellChat(
     chatId: string,
@@ -48,6 +49,8 @@ export interface Chapter {
   ): void;
   /** Lets every part add what it holds of these messages, for one person. */
   fill(place: Visible, messages: MessageView[]): void;
+  /** Has every part erase what it keeps of a message, by its `erased.message`. */
+  eraseKept(chatId: string, messageId: string): void;
 }
 
 /** Who sent a command. */
