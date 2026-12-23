@@ -234,6 +234,7 @@ it("skips a row another delivery is working on", async () => {
   expect(await processOutbox(t.db, handlers)).toEqual({
     processed: 0,
     failed: 0,
+    heldUntil: new Date(NOW.getTime() + 60_000),
   });
   // Once the hold runs out (that delivery died), the row is taken over.
   pinClock(new Date(NOW.getTime() + 61_000));

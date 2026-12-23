@@ -82,6 +82,7 @@
 //         order or a balance from an earlier term is something owed.
 import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -145,6 +146,7 @@ async function world() {
       lastName: names.lastName ?? `Person${n}`,
       email: `person${n}@example.test`,
     });
+    await acceptInvitation(db, m);
     if (typeId) {
       await insert(s.memberAccountTypes, {
         memberId: m.id,

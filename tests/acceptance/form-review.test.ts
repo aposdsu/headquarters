@@ -42,6 +42,7 @@
 import { and, eq } from "drizzle-orm";
 import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -111,7 +112,7 @@ async function world() {
       firstName: first,
       lastName: last,
       email: `person${n}@example.test`,
-    });
+    }).then((m: any) => acceptInvitation(db, m));
   };
   const grantedOnly = async (
     first: string,

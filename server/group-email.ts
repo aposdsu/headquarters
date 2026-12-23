@@ -350,7 +350,7 @@ export type SentEmail = {
   recipients: number;
   sent: number;
   /**
-   * Its job isn't done yet. Not `sent < recipients`: the job leaves out
+   * Some of its jobs aren't done yet. Not `sent < recipients`: they leave out
    * anyone removed or newly bouncing since Send was pressed, so the count
    * may never catch up.
    */
@@ -379,15 +379,15 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
-      queued: outbox.id,
-      doneAt: outbox.doneAt,
+      // Any of its batches.
+      sending: sql<boolean>`exists (
+        select 1 from ${outbox}
+        where ${outbox.doneAt} is null and ${outbox.kind} = 'group-email'
+          and ${outbox.payload}->>'id' = ${groupEmails.id}::text
+      )`,
     })
     .from(groupEmails)
     .leftJoin(members, eq(members.id, groupEmails.sentByMemberId))
-    .leftJoin(
-      outbox,
-      eq(outbox.key, sql`${GROUP_EMAIL_KEY} || ${groupEmails.id}`),
-    )
     .where(id ? eq(groupEmails.id, id) : undefined)
     .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
   const emailIds = rows.map((r) => r.id);
@@ -412,7 +412,7 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       to: to.get(r.id)!,
       recipients: r.recipients,
       sent: sent.get(r.id) ?? 0,
-      sending: r.queued !== null && r.doneAt === null,
+      sending: r.sending,
       skippedCount: r.skipped,
     };
   });

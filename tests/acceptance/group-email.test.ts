@@ -1,6 +1,6 @@
 // Acceptance tests for the email an officer sends to a chosen group, server
-// side: who may send, who is reached, each member's own copy, replies, one
-// outbox job that never sends anyone twice, bounced members left out and
+// side: who may send, who is reached, each member's own copy, replies,
+// batches that never send anyone twice, bounced members left out and
 // listed, and who sees what was sent. Vitest (PGlite) with Gmail faked
 // (fake-google.ts): nothing here calls real Gmail or QStash. The screens are in
 // group-email.spec.ts; with the feature switch off the pages are in
@@ -27,19 +27,20 @@
 //       fills in {first name}. Change or remove {name}." for any other word in braces.
 //       Saves one group_emails row (sentByMemberId, subject, sanitised body, savedFilterId,
 //       recipientCount = copies to send, skippedBounced) and its group_email_audiences
-//       rows, and queues ONE outbox row keyed "group-email:<id>", whatever the audience size.
+//       rows, and queues the recipients as outbox rows of 25: the first keyed
+//       "group-email:<id>", the next "group-email:<id>:1", ":2" and so on.
 //       Members who were removed, and members whose email bounces, are left out; the
 //       bounced ones are counted in skippedBounced.
 //   server/email/group-email.ts
-//     groupEmailHandlers({ google?: GoogleDeps }): Handlers   the handler for that row's
-//       kind; it sends through sendEmails() with the job key "group-email:<id>", so a
+//     groupEmailHandlers({ google?: GoogleDeps }): Handlers   the handler for those rows'
+//       kind; it sends through sendEmails() with the one job key "group-email:<id>", so a
 //       retry skips the people already emailed and email_sends holds each address once.
 //       Each copy: from the sending account, Reply-To the officer's members.email (not the
 //       chapter's contact address), To the member alone, the subject as written, with the
 //       member's first name in place of {first name} in both the HTML and plain text parts,
 //       a footer "<Officer name> sent this to <audience> through APO App. Reply to reach
 //       <first name>." and no unsubscribe link or List-Unsubscribe header.
-//   server/jobs/handlers.ts   the real `handlers` has the row's kind.
+//   server/jobs/handlers.ts   the real `handlers` has the rows' kind.
 //   server/group-email.ts   (reads take the viewer's Access from loadAccess)
 //     groupEmailPreview(db, access, audience) -> { count, bounced: { memberId, name }[] }
 //       audience is the send's audience plus an optional savedFilterId. count is
@@ -672,20 +673,22 @@ describe("a big audience and retries", SLOW, () => {
     return { w, audience: w.to({ accountTypeIds: [actives.id] }) };
   }
 
-  it("Confirm 150 recipients go as one outbox job that the real job handlers carry out, and each address is recorded in email_sends", async () => {
+  it("Confirm 150 recipients are queued 25 to a row, which the real job handlers carry out, and each address is recorded in email_sends", async () => {
     const { w, audience } = await big(150);
     const id = randomUUID();
     const r = await w.send({ id, audience });
     expect(r).toEqual({ ok: true, data: { id } });
 
     const queued = await w.rows("select key, kind from outbox");
-    expect(queued).toHaveLength(1);
-    expect(queued[0]!.key).toBe(`group-email:${id}`);
+    expect(queued.map((row: Any) => row.key).sort()).toEqual([
+      `group-email:${id}`,
+      ...[1, 2, 3, 4, 5].map((n) => `group-email:${id}:${n}`),
+    ]);
     const { handlers } = await load("@root/server/jobs/handlers.ts");
     expect(Object.keys(handlers)).toContain(queued[0]!.kind);
 
     const run = await w.deliver();
-    expect(run).toEqual({ processed: 1, failed: 0 });
+    expect(run).toEqual({ processed: 6, failed: 0 });
     expect(w.sentTo()).toHaveLength(150);
     expect(new Set(w.sentTo()).size).toBe(150);
     expect(
@@ -706,7 +709,7 @@ describe("a big audience and retries", SLOW, () => {
     for (let i = 100; i < 120; i++) w.flaky.add(`member${i}@example.test`);
 
     const first = await w.deliver();
-    expect(first.failed).toBe(1);
+    expect(first.failed).toBeGreaterThan(0);
     const before = w.sentTo().length;
     expect(before).toBeGreaterThan(0);
     expect(before).toBeLessThan(150);
@@ -723,6 +726,33 @@ describe("a big audience and retries", SLOW, () => {
     );
     expect(records).toHaveLength(150);
     expect(records.every((x: Any) => x.sent_at)).toBe(true);
+  });
+
+  it("Confirm an email to more than 25 people says Sending until the last batch is done, and reaches each of them once", async () => {
+    const { w, audience } = await big(60);
+    const id = randomUUID();
+    expect((await w.send({ id, audience })).ok).toBe(true);
+    const email = async () =>
+      w.reads.getGroupEmail(w.db, await w.accessOf(w.officer.id), id);
+
+    // Gmail fails for one person in the last batch, so only that one waits.
+    const [last] = await w.rows(
+      `select m.email from outbox o
+         join members m on m.id::text = o.payload->'memberIds'->>0
+        where o.key = $1`,
+      `group-email:${id}:2`,
+    );
+    w.flaky.add(last!.email);
+    await w.deliver();
+    expect(w.sentTo().length).toBeGreaterThanOrEqual(50);
+    expect(w.sentTo().length).toBeLessThan(60);
+    expect(await email()).toMatchObject({ sending: true, recipients: 60 });
+
+    w.flaky.clear();
+    await w.deliver();
+    expect(w.sentTo()).toHaveLength(60);
+    expect(new Set(w.sentTo()).size, "nobody gets two copies").toBe(60);
+    expect(await email()).toMatchObject({ sending: false, sent: 60 });
   });
 
   it("Confirm pressing Send twice with the same form key saves and sends one email", async () => {

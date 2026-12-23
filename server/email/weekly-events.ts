@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, getDay, set, startOfDay } from "date-fns";
-import { and, asc, gte, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, asc, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
@@ -16,17 +16,18 @@ import type { EventDetail } from "../events.ts";
 import { isOn } from "../features/check.ts";
 import type { GoogleDeps } from "../google/client.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
-import type { Handler, Handlers } from "../jobs/outbox.ts";
+import { deliverSoon, type Handler, type Handlers } from "../jobs/outbox.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { wants } from "../notifications/preferences.ts";
 import { unsubscribeUrls } from "../notifications/unsubscribe.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { EMAIL_BATCH_SIZE, queueInBatches } from "./batches.ts";
 import { sendEmails, type Email } from "./send.ts";
 
 // The Sunday email: the events a member can sign up for in the coming week.
-// A daily task schedules each Sunday's job, and the job's handler sends one
-// email per member through the outbox.
+// A daily task schedules each Sunday's job. Its handler sends one email per
+// member, or with many members queues a row for each batch of them.
 
 export const WEEKLY_EVENTS_KIND = "weekly-events";
 
@@ -56,14 +57,20 @@ export function createWeeklyEventsTask(): DailyTask {
   };
 }
 
-const payload = z.object({ sendAt: z.iso.datetime() });
+const payload = z.object({
+  sendAt: z.iso.datetime(),
+  /** The members one batch is for. The Sunday's own job has none. */
+  memberIds: z.array(z.uuid()).optional(),
+});
 
 /** The handler for "weekly-events" jobs; tests pass the fake Google's `deps`. */
 export function weeklyEventsHandlers({
   google,
 }: { google?: GoogleDeps } = {}): Handlers {
-  const handler: Handler = async ({ payload: raw, db }) => {
-    const sendAt = new Date(payload.parse(raw).sendAt);
+  const handler: Handler = async ({ payload: raw, step, db, lastTry }) => {
+    const { memberIds, ...job } = payload.parse(raw);
+    const sendAt = new Date(job.sendAt);
+    const jobKey = `${WEEKLY_EVENTS_KIND}:${sendAt.toISOString()}`;
     const settings = await getChapterSettings(db);
     const until = new Date(
       addDays(new TZDate(sendAt, settings.timeZone), 7).getTime(),
@@ -98,7 +105,32 @@ export function weeklyEventsHandlers({
         address: members.email,
       })
       .from(members)
-      .where(and(isNull(members.removedAt), isNotNull(members.email)));
+      .where(
+        and(
+          isNull(members.removedAt),
+          isNotNull(members.email),
+          // Someone who hasn't accepted their invitation can't open HQ yet.
+          isNotNull(members.accountId),
+          memberIds ? inArray(members.id, memberIds) : undefined,
+        ),
+      )
+      .orderBy(asc(members.id));
+
+    // Working out what each of them can sign up for takes time too, so a
+    // batch does its own.
+    if (!memberIds && people.length > EMAIL_BATCH_SIZE) {
+      await step("batches", () =>
+        db.transaction((tx) =>
+          queueInBatches(
+            tx,
+            { key: jobKey, kind: WEEKLY_EVENTS_KIND, payload: job },
+            people.map((p) => p.id),
+          ),
+        ),
+      );
+      await deliverSoon();
+      return;
+    }
 
     const emails: Email[] = [];
     for (const person of people) {
@@ -144,10 +176,7 @@ export function weeklyEventsHandlers({
       });
     }
     if (!emails.length) return;
-    await sendEmails(
-      { db, jobKey: `${WEEKLY_EVENTS_KIND}:${sendAt.toISOString()}`, emails },
-      google,
-    );
+    await sendEmails({ db, jobKey, emails, lastTry }, google);
   };
   return { [WEEKLY_EVENTS_KIND]: handler };
 }

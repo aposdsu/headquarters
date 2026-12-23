@@ -23,12 +23,14 @@ import {
   sendInvitationMovedEmail,
 } from "@/server/email-change.ts";
 import {
+  openInvitations,
   sendInvitationBatch,
   sendInvitationEmail,
 } from "@/server/email/invite.ts";
 import type { sendEmails } from "@/server/email/send.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
+  INVITATIONS_OPEN_KIND,
   INVITE_BATCH_KIND,
   INVITE_EMAIL_KIND,
   INVITE_BATCH_SIZE,
@@ -129,6 +131,7 @@ const deliver = () =>
     [INVITE_EMAIL_KIND]: sendInvitationEmail(send),
     [INVITE_BATCH_KIND]: sendInvitationBatch(send),
     [INVITATION_MOVED_KIND]: sendInvitationMovedEmail(send),
+    [INVITATIONS_OPEN_KIND]: openInvitations(),
   });
 
 /** Nothing goes out before the day; then everything due does. */

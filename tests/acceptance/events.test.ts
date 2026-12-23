@@ -119,6 +119,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { readMessage } from "./mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -172,7 +173,7 @@ async function world() {
       firstName: "Test",
       lastName: `Person${++n}`,
       email: `person${n}@example.test`,
-    });
+    }).then((m) => acceptInvitation(db, m));
   const grantedOnly = async (...permissions: string[]) => {
     const m = await member();
     const role = await insert(s.roles, { name: `Role ${m.id}` });
@@ -2106,8 +2107,8 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     await db.delete(s.auditLog);
 
     const person = async () => (await w.member()) as Person;
-    const crowd = async (n: number) =>
-      (await db
+    const crowd = async (n: number) => {
+      const people = (await db
         .insert(s.members)
         .values(
           Array.from({ length: n }, (_, i) => ({
@@ -2117,6 +2118,9 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
           })),
         )
         .returning()) as Person[];
+      for (const person of people) await acceptInvitation(db, person);
+      return people;
+    };
     const signUp = (eventId: string, memberIds: string[]) =>
       memberIds.length
         ? db
