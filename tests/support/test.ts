@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { recordPages } from "./opened-pages";
 import {
   test as base,
   expect,
@@ -115,7 +116,17 @@ const inGoto = new WeakSet<Page>();
 // for them before it begins, so they finish before the test leaves the page.
 const loadChecks = new WeakMap<Page, Promise<unknown>[]>();
 
-export const test = base.extend({
+export const test = base.extend<{ opened: void }>({
+  // For the nightly run, which checks that a change to a page runs every spec
+  // that opens it. A context a test makes itself counts too.
+  opened: [
+    async ({ browser }, use, testInfo) => {
+      const stop = recordPages(browser, testInfo.file);
+      await use();
+      stop();
+    },
+    { auto: true },
+  ],
   context: async ({ context }, use, testInfo) => {
     const checks: Promise<string | null>[] = [];
     context.on("page", (page) => {

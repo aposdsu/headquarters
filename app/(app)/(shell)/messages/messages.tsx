@@ -266,7 +266,7 @@ function Panes() {
       className={cn(
         // Edge to edge, past the shell's own padding. Without JavaScript nothing
         // in it would ever load.
-        "-mx-4 [--panes:min(17.5rem,37vw)_minmax(0,1fr)] md:-mx-6 md:-mb-6 lg:-mx-4 lg:-mb-4 lg:[--panes:min(20rem,28vw)_minmax(0,1fr)] noscript:hidden two-panes:grid two-panes:h-[calc(100dvh-var(--app-bar))] two-panes:grid-cols-(--panes) two-panes:grid-rows-[minmax(0,1fr)] two-panes:overflow-hidden",
+        "-mx-4 [--panes:min(17.5rem,37vw)_minmax(0,1fr)] md:-mx-6 md:-mb-6 lg:-mx-4 lg:-mb-4 lg:[--panes:min(20rem,28vw)_minmax(0,1fr)] noscript:hidden! two-panes:grid two-panes:h-[calc(100dvh-var(--app-bar))] two-panes:grid-cols-(--panes) two-panes:grid-rows-[minmax(0,1fr)] two-panes:overflow-hidden",
         about && "min-[83.1875rem]:[--panes:20rem_minmax(0,1fr)_20rem]",
       )}
     >

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
 import { focusField } from "@/lib/focus-field";
@@ -16,7 +18,9 @@ import {
   type Positions,
 } from "../../../setup/leaders/positions";
 
-export function PositionsForm({
+export const PositionsForm = startsAfresh(OpenPositionsForm);
+
+function OpenPositionsForm({
   groups,
   saved,
 }: {
@@ -26,6 +30,10 @@ export function PositionsForm({
   const [chosen, setChosen] = useState(saved);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: chosen,
+    saving,
+  });
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why, reload } = useRefusedSave();
 
@@ -44,6 +52,7 @@ export function PositionsForm({
       );
       if (!result.ok) return result;
       toast.success("Saved.");
+      leaving.saved();
       showLatest();
     } catch {
       failed();
@@ -77,6 +86,7 @@ export function PositionsForm({
 
   return (
     <form noValidate onSubmit={submit}>
+      {leaving.question}
       <KeptNotice busy={saving} toasts reload={reload} />
       {why}
       <div className="flex flex-col gap-4">

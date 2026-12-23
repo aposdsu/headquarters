@@ -1,20 +1,22 @@
-// Picks the Playwright specs a pull request runs before the merge queue, and
-// how many runners to split them over:
-// - the specs it adds or changes;
-// - the specs of every app folder it changes, and of shared files such as the
-//   Button, from .github/e2e-map.json;
-// - the specs that import a file it changes.
-// What doesn't fit on the runners is left to the merge queue, the specs least
-// related to the change first.
+// Picks the Playwright specs that can notice a change, and how many runners to
+// split them over. scripts/change-reach.ts says which those are: none for a
+// change no page is made of, all of them for one that every page shares.
 //
-// Usage: node scripts/e2e-specs.ts [base]
+// A pull request runs what fits on a few runners, and what doesn't is left to
+// the merge queue, the specs least related to the change first. The queue runs
+// all that were picked. When that's most of them, it runs every spec on the
+// runners the workflow balances them over instead.
+//
+// Usage: node scripts/e2e-specs.ts [base] [--queue | --everything]
 // Compares HEAD with base (default HEAD~1, the base of a pull request's merge
 // commit; scripts/stack-base.ts finds the one for a stacked pull request). In CI
-// it writes `specs`, `shards` and how many were `left` to the step's outputs.
+// it writes `specs`, `shards`, how many were `left` and whether to run every
+// spec (`full`) to the step's outputs.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { featureOf, mapEntry, reachIn, type Reach } from "./change-reach.ts";
 
 const MAP = ".github/e2e-map.json";
 const SPECS = "tests/acceptance";
@@ -25,14 +27,10 @@ const SPECS = "tests/acceptance";
 const TESTS_PER_SHARD = 300;
 // The account runs 20 jobs at once, shared by every pull request and the queue.
 const MAX_SHARDS = 4;
+// Past this the queue gains nothing by picking: every spec takes 14 runners.
+const MAX_QUEUE_SHARDS = 10;
 
 const sorted = (files: Iterable<string>) => [...new Set(files)].sort();
-
-/** The part of a spec's file name that says which feature it tests. */
-const feature = (spec: string) =>
-  spec
-    .slice(spec.lastIndexOf("/") + 1)
-    .replace(/(\.alone)?(\.switches-off)?\.spec\.ts$/, "");
 
 /**
  * The specs of the app folders these files are in, the closest to the change
@@ -54,21 +52,13 @@ export function mappedSpecs(
   };
   const unmapped: string[] = [];
   for (const file of changed) {
-    if (Object.hasOwn(map, file)) {
-      pick(map[file]);
-      continue;
-    }
-    if (!file.startsWith("app/")) continue;
-    let folder = dirname(file);
-    if (Object.hasOwn(map, `${folder}/.`)) folder += "/.";
-    while (folder !== "." && !Object.hasOwn(map, folder))
-      folder = dirname(folder);
-    if (folder === ".") unmapped.push(dirname(file));
-    else pick(map[folder]);
+    const entry = mapEntry(file, map);
+    if (entry !== null) pick(map[entry]);
+    else if (file.startsWith("app/")) unmapped.push(dirname(file));
   }
-  const score = (spec: string) => closeness.get(feature(spec)) ?? 0;
+  const score = (spec: string) => closeness.get(featureOf(spec)) ?? 0;
   return {
-    specs: sorted(specs.filter((spec) => closeness.has(feature(spec)))).sort(
+    specs: sorted(specs.filter((spec) => closeness.has(featureOf(spec)))).sort(
       (a, b) => score(b) - score(a),
     ),
     unmapped: sorted(unmapped),
@@ -80,6 +70,60 @@ export function mappedSpecs(
  * queue. When they don't all fit, the specs the change edits go first, then the
  * other mapped ones, both in the order of `mapped`, the closest first.
  */
+const shardsFor = (specs: string[], tests: Record<string, number>) =>
+  // Specs that run alone run one test at a time, so each test counts as two of
+  // the others, which run several at a time.
+  Math.ceil(
+    specs.reduce(
+      (sum, spec) =>
+        sum + (tests[spec] ?? 0) * (spec.includes(".alone.") ? 2 : 1),
+      0,
+    ) / TESTS_PER_SHARD,
+  );
+
+/** What the merge queue runs: every spec picked, or `full` for all there are. */
+export function planQueue(
+  picked: "all" | string[],
+  tests: Record<string, number>,
+): { full: boolean; specs: string[]; shards: number } {
+  const shards = picked === "all" ? 0 : shardsFor(picked, tests);
+  return picked === "all" || shards > MAX_QUEUE_SHARDS
+    ? { full: true, specs: [], shards: 0 }
+    : { full: false, specs: sorted(picked), shards };
+}
+
+/** Every spec that can notice any of these changes. */
+export const picked = (reaches: Reach[]): "all" | string[] =>
+  reaches.some((r) => r.specs === "all")
+    ? "all"
+    : sorted(reaches.flatMap((r) => r.specs));
+
+/**
+ * The specs the changed files pick by name, the closest to the change first: a
+ * file that picks few says more about each of them than one that picks many.
+ */
+export function closest(reaches: Reach[]): string[] {
+  const score = new Map<string, number>();
+  for (const { specs } of reaches)
+    if (specs !== "all")
+      for (const spec of specs)
+        score.set(spec, (score.get(spec) ?? 0) + 1 / specs.length);
+  return sorted(score.keys()).sort((a, b) => score.get(b)! - score.get(a)!);
+}
+
+/** Why this change runs what it runs, for a notice on the run. */
+export function pickNotice(reaches: Reach[]): string | null {
+  const unplaced = reaches.filter((r) => r.unplaced).map((r) => r.file);
+  if (unplaced.length)
+    return `Every browser test counts for this change, because nothing says what these files are for: ${unplaced.join(", ")}. Say it in scripts/change-reach.ts or .github/e2e-map.json.`;
+  const shared = reaches.filter((r) => r.specs === "all");
+  if (shared.length)
+    return `Every browser test counts for this change: ${shared[0].file}, because ${shared[0].why}${shared.length > 1 ? `, and ${shared.length - 1} more like it` : ""}.`;
+  if (reaches.length && picked(reaches).length === 0)
+    return `No browser test can notice this change, because no page is made of what it changes.`;
+  return null;
+}
+
 export function planSpecs({
   own,
   mapped,
@@ -91,17 +135,7 @@ export function planSpecs({
   importers: string[];
   tests: Record<string, number>;
 }): { specs: string[]; shards: number; left: string[] } {
-  // Specs that run alone run one test at a time, so each test counts as two of
-  // the others, which run several at a time.
-  const shardsFor = (specs: string[]) =>
-    Math.ceil(
-      specs.reduce(
-        (sum, spec) =>
-          sum + (tests[spec] ?? 0) * (spec.includes(".alone.") ? 2 : 1),
-        0,
-      ) / TESTS_PER_SHARD,
-    );
-  const fits = (specs: string[]) => shardsFor(specs) <= MAX_SHARDS;
+  const fits = (specs: string[]) => shardsFor(specs, tests) <= MAX_SHARDS;
 
   const all = sorted([...own, ...mapped, ...importers]);
   let specs = all;
@@ -115,7 +149,7 @@ export function planSpecs({
   }
   return {
     specs,
-    shards: shardsFor(specs),
+    shards: shardsFor(specs, tests),
     left: all.filter((spec) => !specs.includes(spec)),
   };
 }
@@ -135,17 +169,10 @@ export function leftNotice(left: string[], own: string[]): string {
 }
 
 /** How many tests each spec has, over every project, as Playwright lists them. */
-function listTests(...options: string[]): Record<string, number> {
+function listTests(): Record<string, number> {
   const list = execFileSync(
     "pnpm",
-    [
-      "exec",
-      "playwright",
-      "test",
-      "--list",
-      "--no-deps",
-      "--reporter=list",
-    ].concat(options),
+    ["exec", "playwright", "test", "--list", "--no-deps", "--reporter=list"],
     {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
@@ -158,70 +185,121 @@ function listTests(...options: string[]): Record<string, number> {
     const spec = `${SPECS}/${file}`;
     tests[spec] = (tests[spec] ?? 0) + 1;
   }
-  return tests;
-}
-
-function main(base: string) {
-  const diff = (...options: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "core.quotePath=false",
-        "diff",
-        "--name-only",
-        "--no-renames",
-        ...options,
-        base,
-        "HEAD",
-      ],
-      { encoding: "utf8" },
-    )
-      .split("\n")
-      .filter(Boolean);
-
-  const { specs: mapped, unmapped } = mappedSpecs(
-    diff(),
-    JSON.parse(readFileSync(MAP, "utf8")),
-    readdirSync(SPECS)
-      .filter((file) => file.endsWith(".spec.ts"))
-      .map((file) => `${SPECS}/${file}`),
-  );
-  for (const folder of unmapped)
-    console.log(
-      `::warning file=${MAP}::No specs are listed for ${folder}, so a change there is first tested in the merge queue. Add the folder to ${MAP} with the features whose specs cover it.`,
-    );
-
-  const tests = listTests();
   if (Object.keys(tests).length === 0)
     throw new Error(
       "Playwright listed no tests, or in a form this script can't read. Run `pnpm exec playwright test --list` and compare it with listTests here.",
     );
-  const own = diff("--diff-filter=AM").filter(
-    (file) => file.startsWith(`${SPECS}/`) && file.endsWith(".spec.ts"),
-  );
-  const plan = planSpecs({
-    own,
-    mapped,
-    importers: Object.keys(
-      listTests(`--only-changed=${base}`, "--pass-with-no-tests"),
-    ),
-    tests,
-  });
-  console.log(
-    [
-      `${plan.specs.length} spec files on ${plan.shards} runners:`,
-      ...plan.specs,
-    ].join("\n"),
-  );
-  if (plan.left.length) console.log(`::notice::${leftNotice(plan.left, own)}`);
-  if (process.env.GITHUB_OUTPUT) {
-    const shards = Array.from({ length: plan.shards }, (_, i) => i + 1);
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      `specs=${plan.specs.join(" ")}\nshards=${JSON.stringify(shards)}\nleft=${plan.left.length}\n`,
-    );
-  }
+  return tests;
 }
 
-if (import.meta.main) main(process.argv[2] ?? "HEAD~1");
+/** The files a change touches, a renamed one under both its names. */
+export const changedFiles = (base: string, head = "HEAD", ...only: string[]) =>
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "--name-only",
+      "--no-renames",
+      ...only,
+      base,
+      head,
+    ],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  )
+    .split("\n")
+    .filter(Boolean);
+
+/** What each changed file can reach, with the code as it's checked out. */
+export function reaches(changed: string[]): Reach[] {
+  const files = execFileSync("git", ["ls-files", "-z"], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  })
+    .split("\0")
+    .filter(Boolean);
+  const read = (file: string) => readFileSync(file, "utf8");
+  return changed.map(reachIn({ files, read }, JSON.parse(read(MAP))));
+}
+
+function main(base: string, mode: "pull request" | "queue" | "everything") {
+  const output = (lines: string) => {
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, lines);
+  };
+  if (mode === "everything") {
+    console.log("Every browser spec runs.");
+    output("specs=\nshards=[]\nleft=0\nfull=true\n");
+    return;
+  }
+
+  const changed = changedFiles(base);
+  const found = reaches(changed);
+  for (const { file, specs, why } of found)
+    console.log(
+      `${specs === "all" ? "every spec" : `${specs.length} specs`}: ${file} (${why})`,
+    );
+  const notice = pickNotice(found);
+  if (notice) console.log(`::notice::${notice}`);
+
+  const specs = readdirSync(SPECS)
+    .filter((file) => file.endsWith(".spec.ts"))
+    .map((file) => `${SPECS}/${file}`);
+  const { specs: mapped, unmapped } = mappedSpecs(
+    changed,
+    JSON.parse(readFileSync(MAP, "utf8")),
+    specs,
+  );
+  for (const folder of unmapped)
+    console.log(
+      `::warning file=${MAP}::No specs are listed for ${folder}, so a change there runs every browser test. Add the folder to ${MAP} with the features whose specs cover it.`,
+    );
+
+  const all = picked(found);
+  // Listing the tests takes a while, and only splitting them needs it.
+  const tests =
+    all.length === 0 || (all === "all" && mode === "queue") ? {} : listTests();
+  const own = changedFiles(base, "HEAD", "--diff-filter=AM").filter((file) =>
+    specs.includes(file),
+  );
+  const plan =
+    mode === "queue"
+      ? { ...planQueue(all, tests), left: [] }
+      : {
+          ...planSpecs({
+            own,
+            // What the map lists for the change itself, then what else it can
+            // reach, so a change too wide for the runners still runs some.
+            mapped: [...new Set([...mapped, ...closest(found)])],
+            importers: all === "all" ? specs : all,
+            tests,
+          }),
+          full: false,
+        };
+  console.log(
+    plan.full
+      ? "Every browser spec runs."
+      : [
+          `${plan.specs.length} spec files on ${plan.shards} runners:`,
+          ...plan.specs,
+        ].join("\n"),
+  );
+  if (plan.left.length) console.log(`::notice::${leftNotice(plan.left, own)}`);
+  const shards = Array.from({ length: plan.shards }, (_, i) => i + 1);
+  output(
+    `specs=${plan.specs.join(" ")}\nshards=${JSON.stringify(shards)}\nleft=${plan.left.length}\nfull=${plan.full}\n`,
+  );
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  main(
+    args.find((arg) => !arg.startsWith("--")) ?? "HEAD~1",
+    args.includes("--everything")
+      ? "everything"
+      : args.includes("--queue")
+        ? "queue"
+        : "pull request",
+  );
+}

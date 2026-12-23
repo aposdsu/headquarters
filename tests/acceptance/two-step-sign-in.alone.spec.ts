@@ -777,6 +777,17 @@ const askByEmail = (m: Page) =>
   m
     .getByRole("button", { name: "Email me a code" })
     .or(m.getByRole("link", { name: "Email me a code" }));
+const codeField = (m: Page) => m.getByLabel("Code", { exact: true });
+/** The status holding these words; a page can have others. */
+const statusSaying = (m: Page, words: RegExp) =>
+  m.getByRole("status").filter({ hasText: words });
+
+/** Presses "Email me a code" the way a keyboard user does. */
+async function askByKeyboard(m: Page) {
+  await askByEmail(m).focus();
+  await expect(askByEmail(m)).toBeFocused();
+  await m.keyboard.press("Enter");
+}
 
 test("Confirm choosing Email me a code says the code is being sent until it has been", async ({
   page,
@@ -792,16 +803,22 @@ test("Confirm choosing Email me a code says the code is being sent until it has 
     });
     const emailed = m.getByText(/^We emailed a 6-digit code to /);
 
-    await click(askByEmail(m));
-    await expect(
-      m.getByText(/^Sending a code to \w•+@example\.test…$/),
-    ).toBeVisible();
+    await askByKeyboard(m);
+    const sending = statusSaying(m, /^Sending a code to \w•+@example\.test…$/);
+    await expect(sending).toBeVisible();
+    await expect(codeField(m)).toBeFocused();
     await expect(emailed).toHaveCount(0);
     await shot(m, testInfo, "email-code-sending");
+    // Held on to, so the news is read out: the same status changes its words.
+    const line = (await sending.elementHandle())!;
 
     send();
     await expect(emailed).toBeVisible();
     await expect(m.getByText(/^Sending a code to /)).toHaveCount(0);
+    await expect
+      .poll(() => line.textContent())
+      .toMatch(/^We emailed a 6-digit code to /);
+    await expect(codeField(m)).toBeFocused();
   });
 });
 
@@ -834,6 +851,7 @@ test("Confirm when the code can't be emailed, the step goes back to the authenti
       await click(askByEmail(m));
       await expect(m.getByText(says, { exact: true })).toBeVisible();
       await expect(m.getByText(APP_STEP)).toBeVisible();
+      await expect(codeField(m)).toBeFocused();
       await expect(askByEmail(m)).toBeVisible();
       await expect(m.getByText(/^We emailed /)).toHaveCount(0);
     }
@@ -856,6 +874,12 @@ test("Confirm when email is the only way in and the code can't be sent, the step
       const { page: m, context } = await memberBrowser(browser, page, baseURL!);
       await submitPassword(m, member.email);
       await expect(setupHeading(m)).toBeVisible();
+      await expect(
+        statusSaying(
+          m,
+          /^Enter the 6-digit code we emailed to \w•+@example\.test\.$/,
+        ),
+      ).toBeVisible();
       await enterCode(m, await emailedCode(member.email));
       await saveBackupCodes(m);
       await expectHome(m);
@@ -879,8 +903,14 @@ test("Confirm when email is the only way in and the code can't be sent, the step
       await shot(m, testInfo, "email-only-code-not-sent");
 
       await m.unroute(SEND_CODE);
-      await click(askByEmail(m));
-      await expect(m.getByText(/^We emailed a 6-digit code to /)).toBeVisible();
+      await askByKeyboard(m);
+      await expect(
+        statusSaying(m, /^We emailed a 6-digit code to /),
+      ).toBeVisible();
+      // The wait takes the button's place, so focus moves on to the field.
+      await expect(m.getByText(/^Send another code in \d:\d\d$/)).toBeVisible();
+      await expect(askByEmail(m)).toHaveCount(0);
+      await expect(codeField(m)).toBeFocused();
       await context.close();
     } finally {
       await restore();
@@ -973,6 +1003,7 @@ test("Confirm asking for an emailed code after the code step has run out says to
     await expect(
       m.getByText("Sign in again to get a new code.", { exact: true }),
     ).toBeVisible();
+    await expect(stepHeading(m)).toBeFocused();
     await expect(m.getByText(/Couldn't send the code/)).toHaveCount(0);
     await click(
       m

@@ -10,6 +10,7 @@ import { checkAccessibility, test, expect } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { leave } from "./leaving-helpers";
 import { GONE_HEADING } from "./title-helpers";
 
 // The page where officers review what carries over to a new term, the record it
@@ -611,6 +612,7 @@ test.describe("Reviewing what carries over", () => {
         .getByRole("button", { name: "Cancel" })
         .or(main(page).getByRole("link", { name: "Cancel" })),
     );
+    await leave(page);
     await expect(page).not.toHaveURL(/\/start$/);
     await open(page, term.id);
     await expect(tick(page, c.keeps.name)).toBeChecked();

@@ -8,6 +8,8 @@ import {
   isNull,
   lt,
   ne,
+  or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { canSeeCalendar, type AudienceRow } from "./audience.ts";
@@ -31,6 +33,7 @@ import {
   isFull,
   mayJoinEvent,
   signUpWindow,
+  suggestionColumns,
   suggestionOf,
 } from "./events.ts";
 import { isOn } from "./features/check.ts";
@@ -174,8 +177,40 @@ export type CalendarView = {
   counts: { signedUp: number; fits: number | null };
 };
 
-export type EventRow = typeof events.$inferSelect & {
-  calendarId: string | null;
+/**
+ * What the calendar and Home use of an event. Every member's visit reads one of
+ * these for each event, so it leaves out what neither shows, such as the
+ * description, and the sign-ups come as a count.
+ */
+const eventColumns = {
+  id: events.id,
+  title: events.title,
+  startsAt: events.startsAt,
+  endsAt: events.endsAt,
+  allDay: events.allDay,
+  place: sql<string | null>`${events.locations}->0->>'text'`,
+  places: sql<number>`jsonb_array_length(${events.locations})`,
+  signUpsOpenAt: events.signUpsOpenAt,
+  signUpsLockAt: events.signUpsLockAt,
+  attendanceLimit: events.attendanceLimit,
+  cancelledAt: events.cancelledAt,
+  closedAt: events.closedAt,
+  closeApprovedAt: events.closeApprovedAt,
+  whoCanSee: events.whoCanSee,
+  whoCanSignUp: events.whoCanSignUp,
+  organiserMemberId: events.organiserMemberId,
+  calendarId: events.calendarId,
+  linkId: events.linkId,
+  ...suggestionColumns,
+};
+
+export type EventRow = Pick<
+  typeof events.$inferSelect,
+  Exclude<keyof typeof eventColumns, "place" | "places">
+> & {
+  /** Where it is first, and how many places it has. */
+  place: string | null;
+  places: number;
   calendarWhoCanSee: "everyone" | AudienceRow[];
   color: string;
   calendarName: string | null;
@@ -183,36 +218,61 @@ export type EventRow = typeof events.$inferSelect & {
   /** Spots held for members on the waiting list, which nobody else can take. */
   heldSpots: number;
   waitlist: WaitlistEntry[];
+  /** The member looking, if they're one of its chairs; no other chair. */
   chairIds: string[];
+  /** The member looking, if they're signed up; nobody else who is. */
   signedUpIds: string[];
 };
 
-/** The events overlapping [from, to), with the calendar each is on and its chairs. */
+/** From `from` (included) to `to` (excluded), or with no end. */
+export type Period = { from: Date; to: Date | null };
+
+const during =
+  ({ from, to }: Period) =>
+  (e: EventRow) =>
+    e.endsAt > from && (!to || e.startsAt < to);
+
+/**
+ * The events overlapping any of the periods, soonest first, with the calendar
+ * each is on and where the member stands: one read, however much the periods
+ * overlap.
+ */
 export const eventsBetween = (
   db: Database,
+  memberId: string,
   audiences: Map<string, AudienceRow[]>,
-  from: Date,
-  to: Date | null,
+  ...periods: Period[]
 ) =>
   eventsWhere(
     db,
+    memberId,
     audiences,
-    and(gt(events.endsAt, from), to ? lt(events.startsAt, to) : undefined),
+    or(
+      ...periods.map(({ from, to }) =>
+        and(gt(events.endsAt, from), to ? lt(events.startsAt, to) : undefined),
+      ),
+    ),
   );
 
 /** These events, all read at once. One that doesn't exist is left out. */
 export const eventsById = (
   db: Database,
+  memberId: string,
   audiences: Map<string, AudienceRow[]>,
   ids: string[],
-) => eventsWhere(db, audiences, inArray(events.id, ids));
+) => eventsWhere(db, memberId, audiences, inArray(events.id, ids));
 
 async function eventsWhere(
   db: Database,
+  memberId: string,
   audiences: Map<string, AudienceRow[]>,
   where: SQL | undefined,
 ) {
-  const rows = await db.select().from(events).where(where);
+  const rows = await db
+    .select(eventColumns)
+    .from(events)
+    .where(where)
+    .orderBy(asc(events.startsAt), asc(events.title), asc(events.id));
   if (rows.length === 0) return [];
   const ids = rows.map((e) => e.id);
   // One after another: inside a transaction they share one connection.
@@ -244,12 +304,24 @@ async function eventsWhere(
         .from(calendars)
     ).map((c) => [c.id, c]),
   );
-  const signUps = await db
-    .select({ eventId: eventSignUps.eventId, memberId: eventSignUps.memberId })
-    .from(eventSignUps)
-    .where(
-      and(inArray(eventSignUps.eventId, ids), isNull(eventSignUps.cancelledAt)),
-    );
+  const signUps = new Map(
+    (
+      await db
+        .select({
+          eventId: eventSignUps.eventId,
+          n: count(),
+          mine: sql<boolean>`bool_or(${eventSignUps.memberId} = ${memberId})`,
+        })
+        .from(eventSignUps)
+        .where(
+          and(
+            inArray(eventSignUps.eventId, ids),
+            isNull(eventSignUps.cancelledAt),
+          ),
+        )
+        .groupBy(eventSignUps.eventId)
+    ).map((s) => [s.eventId, s]),
+  );
   // Guests who haven't said no take a spot too.
   const guestSpots = new Map(
     (
@@ -262,29 +334,35 @@ async function eventsWhere(
         .groupBy(eventGuests.eventId)
     ).map((g) => [g.eventId, g.n]),
   );
-  const chairs = await db
-    .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
-    .from(eventChairs)
-    .where(inArray(eventChairs.eventId, ids));
+  const chairing = new Set(
+    (
+      await db
+        .select({ eventId: eventChairs.eventId })
+        .from(eventChairs)
+        .where(
+          and(
+            inArray(eventChairs.eventId, ids),
+            eq(eventChairs.memberId, memberId),
+          ),
+        )
+    ).map((c) => c.eventId),
+  );
   const waitlists = await loadWaitlists(db, ids);
   const mainOf = new Map(mains.map((m) => [m.eventId, m.calendarId]));
   return rows.map((e): EventRow => {
     const calendarId = e.calendarId ?? mainOf.get(e.id) ?? null;
+    const signedUp = signUps.get(e.id);
     return {
       ...e,
       calendarId,
       calendarWhoCanSee: whoCanSeeCalendar(audiences, calendarId),
       color: (calendarId && known.get(calendarId)?.color) || "gray",
       calendarName: (calendarId && known.get(calendarId)?.name) || null,
-      signedUpIds: signUps
-        .filter((s) => s.eventId === e.id)
-        .map((s) => s.memberId),
-      spotsTaken:
-        signUps.filter((s) => s.eventId === e.id).length +
-        (guestSpots.get(e.id) ?? 0),
+      signedUpIds: signedUp?.mine ? [memberId] : [],
+      spotsTaken: (signedUp?.n ?? 0) + (guestSpots.get(e.id) ?? 0),
       heldSpots: (waitlists.get(e.id) ?? []).filter((w) => w.holdUntil).length,
       waitlist: waitlists.get(e.id) ?? [],
-      chairIds: chairs.filter((c) => c.eventId === e.id).map((c) => c.memberId),
+      chairIds: chairing.has(e.id) ? [memberId] : [],
     };
   });
 }
@@ -360,8 +438,9 @@ export async function theirs(
   rows: EventRow[],
   at: Date,
 ) {
-  const eventIds = [...new Set(rows.map((e) => e.id))];
-  const signedUp = await signedUpFor(db, memberId, eventIds);
+  const signedUp = new Set(
+    rows.filter((e) => e.signedUpIds.includes(memberId)).map((e) => e.id),
+  );
   const waiting = new Map<string, Waiting>();
   if (await isOn(db, "waiting-list", access)) {
     for (const e of rows) {
@@ -381,22 +460,6 @@ export async function theirs(
   }
   const has = (e: EventRow) => signedUp.has(e.id) || waiting.has(e.id);
   return { signedUp, waiting, has };
-}
-
-/** Which of these events the member is signed up for. */
-async function signedUpFor(db: Database, memberId: string, eventIds: string[]) {
-  if (eventIds.length === 0) return new Set<string>();
-  const signUps = await db
-    .select({ eventId: eventSignUps.eventId })
-    .from(eventSignUps)
-    .where(
-      and(
-        eq(eventSignUps.memberId, memberId),
-        isNull(eventSignUps.cancelledAt),
-        inArray(eventSignUps.eventId, eventIds),
-      ),
-    );
-  return new Set(signUps.map((s) => s.eventId));
 }
 
 /**
@@ -595,7 +658,9 @@ export async function loadUpcomingEvents(
     memberId,
     access,
   );
-  const upcoming = visible(await eventsBetween(db, audiences, at, null))
+  const upcoming = visible(
+    await eventsBetween(db, memberId, audiences, { from: at, to: null }),
+  )
     .filter((e) => !e.cancelledAt && !e.suggestionState)
     .sort(
       (a, b) =>
@@ -609,7 +674,7 @@ export async function loadUpcomingEvents(
     starts: e.startsAt,
     ends: e.endsAt,
     allDay: e.allDay,
-    place: e.locations[0]?.text ?? null,
+    place: e.place,
     spotsTaken: e.spotsTaken,
     attendanceLimit: e.attendanceLimit,
   });
@@ -715,17 +780,16 @@ export async function loadCalendarView(
     };
   });
 
-  const allInPeriod = visible(await eventsBetween(db, audiences, from, to));
-  const upcoming = visible(await eventsBetween(db, audiences, at, null)).filter(
-    (e) => !e.suggestionState,
+  const period = { from, to };
+  const stillToCome = { from: at, to: null };
+  const loaded = visible(
+    await eventsBetween(db, memberId, audiences, period, stillToCome),
   );
-  const mine = await theirs(
-    db,
-    memberId,
-    access,
-    [...allInPeriod, ...upcoming],
-    at,
+  const allInPeriod = loaded.filter(during(period));
+  const upcoming = loaded.filter(
+    (e) => during(stillToCome)(e) && !e.suggestionState,
   );
+  const mine = await theirs(db, memberId, access, loaded, at);
   const inPeriod = allInPeriod.filter((e) =>
     only ? only.has(e.id) : onShown(e) || (show === "signed-up" && mine.has(e)),
   );
@@ -809,14 +873,19 @@ export async function loadCalendarView(
       clashWith: clashing
         ? { title: clashing.title, starts: clashing.start, ends: clashing.end }
         : null,
-      place: e.locations[0]?.text ?? null,
+      place: e.place,
       calendarName: e.calendarName,
       spotsTaken: e.spotsTaken,
       attendanceLimit: e.attendanceLimit,
       action: waiting
         ? waiting.kind === "held"
           ? "accept"
-          : "leave"
+          : // Passed over while they couldn't see it, with a spot open since.
+            window === "open" &&
+              !isFull(e) &&
+              mayJoinEvent(access, audienceOf(e))
+            ? "sign-up"
+            : "leave"
         : e.cancelledAt || e.suggestionState || window !== "open"
           ? null
           : signedUp

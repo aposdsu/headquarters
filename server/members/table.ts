@@ -27,7 +27,9 @@ import {
   loadHolderIds,
   loadOpenStatuses,
 } from "../graduation.ts";
+import { loadBounces } from "./email-bounces.ts";
 import { loadMissingFields, seesProfilesToFix } from "../missing-fields.ts";
+import { memberNameColumns, shownFirstName } from "./name.ts";
 import { classStart } from "./pnm-class.ts";
 import { loadRoster, type Roster } from "./roster.ts";
 import { listSavedFilters } from "./saved-filters.ts";
@@ -88,8 +90,7 @@ export async function loadOfficerTable(
   ] = await Promise.all([
     db
       .select({
-        id: members.id,
-        firstName: members.firstName,
+        ...memberNameColumns,
         accountId: members.accountId,
         birthdayMonth: members.birthdayMonth,
         birthdayDay: members.birthdayDay,
@@ -141,6 +142,7 @@ export async function loadOfficerTable(
 
   const manages = can(access, "manage-the-roster");
   const seesAll = viewer.managesRoster;
+  const bounces = seesAll ? await loadBounces(db) : null;
   // Someone who signs in gets a confirmation link, which needs "force a
   // password reset"; anyone else's address is simply corrected.
   const sendsLinks =
@@ -333,6 +335,7 @@ export async function loadOfficerTable(
     return {
       id: m.id,
       name: m.name,
+      firstName: shownFirstName(e),
       initials: m.initials,
       pronouns: m.pronouns,
       photoUrl: m.photoUrl,
@@ -343,6 +346,7 @@ export async function loadOfficerTable(
         ? sendsLinks && m.id !== access.memberId && !givers.has(m.id)
         : corrects && (givesThem || !givers.has(m.id)),
       bounced: seesAll && !!e.bouncedAt,
+      bouncedOn: bounces?.get(m.id)?.on ?? null,
       missing: missing?.byMember.get(m.id),
       lastSignedIn: e.lastSignedInAt
         ? formatChapterTime(e.lastSignedInAt, timeZone, "MMM d")

@@ -198,6 +198,26 @@ export async function testingFeatures(
   return testing;
 }
 
+/** A switch's state as it's saved now, not this server's copy of it. */
+async function savedState(db: Database, feature: Feature): Promise<State> {
+  const [row] = await db
+    .select({ state: featureSwitches.state })
+    .from(featureSwitches)
+    .where(eq(featureSwitches.name, feature));
+  return row?.state ?? defaultState();
+}
+
+/**
+ * `isOnForAnyone`, read from the database: for work that follows a switch in
+ * the same change that saves it.
+ */
+export async function isOnForAnyoneNow(
+  db: Database,
+  feature: Feature,
+): Promise<boolean> {
+  return forcedSwitch(feature) ?? (await savedState(db, feature)) !== "off";
+}
+
 /**
  * Whom a switch reaches on a day, read from the database and not from this
  * server's copy: everyone, nobody, or the ids of some people, by the same rules
@@ -208,11 +228,7 @@ async function reachOf(
   feature: Feature,
   day?: string,
 ): Promise<"everyone" | "nobody" | Set<string>> {
-  const [row] = await db
-    .select()
-    .from(featureSwitches)
-    .where(eq(featureSwitches.name, feature));
-  const state = row?.state ?? defaultState();
+  const state = await savedState(db, feature);
   if (state !== "some") return state === "everyone" ? "everyone" : "nobody";
 
   const audience = await db

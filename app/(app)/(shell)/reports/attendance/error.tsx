@@ -1,8 +1,5 @@
 "use client";
 
-import { PageFailed } from "../../members/states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// The report failed to load. The shell around it still works.
-export default function AttendanceFailed({ retry }: { retry: () => void }) {
-  return <PageFailed title="Attendance across events" retry={retry} />;
-}
+export default pageFailed("Attendance across events");

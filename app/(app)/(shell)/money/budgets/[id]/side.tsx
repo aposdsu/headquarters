@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { actionBar, actionBarButton, sideButton } from "../../../groups/parts";
 import { deleteBudget } from "../../actions";
 import { Confirm, FAILED } from "../../dialogs";
@@ -181,6 +182,11 @@ export function BudgetDelete({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The app keeps a page it left: gone back to, it would still be asking.
+  useOnLeave(() => {
+    setBusy(false);
+    setOpen(false);
+  });
 
   async function remove() {
     if (busy) return;

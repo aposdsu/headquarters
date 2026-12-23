@@ -35,6 +35,15 @@
   }
 }
 
+/* The event form's two columns, on desktop. */
+@custom-variant form-columns {
+  @media (width >= 64rem) {
+    :where(html:not([data-no-form-columns])) & {
+      @slot;
+    }
+  }
+}
+
 /* Messages with one thing at a time, each over the last: phones, and tablets
    whose list would be too narrow to read. And with its list beside the chat. */
 @custom-variant one-pane {
@@ -450,6 +459,29 @@ body {
   overflow-wrap: break-word;
 }
 
+/* A browser's own dropdown keeps what's chosen on one line and cuts it. With
+   larger text, browsers that can draw it as a plain box do: a long choice wraps
+   and the field gets taller, and a short one is as tall as the fields beside it.
+   The list still opens as the browser's own. Not the hidden one a drawn select
+   keeps for forms. */
+@supports (appearance: base-select) {
+  [data-large-text] select:not([aria-hidden]) {
+    appearance: base-select;
+    align-content: center;
+    align-items: center;
+    height: auto;
+    min-height: 2.25rem;
+    padding-block: 0.25rem;
+    white-space: pre-wrap;
+    @media (width >= 48rem) {
+      min-height: 2.5rem;
+    }
+    @media (width >= 64rem) {
+      min-height: 2rem;
+    }
+  }
+}
+
 /* Outside Tailwind's layers, so it beats a plain outline-none. Where a box shows
    the ring for the field or link inside it, that one takes outline-none!. */
 :focus-visible {
@@ -565,10 +597,11 @@ body {
 }
 
 /* The help page: a section reached from "On this page" or from another page's
-   link stops clear of the app bar, and on phones "On this page" is a box of
-   44px link rows, so neighbouring links never overlap under a finger. */
+   link stops clear of the app bar, however tall that is. On phones "On this
+   page" is a box of 44px link rows, so neighbouring links never overlap under a
+   finger. */
 .help-text h2 {
-  scroll-margin-top: calc(72px - var(--top-room));
+  scroll-margin-top: max(12px, 72px - var(--top-room));
 }
 @media (max-width: 47.9375rem) {
   .help-text > ul:first-of-type {

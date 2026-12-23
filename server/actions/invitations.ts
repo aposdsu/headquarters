@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { invitations, members } from "../db/schema.ts";
 import { correctedBy } from "../members/address-check.ts";
@@ -210,6 +211,8 @@ export const changeInvitationEmail = defineAction({
       .set({
         email: input.email,
         emailBouncedAt: null,
+        // Late notices about another address don't name this one.
+        emailWorkingSince: changed ? null : now(),
         ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
       })
       .where(eq(members.id, row.id));

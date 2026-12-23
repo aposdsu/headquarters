@@ -1,14 +1,27 @@
 import { z } from "zod";
+import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import type { Database } from "../db/index.ts";
-import { Waiting } from "../jobs/outbox.ts";
+import { deliverSoon, Waiting } from "../jobs/outbox.ts";
+import {
+  askLater,
+  clearStopped,
+  isLimit,
+  letOthersAsk,
+  mayAsk,
+  noteStopped,
+  stopsEverything,
+  stopsOf,
+  type Service,
+  type StopReason,
+} from "../stopped.ts";
 import {
   markGoogleConnectionBroken,
   noteGoogleRefused,
   readRefreshToken,
   type GoogleAccount,
 } from "./tokens.ts";
-import { googleUrl } from "./urls.ts";
+import { googleUrl, refuseRealGoogle } from "./urls.ts";
 
 // The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
@@ -18,8 +31,12 @@ import { googleUrl } from "./urls.ts";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;
-// 1s, 2s, 4s, 8s: about 15 seconds before giving up, well inside a delivery.
+// 1s, 2s, 4s, 8s: about 15 seconds before giving up. Where Google gives a time
+// it can be longer, but never past the longest a call waits in all.
 const RETRIES = 4;
+/** A time to wait that Google gives is waited out here up to this long. */
+const LONGEST_SHORT_WAIT_MS = 20_000;
+const LONGEST_WAITED_MS = 30_000;
 const FIRST_WAIT_MS = 1_000;
 
 type Env = Record<string, string | undefined>;
@@ -37,12 +54,25 @@ export type GoogleDeps = {
 // Fields are set by hand: the scripts that load this file run on plain Node,
 // which can't read `constructor(readonly status: number)`.
 
+/** What Google's refusal says about the next try. */
+type Refusal = {
+  /** When it said to ask again, if it did. */
+  retryAt: Date | null;
+  /** What it answered, without anyone's address. */
+  answer: string;
+};
+const NOTHING_SAID: Refusal = { retryAt: null, answer: "" };
+
 /** Google kept answering that HQ was too fast, or 5xx, after every retry. */
-export class GoogleUnavailable extends Error {
+export class GoogleUnavailable extends Error implements Refusal {
   readonly status: number;
-  constructor(status: number, retries: number) {
+  readonly retryAt: Date | null;
+  readonly answer: string;
+  constructor(status: number, retries: number, said = NOTHING_SAID) {
     super(`Google still answered ${status} after ${retries} retries.`);
     this.status = status;
+    this.retryAt = said.retryAt;
+    this.answer = said.answer;
     this.name = "GoogleUnavailable";
   }
 }
@@ -60,8 +90,12 @@ export class GoogleRequestFailed extends Error {
   readonly status: number;
   /** Google's machine-readable reason, such as "rateLimitExceeded". */
   readonly reason?: string;
-  constructor(status: number, reason?: string) {
-    super(`Google answered ${status}.`);
+  constructor(
+    status: number,
+    reason?: string,
+    message = `Google answered ${status}.`,
+  ) {
+    super(message);
     this.status = status;
     this.reason = reason;
     this.name = "GoogleRequestFailed";
@@ -90,15 +124,31 @@ export function refusedForGood(error: unknown): error is GoogleRequestFailed {
 }
 
 /**
- * Google refused because a daily limit is used up, such as Gmail's sending
- * limit. Retrying the same day won't help, so it isn't
- * retried here.
+ * Which limit Google says is used up: how much the account may send, how many
+ * calls the whole Google Cloud project may make, or how fast the account may
+ * go when that lasts longer than a few seconds.
  */
-export class GoogleDailyLimit extends Error {
+export type GoogleLimit = "sending" | "project" | "speed";
+
+/**
+ * Google refused because a daily limit is used up, such as Gmail's sending
+ * limit. That can last several hours, so it isn't retried here.
+ */
+export class GoogleDailyLimit extends Error implements Refusal {
   readonly status: number;
-  constructor(status: number) {
+  readonly kind: GoogleLimit;
+  readonly retryAt: Date | null;
+  readonly answer: string;
+  constructor(
+    status: number,
+    kind: GoogleLimit = "sending",
+    said = NOTHING_SAID,
+  ) {
     super(`Google answered ${status}: a daily limit is used up.`);
     this.status = status;
+    this.kind = kind;
+    this.retryAt = said.retryAt;
+    this.answer = said.answer;
     this.name = "GoogleDailyLimit";
   }
 }
@@ -127,6 +177,30 @@ export class GoogleConnectionBroken extends Waiting {
 }
 
 /**
+ * Google refuses everything HQ asks as the account, whatever it is, until
+ * someone changes something outside HQ (stopped.ts). Connecting it again
+ * wouldn't help, but to the work it's the same: it waits.
+ */
+export class GoogleStopped extends GoogleConnectionBroken {
+  readonly reason: StopReason;
+  constructor(account: GoogleAccount, reason: StopReason) {
+    super(account);
+    this.reason = reason;
+    this.message = `Google doesn't let HQ use its ${account} account for now.`;
+    this.name = "GoogleStopped";
+  }
+}
+
+/** Google takes no more changes to calendars for now, and doesn't say how long. */
+export class GoogleCalendarLimit extends GoogleRequestFailed {
+  static readonly SAYS = "Google's limit for calendar changes is reached.";
+  constructor(status: number, reason?: string) {
+    super(status, reason, GoogleCalendarLimit.SAYS);
+    this.name = "GoogleCalendarLimit";
+  }
+}
+
+/**
  * Google refused a call because the account was connected without a permission
  * it needs. Trying again won't change that, so its outbox rows wait, without
  * counting attempts, and the Google connection page asks an admin to connect
@@ -148,6 +222,15 @@ type GoogleRequest = {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
+  /** Asks even while the account is known to be stopped. */
+  evenIfStopped?: boolean;
+  /** The small read that asks a stopped account again at its time (ask-again.ts). */
+  isAskingAgain?: boolean;
+  /**
+   * For a call that isn't safe to repeat: a 5xx can come after Google did it,
+   * so only being told to slow down is tried again.
+   */
+  once?: boolean;
 };
 
 /**
@@ -169,13 +252,97 @@ export async function googleAnswer(
   request: GoogleRequest,
   deps: GoogleDeps = {},
 ): Promise<Answer> {
-  const { db, account, url, method = "GET", headers, body } = request;
+  const { db, account } = request;
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
   // A broken account makes no call at all until it's reconnected.
   const connection = await readRefreshToken(db, account, env);
   if (!connection) throw new GoogleConnectionBroken(account);
+
+  const stops = await stopsOf(db, ["client", account]);
+  const turn = { isRead: request.isAskingAgain ?? false };
+  // The stopped services that this call is the one to ask again.
+  const asking = new Set<Service>();
+  for (const { service, reason } of stops) {
+    if (!stopsEverything(reason) || request.evenIfStopped) continue;
+    // Put back since, so nobody has refused it yet.
+    if (reason === "missing" && missingSettings(env).length === 0) continue;
+    if (await mayAsk(db, service, turn)) {
+      asking.add(service);
+      continue;
+    }
+    for (const other of asking) await letOthersAsk(db, other, turn);
+    throw new GoogleStopped(account, reason);
+  }
+  const stop: Asking["stop"] = async (service, reason, error, failure) => {
+    const { isNew, isBack } = await noteStopped(db, service, reason, {
+      asked: asking.delete(service),
+      aboutWork: failure !== undefined,
+    });
+    // Reported once, however much work is refused.
+    if (isNew) {
+      errors.captureException(error, {
+        properties: { account, stopped: `${service}: ${reason}` },
+      });
+    }
+    // The account has just worked, so this change may be what's refused: that's
+    // a failed try of its own, and it's left to the daily sweep after a few.
+    return isBack && failure ? failure : error;
+  };
+  const clear: Asking["clear"] = async (service, by, isOver) => {
+    const over = stops
+      .filter((s) => s.service === service && isOver(s.reason))
+      .map((s) => s.reason);
+    if (over.length === 0) return;
+    asking.delete(service);
+    // Everything that waited goes, not only this.
+    if (await clearStopped(db, service, { reasons: over, by })) {
+      await deliverSoon();
+    }
+  };
+  try {
+    return await ask(request, deps, { connection, env, errors, stop, clear });
+  } finally {
+    // Google didn't say either way, such as while it's down.
+    for (const service of asking) await askLater(db, service);
+  }
+}
+
+type Asking = {
+  connection: { refreshToken: string; stored: string };
+  env: Env;
+  errors: ErrorClient;
+  /**
+   * Notes the refusal and answers what to throw: `error`, or `failure` when
+   * only this change seems to be refused.
+   */
+  stop: (
+    service: Service,
+    reason: StopReason,
+    error: Error,
+    failure?: Error,
+  ) => Promise<Error>;
+  clear: (
+    service: Service,
+    by: "read" | "change",
+    isOver: (reason: StopReason) => boolean,
+  ) => Promise<void>;
+};
+
+async function ask(
+  request: GoogleRequest,
+  deps: GoogleDeps,
+  { connection, env, errors, stop, clear }: Asking,
+): Promise<Answer> {
+  const { db, account, url, method = "GET", headers, body, once } = request;
+  if (missingSettings(env).length > 0) {
+    throw await stop(
+      "client",
+      "missing",
+      new GoogleStopped(account, "missing"),
+    );
+  }
 
   // ponytail: a new access token for every request; cache it until it
   // expires if token calls ever show up in Google's quota.
@@ -200,7 +367,19 @@ export async function googleAnswer(
     errors.captureException(error, { properties: { account } });
     throw error;
   }
+  const client = clientRefused(tokenResponse);
+  if (client) {
+    throw await stop("client", client, new GoogleStopped(account, client));
+  }
+  if (refusedByWorkspace(tokenResponse)) {
+    throw await stop(
+      account,
+      "not-allowed",
+      new GoogleStopped(account, "not-allowed"),
+    );
+  }
   const { access_token } = checked(tokenResponse, TokenAnswer);
+  await clear("client", "change", () => true);
 
   const response = await call(
     url,
@@ -215,20 +394,152 @@ export async function googleAnswer(
     },
     deps,
     errors,
+    once,
   );
-  if (
-    response.status === 403 &&
-    reasonOf(response.json) === "insufficientPermissions"
-  ) {
+  const change = changeOf(request);
+  // The token was made a moment ago, so a 401 is never about its age.
+  const why =
+    response.status === 401
+      ? "sign-in"
+      : !refusedByWorkspace(response)
+        ? null
+        : account === "sending"
+          ? "gmail-off"
+          : "not-allowed";
+  if (why) {
+    throw await stop(
+      account,
+      why,
+      new GoogleStopped(account, why),
+      change
+        ? new GoogleRequestFailed(response.status, reasonOf(response.json))
+        : undefined,
+    );
+  }
+  // Any other answer is about what was asked, so the account can be used.
+  await clear(account, change ? "change" : "read", stopsEverything);
+  if (lacksPermission(response)) {
     const error = new GoogleNeedsPermission(account);
     // Reported once, however much work needs it.
     if (await noteGoogleRefused(db, account, connection.stored)) {
       errors.captureException(error, { properties: { account } });
     }
+    // The account can still read its mailbox, but no email goes out.
+    if (account === "sending" && change) {
+      await noteStopped(db, account, "permission");
+    }
     throw error;
   }
+  const full = change && usedUp(response, account, change);
+  if (full) {
+    const { status } = response;
+    const reason = reasonOf(response.json);
+    throw await stop(
+      account,
+      full,
+      isLimit(full)
+        ? new GoogleCalendarLimit(status, reason)
+        : new GoogleRequestFailed(status, reason),
+    );
+  }
   refuseFailed(response);
+  if (change) {
+    await clear(
+      account,
+      "change",
+      (reason) =>
+        reason === "limit" ||
+        reason === "permission" ||
+        reason === `limit-${change}` ||
+        // An event that emails its guests is a change to an event as well.
+        (reason === "limit-events" && change === "invitations") ||
+        (change === "upload" &&
+          (reason === "storage-full" || reason === "drive-full")),
+    );
+  }
   return response;
+}
+
+/** Which of HQ's own sign-in details at Google aren't set. */
+export const missingSettings = (env: Env = process.env) =>
+  (
+    ["GOOGLE_INTERNAL_CLIENT_ID", "GOOGLE_INTERNAL_CLIENT_SECRET"] as const
+  ).filter((name) => !env[name]);
+
+/**
+ * What a call changes, as far as Google's limits tell changes apart, or null
+ * for one that only reads: those go on while a limit on changes lasts.
+ */
+type Change =
+  "events" | "invitations" | "sharing" | "calendars" | "upload" | "other";
+function changeOf({ method = "GET", url, body }: GoogleRequest): Change | null {
+  if (method === "GET") return null;
+  const { pathname, searchParams } = new URL(url);
+  if (pathname.includes("/upload/")) return "upload";
+  if (/\/acl(\/|$)/.test(pathname)) return "sharing";
+  if (pathname.includes("/events")) {
+    return searchParams.get("sendUpdates") === "all" && hasGuests(body)
+      ? "invitations"
+      : "events";
+  }
+  // Only making one: its name and the like are another kind of change.
+  return pathname.endsWith("/calendars") ? "calendars" : "other";
+}
+
+const hasGuests = (body: unknown) =>
+  (z.object({ attendees: z.array(z.unknown()) }).safeParse(body).data?.attendees
+    .length ?? 0) > 0;
+
+/** What the sign-in address answers when HQ's own details are no good. */
+const errorOf = (json: unknown) =>
+  z.object({ error: z.string() }).safeParse(json).data?.error;
+
+/**
+ * Whether Google refused HQ's own sign-in details. The standard names
+ * invalid_client; deleted_client is Google's own, on its page for the sign-in
+ * screen, and believed to be answered here too.
+ */
+function clientRefused({ status, json }: Answer): StopReason | null {
+  if (status < 400 || status >= 500) return null;
+  const error = errorOf(json);
+  if (error === "deleted_client") return "deleted";
+  return error === "invalid_client" ? "refused" : null;
+}
+
+/** Whether whoever manages the chapter's Google Workspace doesn't allow it. */
+const refusedByWorkspace = ({ status, json }: Answer) =>
+  (status === 403 && reasonOf(json) === "domainPolicy") ||
+  (status >= 400 && status < 500 && errorOf(json) === "admin_policy_enforced");
+
+/** Whether something is used up that asking again soon won't change. */
+function usedUp(
+  { status, json }: Answer,
+  account: GoogleAccount,
+  change: Change,
+): StopReason | null {
+  if (status !== 403) return null;
+  const reason = reasonOf(json);
+  if (account === "calendar" && reason === "quotaExceeded") {
+    return change === "upload" || change === "other"
+      ? "limit-events"
+      : `limit-${change}`;
+  }
+  if (account !== "files") return null;
+  if (reason === "storageQuotaExceeded") return "storage-full";
+  return reason === "teamDriveFileLimitExceeded" ? "drive-full" : null;
+}
+
+/**
+ * Whether Google refused for want of a permission. It has more than one way to
+ * say so: the reason seen from Calendar and Drive, and the one in Google's
+ * shared list of errors.
+ */
+function lacksPermission({ status, json }: Answer): boolean {
+  if (status !== 403) return false;
+  return (
+    reasonOf(json) === "insufficientPermissions" ||
+    detailsOf(json).some((d) => d.reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT")
+  );
 }
 
 const TokenAnswer = z.object({ access_token: z.string().min(1) });
@@ -245,12 +556,15 @@ async function call(
   init: RequestInit,
   deps: GoogleDeps,
   errors: ErrorClient,
+  once = false,
 ): Promise<Answer> {
+  if (!deps.fetch) refuseRealGoogle(url, deps.env);
   const fetchFn = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   const retries = deps.retries ?? RETRIES;
 
+  let waited = 0;
   for (let attempt = 0; ; attempt++) {
     let answer: Answer;
     try {
@@ -270,14 +584,30 @@ async function call(
       }
       throw error;
     }
-    if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
-    if (!isTooFast(answer) && answer.status < 500) return answer;
-    if (attempt === retries) {
-      const error = new GoogleUnavailable(answer.status, retries);
+    const limit = dailyLimit(answer);
+    const tooFast = isTooFast(answer);
+    if (!limit && !tooFast && answer.status < 500) return answer;
+    const said = refusalOf(answer);
+    // Asking before the time Google gave is refused again.
+    const asked =
+      said.retryAt === null ? 0 : said.retryAt.getTime() - now().getTime();
+    const isShort = asked > 0 && asked <= LONGEST_SHORT_WAIT_MS;
+    const wait = Math.max(FIRST_WAIT_MS * 2 ** attempt, isShort ? asked : 0);
+    const isLast = attempt === retries || waited + wait > LONGEST_WAITED_MS;
+    if (limit && (!isShort || isLast)) {
+      throw new GoogleDailyLimit(answer.status, limit, said);
+    }
+    if (
+      isLast ||
+      (once && !limit && !tooFast) ||
+      (tooFast && asked > LONGEST_SHORT_WAIT_MS)
+    ) {
+      const error = new GoogleUnavailable(answer.status, attempt, said);
       errors.captureException(error);
       throw error;
     }
-    await sleep(FIRST_WAIT_MS * 2 ** attempt);
+    waited += wait;
+    await sleep(wait);
   }
 }
 
@@ -299,9 +629,9 @@ function isRevoked({ status, json }: Answer): boolean {
   );
 }
 
-// Gmail's sending limit is a 429 (sometimes 403) whose message ends "(Mail
-// sending)" or reads "Daily user sending limit exceeded"; the project's daily
-// quota is a 403 with reason dailyLimitExceeded
+// The account's sending limit is a 429 whose message ends "(Mail sending)"
+// (seen as a 403 too, and as "Daily user sending limit exceeded"), and the
+// project's own daily cap a 403 with the reason dailyLimitExceeded
 // (developers.google.com/workspace/gmail/api/guides/handle-errors).
 const reasonOf = (json: unknown) =>
   ErrorAnswer.safeParse(json).data?.error.errors?.[0]?.reason;
@@ -313,6 +643,58 @@ const ErrorAnswer = z.object({
   }),
 });
 
+// The newer shape, which Google's services share.
+const DetailedAnswer = z.object({
+  error: z.object({
+    details: z.array(
+      z.object({
+        reason: z.string().optional().catch(undefined),
+        retryDelay: z.string().optional().catch(undefined),
+      }),
+    ),
+  }),
+});
+const detailsOf = (json: unknown) =>
+  DetailedAnswer.safeParse(json).data?.error.details ?? [];
+
+/** The longest wait believed: Gmail's limit runs over a day. */
+const LONGEST_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When Google says to ask again. Its page says these answers carry a time but
+ * not where, so each place its services are known to put one is read: the
+ * standard header, the message, and the details.
+ */
+function retryTime({ headers, json }: Answer): Date | null {
+  const at = now().getTime();
+  const header = headers.get("retry-after") ?? "";
+  const message = ErrorAnswer.safeParse(json).data?.error.message ?? "";
+  const delay = detailsOf(json).find((d) => d.retryDelay)?.retryDelay ?? "";
+  const times = [
+    /^\d+$/.test(header) ? at + Number(header) * 1000 : Date.parse(header),
+    Date.parse(
+      /retry after (\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d))/i.exec(
+        message,
+      )?.[1] ?? "",
+    ),
+    at + Number(/^(\d+(?:\.\d+)?)s$/.exec(delay)?.[1] ?? NaN) * 1000,
+  ];
+  const time = times.find((t) => t > at && t <= at + LONGEST_WAIT_MS);
+  return time === undefined ? null : new Date(time);
+}
+
+const ADDRESS = /[^\s"'<>:,;]+@[^\s"'<>:,;]+/g;
+
+const refusalOf = (answer: Answer): Refusal => ({
+  retryAt: retryTime(answer),
+  answer: JSON.stringify({
+    retryAfter: answer.headers.get("retry-after"),
+    body: answer.json,
+  })
+    .replace(ADDRESS, "[address]")
+    .slice(0, 2000),
+});
+
 function isTooFast({ status, json }: Answer): boolean {
   if (status === 429) return true;
   const reason = reasonOf(json);
@@ -322,17 +704,17 @@ function isTooFast({ status, json }: Answer): boolean {
   );
 }
 
-function isDailyLimit({ status, json }: Answer): boolean {
-  const parsed = ErrorAnswer.safeParse(json);
-  if (!parsed.success) return false;
-  const { message, errors } = parsed.data.error;
-  return (
-    ((status === 429 || status === 403) &&
-      /\(Mail sending\)|daily user sending (limit|quota) exceeded/i.test(
-        message ?? "",
-      )) ||
-    (status === 403 && errors?.[0]?.reason === "dailyLimitExceeded")
-  );
+function dailyLimit({ status, json }: Answer): GoogleLimit | null {
+  if (status !== 429 && status !== 403) return null;
+  const message = ErrorAnswer.safeParse(json).data?.error.message ?? "";
+  if (
+    /\(Mail sending\)|daily user sending (limit|quota) exceeded/i.test(message)
+  ) {
+    return "sending";
+  }
+  return status === 403 && reasonOf(json) === "dailyLimitExceeded"
+    ? "project"
+    : null;
 }
 
 function refuseFailed({ status, json }: Answer) {

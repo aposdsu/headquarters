@@ -15,6 +15,8 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   LocationField,
   newLocation,
@@ -670,7 +672,9 @@ export function asSent(
  * member navigates away and back, and a fresh form gets a fresh id, so the
  * next New event is a new event.
  */
-export function EventForm(props: FormProps) {
+export const EventForm = startsAfresh(OpenEventForm);
+
+function OpenEventForm(props: FormProps) {
   const [round, setRound] = useState(0);
   return (
     <FormBody key={round} {...props} onSaved={() => setRound((r) => r + 1)} />
@@ -809,7 +813,6 @@ function FormBody({
   const [caughtUp, setCaughtUp] = useState<EventPart[]>([]);
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [changed, setChanged] = useState(false);
   const [tab, setTab] = useState<"details" | "find">("details");
   const toFocus = useRef<string | null>(null);
@@ -850,12 +853,7 @@ function FormBody({
     () => false,
   );
 
-  useEffect(() => {
-    if (!changed || saving) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [changed, saving]);
+  const { go, question } = useAskBeforeLeaving({ changed, saving });
 
   useEffect(() => {
     if (!toFocus.current) return;
@@ -1574,7 +1572,7 @@ function FormBody({
 
   const shownDates = newlyShown();
   const back = saved ? `/events/${saved.id}` : "/events";
-  const cancel = () => (changed ? setLeaving(true) : router.push(back));
+  const cancel = () => go(back);
   const problems = Object.entries(errors).filter(([k]) => k !== "");
   const buttons = (bar: boolean) => (
     <>
@@ -1787,7 +1785,7 @@ function FormBody({
         )}
 
         {/* The top, full width: the title and the time line. */}
-        <div className="flex max-w-[640px] flex-col lg:max-w-none">
+        <div className="flex max-w-[640px] flex-col form-columns:max-w-none">
           <input
             id="event-title"
             aria-label="Title"
@@ -1895,7 +1893,7 @@ function FormBody({
           </div>
         </div>
 
-        <div className="mt-6 grid max-w-[640px] grid-cols-1 gap-8 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="mt-6 grid max-w-[640px] grid-cols-1 gap-8 form-columns:max-w-none form-columns:grid-cols-[minmax(0,1fr)_320px]">
           {/* The main column: Event details, and Find a time beside it. */}
           <div className="flex min-w-0 flex-col gap-4">
             {findTime && (
@@ -2356,7 +2354,7 @@ function FormBody({
                       description: c.description,
                     }))}
                     error={errors.reminder}
-                    className="md:max-w-[320px]"
+                    className="md:max-w-80"
                   />
                 )}
               </Field>
@@ -2530,22 +2528,7 @@ function FormBody({
           </DialogContent>
         </Dialog>
 
-        <Dialog open={leaving} onOpenChange={setLeaving}>
-          <DialogContent
-            title="Leave without saving?"
-            description="Your changes will be lost."
-            footer={
-              <>
-                <DialogClose asChild>
-                  <Button>Stay</Button>
-                </DialogClose>
-                <Button variant="danger" onClick={() => router.push(back)}>
-                  Leave
-                </Button>
-              </>
-            }
-          />
-        </Dialog>
+        {question}
       </form>
     </Page>
   );

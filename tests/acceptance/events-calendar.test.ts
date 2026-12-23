@@ -831,7 +831,7 @@ describe("Waiting-list places and held spots", () => {
     await check("hidden");
   });
 
-  it("Confirm the calendar offers accept for a held spot and leave for a waiting-list place, beside sign up and cancel", async () => {
+  it("Confirm the calendar offers accept for a held spot, leave for a waiting-list place on a full event and sign up for one with room, beside sign up and cancel", async () => {
     const w = await waitingWorld();
     const m = await w.member();
     const holder = await w.member();
@@ -839,9 +839,11 @@ describe("Waiting-list places and held spots", () => {
     const waiting = await w.event("Waiting for", 21, { attendanceLimit: 1 });
     const held = await w.event("Held for me", 22, { attendanceLimit: 1 });
     await w.event("Open to all", 23);
+    const room = await w.event("Waiting with room", 24, { attendanceLimit: 2 });
     await w.signUp(signedUp, m.id);
     await w.signUp(waiting, holder.id);
     await w.wait(waiting, m.id);
+    await w.wait(room, m.id);
     await w.wait(held, m.id, {
       holdUntil: new Date("2027-02-10T23:00:00Z"),
     });
@@ -852,6 +854,7 @@ describe("Waiting-list places and held spots", () => {
       ["Waiting for", "leave"],
       ["Held for me", "accept"],
       ["Open to all", "sign-up"],
+      ["Waiting with room", "sign-up"],
     ]);
   });
 

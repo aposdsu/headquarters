@@ -1,8 +1,5 @@
 "use client";
 
-import { PageFailed } from "../../members/states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// Member progress failed to load. The shell around it still works.
-export default function MemberProgressFailed({ retry }: { retry: () => void }) {
-  return <PageFailed title="Reports" retry={retry} />;
-}
+export default pageFailed("Reports");

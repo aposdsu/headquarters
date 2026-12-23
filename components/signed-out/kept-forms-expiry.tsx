@@ -2,14 +2,17 @@
 
 import { useEffect } from "react";
 import { dropExpired } from "@/lib/kept-forms";
-import { dropExpiredTyped } from "@/lib/messages/drafts";
+import { dropExpiredTyped, limitAnyTyped } from "@/lib/messages/drafts";
 
 /**
  * Deletes what was kept while signing in again once it's half an hour old,
- * whichever page the tab was left on, the sign-in screens included.
+ * whichever page the tab was left on, the sign-in screens included. There,
+ * `signedOut` starts the half hour for messages typed before a session ended
+ * with nothing open to notice.
  */
-export function KeptFormsExpiry() {
+export function KeptFormsExpiry({ signedOut = false }) {
   useEffect(() => {
+    if (signedOut) limitAnyTyped(sessionStorage);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       clearTimeout(timer);
@@ -28,6 +31,6 @@ export function KeptFormsExpiry() {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("pageshow", check);
     };
-  }, []);
+  }, [signedOut]);
   return null;
 }

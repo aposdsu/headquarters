@@ -2,8 +2,10 @@
 
 import { Plus, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { MoneyInput } from "@/components/money-field";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
@@ -89,7 +91,9 @@ function check(name: string, oneSize: boolean, rows: Row[]): Errors {
   return errors;
 }
 
-export function ItemForm({ saved }: { saved: SavedItem | null }) {
+export const ItemForm = startsAfresh(OpenItemForm);
+
+function OpenItemForm({ saved }: { saved: SavedItem | null }) {
   // The page is kept for when the member comes back, so after an item is
   // created an empty form, with a new key, waits for the next one.
   const [round, setRound] = useState(0);
@@ -142,7 +146,6 @@ function Form({
   const [saving, setSaving] = useState(false);
   const { keep, showLatest, leave, refused } = useKeptPage();
   const [changed, setChanged] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const focusRefused = useRefusedField();
@@ -161,13 +164,7 @@ function Form({
       }
     : reported;
 
-  // Leaving the page with changes asks first.
-  useEffect(() => {
-    if (!changed || saving) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [changed, saving]);
+  const { go, question } = useAskBeforeLeaving({ changed, saving });
 
   const edit =
     <T,>(set: (v: T) => void) =>
@@ -590,25 +587,10 @@ function Form({
         busy={saving}
         busyLabel={saved ? "Saving…" : "Creating…"}
         disabled={uploading}
-        onCancel={() => (changed ? setLeaving(true) : router.push(back))}
+        onCancel={() => go(back)}
       />
 
-      <Dialog open={leaving} onOpenChange={setLeaving}>
-        <DialogContent
-          title="Leave without saving?"
-          description="Your changes won't be saved."
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Keep editing</Button>
-              </DialogClose>
-              <Button variant="danger" onClick={() => router.push(back)}>
-                Leave
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
+      {question}
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent

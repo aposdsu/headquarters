@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Check, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, SlidersHorizontal } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useMemo, useState, type ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -9,6 +9,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
+import { FilterChip } from "@/components/ui/filter-chip";
 import { Counter } from "@/components/ui/label";
 import {
   Popover,
@@ -238,14 +239,14 @@ export function Board({
         {filters > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
             {pnmClass && (
-              <Chip
+              <FilterChip
                 name="PNM class"
                 value={pnmClass}
                 onRemove={() => setPnmClass("")}
               />
             )}
             {grouped && (
-              <Chip
+              <FilterChip
                 name="Grouped by"
                 value="PNM class"
                 onRemove={() => setGrouped(false)}
@@ -618,32 +619,6 @@ function GroupedRows({
 /** The accent "You" after the member's own name. */
 function You() {
   return <span className="ml-2 font-semibold text-link">You</span>;
-}
-
-function Chip({
-  name,
-  value,
-  onRemove,
-}: {
-  name: string;
-  value: string;
-  onRemove: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onRemove}
-      className={cn(
-        "relative flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2.5 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5 lg:before:hidden",
-        TYPE.small,
-      )}
-    >
-      <span className="sr-only">Remove filter: </span>
-      <span className="text-fg-muted">{name}</span>{" "}
-      <span className="font-semibold">{value}</span>
-      <X aria-hidden className="size-3" />
-    </button>
-  );
 }
 
 function FilterBody({

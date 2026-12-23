@@ -46,6 +46,9 @@ const TOKEN = "1//0g-just-given";
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
   vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+  // Without HQ's own sign-in details no account can be used, whatever it allows.
+  vi.stubEnv("GOOGLE_INTERNAL_CLIENT_ID", "internal-client-id");
+  vi.stubEnv("GOOGLE_INTERNAL_CLIENT_SECRET", "internal-client-secret");
   vi.stubEnv("BETTER_AUTH_URL", "https://app.example.test");
   vi.stubEnv("APP_SWITCHES", "on");
   clearSwitchCache();
@@ -175,7 +178,7 @@ it("leaves the access alone when the connected sending account signs in for the 
 it("leaves the access alone when a connected account reconnects without every permission, and its connection still works", async () => {
   await connect(SENDING);
   const revoked = google({ scope: "openid email" });
-  expect(await comeBack()).toBe("failed");
+  expect(await comeBack()).toBe("missing-permission");
   expect(revoked).toEqual([]);
   expect(await sendEmail()).toEqual({ id: "sent" });
 });

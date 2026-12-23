@@ -391,6 +391,25 @@ async function forTicking(tx: Database, taskId: string, memberId: string) {
   return task;
 }
 
+/** Why a member can't tick a task off: it's gone, it isn't for them, it closed, or it's done another way now. */
+export type NotTickable = "deleted" | "not-for-you" | "closed" | "changed";
+
+export async function whyNotTickable(
+  tx: Database,
+  taskId: string,
+  memberId: string,
+): Promise<NotTickable | null> {
+  try {
+    await forTicking(tx, taskId, memberId);
+    return null;
+  } catch (error) {
+    if (error instanceof NotFound) return "deleted";
+    if (error instanceof Closed) return "closed";
+    if (!(error instanceof Forbidden)) throw error;
+    return (await isTaskFor(tx, taskId, memberId)) ? "changed" : "not-for-you";
+  }
+}
+
 /** Ticks a task off for a member it's for, and says whether that changed anything. */
 export async function tickTaskDone(
   tx: Database,

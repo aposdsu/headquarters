@@ -426,6 +426,94 @@ test("Confirm the Position, Last signed in, Email bounces and Two-step sign-in o
   await expect(page.getByText("No members match these filters.")).toBeVisible();
 });
 
+test("Confirm an officer marks a bouncing email as working from the member's profile, with nothing to confirm, and the member leaves the Email bounces filter, and the keyboard keeps its place from the Change sign-in email dialog and on the officer's own profile", async ({
+  context,
+  page,
+}) => {
+  // Three journeys through the profile and the table.
+  test.slow();
+  const t = tag();
+  // The second permission keeps the menu there on another member's profile once
+  // the item has gone, and gives nothing on the officer's own.
+  const officer = await officerWith(
+    "manage-the-roster",
+    "force-a-password-reset",
+  );
+  const member = await makeMember({
+    firstName: "Jordan",
+    lastName: `Works${t}`,
+    signIn: true,
+  });
+  await query(
+    "update members set email_bounced_at = '2026-03-13T20:00:00Z' where id in ($1, $2)",
+    [member.id, officer.id],
+  );
+
+  await signIn(context, officer.email);
+  await page.goto(`/members/${member.id}`);
+  const more = page.getByRole("button", { name: "More actions" });
+  const item = page.getByRole("menuitem", { name: /^Mark email as working/ });
+  await click(more);
+  await expect(item).toContainText("Bounced Mar 13");
+  await click(item);
+  await expect(
+    page.getByText(
+      "HQ emails Jordan again. If one bounces, the mark comes back.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await click(more);
+  await expect(
+    page.getByRole("menuitem", { name: "Change sign-in email…" }),
+  ).toBeVisible();
+  await expect(item).toHaveCount(0);
+
+  await openTable(page, t);
+  const name = `Jordan Works${t}`;
+  await expect(row(page, name)).toBeVisible();
+  const panel = await openPanel(page, "Filter");
+  await click(panel.getByRole("checkbox", { name: "Email bounces" }));
+  await closePanel(page);
+  await expect(page.getByText("No members match")).toBeVisible();
+  await expect(row(page, name)).toHaveCount(0);
+
+  // The same from the Change sign-in email dialog, once it bounces again.
+  await query("update members set email_bounced_at = now() where id = $1", [
+    member.id,
+  ]);
+  await page.goto(`/members/${member.id}`);
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Change sign-in email…" })
+    .press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: "Mark email as working" })
+    .press("Enter");
+  await expect(
+    page.getByText(
+      "HQ emails Jordan again. If one bounces, the mark comes back.",
+    ),
+  ).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  // On their own profile it's the menu's only item, so the menu goes with it.
+  await page.goto(`/members/${officer.id}`);
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem")).toHaveCount(1);
+  await expect(item).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText("HQ emails Pat again. If one bounces, the mark comes back."),
+  ).toBeVisible();
+  await expect(more).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
 test("Confirm each filter chip's accessible name is its visible text followed by ', remove', the page passes axe with the chips showing, and pressing a chip removes its filter", async ({
   page,
 }) => {
@@ -1195,4 +1283,81 @@ test("Confirm on a member's edit page, after a save refused for a taken email, p
   await expect(page).toHaveURL(new RegExp(`${TABLE}([?].*)?$`));
   expect(await w.held()).toEqual([w.mine]);
   expect((await memberNow(w.member.id)).email).toBe(w.free);
+
+  // Going back to the saved form, neither refusal is still on it.
+  await expect(
+    page.getByRole("heading", { name: "Membership", level: 1 }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: `Edit ${w.name}`, level: 1 }),
+  ).toBeVisible();
+  await expect(email).toHaveValue(w.free);
+  await expect(main(page).getByText(w.refusal)).toHaveCount(0);
+  await expect(main(page).locator('[aria-invalid="true"]')).toHaveCount(0);
+});
+
+test("Confirm going Back to a member's edit page after saving a new position shows it, and changing the position again saves", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only a phone's row menu opens the edit page.");
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const [first, second] = await getDb()
+    .insert(positions)
+    .values(
+      [`First ${t}`, `Second ${t}`].map((name) => ({
+        groupId: seedGroups.service.id,
+        name,
+      })),
+    )
+    .returning({ id: positions.id });
+  const member = await makeMember({ lastName: `Back${t}` });
+  const name = full(`Back${t}`);
+  const held = async () =>
+    (
+      await query(
+        "select position_id from position_holders where member_id = $1 and term_id = $2",
+        [member.id, THIS_TERM],
+      )
+    ).map((r) => r.position_id);
+  const heading = page.getByRole("heading", {
+    name: `Edit ${name}`,
+    level: 1,
+  });
+  const position = page.getByRole("combobox", { name: "Position" });
+  const chosen = (which: string) =>
+    page.getByRole("button", { name: `Remove ${which} ${t}` });
+  const save = page.getByRole("button", { name: "Save changes" });
+  const saved = page.getByText("Saved.", { exact: true });
+  const table = new RegExp(`${TABLE}([?].*)?$`);
+
+  await signInAndOpen(page, officer, t);
+  await click(row(page, name).getByRole("button"));
+  await click(page.getByRole("menuitem", { name: "Edit details" }));
+  await expect(heading).toBeVisible();
+  await pick(position, `First ${t}`);
+  await click(save);
+  await expect(saved).toBeVisible();
+  await expect(page).toHaveURL(table);
+  expect(await held()).toEqual([first!.id]);
+  // So the next "Saved." can only be the second save's. A message stays while
+  // the pointer rests on it, as it may where Save was clicked, so move it off.
+  await page.mouse.move(0, 0);
+  await expect(saved).toHaveCount(0, { timeout: 15_000 });
+
+  await page.goBack();
+  await expect(heading).toBeVisible();
+  await expect(chosen("First")).toBeVisible();
+  await click(chosen("First"));
+  await pick(position, `Second ${t}`);
+  await expect(chosen("Second")).toBeVisible();
+  await click(save);
+  await expect(saved).toBeVisible();
+  await expect(page).toHaveURL(table);
+  await expect(page.getByText("Their positions changed meanwhile")).toHaveCount(
+    0,
+  );
+  await shot(page, testInfo, "saved-again-after-going-back");
+  expect(await held()).toEqual([second!.id]);
 });

@@ -18,6 +18,8 @@ export function useLeaving(
   });
   useEffect(() => {
     function clicked(e: MouseEvent) {
+      // Stopped already, such as by another form on the page that asks.
+      if (e.defaultPrevented) return;
       // These open the link in another tab or window, or save it.
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       const link =

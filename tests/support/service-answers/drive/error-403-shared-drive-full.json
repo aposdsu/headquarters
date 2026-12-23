@@ -1,0 +1,13 @@
+{
+  "error": {
+    "errors": [
+      {
+        "domain": "global",
+        "reason": "teamDriveFileLimitExceeded",
+        "message": "The file limit for this shared drive has been exceeded."
+      }
+    ],
+    "code": 403,
+    "message": "The file limit for this shared drive has been exceeded."
+  }
+}
