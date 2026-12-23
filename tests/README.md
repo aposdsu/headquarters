@@ -26,7 +26,11 @@ Nothing from the worktree is mounted into Docker. Keep it that way: Docker Deskt
 - the specs of every app folder it changes, and of the shared files the map names, from the map in `.github/e2e-map.json`;
 - the specs that import a file it changes, such as a test helper.
 
-They're split over one to four runners, up to 300 tests each. When four can't finish them, the importing specs are left to the merge queue, then the mapped ones; a notice on the run lists what was left.
+"Changes" means compared with `main`. A pull request stacked on another has the line `Builds on #12` in its text, and is compared with that one instead (`scripts/stack-base.ts`), so it runs the specs of what it changes itself and not the whole stack's. A file both of them change counts as its own. Without the line, with two different numbers, once that pull request has landed or closed, or with the `landing group` label, it's compared with `main`.
+
+They're split over one to four runners, up to 300 tests each. When four can't finish them, the importing specs are left to the merge queue, then the mapped ones, then all of them; a notice on the run lists what was left. When nothing ran, a job named `e2e (no browser specs ran: too many, left to the merge queue)` says so on the pull request, since `ci` still passes: test the change another way, or split it.
+
+`browser_checks` in `agency.json` holds the patterns the agency's scripts read this from: the names of the jobs that ran specs, the notice, and what counts as a spec file. Change them together with the workflow and the script.
 
 **The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning. A file outside `app/` that pages all over the app use, such as `components/ui/button.tsx`, can be listed by its path, with the features that test it most directly; one that isn't listed shows no warning.
 
