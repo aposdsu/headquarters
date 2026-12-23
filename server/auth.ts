@@ -36,7 +36,7 @@ import {
   TWO_STEP_CODE_KIND,
   twoStepCodeKey,
 } from "./email/two-step-code.ts";
-import { isOn } from "./features/check.ts";
+import { isOn, isOnForAnyone } from "./features/check.ts";
 import { nextCookiesWhenSignedIn } from "./next-cookies.ts";
 import {
   CALENDAR_PROVIDER,
@@ -358,12 +358,16 @@ function refuseOtherFields(body: unknown, scopes: string[] = []) {
   }
 }
 
+/** Longer than any of HQ's own, their queries included. */
+const LONGEST_PATH = 2_000;
+
 /**
  * A path to one of HQ's pages, in the form `localPath` gives it, once nothing
  * in it is encoded anymore.
  */
 function isOwnPage(value: unknown): boolean {
-  if (typeof value !== "string" || localPath(value) !== value) return false;
+  if (typeof value !== "string" || value.length > LONGEST_PATH) return false;
+  if (localPath(value) !== value) return false;
   let path = value.split("?")[0]!;
   for (;;) {
     let plain: string;
@@ -392,6 +396,12 @@ async function onlyLinkCalendars(db: Database, ctx: HookContext) {
     provider?: unknown;
     providerId?: unknown;
   };
+  if (ctx.path.startsWith("/callback/")) {
+    if (ctx.params?.id !== CALENDAR_PROVIDER) return;
+    // It may have been switched off while they were on Google's screen.
+    if (await isOnForAnyone(db, "calendar-reading")) return;
+    throw new APIError("NOT_FOUND");
+  }
   if ((body.provider ?? body.providerId) !== CALENDAR_PROVIDER) return;
   if (ctx.path === "/link-social") {
     const session = await getSessionFromCtx(ctx);
