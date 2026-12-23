@@ -168,15 +168,15 @@ For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview en
 **If the shared test database is out of step** (`pnpm db:migrate` says something already exists), start it again. Everything saved in it is lost for good.
 
 1. In Neon, open the project `aposdsu-app-dev`, choose the database `neondb`, and open the **SQL Editor**.
-2. Run this. It changes nothing unless the made-up members, and only they, are in the database, so it refuses on the live one:
+2. Run this. It changes nothing unless the made-up members, and only they, are in the database, so it refuses on the live one. If it refuses on the test one, someone added other people there: remove them first, or ask whoever did.
 
    ```sql
    DO $$
    BEGIN
      IF NOT EXISTS (SELECT FROM members WHERE email = 'avery.lin@example.test')
-       OR EXISTS (SELECT FROM members WHERE email NOT LIKE '%@example.test')
+       OR EXISTS (SELECT FROM members WHERE email IS NULL OR email NOT LIKE '%@example.test')
      THEN
-       RAISE EXCEPTION 'This is not the test database. Nothing was changed.';
+       RAISE EXCEPTION 'Not only made-up members are here, so nothing was changed.';
      END IF;
      DROP SCHEMA IF EXISTS drizzle CASCADE;
      DROP SCHEMA public CASCADE;
