@@ -114,8 +114,10 @@ function useKeyboard() {
         e.stopPropagation();
         focused.blur();
       }
-      // By where the key is: on a Mac it types another character with Option.
-      if (e.code !== "KeyT" || !e.altKey) return;
+      // By where the key is too: on a Mac it types another character with
+      // Option. By its letter, for keyboards that have T somewhere else.
+      if (!e.altKey || (e.code !== "KeyT" && e.key.toLowerCase() !== "t"))
+        return;
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       const button = [
         ...el.querySelectorAll<HTMLElement>(
