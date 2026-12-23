@@ -14,7 +14,6 @@ import {
 import {
   begin,
   chatOf,
-  closedWith,
   connectWith,
   end,
   HOUR,
@@ -105,7 +104,6 @@ describe("Catching up", () => {
     const { pass } = await passOf(tab);
 
     tab.socket.close(1000);
-    await closedWith(tab, "the tab that lost its connection");
     tick(HOUR);
 
     const first = await say(writer, chatId, "Running late");

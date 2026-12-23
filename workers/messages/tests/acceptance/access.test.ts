@@ -1,7 +1,7 @@
 // How long a connection lasts: passes, the 12 hours since HQ's token, access
 // that ends, lost phones, pings and how many tabs a member can have open.
 import { evictDurableObject } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOSED, PING, PONG } from "../../../../lib/messages/contract.ts";
 import {
   chapter,
@@ -36,6 +36,8 @@ import {
   until,
 } from "./helpers.ts";
 
+// Longer than the waits inside a test, so a failure says what never happened.
+vi.setConfig({ testTimeout: 30_000 });
 beforeEach(begin);
 afterEach(end);
 
