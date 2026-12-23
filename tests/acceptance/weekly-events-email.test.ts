@@ -4,13 +4,17 @@
 // load() so a missing module fails only the test that needs it.
 //
 // The email is sent every Sunday at 6:00 PM in the chapter's time zone, to each
-// member who can sign up for at least one event in the coming week. It is one
-// line per event in day order, "Thu, Feb 18 · 7:00 PM · Trivia night · 6 of 12
-// spots", the title a link to the event, and a member's own sign-ups start with
+// member who can sign up for at least one event in the coming week, with the
+// subject "This week: 4 events" ("This week: 1 event" for one). It is one
+// line per event in day order, "Thu, Feb 18 · 7:00 PM · Trivia night · 6 spots
+// left", the title a link to the event, and a member's own sign-ups start with
 // "Signed up ·". A spot held for them starts "Spot held until 6:15 PM Mon, Mar
 // 15 ·" and a waiting-list place "Waiting list ·"; an event they are on the list
 // for but may no longer sign up for is left out, unless a spot is held. The
 // spots part is left out for their own, and when the event has no limit. It is
+// "1 spot left" for one, and a spot held for someone isn't left. A full event
+// says "Full · 3 waiting", or only "Full" when nobody is waiting or waiting
+// lists are off. It is
 // a notification email kind a member can turn off ("This week's events", email
 // only, on to start), behind the `notifications` feature switch. It is never a
 // row in HQ's notifications list.
@@ -424,7 +428,7 @@ describe(
       expect(w.sentTo()).toEqual(ALL);
 
       const ada = w.to(A_ADDRESS)[0]!;
-      expect(ada.subject).toBe("This week: 4 events you can sign up for");
+      expect(ada.subject).toBe("This week: 4 events");
       const lines = linesOf(ada);
       const at = (title: string) => lines.findIndex((l) => l.includes(title));
       const order = [
@@ -439,9 +443,11 @@ describe(
         "Wed, Feb 17 · 6:00 PM · Actives only dinner",
       );
 
-      expect(w.to(C_ADDRESS)[0]!.subject).toBe(
-        "This week: 3 events you can sign up for",
-      );
+      expect(w.to(C_ADDRESS)[0]!.subject).toBe("This week: 3 events");
+      // Six of trivia's 12 spots are taken.
+      expect(
+        linesOf(w.to(C_ADDRESS)[0]!).find((l) => l.includes("Trivia night")),
+      ).toContain("Thu, Feb 18 · 7:00 PM · Trivia night · 6 spots left");
     });
 
     it("Confirm a member's own sign-ups start with Signed up and the others don't, and a cancelled sign-up isn't marked", async () => {
@@ -471,6 +477,30 @@ describe(
 
     it("Confirm each event's title links to the event and the spots show only when the event has a limit and it isn't the member's own", async () => {
       const { w, movie, trivia, full } = await standardWeek();
+      await w.insert(w.s.featureSwitches, {
+        name: "waiting-list",
+        state: "everyone",
+      });
+      /** Puts a new member, who gets no email, on the event's list. */
+      const onList = async (eventId: string, holdUntil: Date | null = null) =>
+        w.insert(w.s.eventWaitlist, {
+          eventId,
+          memberId: (await w.member(null, null)).id,
+          joinedAt: w.at("2027-02-13T10:00"),
+          offeredAt: holdUntil && SUNDAY_6PM,
+          holdUntil,
+        });
+      // One of trivia's six open spots is held for someone, so five are left.
+      await onList(trivia.id, w.at("2027-02-15T18:15"));
+      for (let i = 0; i < 3; i++) await onList(full.id);
+      const nearly = await w.event("Nearly full", "2027-02-19T09:00", {
+        attendanceLimit: 2,
+      });
+      const quiet = await w.event("Nobody in line", "2027-02-19T12:00", {
+        attendanceLimit: 1,
+      });
+      for (const event of [nearly, quiet])
+        await w.signUp(event.id, (await w.member(null, null)).id);
       await w.sunday();
 
       const ada = w.to(A_ADDRESS)[0]!;
@@ -479,12 +509,15 @@ describe(
       // Ada signed up for trivia; Ben didn't.
       expect(
         linesOf(w.to(B_ADDRESS)[0]!).find((l) => l.includes("Trivia night")),
-      ).toContain("Thu, Feb 18 · 7:00 PM · Trivia night · 6 of 12 spots");
-      expect(line("Trivia night")).not.toMatch(/spots/);
+      ).toContain("Thu, Feb 18 · 7:00 PM · Trivia night · 5 spots left");
+      expect(line("Trivia night")).not.toMatch(/spots?|left|Full/);
       expect(line("Service day")).toContain(
-        "Sat, Feb 20 · 9:00 AM · Service day · 2 of 2 spots",
+        "Sat, Feb 20 · 9:00 AM · Service day · Full · 3 waiting",
       );
-      expect(line("Movie night")).not.toMatch(/spots/);
+      expect(line("Nearly full")).toContain("Nearly full · 1 spot left");
+      expect(line("Nobody in line")).toContain("Nobody in line · Full");
+      expect(line("Nobody in line")).not.toMatch(/waiting/);
+      expect(line("Movie night")).not.toMatch(/spots?|left|Full/);
       for (const [id, title] of [
         [movie.id, "Movie night"],
         [trivia.id, "Trivia night"],
@@ -543,14 +576,25 @@ describe(
         ["Waiting one", "Waiting list · Thu, Feb 18 · 6:00 PM · "],
       ] as const) {
         expect(line(title)).toContain(start + title);
-        expect(line(title)).not.toMatch(/spots|Full|\d+ waiting/);
+        expect(line(title)).not.toMatch(/spots?|left|Full|\d+ waiting/);
       }
       expect(line("Passed over")).toBeUndefined();
     });
 
     it("Confirm only events the member can see and sign up for are listed, and full events still are", async () => {
-      const { w } = await standardWeek();
+      const { w, full } = await standardWeek();
+      // Waiting lists are off here, so a place left on one isn't counted out.
+      await w.insert(w.s.eventWaitlist, {
+        eventId: full.id,
+        memberId: (await w.member(null, null)).id,
+        joinedAt: w.at("2027-02-13T10:00"),
+      });
       await w.sunday();
+      const service = linesOf(w.to(C_ADDRESS)[0]!).find((l) =>
+        l.includes("Service day"),
+      );
+      expect(service).toContain("Service day · Full");
+      expect(service).not.toMatch(/waiting/);
 
       const titles = (address: string) =>
         linesOf(w.to(address)[0]!)
@@ -652,6 +696,7 @@ describe("When there is nothing to send", () => {
     });
     await w.sunday();
     expect(w.sentTo()).toEqual([A_ADDRESS]);
+    expect(w.to(A_ADDRESS)[0]!.subject).toBe("This week: 1 event");
   });
 });
 
