@@ -317,7 +317,7 @@
   // Each event's reminder (Kingsley, 2026-12-17): a select with a line under each choice, and when it goes out under it.
   // f.remind evening|24h|2h|none ; st.soon (the event is less than a day away when it's made) ; st.passed (that time has passed)
   function reminder(ctx, st, f) {
-    var items = [['6 PM the evening before', 'evening', 'For an event made less than a day ahead, it goes out on the day'], ['24 hours before', '24h', 'At this time the day before'], ['2 hours before', '2h', 'Two hours before it starts'], ['No reminder', 'none', 'Nobody is reminded']];
+    var items = [['6 PM the evening before', 'evening', 'For an event made less than a day ahead, it goes out closer to the start'], ['24 hours before', '24h', 'At this time the day before'], ['2 hours before', '2h', 'Two hours before it starts'], ['No reminder', 'none', 'Nobody is reminded']];
     // Less than a day away when it's made: the evening before becomes 2 hours before, and 24 hours before has passed.
     var soon = !!st.soon || f.ds === TODAY || (f.ds === TODAY + 1 && f.s < NOW);
     var cur = f.remind || 'evening', passed = !!st.passed || (cur === '24h' && soon) || (cur === '2h' && f.ds === TODAY && f.s - 2 < NOW) || (cur === 'evening' && soon && f.ds === TODAY && f.s - 2 < NOW);
