@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import {
   LocationField,
@@ -668,6 +669,16 @@ export function EventForm(props: FormProps) {
   );
 }
 
+/** What a row says once the other change is used. */
+const nowHas = ({ by }: Clash) =>
+  `now has ${
+    by === "You"
+      ? "your other change"
+      : by === "Someone else"
+        ? "the other change"
+        : `${by}'s change`
+  }.`;
+
 function FormBody({
   saved,
   files = [],
@@ -774,12 +785,14 @@ function FormBody({
     values: asShown(initial, audienceChoices),
     at: reminderClock.now,
   }));
-  // Parts someone else changed too, each until the member picks one.
+  // Parts someone else changed too. Each stays until the member keeps their
+  // own; one that took the other change has what was typed, to put back.
   const [clash, setClash] = useState<{
-    parts: Clash[];
+    parts: (Clash & { typed?: EventValues })[];
     theirs: Loaded;
   } | null>(null);
-  // Every one of those is chosen, and nothing is saved yet.
+  const toChoose = clash?.parts.some((p) => !p.typed) ?? false;
+  // The last thing done was to choose, rather than a save that was refused.
   const [chosen, setChosen] = useState(false);
   // What was last chosen, for a screen reader.
   const [heard, setHeard] = useState("");
@@ -791,11 +804,12 @@ function FormBody({
   const [changed, setChanged] = useState(false);
   const [tab, setTab] = useState<"details" | "find">("details");
   const toFocus = useRef<string | null>(null);
+  // Where focus goes next. Set along with what shows it, so it's moved only
+  // once that's drawn.
+  const [focusOn, setFocusOn] = useState<{ id: string } | null>(null);
   // Comes back with what was typed after signing in again: what's typed was
   // changed from this, not from the event as it is by then.
   const loadedRef = useRef<HTMLSpanElement>(null);
-  /** The toasts offering Undo, which go with the save. */
-  const undos = useRef<(string | number)[]>([]);
   useKeptControl(loadedRef, {
     label: "What the event showed",
     get: () => loaded,
@@ -829,6 +843,10 @@ function FormBody({
     document.getElementById(toFocus.current)?.focus();
     toFocus.current = null;
   }, [lists, chairRows]);
+
+  useEffect(() => {
+    if (focusOn) document.getElementById(focusOn.id)?.focus();
+  }, [focusOn]);
 
   // Who can see it and who can sign up, as the form has them now.
   const reach: Reach = useMemo(
@@ -1107,7 +1125,7 @@ function FormBody({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    if (clash) {
+    if (toChoose) {
       document.getElementById("event-clash")?.focus();
       return;
     }
@@ -1121,9 +1139,7 @@ function FormBody({
         ORDER.find((k) => found[k]) ?? keys.find((k) => k !== "") ?? keys[0]!;
       // Every field with an error is on Event details.
       setTab("details");
-      requestAnimationFrame(() =>
-        document.getElementById(fieldFor(first))?.focus(),
-      );
+      setFocusOn({ id: fieldFor(first) });
       return;
     }
     // A date of a series asks which dates the change reaches, and then
@@ -1383,60 +1399,74 @@ function FormBody({
     setLoaded({ values, at: loaded.at });
     setCaughtUp(fill);
     setChosen(false);
+    // One that already took the other change can still be put back, unless it
+    // was changed again since and there's a new choice to make.
+    const kept = (clash?.parts ?? []).flatMap((p) =>
+      p.typed && !parts.some((n) => n.part === p.part)
+        ? [{ ...p, typed: asShown(p.typed, now.choices) }]
+        : [],
+    );
+    const all = [...kept, ...parts];
     setClash(
-      parts.length ? { parts, theirs: { values: theirs, at: now.at } } : null,
+      all.length
+        ? { parts: all, theirs: { values: theirs, at: now.at } }
+        : null,
     );
     return fill.length > 0;
   }
 
   /** Settles a part both changed. Either way the member has now seen theirs. */
-  function settle({ part, by, said }: Clash, keep: "mine" | "theirs") {
+  function settle(part: EventPart, keep: "mine" | "theirs") {
     if (!clash) return;
     const { theirs } = clash;
-    if (keep === "theirs") {
-      const typed = valuesNow();
-      show(theirs.values, part);
-      const whose =
-        by === "You"
-          ? "your other change"
-          : by === "Someone else"
-            ? "the other change"
-            : `${by}'s change`;
-      undos.current.push(
-        toast(`${PARTS[part].name} now has ${whose}.`, {
-          duration: 8000,
-          action: {
-            label: "Undo",
-            onClick: () => {
-              show(typed, part);
-              setHeard(`${PARTS[part].name} is back to what you typed.`);
-            },
-          },
-        }),
-      );
-    }
-    // Focus moves on at once, so what was chosen is said as well.
-    setHeard(
-      keep === "theirs"
-        ? `${PARTS[part].name}: ${said}`
-        : `${PARTS[part].name} keeps what you typed.`,
-    );
-    const at = clash.parts.findIndex((p) => p.part === part);
-    const parts = clash.parts.filter((p) => p.part !== part);
+    const typed = keep === "theirs" ? valuesNow() : undefined;
+    if (typed) show(theirs.values, part);
+    const parts = typed
+      ? clash.parts.map((p) => (p.part === part ? { ...p, typed } : p))
+      : clash.parts.filter((p) => p.part !== part);
     setLoaded((l) => ({
       values: withPart(l.values, theirs.values, part),
       // Until every part is settled, a save has to say who changed the rest.
-      at: parts.length ? l.at : theirs.at,
+      at: parts.some((p) => !p.typed) ? l.at : theirs.at,
     }));
-    setClash(parts.length ? { ...clash, parts } : null);
-    setChosen(!parts.length);
-    // The row goes, so on to the next one, or to what the message now says.
-    const next = parts[at] ?? parts[0];
-    requestAnimationFrame(() =>
-      document
-        .getElementById(next ? `event-clash-${next.part}` : "event-clash")
-        ?.focus(),
+    const row = clash.parts.find((p) => p.part === part)!;
+    moveOn(
+      part,
+      parts,
+      typed
+        ? `${PARTS[part].name}: ${nowHas(row)}`
+        : `${PARTS[part].name} keeps what you typed.`,
     );
+  }
+
+  /** What was typed before "Use theirs", even if the field was edited since. */
+  function putBack(part: EventPart, typed: EventValues) {
+    if (!clash) return;
+    show(typed, part);
+    moveOn(
+      part,
+      clash.parts.filter((p) => p.part !== part),
+      `${PARTS[part].name} is back to what you typed.`,
+    );
+  }
+
+  /**
+   * On to the next part still to choose, or to what the message now says.
+   * Focus moves at once, so what was chosen is said as well.
+   */
+  function moveOn(
+    from: EventPart,
+    parts: NonNullable<typeof clash>["parts"],
+    said: string,
+  ) {
+    setHeard(said);
+    setChosen(true);
+    const at = clash!.parts.findIndex((p) => p.part === from);
+    const later = clash!.parts.slice(at + 1).map((p) => p.part);
+    const open = parts.filter((p) => !p.typed);
+    const next = open.find((p) => later.includes(p.part)) ?? open[0];
+    setClash({ ...clash!, parts });
+    setFocusOn({ id: next ? `event-clash-${next.part}` : "event-clash" });
   }
 
   async function send(scope: "this" | "following" | "all" | undefined) {
@@ -1486,7 +1516,6 @@ function FormBody({
                   : "Event created.",
           );
         }
-        for (const id of undos.current) toast.dismiss(id);
         router.push(`/events/${result.data.id}`);
         onSaved();
         return;
@@ -1511,9 +1540,7 @@ function FormBody({
       if (parts.length || news) {
         // Every part is on Event details.
         setTab("details");
-        requestAnimationFrame(() =>
-          document.getElementById("event-clash")?.focus(),
-        );
+        setFocusOn({ id: "event-clash" });
       }
     } catch {
       toast.error("Couldn't save the event. Try again.");
@@ -1566,12 +1593,63 @@ function FormBody({
       : null;
   const chosenPeople = people.filter((p) => chairIds.includes(p.id));
   // The save failed over a part this member left alone, with nothing to choose.
-  const refusedOverLatest = caughtUp.length > 0 && !clash && !chosen;
+  const refusedOverLatest = caughtUp.length > 0 && !toChoose && !chosen;
   const alsoLatest = caughtUp.length > 0 && (
     <span className={cn("mt-3 block text-fg-muted", TYPE.small)}>
       These also show the latest:{" "}
       <PartLinks parts={caughtUp} onOpen={() => setTab("details")} />
     </span>
+  );
+
+  // Focus moves to the next row as one is chosen, so a key held a moment too
+  // long would choose that one too.
+  const rows = !!clash?.parts.length && (
+    <ul
+      className="mt-3 flex flex-col gap-3"
+      onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
+    >
+      {clash.parts.map((c) => {
+        const { part, typed } = c;
+        const [use, keep, back] =
+          c.by === "You"
+            ? ["Use that", "Keep this", "Put this back"]
+            : ["Use theirs", "Keep mine", "Put mine back"];
+        const button = (words: string, press: () => void, id?: string) => (
+          <Button
+            id={id}
+            size="small"
+            aria-label={`${words} for ${PARTS[part].name}`}
+            aria-describedby={`event-clash-said-${part}`}
+            onClick={press}
+          >
+            {words}
+          </Button>
+        );
+        return (
+          <li key={part} className="flex flex-wrap items-center gap-2">
+            <span
+              id={`event-clash-said-${part}`}
+              className="min-w-0 flex-[1_1_240px] wrap-anywhere"
+            >
+              <PartLink part={part} onOpen={() => setTab("details")} />:{" "}
+              {typed ? nowHas(c) : c.said}
+            </span>
+            {typed ? (
+              button(back, () => putBack(part, typed))
+            ) : (
+              <span className="flex gap-2">
+                {button(
+                  use,
+                  () => settle(part, "theirs"),
+                  `event-clash-${part}`,
+                )}
+                {button(keep, () => settle(part, "mine"))}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 
   return (
@@ -1616,6 +1694,7 @@ function FormBody({
                 : "These now show the latest: "}
               <PartLinks parts={caughtUp} onOpen={() => setTab("details")} />
             </span>
+            {rows}
             {problems.length > 0 && <ProblemList problems={problems} />}
           </Flash>
         )}
@@ -1625,7 +1704,7 @@ function FormBody({
           </Flash>
         )}
         <span ref={loadedRef} hidden />
-        {clash && (
+        {toChoose && (
           <Flash variant="danger" className="mb-4">
             <span
               id="event-clash"
@@ -1637,59 +1716,16 @@ function FormBody({
             <span className="block">
               What you typed is still here. Choose which to keep.
             </span>
-            <ul className="mt-3 flex flex-col gap-3">
-              {clash.parts.map((c) => {
-                const { name } = PARTS[c.part];
-                const [use, keep] =
-                  c.by === "You"
-                    ? ["Use that", "Keep this"]
-                    : ["Use theirs", "Keep mine"];
-                return (
-                  <li
-                    key={c.part}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <span
-                      id={`event-clash-said-${c.part}`}
-                      className="min-w-0 flex-[1_1_240px] wrap-anywhere"
-                    >
-                      <PartLink
-                        part={c.part}
-                        onOpen={() => setTab("details")}
-                      />
-                      : {c.said}
-                    </span>
-                    <span className="flex gap-2">
-                      <Button
-                        id={`event-clash-${c.part}`}
-                        size="small"
-                        aria-label={`${use} for ${name}`}
-                        aria-describedby={`event-clash-said-${c.part}`}
-                        onClick={() => settle(c, "theirs")}
-                      >
-                        {use}
-                      </Button>
-                      <Button
-                        size="small"
-                        aria-label={`${keep} for ${name}`}
-                        aria-describedby={`event-clash-said-${c.part}`}
-                        onClick={() => settle(c, "mine")}
-                      >
-                        {keep}
-                      </Button>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+            {rows}
             {alsoLatest}
           </Flash>
         )}
-        {chosen && (
+        {clash && !toChoose && !refusedOverLatest && (
           <Flash variant="info" className="mb-4">
             <span id="event-clash" tabIndex={-1} className="block">
               Nothing is saved yet. Save when you&apos;re ready.
             </span>
+            {rows}
             {alsoLatest}
           </Flash>
         )}
@@ -2507,8 +2543,9 @@ function PartLink({ part, onOpen }: { part: EventPart; onOpen: () => void }) {
       href={`#${at}`}
       onClick={(e) => {
         e.preventDefault();
-        onOpen();
-        requestAnimationFrame(() => focusField(at));
+        // Drawn first, since a field on a tab that's hidden can't take focus.
+        flushSync(onOpen);
+        focusField(at);
       }}
       className="underline"
     >

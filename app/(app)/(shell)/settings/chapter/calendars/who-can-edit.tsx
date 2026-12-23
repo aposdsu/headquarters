@@ -3,6 +3,7 @@
 import { Briefcase, KeyRound, Plus, Shield, Users, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import {
   MemberSearch,
   PickerFooter,
@@ -115,13 +116,10 @@ export function WhoCanEdit({
     setSaving(false);
     setRemovingSelf(null);
     if (!saved) return;
-    toast.success("Removed.", {
-      duration: 8000,
-      action: {
-        label: "Undo",
-        onClick: () => void save(editors, left),
-      },
-    });
+    toast.success(
+      "Removed.",
+      withUndo(() => void save(editors, left)),
+    );
   }
 
   /** Removing the only row that reaches them asks first. */
