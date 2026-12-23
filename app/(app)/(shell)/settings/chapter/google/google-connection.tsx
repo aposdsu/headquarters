@@ -17,6 +17,7 @@ import {
   GOOGLE_PAGE,
   NONE_WORKS,
   UNREADABLE,
+  whatStops,
 } from "@/server/google/warning";
 import { TryNow } from "../../../../_shell/try-now";
 import { startGoogleConnect } from "./actions";
@@ -79,15 +80,6 @@ const ABOUT = {
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
-
-/** What stops while an account can't be used; null when nothing is waiting on it. */
-function stopped({ account, waiting: n }: AccountRow): string | null {
-  if (account === "files") return "Uploads to shared files are off.";
-  if (n === 0) return null;
-  return account === "sending"
-    ? `${plural(n, "email is", "emails are")} waiting to go out.`
-    : `${plural(n, "calendar change is", "calendar changes are")} waiting.`;
-}
 
 export function GoogleConnection({
   rows,
@@ -198,7 +190,7 @@ function AccountItem({
   canAddAddress: boolean;
 }) {
   const { label, does, Icon } = ABOUT[row.account];
-  const stops = stopped(row);
+  const stops = whatStops(row);
   const words = row.stopped;
   const hasButton =
     !noneWorks &&

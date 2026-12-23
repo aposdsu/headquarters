@@ -21,6 +21,18 @@ export type GoogleWarning = {
 const emails = (n: number) => (n === 1 ? "1 email is" : `${n} emails are`);
 const changes = (n: number) => (n === 1 ? "1 change is" : `${n} changes are`);
 
+/** What stops while an account can't be used; null when nothing is waiting on it. */
+export function whatStops({
+  account,
+  waiting: n,
+}: Pick<AccountStatus, "account" | "waiting">): string | null {
+  if (account === "files") return "Uploads to shared files are off.";
+  if (n === 0) return null;
+  return account === "sending"
+    ? `${emails(n)} waiting to go out.`
+    : `${n} calendar ${changes(n).slice(`${n} `.length)} waiting.`;
+}
+
 type Status = Pick<AccountStatus, "state" | "waiting" | "stopped">;
 
 /** Under an account whose saved token can't be read. */

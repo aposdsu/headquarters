@@ -34,6 +34,7 @@ import {
   GOOGLE_PAGE,
   NONE_WORKS,
   UNREADABLE,
+  whatStops,
 } from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
 import { gigabytes } from "@/server/meter-alerts";
@@ -176,10 +177,7 @@ async function Boxes() {
           title="Email"
           aside="Gmail, through the sending account"
         >
-          <Emails
-            readings={readings}
-            systemAdmin={viewer === "system-admin"}
-          />
+          <Emails readings={readings} systemAdmin={viewer === "system-admin"} />
         </ReadBox>
         <ReadBox
           id="jobs"
@@ -224,9 +222,9 @@ async function Boxes() {
                 <p>
                   {viewer === "system-admin" ? (
                     <>
-                      <Setting>GOOGLE_TOKEN_ENCRYPTION_KEY</Setting>{" "}
-                      is missing or wrong in HQ&apos;s settings on Vercel. Put
-                      back the copy from the password manager, then redeploy. If
+                      <Setting>GOOGLE_TOKEN_ENCRYPTION_KEY</Setting> is missing
+                      or wrong in HQ&apos;s settings on Vercel. Put back the
+                      copy from the password manager, then redeploy. If
                       there&apos;s no copy, HQ&apos;s environment variables
                       guide says how to make a new one, and then an admin
                       reconnects each account.
@@ -608,9 +606,7 @@ async function Emails({
     );
   }
   if (emails.status === "limit-reached") {
-    return (
-      <Meter {...meter} nearLimit note="Gmail can stop at any time" />
-    );
+    return <Meter {...meter} nearLimit note="Gmail can stop at any time" />;
   }
   return (
     <DailyMeter
@@ -887,6 +883,7 @@ async function Google({
             timeZone,
             systemAdmin: viewer === "system-admin",
           });
+        const stops = whatStops(a);
         return (
           <Row
             key={id}
@@ -922,7 +919,24 @@ async function Google({
             <p className="truncate">{a.address ?? "No address yet."}</p>
             {words && (
               <>
-                <p>{words.line}</p>
+                <p>
+                  {words.line}
+                  {stops && (
+                    <>
+                      {" "}
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          words.label === "Paused"
+                            ? "text-attention-fg"
+                            : "text-danger-fg",
+                        )}
+                      >
+                        {stops}
+                      </span>
+                    </>
+                  )}
+                </p>
                 {words.help && <p>{words.help}</p>}
                 {words.canTry && viewer !== "reads" && (
                   <div className="mt-2">

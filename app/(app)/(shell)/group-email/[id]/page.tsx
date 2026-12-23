@@ -153,9 +153,11 @@ export default async function GroupEmailDetailPage({
                         }}
                       />
                     </div>
-                    <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-                      You can leave this page. Sending carries on.
-                    </p>
+                    {!paused && !email.cantSend && (
+                      <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                        You can leave this page. Sending carries on.
+                      </p>
+                    )}
                   </>
                 ) : (
                   <p className="tabular-nums">{email.sent} sent</p>

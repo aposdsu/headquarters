@@ -258,6 +258,7 @@
   ],
   "app/(app)/(shell)/settings/chapter/google": [
     "google-connection",
+    "stopped-work",
     "workspace-domain"
   ],
   "app/(app)/(shell)/settings/chapter/money": ["chapter-settings", "late-fees"],
@@ -340,6 +341,7 @@
     "loading-screens",
     "shared-files-upload",
     "stored-files",
+    "stopped-work",
     "system-admin-login",
     "system-page",
     "system-page-access",
@@ -364,6 +366,7 @@
   "app/api/auth": ["google-sign-in", "sign-in"],
   "app/api/blog": ["blog"],
   "app/api/check-in": ["check-in"],
+  "app/api/email-state": ["stopped-work"],
   "app/api/error-check": ["error-check"],
   "app/api/event-minutes": ["event-minutes"],
   "app/api/google": ["calendar-connection", "google-connection"],
@@ -378,7 +381,7 @@
   "app/check-in": ["check-in", "signed-out-forms"],
   "app/confirm-email": ["sign-in-email-change"],
   "app/design": [],
-  "app/forgot-password": ["sign-in"],
+  "app/forgot-password": ["sign-in", "stopped-work"],
   "app/health": [],
   "app/help": ["help-page", "shell-keyboard-focus"],
   "app/icons": ["installable-app"],
