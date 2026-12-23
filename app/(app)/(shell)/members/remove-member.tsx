@@ -355,10 +355,15 @@ export function RestoreButton({
       if (result.data.changed) {
         toast.success(`Restored. ${name} can sign in again.`);
       } else {
-        // Placeholder copy, not yet worded by the designer.
-        toast(
-          `${name} had already been restored${status ? ", so the status you chose wasn't saved" : ""}.`,
-        );
+        const done = `${name} had already been restored`;
+        if (status) {
+          toast.info(
+            `${done}, so the status you chose wasn't saved. Check theirs in Members.`,
+            { duration: Infinity, closeButton: true },
+          );
+        } else {
+          toast.info(`${done}.`);
+        }
       }
       setOpen(false);
       router.refresh();
