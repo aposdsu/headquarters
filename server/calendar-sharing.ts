@@ -114,6 +114,13 @@ export async function queueCalendarShare(
   });
 }
 
+type ShareToStop = {
+  calendarId: string;
+  email: string;
+  /** HQ shared it with them, so it's known to be shared. */
+  byHq: boolean;
+};
+
 /**
  * What there is to stop when these addresses leave: every calendar HQ shared
  * with one of them, and every one only some people see, in case it was shared
@@ -123,7 +130,7 @@ export async function queueCalendarShare(
 export async function sharesToStop(
   db: Database,
   addresses: string[],
-): Promise<{ calendarId: string; email: string }[]> {
+): Promise<ShareToStop[]> {
   if (!addresses.length) return [];
   const inGoogle = await db
     .select({ id: calendars.id })
@@ -142,13 +149,13 @@ export async function sharesToStop(
         .from(calendarAudiences)
     ).map((c) => c.id),
   );
-  const found: { calendarId: string; email: string }[] = [];
+  const found: ShareToStop[] = [];
   for (const { id } of inGoogle) {
     const requests = await shareRequests(db, id);
     for (const email of addresses) {
       const last = requests.findLast((r) => r.email === email);
       if (last ? last.kind === CALENDAR_SHARE_KIND : forSome.has(id)) {
-        found.push({ calendarId: id, email });
+        found.push({ calendarId: id, email, byHq: last !== undefined });
       }
     }
   }
@@ -219,41 +226,55 @@ const AclPage = z.object({
   nextPageToken: z.string().optional(),
 });
 
+/** Everyone Google shares the calendar with by email, and as what. */
+export async function peopleInGoogle(
+  db: Database,
+  googleCalendarId: string,
+  deps: GoogleDeps,
+): Promise<{ email: string; role: string }[]> {
+  const people: { email: string; role: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const query = new URLSearchParams({
+      maxResults: "250",
+      ...(pageToken ? { pageToken } : {}),
+    });
+    const page = await googleRequest(
+      {
+        db,
+        account: "calendar",
+        url: googleUrl(
+          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(googleCalendarId)}/acl?${query}`,
+          deps.env,
+        ),
+        schema: AclPage,
+      },
+      deps,
+    );
+    for (const { role, scope } of page.items) {
+      if (scope.type === "user" && scope.value) {
+        people.push({ email: scope.value.toLowerCase(), role });
+      }
+    }
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return people;
+}
+
 /** The people Google says can see the calendar, or null when it can't be read. */
 async function readersInGoogle(
   db: Database,
   googleCalendarId: string,
   deps: GoogleDeps,
 ): Promise<string[] | null> {
-  const people: string[] = [];
-  let pageToken: string | undefined;
   try {
-    do {
-      const query = new URLSearchParams({
-        maxResults: "250",
-        ...(pageToken ? { pageToken } : {}),
-      });
-      const page = await googleRequest(
-        {
-          db,
-          account: "calendar",
-          url: googleUrl(
-            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(googleCalendarId)}/acl?${query}`,
-            deps.env,
-          ),
-          schema: AclPage,
-        },
-        // No retries: someone is waiting on the page.
-        { timeoutMs: WAIT_MS, retries: 0, ...deps },
-      );
-      for (const { role, scope } of page.items) {
-        if (role === "reader" && scope.type === "user" && scope.value) {
-          people.push(scope.value.toLowerCase());
-        }
-      }
-      pageToken = page.nextPageToken;
-    } while (pageToken);
-    return people;
+    // No retries: someone is waiting on the page.
+    const people = await peopleInGoogle(db, googleCalendarId, {
+      timeoutMs: WAIT_MS,
+      retries: 0,
+      ...deps,
+    });
+    return people.filter((p) => p.role === "reader").map((p) => p.email);
   } catch {
     return null;
   }

@@ -15,22 +15,25 @@ import {
 import {
   CHANGED_KIND,
   CONFIRM_KIND,
+  INVITATION_MOVED_KIND,
   NOTICE_KIND,
   pendingEmailOf,
   pendingEmailsBut,
 } from "../email-change.ts";
+import { TWO_STEP_RESET_KIND } from "../email/two-step-reset.ts";
 import { INVITE_EMAIL_KIND } from "../invitations.ts";
 import { ownerAddresses } from "../meter-alerts.ts";
+
+type Leaving = { id: string; accountId: string | null };
 
 /**
  * Every address HQ has known them by, in lower case: their own, their
  * account's, the Google calendar they connected, the ones a change of email was
- * from or to, and wherever HQ emailed them alone. One somebody else uses now
- * is that person's.
+ * from or to, and wherever HQ emailed them alone.
  */
-export async function addressesOf(
+async function everyAddressOf(
   tx: Database,
-  member: { id: string; accountId: string | null },
+  member: Leaving,
 ): Promise<string[]> {
   const found = new Set<string>();
   const add = (address: string | null | undefined) => {
@@ -60,8 +63,11 @@ export async function addressesOf(
     .select({ payload: outbox.payload })
     .from(outbox)
     .where(sql`${outbox.payload}->>'memberId' = ${member.id}`)) {
-    const { email, oldEmail, newEmail } = payload as Record<string, unknown>;
-    for (const a of [email, oldEmail, newEmail]) {
+    const { email, oldEmail, newEmail, to } = payload as Record<
+      string,
+      unknown
+    >;
+    for (const a of [email, oldEmail, newEmail, to]) {
       if (typeof a === "string") add(a);
     }
   }
@@ -77,15 +83,30 @@ export async function addressesOf(
     .where(
       or(
         ...theirJobs.map((jobs) => sql`${emailSends.jobKey} in (${jobs})`),
-        ...[CONFIRM_KIND, NOTICE_KIND, CHANGED_KIND].map((kind) =>
-          like(emailSends.jobKey, `${kind}:${member.id}:%`),
-        ),
+        ...[
+          CONFIRM_KIND,
+          NOTICE_KIND,
+          CHANGED_KIND,
+          INVITATION_MOVED_KIND,
+          TWO_STEP_RESET_KIND,
+        ].map((kind) => like(emailSends.jobKey, `${kind}:${member.id}:%`)),
       ),
     )) {
     add(address);
   }
-  if (!found.size) return [];
-  const list = [...found];
+  return [...found];
+}
+
+/**
+ * The addresses HQ has known them by, for clearing its records of them. One on
+ * somebody else's record is that person's.
+ */
+export async function addressesOf(
+  tx: Database,
+  member: Leaving,
+): Promise<string[]> {
+  const list = await everyAddressOf(tx, member);
+  if (!list.length) return [];
   const others = [
     ...(await tx
       .select({ address: sql<string>`lower(${members.email})` })
@@ -113,11 +134,12 @@ export async function addressesOf(
  * Addresses that HQ, the chapter or a current member still uses, in lower
  * case: positions' accounts, the chapter's own addresses, the advisor's, the
  * system admin's, and everything the other members sign in with, connected or
- * are changing to. Someone who left may have used one too.
+ * are changing to. Someone who left may have used one too. The record of
+ * anyone else who has left needs nothing.
  */
 async function addressesStillNeeded(
   tx: Database,
-  leaving: { id: string; accountId: string | null },
+  leaving: Leaving,
 ): Promise<Set<string>> {
   const settings = await getChapterSettings(tx);
   const owners = await ownerAddresses(tx);
@@ -145,24 +167,53 @@ async function addressesStillNeeded(
         .select({ email: googleConnections.email })
         .from(googleConnections)
     ).map((c) => c.email),
-    ...(await tx.select({ email: positions.accountEmail }).from(positions)).map(
-      (p) => p.email,
-    ),
+    ...(await positionAccounts(tx)).map((p) => p.email),
   ];
   return new Set(
     found.flatMap((a) => (a?.includes("@") ? a.trim().toLowerCase() : [])),
   );
 }
 
+const positionAccounts = (db: Database) =>
+  db
+    .select({ email: positions.accountEmail, name: positions.name })
+    .from(positions)
+    .where(isNull(positions.deletedAt))
+    .orderBy(positions.name);
+
+/** What else an address of someone leaving is, so Google keeps sharing with it. */
+export type KeptAddress =
+  { as: "contact" } | { as: "advisor" } | { as: "position"; name: string };
+
+/** Why addresses of someone leaving keep their calendars, where an officer can change that. */
+export async function whyKept(
+  db: Database,
+  leaving: Leaving,
+): Promise<KeptAddress[]> {
+  const theirs = new Set(await everyAddressOf(db, leaving));
+  if (!theirs.size) return [];
+  const isTheirs = (a: string | null) =>
+    a !== null && theirs.has(a.trim().toLowerCase());
+  const { contactEmail } = await getChapterSettings(db);
+  const { advisor } = await ownerAddresses(db);
+  return [
+    ...(isTheirs(contactEmail) ? [{ as: "contact" as const }] : []),
+    ...(advisor.some(isTheirs) ? [{ as: "advisor" as const }] : []),
+    ...(await positionAccounts(db))
+      .filter((p) => isTheirs(p.email))
+      .map((p) => ({ as: "position" as const, name: p.name })),
+  ];
+}
+
 /**
  * The addresses of someone leaving that Google may still share the chapter's
- * calendars with, and that nobody else needs.
+ * calendars with, and that nobody still here needs.
  */
 export async function addressesToStopSharing(
   tx: Database,
-  leaving: { id: string; accountId: string | null },
+  leaving: Leaving,
 ): Promise<string[]> {
-  const theirs = await addressesOf(tx, leaving);
+  const theirs = await everyAddressOf(tx, leaving);
   if (!theirs.length) return [];
   const needed = await addressesStillNeeded(tx, leaving);
   return theirs.filter((a) => !needed.has(a));

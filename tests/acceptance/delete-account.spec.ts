@@ -144,7 +144,7 @@ test("Confirm an officer deletes an account from the More menu: the dialog says 
   ).toBeVisible();
   await expect(
     d.getByText(
-      "This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history.",
+      "This can't be undone. HQ deletes their personal details and keeps their name only in the chapter's own records.",
     ),
   ).toBeVisible();
   await expect(d.getByText("What changes")).toBeVisible();
@@ -163,7 +163,7 @@ test("Confirm an officer deletes an account from the More menu: the dialog says 
   ).toBeVisible();
   await expect(d.getByText("Former member everywhere else")).toBeVisible();
   await expect(
-    d.getByText("The family tree, shared reports and their profile page"),
+    d.getByText("The family tree, their profile and reports they shared"),
   ).toBeVisible();
 
   const confirm = d.getByRole("button", {

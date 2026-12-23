@@ -1,5 +1,6 @@
 import { plural } from "@/lib/family-tree";
 import { money } from "@/lib/money";
+import type { KeptAddress } from "@/server/members/addresses";
 import type { RemovalImpact } from "@/server/members/removal-impact";
 
 // How the confirmations say what removing a member ends.
@@ -45,4 +46,21 @@ export function removalSummary(impact: RemovalImpact): string {
   if (typeof owedCents === "number") ends.push(`owes ${money(owedCents)}`);
   const line = ends.join(", ");
   return line[0].toUpperCase() + line.slice(1);
+}
+
+// Placeholder copy, not yet worded by the designer.
+/** Why Google keeps sharing with an address of theirs, and where to change it. */
+export function keepsCalendarsLine(kept: KeptAddress[]) {
+  if (!kept.length) return null;
+  const whys = kept.map((k) =>
+    k.as === "contact"
+      ? "It's the chapter's contact address, set in Chapter settings › General."
+      : k.as === "advisor"
+        ? "It's the advisor's address, which the system admin sets with the alerts."
+        : `It's the account of the position ${k.name}, set on the position's page.`,
+  );
+  return {
+    title: "An address of theirs keeps any Google calendars shared with it",
+    detail: whys.join(" "),
+  };
 }

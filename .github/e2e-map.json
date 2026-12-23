@@ -117,7 +117,8 @@
     "shell-keyboard-focus",
     "sign-in-email-change",
     "signed-out-forms",
-    "toast-position"
+    "toast-position",
+    "two-step-reset"
   ],
   "app/(app)/(shell)/members/family-tree": ["family-tree"],
   "app/(app)/(shell)/members/import": [
@@ -310,7 +311,8 @@
     "system-admin-login",
     "system-page",
     "system-page-access",
-    "system-settings"
+    "system-settings",
+    "two-step-reset"
   ],
   "app/(app)/welcome": ["onboarding"],
   "app/.": ["about-privacy", "installable-app", "shell-navigation", "sign-in"],

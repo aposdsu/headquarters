@@ -30,6 +30,8 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import { calendarShareHandlers } from "@/server/google/calendar-share.ts";
 import { CALENDAR_PROVIDER } from "@/server/google/member-calendar.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
+import { removalImpact } from "@/server/members/removal-impact.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -52,6 +54,12 @@ let shared: Set<string>;
 let refuse: number | null;
 /** How many times HQ asked Google to share it, and what happens meanwhile. */
 let asked: number;
+/** Only stopping is refused, with this status and reason. */
+let refuseStop: number | null;
+let refuseReason: string | undefined;
+let askedToStop: number;
+/** What HQ reported as an error. */
+let reported: unknown[];
 let whileSharing: (() => Promise<void>) | null;
 
 const answer = (status: number, body: unknown) =>
@@ -71,6 +79,12 @@ const fetchAcl: typeof fetch = async (input, init) => {
     return answer(200, { id: `user:${scope.value}` });
   }
   if (init?.method === "DELETE") {
+    askedToStop++;
+    if (refuseStop) {
+      return answer(refuseStop, {
+        error: { errors: [{ reason: refuseReason }] },
+      });
+    }
     const rule = decodeURIComponent(url.pathname.split("/").at(-1)!);
     return shared.delete(rule.replace("user:", ""))
       ? answer(204, null)
@@ -92,6 +106,7 @@ const deps = () => ({
   fetch: fetchAcl,
   sleep: async () => {},
   env: { ...process.env, ...env },
+  errors: { captureException: (error: unknown) => void reported.push(error) },
 });
 const deliver = (options?: { maxAttempts: number }) =>
   processOutbox(t.db, calendarShareHandlers(deps()), options);
@@ -110,6 +125,10 @@ beforeEach(async () => {
   shared = new Set();
   refuse = null;
   asked = 0;
+  refuseStop = null;
+  refuseReason = undefined;
+  askedToStop = 0;
+  reported = [];
   whileSharing = null;
   clearSwitchCache();
   t = await createTestDb();
@@ -434,6 +453,141 @@ it.each(NEEDED)("leaves %s its calendars", async (_what, need) => {
   );
   expect(asked).not.toContain(address);
 });
+
+it("someone added again is stopped once both their records have left", async () => {
+  // Their first record keeps the address as its email after they leave.
+  const address = "sam@hq.test";
+  const first = await leaver(address);
+  await NEEDED.find(([what]) => what.startsWith("a Google account"))![1](
+    address,
+  );
+  expect(await stopped(first)).not.toContain(address);
+  const [again] = await t.db
+    .select()
+    .from(members)
+    .where(eq(members.accountId, "again"));
+  expect(await stopped(again!.id)).toContain(address);
+});
+
+it("an address two people had is stopped once both have left, whichever record still holds it", async () => {
+  const address = "house@hq.test";
+  // The first keeps it as their own email, the second connected it.
+  const first = await leaver(address);
+  await t.db
+    .insert(accounts)
+    .values({ id: "second", name: "Lee", email: "lee@hq.test" });
+  const [second] = await t.db
+    .insert(members)
+    .values({
+      firstName: "Lee",
+      lastName: "Park",
+      email: "lee@hq.test",
+      accountId: "second",
+    })
+    .returning();
+  await connect("lees", "second", address);
+  expect(await stopped(first)).toEqual([]);
+  expect(await stopped(second!.id)).toContain(address);
+});
+
+it("deleting an account keeps a waiting share with a position's account", async () => {
+  const address = "shared.account@hq.test";
+  const sam = await leaver("sam.own@hq.test", "sam-account");
+  await connect("sams", "sam-account", address);
+  await NEEDED[0]![1](address);
+  await share(address);
+  await stopped(sam, deleteAccount);
+  const waiting = (await t.db.select().from(outbox)).filter(
+    (o) => o.kind === "calendar-share",
+  );
+  expect(waiting.map((o) => (o.payload as { email: string }).email)).toEqual([
+    address,
+  ]);
+});
+
+/** What the Remove dialog is told about their calendars. */
+async function told(memberId: string) {
+  const access = await loadAccess(t.db, actor.memberId);
+  const { losesCalendars, keepsCalendars } = await removalImpact(
+    t.db,
+    access,
+    memberId,
+  );
+  return { losesCalendars, keepsCalendars };
+}
+
+it("says calendars stop being shared only when HQ shared one with them", async () => {
+  const sam = await leaver(EMAIL);
+  expect(await told(sam)).toEqual({
+    losesCalendars: false,
+    keepsCalendars: [],
+  });
+  await share();
+  expect(await told(sam)).toEqual({ losesCalendars: true, keepsCalendars: [] });
+});
+
+it("says why an address of theirs keeps its calendars", async () => {
+  const sam = await leaver(EMAIL);
+  await share();
+  await chapterSetting("contactEmail", EMAIL);
+  await chapterSetting("advisorEmail", EMAIL.toUpperCase());
+  await NEEDED[0]![1](EMAIL);
+  expect(await told(sam)).toEqual({
+    losesCalendars: false,
+    keepsCalendars: [
+      { as: "contact" },
+      { as: "advisor" },
+      { as: "position", name: "Treasurer" },
+    ],
+  });
+});
+
+it("a stop Google refuses for good counts as done when they aren't on its list", async () => {
+  await unshare();
+  refuseStop = 400;
+  expect(await deliver()).toEqual({ processed: 1, failed: 0 });
+  expect(reported).toEqual([]);
+});
+
+it("a stop Google refuses while they're still on its list waits for the daily sweep, and is reported once", async () => {
+  await share();
+  await deliver();
+  await unshare();
+  refuseStop = 400;
+  // Not a failure, so the delivery isn't tried again and again.
+  expect(await deliver({ maxAttempts: 5 })).toEqual({
+    processed: 0,
+    failed: 0,
+  });
+  expect(askedToStop).toBe(1);
+  await deliver({ maxAttempts: 5 });
+  expect(askedToStop, "left to the sweep").toBe(1);
+  expect(await people()).toEqual([EMAIL]);
+  // The sweep tries every row.
+  await deliver();
+  expect(askedToStop).toBe(2);
+  expect(reported).toHaveLength(1);
+  expect(String(reported[0])).not.toContain(EMAIL);
+  refuseStop = null;
+  expect(await deliver()).toEqual({ processed: 1, failed: 0 });
+  expect([...shared]).toEqual([]);
+});
+
+it.each([
+  [401, "authError"],
+  [403, "rateLimitExceeded"],
+])(
+  "a stop refused with %i %s is an ordinary failure, tried again",
+  async (status, reason) => {
+    await share();
+    await deliver();
+    await unshare();
+    refuseStop = status;
+    refuseReason = reason;
+    expect(await deliver()).toEqual({ processed: 0, failed: 1 });
+    expect(reported).toEqual([]);
+  },
+);
 
 it("deleting an account leaves a position's account its calendars too", async () => {
   const address = "shared.account@hq.test";

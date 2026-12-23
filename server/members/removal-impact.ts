@@ -11,7 +11,11 @@ import { can, type Access } from "../permissions/check.ts";
 import { currentTerm } from "../requirements.ts";
 import { listOwnTasks } from "../tasks.ts";
 import { transitionsOn } from "../transitions.ts";
-import { addressesToStopSharing } from "./addresses.ts";
+import {
+  addressesToStopSharing,
+  whyKept,
+  type KeptAddress,
+} from "./addresses.ts";
 import { unendedTermIds } from "./removal.ts";
 
 export type RemovalImpact = {
@@ -32,8 +36,10 @@ export type RemovalImpact = {
    * "hidden" for an officer who may not see money, whether or not they owe.
    */
   owedCents: number | "hidden" | null;
-  /** Google stops sharing the chapter's calendars with an address of theirs. */
+  /** HQ shared a calendar in Google with them, and stops. */
   losesCalendars: boolean;
+  /** What else addresses of theirs are, which keeps those their calendars. */
+  keepsCalendars: KeptAddress[];
 };
 
 /** What removing a member changes, as the officer asking may know it. */
@@ -42,33 +48,36 @@ export async function removalImpact(
   access: Access,
   memberId: string,
 ): Promise<RemovalImpact> {
-  const [held, upcoming, open, owedCents, losesCalendars] = await Promise.all([
+  const [held, upcoming, open, owedCents, sharing] = await Promise.all([
     positionsLeft(db, memberId),
     eventsLeft(db, access, memberId),
     openTasks(db, access, memberId),
     stillOwed(db, access, memberId),
-    calendarsLost(db, memberId),
+    calendarSharing(db, memberId),
   ]);
   return {
     positions: held,
     events: upcoming,
     tasks: open,
     owedCents,
-    losesCalendars,
+    ...sharing,
   };
 }
 
-async function calendarsLost(db: Database, memberId: string) {
+async function calendarSharing(db: Database, memberId: string) {
   const [member] = await db
     .select({ id: members.id, accountId: members.accountId })
     .from(members)
     .where(eq(members.id, memberId));
-  if (!member) return false;
+  if (!member) return { losesCalendars: false, keepsCalendars: [] };
   const stops = await sharesToStop(
     db,
     await addressesToStopSharing(db, member),
   );
-  return stops.length > 0;
+  return {
+    losesCalendars: stops.some((s) => s.byHq),
+    keepsCalendars: await whyKept(db, member),
+  };
 }
 
 /** The positions they hold in terms that haven't ended. */

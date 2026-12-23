@@ -12,7 +12,12 @@ import {
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { emailSends, outbox } from "../db/schema.ts";
-import { CHANGED_KIND, CONFIRM_KIND, NOTICE_KIND } from "../email-change.ts";
+import {
+  CHANGED_KIND,
+  CONFIRM_KIND,
+  INVITATION_MOVED_KIND,
+  NOTICE_KIND,
+} from "../email-change.ts";
 import { GROUP_EMAIL_KEY } from "../group-email.ts";
 import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "../invitations.ts";
 import { EVENT_CHANGED_KIND } from "../notifications/event-changed.ts";
@@ -21,6 +26,7 @@ import { EVENT_CANCELLED_KIND } from "./event-cancelled.ts";
 import { GROUP_EMAIL_KIND } from "./group-email.ts";
 import { RESET_EMAIL_KIND } from "./password-reset.ts";
 import { TWO_STEP_CODE_KIND } from "./two-step-code.ts";
+import { TWO_STEP_RESET_KIND } from "./two-step-reset.ts";
 import { WEEKLY_EVENTS_KIND } from "./weekly-events.ts";
 
 // Finished work whose row says who an email was to, or quotes its subject. A
@@ -36,6 +42,8 @@ const EMAIL_WORK = [
   INVITE_BATCH_KIND,
   RESET_EMAIL_KIND,
   TWO_STEP_CODE_KIND,
+  TWO_STEP_RESET_KIND,
+  INVITATION_MOVED_KIND,
   CONFIRM_KIND,
   NOTICE_KIND,
   CHANGED_KIND,

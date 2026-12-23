@@ -90,8 +90,10 @@ export async function forgetMember(
 ): Promise<void> {
   // First, while what says which addresses are theirs is still there.
   const addresses = await addressesOf(tx, member);
-  await stopSharingWith(tx, await addressesToStopSharing(tx, member));
+  const stopped = await addressesToStopSharing(tx, member);
+  await stopSharingWith(tx, stopped);
   await forgetEmail(tx, member, addresses);
+  await forgetSharing(tx, stopped);
   await forgetFormAnswers(tx, member.id, by);
   await forgetEventsToCome(tx, member.id, at);
   await forgetWords(tx, member.id);
@@ -359,24 +361,34 @@ async function forgetEmail(tx: Database, member: Leaving, addresses: string[]) {
   if (addresses.length) await forgetInOutbox(tx, addresses);
 }
 
-async function forgetInOutbox(tx: Database, addresses: string[]) {
-  const list = sql`array[${sql.join(
-    addresses.map((a) => sql`${a}::text`),
+const textArray = (values: string[]) =>
+  sql`array[${sql.join(
+    values.map((v) => sql`${v}::text`),
     sql`, `,
   )}]`;
-  // Asking Google to share a calendar with them, or that it was done. Asking
-  // it to stop still goes out, and the daily sweep deletes it once it has.
+
+/**
+ * Asking Google to share a calendar with an address it has stopped sharing
+ * with, or that it was done. Asking it to stop still goes out, and the daily
+ * sweep deletes it once it has.
+ */
+async function forgetSharing(tx: Database, stopped: string[]) {
+  if (!stopped.length) return;
   await tx
     .delete(outbox)
     .where(
       and(
-        sql`lower(${outbox.payload}->>'email') = any(${list})`,
+        sql`lower(${outbox.payload}->>'email') = any(${textArray(stopped)})`,
         or(
           eq(outbox.kind, CALENDAR_SHARE_KIND),
           and(eq(outbox.kind, CALENDAR_UNSHARE_KIND), isNotNull(outbox.doneAt)),
         ),
       ),
     );
+}
+
+async function forgetInOutbox(tx: Database, addresses: string[]) {
+  const list = textArray(addresses);
   // HQ's alerts name each address they go to. One still to go keeps an
   // address the chapter set as its advisor's, which isn't the member's record.
   const address = sql`lower(e->>'address')`;

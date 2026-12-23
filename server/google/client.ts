@@ -67,6 +67,27 @@ export class GoogleRequestFailed extends Error {
   }
 }
 
+// A 403 for one of these is about HQ's sign-in or a limit, not the request.
+const NOT_THE_REQUEST = new Set([
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+  "quotaExceeded",
+  "insufficientPermissions",
+  "accessNotConfigured",
+  "authError",
+]);
+
+/** Google won't do what was asked, and asking again soon won't change that. */
+export function refusedForGood(error: unknown): error is GoogleRequestFailed {
+  return (
+    error instanceof GoogleRequestFailed &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    ![401, 408, 429].includes(error.status) &&
+    !(error.status === 403 && NOT_THE_REQUEST.has(error.reason ?? ""))
+  );
+}
+
 /**
  * Google refused because a daily limit is used up, such as Gmail's sending
  * limit. Retrying the same day won't help, so it isn't

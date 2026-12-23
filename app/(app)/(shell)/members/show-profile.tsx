@@ -6,6 +6,7 @@ import { requireFeature } from "@/server/features/page";
 import { loadProfile } from "@/server/members/roster";
 import { resetBlockedBy } from "@/server/forced-reset";
 import { mayOpenRemoved } from "@/server/members/removal";
+import { givesPermissions } from "@/server/members/sign-in-guard";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { audienceNames } from "@/server/profile-fields";
 import { profileFamily } from "@/server/family-tree";
@@ -16,6 +17,7 @@ import { accounts, members } from "@/server/db/schema";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getPendingEmailChange, hasGoogleSignIn } from "@/server/email-change";
+import { twoStepResetOffer } from "@/server/two-step";
 import { eq } from "drizzle-orm";
 import type { SignInEmail } from "./change-sign-in-email";
 import type { ForceResetOffer } from "./member-menu";
@@ -74,6 +76,7 @@ export async function showProfile(memberId: string | null) {
     forceReset = {
       blocked: await resetBlockedBy(db, profile.id),
       signIn: await signInEmail(profile.id),
+      twoStep: await twoStepResetOffer(db, profile.id),
     };
   }
   // Their permissions: your own, or anyone's if you can change them.
@@ -152,18 +155,28 @@ export async function signInEmail(
 ): Promise<SignInEmail | null> {
   const db = getDb();
   const [account] = await db
-    .select({ id: accounts.id, email: accounts.email })
+    .select({
+      id: accounts.id,
+      email: accounts.email,
+      record: members.email,
+    })
     .from(members)
     .innerJoin(accounts, eq(accounts.id, members.accountId))
     .where(eq(members.id, memberId));
   if (!account) return null;
-  const [google, waiting, { timeZone }] = await Promise.all([
+  const [google, waiting, { timeZone }, admin] = await Promise.all([
     hasGoogleSignIn(db, account.id),
     getPendingEmailChange(db, memberId),
     getChapterSettings(db),
+    givesPermissions(db, memberId),
   ]);
   return {
     current: account.email,
+    record:
+      account.record?.toLowerCase() === account.email.toLowerCase()
+        ? null
+        : account.record,
+    admin,
     google,
     waiting: waiting && {
       email: waiting.email,

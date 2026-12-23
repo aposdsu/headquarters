@@ -23,7 +23,7 @@ import {
 import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
-import { sendAgain } from "../invitations.ts";
+import { replaceSentLink, sendAgain } from "../invitations.ts";
 import {
   removeStoredFile,
   removeStoredFileAfterCommit,
@@ -35,6 +35,11 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import { forgetMember } from "../members/forget.ts";
+import {
+  emailHeld,
+  firstEmailRefused,
+  givesPermissions,
+} from "../members/sign-in-guard.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
@@ -49,6 +54,8 @@ import { termForToday } from "../terms.ts";
 import {
   addressTaken,
   cancelEmailChange,
+  matchRecordToSignIn,
+  queueInvitationMoved,
   newEmailInput,
   startEmailChange,
 } from "../email-change.ts";
@@ -147,7 +154,7 @@ export const addMember = defineAction({
         z
           .string()
           .trim()
-          .max(254)
+          .max(254, "Enter an email address, like name@example.com.")
           .pipe(z.email("Enter an email address, like name@example.com.")),
       ])
       .nullable()
@@ -296,9 +303,13 @@ export const updateProfile = defineAction({
  * An officer changing a member's email. For someone who signs in, it's their
  * sign-in email too, so nothing switches yet: HQ emails a link to the new
  * address and tells the old one at once (with "force a password reset",
- * behind its switch). For someone who doesn't sign in yet, it saves the
- * corrected address and clears its bouncing mark, so email to it resumes;
- * saving the same address again clears the mark too.
+ * behind its switch), but never for someone who can change permissions, nor
+ * within a day of their two-step sign-in being reset. The address they already
+ * sign in with needs no link: it only puts a record that differs right. For
+ * someone who doesn't sign in yet, it saves the corrected address and clears
+ * its bouncing mark, so email to it resumes; saving the same address again
+ * clears the mark too. If they can change permissions, it takes someone else
+ * who can. When an invitation had gone to the old address, it's told.
  */
 export const changeMemberEmail = defineAction({
   name: "members.change-email",
@@ -311,7 +322,13 @@ export const changeMemberEmail = defineAction({
   run: async ({ tx, actor, input }) => {
     const access = await loadAccess(tx, actor.memberId);
     const [target] = await tx
-      .select({ ...memberNameColumns, accountEmail: accounts.email })
+      .select({
+        ...memberNameColumns,
+        accountEmail: accounts.email,
+        recordEmail: members.email,
+        bouncedAt: members.emailBouncedAt,
+        twoStepResetAt: accounts.twoStepResetAt,
+      })
       .from(members)
       .leftJoin(accounts, eq(accounts.id, members.accountId))
       .where(eq(members.id, input.memberId));
@@ -323,7 +340,10 @@ export const changeMemberEmail = defineAction({
       if (!(await isOn(tx, "force-password-reset", access))) {
         throw new NotFound("That member");
       }
-      if (input.email.toLowerCase() === target.accountEmail.toLowerCase()) {
+      if (await givesPermissions(tx, target.id)) throw new Forbidden();
+      const wanted = input.email.toLowerCase();
+      const same = wanted === target.accountEmail.toLowerCase();
+      if (same && target.recordEmail?.toLowerCase() === wanted) {
         throw new InvalidInput("email", "That's already their email.");
       }
       if (await addressTaken(tx, input.email, target.id)) {
@@ -332,6 +352,21 @@ export const changeMemberEmail = defineAction({
           "Another HQ account uses that address.",
         );
       }
+      if (same) {
+        await matchRecordToSignIn(tx, target.id, target.accountEmail);
+        return {
+          id: target.id,
+          name: memberName(target),
+          waiting: false,
+          invited: false,
+        };
+      }
+      const held = await emailHeld(
+        tx,
+        shownFirstName(target),
+        target.twoStepResetAt,
+      );
+      if (held) throw new InvalidInput("email", held);
       await startEmailChange(tx, {
         memberId: target.id,
         email: input.email,
@@ -345,6 +380,12 @@ export const changeMemberEmail = defineAction({
       };
     }
     if (!can(access, "edit-member-details")) throw new Forbidden();
+    if (!target) throw new NotFound("That member");
+    const refused = await firstEmailRefused(tx, access, {
+      id: target.id,
+      firstName: shownFirstName(target),
+    });
+    if (refused) throw new InvalidInput("email", refused);
     const [taken] = await tx
       .select({ id: members.id })
       .from(members)
@@ -369,7 +410,11 @@ export const changeMemberEmail = defineAction({
     // officer who has invitations switched on: the switch is what stops HQ
     // emailing real people before launch.
     const [pending] = await tx
-      .select({ id: invitations.id })
+      .select({
+        id: invitations.id,
+        sentAt: invitations.sentAt,
+        tokenHash: invitations.tokenHash,
+      })
       .from(invitations)
       .where(
         and(
@@ -378,7 +423,25 @@ export const changeMemberEmail = defineAction({
         ),
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
-    if (invited) await sendAgain(tx, pending.id, actor.memberId);
+    if (pending) {
+      await queueInvitationMoved(tx, {
+        memberId: member.id,
+        byMemberId: actor.memberId,
+        invitationId: pending.id,
+        from: {
+          email: target.recordEmail,
+          bouncedAt: target.bouncedAt,
+          sentAt: pending.sentAt,
+        },
+        newEmail: input.email,
+      });
+      if (invited) await sendAgain(tx, pending.id, actor.memberId);
+      else if (
+        target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
+      ) {
+        await replaceSentLink(tx, pending);
+      }
+    }
     return {
       id: member.id,
       name: memberName(member),

@@ -64,7 +64,7 @@ export type OwesShow = (typeof OWES_SHOWS)[number];
 export type OwesFilters = {
   search?: string;
   accountTypeId?: string;
-  /** The earliest unpaid charge is past its due date. */
+  /** Something they owe is past due. */
   overdueOnly?: boolean;
   /** Who owes (the default), who is paid up, or both. */
   show?: OwesShow;
@@ -74,7 +74,8 @@ export type OwesFilterRow = {
   name: string;
   accountTypeId: string | null;
   owedCents: number;
-  nextDue: string | null;
+  /** Whether any of it is past due. */
+  overdue: boolean;
   /** Whether they were charged dues or a fee in the term shown. */
   charged: boolean;
 };
@@ -87,8 +88,6 @@ export type OwesFilterRow = {
 export function filterOwes<T extends OwesFilterRow>(
   rows: readonly T[],
   f: OwesFilters,
-  /** Today in the chapter, "YYYY-MM-DD". */
-  today: string,
 ): T[] {
   const show = f.show ?? "owe";
   return rows.filter(
@@ -97,22 +96,30 @@ export function filterOwes<T extends OwesFilterRow>(
       (show === "everyone" || (show === "owe") === r.owedCents > 0) &&
       hasName(r.name, f.search) &&
       (!f.accountTypeId || r.accountTypeId === f.accountTypeId) &&
-      (!f.overdueOnly || (r.nextDue !== null && r.nextDue < today)),
+      (!f.overdueOnly || r.overdue),
   );
 }
 
-/** Who owes what's heading, for the members its table shows. */
+/**
+ * Who owes what's heading, for the members its table shows. An earlier term's
+ * list (`from`) is of what's still owed from that term.
+ */
 export function owesHeading(
   show: OwesShow,
   shown: readonly Pick<OwesFilterRow, "owedCents">[],
+  from?: string,
 ): string {
   const members = `${shown.length} ${shown.length === 1 ? "member" : "members"}`;
   if (show === "paid") return `${members} paid up`;
   const owing = shown.filter((r) => r.owedCents > 0);
   const owe = owing.length === 1 ? "owes" : "owe";
   const total = money(owing.reduce((s, r) => s + r.owedCents, 0));
-  if (show === "owe")
-    return owing.length ? `${members} ${owe} ${total}` : `${members} owe`;
+  if (show === "owe") {
+    const amount = owing.length ? ` ${total}` : "";
+    return from
+      ? `${members} still ${owe}${amount} from ${from}`
+      : `${members} ${owe}${amount}`;
+  }
   return owing.length
     ? `${members}, ${owing.length} ${owe} ${total}`
     : `${members}, nobody owes`;

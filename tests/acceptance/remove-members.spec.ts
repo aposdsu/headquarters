@@ -12,6 +12,7 @@ import {
   members,
   notifications,
   outbox,
+  positions,
 } from "../../server/db/schema.ts";
 import { offerToDrive, takeSeat } from "../../server/actions/carpools.ts";
 import { createEvent, signUpForEvent } from "../../server/actions/events.ts";
@@ -182,6 +183,21 @@ test("Confirm a member with no positions, sign-ups or tasks sees one muted row i
   await expect(moreButton(page)).toBeVisible();
 });
 
+/**
+ * What HQ keeps of having shared a calendar with an address: a request already
+ * carried out, so nothing is left to send to Google.
+ */
+async function recordShare(calendarId: string, email: string) {
+  await getDb()
+    .insert(outbox)
+    .values({
+      key: `e2e-remove-share-${calendarId}`,
+      kind: "calendar-share",
+      payload: { calendarId, email, number: 1 },
+      doneAt: new Date(),
+    });
+}
+
 test("Confirm the Remove dialog says Google stops sharing the chapter's calendars with a member HQ shared one with, and that restoring doesn't share them again", async ({
   context,
   page,
@@ -191,15 +207,7 @@ test("Confirm the Remove dialog says Google stops sharing the chapter's calendar
   const target = await makeMember({ lastName: `Shared${t}`, signIn: true });
   const calendar = await seedCalendar();
   try {
-    // Already carried out, so nothing is left to send to Google.
-    await getDb()
-      .insert(outbox)
-      .values({
-        key: `e2e-remove-share-${calendar.id}`,
-        kind: "calendar-share",
-        payload: { calendarId: calendar.id, email: target.email, number: 1 },
-        doneAt: new Date(),
-      });
+    await recordShare(calendar.id, target.email);
     await signIn(context, officer.email);
     await page.goto(profile(target.id));
     const d = await openRemoveDialog(page);
@@ -210,6 +218,48 @@ test("Confirm the Remove dialog says Google stops sharing the chapter's calendar
       d.getByText("Restoring them doesn't share them again."),
     ).toBeVisible();
     await shot(page, testInfo, "remove-stops-calendar-sharing");
+    await click(d.getByRole("button", { name: "Cancel" }));
+    await expect(d).toBeHidden();
+  } finally {
+    await removeCalendar(calendar.id);
+  }
+});
+
+test("Confirm the Remove dialog says an address that is also a position's account keeps the Google calendars shared with it, and not that Google stops sharing them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeRemover(t);
+  const target = await makeMember({ lastName: `Kept${t}`, signIn: true });
+  const [group] = await getDb()
+    .insert(groups)
+    .values({ name: `Mailbox crew ${t}` })
+    .returning({ id: groups.id });
+  const position = `Mailbox keeper ${t}`;
+  await getDb()
+    .insert(positions)
+    .values({ groupId: group!.id, name: position, accountEmail: target.email });
+  const calendar = await seedCalendar();
+  try {
+    await recordShare(calendar.id, target.email);
+    await signIn(context, officer.email);
+    await page.goto(profile(target.id));
+    const d = await openRemoveDialog(page);
+    await expect(
+      d.getByText(
+        "An address of theirs keeps any Google calendars shared with it",
+      ),
+    ).toBeVisible();
+    await expect(
+      d.getByText(
+        `It's the account of the position ${position}, set on the position's page.`,
+      ),
+    ).toBeVisible();
+    await expect(
+      d.getByText("Google stops sharing the chapter's calendars with them"),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "remove-keeps-shared-calendars");
     await click(d.getByRole("button", { name: "Cancel" }));
     await expect(d).toBeHidden();
   } finally {
