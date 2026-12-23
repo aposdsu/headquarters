@@ -164,6 +164,8 @@ export function standInService(
           takesMessages: true,
           everyone: false,
           event: null,
+          // The others are told of it once someone writes.
+          startedBy: me.id,
           settings: null,
           readOnly: null,
           people: [me, ...(chosen as Person[])].map((person): ChatPerson => ({
