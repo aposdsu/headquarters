@@ -135,6 +135,7 @@ import {
   type Actor,
 } from "./define.ts";
 import { withCheckedLinks } from "./event-files.ts";
+import { eventRefusal } from "./event-refusal.ts";
 import { lockSeries, withCalendars } from "./event-suggestions.ts";
 import { takeOffSignUpList } from "./waitlist.ts";
 
@@ -953,9 +954,9 @@ async function forEditing(tx: Database, actor: Actor, id: string) {
     .where(eq(events.id, id))
     .for("update");
   const event = await getEvent(tx, id);
-  if (!event) throw new NotFound("That event");
-  if (!canEditEvent(await loadAccess(tx, actor.memberId), event)) {
-    throw new Forbidden();
+  const access = await loadAccess(tx, actor.memberId);
+  if (!event || !canEditEvent(access, event)) {
+    throw eventRefusal(access, event);
   }
   return event;
 }
@@ -1852,7 +1853,10 @@ export const submitAttendance = defineAction({
       .where(eq(events.id, input.id))
       .for("update");
     const event = await getEvent(tx, input.id);
-    if (!event) throw new NotFound("That event");
+    const signedUp = event?.signedUpIds.includes(actor.memberId);
+    if (!event || !signedUp) {
+      throw eventRefusal(await loadAccess(tx, actor.memberId), event);
+    }
     refuseIfCancelled(event);
     // Its own key, so the form knows to stop offering to send.
     if (event.closedAt) {
@@ -1865,7 +1869,6 @@ export const submitAttendance = defineAction({
     if (!(await holdMembership(tx, [actor.memberId])).length) {
       throw new Forbidden();
     }
-    if (!event.signedUpIds.includes(actor.memberId)) throw new Forbidden();
     if (now() < event.ends) {
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "Send attendance once the event has ended.");

@@ -49,6 +49,7 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
+import { eventRefusal } from "./event-refusal.ts";
 import { refuseChangedSince } from "./changed-since.ts";
 
 // Joining and leaving a full event's waiting list, answering a spot held for
@@ -67,12 +68,18 @@ async function lockedEvent(tx: Database, eventId: string) {
   return event;
 }
 
+/** For an answer that would say the event is there: not found for someone who can't see it. */
+async function requireSeeing(tx: Database, actor: Actor, event: EventDetail) {
+  if (!canSeeEvent(await loadAccess(tx, actor.memberId), event)) {
+    throw new NotFound("That event");
+  }
+}
+
 /** The event, locked, refusing anyone who may not edit it. */
 async function forChangingList(tx: Database, actor: Actor, eventId: string) {
   const event = await lockedEvent(tx, eventId);
-  if (!canEditEvent(await loadAccess(tx, actor.memberId), event)) {
-    throw new Forbidden();
-  }
+  const access = await loadAccess(tx, actor.memberId);
+  if (!canEditEvent(access, event)) throw eventRefusal(access, event);
   // Placeholder copy, not yet worded by the designer.
   if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
   // Closing settles who came and their credit, so the list stays as it was.
@@ -278,6 +285,7 @@ export const acceptSpot = defineAction({
       return { id: event.id, title: event.title };
     }
     if (!(await takeHeldSpot(tx, event.id, actor.memberId, "event-page"))) {
+      await requireSeeing(tx, actor, event);
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "This spot isn't held for you anymore.");
     }
@@ -308,6 +316,7 @@ export const declineSpot = defineAction({
         ),
       );
     if (!entry?.offeredAt) {
+      await requireSeeing(tx, actor, event);
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "No spot is held for you.");
     }

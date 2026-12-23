@@ -7,13 +7,8 @@ import { canEditEvent, getEvent, runsEvent } from "../events.ts";
 import { checkLinkToAdd, recheckLinkToAdd } from "../links/previews.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
-import {
-  defineAction,
-  Forbidden,
-  NotFound,
-  type Action,
-  type Actor,
-} from "./define.ts";
+import { defineAction, NotFound, type Action, type Actor } from "./define.ts";
+import { eventRefusal } from "./event-refusal.ts";
 
 // Adding and removing an event's files, by whoever may edit the event. The
 // event form adds the files chosen while it's open when it saves (createEvent
@@ -53,10 +48,9 @@ async function editable(tx: Database, actor: Actor, id: string) {
     .where(eq(events.id, id))
     .for("update");
   const event = await getEvent(tx, id);
-  if (!event) throw new NotFound("That event");
   const access = await loadAccess(tx, actor.memberId);
-  if (!runsEvent(access, event) && !canEditEvent(access, event)) {
-    throw new Forbidden();
+  if (!event || !(runsEvent(access, event) || canEditEvent(access, event))) {
+    throw eventRefusal(access, event);
   }
   return event;
 }
