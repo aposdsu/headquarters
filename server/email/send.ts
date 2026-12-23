@@ -21,6 +21,7 @@ import {
 import { readRefreshToken } from "../google/tokens.ts";
 import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
+import { turnFor } from "../jobs/priority.ts";
 import { slotFor } from "../jobs/slots.ts";
 import { appUrl, getQStash } from "../jobs/qstash.ts";
 import { takesTurns, waitForTurn } from "./pace.ts";
@@ -77,7 +78,9 @@ const BOUNCE_CHECK_AFTER_MINUTES = 30;
  * Sends each email once per job. A record per person is written before Gmail
  * is called and marked sent after, so a retried job skips the people it
  * already reached. Failures throw, leaving the outbox row to be retried.
- * Addresses Gmail already reported undelivered are skipped, and a
+ * Addresses Gmail already reported as no good are skipped, except for an
+ * email someone is waiting for, such as a password reset: they asked for it,
+ * and one try costs nothing if the address is wrong. A
  * check for new failure notices is scheduled for 30 to 45 minutes after.
  * Each email waits its turn under Gmail's limit a minute, and when the
  * delivery runs out of time the rest go in the next one. With no sending
@@ -109,7 +112,11 @@ export async function sendEmails(
         inArray(sql`lower(${members.email})`, [...byAddress.keys()]),
       ),
     );
-  for (const { address } of bouncing) byAddress.delete(address);
+  for (const { address } of bouncing) {
+    if (turnFor(byAddress.get(address)!.kind) !== "at-once") {
+      byAddress.delete(address);
+    }
+  }
   if (byAddress.size === 0) return;
   const records = new Map(
     (

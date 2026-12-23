@@ -11,12 +11,15 @@ import {
 } from "../google/client.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
+import { createErrorClient } from "../errors.ts";
+import { readNotice, reportParts, type Part } from "./notices.ts";
 
 // Reading delivery failures back. Gmail
 // puts a failure notice from "Mail Delivery Subsystem" in the sending
 // account's inbox, or its spam. HQ reads the new ones with the read-only
-// permission and marks the member's email as bouncing; sendEmails then skips
-// it until an officer saves a corrected address (changeMemberEmail).
+// permission and marks the email of a member whose address is no good as
+// bouncing; sendEmails then skips it, but for emails they asked for, until an
+// officer saves a corrected address (changeMemberEmail).
 
 const MESSAGES_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
 
@@ -28,27 +31,26 @@ const ListAnswer = z.object({
   nextPageToken: z.string().optional(),
 });
 
-type Part = {
-  mimeType?: string;
-  headers?: { name: string; value: string }[];
-  body?: { data?: string };
-  parts?: Part[];
-};
-
 const PartSchema: z.ZodType<Part> = z.lazy(() =>
   z.object({
     mimeType: z.string().optional(),
     headers: z
       .array(z.object({ name: z.string(), value: z.string() }))
       .optional(),
-    body: z.object({ data: z.string().optional() }).optional(),
+    body: z
+      .object({
+        data: z.string().optional(),
+        attachmentId: z.string().optional(),
+      })
+      .optional(),
     parts: z.array(PartSchema).optional(),
   }),
 );
 
 const MessageAnswer = z.object({ payload: PartSchema });
+const AttachmentAnswer = z.object({ data: z.string() });
 
-/** Whether Gmail has reported this member's email undelivered since it was last saved. */
+/** Whether Gmail has reported that this member's address is no good since it was last saved. */
 export async function isEmailBouncing(
   db: Database,
   memberId: string,
@@ -62,9 +64,10 @@ export async function isEmailBouncing(
 
 /**
  * Reads the failure notices that arrived in the sending account's mailbox
- * since the last read, spam included, and marks the email of each member they
- * name as bouncing. Addresses that aren't a member's are ignored. Read-only:
- * HQ never changes the mailbox.
+ * since the last read, spam included, and marks the email of each member whose
+ * address they say is no good as bouncing. Someone whose inbox is full, whose
+ * server blocked an email or who Gmail is still trying isn't marked. Addresses
+ * that aren't a member's are ignored. Read-only: HQ never changes the mailbox.
  */
 export async function readBounces(
   db: Database,
@@ -81,6 +84,7 @@ export async function readBounces(
   );
 
   const failed = new Set<string>();
+  let unread = 0;
   let pageToken: string | undefined;
   do {
     const query = new URLSearchParams({
@@ -98,18 +102,33 @@ export async function readBounces(
       deps,
     );
     for (const { id } of page.messages ?? []) {
-      const message = await googleRequest(
+      const url = `${MESSAGES_URL}/${encodeURIComponent(id)}`;
+      const { payload } = await googleRequest(
         {
           db,
           account: "sending",
-          url: `${MESSAGES_URL}/${encodeURIComponent(id)}?format=full`,
+          url: `${url}?format=full`,
           schema: MessageAnswer,
         },
         deps,
       );
-      for (const address of failedAddresses(message.payload)) {
-        failed.add(address);
+      // Gmail can keep a part's text apart from the message.
+      for (const { body } of reportParts(payload)) {
+        if (!body?.attachmentId || body.data) continue;
+        const { data } = await googleRequest(
+          {
+            db,
+            account: "sending",
+            url: `${url}/attachments/${encodeURIComponent(body.attachmentId)}`,
+            schema: AttachmentAnswer,
+          },
+          deps,
+        );
+        body.data = data;
       }
+      const notice = readNotice(payload);
+      for (const address of notice.badAddresses) failed.add(address);
+      if (!notice.understood) unread++;
     }
     pageToken = page.nextPageToken;
   } while (pageToken);
@@ -119,6 +138,15 @@ export async function readBounces(
       .update(members)
       .set({ emailBouncedAt: now() })
       .where(inArray(sql`lower(${members.email})`, [...failed]));
+  }
+  // Nobody is marked by a notice HQ can't read, so someone has to look at why.
+  if (unread > 0) {
+    (deps?.errors ?? createErrorClient(process.env)).captureException(
+      new Error(
+        `${unread} delivery failure notices gave no reason HQ can read. Open them in the sending account's mailbox.`,
+      ),
+      { properties: { check: "bounces" } },
+    );
   }
   // Only after everything was read, so a failed read is repeated whole.
   await db
@@ -152,33 +180,4 @@ export function createBounceCheckTask(deps?: GoogleDeps): DailyTask {
       }
     }
   };
-}
-
-/** The lowercased addresses a failure notice says it couldn't deliver to. */
-function failedAddresses(message: Part): string[] {
-  const subject = header(message, "Subject") ?? "";
-  // A delay notice says Gmail is still trying; only a failure is a bounce.
-  if (/\(delay\)|delayed/i.test(subject)) return [];
-  const listed = header(message, "X-Failed-Recipients");
-  const found = listed
-    ? (listed.match(ADDRESS) ?? [])
-    : [...bodyText(message).matchAll(IN_BODY)].map((m) => m[1]);
-  return found.map((address) => address.replace(/[.)]+$/, "").toLowerCase());
-}
-
-const ADDRESS = /[^\s<>,;"']+@[^\s<>,;"']+/g;
-// What other mail servers' notices say, when Gmail's own header is missing.
-const IN_BODY =
-  /(?:final-recipient:\s*rfc822;|delivered to)\s*<?([^\s<>,;"']+@[^\s<>,;"']+)/gi;
-
-function header(part: Part, name: string): string | undefined {
-  return part.headers?.find((h) => h.name.toLowerCase() === name.toLowerCase())
-    ?.value;
-}
-
-function bodyText(part: Part): string {
-  const own = part.body?.data
-    ? Buffer.from(part.body.data, "base64url").toString("utf8")
-    : "";
-  return [own, ...(part.parts ?? []).map(bodyText)].join("\n");
 }
