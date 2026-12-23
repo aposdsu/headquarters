@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ADDRESS_MAX,
   isNumericHost,
   isOwnHost,
   isSignInPage,
@@ -164,6 +165,57 @@ describe("HQ's own address, or the service's", () => {
     for (const own of ["", "https://", "not a host"]) {
       expect(() => isOwnHost(url, [own]), own).toThrow();
     }
+  });
+});
+
+describe("a name that can't be a site on the internet", () => {
+  it.each([
+    "http://localhost/",
+    "http://LOCALHOST./",
+    "http://intranet/",
+    "http://app.localhost/",
+    "http://printer.local/",
+    "http://metadata.google.internal/",
+    "http://metadata.google.internal./",
+  ])("is refused as %s", (raw) => {
+    expect(outside(raw)).toBeNull();
+    expect(outside(raw, "https://example.org/a")).toBeNull();
+  });
+
+  it("isn't mistaken for a real one that only has the word in it", () => {
+    for (const raw of [
+      "https://localhost.example.org/",
+      "https://notlocal.example/",
+      "https://internal.example.org/",
+    ]) {
+      expect(outside(raw), raw).toBe(raw);
+    }
+  });
+});
+
+describe("a very long address", () => {
+  const long = (length: number) => "https://example.org/".padEnd(length, "a");
+
+  it("is read up to the limit and refused after it", () => {
+    expect(outside(long(ADDRESS_MAX))).toBe(long(ADDRESS_MAX));
+    expect(outside(long(ADDRESS_MAX + 1))).toBeNull();
+  });
+
+  it("is refused when it's sent on to, whole or in part", () => {
+    expect(outside(long(ADDRESS_MAX + 1), "https://example.org/a")).toBeNull();
+    // Short as it's written, and too long once it has the page's own host.
+    const part = `/${"a".repeat(ADDRESS_MAX - 5)}`;
+    expect(outside(part, "https://example.org/a")).toBeNull();
+  });
+
+  it("is refused before its host is looked at", () => {
+    const own = new Proxy(OWN, {
+      get() {
+        throw new Error("It was looked at.");
+      },
+    });
+    const dots = `https://a${".".repeat(16_000)}/`;
+    expect(outsideUrl(dots, own)).toBeNull();
   });
 });
 

@@ -6,6 +6,9 @@
 // Everything in this folder uses only what both Node and a Worker have, with
 // relative imports.
 
+/** The longest address worth reading. */
+export const ADDRESS_MAX = 2_048;
+
 /**
  * The address as one that may be read, or null: http or https, on port 80 or
  * 443, with no name and password in it. `base` is the page a relative address
@@ -59,21 +62,36 @@ export function isOwnHost(url: URL, own: readonly string[]): boolean {
   );
 }
 
+/** Endings that only ever name something on a private network or the computer itself. */
+const INSIDE = [".localhost", ".local", ".internal"];
+
+/** Whether the name can't be a site on the internet: one word, or an inside ending. */
+function isInsideName(url: URL): boolean {
+  const host = hostOf(url);
+  return !host.includes(".") || INSIDE.some((ending) => host.endsWith(ending));
+}
+
 /**
  * The address as one a reader that can't look up hosts may read, or null: as
- * `readableUrl`, and also given by name, and none of `own`. Use it for the
- * link, for each address it's sent on to, and for the page's picture.
+ * `readableUrl`, and also given by a name that can be on the internet, none of
+ * `own`, and not too long. Use it for the link, for each address it's sent on
+ * to, and for the page's picture.
  *
- * A name that leads to a private address gets through, so whatever uses this
- * must run where private addresses can't be reached.
+ * Any other name that leads to a private address gets through, so whatever uses
+ * this must run where private addresses can't be reached.
  */
 export function outsideUrl(
   raw: string | URL,
   own: readonly string[],
   base?: URL,
 ): URL | null {
+  // Before anything else looks at it: what follows is slow on a very long one.
+  if (String(raw).length > ADDRESS_MAX) return null;
   const url = readableUrl(raw, base);
-  return url && !isNumericHost(url) && !isOwnHost(url, own) ? url : null;
+  if (!url || url.href.length > ADDRESS_MAX) return null;
+  return isNumericHost(url) || isInsideName(url) || isOwnHost(url, own)
+    ? null
+    : url;
 }
 
 const SIGN_IN_HOSTS = new Set([

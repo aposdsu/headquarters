@@ -3,6 +3,7 @@ import {
   choosePreview,
   noteLink,
   noteMeta,
+  siteOf,
   type PageTags,
 } from "../../../lib/links/page.ts";
 
@@ -50,6 +51,15 @@ describe("choosing what a card says", () => {
       choosePreview(page([title, og("site_name", "The News")]), at)?.site,
     ).toBe("The News");
     expect(choosePreview(page([title]), at)?.site).toBe("example.org");
+  });
+
+  it("can say where a link goes by its own address, whatever the page calls itself", () => {
+    const found = page([og("title", "A"), og("site_name", "Your Bank")]);
+    expect(choosePreview(found, at)?.site).toBe("Your Bank");
+    expect(siteOf(new URL(at))).toBe("example.org");
+    expect(siteOf(new URL("https://www.other.example/x"))).toBe(
+      "other.example",
+    );
   });
 
   it("keeps the first of each tag, whatever the case of its name", () => {
