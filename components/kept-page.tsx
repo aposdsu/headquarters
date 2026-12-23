@@ -26,6 +26,8 @@ type Kept = {
   keep: () => void;
   /** Call once it worked, or when they ask for the latest. */
   showLatest: () => void;
+  /** Call once they've deleted it themselves, on the way to another page. */
+  leave: () => void;
   /** Whether the notice says why this error refused it. */
   refused: (error: string) => boolean;
   notice: Lost | "changed" | null;
@@ -34,6 +36,7 @@ type Kept = {
 const Context = createContext<Kept>({
   keep: () => {},
   showLatest: () => {},
+  leave: () => {},
   refused: () => false,
   notice: null,
 });
@@ -62,6 +65,7 @@ export function KeptPage({
     page: ReactNode;
     version: string;
     why?: Lost;
+    leaving?: true;
   } | null>(null);
   // Left and come back to, it's the latest again.
   useEffect(() => () => setKept(null), []);
@@ -74,14 +78,16 @@ export function KeptPage({
           why: undefined,
         })),
       showLatest: () => setKept(null),
+      leave: () => setKept((before) => before && { ...before, leaving: true }),
       refused: (error) => {
         const why = WHY[error];
         if (why) setKept((before) => before && { ...before, why });
         return why !== undefined;
       },
       notice:
-        kept &&
-        (lost ?? kept.why ?? (version !== kept.version ? "changed" : null)),
+        kept && !kept.leaving
+          ? (lost ?? kept.why ?? (version === kept.version ? null : "changed"))
+          : null,
     }),
     [children, version, lost, kept],
   );
@@ -92,19 +98,23 @@ export function KeptPage({
 /**
  * What happened to the page while it was kept, at the top of its form. `thing`
  * is what the page edits, as in "This requirement isn't in HQ anymore." A
- * settings page edits nothing that can be deleted, so it has none.
+ * settings page edits nothing that can be deleted, so it has none. `replaces`
+ * is false for a form that saves only what was changed on it.
  */
 export function KeptNotice({
   thing,
+  replaces = true,
   className = "mb-4",
 }: {
   thing?: string;
+  replaces?: boolean;
   className?: string;
 }) {
   const { notice, showLatest } = useKeptPage();
   if (!notice || (notice === "deleted" && !thing)) return null;
   const words = {
-    changed: "This has changed since you opened it.",
+    // Placeholder copy for the second sentence, not yet worded by the designer.
+    changed: `This has changed since you opened it.${replaces ? " If you save, your version replaces theirs." : ""}`,
     deleted: `This ${thing} isn't in HQ anymore.`,
     "not-allowed": "You don't have permission to do that.",
   }[notice];

@@ -497,6 +497,7 @@ export function FormEditor({
               </>
             }
           >
+            <KeptNotice thing="task" className="mb-3" />
             <Affected
               rows={removed.map((q) => ({
                 key: q.id,

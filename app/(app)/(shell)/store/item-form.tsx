@@ -135,7 +135,7 @@ function Form({
   const [reported, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
-  const { keep, showLatest, refused } = useKeptPage();
+  const { keep, showLatest, leave, refused } = useKeptPage();
   const [changed, setChanged] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -181,6 +181,7 @@ function Form({
   async function choosePhoto(file: File) {
     setErrors((e) => ({ ...e, photo: undefined }));
     setUploading(true);
+    keep();
     try {
       const bitmap = await createImageBitmap(file);
       const blob = await renderSquare(
@@ -201,6 +202,7 @@ function Form({
         { read: true },
       );
       if (!link.ok) {
+        if (refused(link.error)) return;
         const reason =
           link.error === "invalid-input" ? link.fieldErrors.size?.[0] : null;
         setErrors((e) => ({ ...e, photo: reason ?? PHOTO_FAILED }));
@@ -286,20 +288,24 @@ function Form({
   async function remove() {
     if (!saved) return;
     setDeleting(true);
+    keep();
     try {
       const result = await within15s(deleteItem({ itemId: saved.id }));
       if (result.ok) {
+        leave();
         setChanged(false);
         // Placeholder copy, not yet worded by the designer.
         toast.success("Item deleted.");
         router.push("/store");
         return;
       }
-      toast.error(
-        result.error === "invalid-input"
-          ? (result.fieldErrors[""]?.[0] ?? NOT_SAVED)
-          : NOT_SAVED,
-      );
+      if (!refused(result.error)) {
+        toast.error(
+          result.error === "invalid-input"
+            ? (result.fieldErrors[""]?.[0] ?? NOT_SAVED)
+            : NOT_SAVED,
+        );
+      }
     } catch {
       toast.error(NOT_SAVED);
     }

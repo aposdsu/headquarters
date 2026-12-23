@@ -656,16 +656,18 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   const [changes, setChanges] = useState<Changes | null>(null);
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const { keep, leave, refused } = useKeptPage();
 
   async function open() {
     if (loading) return;
     setLoading(true);
+    keep();
     try {
       const result = await within15s(describeDelete({ id: saved.id }), {
         read: true,
       });
-      if (!result.ok) throw new Error(result.error);
-      setChanges(result.data);
+      if (result.ok) setChanges(result.data);
+      else if (!refused(result.error)) throw new Error(result.error);
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error(`Couldn't delete ${name}. Try again.`);
@@ -676,9 +678,16 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   async function confirm() {
     if (deleting) return;
     setDeleting(true);
+    keep();
     try {
       const result = await within15s(remove({ id: saved.id }));
+      if (!result.ok && refused(result.error)) {
+        setChanges(null);
+        setDeleting(false);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
+      leave();
       toast.success(`Deleted ${name}.`);
       router.push("/requirements");
     } catch {
@@ -1043,6 +1052,7 @@ function SaveAmounts({
             </>
           }
         >
+          <KeptNotice thing="requirement" className="mb-3" />
           {change.wasKind && (change.unadjusted?.length ?? 0) > 0 && (
             <p className="mb-3">
               Adjustments for one member are removed, because they were in{" "}

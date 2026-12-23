@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -99,6 +100,7 @@ type Asked = { title: string; lose: Changes[]; gain: Changes[] };
 export function useBudgetAccessConfirm(save: () => Promise<void>) {
   const [asked, setAsked] = useState<Asked>();
   const [busy, setBusy] = useState(false);
+  const { refused } = useKeptPage();
 
   async function ask(next: Positions, saved: Positions) {
     const result = await within15s(
@@ -108,6 +110,9 @@ export function useBudgetAccessConfirm(save: () => Promise<void>) {
       }),
       { read: true },
     );
+    if (!result.ok && result.error === "forbidden" && refused(result.error)) {
+      return;
+    }
     if (!result.ok) throw new Error(result.error);
     const { lose, gain } = result.data;
     if (lose.length === 0 && gain.length === 0) return save();
@@ -165,6 +170,7 @@ export function useBudgetAccessConfirm(save: () => Promise<void>) {
             </>
           }
         >
+          <KeptNotice className="mb-3" />
           <Affected
             rows={[
               ...asked.lose.map((p) => row(p, "stops")),

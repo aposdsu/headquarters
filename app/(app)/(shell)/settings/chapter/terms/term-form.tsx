@@ -99,7 +99,7 @@ export function TermForm({
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
-  const { keep, showLatest, refused: notSaved } = useKeptPage();
+  const { keep, showLatest, leave, refused: notSaved } = useKeptPage();
   const [refused, setRefused] = useState<string | null>(null);
   // What saving asks first, one question after the other.
   const [asking, setAsking] = useState<{
@@ -236,7 +236,11 @@ export function TermForm({
       keep();
       try {
         const answer = await within15s(
-          readTermRefusal({ termId: term.id, startsOn, endsOn }),
+          readTermRefusal({
+            termId: term.id,
+            ...(startsOn !== term.startsOn && { startsOn }),
+            ...(endsOn !== term.endsOn && { endsOn }),
+          }),
           { read: true },
         );
         if (!answer.ok && notSaved(answer.error)) return;
@@ -255,9 +259,11 @@ export function TermForm({
   async function remove() {
     if (!term || removing) return;
     setRemoving(true);
+    keep();
     try {
       const result = await within15s(removeTerm({ termId: term.id }));
       if (result.ok) {
+        leave();
         toast.success("Deleted.");
         router.push(LIST);
       } else if (result.error === "invalid-input") {
@@ -267,6 +273,8 @@ export function TermForm({
           result,
           result.fieldErrors.termId?.[0] ?? "Couldn't delete.",
         );
+      } else if (notSaved(result.error)) {
+        setDeleting(null);
       } else {
         throw new Error(result.error);
       }
@@ -288,7 +296,7 @@ export function TermForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
-      <KeptNotice thing="term" />
+      <KeptNotice thing="term" replaces={false} />
       <RefusalFlash className="mb-4">{refused}</RefusalFlash>
       <h3 className="mb-4 text-base leading-6 font-semibold">
         {term ? term.name : "New term"}
@@ -438,6 +446,7 @@ export function TermForm({
               </>
             }
           >
+            <KeptNotice thing="term" replaces={false} className="mb-3" />
             {question.unreviewed && (
               <p>
                 {canRename && term ? (
