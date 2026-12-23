@@ -72,11 +72,16 @@ export function useHidden(
 
 type Change = "block" | "unblock";
 
-let lastSaid: string | number | undefined;
-/** Says what was done, in place of what was said before, whose Undo would now undo the wrong thing. */
-function say(words: string, options?: ExternalToast) {
-  if (lastSaid !== undefined) toast.dismiss(lastSaid);
-  lastSaid = toast.success(words, options);
+/** The last toast about each person. */
+const said = new Map<string, string | number>();
+/**
+ * Says what was done, in place of what was said about them before: its Undo
+ * would now undo the wrong thing.
+ */
+function say(memberId: string, words: string, options?: ExternalToast) {
+  const last = said.get(memberId);
+  if (last !== undefined) toast.dismiss(last);
+  said.set(memberId, toast.success(words, options));
 }
 
 const failed = (what: Change, name: string) =>
@@ -105,6 +110,7 @@ const undo = (
     () =>
       void change(what, service, memberId, name, () =>
         say(
+          memberId,
           `${what === "block" ? "Blocked" : "Unblocked"} ${firstName(name)}.`,
         ),
       ),
@@ -118,6 +124,7 @@ export const blockPerson = (
 ) =>
   change("block", service, memberId, name, () =>
     say(
+      memberId,
       `Blocked ${firstName(name)}. You can unblock them in Settings, under Privacy.`,
       undo("unblock", service, memberId, name),
     ),
@@ -131,6 +138,7 @@ export const unblockPerson = (
 ) =>
   change("unblock", service, memberId, name, () =>
     say(
+      memberId,
       `Unblocked ${firstName(name)}.`,
       undo("block", service, memberId, name),
     ),
