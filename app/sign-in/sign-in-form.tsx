@@ -45,6 +45,8 @@ export function SignInForm() {
 
   // Signing in starts a visit, so the news window may open on its first page.
   useEffect(() => sessionStorage.removeItem(POPUPS_SHOWN_KEY), []);
+  // The email kept for Forgot password is whoever's was here before.
+  useEffect(() => sessionStorage.removeItem(FORGOT_EMAIL_KEY), []);
   // What was typed before being signed out is only for the page signing in
   // goes back to.
   useEffect(() => {
