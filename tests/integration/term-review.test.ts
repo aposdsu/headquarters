@@ -548,7 +548,11 @@ it("names the term it would carry over from now, and says when that has changed 
 it("says why nothing carries over once the term it would copy is deleted", async () => {
   await t.db
     .insert(chapterSettings)
-    .values({ name: "lastTerm", value: crypto.randomUUID() });
+    .values({ name: "lastTerm", value: crypto.randomUUID() })
+    .onConflictDoUpdate({
+      target: chapterSettings.name,
+      set: { value: crypto.randomUUID() },
+    });
   // In a break, so no term with records includes today.
   pinClock(new Date("2027-06-10T19:00:00Z"));
   expect(await loadTermReview(t.db, ids.fall)).toMatchObject({
