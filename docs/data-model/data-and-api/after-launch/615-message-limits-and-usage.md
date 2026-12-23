@@ -5,7 +5,7 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 #### #615 Message limits, the daily pause, the system admin's settings and usage alerts (switch `messages`)
 
 - **Settings:** `chapter_settings` keys `messages:group-limit`, `messages:space`, `alert:messages`, `usage:messages`.
-- **Server function:** `message-settings.save({ mostPeople, spaceGb })` · the system admin only, audited. It sends the space to the Worker in `PUT /v1/settings`.
+- **Server function:** `message-settings.save({ mostPeople, spaceGb })` · the system admin only, audited. It queues `messages-settings` (built), which now carries the space.
 - **Outside call:** Cloudflare's GraphQL Analytics API once a day, with `CLOUDFLARE_ANALYTICS_TOKEN` (Account Analytics: Read) and `R2_ACCOUNT_ID` (built). Incoming messages are divided by 20 or not, as the load test found. Which of its data sets hold the rows isn't in Cloudflare's pages: look at the API's own schema.
 - **Changed code:** `lib/alerts.ts` (`METERS` gains `messages`), `server/meter-alerts.ts`, the System page.
 - **Worker:** counts in memory and on the connection, saved to `members` at most every 25 and when a connection closes.

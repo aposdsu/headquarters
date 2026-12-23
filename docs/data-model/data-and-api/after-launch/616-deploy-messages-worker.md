@@ -9,5 +9,5 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 - **The job** sends each Worker its secret from there, so nobody types one into Cloudflare.
 - **Vercel:** `MESSAGES_URL` and `MESSAGES_SECRET`, for Production and for Preview.
 - **R2:** two private buckets, `app-messages-files` and `app-messages-files-dev`, bound as `FILES`. A Worker's deploy needs no R2 permission for that.
-- HQ in production sends the Worker its own address, the app's name and the space limit in a signed call, so the Worker has no other settings. Previews don't send an address, so their copy sends no push.
+- HQ in production sends the Worker its own address, the app's name and the space limit in `PUT /v1/settings` (built), so the Worker has no other settings. Previews don't send an address, so their copy sends no push.
 - **Files and areas:** `.github/workflows/messages.yml`, `workers/messages/wrangler.jsonc`, `docs/setup-accounts.md`, `docs/accounts.md`, `CLAUDE.md`, `.env.example`.

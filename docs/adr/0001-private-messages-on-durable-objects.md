@@ -6,7 +6,7 @@
 
 ## In plain English
 
-Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use about a seventh of the free daily allowance.
+Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use about a sixth of the free daily allowance.
 
 Messages are kept in Cloudflare, apart from HQ's main database, so reading and writing them never uses that database's small free allowance. HQ still decides who is in each chat and what they may do there.
 
@@ -66,7 +66,7 @@ flowchart LR
   T -- a token, people's names, event cards --> H
 ```
 
-**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 13%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
+**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 17%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
 
 What it costs us:
 
@@ -78,7 +78,7 @@ Look at splitting it again at 100 messages a second or 500 MB. Every table start
 
 ### The load test, and the fallback
 
-This is the first ticket after the bare service.
+This is the first ticket once the service can send, list and catch up. It brings its own search, since the real one comes later.
 
 - **The test:** 150 connections, 10 messages a second for 5 minutes, to a mix of small chats and one with everybody in it, with everyone reading.
 - **It passes if** no message is lost or doubled, 95% arrive within 300 ms, nothing hits a processor or memory limit, and the rows written match this record's count for a message.
@@ -122,7 +122,7 @@ The tables are in [HQ's data model: Messages](../data-model/messages.md).
 
 ### Who is in a chat
 
-There are four kinds. HQ is in charge of who's in each, and always sends the whole current state with a version number. The Worker ignores a version it already has or an older one, so calls can repeat or arrive out of order. An action saves its change and queues that call in the outbox in the same transaction, then also tries it at once with a 5-second timeout. Previews have no QStash, so there only the second way works.
+There are four kinds. HQ is in charge of who's in each, and always sends the whole current state with a version number. The Worker ignores a version it already has or an older one, so calls can repeat or arrive out of order. The gray lines ("Hannah Park added Aisha Mohammed") travel with the change that made them, each with a key of its own, who did it and to whom. The Worker saves a line whose key it hasn't seen even when the state beside it is old, so none is lost or doubled. An action saves its change and queues that call in the outbox in the same transaction, then also tries it at once with a 5-second timeout. Previews have no QStash, so there only the second way works.
 
 | Kind | Who's in it | Leaving |
 |---|---|---|
@@ -131,17 +131,20 @@ There are four kinds. HQ is in charge of who's in each, and always sends the who
 | Event | The organiser, the chairs, and people signed up who choose "Join chat" | Yes, and they can join again. Cancelling the sign-up takes them out |
 | Chapter chat | Everyone its groups, positions and account types reach | No. Mute or archive it |
 
-- **The same people have one chat.** HQ keeps a key made from the sorted member ids of each one-to-one and group, unique in the database. If two people start the same chat at once, the second gets the first one's. If someone leaving gives two groups the same people, both stay, and starting that chat again opens the older one. Event chats and chapter chats don't count.
+- **The same people have one chat.** HQ keeps a key made from the sorted member ids, unique in the database among one-to-ones and, apart from them, among groups. So a group that shrinks to two people never takes the place of the chat between those two: "Message" on a profile always opens the one-to-one. If two people start the same chat at once, the second gets the first one's. If someone leaving gives two groups the same people, both stay, and starting that chat again opens the older one. Event chats and chapter chats don't count.
 - **Chapter chats** use the audience shape HQ already has for "Who can see it": a mix of groups, positions and account types, worked out in `server/audience.ts`. HQ's groups still don't nest: the whole chapter's chat is a mix, saved as "everyone" so an account type added later is in it too.
-  - One function brings them in step, in the transaction of every change to a position, a group, an account type or a member. The daily sweep runs it again, because a new term changes who holds what without anyone pressing anything.
+  - One function brings them in step, in the transaction of every change to a position, a group, an account type or a member. It also runs when someone gets their account, when the `messages` switch changes for anyone, and when HQ carries positions and statuses into a new term. The daily sweep runs it again, for the days a term begins or ends by its dates alone.
   - It holds at most 500 people. Choosing more is refused. If a change to HQ's groups would take it past 500, those already in it stay and nobody else is added until there's room; the change itself is never refused. The system admin's group limit is only for groups members make.
   - Someone who makes one they aren't part of doesn't join it. They choose a group admin from its people.
   - A change to who it's for, or to what new people see, puts a line in the chat, so nobody's audience changes without them knowing.
-  - When an HQ group is deleted, the chat stays for whoever else is in it. If that leaves nobody, the people who were in it can read it for 30 days, then it's deleted.
-  - "Delete this chat for everyone" does the same at once: nobody can write in it, its people can still read and report for 30 days, and it can be undone until then. So deleting a chat can't be used to get rid of something before it's reported.
+  - When an HQ group is deleted, the chat stays for whoever else is in it. If that would leave nobody, the people in it stay as they were and can read it for 30 days, then it's deleted.
+  - "Delete this chat for everyone" does the same at once: nobody can write in it, and its people can still read and report for 30 days. Undo is on the toast, for whoever deleted it, for 10 minutes at most. After that nobody can open it again: the 30 days are for reading and reporting, so deleting a chat can't be used to get rid of something before it's reported. Its people stay as they were, and it no longer counts as the whole chapter's chat, so a new one can be made.
   - People with "Manage chapter chats" have a list of every chapter chat, so one with no group admin, or one they aren't in, can be put right. The list and the settings are all it opens.
 - **Event chats** are made by the switch in the event's form. Signing up doesn't add anyone, unless they turned on their own setting to join by signing up. A repeating event has one chat for all its dates, or one for each date if the organiser chooses. A week after the last date, HQ's daily sweep moves it to Archived for each person who hasn't pinned it.
-- **What someone added later sees:** in a group, messages from when they were added. In an event chat, everything. In a chapter chat, from when they joined. While "New people see earlier messages" is on, off to start, they see further back, but never to before it was turned on: people who wrote earlier did so knowing newcomers wouldn't see it. HQ keeps when it was turned on, and the Worker fixes each person's starting point as they join.
+- **What someone can read** is the periods they were in the chat, and nothing else. HQ keeps each period: from when they can read, and until when. It sends them with the chat's state, and `visible` allows a message only if it was sent inside one.
+  - **Joining for the first time:** a group's period starts when they're added. An event chat's starts with the chat, so they see everything. A chapter chat's starts when they join. While "New people see earlier messages" is on, off to start, it starts further back, at the moment that was turned on and never before: people who wrote earlier did so knowing newcomers wouldn't see it.
+  - **Coming back** starts a new period at that moment, in groups and chapter chats, whatever "New people see earlier messages" says. They read what they had before, not what was said while they were out. An event chat has nothing to hide from the people signed up, so coming back shows everything there.
+  - The periods come from HQ's own record and not from the Worker comparing states, so they're right even when a state is late or skipped.
 - **Someone who left or was removed** keeps what they could see until then. They can copy, report or delete it for themselves, and nothing else.
 - **Removed from the chapter:** they leave every group, event chat and chapter chat, and their one-to-ones take no messages. Restoring them opens the one-to-ones again.
 - **People without the `messages` switch,** or who can't sign in, can't be added.
@@ -160,18 +163,21 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 - Each setting is "Everyone in the chat", "Only group admins", or "Group admins and some people" (groups, positions, account types). There's never an allow and a deny that can disagree: whichever reaches the person lets them.
 - **One function, `may(person, chat, thing)`,** in `lib/messages/`, holds this table. The Worker calls it on every action. HQ calls it for the edits it saves itself. The screen calls it to decide what to offer.
+- **A message always needs "write".** One that holds a photo, a file, an event or a poll needs "add" as well, whether or not it has words.
 - The Worker never learns about groups or positions. HQ works out which people each setting reaches and sends that with the chat's state.
 - **Everything needs being in the chat now.** Someone taken out stops being a group admin in the same save, and "some people" reaches only those in the chat.
 - **Who can change a chapter chat's people and settings:** its group admins, and anyone with "Manage chapter chats", a permission of its own that the executive board's starter role and admins hold ([0010](0010-permissions-with-defaults.md)). It also lets someone make one. When a chat has no group admin left, its holders look after it.
-- **That permission is never a way to read.** From outside the chat, its holders reach only "Who can do what": who's in it, its six settings, its group admins and what new people see. No message, name of a sender, count or line comes with it. A holder could still add a group they're in, and so join. That's a change everyone sees: it puts a line in the chat and an entry in the audit log, and they read nothing from before it.
+- **That permission is never a way to read.** From outside the chat, its holders reach only "Who can do what": who's in it, its six settings, its group admins and what new people see. No message, name of a sender, count or line comes with it. The one way in is to change who the chat is for, so that it includes them. That puts a line in the chat for everyone and an entry in the audit log. From then on they're in it like anyone else, and read from that moment. If "New people see earlier messages" was on and they'd never been in the chat, they read back to when it was turned on, as any newcomer would, and that left a line too. They never read anything older, or, if they were in it once, what was said while they were out.
 - Changes to a chapter chat's people, permissions, group admins and what new people see are in the audit log, under the kind "Messages". Changes to groups members make themselves aren't: that would show officers who talks to whom.
 - **Turning off sending** for a member stops all six, in every chat.
 
 ### Security
 
-- **Getting in.** The browser asks HQ for a token (`POST /api/messages/token`). HQ finds the member as every action does, so an ended session, a removed member or one who must set up two-step sign-in gets none, and checks the `messages` switch. The token lasts 60 seconds and carries the member's id, their name, when it was made, and the address of the HQ that made it. It travels in the `Sec-WebSocket-Protocol` header, never in an address, so it stays out of logs. The Worker refuses a connection whose `Origin` isn't that address.
+- **Getting in.** The browser asks HQ for a token (`POST /api/messages/token`). HQ finds the member as every action does, so an ended session, a removed member or one who must set up two-step sign-in gets none, and checks the `messages` switch. The token lasts 60 seconds and carries the member's id, their name, when it was made, and the address of the HQ that made it. The Worker refuses a connection whose `Origin` isn't that address.
+- **How it travels.** A browser can't add a header to a WebSocket, so the tab offers two subprotocols in `Sec-WebSocket-Protocol`: `app-messages.v1`, and `token.` followed by the token or pass in base64url. That keeps it out of addresses, and so out of logs. The Worker answers with `app-messages.v1` alone, never the one with the secret. It has to answer with one: a browser closes a connection that asked for a subprotocol and got none.
 - **Getting back in.** The object then gives the tab a signed pass for up to 12 hours, kept in the tab's memory. Reconnecting uses that, so a wobbly connection doesn't wake HQ's database. A pass is refused if the member's access ended after it was made.
-- **Ending access.** Removing or deleting a member, changing or resetting a password, finishing two-step setup, and turning the switch off for someone each queue a call that closes that member's connections, with the time it happened. Any token or pass made before then, or in the 5 seconds after, is refused. Someone still signed in gets a new token by themselves.
+- **Twelve hours from HQ, whatever happens.** A pass carries the time of the token it goes back to, and a new pass keeps that time, so reconnecting can't stretch it. A connection that has been open for 12 hours since its token is closed too, by the alarm that closes lost ones, and a tab that's on screen asks HQ for a new token at once. The member sees nothing.
+- **Ending access.** Whatever ends a member's sessions ends their connections: removing or deleting them, changing or resetting a password, an officer forcing a reset, a confirmed email change, finishing two-step setup, and an officer resetting it. So does turning the switch off for someone. All of HQ's own go through one function that deletes the sessions and queues the call, with the time it happened, and a test fails if code anywhere else deletes sessions. Better Auth ends some itself, and its hooks queue the same call. Any token or pass made before then, or in the 5 seconds after, is refused. Someone still signed in gets a new token by themselves.
 - **Calls between HQ and the Worker** are signed with HMAC-SHA256 over the method, path, time and a hash of the body, and refused after 5 minutes.
 - **One secret for each copy,** `MESSAGES_SECRET`. The keys for tokens, calls, passes, file addresses and restoring are each made from it with HKDF and a label, so one can't be used as another. HQ holding the file key adds no power it lacks: it can already sign anyone in. A second value (`MESSAGES_SECRET_NEXT`) lets it be changed without stopping messages.
 - **One way to a message.** Every command names its chat, and the dispatcher looks the person's place in it up before the command runs. Every read goes through one function, `visible(person, chat)`, which knows since when they may read, until when, what they cleared, and whom they blocked. The tests run every command there is as someone who isn't in the chat, and a command added later is covered without a new test. The answer is the same as for a chat that doesn't exist.
@@ -265,14 +271,15 @@ Cloudflare can give a copy of the object's database as it was at any moment in t
 
 The copy holds **every** chat, so it never goes on anyone's computer. The restore is a GitHub Actions workflow started by hand, in an environment that asks the owner to approve each run. It uploads nothing, prints only counts, and its machine is erased at the end.
 
-1. **Look.** It exports the database at the chosen time, stops if Cloudflare says the copy is incomplete, and prints how many of that chat's messages are in the copy, are live, and would come back. This step changes nothing.
+1. **Look.** It exports the database at the chosen time, stops if Cloudflare says the copy is incomplete, and prints how many of that chat's messages are in the copy, are live, and would come back. For the live side it asks the Worker with a call that can only count. This step changes nothing.
 2. **Close the chat.** The Worker stops reads and writes there. Every other chat goes on.
 3. **Write back.** The script sends that chat's rows to an import in the Worker that only this workflow's key opens, a few hundred at a time, each safe to repeat. The object keeps the live side where the live side must win:
    - a message deleted or removed since stays that way;
    - a message edited since keeps its newest wording;
    - nothing comes back from an account deleted since, or from before the 12 months;
-   - each person's cleared-up-to mark, mute and pins stay as they are;
-   - who's in the chat and its permissions come from HQ;
+   - reactions and votes come back only with a message that was missing. A message still there keeps the ones it has, so one taken back since isn't put back. On a message that was missing, one taken back since can return: nothing is left that says it was;
+   - each person's mute, pins and archive stay as they are, or come from the copy if theirs is missing. Of two cleared-up-to marks, the later wins, so nobody sees again what they deleted for themselves;
+   - who's in the chat, the periods each can read, and its permissions come from HQ, never from the copy;
    - a file erased since says "This photo is no longer available."
 4. **Open it again.** Everyone gets the chat fresh. If the run stops partway, the chat stays closed, and running it again carries on.
 
@@ -321,15 +328,16 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 | How far people have read | 3,000 |
 | Messages turning 12 months old | 3,900 |
 | Alarms | 1,000 |
+| Pushes to send, each noted and then cleared | 3,200 |
 | When each person was last pushed | 800 |
 | Reactions, votes and edits | 500 |
 | Files and links | 300 |
 | Who's in what, from HQ | 500 |
 | Everything else | 500 |
-| **Total** | **about 14,000 (14%)** |
+| **Total** | **about 17,000 (17%)** |
 
 - **Rows read:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
-- **At three times a busy day:** 15% of requests, 41% of rows written, 54% of rows read.
+- **At three times a busy day:** 15% of requests, 51% of rows written, 54% of rows read.
 - **If the daily cut-off turns out to count every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't.
 - **Stored:** 240,000 short messages took 40 MB in a local test, so a year is well under the 1 GB to plan for. Photos and files: about 4 GB in R2 once a year's worth is kept.
 - **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page. The alert starts on, at 60% and 80%.
@@ -364,7 +372,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 - **Tests:** the Worker's own run in Cloudflare's runtime with `@cloudflare/vitest-plugin`, which can run an alarm on demand and put an object to sleep. End-to-end tests run HQ against `wrangler dev` with two browsers. Both run in CI only when messages code changed, and always in the merge queue.
 - **Two copies:** `app-messages` for production and `app-messages-dev` for previews, each with its own secret, data and bucket. They share the account's daily limits. The preview copy sends no push.
 - **Deploying:** a GitHub Actions job on `main`, when `workers/messages/` or `lib/messages/` changes. The Worker goes first and accepts what the current HQ sends, so a change to what they say to each other is added first and removed in a later release. Adding or removing a class is deployed on its own, because Cloudflare can't roll back across it.
-- **Changing tables:** the object brings its tables up to date when it wakes, inside `blockConcurrencyWhile`. Changes only add, so old code still works after a rollback.
+- **Changing tables:** each part has its own named steps, and the object keeps a record of which have run. When it wakes, inside `blockConcurrencyWhile`, it runs each step that isn't in the record. There's no shared counter: two parts built side by side would both take the next number, and whichever came second would never run. HQ's own migrations work the same way ([0020](0020-migrations-from-parallel-pull-requests.md)). Steps only add, so old code still works after a rollback.
 - **Address:** the free `workers.dev` address to start. Cloudflare recommends a domain of your own for production, and moving later changes one environment variable. Its check on browsers is always on there and refuses callers with a library's default `User-Agent`, so HQ's calls send one of their own.
 - **Built in parts:** each feature in Messages is its own files in the contract, the Worker and the screens, listed by a script as HQ's feature switches are. That lets several be built at once without changing the same lines.
 
@@ -427,7 +435,7 @@ Checked 2026-12-22:
 
 - [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [limits](https://developers.cloudflare.com/durable-objects/platform/limits/) and [rules of Durable Objects](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/)
 - [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [`workers.dev`](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) and [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/)
-- [WebSockets and hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
+- [WebSockets and hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/). On subprotocols: [MDN](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/WebSocket), and [Cloudflare's note](https://developers.cloudflare.com/sandbox/previews/) that a browser closes a connection that asked for one and got none
 - [Export database](https://developers.cloudflare.com/durable-objects/observability/export-database/), [its permissions](https://developers.cloudflare.com/workers/authorization/durable-objects/) and [30-day recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)
 - [Testing Durable Objects](https://developers.cloudflare.com/durable-objects/examples/testing-with-durable-objects/) and [usage numbers](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/)
 - [R2 pricing](https://developers.cloudflare.com/r2/pricing/)

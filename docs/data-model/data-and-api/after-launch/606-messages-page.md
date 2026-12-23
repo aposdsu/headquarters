@@ -8,5 +8,5 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 - **Server functions:** `messages.start-chat`, `preferences.save`.
 - **Routes:** `/messages`, `/messages/{chat}`; `/test/components/messages`, which exists only where test pages do.
 - **Reuse, don't remake:** `components/member-picker.tsx`, `components/ui/` sheet, dialog, menu, toaster and avatar.
-- **An acceptance test changes:** `tests/acceptance/chapter-settings.spec.ts` checks the Menu settings page's old sentence and exactly 3 "Phone tab" lines. The test author changes it, with the reason in the PR.
+- **An acceptance test changes:** `tests/acceptance/chapter-settings.spec.ts` checks the Menu settings page's old sentence and exactly 3 "Phone tab" lines. It changes with this ticket, with the reason in the PR.
 - **Files and areas:** `app/(app)/(shell)/messages/`, `app/test/components/messages/`, `server/menu-entries/messages.ts`, `server/menu.ts`, the shell's tab bar and rail, the member profile's header, Settings › Privacy.
