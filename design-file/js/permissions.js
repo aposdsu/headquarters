@@ -222,11 +222,11 @@
     st = st || {};
     var d = isD(ctx), next = st.term === 'next', term = next ? NEXT : st.term === 'past' ? 'Fall 2026' : TERM, sz = d ? 24 : 32;
     var termSel = U.selectBtn({ value: term, aria: 'Term', act: rs('groups-assign', 'termOpen', !st.termOpen), open: !!st.termOpen, options: [TERM, NEXT], cur: term, pick: 'rsm:groups-assign:termOpen=false|open=|term=' });
-    var termField = '<div class="field pm-asg-term"><div class="f-label"><span>Term</span></div>' + (next ? '<div class="f-hint">Next term’s holders made here start the usual transition tasks.</div>' : '') + termSel + '</div>';
+    var termField = '<div class="field pm-asg-term"><div class="f-label"><span>Term</span></div>' + (next ? '<div class="f-hint">Next term’s holders made here start the usual hand-over tasks.</div>' : '') + termSel + '</div>';
     var holderRow = function (id) { var m = M(id); return U.chosen({ lead: U.av(m, sz), name: U.name(m), meta: m.type === 'Active' ? 'Active' : m.type }); };
     var picker = function (g, p) {
       var key = g.id + ':' + p[0], open = st.open === key;
-      var who = next ? (p[2] ? p[1] : []) : p[1];
+      var who = next ? (p[2] ? ['gl', 'en'] : []) : p[1]; // next term's, as the position's own page has them
       if (st.off && key === 'exec:Treasurer') who = who.filter(function (id) { return id !== 'mc'; }); // st.off: Maya Chen taken off Treasurer, not saved yet
       var chosen = who.map(holderRow).join('');
       var pickRow = function (id) { var m = M(id), meta = m.cls + ' · ' + m.type; return '<div class="pick-row" role="option" data-act="rsm:groups-assign:open=">' + U.av(m, sz) + '<div style="min-width:0">' + (d ? '<span class="nm">' + esc(U.name(m)) + '</span> <span class="t-small muted">' + esc(meta) + '</span>' : '<div class="nm">' + esc(U.name(m)) + '</div><div class="t-small muted">' + esc(meta) + '</div>') + '</div></div>'; };
@@ -237,7 +237,7 @@
       var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + p[0], size: d ? 'md' : 'lg', act: 'rsm:groups-assign:open=|pmenu=' + (mOpen ? '' : key) });
       if (mOpen && ctx.size !== 'phone') more = '<span class="menu-anchor">' + more + '<div class="popover menu open-in pm-pmenu" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="rsm:groups-assign:pmenu=|overlay=move|mvp=' + key + '|mvto=">' + I('folder-input', 16) + 'Move to another group…</a></div></span>';
       var grip = d ? '<span class="pm-grip" draggable="true" data-pmdrag="' + esc(key) + '" aria-hidden="true" title="Drag to another group">' + I('grip-vertical', 16) + '</span>' : '';
-      return '<div class="row pm-asg-row' + (st.drag === key ? ' cm-dragged' : '') + '"><div class="row-title pm-asg-name">' + grip + '<span class="pm-asg-nm">' + esc(p[0]) + '</span>' + more + '</div><div class="pm-asg-pick">' + input + (chosen ? '<div class="box" style="margin-top:8px">' + chosen + '</div>' : '') + '</div></div>';
+      return '<div class="row pm-asg-row' + (st.drag === key ? ' cm-dragged' : '') + '"><div class="row-title pm-asg-name">' + grip + '<span class="pm-asg-nm">' + esc(p[0]) + '</span>' + more + '</div><div class="pm-asg-pick">' + input + (next && !chosen && p[1].length ? '<div class="f-hint" style="margin:4px 0 0">' + (p[0] === 'Parliamentarian' || p[0] === 'Retreat Lead' ? 'Nobody carries on. It starts empty.' : esc(p[1].map(function (id) { return U.name(M(id)); }).join(' and ')) + (p[1].length > 1 ? ' carry' : ' carries') + ' on unless you name someone.') + '</div>' : '') + (chosen ? '<div class="box" style="margin-top:8px">' + chosen + '</div>' : '') + '</div></div>';
     };
     var boxes = groupsMoved(st.moved).map(function (g) { var chip = st.drag && st.over === g.id ? '<span class="cm-dragchip pm-chip">' + I('grip-vertical', 16) + '<span>' + esc(st.drag.split(':').slice(1).join(':')) + '</span></span>' : ''; // under the pointer, over the group it would land in
       return '<div data-pmdrop="' + g.id + '"' + (chip ? ' style="position:relative"' : '') + '>' + chip + U.box({ title: g.name, body: g.pos.length ? g.pos.map(function (p) { return picker(g, p); }).join('') : U.emptyRow('No positions.'), cls: (g.pos.some(function (p) { return st.open === g.id + ':' + p[0] || st.pmenu === g.id + ':' + p[0]; }) ? 'pm-asg-openbox cm-open' : '') + (st.over === g.id ? ' cm-drop' : '') }) + '</div>'; }).join('<div style="height:' + (d ? 24 : 16) + 'px"></div>');
@@ -248,8 +248,9 @@
     // Taking someone off this term asks first; so does changing the term with unsaved changes.
     // A past term asks too (st.term 'past'): it changes someone's record, though not what they can do now.
     var pastT = st.term === 'past';
-    var saveAsk = confirm(ctx, 'Save positions?', pastT ? 'Their profile no longer shows they held it in Fall 2026. What they can do now doesn’t change.' : 'They lose what the position gives them now, and their profile no longer shows they held it in ' + TERM + '.',
-      U.box({ body: U.row({ lead: U.av('mc', 32), title: 'Maya Chen comes off Treasurer', meta: pastT ? '' : 'Stops being an officer' }) }), function (sz) { return U.btn('Save positions', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|toast=Saved.' }); });
+    // st.some: two come off, and only one of them loses anything
+    var saveAsk = confirm(ctx, 'Save positions?', st.some ? 'Their profile no longer shows they held it in ' + TERM + '.' : pastT ? 'Their profile no longer shows they held it in Fall 2026. What they can do now doesn’t change.' : 'They lose what the position gives them now, and their profile no longer shows they held it in ' + TERM + '.',
+      U.box({ body: U.row({ lead: U.av('mc', 32), title: 'Maya Chen comes off Treasurer', meta: pastT || st.some ? '' : 'Stops being an officer' }) + (st.some ? U.row({ lead: U.av('sg', 32), title: 'Sofia Garcia comes off Service Chair', meta: 'Loses what Service Chair gives them now' }) : '') }), function (sz) { return U.btn('Save positions', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|toast=Saved.' }); });
     var leaveB = function (sz) { return U.btn('Leave', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|term=next' }); }, keepB = function (sz) { return U.btn('Keep editing', { size: sz, act: 'close-overlay' }); };
     var leaveAsk = SCR.modal(ctx, { title: 'Leave without saving?', body: '<p>Your changes won’t be saved.</p>', foot: d ? keepB('md') + leaveB('md') : leaveB('lg') + keepB('lg'), stack: true });
     var pmSheet = ctx.size === 'phone' && st.pmenu ? SCR.sheet(ctx, { title: st.pmenu.split(':').slice(1).join(':'), body: '<a href="#" class="menu-item" data-act="rsm:groups-assign:pmenu=|overlay=move|mvp=' + st.pmenu + '|mvto=">' + I('folder-input', 16) + 'Move to another group…</a>' }) : '';
@@ -267,7 +268,7 @@
     var nextLine = st.transitions === 'off' ? 'They get the position’s permissions on Aug 24. ' + TERM + ' holders keep theirs until May 14.' : 'They get the position’s permissions when the hand-over is done, or on Aug 24.';
     var nextBody;
     if (next === 'noterm') nextBody = '<div class="row-empty">Next term isn’t set up yet.' + (admin ? ' <a href="#" data-go="ch-terms">Add it in Settings, under Terms</a>' : '') + '</div>';
-    else nextBody = '<div class="pm-note t-small muted">' + nextLine + '</div>' + (next === 'set' ? hRow('gl') + hRow('en', 'Also holds it in ' + TERM) : U.emptyRow('No one holds this position in ' + NEXT + '.')) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker-next')) : '');
+    else nextBody = '<div class="pm-note t-small muted">' + nextLine + '</div>' + (next === 'set' ? hRow('gl') + hRow('en', 'Also holds it in ' + TERM) : U.emptyRow('Maya Chen and Ethan Nguyen carry on unless you name someone.')) + (admin ? linkRow('Add holders', 'plus', rs('position', 'overlay', 'picker-next')) : '');
     var nextBox = U.box({ title: next === 'noterm' ? 'Next term’s holders' : NEXT + ' holders', counter: next === 'set' ? 2 : null, aside: next === 'noterm' ? '' : 'From Aug 24', body: nextBody });
     var hoBox = '';
     if (ho !== 'none' && st.transitions !== 'off') {
@@ -362,7 +363,7 @@
         ROLES.map(function (r) { return U.row({ lead: U.av(null, d ? 24 : 32, { icon: 'key-round' }), title: esc(r.name), meta: r.perms.length + (r.perms.length === 1 ? ' permission' : ' permissions') + ' · granted ' + r.grants + (r.grants === 1 ? ' time' : ' times'), link: true, act: rs('role', 'id', r.id) }); }).join('') });
     } else if (tab === 'grants') {
       var term = '<div class="pm-term-sel">' + U.input({ value: st.term || TERM, select: true }) + '</div>';
-      if (st.term === NEXT) content = term + U.box({ body: U.emptyRow('No grants in ' + NEXT + '.') });
+      if (st.term === NEXT) content = term + U.box({ body: U.emptyRow('No grants in ' + NEXT + ' yet. What’s ticked in What carries over starts with it.') });
       else if (d) {
         // No Term column: the term select above already says it.
         content = term + U.box({ body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Role</th><th>Given to</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>' +
