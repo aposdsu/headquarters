@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,6 +18,7 @@ import builtParts from "./_parts/index.generated";
 import { AboutChat } from "./about";
 import { Chat } from "./chat";
 import { MessagesProvider, useMessages, type Messages } from "./context";
+import { wasChosen } from "./chosen";
 import { ChatList } from "./list";
 import { createModel } from "./model";
 import type { PartSheet, ScreenPart } from "./part";
@@ -54,6 +56,8 @@ export function MessagesPage({
   const [ended, setEnded] = useState<"signed-out" | "gone" | null>(null);
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [extra, setExtra] = useState<PartSheet | null>(null);
+  /** What New message starts out looking for. */
+  const [search, setSearch] = useState("");
   const nav = useView(addresses);
   const { chatId } = nav.view;
 
@@ -76,7 +80,7 @@ export function MessagesPage({
           signedOut: () => setEnded("signed-out"),
           gone: () => setEnded("gone"),
         });
-        model.start(connection ?? null);
+        model.start(connection ?? null, found?.me);
         void readPeople(found);
       });
     const stops = parts.flatMap((part) => part.start?.(model) ?? []);
@@ -110,6 +114,11 @@ export function MessagesPage({
     peopleFailed,
     loadPeople: () => void readPeople(service),
     nav,
+    newMessageSearch: search,
+    findInNewMessage(name) {
+      setSearch(name);
+      nav.openSheet("new");
+    },
     showSheet(sheet) {
       setExtra(sheet);
       nav.openSheet("extra");
@@ -149,17 +158,26 @@ export function MessagesPage({
   );
 }
 
-/** "Message" on someone's profile leads here with who it's for. */
+/**
+ * "Message" on someone's profile leads here with who it's for. Pressing it
+ * starts the chat. The address alone, which anyone could have sent, only finds
+ * the person in New message.
+ */
 function StartWith() {
   const memberId = useSearchParams().get("with");
-  const { nav } = useMessages();
+  const { nav, people, peopleFailed, findInNewMessage } = useMessages();
   const { start } = useStartChat();
   const done = useRef<string | null>(null);
   useEffect(() => {
     if (!memberId || done.current === memberId) return;
+    if (!people && !peopleFailed) return;
     done.current = memberId;
     // This address isn't one to come back to.
     nav.go({ chatId: null, about: false }, { replace: true });
+    if (!wasChosen(memberId)) {
+      findInNewMessage(people?.get(memberId)?.name ?? "");
+      return;
+    }
     void start([memberId]).then((failed) => {
       if (failed) toast.error(failed);
     });
@@ -204,6 +222,16 @@ function Panes() {
   });
   useKeyboardRoom(chatPane, !wide && chatId !== null);
 
+  // On a phone an open chat covers HQ's own bars (app/globals.css). Next keeps
+  // this page in the document, hidden, after a link in it is followed, so this
+  // is set only while the page is showing: hiding it runs the cleanup.
+  useLayoutEffect(() => {
+    const el = chatPane.current;
+    if (!el || !chatId) return;
+    el.setAttribute("data-covers-page", "");
+    return () => el.removeAttribute("data-covers-page");
+  }, [chatId]);
+
   // Back in the list, focus goes to the chat that was open.
   const left = useRef<string | null>(null);
   useEffect(() => {
@@ -235,7 +263,6 @@ function Panes() {
       <section
         ref={chatPane}
         aria-label="Chat"
-        data-covers-page={chatId ? "" : undefined}
         className={cn(
           pane,
           slides,

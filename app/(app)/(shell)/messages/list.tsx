@@ -44,7 +44,7 @@ const iconButton =
   "flex size-11 shrink-0 items-center justify-center rounded-md text-fg-default hover:bg-control-hover lg:size-8 pointer-coarse:size-11";
 
 export function ChatList({ className }: { className?: string }) {
-  const { model, nav } = useMessages();
+  const { model, nav, findInNewMessage } = useMessages();
   const { load, only, many, archived, archivedUnread } = useModel(
     (state) => state.list,
   );
@@ -96,7 +96,7 @@ export function ChatList({ className }: { className?: string }) {
         </button>
         <Button
           aria-label="New message"
-          onClick={() => nav.openSheet("new")}
+          onClick={() => findInNewMessage("")}
           className="max-md:size-11 max-md:px-0"
         >
           <SquarePen aria-hidden />

@@ -268,9 +268,11 @@ export const isOnlyEmoji = (text: string) =>
 
 export type Piece = { text: string; href?: string; newTab?: true };
 
-// A letter or digit of any alphabet. An address never starts or ends beside
-// one, so a link is always a whole word and never part of a longer one.
-const ANY = String.raw`\p{L}\p{M}\p{N}`;
+// Characters that show nothing, or turn the text around them.
+const UNSEEN = String.raw`\p{Cf}\p{Default_Ignorable_Code_Point}`;
+// Those, and a letter or digit of any alphabet. An address never starts or ends
+// beside one, so a link is always a whole word and never part of a longer one.
+const ANY = String.raw`\p{L}\p{M}\p{N}${UNSEEN}`;
 const STARTS = String.raw`(?<![${ANY}_@./=+-])`;
 const HOST = String.raw`(?:[A-Za-z0-9-]+\.)+`;
 const HOST_ENDS = String.raw`(?![${ANY}_-])(?!\.(?![A-Za-z0-9])[${ANY}])`;
@@ -280,7 +282,7 @@ const EMAIL = String.raw`${STARTS}[\w.+-]+@${HOST}[A-Za-z]{2,}${HOST_ENDS}`;
 const PHONE = String.raw`${STARTS}(?:\+?1[ .-]?)?(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}(?![${ANY}_])`;
 // With https://, any address; without, only endings nobody types by accident.
 const SITE = String.raw`(?:[Hh]ttps?:\/\/${HOST}[A-Za-z]{2,}|${HOST}(?:gov|org|com|edu|net|us|be))${HOST_ENDS}`;
-const WEB = String.raw`${STARTS}${SITE}(?::\d+)?(?:[/?#](?:[^\s<]*[^\s<.,!?;:)'"’”])?)?`;
+const WEB = String.raw`${STARTS}${SITE}(?::\d+)?(?:[/?#](?:[^\s<${UNSEEN}]*[^\s<${UNSEEN}.,!?;:)'"’”])?)?`;
 // No "i": with "u" it also takes letters that only look like a to z.
 const ADDRESSES = new RegExp(`(${EMAIL})|(${PHONE})|(${WEB})`, "gu");
 

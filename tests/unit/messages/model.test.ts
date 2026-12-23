@@ -14,7 +14,7 @@ async function begin(change?: (connection: Connection) => Connection) {
   const service = createStandIn();
   const model = createModel();
   const connection = service.connect(MEMBERS.maya);
-  model.start(change ? change(connection) : connection);
+  model.start(change ? change(connection) : connection, MEMBERS.maya);
   await settle();
   return { service, model };
 }
@@ -242,6 +242,81 @@ describe("sending", () => {
     });
     await settle();
     expect(seen.filter((text) => text === "Hello?")).toHaveLength(1);
+  });
+
+  it("sends what was on its way again when the page comes back, and gives up on it after 15 seconds", async () => {
+    const service = createStandIn();
+    const model = createModel();
+    let lose = true;
+    const connect = () => {
+      const real = service.connect(MEMBERS.maya);
+      return {
+        onEvent: real.onEvent,
+        onState: real.onState,
+        retry: real.retry,
+        close: real.close,
+        get state() {
+          return real.state;
+        },
+        send: (command: Parameters<Connection["send"]>[0]) =>
+          lose && command.type === "send" ? "sent" : real.send(command),
+      } satisfies Connection;
+    };
+    model.start(connect(), MEMBERS.maya);
+    model.open(CHATS.jordan);
+    await settle();
+    model.send(CHATS.jordan, "On its way");
+    await vi.advanceTimersByTimeAsync(5_000);
+    model.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    model.start(connect(), MEMBERS.maya);
+    await settle();
+    expect(model.state.unsent[0]!.state).toBe("sending");
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(model.state.unsent[0]!.state).toBe("failed");
+    // Lost once more, then through: it's there once.
+    model.sendAgain(model.state.unsent[0]!.id);
+    model.stop();
+    lose = false;
+    model.start(connect(), MEMBERS.maya);
+    await settle();
+    expect(model.state.unsent).toEqual([]);
+    const all = texts(model, CHATS.jordan);
+    expect(all.filter((text) => text === "On its way")).toHaveLength(1);
+  });
+
+  it("sends one written before there was a connection", async () => {
+    const service = createStandIn();
+    const model = createModel();
+    model.send(CHATS.jordan, "Early");
+    model.start(service.connect(MEMBERS.maya), MEMBERS.maya);
+    model.open(CHATS.jordan);
+    await settle();
+    expect(model.state.unsent).toEqual([]);
+    expect(texts(model, CHATS.jordan).at(-1)).toBe("Early");
+  });
+
+  it("sends again what was on its way when the connection broke", async () => {
+    let lose = true;
+    const { service, model } = await begin((connection) => ({
+      onEvent: connection.onEvent,
+      onState: connection.onState,
+      retry: connection.retry,
+      close: connection.close,
+      get state() {
+        return connection.state;
+      },
+      send: (command) =>
+        lose && command.type === "send" ? "sent" : connection.send(command),
+    }));
+    model.open(CHATS.jordan);
+    await settle();
+    model.send(CHATS.jordan, "Into the dark");
+    service.behave({ offline: true });
+    lose = false;
+    service.behave({ offline: false });
+    await settle();
+    expect(model.state.unsent).toEqual([]);
   });
 
   it("waits while offline, and goes once it's back", async () => {
