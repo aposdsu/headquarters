@@ -103,7 +103,7 @@ export function HeatMap({
       />
 
       <div className="px-2 pt-2 pb-1">
-        <table className="w-full table-fixed border-separate border-spacing-0.5">
+        <table className="w-full table-fixed border-separate border-spacing-0.5 wrap-normal">
           <caption className="sr-only">
             {label}, {range}. Each cell is how many people are free in that half
             hour.

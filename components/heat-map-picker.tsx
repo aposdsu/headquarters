@@ -327,7 +327,7 @@ export function HeatMapPicker({
       >
         <table
           role="grid"
-          className="w-full table-fixed border-separate border-spacing-0.5"
+          className="w-full table-fixed border-separate border-spacing-0.5 wrap-normal"
         >
           <caption className="sr-only">
             When they&apos;re free, {weekText(weekStart)}. Each cell is how many

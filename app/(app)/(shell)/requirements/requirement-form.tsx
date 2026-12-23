@@ -433,9 +433,11 @@ function Form({
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className={cn("text-fg-muted", TYPE.small)}>Preview</span>
-            <RequirementLabel color={color}>
-              {name.trim() || "…"} {kind === "hours" ? "3h" : "1"}
-            </RequirementLabel>
+            <span className="flex min-w-32 flex-1">
+              <RequirementLabel color={color}>
+                {name.trim() || "…"} {kind === "hours" ? "3h" : "1"}
+              </RequirementLabel>
+            </span>
           </div>
         </div>
       </div>
