@@ -38,6 +38,7 @@ import {
   pickedTypes,
   reachedLine,
 } from "@/lib/included-types";
+import { lastingError } from "@/lib/lasting-error";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { useHydrated } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
@@ -112,7 +113,7 @@ function audienceOf(chosen: GroupChoice[]) {
 }
 
 // Placeholder copy, not yet worded by the designer.
-const CANT_COUNT = "Couldn't count who it goes to. Try again.";
+const notCounted = lastingError("Couldn't count who it goes to. Try again.");
 
 // Placeholder copy, not yet worded by the designer.
 const noUploads: UploadImage = async () => ({
@@ -267,13 +268,6 @@ function Form({
     clearError("audience");
   };
 
-  // The error for a count that failed, until the next one starts: a second
-  // failure is then a new message, seen and read out like the first.
-  const notCounted = useRef<string | number>(undefined);
-  const clearNotCounted = () => {
-    if (notCounted.current) toast.dismiss(notCounted.current);
-  };
-
   const discard = () => {
     const before = draft;
     restore(blank());
@@ -293,7 +287,7 @@ function Form({
     if (message) found.body = message;
     setErrors(found);
     if (Object.keys(found).length) return;
-    clearNotCounted();
+    notCounted.clear();
     setCounting("send");
     try {
       setFailed(false);
@@ -301,7 +295,7 @@ function Form({
       if (copies(now)) setConfirm(now);
       else setErrors({ audience: NOBODY });
     } catch {
-      notCounted.current = toast.error(CANT_COUNT);
+      notCounted.show();
     }
     setCounting(null);
   }
@@ -358,14 +352,14 @@ function Form({
   async function openPreview() {
     let sample: Recipient[] = [];
     if (chosen.length) {
-      clearNotCounted();
+      notCounted.clear();
       setCounting("preview");
       try {
         sample = (await cover(chosen)).sample;
       } catch {
         // Without a count there's no telling who gets it, or that nobody does.
         setCounting(null);
-        notCounted.current = toast.error(CANT_COUNT);
+        notCounted.show();
         return;
       }
       setCounting(null);
