@@ -47,7 +47,7 @@ export function PostCard({
       <div
         className={cn(
           "flex-1 max-md:p-4",
-          featured ? "min-w-0 p-4" : "min-w-0 md:min-w-40",
+          featured ? "min-w-0 p-4" : "min-w-0 md:min-w-28",
         )}
       >
         {(featured || post.categories.length > 0) && (
@@ -120,7 +120,7 @@ export function SkeletonCards() {
       aria-hidden
       className={cn(box, "md:flex-wrap md:gap-4 md:p-4")}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-3 max-md:p-4 md:min-w-40">
+      <div className="flex min-w-0 flex-1 flex-col gap-3 max-md:p-4 md:min-w-28">
         <div className={cn(bar, "w-1/5")} />
         <div className={cn(bar, "w-3/4")} />
         <div className={cn(bar, "w-full")} />

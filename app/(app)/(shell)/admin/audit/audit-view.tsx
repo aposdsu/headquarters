@@ -232,7 +232,12 @@ export function AuditView({
             )}
           </div>
         ) : wide ? (
-          <div className={cn(box, "overflow-x-auto")}>
+          <div
+            role="region"
+            aria-label="Audit log"
+            tabIndex={0}
+            className={cn(box, "overflow-x-auto")}
+          >
             <table className="w-full text-left">
               <thead
                 className={cn("bg-canvas-subtle text-fg-muted", TYPE.label)}
