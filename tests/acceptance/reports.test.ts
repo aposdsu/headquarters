@@ -1325,6 +1325,181 @@ describe("Who may read the member progress report", () => {
   });
 });
 
+describe("Who's behind", () => {
+  const whosBehindOf = async (report: unknown) =>
+    (await load("@root/lib/whos-behind.ts")).whosBehind(report) as Any[];
+  /** The rows as the Overview tab has them, for someone with View reports. */
+  const listed = async (w: ProgressWorld) => {
+    const reader = await w.officer("Rae", "Reader", "view-reports");
+    const report = await w.report(reader.id);
+    return { report, rows: await whosBehindOf(report) };
+  };
+  const byName = (a: { name: string }, b: { name: string }) =>
+    a.name.localeCompare(b.name);
+  /** A day-long event giving credit, with these members signed up. */
+  const eventOn = async (
+    w: ProgressWorld,
+    day: string,
+    requirementId: string,
+    amount: number,
+    memberIds: string[],
+  ) => {
+    const e = await w.insert(w.s.events, {
+      title: `Event ${day}`,
+      startsAt: new Date(`${day}T14:00:00Z`),
+      endsAt: new Date(`${day}T16:00:00Z`),
+    });
+    await w.db.insert(w.s.eventCredits).values({
+      eventId: e.id,
+      kind: "attending",
+      position: 0,
+      requirementId,
+      amount,
+    });
+    for (const memberId of memberIds) {
+      await w.db.insert(w.s.eventSignUps).values({ eventId: e.id, memberId });
+    }
+  };
+
+  it("Confirm it lists only members behind on something, most requirements behind first, then the furthest behind, each with their account type and those requirements", async () => {
+    const w = await progressWorld();
+    const x = await scene(w);
+
+    const { report, rows } = await listed(w);
+
+    // Dee is behind on two. Pia, with none of 5h needed by now, is further
+    // behind than Ava, with 9h of 10h, though Ava comes first by name.
+    expect(rows.map((r) => r.memberId)).toEqual(
+      [x.dee, x.pia, x.ava].map((m) => m.id),
+    );
+    const initials = (id: string) =>
+      report.members.find((m) => m.memberId === id)!;
+    const dee = rows[0]!;
+    expect({
+      ...dee,
+      requirements: [...dee.requirements].sort(byName),
+    }).toEqual({
+      memberId: x.dee.id,
+      name: "Dee Delta",
+      initials: (initials(x.dee.id) as Any).initials,
+      accountType: "Active",
+      behindOn: 2,
+      requirements: [
+        { name: "Interviews", color: "blue" },
+        { name: "Service", color: "blue" },
+      ],
+      waiting: null,
+    });
+    // Ava is on pace for Interviews, so it isn't named.
+    expect(rows[2]).toMatchObject({
+      accountType: "Active",
+      behindOn: 1,
+      requirements: [{ name: "Service", color: "blue" }],
+    });
+    expect(rows[1]).toMatchObject({ accountType: "PNM", behindOn: 1 });
+  });
+
+  it("Confirm a member who can no longer meet a percentage counts as behind", async () => {
+    const w = await progressWorld();
+    const meetings = await w.requirement("Meetings", "percentage", [
+      [w.active.id, 75],
+    ]);
+    const cam = await w.member("Cam", "Cantmeet", w.active.id);
+    // Two missed and two to come: 3 of 4 can't be reached.
+    for (const [day, closed] of [
+      ["2027-02-01", true],
+      ["2027-02-02", true],
+      ["2027-04-01", false],
+      ["2027-04-02", false],
+    ] as const) {
+      const startsAt = new Date(`${day}T18:00:00Z`);
+      const at = closed ? startsAt : null;
+      const e = await w.insert(w.s.events, {
+        title: "Meeting",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: at,
+        closeApprovedAt: at,
+      });
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: e.id,
+        kind: "attending",
+        position: 0,
+        requirementId: meetings.id,
+        amount: 1,
+      });
+    }
+
+    const { report, rows } = await listed(w);
+
+    expect(report.members[0]!.progress[meetings.id]).toMatchObject({
+      status: "cant-meet",
+    });
+    expect(rows).toMatchObject([
+      { memberId: cam.id, behindOn: 1, requirements: [{ name: "Meetings" }] },
+    ]);
+  });
+
+  it("Confirm hours waiting to be counted are said only for requirements the member is behind on, never hours only signed up for, and match the member's own figure", async () => {
+    const w = await progressWorld();
+    const service = await w.requirement("Service", "hours", [
+      [w.active.id, 20 * H],
+    ]);
+    const interviews = await w.requirement("Interviews", "count", [
+      [w.active.id, 6],
+    ]);
+    const walt = await w.member("Walt", "Waiting", w.active.id);
+    const sig = await w.member("Sig", "Signedup", w.active.id);
+    const pat = await w.member("Pat", "Pace", w.active.id);
+    for (const m of [walt, sig]) await w.credit(interviews.id, m.id, 6);
+    // Walt's waiting hours would put him on pace. He's still listed, with the
+    // hours said, since nothing has counted them yet.
+    await w.credit(service.id, walt.id, 9 * H);
+    await w.credit(service.id, pat.id, 10 * H);
+    // Over and not closed; then one still to come.
+    await eventOn(w, "2027-03-01", service.id, 3 * H, [walt.id, pat.id]);
+    await eventOn(w, "2027-04-01", service.id, 2 * H, [
+      walt.id,
+      sig.id,
+      pat.id,
+    ]);
+
+    const { rows } = await listed(w);
+
+    const of = (id: string) => rows.find((r) => r.memberId === id);
+    expect(of(walt.id)).toMatchObject({
+      behindOn: 1,
+      waiting: "3h of Service waiting to be counted",
+    });
+    const own = (await w.progress.memberProgress(w.db, {
+      memberId: walt.id,
+      termId: w.term.id,
+    })) as Any[];
+    expect(own.find((r) => r.requirementId === service.id)).toMatchObject({
+      waiting: 3 * H,
+      signedUp: 2 * H,
+    });
+    expect(of(sig.id)).toMatchObject({ behindOn: 1, waiting: null });
+    // Behind on Interviews only: their waiting Service hours aren't the point.
+    expect(of(pat.id)).toMatchObject({
+      requirements: [{ name: "Interviews" }],
+      waiting: null,
+    });
+  });
+
+  it("Confirm the list is empty when no one is behind", async () => {
+    const w = await progressWorld();
+    expect((await listed(w)).rows).toEqual([]);
+    const service = await w.requirement("Service", "hours", [
+      [w.active.id, 20 * H],
+    ]);
+    const ben = await w.member("Ben", "Bravo", w.active.id);
+    await w.credit(service.id, ben.id, 20 * H);
+    const reader = await w.officer("Ray", "Reader", "view-reports");
+    expect(await whosBehindOf(await w.report(reader.id))).toEqual([]);
+  });
+});
+
 describe("The member progress file", () => {
   const HEADER = [
     "Member",

@@ -1,13 +1,20 @@
+import { randomInt } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { requirementTerms, terms } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { officerWith, query } from "./officer-table-helpers";
 import {
   arrangeDues,
+  makeRequirement,
   makeTreasurer,
   openProgress,
   progressScene,
   rowOf,
   searchField,
+  slugOf,
 } from "./reports-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { needsDatabase, shot } from "./shell-helpers";
@@ -128,4 +135,55 @@ test("Confirm Who owes what has no Copy emails while members' contact emails are
     await expect(emailsButton(page)).toHaveCount(0);
     await shot(page, testInfo, "who-owes-emails-private");
   });
+});
+
+// A term of its own long ago, with a requirement nobody owes, so that nobody is
+// behind in it whatever else the shared database holds. Terms never overlap, so
+// the day is drawn again while one already covers it.
+async function freeDay() {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  for (;;) {
+    const day = `${randomInt(1900, 2000)}-${pad(randomInt(1, 13))}-${pad(randomInt(1, 29))}`;
+    const rows = await query(
+      "select 1 from terms where starts_on <= $1 and ends_on >= $1 limit 1",
+      [day],
+    );
+    if (rows.length === 0) return day;
+  }
+}
+
+test("Confirm Who's behind says No one is behind when nobody is", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(
+    !switchOn("report-builder"),
+    "Overview shows only while the report builder is on",
+  );
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const day = await freeDay();
+  const name = `Quiet ${t}`;
+  const [term] = await getDb()
+    .insert(terms)
+    .values({ name, startsOn: day, endsOn: day, isCurrent: false })
+    .returning({ id: terms.id });
+  const service = await makeRequirement(`Service ${t}`, "hours", [], term!.id);
+  try {
+    await signIn(context, officer.email);
+    await page.goto(`/reports?term=${slugOf(name)}`);
+    const box = page
+      .getByRole("main")
+      .getByRole("region", { name: /^Who.s behind/ });
+    await expect(
+      box.getByText("No one is behind.", { exact: true }),
+    ).toBeVisible();
+    await expect(box.getByRole("link")).toHaveCount(0);
+    await shot(page, testInfo, "no-one-behind");
+  } finally {
+    await getDb()
+      .delete(requirementTerms)
+      .where(eq(requirementTerms.requirementId, service.id));
+    await getDb().delete(terms).where(eq(terms.id, term!.id));
+  }
 });

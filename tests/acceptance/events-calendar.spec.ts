@@ -1952,3 +1952,48 @@ test("Confirm a requirement the member doesn't owe, or an unknown one, opens pla
     await closeContext(context);
   }
 });
+
+test("Confirm a requirement's events list one whose sign-ups haven't opened yet, saying when they open, and say nothing on an open one", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar("green");
+  const { member, type } = await owes(calendar.requirementId);
+  const soon = {
+    calendar,
+    starts: await hoursFromNow(3),
+    ends: await hoursFromNow(4),
+    whoCanSee: { accountTypeIds: [type.id] },
+  };
+  const opens = await hoursFromNow(2);
+  const notOpen = await makeCalendarEvent({ ...soon, signUpsOpen: opens });
+  const openNow = await makeCalendarEvent({
+    ...soon,
+    signUpsOpen: await hoursFromNow(-2),
+  });
+  const always = await makeCalendarEvent(soon);
+  // The wall clock's own day and time, written out without moving zones.
+  const at = new Date(`${opens}:00Z`);
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(
+      at,
+    );
+  const when = `${part({ weekday: "short" })}, ${part({ month: "short", day: "numeric" })} at ${part({ hour: "numeric", minute: "2-digit" })}`;
+
+  const { context, page } = await signedInPage(browser, member.email);
+  try {
+    await page.goto(`/events?credit=${calendar.requirementId}`);
+    const row = (title: string) =>
+      main(page).getByRole("listitem").filter({ hasText: title });
+    // The time may be typeset with a narrow space before AM or PM.
+    await expect(row(notOpen.title)).toContainText(
+      new RegExp(`Sign-ups open ${when.replace(/\s+/g, "\\s+")}`),
+    );
+    for (const event of [openNow, always]) {
+      await expect(row(event.title)).toBeVisible();
+      await expect(row(event.title)).not.toContainText("Sign-ups open");
+    }
+    await shot(page, testInfo, "sign-ups-not-open-yet");
+  } finally {
+    await closeContext(context);
+  }
+});
