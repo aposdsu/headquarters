@@ -14,7 +14,8 @@ export const withSent = (sent: string[][], from: string[], order: string[]) =>
  * before the page shows the first, so `sent` holds each save the page hasn't
  * shown yet, oldest first. `listed` leaves out anything deleted since.
  * `behind`, when it's there, is whether someone else saved another order under
- * what's picked.
+ * what's picked. `settled` is whether what's picked now starts from this saved
+ * order: their own, or one it took on.
  */
 export function whenSavedOrderChanges({
   saved,
@@ -29,12 +30,24 @@ export function whenSavedOrderChanges({
   picked: string[];
   sent: string[][];
   listed: (order: string[]) => string[];
-}): { picked: string[]; sent: string[][]; behind?: boolean } {
+}): {
+  picked: string[];
+  sent: string[][];
+  settled: boolean;
+  behind?: boolean;
+} {
   const own = sent.findIndex((order) => sameOrder(listed(order), saved));
   // Their own save: what's picked now stays.
-  if (own >= 0) return { picked, sent: sent.slice(own + 1), behind: false };
-  if (sameOrder(picked, from)) return { picked: saved, sent };
+  if (own >= 0) {
+    return { picked, sent: sent.slice(own + 1), settled: true, behind: false };
+  }
+  if (sameOrder(picked, from)) return { picked: saved, sent, settled: true };
   // It only lost something that was deleted.
-  if (sameOrder(listed(from), saved)) return { picked, sent };
-  return { picked, sent, behind: !sameOrder(listed(picked), saved) };
+  if (sameOrder(listed(from), saved)) return { picked, sent, settled: false };
+  return {
+    picked,
+    sent,
+    settled: false,
+    behind: !sameOrder(listed(picked), saved),
+  };
 }
