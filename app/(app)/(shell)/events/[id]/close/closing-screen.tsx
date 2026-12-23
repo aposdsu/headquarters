@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { FullSizeImage } from "@/components/full-size-image";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
@@ -738,7 +738,10 @@ function Attendance({
           </span>
         )}
         <span className="ml-auto hidden md:flex">
-          {approveAll("hidden md:inline-flex lg:hidden", "control")}
+          {approveAll(
+            cn(wrapsLabel, "hidden md:inline-flex lg:hidden"),
+            "control",
+          )}
           {approveAll("hidden lg:inline-flex", "small")}
         </span>
       </div>
@@ -752,15 +755,15 @@ function Attendance({
           <ul className={ROWS_ONLY}>
             {editable && anyToApprove && (
               <li className="border-b border-border-muted px-4 py-3 md:hidden">
-                {approveAll("w-full", "control")}
+                {approveAll(cn(wrapsLabel, "w-full"), "control")}
               </li>
             )}
             {rows.map((row) => (
               <li
                 key={row.memberId}
-                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:flex-row md:items-center md:gap-3"
+                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:flex-row md:flex-wrap md:items-center md:gap-3"
               >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3 md:min-w-44">
                   <MemberAvatar
                     initials={row.initials}
                     size={32}
