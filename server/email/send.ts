@@ -148,6 +148,12 @@ export async function sendEmails(
     // Only now that it's about to be tried: HQ takes a record to mean it may
     // have reached them.
     const record = before ?? (await recordTry(db, jobKey, address, email.kind));
+    // Gmail can accept an email and still answer with an error, or not at all,
+    // and then trying again sends it twice. That's accepted: an email is never
+    // lost this way, and nothing Gmail offers prevents it. Sending has no key
+    // for a safe repeat, and Google doesn't say whether it keeps a Message-ID
+    // of ours or how soon a sent email can be searched for, so looking for it
+    // first could hold up a password reset for an email that never went.
     try {
       await googleRequest(
         {
