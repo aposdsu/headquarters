@@ -239,7 +239,6 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
       };
       try {
         await send(email);
-        refusals.went();
       } catch (error) {
         await refusals.pass(error);
       }

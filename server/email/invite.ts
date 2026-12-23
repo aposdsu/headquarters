@@ -54,7 +54,7 @@ type Send = typeof sendEmails;
 /**
  * Emails one invitation's current link. Nothing is sent once a newer link or
  * an acceptance makes this one pointless. One whose time hasn't come waits in
- * the outbox. Answers true once it's sent. One that can't go (they're removed, have no address or one that
+ * the outbox. One that can't go (they're removed, have no address or one that
  * bounces, or the link ran out first) shows as not sent.
  */
 async function emailInvitation(
@@ -62,7 +62,7 @@ async function emailInvitation(
   send: Send,
   jobKey: string,
   { invitationId, token }: { invitationId: string; token: string },
-): Promise<boolean | void> {
+) {
   const current = await invitationToSend(db, token);
   if (current?.id !== invitationId) return;
   if (current.sentAt > now()) {
@@ -105,7 +105,6 @@ async function emailInvitation(
       }),
     ],
   });
-  return true;
 }
 
 export function sendInvitationEmail(send: Send = sendEmails): Handler {
@@ -154,10 +153,9 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
     for (const { invitationId, token } of batch) {
       if (!token) continue;
       try {
-        await step(emailStep(invitationId), async () => {
-          if (await emailInvitation(db, send, jobKey, { invitationId, token }))
-            refusals.went();
-        });
+        await step(emailStep(invitationId), () =>
+          emailInvitation(db, send, jobKey, { invitationId, token }),
+        );
       } catch (error) {
         await refusals.pass(error);
         refused.push(token);

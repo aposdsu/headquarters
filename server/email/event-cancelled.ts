@@ -196,8 +196,8 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
         continue;
       }
       try {
-        await step(`email:${memberId}`, async () => {
-          await send({
+        await step(`email:${memberId}`, () =>
+          send({
             db,
             jobKey,
             emails: [
@@ -209,9 +209,8 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
                 message,
               }),
             ],
-          });
-          refusals.went();
-        });
+          }),
+        );
       } catch (error) {
         await refusals.pass(error);
       }

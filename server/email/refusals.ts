@@ -24,7 +24,7 @@ export const refusedOneEmail = (error: unknown): boolean =>
 /** This many refused, with nothing going out, means every email is at fault. */
 const ALL_AT_FAULT = 3;
 
-const LATELY_MS = 10 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
 
 /** The emails a loop sends: their kind, and the job they're recorded under. */
 type Job = { kind: string; jobKey: string; lastTry?: boolean };
@@ -32,22 +32,18 @@ type Job = { kind: string; jobKey: string; lastTry?: boolean };
 /**
  * Lets a loop that emails people carry on after Gmail refuses one of them.
  * With `lastTry`, it gives up on whoever is refused, so the work can end.
+ * What went out is read from the records of email, never told by the loop: a
+ * send that skipped someone already emailed looks the same as one that worked.
  */
 export class Refusals {
   private readonly db: Database;
   private readonly job: Job;
   private first: unknown;
   private count = 0;
-  private sent = false;
 
   constructor(db: Database, job: Job) {
     this.db = db;
     this.job = job;
-  }
-
-  /** One went out, so a refusal is about its own email. */
-  went(): void {
-    this.sent = true;
   }
 
   /** Throws the error unless the loop can carry on with the next person. */
@@ -55,23 +51,24 @@ export class Refusals {
     if (!refusedOneEmail(error)) throw error;
     this.first ??= error;
     this.count++;
-    if (this.count >= ALL_AT_FAULT && !(await this.othersGoOut())) {
+    if (this.count >= ALL_AT_FAULT && !(await this.othersWentOut(10))) {
       throw error;
     }
   }
 
   /**
    * After the loop: fails the work if anyone was refused, so it's tried
-   * again. At the last try it ends instead when the fault is those people's
-   * own: others like it go out, or only a few are left of a job that reached
-   * the rest. Otherwise they can still go once the fault is put right.
+   * again. At the last try it ends instead for one or two people, when the
+   * job reached others or emails like it are going out this minute. Never for
+   * more: that can be a fault that began after some had gone out, and they can
+   * all still go once it's put right.
    */
   async finish(): Promise<void> {
     if (this.count === 0) return;
     if (
       this.job.lastTry &&
-      ((await this.othersGoOut()) ||
-        (this.count < ALL_AT_FAULT && (await this.reachedSomeone())))
+      this.count < ALL_AT_FAULT &&
+      ((await this.reachedSomeone()) || (await this.othersWentOut(1)))
     ) {
       return;
     }
@@ -79,17 +76,16 @@ export class Refusals {
   }
 
   /**
-   * Whether Gmail took any email in this loop, or of the same kind lately.
+   * Whether Gmail took an email of the same kind in the last few minutes.
    * Another kind says nothing: HQ builds each in its own way.
    */
-  private async othersGoOut(): Promise<boolean> {
-    this.sent ||= await this.taken(
+  private othersWentOut(minutes: number): Promise<boolean> {
+    return this.taken(
       and(
         eq(emailSends.kind, this.job.kind),
-        gt(emailSends.sentAt, new Date(now().getTime() - LATELY_MS)),
+        gt(emailSends.sentAt, new Date(now().getTime() - minutes * MINUTE_MS)),
       ),
     );
-    return this.sent;
   }
 
   private reachedSomeone(): Promise<boolean> {

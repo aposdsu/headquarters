@@ -187,7 +187,6 @@ export async function sendEmails(
       .update(emailSends)
       .set({ sentAt: now(), heldUntil: null })
       .where(eq(emailSends.id, record.id));
-    refusals.went();
     madeProgress();
   }
 

@@ -654,7 +654,7 @@ describe("an email Gmail won't take", () => {
       jobKey: "earlier",
       address: "earlier@example.test",
       kind,
-      sentAt: new Date(START.getTime() - minutes * 60 * SECOND),
+      sentAt: new Date(now().getTime() - minutes * 60 * SECOND),
     });
   const states = async () => {
     const list = await listInvitations(t.db);
@@ -744,7 +744,8 @@ describe("an email Gmail won't take", () => {
       await processOutbox(t.db, handlers);
     }
     everyoneOnce(22);
-    expect((await states())("not-sent")).toHaveLength(3);
+    // Three could be a fault of HQ's, so none of them is given up on.
+    expect((await states())("waiting")).toHaveLength(25);
     await nobodyMarked();
   });
 
@@ -797,6 +798,61 @@ describe("an email Gmail won't take", () => {
     everyoneOnce(25);
   });
 
+  it.each([
+    [EVENT_CHANGED_KIND, 0],
+    [EVENT_CHANGED_KIND, 15],
+    [EVENT_CANCELLED_KIND, 0],
+    [EVENT_CANCELLED_KIND, 15],
+  ])(
+    "keeps the other 80 when a fault begins after 20 were told about an event (%s, %i minutes between tries)",
+    async (kind, minutes) => {
+      vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(32));
+      const cancelled = kind === EVENT_CANCELLED_KIND;
+      const eventId = await eventWith(await people(100), cancelled);
+      await queueSideEffect(t.db, {
+        key: "event",
+        kind,
+        payload: cancelled
+          ? { eventIds: [eventId] }
+          : {
+              at: START.toISOString(),
+              changes: [{ eventId, time: true, place: false }],
+            },
+      });
+      let asked = 0;
+      const deps = google();
+      const breaks: GoogleDeps = {
+        ...deps,
+        fetch: (async (url: string, init?: RequestInit) => {
+          if (url !== SEND || sent.length < 20) return deps.fetch!(url, init);
+          asked++;
+          return Response.json({ error: refusal }, { status: 400 });
+        }) as typeof fetch,
+      };
+      const telling = (google: GoogleDeps): Handlers => {
+        const send: typeof sendEmails = (input) => sendEmails(input, google);
+        return {
+          [EVENT_CANCELLED_KIND]: sendEventCancelledEmails(send),
+          [EVENT_CHANGED_KIND]: sendEventChangedNotices(send),
+          push: async () => {},
+        };
+      };
+      for (let tries = 0; tries <= DELIVERY_MAX_ATTEMPTS; tries++) {
+        asked = 0;
+        expect(await processOutbox(t.db, telling(breaks))).toMatchObject({
+          failed: 1,
+        });
+        everyoneOnce(20);
+        // Once none has gone out for a while, it stops at three.
+        if (minutes > 0 && tries > 0) expect(asked).toBe(3);
+        pass(minutes * 60 * SECOND);
+      }
+      await processOutbox(t.db, telling(deps));
+      everyoneOnce(100);
+    },
+    60_000,
+  );
+
   it("isn't given up on at the last try when Gmail has taken nothing lately", async () => {
     await invited(2, START);
     const broken = batches(refusing(EVERYONE, 400, refusal));
@@ -842,8 +898,6 @@ describe("an email Gmail won't take", () => {
       email: { subject: "Dues are due Friday" },
     });
     const deps = refusing([ONE, "m0@example.test"], 400, refusal);
-    // Someone else's notice goes out as usual.
-    await taken("notification", 1);
     const handlers = {
       ...groupEmailHandlers({ google: deps }),
       "notification-email": createNotificationEmailHandler(deps),
@@ -851,6 +905,8 @@ describe("an email Gmail won't take", () => {
     for (let tries = 1; tries < DELIVERY_MAX_ATTEMPTS; tries++) {
       expect(await processOutbox(t.db, handlers)).toMatchObject({ failed: 2 });
     }
+    // Someone else's notice goes out as usual.
+    await taken("notification", 0);
     expect(await processOutbox(t.db, handlers)).toMatchObject({
       processed: 2,
       failed: 0,
