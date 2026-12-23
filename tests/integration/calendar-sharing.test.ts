@@ -618,18 +618,23 @@ it("a stop Google refuses while they're still on its list waits for the daily sw
 });
 
 it.each([
-  [401, "authError"],
-  [403, "rateLimitExceeded"],
+  [401, "authError", []],
+  // Being too fast is reported as a 429 is, once HQ's own retries run out.
+  [
+    403,
+    "rateLimitExceeded",
+    ["GoogleUnavailable: Google still answered 403 after 4 retries."],
+  ],
 ])(
   "a stop refused with %i %s is an ordinary failure, tried again",
-  async (status, reason) => {
+  async (status, reason, reports) => {
     await share();
     await deliver();
     await unshare();
     refuseStop = status;
     refuseReason = reason;
     expect(await deliver()).toEqual({ processed: 0, failed: 1 });
-    expect(reported).toEqual([]);
+    expect(reported.map(String)).toEqual(reports);
   },
 );
 
