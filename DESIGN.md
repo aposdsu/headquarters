@@ -1070,6 +1070,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - "Email me a code" on the two-step step sends it. The step then reads "We emailed a 6-digit code to j•••••@example.edu. It works for 10 minutes.", with the same code field, the green "Verify", and links "Send another code" (after 60 seconds) and "Use a backup code". The line is true at every moment: "Sending a code to j•••••@example.edu…" until it's sent, and when it can't be, the step goes back to the way in they came from, with a danger flash, "Couldn't send the code. Try again." ("Check your connection and try again." only when no answer came back). With nothing to go back to (email is the only kind, or they asked for another code), the step stays, its line reads "We'll email a 6-digit code to j•••••@example.edu.", and the link is "Email me a code", with no wait.
   - Errors under the field: "That code isn't right. Check the email and try again." and "That code has expired. Send another code."
 - **The emails:** from "APO App" <notifications@app.aposdsu.org>, following the group email's HTML rules, with the footer "This email is about your APO App account, so it always comes." There's no unsubscribe link.
+  - **After the link "Reset your password",** in any of these, a last line (2026-12-23): "If the email with the link doesn't come, talk to an officer." The system admin's own login gets it without that line, since officers can't help with it.
 
 | Email | Subject | Body |
 |---|---|---|
