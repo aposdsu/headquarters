@@ -18,6 +18,10 @@
       "why": "Waits until the chapter is ready to use it.",
       "specs": ["blog"]
     },
+    "messages": {
+      "why": "Built after launch, and waits for the privacy notice and a week with testers.",
+      "specs": []
+    },
     "start-a-term": {
       "why": "Waits until Spring 2027 has begun or is current, since HQ would otherwise carry last term into it.",
       "specs": []

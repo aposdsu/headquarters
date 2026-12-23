@@ -953,18 +953,22 @@ describe("an email Gmail won't take", () => {
   );
 
   it.each([
-    ["a permission", 403, "insufficientPermissions"],
-    ["the account", 400, "failedPrecondition"],
-    ["the sign-in", 401, "authError"],
-  ])("stops the batch when it's about %s", async (_what, status, reason) => {
-    await invited(25, START);
-    const deps = refusing([ONE], status, { errors: [{ reason }] });
-    expect(await processOutbox(t.db, batches(deps))).toMatchObject({
-      failed: 1,
-    });
-    expect(sent).toHaveLength(3);
-    await nobodyMarked();
-  });
+    // It waits for an admin to connect the account again, so it's no failure.
+    ["a permission", 403, "insufficientPermissions", 0],
+    ["the account", 400, "failedPrecondition", 1],
+    ["the sign-in", 401, "authError", 1],
+  ])(
+    "stops the batch when it's about %s",
+    async (_what, status, reason, failed) => {
+      await invited(25, START);
+      const deps = refusing([ONE], status, { errors: [{ reason }] });
+      expect(await processOutbox(t.db, batches(deps))).toMatchObject({
+        failed,
+      });
+      expect(sent).toHaveLength(3);
+      await nobodyMarked();
+    },
+  );
 });
 
 describe("invitations held until HQ opens", () => {
@@ -1216,7 +1220,7 @@ describe("the pace", () => {
     gmail = () => {
       asked++;
       return Response.json(
-        { error: { errors: [{ reason: "insufficientPermissions" }] } },
+        { error: { errors: [{ reason: "domainPolicy" }] } },
         { status: 403 },
       );
     };

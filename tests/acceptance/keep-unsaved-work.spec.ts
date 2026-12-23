@@ -1,13 +1,12 @@
 import type { Page } from "@playwright/test";
 import { readMoney } from "../../lib/money.ts";
-import { createRequirement } from "../../server/actions/requirements.ts";
 import { createStoreItem } from "../../server/actions/store.ts";
 import { deleteTask } from "../../server/actions/tasks.ts";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { execMemberId } from "./events-helpers";
+import { chooseKind, requirementWithCredit } from "./form-errors-helpers";
 import {
   CHANGED,
   changedFlash,
@@ -73,26 +72,6 @@ async function expectNotFound(page: Page, names: string[]) {
 
 const KIND_REFUSED = /how it's counted can't change/i;
 
-/** Credit added by hand, so how it's counted can't change. */
-async function requirementWithCredit() {
-  const name = `Kept ${tag()}`;
-  const made = await createRequirement(
-    getDb(),
-    { memberId: await execMemberId() },
-    { name, kind: "hours" },
-  );
-  if (!made.ok) throw new Error(JSON.stringify(made));
-  const id = made.data.id;
-  const member = await makeMember({ lastName: `Credit${tag()}` });
-  await sql(
-    `insert into credits (requirement_id, term_id, member_id, amount)
-       select requirement_id, term_id, $2, 60 from requirement_terms
-        where requirement_id = $1`,
-    [id, member.id],
-  );
-  return { id, name, path: `/requirements/${id}` };
-}
-
 /** What "How it's counted" reads. */
 async function expectKind(page: Page, label: string) {
   const kind = field(page, "How it's counted");
@@ -100,16 +79,6 @@ async function expectKind(page: Page, label: string) {
   await expect(native ? kind.locator("option:checked") : kind).toHaveText(
     label,
   );
-}
-
-async function chooseKind(page: Page, option: string) {
-  const kind = field(page, "How it's counted");
-  if ((await kind.evaluate((el) => el.tagName)) === "SELECT") {
-    await kind.selectOption({ label: option });
-    return;
-  }
-  await click(kind);
-  await page.getByRole("option", { name: new RegExp(`^${option}`) }).click();
 }
 
 /** A part typed in, and a change of counting that the server refuses. */

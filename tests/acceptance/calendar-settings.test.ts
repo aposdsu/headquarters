@@ -60,6 +60,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  allowMoving,
   createFakeCalendarApi,
   type FakeCalendarApi,
   tidyHtml,
@@ -107,6 +108,7 @@ async function world() {
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
+  allowMoving(api);
   vi.stubGlobal("fetch", api.fetch);
 
   const { createTestDb } = await load("@root/tests/support/db.ts");

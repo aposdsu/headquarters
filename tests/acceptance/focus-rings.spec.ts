@@ -1041,6 +1041,7 @@ test("Confirm on a phone each card of the blog feed stops with its whole ring cl
   page,
 }, testInfo) => {
   test.skip(!isPhone(page), "Only a phone has a bar at both ends.");
+  test.skip(!switchOn("blog"), "The blog is switched off in this run");
   test.setTimeout(180_000);
   const publisher = await makePublisher();
   const mark = tag();

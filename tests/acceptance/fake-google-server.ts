@@ -33,6 +33,10 @@
 //                                         as {id, title, description, iCalUID, start, end}
 // An event in /__fake/set may also carry id, description and iCalUID; Google
 // reads give them back.
+//   POST /__fake/grant     {address, scopes} what HQ's internal client holds for that account
+// A call by the internal client needs the permission Google asks for it, or gets Google's 403. It holds what
+// was asked for on the consent screen; for a token a test stored without one, what the app asks its own
+// accounts for; either way /__fake/grant overrides it. Members' tokens aren't checked.
 // Unset, an address has one primary calendar named "Personal" and no events.
 //
 // Drive and Google's file picker (shared files). Drive files are kept by id,
@@ -126,6 +130,7 @@ import {
 } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
+import { allows, INSUFFICIENT, NEEDS } from "./fake-google-scopes.ts";
 import { solidPng } from "./test-files.ts";
 
 type Event = {
@@ -163,6 +168,24 @@ type Grant = { address: string; client: string };
 const accessClients = new Map<string, string>(); // access token -> client
 const refreshTokens = new Map<string, Grant>();
 const revokedTokens = new Set<string>();
+const accessScopes = new Map<string, string[]>(); // the internal client's access tokens
+const consented = new Map<string, string[]>(); // refresh token -> asked for at consent
+const grants = new Map<string, string[]>(); // address -> set by /__fake/grant
+
+/** Everything the app asks any of its own accounts for. */
+async function askedByTheApp(): Promise<string[]> {
+  const { GOOGLE_ACCOUNTS } = await import("../../server/google/connect.ts");
+  return Object.values(GOOGLE_ACCOUNTS).flatMap((a) => a.scopes);
+}
+
+/** Answers Google's 403 when the call's token lacks every one of `needs`. */
+function refused(req: IncomingMessage, res: ServerResponse, needs: string[]) {
+  const token = (req.headers.authorization ?? "").replace(/^Bearer /, "");
+  const scopes = accessScopes.get(token);
+  if (!scopes || allows(scopes, needs)) return false;
+  send(res, 403, INSUFFICIENT);
+  return true;
+}
 
 /**
  * The refresh token for a new sign-in: "refresh-<address>", with a number after
@@ -357,6 +380,7 @@ async function startUpload(
   const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
   const startedBy = accessTokens.get(token ?? "");
   if (!startedBy) return send(res, 401, { error: "unauthorized" });
+  if (refused(req, res, NEEDS.drive)) return;
   if (url.searchParams.get("uploadType") !== "resumable")
     return send(res, 400, { error: "only resumable uploads" });
   const meta = (text ? JSON.parse(text) : {}) as {
@@ -720,6 +744,14 @@ const server = createServer(async (req, res) => {
       account(address).mode = mode;
       return send(res, 200, {});
     }
+    if (path === "/__fake/grant" && method === "POST") {
+      const { address, scopes } = JSON.parse(await readBody(req));
+      grants.set(address, scopes);
+      for (const [token, owner] of accessTokens)
+        if (owner === address && accessScopes.has(token))
+          accessScopes.set(token, scopes);
+      return send(res, 200, {});
+    }
     if (path === "/__fake/drive-file" && method === "POST") {
       const given = JSON.parse(await readBody(req));
       const now = new Date().toISOString();
@@ -874,6 +906,16 @@ const server = createServer(async (req, res) => {
       const access = `access-${address}-${++a.tokenCalls}`;
       accessTokens.set(access, address);
       accessClients.set(access, clientId ?? "");
+      if (clientId === "e2e-internal-client") {
+        if (grant === "authorization_code")
+          consented.set(refresh, grantedScope.split(" "));
+        accessScopes.set(
+          access,
+          grants.get(address) ??
+            consented.get(refresh) ??
+            (await askedByTheApp()),
+        );
+      }
       return send(res, 200, {
         access_token: access,
         expires_in: 3599,
@@ -989,6 +1031,7 @@ const server = createServer(async (req, res) => {
       path,
     );
     if (driveMatch) {
+      if (refused(req, res, NEEDS.drive)) return;
       const file = driveFiles.get(decodeURIComponent(driveMatch[1]!));
       const signedIn = bearerAddress(req);
       const hqsOwn = accessTokens.has(
@@ -1083,6 +1126,13 @@ const server = createServer(async (req, res) => {
     if (path.startsWith("/calendar/v3/")) {
       const address = bearerAddress(req);
       if (!address) return send(res, 401, { error: "unauthorized" });
+      const needs =
+        path === "/calendar/v3/users/me/calendarList"
+          ? NEEDS.calendarList
+          : method === "GET"
+            ? NEEDS.eventsRead
+            : NEEDS.eventsWrite;
+      if (refused(req, res, needs)) return;
       const a = account(address);
       const calendars = a.calendars ?? [
         { id: address, name: "Personal", events: [] },

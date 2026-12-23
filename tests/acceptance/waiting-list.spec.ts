@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -579,17 +580,20 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
   await shot(page, testInfo, "events-waiting-and-held");
   await chosen("Show Your sign-ups");
 
-  await page.goto("/events?view=list&date=2030-03-01&show=fits");
-  await expect(main(page).getByText(title(free))).toBeVisible();
-  for (const [ev] of places) {
-    await expect(main(page).getByText(title(ev))).toHaveCount(0);
-    if (!isPhone(page)) {
-      await expect(
-        page
-          .getByRole("complementary")
-          .getByRole("region", { name: /^Fits your free time/ })
-          .getByText(title(ev)),
-      ).toHaveCount(0);
+  // Fits your free time needs members' calendars read.
+  if (switchOn("calendar-reading")) {
+    await page.goto("/events?view=list&date=2030-03-01&show=fits");
+    await expect(main(page).getByText(title(free))).toBeVisible();
+    for (const [ev] of places) {
+      await expect(main(page).getByText(title(ev))).toHaveCount(0);
+      if (!isPhone(page)) {
+        await expect(
+          page
+            .getByRole("complementary")
+            .getByRole("region", { name: /^Fits your free time/ })
+            .getByText(title(ev)),
+        ).toHaveCount(0);
+      }
     }
   }
 

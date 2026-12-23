@@ -5,6 +5,7 @@ import type { Database } from "../db/index.ts";
 import { mailboxReads, members } from "../db/schema.ts";
 import {
   GoogleConnectionBroken,
+  GoogleNeedsPermission,
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
@@ -140,9 +141,15 @@ export function createBounceCheckTask(deps?: GoogleDeps): DailyTask {
     try {
       await readBounces(db, deps);
     } catch (error) {
-      // No sending account is connected (yet): there's nothing to read, and a
-      // failing task would make QStash repeat the whole sweep every time.
-      if (!(error instanceof GoogleConnectionBroken)) throw error;
+      // No sending account is connected (yet), or it can't read its mailbox:
+      // there's nothing to read, and a failing task would make QStash repeat
+      // the whole sweep every time.
+      if (
+        !(error instanceof GoogleConnectionBroken) &&
+        !(error instanceof GoogleNeedsPermission)
+      ) {
+        throw error;
+      }
     }
   };
 }

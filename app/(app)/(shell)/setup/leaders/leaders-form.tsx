@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, fieldClass } from "@/components/ui/field";
+import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
@@ -72,7 +73,7 @@ export function LeadersForm({
     setErrors(found);
     const first = (["groupId", "positionId"] as const).find((k) => found[k]);
     if (first) {
-      document.getElementById(first)?.focus();
+      focusField(first);
       return;
     }
     setSaving(true);

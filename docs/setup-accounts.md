@@ -123,7 +123,8 @@ The app uploads shared files into the chapter's Google Drive as its own account.
 1. Give `files@app.<domain>` the app's name as its first name and "Files" as its last name. Nobody signs in to it day to day.
 2. In Google Drive, create a shared drive (or use an existing chapter shared drive) and add `files@app.<domain>` as a **Content manager**.
 3. Check that link sharing outside the chapter is allowed: in the Admin console, **Apps › Google Workspace › Drive and Docs › Sharing settings**, sharing outside `<domain>` must be on, with "anyone with the link" allowed. Shared files already need this.
-4. Once the app is running, an admin opens **Settings › Google connection**, types the addresses of the app's three accounts under **Account addresses** and saves them. Then they press **Continue with Google** beside each account, signing in to Google as that account.
+4. Once the app is running, an admin opens **Settings › Google connection**, types the addresses of the app's three accounts under **Account addresses** and saves them. Then they press **Continue with Google** beside each account, signing in to Google as that account. **Don't connect the calendar account yet:** the app doesn't ask Google for everything it needs to move events from one calendar to another.
+   - **To change the calendar account,** first try giving the calendars to the new account by hand, before changing its address in the app: in Google Calendar, as the old account, open each calendar's **Settings and sharing**, share it with the new account, then choose **Transfer ownership** beside it. The new account accepts from an email, within 60 days, and both accounts must be in the same organization ([Google's help](https://support.google.com/calendar/answer/78739)). This should keep the calendars and their links, but it hasn't been tested with the app. Without it, the app can't change the calendars it already made. Either way, a calendar someone shared privately with the old account can't be read until its owner shares it with the new one: that calendar's page in **Settings › Calendars** says so, and **Try again** there names the address to share it with.
    - **If the chapter later stops using one of these accounts,** first save the new address there and connect it. Then sign in to Google as the old account, open myaccount.google.com/linkedapps, choose **Access to your Google Account**, then the app, then **See details**, and press **Remove access**. Leave it if that Google account still does one of the app's other two jobs: removing it stops those too. The app stops using the old account by itself, but reconnecting replaces the access it had stored without ending it at Google.
 5. Sign in as the system admin, open **Settings › Uploads**, and under "Shared file uploads" choose **Choose folder…**. Sign in to Google as `files@app.<domain>` and pick (or create) the shared files folder in that shared drive. Until then, uploading to shared files says it isn't set up; picking files from Drive still works.
 
@@ -147,60 +148,13 @@ What your computer needs, and when:
 
 In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses the test-only settings, such as `APP_SWITCHES` and `APP_TEST_PAGES` (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
 
-The names, decided 2026-12-09 so keys can go in before the code that reads them. They're each provider's usual names. Code reads these names and no others; a ticket that needs a new one adds it here and to `.env.example` in the same pull request.
+Every variable is in `docs/environment-variables.md`: what each one is for, where to find it, how to set up the client or token it comes from, and how to replace it. It uses APOSDSU's names, so put your own domain and `<slug>` in their place. Go through its tables in this order:
 
-| Variable | What it is | Where to find it | Production | Preview |
-|---|---|---|---|---|
-| `DATABASE_URL` | Pooled database address | Neon › project › **Connect**, pooling on | `<slug>` | `<slug>-dev` |
-| `DATABASE_URL_UNPOOLED` | Direct database address, for migrations | Neon › **Connect**, pooling off | `<slug>` | `<slug>-dev` |
-| `BETTER_AUTH_SECRET` | Signs session cookies, and marks the APOonline ID of a deleted account. Changing it signs everyone out, and an APOonline import stops recognising people whose accounts were deleted: its preview warns when a row has the same name as one of them, so check those rows before importing | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | Yes |
-| `BETTER_AUTH_URL` | The app's address, for sign-in links and cookies | The production address; for Preview, leave it unset and Better Auth uses the address of the request | Yes | No |
-| `NEON_API_KEY` | Reads the database's compute hours for the System page and the hours alert | Neon › project settings › **API keys**, a key for the production project only | Yes | No |
-| `NEON_PROJECT_ID` | Which project the hours alert watches | Neon › production project › **Settings** | Yes | No |
-| `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Background jobs | Upstash › **QStash › US Region** (pick the region next to the database), shown together; `QSTASH_URL` isn't secret | Yes | No: previews don't run scheduled jobs |
-| `R2_ACCOUNT_ID` | Cloudflare account | Cloudflare › **R2** overview | Yes | Yes |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | An account-level R2 token with Object Read & Write on the app's buckets only | Cloudflare › **R2 › Manage API tokens** (the secret is shown once) | Yes | Yes |
-| `R2_BUCKET` | The files bucket | The bucket's name | `<slug>-files` | `<slug>-files-dev` |
-| `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project token (public) | PostHog › **Settings › Project** | Yes | No: PostHog only runs on the live site |
-| `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` | Fixed for US Cloud | Yes | No |
-| `POSTHOG_API_KEY` | Personal key that uploads source maps at each production build (secret) | PostHog › your account › **Personal API keys**, scoped to the project with only Error tracking: Write | Yes | No: only production builds upload |
-| `POSTHOG_PROJECT_ID` | Which PostHog project the source maps go to | PostHog › **Settings › Project**, the project's number | Yes | No |
-| `CHAPTER_NAME` | The chapter's short name; the app is called "<name> App" on the About page and privacy notice. Type **Config** | Your choice, such as `APO` | Yes: the live site won't build without it | Yes, the same value |
-| `CHAPTER_CONTACT_EMAIL` | The address the About page and privacy notice give for questions and deletion requests. Type **Config** | The support Google Group (decision 22 in the Decisions needed issue) | Yes: the live site won't build without it | Yes, the same value |
-| `GOOGLE_INTERNAL_CLIENT_ID`, `GOOGLE_INTERNAL_CLIENT_SECRET` | The internal project's OAuth client, which HQ's own accounts (`notifications@`, `calendar@`) connect through. The id isn't secret (type **Config**); the secret is | Google Cloud › project `aposdsu-app-internal` › **APIs & Services › Credentials** › the Web application OAuth client (the secret is shown once). Under **Authorized redirect URIs** add `https://app.<domain>/api/google/callback` (and `http://localhost:3000/api/google/callback` for your own computer). Under **Authorized JavaScript origins** add `https://app.<domain>` (and `http://localhost:3000`), and enable the **Google Picker API** in the project: officers pick shared files with Google's picker, signed in through this client. Without the client, "Continue with Google" on the Google connection screen says it couldn't connect | Yes | No: previews don't send email or change calendars |
-| `GOOGLE_TOKEN_ENCRYPTION_KEY` | Encrypts the refresh tokens of HQ's own Google accounts. Changing it means connecting both accounts again | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | No |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | The pair push notifications are signed with, so phones accept them only from HQ. The public one isn't secret (type **Config**); the private one is. Without them, Notification settings doesn't offer push. Keep them for good: after a change, every member has to turn push off and on again on each device | Make a pair in a terminal: `pnpm exec web-push generate-vapid-keys` | Yes, before the `push-notifications` switch goes on | No |
-| `GOOGLE_API_KEY` | The internal project's API key, which reads a Drive file anyone can open: when an officer adds a shared file by link, and for the daily shared-file check (#143) | Google Cloud › `aposdsu-app-internal` › **APIs & Services › Credentials › Create credentials › API key**, restricted to the Google Drive API | Yes | No |
-| `GITHUB_APP_ID` | Which GitHub App files bug reports | The `aposdsu` organization › **Settings › Developer settings › GitHub Apps** › the app: **App ID**. The app is installed only on this repository, with **Issues: Read and write** and nothing else. Type **Config** | Yes | No |
-| `GITHUB_APP_PRIVATE_KEY` | Signs HQ's requests to GitHub. The whole `.pem` file's text | The same page › **Private keys › Generate a private key** | Yes | No |
-| `GITHUB_APP_REPOSITORY` | Where bug reports are filed, as `owner/name`. Type **Config** | The repository the app is installed on | Yes | No |
-| `GOOGLE_MEMBERS_CLIENT_ID`, `GOOGLE_MEMBERS_CLIENT_SECRET` | The members project's OAuth client, which members connect their own Google Calendar and sign in with Google through (#113). The id isn't secret (type **Config**); the secret is. Without them, "Connect Google Calendar" says it couldn't connect | Google Cloud › project `<slug>-members` › **APIs & Services › Credentials › Create credentials › OAuth client ID**, type **Web application**. Under **Authorized redirect URIs** add `https://app.<domain>/api/auth/callback/google-calendar` (and `http://localhost:3000/api/auth/callback/google-calendar` for your own computer). Under **Data access**, add the scopes `.../auth/calendar.calendarlist.readonly` and `.../auth/calendar.events.readonly` | Yes | No: each preview has its own address, which Google won't accept as a redirect |
+1. **Vercel:** every variable marked Vercel, for the environments it names.
+2. **GitHub repository secrets:** the nightly backup's six, and `VERCEL_TOKEN`, which builds previews. Until they're set, those two jobs fail and say what's missing.
+3. **GitHub environment `messages-live`:** only when you set up private messages.
 
-### The nightly backup's secrets, in GitHub
-
-The backup runs in GitHub Actions (`.github/workflows/backup.yml`), not in the app, so its keys are **GitHub repository secrets**, never Vercel variables. In the repository, open **Settings › Secrets and variables › Actions › New repository secret** and add each one, named exactly as below. They're all secrets, even the ones that aren't, because GitHub hides a secret's value wherever it would show in the public logs. Named 2026-12-10 with ticket #58.
-
-| Secret | What it is | Where to find it |
-|---|---|---|
-| `BACKUP_DATABASE_URL` | The production database's direct address, which the backup reads | Neon › `<slug>` › **Connect**, pooling off: the same value as production's `DATABASE_URL_UNPOOLED` |
-| `BACKUP_PASSPHRASE` | Encrypts every backup. Without it no backup can be read, so keep a copy in the chapter's password manager too | Make one: `openssl rand -base64 32` |
-| `R2_ACCOUNT_ID` | Cloudflare account | Cloudflare › **R2** overview: the same value as the Vercel variable |
-| `BACKUP_R2_BUCKET` | The backup bucket | `<slug>-backups` |
-| `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` | The `<slug>-backups` token: Object Read & Write on the backup bucket only | Section 2, step 8 |
-
-The app itself needs none of these. Each backup it finishes is written into the production database, and the daily sweep reports to error tracking when the newest one is more than 48 hours old. To restore a backup, follow "Restoring a backup" in the README.
-
-Google sign-in (`google-sign-in`) uses that same members project client and the same two variables. Without them, "Continue with Google" says it couldn't connect. Before it can be tried with a real Google account, add `https://app.<domain>/api/auth/callback/google` (and `http://localhost:3000/api/auth/callback/google` for your own computer) under **Authorized redirect URIs** on that client, and under **Data access** add the scopes `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. No new variable is needed.
-
-### The preview token, in GitHub
-
-Agent branches don't deploy on push; a GitHub Actions workflow (`.github/workflows/preview.yml`) builds their previews with the Vercel CLI instead (`docs/agents/platform.md`). It needs one GitHub repository secret, added the same way as the backup's:
-
-| Secret | What it is | Where to find it |
-|---|---|---|
-| `VERCEL_TOKEN` | Lets the workflow create preview deployments | Signed in to Vercel as the account that owns the project, open **Account Settings › Tokens** (vercel.com/account/settings/tokens) and create one named `<slug>-github-previews`, scoped to the project's team, with the longest expiry offered. It's shown once: paste it straight into the GitHub secret |
-
-The project and team IDs aren't secret, so they're written in the workflow. Until the secret is set, a preview run fails with a message pointing here. When the token expires, make a new one and replace the secret.
+Add each value we make ourselves to the chapter's password manager as you go, because neither Vercel nor GitHub shows it again.
 
 ## 11. Design file password (`DESIGN_PASSWORD`)
 
