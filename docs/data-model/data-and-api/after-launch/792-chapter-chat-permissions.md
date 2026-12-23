@@ -1,8 +1,8 @@
-# HQ's data model: Data and API: #new-5 Who can do what in a chapter chat, and its group admins (switch `messages`)
+# HQ's data model: Data and API: #792 Who can do what in a chapter chat, and its group admins (switch `messages`)
 
 Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
 
-#### #new-5 Who can do what in a chapter chat, and its group admins (switch `messages`)
+#### #792 Who can do what in a chapter chat, and its group admins (switch `messages`)
 
 - **Table added:** `chat_permission_audiences` (`chat_id` → chats cascade, `permission`, one of `account_type_id`, `group_id`, `position_id`). `chats.permissions` is built.
 - **Server functions:** `chapter-chats.set-permission`, `chapter-chats.set-admin` · a group admin in that chat now, or manage-chapter-chats. One audit entry each.

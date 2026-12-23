@@ -32,7 +32,7 @@ erDiagram
 - `everyone`: a chapter chat for the whole chapter. At most one (partial unique index). It has no `chat_audiences` rows;
 - `permissions` (jsonb, chapter chats only): for each of write, react, add, pin, remove and edit, 'everyone', 'admins' or 'some'; `earlier_visible_since` (null to start: new people see nothing from before they joined; otherwise when that was turned on, and people who join later see messages from then on);
 - `version`: goes up with every change to anything above or to its people. The Worker ignores older ones;
-- `started_by_member_id`, `archived_at` (when the daily sweep moved an event's chat to Archived), `emptied_at`, `read_only_until` (a chapter chat left with nobody by deleting a group, position or account type).
+- `started_by_member_id`, `archived_at` (when the daily sweep moved an event's chat to Archived), `emptied_at`, `read_only_until` (a chapter chat left with nobody by deleting a group, position or account type, or deleted for everyone).
 
 Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_only_until` has passed.
 
@@ -40,7 +40,7 @@ Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_on
 
 **`chat_audiences`** (#628): who a chapter chat is for. Shaped as `calendar_audiences` without a member: one of `account_type_id`, `group_id` or `position_id` for each row. `chat_id` → chats cascade. 500 people at most. Its people are worked out by `server/audience.ts` and written to `chat_members`, so a change can be compared with who was there.
 
-**`chat_permission_audiences`** (#new-5): who the 'some' of one permission is, besides the group admins. It counts only people in the chat. `chat_id` → chats cascade, `permission`, and one of the same three.
+**`chat_permission_audiences`** (#792): who the 'some' of one permission is, besides the group admins. It counts only people in the chat. `chat_id` → chats cascade, `permission`, and one of the same three.
 
 **`message_blocks`** (#610): who blocked whom. Primary key (`blocker_member_id`, `blocked_member_id`). Delete: hard, on unblocking; cascades with either member.
 

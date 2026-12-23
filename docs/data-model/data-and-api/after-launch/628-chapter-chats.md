@@ -5,7 +5,7 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 #### #628 The chapter's chats: people from groups, positions and account types (switch `messages`)
 
 - **Table added:** `chat_audiences` (one of `account_type_id`, `group_id`, `position_id`; `chat_id` → chats cascade). `chats.everyone`, `earlier_visible_since` and `read_only_until` are built.
-- **Server functions:** `chapter-chats.create` · manage-chapter-chats. `chapter-chats.set-people`, `chapter-chats.set-earlier` · a group admin in that chat now, or manage-chapter-chats. `chapter-chats.save-details` · someone in the chat its edit permission lets. One audit entry each.
+- **Server functions:** `chapter-chats.create` · manage-chapter-chats. `chapter-chats.set-people`, `chapter-chats.set-earlier`, `chapter-chats.delete` · a group admin in that chat now, or manage-chapter-chats. `chapter-chats.save-details` · someone in the chat its edit permission lets. One audit entry each.
 - **Read:** `chatSettings(db, access, chatId)`, the only thing a holder outside the chat gets. It never calls the Worker.
 - **Shared function:** `followChapterChats(tx, memberIds?)`, called in the same transaction by every action that calls `followAccountTypes` or changes a position's holders, a group or a position (`groups.ts`, `members.ts`, `officer-table.ts`, `member-update.ts`, `import-people.ts`, `graduation.ts`, `transitions.ts`, `account-types.ts`), and by the daily sweep. Who's reached comes from `server/audience.ts`.
 - **Worker:** `seats.sees_from` is set once, as someone joins: the first message sent since `earlierVisibleSince`, or the next one if it's empty. The lines for a change of people and of that switch come with the state.

@@ -1,8 +1,8 @@
-# HQ's data model: Data and API: #new-8 Measure how Messages works, never what's said (switch `messages`)
+# HQ's data model: Data and API: #795 Measure how Messages works, never what's said (switch `messages`)
 
 Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
 
-#### #new-8 Measure how Messages works, never what's said (switch `messages`)
+#### #795 Measure how Messages works, never what's said (switch `messages`)
 
 - **HQ tables:** none.
 - **Worker:** the PostHog project token and address come in `PUT /v1/settings`, from production only. The token is public by design.

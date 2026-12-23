@@ -1,8 +1,8 @@
-# HQ's data model: Data and API: #new-7 Restore one damaged chat without touching the others (switch `messages`)
+# HQ's data model: Data and API: #794 Restore one damaged chat without touching the others (switch `messages`)
 
 Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
 
-#### #new-7 Restore one damaged chat without touching the others (switch `messages`)
+#### #794 Restore one damaged chat without touching the others (switch `messages`)
 
 - **HQ tables:** none. HQ's audit log gets "Restored a chat to 9:00 AM on Mar 14", with the chat's id and no names.
 - **Export:** `GET /accounts/{account}/workers/durable_objects/namespaces/{namespace}/export` with `durable_object_name=chapter`, `jurisdiction=none` and `timestamp` (RFC 3339). It answers with a ZIP. Stop if `INCOMPLETE.txt` is in it, and open `main.sqlite` and its `-wal` with Node's own SQLite. Two exports at once and 10 a minute at most. The same can be done by hand with `cf durable-objects export` (1.2.0 or later), so `cf` isn't installed.

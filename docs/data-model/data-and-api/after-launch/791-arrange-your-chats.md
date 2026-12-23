@@ -1,8 +1,8 @@
-# HQ's data model: Data and API: #new-4 Arrange your chats: pin, mute, archive, delete, unread, filters and swipes (switch `messages`)
+# HQ's data model: Data and API: #791 Arrange your chats: pin, mute, archive, delete, unread, filters and swipes (switch `messages`)
 
 Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
 
-#### #new-4 Arrange your chats: pin, mute, archive, delete, unread, filters and swipes (switch `messages`)
+#### #791 Arrange your chats: pin, mute, archive, delete, unread, filters and swipes (switch `messages`)
 
 - **HQ tables:** none. HQ never knows any of this.
 - **`seats` gains:** `pinned_at`, `muted_until` (none, a time, or for good), `mentions_through`, `archived_n`, `cleared_n`, `marked_unread`. `visible` reads `cleared_n`.

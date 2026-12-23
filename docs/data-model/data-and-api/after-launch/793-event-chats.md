@@ -1,8 +1,8 @@
-# HQ's data model: Data and API: #new-6 Event chats: a chat people join once they've signed up (switch `messages`)
+# HQ's data model: Data and API: #793 Event chats: a chat people join once they've signed up (switch `messages`)
 
 Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
 
-#### #new-6 Event chats: a chat people join once they've signed up (switch `messages`)
+#### #793 Event chats: a chat people join once they've signed up (switch `messages`)
 
 - **Tables written:** `chats` (`event_id` or `series_id`, `archived_at`), `chat_members`. No new table.
 - **Server functions:** `messages.join-event-chat`; `messages.leave` takes event chats too · any-member, no audit entry. `events.create` and `events.update` make the chat. `events.sign-up`, `events.cancel-sign-up`, taking someone off the list, `takeHeldSpot` and `putOnList` call `followEventChat(tx, eventId)`.

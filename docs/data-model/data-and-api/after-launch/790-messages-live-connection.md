@@ -1,8 +1,8 @@
-# HQ's data model: Data and API: #new-3 The live connection: Messages works between two people (switch `messages`)
+# HQ's data model: Data and API: #790 The live connection: Messages works between two people (switch `messages`)
 
 Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
 
-#### #new-3 The live connection: Messages works between two people (switch `messages`)
+#### #790 The live connection: Messages works between two people (switch `messages`)
 
 - **Tables read:** none.
 - **Routes:** `POST /api/messages/token` (built).

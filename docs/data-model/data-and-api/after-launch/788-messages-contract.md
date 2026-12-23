@@ -1,8 +1,8 @@
-# HQ's data model: Data and API: #new-1 The messages contract: what's sent, how it's signed, who may do what, and a stand-in service (switch `messages`)
+# HQ's data model: Data and API: #788 The messages contract: what's sent, how it's signed, who may do what, and a stand-in service (switch `messages`)
 
 Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
 
-#### #new-1 The messages contract: what's sent, how it's signed, who may do what, and a stand-in service (switch `messages`)
+#### #788 The messages contract: what's sent, how it's signed, who may do what, and a stand-in service (switch `messages`)
 
 - **HQ tables:** none.
 - **Token:** `{ memberId, name, origin, issuedAt, expiresAt }`, 60 seconds. **Pass:** the same, 12 hours, made by the Worker. `origin` comes from HQ's own settings, never from the request.
