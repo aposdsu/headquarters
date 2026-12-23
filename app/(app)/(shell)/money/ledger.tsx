@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { Select } from "@/components/ui/select";
+import { TableScroll } from "@/components/ui/table-scroll";
+import { TextCell } from "@/components/ui/text-cell";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { dayDate, shortDate } from "@/lib/term-dates";
@@ -22,6 +24,7 @@ import {
   type BudgetOption,
   type LedgerEntryRow,
 } from "./entry-dialog";
+import { What } from "./what";
 
 // The Ledger tab: money in and out, filtered by dates and category, with the
 // totals and net over everything the filters match. The filters are in the
@@ -290,7 +293,7 @@ export function Ledger({
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <TableScroll>
             <table className="w-full border-collapse text-left">
               <thead className="bg-canvas-subtle">
                 <tr
@@ -299,11 +302,16 @@ export function Ledger({
                     TYPE.label,
                   )}
                 >
-                  <Th className="sticky left-0 bg-canvas-subtle">Date</Th>
-                  <Th>What</Th>
-                  <Th className="text-right lg:hidden">Amount</Th>
-                  <Th>Category</Th>
-                  <Th>Budget</Th>
+                  {/* On phones, one column holds what it was for with the
+                      rest under it, so nothing scrolls sideways. */}
+                  <Th className="bg-canvas-subtle px-4 md:sticky md:left-0 md:z-10">
+                    <span className="md:hidden">What</span>
+                    <span className="max-md:hidden">Date</span>
+                  </Th>
+                  <Th className="max-md:hidden">What</Th>
+                  <Th className="text-right max-md:px-4 lg:hidden">Amount</Th>
+                  <Th className="max-md:hidden">Category</Th>
+                  <Th className="max-md:hidden">Budget</Th>
                   <Th className="text-right max-lg:hidden">In</Th>
                   <Th className="text-right max-lg:hidden">Out</Th>
                   <Th className="max-lg:hidden">Recorded by</Th>
@@ -318,7 +326,7 @@ export function Ledger({
                       onClick={() => setOpen(e)}
                       className="cursor-pointer border-b border-border-muted hover:bg-control-hover"
                     >
-                      <td className="sticky left-0 bg-canvas px-4 py-2 whitespace-nowrap">
+                      <td className="px-4 py-2 md:sticky md:left-0 md:z-10 md:bg-canvas md:whitespace-nowrap">
                         <button
                           type="button"
                           onClick={(ev) => {
@@ -327,19 +335,36 @@ export function Ledger({
                           }}
                           className="text-left"
                         >
-                          {dayDate(e.date)}
+                          <What
+                            className="md:hidden"
+                            opens
+                            note={e.note}
+                            about={[
+                              dayDate(e.date),
+                              !v.category && e.category,
+                              e.budgetName,
+                            ]}
+                          />
+                          <span className="max-md:hidden">
+                            {dayDate(e.date)}
+                          </span>
                         </button>
                       </td>
-                      <td className={cn("px-3 py-2 lg:px-4", TYPE.itemTitle)}>
-                        {e.note}
-                      </td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums lg:hidden">
+                      <TextCell
+                        text={e.note}
+                        opens
+                        className={cn(
+                          "px-3 max-md:hidden lg:px-4",
+                          TYPE.itemTitle,
+                        )}
+                      />
+                      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums max-md:px-4 lg:hidden">
                         {money(out ? -e.amountCents : e.amountCents)}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap lg:px-4">
+                      <td className="px-3 py-2 whitespace-nowrap max-md:hidden lg:px-4">
                         {e.category}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap lg:px-4">
+                      <td className="px-3 py-2 whitespace-nowrap max-md:hidden lg:px-4">
                         {e.budgetName ?? "–"}
                       </td>
                       <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
@@ -357,16 +382,16 @@ export function Ledger({
                 <tr className="font-semibold">
                   <th
                     scope="row"
-                    className="sticky left-0 bg-canvas px-4 py-2 text-left"
+                    className="px-4 py-2 text-left md:sticky md:left-0 md:z-10 md:bg-canvas"
                   >
                     Total
                   </th>
-                  <td className="px-3 py-2 lg:px-4" />
-                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums lg:hidden">
+                  <td className="max-md:hidden" />
+                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums max-md:px-4 lg:hidden">
                     {money(v.netCents)}
                   </td>
-                  <td className="px-3 py-2 lg:px-4" />
-                  <td className="px-3 py-2 lg:px-4" />
+                  <td className="max-md:hidden" />
+                  <td className="max-md:hidden" />
                   <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums max-lg:hidden">
                     {money(v.inCents)}
                   </td>
@@ -377,7 +402,7 @@ export function Ledger({
                 </tr>
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
 
