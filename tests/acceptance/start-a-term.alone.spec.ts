@@ -727,8 +727,9 @@ test.describe("Reviewing what carries over", () => {
 
     await sql(
       `update term_starts set reviewed_at = now(), reviewed_by_member_id =
-         (select id from members where email = $2) where term_id = $1`,
-      [term.id, SEEDED.exec],
+         (select id from members where email = $2),
+         reviewed_from_term_id = coalesce(from_term_id, $3) where term_id = $1`,
+      [term.id, SEEDED.exec, FALL],
     );
     await sql(
       "insert into term_start_choices (term_id, position_id, member_id, carry) values ($1, $2, $3, false)",

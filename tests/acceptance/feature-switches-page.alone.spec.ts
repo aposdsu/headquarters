@@ -844,8 +844,8 @@ test.describe("turning on Start a new term", () => {
     );
 
     await rows(
-      "insert into term_starts (term_id, reviewed_at, reviewed_by_member_id) values ($1, now(), $2)",
-      [SPRING, admin.id],
+      "insert into term_starts (term_id, reviewed_at, reviewed_by_member_id, reviewed_from_term_id) values ($1, now(), $2, $3)",
+      [SPRING, admin.id, FALL],
     );
     ask = await open(page);
     await expect(tick(ask, "Spring 2027")).toBeChecked();
