@@ -16,7 +16,11 @@ import {
   taskSubmissions,
   unrecordedFiles,
 } from "../db/schema.ts";
-import { loadMemberNames, loadNamesOrFormer } from "../members/name.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  loadNamesOrFormer,
+} from "../members/name.ts";
 import { fileAnswersOf, type Answers } from "../task-form-model.ts";
 import { TASK_SUBMISSION } from "../task-uploads.ts";
 import { getStorageUsed } from "./check.ts";
@@ -252,7 +256,7 @@ export async function listStoredFiles(
         const name = orFormer.get(f.belongsToId)?.name;
         belongsTo = {
           label: `${name}'s profile`,
-          href: `/members/${f.belongsToId}`,
+          href: name === FORMER_MEMBER ? null : `/members/${f.belongsToId}`,
         };
         inUse = f.kind === "profile-photo" && !!f.confirmedAt;
         if (inUse) locked = "profile-photo";

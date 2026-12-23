@@ -35,7 +35,7 @@ import {
 import { countsTowardProgress, requirementsById } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import { PAGE_WAIT, readGuestAnswers } from "./guest-answers.ts";
-import { loadMemberNames } from "./members/name.ts";
+import { deletedAmong, loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
 import { can, type Access } from "./permissions/check.ts";
 import type { Kind } from "./requirements.ts";
@@ -342,6 +342,8 @@ export type ClosingRow = {
   name: string;
   initials: string;
   photoUrl: string | null;
+  /** False once their account is deleted. */
+  hasProfile: boolean;
   /** What happened, in words: "Checked in 9:02 AM". */
   happened: string;
   checkIn: { method: string; at: Date } | null;
@@ -536,6 +538,7 @@ export async function getClosingList(
     ...(event.closedByMemberId ? [event.closedByMemberId] : []),
     ...(event.closeApprovedByMemberId ? [event.closeApprovedByMemberId] : []),
   ]);
+  const deleted = await deletedAmong(db, listed);
   const photos = await loadPhotoUrls(db, listed, "small");
   const clock = (at: Date) =>
     formatChapterTime(at, settings.timeZone, "h:mm a");
@@ -585,6 +588,7 @@ export async function getClosingList(
         name: name.name,
         initials: name.initials,
         photoUrl: photos.get(memberId) ?? null,
+        hasProfile: !deleted.has(memberId),
         happened,
         checkIn: checkIn ? { method: checkIn.method, at: checkIn.at } : null,
         checkInPhotoUrl: checkInPhotos.get(memberId) ?? null,

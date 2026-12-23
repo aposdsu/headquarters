@@ -38,6 +38,7 @@ describe("Approve everyone who checked in", () => {
         memberId: `m${i}`,
         name: `Person ${i}`,
         initials: "P",
+        hasProfile: true,
         happened: "",
         decision: null,
         amounts: null,

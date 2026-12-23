@@ -14,6 +14,10 @@ import {
   countDeleted,
   finishDeletions,
 } from "@/server/members/finish-deletions.ts";
+import { getMoneyMember } from "@/server/dues.ts";
+import { getClosingList } from "@/server/closing.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
+import { attendanceReport } from "@/server/reports.ts";
 import { organiserOf } from "@/server/members/name.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { DELETE_OBJECT_KIND } from "@/server/storage/files.ts";
@@ -1057,6 +1061,31 @@ describe("deleting an account", () => {
     expect(await organiser(next.startsAt)).toEqual({ name: "Former member" });
     expect(await organiser(past[0]!.startsAt)).toEqual({
       name: "Jordan Quillfeather",
+    });
+  });
+
+  it("keeps the name in the chapter's records with no profile to open", async () => {
+    await add(s.eventSignUps, { eventId: ids.event!, memberId: jordan });
+    await add(s.eventSignUps, { eventId: ids.event!, memberId: sam });
+    await t.db
+      .update(s.events)
+      .set({ closeApprovedAt: AT })
+      .where(eq(s.events.id, ids.event!));
+    await remove();
+    const access = await loadAccess(t.db, maya);
+    const period = { from: "2027-02-01", to: "2027-02-28" };
+    const { rows } = await attendanceReport(t.db, access, period);
+    const closing = await getClosingList(t.db, access, ids.event!);
+    if (!closing || closing === "forbidden") throw new Error("No list");
+    for (const list of [rows, closing.rows]) {
+      expect(list.map((r) => [r.name, r.hasProfile]).sort()).toEqual([
+        ["Jordan Quillfeather", false],
+        ["Sam Ortiz", true],
+      ]);
+    }
+    expect(await getMoneyMember(t.db, jordan, ids.term!)).toMatchObject({
+      name: "Jordan Quillfeather",
+      hasProfile: false,
     });
   });
 

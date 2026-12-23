@@ -116,17 +116,29 @@ export async function loadNamesOrFormer(
   Map<string, Pick<MemberName, "id" | "name" | "firstName" | "initials">>
 > {
   const names = await loadMemberNames(db, memberIds);
-  if (names.size === 0) return names;
-  const deleted = await db
+  const deleted = await deletedAmong(db, [...names.keys()]);
+  return new Map([
+    ...names,
+    ...[...deleted].map((id) => [id, formerMember(id)] as const),
+  ]);
+}
+
+/**
+ * Which of these accounts were deleted. The chapter's records keep their
+ * names, as plain text: there's no profile to open.
+ */
+export async function deletedAmong(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<Set<string>> {
+  if (!memberIds.length) return new Set();
+  const rows = await db
     .select({ id: members.id })
     .from(members)
     .where(
-      and(inArray(members.id, [...names.keys()]), isNotNull(members.deletedAt)),
+      and(inArray(members.id, [...memberIds]), isNotNull(members.deletedAt)),
     );
-  return new Map([
-    ...names,
-    ...deleted.map(({ id }) => [id, formerMember(id)] as const),
-  ]);
+  return new Set(rows.map((r) => r.id));
 }
 
 /**

@@ -141,7 +141,8 @@ const number = (value: number, shown = String(value)) => ({
 });
 const day = (iso: string) => ({ text: shortDate(iso), sort: iso });
 const blank = { text: "", sort: null };
-const person = (id: string, name: string) => text(name, `/members/${id}`);
+const person = (id: string, name: string, hasProfile = true) =>
+  text(name, hasProfile ? `/members/${id}` : undefined);
 
 const SHORT_LABELS: Record<string, string> = {
   email: "Email",
@@ -342,7 +343,7 @@ async function attendanceRows(db: Database, access: Access, p: Period) {
         {
           id: `${member.memberId}:${e.id}`,
           cells: {
-            member: person(member.memberId, member.name),
+            member: person(member.memberId, member.name, member.hasProfile),
             event: text(e.title, `/events/${e.id}`),
             date: day(e.day),
             mark: text(MARK_WORDS[mark]),
