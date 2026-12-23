@@ -25,6 +25,7 @@ import {
   useTransition,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { toast } from "sonner";
 import { InfoButton } from "@/components/ui/info-button";
@@ -35,6 +36,8 @@ import { stepsFrom } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
 import { ordinal } from "@/lib/leaderboard";
 import { mayCorrectAddress, onRestored } from "@/lib/navigation";
+import { deepestIndent, placeOverlaps } from "@/lib/time-grid";
+import { useMedia } from "@/lib/use-media";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved, within15s } from "@/lib/utils";
@@ -1831,33 +1834,42 @@ function MoreLines({
 
 // ---- Day and Week --------------------------------------------------------------
 
-/** Side-by-side columns for entries that overlap in a day. */
-function layOut(list: ViewEntry[]) {
-  const sorted = [...list].sort(
-    (a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end),
+/** How far a later event is drawn in from the one it's on top of. */
+const INDENT_PX = 24;
+const TABLET_INDENT_PX = 12;
+const TABLET = "(min-width: 768px) and (max-width: 1023px)";
+/** The smallest target allowed, and the minutes it covers. */
+const SHORTEST_PX = 24;
+const SHORTEST = (SHORTEST_PX / HOUR_PX) * 60;
+
+/** One day's timed entries, each where it goes when others overlap it. */
+function layOut(list: ViewEntry[], width: number, indent: number) {
+  return placeOverlaps(
+    list.map((entry) => {
+      const start = minutes(entry.start);
+      // These entries are all on one day, so a later date is its midnight.
+      const end =
+        entry.end.slice(0, 10) > entry.start.slice(0, 10)
+          ? 24 * 60
+          : minutes(entry.end);
+      // As long as it's drawn, so a short one never sits under the next.
+      return { entry, start, end: Math.max(end, start + SHORTEST) };
+    }),
+    deepestIndent(width, indent),
   );
-  const placed: { entry: ViewEntry; column: number; columns: number }[] = [];
-  let group: typeof placed = [];
-  let groupEnd = "";
-  const close = () => {
-    const columns = Math.max(1, ...group.map((g) => g.column + 1));
-    for (const g of group) g.columns = columns;
-    group = [];
-  };
-  for (const entry of sorted) {
-    if (group.length && entry.start >= groupEnd) close();
-    const used = group
-      .filter((g) => g.entry.end > entry.start)
-      .map((g) => g.column);
-    let column = 0;
-    while (used.includes(column)) column++;
-    const item = { entry, column, columns: 1 };
-    group.push(item);
-    placed.push(item);
-    if (entry.end > groupEnd) groupEnd = entry.end;
-  }
-  close();
-  return placed;
+}
+
+/** An element's width as it changes; `guess` until it's measured. */
+function useWidth(ref: RefObject<HTMLElement | null>, guess: number) {
+  const [width, setWidth] = useState(guess);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const sizes = new ResizeObserver(() => setWidth(el.clientWidth));
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, [ref]);
+  return width;
 }
 
 const hour = (h: number) =>
@@ -1886,6 +1898,10 @@ function TimeGrid({
   strip: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const firstDay = useRef<HTMLDivElement>(null);
+  // Before it's measured, about what a day gets on a desktop screen.
+  const dayWidth = useWidth(firstDay, week ? 90 : 335);
+  const indent = useMedia(TABLET, false) ? TABLET_INDENT_PX : INDENT_PX;
   const timed = entries.filter((e) => !e.allDay && daysOf(e).length === 1);
   const allDay = entries.filter((e) => e.allDay || daysOf(e).length > 1);
   const earliest = Math.min(
@@ -1978,9 +1994,10 @@ function TimeGrid({
               </span>
             ))}
           </div>
-          {days.map((d) => (
+          {days.map((d, i) => (
             <div
               key={d}
+              ref={i === 0 ? firstDay : undefined}
               className="relative min-w-0 flex-1 border-l border-border-muted"
             >
               {Array.from({ length: 24 }, (_, h) => (
@@ -1991,28 +2008,39 @@ function TimeGrid({
                   style={{ top: h * HOUR_PX }}
                 />
               ))}
-              {layOut(timed.filter((e) => e.start.startsWith(d))).map(
-                ({ entry, column, columns }) => (
+              {layOut(
+                timed.filter((e) => e.start.startsWith(d)),
+                dayWidth,
+                indent,
+              ).map(({ item, level, column, columns, coveredAt }) => {
+                const px = (from: number, to: number) =>
+                  ((to - from) / 60) * HOUR_PX;
+                const height = px(item.start, item.end);
+                // 2px in from the day's edges, and 2px apart.
+                const from = 2 + level * indent;
+                const share = `(100% - ${from + 2 + 2 * (columns - 1)}px) / ${columns}`;
+                return (
                   <Block
-                    key={entry.key}
-                    entry={entry}
+                    key={item.entry.key}
+                    entry={item.entry}
                     day={!week}
                     phone={phone}
                     onOpen={onOpen}
+                    onTop={level > 0}
+                    room={
+                      coveredAt === null
+                        ? height
+                        : Math.min(height, px(item.start, coveredAt))
+                    }
                     style={{
-                      top: (minutes(entry.start) / 60) * HOUR_PX,
-                      // At least 24px, the smallest target allowed.
-                      height: Math.max(
-                        24,
-                        ((minutes(entry.end) - minutes(entry.start)) / 60) *
-                          HOUR_PX,
-                      ),
-                      left: `calc(${(column / columns) * 100}% + 2px)`,
-                      width: `calc(${100 / columns}% - 4px)`,
+                      top: px(0, item.start),
+                      height,
+                      left: `calc(${from + 2 * column}px + ${column} * ${share})`,
+                      width: `calc(${share})`,
                     }}
                   />
-                ),
-              )}
+                );
+              })}
               {d === today && nowMinutes !== null && (
                 <span
                   aria-hidden
@@ -2041,15 +2069,21 @@ function Block({
   day,
   phone,
   onOpen,
+  onTop,
+  room,
   style,
 }: {
   entry: ViewEntry;
   day: boolean;
   phone: boolean;
   onOpen: (id: string, anchor: HTMLElement) => void;
+  /** Drawn over an earlier event, with a line around it to tell them apart. */
+  onTop: boolean;
+  /** The height its words have, in pixels, before a later event covers it. */
+  room: number;
   style: React.CSSProperties;
 }) {
-  const tall = Number(style.height) >= 40;
+  const tall = room >= 40;
   const detail = day
     ? [entry.when.split(", ").slice(1).join(", ") || entry.time, entry.place]
         .filter(Boolean)
@@ -2071,8 +2105,12 @@ function Block({
             className="size-3 shrink-0 text-success-fg"
           />
         )}
-        <span className={cn("truncate", entry.cancelled && STRUCK)}>
-          {entry.title}
+        <span className="truncate">
+          <span className={cn(entry.cancelled && STRUCK)}>{entry.title}</span>
+          {/* With no room for a line of its own, the time shares the title's. */}
+          {!tall && entry.short && (
+            <span className="font-normal text-fg-muted">, {entry.short}</span>
+          )}
         </span>
       </span>
       {tall && detail && (
@@ -2092,7 +2130,9 @@ function Block({
     </>
   );
   const box = cn(
-    "@container absolute flex flex-col overflow-hidden rounded-md border border-l-[3px] py-0.5 pr-1 pl-1.5 text-left",
+    // The one with keyboard focus comes to the front, so its ring is whole.
+    "@container absolute flex flex-col overflow-hidden rounded-md border border-l-[3px] py-0.5 pr-1 pl-1.5 text-left focus-visible:z-10",
+    onTop && "shadow-[0_0_0_1px_var(--color-canvas)]",
     entry.kind === "google"
       ? "border-border-field bg-canvas-subtle text-fg-muted"
       : "hover:bg-control-hover",
