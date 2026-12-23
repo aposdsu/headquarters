@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import {
   LocationField,
@@ -803,6 +804,9 @@ function FormBody({
   const [changed, setChanged] = useState(false);
   const [tab, setTab] = useState<"details" | "find">("details");
   const toFocus = useRef<string | null>(null);
+  // Where focus goes next. Set along with what shows it, so it's moved only
+  // once that's drawn.
+  const [focusOn, setFocusOn] = useState<{ id: string } | null>(null);
   // Comes back with what was typed after signing in again: what's typed was
   // changed from this, not from the event as it is by then.
   const loadedRef = useRef<HTMLSpanElement>(null);
@@ -839,6 +843,10 @@ function FormBody({
     document.getElementById(toFocus.current)?.focus();
     toFocus.current = null;
   }, [lists, chairRows]);
+
+  useEffect(() => {
+    if (focusOn) document.getElementById(focusOn.id)?.focus();
+  }, [focusOn]);
 
   // Who can see it and who can sign up, as the form has them now.
   const reach: Reach = useMemo(
@@ -1131,9 +1139,7 @@ function FormBody({
         ORDER.find((k) => found[k]) ?? keys.find((k) => k !== "") ?? keys[0]!;
       // Every field with an error is on Event details.
       setTab("details");
-      requestAnimationFrame(() =>
-        document.getElementById(fieldFor(first))?.focus(),
-      );
+      setFocusOn({ id: fieldFor(first) });
       return;
     }
     // A date of a series asks which dates the change reaches, and then
@@ -1460,11 +1466,7 @@ function FormBody({
     const open = parts.filter((p) => !p.typed);
     const next = open.find((p) => later.includes(p.part)) ?? open[0];
     setClash({ ...clash!, parts });
-    requestAnimationFrame(() =>
-      document
-        .getElementById(next ? `event-clash-${next.part}` : "event-clash")
-        ?.focus(),
-    );
+    setFocusOn({ id: next ? `event-clash-${next.part}` : "event-clash" });
   }
 
   async function send(scope: "this" | "following" | "all" | undefined) {
@@ -1538,9 +1540,7 @@ function FormBody({
       if (parts.length || news) {
         // Every part is on Event details.
         setTab("details");
-        requestAnimationFrame(() =>
-          document.getElementById("event-clash")?.focus(),
-        );
+        setFocusOn({ id: "event-clash" });
       }
     } catch {
       toast.error("Couldn't save the event. Try again.");
@@ -2543,8 +2543,9 @@ function PartLink({ part, onOpen }: { part: EventPart; onOpen: () => void }) {
       href={`#${at}`}
       onClick={(e) => {
         e.preventDefault();
-        onOpen();
-        requestAnimationFrame(() => focusField(at));
+        // Drawn first, since a field on a tab that's hidden can't take focus.
+        flushSync(onOpen);
+        focusField(at);
       }}
       className="underline"
     >
