@@ -10,5 +10,8 @@ design-file/
 public/
 test-results/
 playwright-report/
+# Made by running or type checking the messages service.
+workers/messages/.wrangler/
+workers/messages/worker-configuration.d.ts
 # CI and issue templates are reviewed by the repo owner (CODEOWNERS).
 .github/

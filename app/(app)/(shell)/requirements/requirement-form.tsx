@@ -11,7 +11,7 @@ import { RequirementLabel } from "@/components/requirement-label";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, fieldClass } from "@/components/ui/field";
+import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
@@ -931,15 +931,9 @@ function Targets({
                 {/* Across the row, up to the field's right edge: under the
                     field alone it would wrap to several lines. */}
                 {error && (
-                  <p
-                    id={`${id}-error`}
-                    className={cn(
-                      "-mt-3 w-full text-right text-danger-fg",
-                      TYPE.small,
-                    )}
-                  >
-                    {error}
-                  </p>
+                  <div className="-mt-4 flex w-full justify-end">
+                    <FieldError id={`${id}-error`}>{error}</FieldError>
+                  </div>
                 )}
               </li>
             );

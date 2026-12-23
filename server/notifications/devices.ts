@@ -1,5 +1,5 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
-import { APIError, type createAuthMiddleware } from "better-auth/api";
+import type { createAuthMiddleware } from "better-auth/api";
 import { PUSH_DEVICE_HEADER } from "../../lib/push-device.ts";
 import type { Database } from "../db/index.ts";
 import { members, pushSubscriptions } from "../db/schema.ts";
@@ -19,7 +19,8 @@ const ofAccount = (db: Database, accountId: string) =>
       .where(eq(members.accountId, accountId)),
   );
 
-const thisDevice = (ctx: HookContext) =>
+/** The push address of the browser asking, when it says which it is. */
+export const thisDevice = (ctx: HookContext) =>
   ctx.headers?.get(PUSH_DEVICE_HEADER) || null;
 
 /** Stops push on every device of the account's member, but the one kept if any. */
@@ -36,15 +37,6 @@ export async function forgetDevices(
         kept ? ne(pushSubscriptions.endpoint, kept) : undefined,
       ),
     );
-}
-
-/** Stops push on every device but the one asking, or on all when it doesn't say which it is. */
-export async function forgetOtherDevices(
-  db: Database,
-  ctx: HookContext,
-  accountId: string,
-) {
-  await forgetDevices(db, accountId, thisDevice(ctx));
 }
 
 /** Better Auth's before hook: signing out stops push on the device, while the session still says whose it is. */
@@ -69,18 +61,4 @@ export async function forgetSignedOutDevice(db: Database, ctx: HookContext) {
         eq(pushSubscriptions.endpoint, endpoint),
       ),
     );
-}
-
-/** Better Auth's after hook: changing the password signs the other devices out, so push stops there. */
-export async function forgetAfterPasswordChange(
-  db: Database,
-  ctx: HookContext,
-) {
-  if (ctx.path !== "/change-password") return;
-  const { revokeOtherSessions } = (ctx.body ?? {}) as Record<string, unknown>;
-  const made = ctx.context.newSession;
-  // A refused change can still renew the session, which looks like a new one.
-  if (!revokeOtherSessions || !made) return;
-  if (ctx.context.returned instanceof APIError) return;
-  await forgetOtherDevices(db, ctx, made.user.id);
 }
