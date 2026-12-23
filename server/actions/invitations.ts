@@ -18,6 +18,7 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { countOfficerWork } from "../officer-limits.ts";
 import { firstEmailRefused } from "../members/sign-in-guard.ts";
 import {
   accessNow,
@@ -202,13 +203,14 @@ export const changeInvitationEmail = defineAction({
     if (refused) throw new InvalidInput("email", refused);
     await refuseTakenEmail(tx, input.email, row.id);
     const changed = row.email?.toLowerCase() !== input.email.toLowerCase();
-    await queueInvitationMoved(tx, {
+    const told = await queueInvitationMoved(tx, {
       memberId: row.id,
       byMemberId: actor.memberId,
       invitationId: row.invitationId,
       from: row,
       newEmail: input.email,
     });
+    if (told) await countOfficerWork(tx, "sign-in-emails", actor.memberId);
     await tx
       .update(members)
       .set({

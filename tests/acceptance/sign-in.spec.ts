@@ -664,7 +664,7 @@ test("Confirm with the day's password changes used up, Change password says to t
 
   await expect(
     page.getByText(
-      "Too many tries today. Try again tomorrow, or ask an officer for help.",
+      "You've reached today's limit for changing your password. Try again tomorrow.",
     ),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/settings\/account\/password$/);
