@@ -332,7 +332,15 @@ export function NotificationsView({
       markedRead.current.add(item.id);
       setItems((list) =>
         list.map((i) =>
-          i.id === item.id ? { ...i, actionDone: action, isNew: false } : i,
+          i.id === item.id
+            ? { ...i, actionDone: action, isNew: false }
+            : // Another notice about the same task is done with too.
+              action === "mark-done" &&
+                item.href !== null &&
+                i.href === item.href &&
+                i.actions.includes(action)
+              ? { ...i, actionDone: action }
+              : i,
         ),
       );
     });
