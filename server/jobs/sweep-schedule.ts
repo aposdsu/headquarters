@@ -49,10 +49,11 @@ export async function syncSweepSchedule(
 }
 
 /**
- * The outbox handler that moves the schedule after a time zone change, then
- * hands over the jobs due before the next sweep, since the change only saved
- * their new times. With no QStash it throws, so the row waits until QStash is
- * set up.
+ * The outbox handler that follows a time zone change. It hands over the jobs
+ * due before the next sweep, since the change only saved their new times, then
+ * moves the schedule. Neither holds the other back, and it throws when either
+ * isn't done, so the row is tried again: what was handed over isn't sent
+ * twice. With no QStash the row waits until it's set up.
  */
 export function createSweepScheduleHandler(
   getSchedules: () => QStashSchedules | null,
@@ -61,7 +62,8 @@ export function createSweepScheduleHandler(
   return async ({ db }) => {
     const schedules = getSchedules();
     if (!schedules) throw new Error("QStash isn't set up.");
+    const left = await handOverJobs(db, qstash());
     await syncSweepSchedule(db, schedules);
-    await handOverJobs(db, qstash());
+    if (left > 0) throw new Error(`QStash didn't take ${left} of the jobs.`);
   };
 }
