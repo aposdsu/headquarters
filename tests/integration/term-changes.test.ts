@@ -38,7 +38,12 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import { can, loadAccess } from "@/server/permissions/check.ts";
 import { defaultPermissions, PERMISSIONS } from "@/server/permissions/list.ts";
 import { finishSetup } from "@/server/actions/setup.ts";
-import { FINISHED_ROW, setupProgress, TREASURER_ROW } from "@/server/setup.ts";
+import {
+  FINISHED_ROW,
+  setupProgress,
+  termsToReady,
+  TREASURER_ROW,
+} from "@/server/setup.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Officers' permissions follow a term's dates, and requirements follow the
@@ -599,6 +604,41 @@ describe("finishing setup", () => {
       .set({ isCurrent: true })
       .where(eq(terms.id, ids.spring));
     expect(await soon()).toEqual([["Spring 2027", true]]);
+  });
+
+  it("for Home, lists the terms that can't wait, soonest first, with this term's empty positions", async () => {
+    await finishedForFall();
+    await give("board", { termId: ids.spring, groupId: ids.group });
+    await give("treasurer", { termId: ids.spring, positionId: ids.position });
+    const box = async () =>
+      (await termsToReady(t.db)).map((r) => [r.name, r.started, r.empty]);
+    // In the break Spring has its officers, so there's nothing to do.
+    expect(await box()).toEqual([]);
+
+    await t.db
+      .insert(positions)
+      .values({ groupId: ids.group, name: "Publicity" });
+    // Not this term yet, so its empty positions can wait.
+    expect(await box()).toEqual([]);
+    pinClock(new Date("2027-02-10T20:00:00Z"));
+    expect(await box()).toEqual([["Spring 2027", true, ["Publicity"]]]);
+
+    await t.db.insert(terms).values({
+      name: "Summer 2027",
+      startsOn: "2027-05-20",
+      endsOn: "2027-08-14",
+    });
+    expect(await box()).toEqual([["Spring 2027", true, ["Publicity"]]]);
+    pinClock(new Date("2027-04-20T20:00:00Z"));
+    expect(await box()).toEqual([
+      ["Spring 2027", true, ["Publicity"]],
+      ["Summer 2027", false, []],
+    ]);
+  });
+
+  it("for Home, says nothing before setup is finished", async () => {
+    await ready();
+    expect(await termsToReady(t.db)).toEqual([]);
   });
 
   it("looks at the next term from 30 days before it starts, or once it's marked current", async () => {
