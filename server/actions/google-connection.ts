@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { getChapterSettings } from "../chapter-settings.ts";
+import { EMAIL_ERROR, getChapterSettings } from "../chapter-settings.ts";
 import { chapterSettings } from "../db/schema.ts";
 import {
   ADDRESS_SETTING,
@@ -17,7 +17,6 @@ import { defineAction, Forbidden } from "./define.ts";
 // (server/google/connect.ts); what changes data is saving the accounts'
 // addresses and the token.
 
-const EMAIL_ERROR = "Enter an email address, like name@example.com.";
 const address = z
   .string()
   .trim()

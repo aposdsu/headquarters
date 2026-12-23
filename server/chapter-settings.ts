@@ -117,7 +117,7 @@ function isTimeZone(value: string): boolean {
 }
 
 const email = z.email().max(254);
-const EMAIL_ERROR = "Enter an email address, like name@example.com.";
+export const EMAIL_ERROR = "Enter an email address, like name@example.com.";
 const driveId = z.string().regex(/^[\w-]{10,200}$/);
 
 /**
