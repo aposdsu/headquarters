@@ -4,6 +4,7 @@ import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
@@ -92,6 +93,7 @@ export function GeneralForm({
   const [logo, setLogo] = useState<Logo>({ kind: "saved" });
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   // The address for replies as last saved, to tell when it changes.
   const [replies, setReplies] = useState(saved.contactEmail);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -203,6 +205,7 @@ export function GeneralForm({
 
   async function save() {
     setSaving(true);
+    setRefused(null);
     const contactEmail = fields.contactEmail.trim();
     try {
       const result = await within15s(
@@ -235,6 +238,8 @@ export function GeneralForm({
         setReplies(contactEmail);
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
+        setRefused(refusalOf(result));
+        if (refusalOf(result)) window.scrollTo({ top: 0 });
         setErrors({
           name: f.name?.[0],
           contactEmail: f.contactEmail?.[0],
@@ -279,6 +284,7 @@ export function GeneralForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      <RefusalFlash className="mb-4">{refused}</RefusalFlash>
       <div className="flex flex-col gap-4">
         <Field
           id="name"

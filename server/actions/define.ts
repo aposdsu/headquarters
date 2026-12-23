@@ -486,10 +486,11 @@ async function keepingWhoGivesPermissions<T>(
 }
 
 /**
- * Someone's own change to a term: its dates, which decide when its positions
- * and roles count, or which one is current. Refused with `refusal`, and undone,
- * when it changes who can change permissions and they can't. Call it with the lock held, and before
- * what HQ does by itself once the term has changed, which isn't theirs.
+ * Someone's own change to a term, whose dates decide when its positions and
+ * roles count, to which one is current, or to the time zone, which decides what
+ * day it is. Refused with `refusal`, and undone, when it changes who can change
+ * permissions and they can't. Call it with the lock held, and before what HQ
+ * does by itself once the term has changed, which isn't theirs.
  */
 export async function changingTerm<T>(
   tx: Database,

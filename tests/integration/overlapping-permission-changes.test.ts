@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { removeAdmin } from "@/server/actions/admins.ts";
+import { changeChapterSettings } from "@/server/actions/chapter-settings.ts";
 import type { ActionResult } from "@/server/actions/define.ts";
 import { addHolders } from "@/server/actions/groups.ts";
 import { importPeople } from "@/server/actions/import-people.ts";
@@ -298,6 +299,14 @@ describeOnPostgres("Overlapping requests", () => {
             termId: w.spring,
             startsOn: "2027-01-19",
             endsOn: "2027-05-21",
+          }),
+        { ok: false, error: "forbidden" },
+      ],
+      [
+        "the time zone",
+        () =>
+          changeChapterSettings(t.db, w.olive, {
+            timeZone: "America/Los_Angeles",
           }),
         { ok: false, error: "forbidden" },
       ],

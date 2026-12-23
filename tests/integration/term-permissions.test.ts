@@ -6,6 +6,8 @@ import {
   readDatesRefusal,
   updateTerm,
 } from "@/server/actions/terms.ts";
+import { changeChapterSettings } from "@/server/actions/chapter-settings.ts";
+import { getChapterSettings } from "@/server/chapter-settings.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
@@ -15,8 +17,10 @@ import {
   members,
   positionHolders,
   positions,
+  positionTransitions,
   rolePermissions,
   roles,
+  tasks,
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
@@ -224,4 +228,99 @@ it("refuses before it asks about today, and says so without saving", async () =>
   expect(await changeTermDates(t.db, w.admin, later)).toMatchObject({
     fieldErrors: { confirmed: [expect.any(String)] },
   });
+});
+
+const zone = (by: { memberId: string }, timeZone: string | null) =>
+  changeChapterSettings(t.db, by, { timeZone });
+/** It's a day later there than in UTC. */
+const AHEAD = "Pacific/Auckland";
+const ZONE_REFUSED = {
+  ...REFUSED,
+  fieldErrors: {
+    "": [
+      "Only someone who can change permissions can change the time zone, because it changes who else can.\nAsk an admin to do it.",
+    ],
+  },
+};
+
+it("compares who can when the time zone moves today into another term", async () => {
+  expect(await zone(w.officer, AHEAD)).toMatchObject(ok);
+  expect(
+    await dates(w.officer, w.spring, "2027-02-11", "2027-05-14"),
+  ).toMatchObject(ok);
+  expect(
+    await dates(w.officer, w.fall, "2027-01-20", "2027-02-10"),
+  ).toMatchObject(ok);
+  expect(await zone(w.officer, null)).toEqual(ZONE_REFUSED);
+  expect((await getChapterSettings(t.db)).timeZone).toBe(AHEAD);
+  expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(false);
+
+  expect(await zone(w.admin, null)).toMatchObject(ok);
+  expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(true);
+});
+
+it("compares who can when the time zone alone ends a term", async () => {
+  await dates(w.admin, w.spring, "2027-01-19", "2027-02-10");
+  expect(await zone(w.officer, "America/Los_Angeles")).toMatchObject(ok);
+  await louGivesThisTerm();
+  expect(await zone(w.officer, AHEAD)).toEqual(ZONE_REFUSED);
+  expect(await zone(w.officer, "America/New_York")).toMatchObject(ok);
+  expect(await zone(w.admin, AHEAD)).toMatchObject(ok);
+});
+
+it("lets the first admin set the time zone before there's a term", async () => {
+  const fresh = await createTestDb();
+  try {
+    const [first] = await fresh.db
+      .insert(members)
+      .values({ firstName: "Ada", lastName: "Lee" })
+      .returning();
+    await fresh.db.insert(admins).values({ memberId: first!.id });
+    expect(
+      await changeChapterSettings(
+        fresh.db,
+        { memberId: first!.id },
+        { timeZone: "America/Los_Angeles" },
+      ),
+    ).toMatchObject(ok);
+  } finally {
+    await fresh.close();
+  }
+});
+
+it("counts an earlier last day for next term's holders of a position already handed over", async () => {
+  // Head lets its holders this term, and next term's have taken over already.
+  await t.db
+    .insert(grants)
+    .values({ roleId: w.giving, termId: w.spring, positionId: w.head });
+  const [next] = await t.db
+    .insert(terms)
+    .values({ name: "Fall 2027", startsOn: "2027-08-23", endsOn: "2027-12-14" })
+    .returning();
+  await t.db
+    .insert(positionHolders)
+    .values({ positionId: w.head, termId: next!.id, memberId: w.lou });
+  const [task] = await t.db
+    .insert(tasks)
+    .values({
+      title: "Hand over Head",
+      termId: w.spring,
+      dueOn: "2027-05-14",
+      how: "transition",
+    })
+    .returning();
+  await t.db.insert(positionTransitions).values({
+    positionId: w.head,
+    fromTermId: w.spring,
+    toTermId: next!.id,
+    taskId: task!.id,
+    completedAt: new Date("2027-02-09T20:00:00Z"),
+  });
+  expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(true);
+  const sooner = [w.spring, "2027-01-19", "2027-05-01"] as const;
+  expect(await dates(w.officer, ...sooner)).toEqual(REFUSED);
+  expect(
+    await dates(w.officer, w.spring, "2027-01-19", "2027-05-21"),
+  ).toMatchObject(ok);
+  expect(await dates(w.admin, ...sooner)).toMatchObject(ok);
 });

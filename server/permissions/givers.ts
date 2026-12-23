@@ -3,6 +3,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   lte,
   notExists,
   sql,
@@ -139,11 +140,14 @@ export async function permissionGivings(
   return new Set(rows.map((r) => r.line));
 }
 
-/** What a term's dates decide about who can change permissions. */
+/** What a term's dates, and what day it is, decide about who can change permissions. */
 export type TermGivings = {
   /** Who can today, and everything that lets someone in a term that hasn't ended. */
   lines: Set<string>;
-  /** Today's term's last day, when anyone in that term can today. */
+  /**
+   * Today's term's last day, when anyone in that term can today, or anyone it
+   * has handed a position over to.
+   */
   until: string | null;
 };
 
@@ -155,9 +159,31 @@ export async function termGivings(db: Database): Promise<TermGivings> {
     .select({ id: terms.id, endsOn: terms.endsOn })
     .from(terms)
     .where(and(lte(terms.startsOn, day), gte(terms.endsOn, day)));
+  const handedOver = term
+    ? await db
+        .select({
+          positionId: positionTransitions.positionId,
+          termId: positionTransitions.toTermId,
+        })
+        .from(positionTransitions)
+        .where(
+          and(
+            eq(positionTransitions.fromTermId, term.id),
+            isNotNull(positionTransitions.completedAt),
+          ),
+        )
+    : [];
   const inIt = [...open]
     .map((line) => line.split(" "))
-    .some(([id, , , termId]) => termId === term?.id && holders.has(id!));
+    .some(
+      ([id, by, heldId, termId]) =>
+        holders.has(id!) &&
+        (termId === term?.id ||
+          (by === "position" &&
+            handedOver.some(
+              (h) => h.positionId === heldId && h.termId === termId,
+            ))),
+    );
   return {
     lines: new Set([...open, ...[...holders].map((id) => `${id} today`)]),
     until: term && inIt ? term.endsOn : null,
@@ -276,9 +302,11 @@ const only = (what: string, why: string) =>
 const WHO_ELSE = "it changes who else can";
 const ASK_AN_ADMIN = "Ask an admin to do it.";
 
-/** Why someone can't save a term's dates, or make one current. */
+/** Why someone can't save a term's dates, make one current or change what day it is. */
 export const TERM_REFUSAL = {
   dates: `${only("save these dates", "they change who else can")}\n${ASK_AN_ADMIN}`,
+  // Placeholder copy, not yet worded by the designer.
+  timeZone: `${only("change the time zone", "it changes who else can")}\n${ASK_AN_ADMIN}`,
   current: (name: string) =>
     `${only(`make ${name} current`, "that changes who else can")}\n${ASK_AN_ADMIN}`,
 };
