@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq, isNotNull } from "drizzle-orm";
+import { eq, isNotNull, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { maxDuration as deliverLimit } from "@/app/api/jobs/deliver/route.ts";
 import { maxDuration as sweepLimit } from "@/app/api/jobs/sweep/route.ts";
@@ -779,10 +779,9 @@ describe("an email Gmail won't take", () => {
       await processOutbox(t.db, handlers);
     }
     pass(24 * 3600 * SECOND);
-    expect(await processOutbox(t.db, handlers)).toMatchObject({
-      processed: 1,
-      failed: 0,
-    });
+    // The batch ends, and so does the bounce check due since.
+    expect(await processOutbox(t.db, handlers)).toMatchObject({ failed: 0 });
+    expect(await t.db.$count(outbox, isNull(outbox.doneAt))).toBe(0);
     expect((await states())("not-sent").map((i) => i.email)).toEqual([ONE]);
   });
 
