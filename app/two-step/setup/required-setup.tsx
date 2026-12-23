@@ -7,7 +7,10 @@ import {
   AuthenticatorSetup,
   BackupCodesStep,
   EmailedSetup,
+  nextEmailed,
+  setupLine,
   SignOutLink,
+  type Emailed,
 } from "@/components/two-step";
 import { Flash } from "@/components/ui/flash";
 import { Toaster } from "@/components/ui/toaster";
@@ -31,6 +34,7 @@ export function RequiredSetup({
 }) {
   const [verified, setVerified] = useState(false);
   const [flash, setFlash] = useState<string>();
+  const [emailed, setEmailed] = useState<Emailed>("sending");
 
   useEffect(() => {
     if (verified) document.getElementById("page-title")?.focus();
@@ -48,7 +52,7 @@ export function RequiredSetup({
           ? undefined
           : app
             ? "Your account needs it before you continue."
-            : `Enter the 6-digit code we emailed to ${to}.`
+            : setupLine(emailed, to)
       }
     >
       {flash && (
@@ -71,7 +75,11 @@ export function RequiredSetup({
               onVerified={done}
             />
           ) : (
-            <EmailedSetup onFlash={setFlash} onVerified={done} />
+            <EmailedSetup
+              onFlash={setFlash}
+              onVerified={done}
+              onEmailed={(news) => setEmailed((now) => nextEmailed(now, news))}
+            />
           )}
           <SignOutLink
             onFlash={setFlash}
