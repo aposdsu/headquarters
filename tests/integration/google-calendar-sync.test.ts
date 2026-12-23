@@ -8,6 +8,10 @@ import {
   deleteRequirement,
   updateRequirement,
 } from "@/server/actions/requirements.ts";
+import {
+  appName,
+  CHAPTER_SETTING_DEFAULTS,
+} from "@/server/chapter-settings.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { eventPublicLink } from "@/server/calendar-sharing.ts";
 import {
@@ -333,6 +337,9 @@ const some = (memberIds: string[]) => ({
   memberIds,
 });
 
+// What HQ's own private calendar in Google is called.
+const HQ = appName(CHAPTER_SETTING_DEFAULTS);
+
 const settle = async () => {
   for (let i = 0; i < 4; i++) await deliver();
 };
@@ -359,34 +366,34 @@ it("moves an event that can't be on a public calendar off before its calendar op
   await settle();
 
   expect(isPublic("Board")).toBe(true);
-  expect(holderOf(id)).toBe("Chapter HQ");
-  expect(isPublic("Chapter HQ")).toBe(false);
+  expect(holderOf(id)).toBe(HQ);
+  expect(isPublic(HQ)).toBe(false);
 });
 
 it("makes HQ's own private calendar again when it's deleted in Google, with its events", async () => {
   const service = await requirement("Service");
   const id = await movedEvent(service, null, "Retreat");
-  expect(holderOf(id)).toBe("Chapter HQ");
+  expect(holderOf(id)).toBe(HQ);
   await api.fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(api.calendar("Chapter HQ")!.id)}`,
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(api.calendar(HQ)!.id)}`,
     { method: "DELETE" },
   );
 
   await checkGoogleCalendars(t.db, deps());
   await settle();
 
-  expect(holderOf(id)).toBe("Chapter HQ");
-  expect(isPublic("Chapter HQ")).toBe(false);
+  expect(holderOf(id)).toBe(HQ);
+  expect(isPublic(HQ)).toBe(false);
 });
 
 it("makes HQ's own private calendar private again when it was opened in Google", async () => {
   const service = await requirement("Service");
   await movedEvent(service, null, "Retreat");
   api
-    .calendar("Chapter HQ")!
+    .calendar(HQ)!
     .acl.push({ id: "default", role: "reader", scope: { type: "default" } });
 
   await checkGoogleCalendars(t.db, deps());
 
-  expect(isPublic("Chapter HQ")).toBe(false);
+  expect(isPublic(HQ)).toBe(false);
 });
