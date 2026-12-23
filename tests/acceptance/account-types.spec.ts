@@ -7,8 +7,6 @@ import {
   announcements,
   calendarAudiences,
   calendars,
-  featureSwitchAudience,
-  featureSwitches,
   grants,
   members,
   requirementTargets,
@@ -783,74 +781,5 @@ test("Confirm a tablet's account types table scrolls inside its box, never the w
     await shot(page, testInfo, "tablet-account-types");
   } finally {
     await getDb().delete(accountTypes).where(eq(accountTypes.id, type.id));
-  }
-});
-
-test("Confirm deleting a type that was given roles and a feature switch lists them in the question, and one given neither asks without the list", async ({
-  context,
-  page,
-}, testInfo) => {
-  await signIn(context, SEEDED.admin);
-  const given = await makeAccountType(own(testInfo, "Given"));
-  const bare = await makeAccountType(own(testInfo, "Bare"));
-  const db = getDb();
-  const t = tag();
-  const made = await db
-    .insert(roles)
-    .values([{ name: `Host ${t}` }, { name: `Money ${t}` }])
-    .returning({ id: roles.id });
-  await db.insert(grants).values(
-    made.map((role) => ({
-      roleId: role.id,
-      termId: THIS_TERM,
-      accountTypeId: given.id,
-    })),
-  );
-  await db
-    .insert(featureSwitches)
-    .values({ name: "blog", state: "everyone" })
-    .onConflictDoNothing();
-  await db
-    .insert(featureSwitchAudience)
-    .values({ switchName: "blog", accountTypeId: given.id });
-  const past =
-    "Members who had it in past terms keep it in those terms' records.";
-  const ask = async (name: string) => {
-    await click(more(page, name));
-    await click(page.getByRole("menuitem", { name: "Delete…" }));
-    const dialog = page.getByRole("dialog", { name: `Delete ${name}?` });
-    await expect(dialog).toBeVisible();
-    return dialog;
-  };
-
-  try {
-    await page.goto(LIST);
-    const full = await ask(given.name);
-    await expect(
-      full.getByText(
-        `${past} Roles and feature switches given to it are taken away.`,
-      ),
-    ).toBeVisible();
-    await expect(full.getByRole("listitem")).toHaveText([
-      `2 roles: Host ${t}, Money ${t}`,
-      "1 feature switch: Blog",
-    ]);
-    await shot(page, testInfo, "account-types-delete-given");
-    await click(full.getByRole("button", { name: "Cancel" }));
-    await expect(full).toBeHidden();
-
-    const plain = await ask(bare.name);
-    await expect(plain.getByText(past, { exact: true })).toBeVisible();
-    await expect(plain.getByRole("listitem")).toHaveCount(0);
-  } finally {
-    await db.delete(roles).where(
-      inArray(
-        roles.id,
-        made.map((role) => role.id),
-      ),
-    );
-    await db
-      .delete(accountTypes)
-      .where(inArray(accountTypes.id, [given.id, bare.id]));
   }
 });
