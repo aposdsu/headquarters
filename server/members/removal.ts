@@ -25,6 +25,7 @@ import {
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { can, type Access } from "../permissions/check.ts";
+import { statusesNotCarried } from "../term-start.ts";
 import { syncTransitions } from "../transitions.ts";
 import { loadMemberNames, memberNameColumns, toMemberName } from "./name.ts";
 import { loadPhotoUrls } from "./photos.ts";
@@ -189,6 +190,19 @@ export async function lostStatuses(
     )
     // Latest first, so the soonest term's is the one kept.
     .orderBy(desc(terms.startsOn));
+  // A term that started without them gives them the last status they had.
+  const missed = await statusesNotCarried(db, "everyone-removed");
+  if (missed.length) {
+    const deleted = await db
+      .select({ id: accountTypes.id, name: accountTypes.name })
+      .from(accountTypes)
+      .where(isNotNull(accountTypes.deletedAt));
+    const nameOf = new Map(deleted.map((t) => [t.id, t.name]));
+    for (const { memberId, accountTypeId } of missed) {
+      const name = nameOf.get(accountTypeId);
+      if (name) rows.push({ memberId, name });
+    }
+  }
   if (!rows.length) return new Map();
   const choices =
     access && can(access, "change-a-members-status")

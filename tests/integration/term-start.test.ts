@@ -1,0 +1,330 @@
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { setDues } from "@/server/actions/dues.ts";
+import {
+  addMember,
+  removeMember,
+  restoreMember,
+} from "@/server/actions/members.ts";
+import { createTerm, deleteTerm, updateTerm } from "@/server/actions/terms.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import {
+  accountTypes,
+  admins,
+  featureSwitches,
+  grants,
+  groups,
+  memberAccountTypes,
+  members,
+  notifications,
+  outbox,
+  positionHolders,
+  positions,
+  rolePermissions,
+  roles,
+  scheduledJob,
+  taskAudiences,
+  tasks,
+  terms,
+  termStartChoices,
+  termStarts,
+} from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { dailyTasks, handlers } from "@/server/jobs/handlers.ts";
+import { lostStatuses } from "@/server/members/removal.ts";
+import { can, loadAccess } from "@/server/permissions/check.ts";
+import { startDueTerms } from "@/server/term-start.ts";
+import { createTestDb } from "../support/db.ts";
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let ids: Record<
+  "spring" | "group" | "position" | "admin" | "officer" | "active",
+  string
+>;
+let saved: string | undefined;
+
+// Chapter time is Pacific here: 7 hours behind UTC in August.
+const NIGHT_BEFORE = "2027-08-23T06:45:00Z";
+const FIRST_MORNING = "2027-08-23T16:00:00Z";
+const at = (iso: string) => pinClock(new Date(iso));
+
+beforeEach(async () => {
+  saved = process.env.APP_SWITCHES;
+  process.env.APP_SWITCHES = "on";
+  t = await createTestDb();
+  at("2027-04-01T19:00:00Z");
+  const db = t.db;
+  await t.client.query(
+    `insert into chapter_settings (name, value) values ('timeZone', '"America/Los_Angeles"')`,
+  );
+  const [spring] = await db
+    .insert(terms)
+    .values({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    })
+    .returning();
+  const [active] = await db
+    .insert(accountTypes)
+    .values({ name: "Active" })
+    .returning();
+  const [group] = await db
+    .insert(groups)
+    .values({ name: "Service" })
+    .returning();
+  const [position] = await db
+    .insert(positions)
+    .values({ groupId: group.id, name: "Historian" })
+    .returning();
+  const [admin, officer] = await db
+    .insert(members)
+    .values([
+      { firstName: "Diego", lastName: "Flores" },
+      { firstName: "Maya", lastName: "Chen" },
+    ])
+    .returning();
+  await db.insert(admins).values({ memberId: admin.id });
+  await db.insert(memberAccountTypes).values(
+    [admin, officer].map((m) => ({
+      memberId: m.id,
+      termId: spring.id,
+      accountTypeId: active.id,
+    })),
+  );
+  await db.insert(positionHolders).values({
+    positionId: position.id,
+    memberId: officer.id,
+    termId: spring.id,
+  });
+  const [role] = await db.insert(roles).values({ name: "Reports" }).returning();
+  await db
+    .insert(rolePermissions)
+    .values({ roleId: role.id, permission: "view-reports" });
+  await db
+    .insert(grants)
+    .values({ roleId: role.id, termId: spring.id, positionId: position.id });
+  ids = {
+    spring: spring.id,
+    group: group.id,
+    position: position.id,
+    admin: admin.id,
+    officer: officer.id,
+    active: active.id,
+  };
+});
+afterEach(async () => {
+  unpinClock();
+  clearSwitchCache();
+  await t.close();
+  if (saved === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = saved;
+});
+
+const actor = () => ({ memberId: ids.admin });
+const done = async <T>(
+  result: Promise<{ ok: true; data: T } | { ok: false }>,
+) => {
+  const r = await result;
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r.data;
+};
+const addFall = async () =>
+  (
+    await done(
+      createTerm(t.db, actor(), {
+        name: "Fall 2027",
+        startsOn: "2027-08-23",
+        endsOn: "2027-12-17",
+      }),
+    )
+  ).id;
+const nightBefore = async (termId: string) => {
+  at(NIGHT_BEFORE);
+  await handlers["term-start"]!({
+    payload: { termId },
+    step: async (_name, run) => void (await run()),
+    db: t.db,
+  });
+};
+const statusIn = async (termId: string, memberId: string) =>
+  (
+    await t.db
+      .select({ id: memberAccountTypes.accountTypeId })
+      .from(memberAccountTypes)
+      .where(
+        and(
+          eq(memberAccountTypes.termId, termId),
+          eq(memberAccountTypes.memberId, memberId),
+        ),
+      )
+  )[0]?.id;
+
+it("is one of the daily tasks, before the ones that read the term today is in", () => {
+  expect(dailyTasks[0]).toBe(startDueTerms);
+});
+
+it("gives an officer who carries on their permissions from midnight, and tells nobody", async () => {
+  const fall = await addFall();
+  const seesReports = async () =>
+    can(await loadAccess(t.db, ids.officer), "view-reports");
+  await nightBefore(fall);
+  // Between terms until midnight, chapter time.
+  expect(await seesReports()).toBe(false);
+  at("2027-08-23T07:00:00Z");
+  expect(await seesReports()).toBe(true);
+  expect(await t.db.select().from(notifications)).toEqual([]);
+  expect(await t.db.select().from(outbox)).toEqual([]);
+});
+
+it("puts the new term's dues on the list of everyone who owes them", async () => {
+  const fall = await addFall();
+  await done(
+    setDues(t.db, actor(), {
+      termId: fall,
+      dueOn: "2027-09-20",
+      amounts: [{ accountTypeId: ids.active, amount: "85" }],
+    }),
+  );
+  await nightBefore(fall);
+  const [task] = await t.db
+    .select()
+    .from(tasks)
+    .where(eq(tasks.duesTermId, fall));
+  expect(task).toBeDefined();
+  const audience = await t.db
+    .select()
+    .from(taskAudiences)
+    .where(eq(taskAudiences.taskId, task.id));
+  expect(audience.map((a) => a.accountTypeId)).toEqual([ids.active]);
+  expect(await statusIn(fall, ids.officer)).toBe(ids.active);
+});
+
+it("keeps what was carried and what was left out", async () => {
+  const fall = await addFall();
+  await t.db.insert(termStartChoices).values({
+    termId: fall,
+    positionId: ids.position,
+    memberId: ids.officer,
+    carry: false,
+  });
+  await nightBefore(fall);
+  const kept = await t.db.select().from(termStartChoices);
+  expect(
+    kept.map((c) => [c.positionId ? "holder" : "grant", c.carry]).sort(),
+  ).toEqual([
+    ["grant", true],
+    ["holder", false],
+  ]);
+});
+
+it("gives someone added in the last minutes before a term their status in it too", async () => {
+  await t.db
+    .update(terms)
+    .set({ endsOn: "2027-08-22" })
+    .where(eq(terms.id, ids.spring));
+  const fall = await addFall();
+  await nightBefore(fall);
+  const id = randomUUID();
+  await done(
+    addMember(t.db, actor(), {
+      id,
+      firstName: "Priya",
+      lastName: "Raman",
+      email: "",
+      accountTypeId: ids.active,
+    }),
+  );
+  expect(await statusIn(ids.spring, id)).toBe(ids.active);
+  expect(await statusIn(fall, id)).toBe(ids.active);
+});
+
+it("asks for a status when someone comes back whose last one was deleted before the term started", async () => {
+  const [gone] = await t.db
+    .insert(accountTypes)
+    .values({ name: "Associate" })
+    .returning();
+  await t.db
+    .update(memberAccountTypes)
+    .set({ accountTypeId: gone.id })
+    .where(eq(memberAccountTypes.memberId, ids.officer));
+  const fall = await addFall();
+  await done(removeMember(t.db, actor(), { memberId: ids.officer }));
+  await t.db
+    .update(accountTypes)
+    .set({ deletedAt: new Date("2027-06-01T19:00:00Z") })
+    .where(eq(accountTypes.id, gone.id));
+  await nightBefore(fall);
+  at(FIRST_MORNING);
+  expect(await statusIn(fall, ids.officer)).toBeUndefined();
+
+  const lost = await lostStatuses(t.db, await loadAccess(t.db, ids.admin));
+  expect(lost.get(ids.officer)?.name).toBe("Associate");
+  expect(
+    await restoreMember(t.db, actor(), { memberId: ids.officer }),
+  ).toMatchObject({
+    ok: false,
+    fieldErrors: { accountTypeId: ["Choose a status."] },
+  });
+  await done(
+    restoreMember(t.db, actor(), {
+      memberId: ids.officer,
+      accountTypeId: ids.active,
+    }),
+  );
+  expect(await statusIn(fall, ids.officer)).toBe(ids.active);
+});
+
+it("lets a term that hasn't started be deleted, with its job", async () => {
+  const fall = await addFall();
+  expect(await t.db.select().from(termStarts)).toHaveLength(1);
+  await done(deleteTerm(t.db, actor(), { termId: fall }));
+  expect(await t.db.select().from(termStarts)).toEqual([]);
+  expect(await t.db.select().from(scheduledJob)).toEqual([]);
+});
+
+it("skips a term that never began when a later one is made current in a break", async () => {
+  await addFall();
+  const next = await done(
+    createTerm(t.db, actor(), {
+      name: "Spring 2028",
+      startsOn: "2028-01-18",
+      endsOn: "2028-05-12",
+    }),
+  );
+  at("2027-06-15T19:00:00Z");
+  await done(
+    updateTerm(t.db, actor(), {
+      termId: next.id,
+      isCurrent: true,
+      replaces: ids.spring,
+    }),
+  );
+  const [start] = await t.db
+    .select()
+    .from(termStarts)
+    .where(eq(termStarts.termId, next.id));
+  expect(start).toMatchObject({
+    fromTermId: ids.spring,
+    carriedByMemberId: ids.admin,
+    carriedBecause: "made-current",
+  });
+  expect(await statusIn(next.id, ids.officer)).toBe(ids.active);
+});
+
+it("does nothing the moment the switch goes off, even on a server that read it a moment ago", async () => {
+  delete process.env.APP_SWITCHES;
+  await t.db.insert(featureSwitches).values([
+    { name: "chapter-setup", state: "everyone" },
+    { name: "start-a-term", state: "everyone" },
+  ]);
+  const fall = await addFall();
+  await t.db
+    .update(featureSwitches)
+    .set({ state: "off" })
+    .where(eq(featureSwitches.name, "start-a-term"));
+  await nightBefore(fall);
+  expect(await statusIn(fall, ids.officer)).toBeUndefined();
+});

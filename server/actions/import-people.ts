@@ -29,6 +29,7 @@ import {
 import { lockMembers } from "../members/lock.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields } from "../profile-fields.ts";
+import { carryStatusChanges } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
   defineAction,
@@ -487,6 +488,11 @@ export const importPeople = defineAction({
           accountTypeId: typeOf(p),
         })),
       );
+      await carryStatusChanges(
+        tx,
+        term.id,
+        people.map((p) => ({ memberId: p.id, from: undefined, to: typeOf(p) })),
+      );
       const answers = people.flatMap((p) =>
         p.apoonline
           ? reader
@@ -526,7 +532,7 @@ export const importPeople = defineAction({
             }),
           ),
         });
-      await tx
+      const given = await tx
         .insert(memberAccountTypes)
         .values(
           read.map((m) => ({
@@ -535,7 +541,17 @@ export const importPeople = defineAction({
             accountTypeId: typeOf({ apoonline: m.person }),
           })),
         )
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning();
+      await carryStatusChanges(
+        tx,
+        term.id,
+        given.map((g) => ({
+          memberId: g.memberId,
+          from: undefined,
+          to: g.accountTypeId,
+        })),
+      );
       const answers = read.flatMap((m) =>
         m.answers.map((a) => ({ memberId: m.person.memberId, ...a })),
       );

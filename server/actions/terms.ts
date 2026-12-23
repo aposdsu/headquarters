@@ -7,6 +7,7 @@ import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { terms } from "../db/schema.ts";
 import { termUsage } from "../term-records.ts";
+import { afterTermChange, beforeTermChange } from "../term-start.ts";
 import {
   defineAction,
   InvalidInput,
@@ -128,8 +129,9 @@ export const createTerm = defineAction({
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     if (input.isCurrent) await lockTerms(tx);
+    await beforeTermChange(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
     const [term] = await tx
@@ -140,7 +142,11 @@ export const createTerm = defineAction({
         endsOn: input.endsOn,
       })
       .returning({ id: terms.id, name: terms.name });
-    if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
+    await afterTermChange(tx, term.id, "created", actor.memberId);
+    if (input.isCurrent) {
+      await makeCurrent(tx, term.id, input.replaces);
+      await afterTermChange(tx, term.id, "made-current", actor.memberId);
+    }
     return term;
   },
   audit: audit("Created a term"),
@@ -156,8 +162,11 @@ export const updateTerm = defineAction({
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
-  run: async ({ tx, input }) => {
-    if (input.isCurrent) await lockTerms(tx);
+  run: async ({ tx, actor, input }) => {
+    if (input.isCurrent) {
+      await lockTerms(tx);
+      await beforeTermChange(tx);
+    }
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })
       .from(terms)
@@ -175,6 +184,9 @@ export const updateTerm = defineAction({
     // none, requirements would be empty.
     if (input.isCurrent === true) {
       await makeCurrent(tx, term.id, input.replaces);
+      if (!term.isCurrent) {
+        await afterTermChange(tx, term.id, "made-current", actor.memberId);
+      }
     }
     if (input.isCurrent === false && term.isCurrent) {
       throw new InvalidInput(
@@ -199,7 +211,8 @@ export const changeTermDates = defineAction({
   permission: "change-term-dates",
   feature: "chapter-setup",
   lastAdminCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    await beforeTermChange(tx);
     const [term] = await tx
       .select({
         id: terms.id,
@@ -223,6 +236,7 @@ export const changeTermDates = defineAction({
       .update(terms)
       .set({ startsOn: input.startsOn, endsOn: input.endsOn })
       .where(eq(terms.id, term.id));
+    await afterTermChange(tx, term.id, "dates-changed", actor.memberId);
     return term;
   },
   audit: audit("Changed a term's dates"),
