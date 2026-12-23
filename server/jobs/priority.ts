@@ -13,6 +13,9 @@ const AT_ONCE = [
   "email-change-confirm",
   "email-change-notice",
   "email-changed",
+  // Someone was signed out or lost Messages, and is still connected to it.
+  "messages-follow",
+  "messages-access",
 ];
 
 /** Invitations sent by hand, and what replaces one. */

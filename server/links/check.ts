@@ -1,3 +1,4 @@
+import { isSignInPage, readableUrl } from "../../lib/links/address.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { driveFileId, readDriveFile } from "../shared-files/drive.ts";
@@ -7,7 +8,7 @@ import {
   type FileKind,
 } from "../shared-files/kinds.ts";
 import { readLinkPreview, type LinkPreview } from "./preview.ts";
-import { readUrl, readableUrl } from "./reader.ts";
+import { readUrl } from "./reader.ts";
 
 // Whether a link to a file opens for anyone, without signing in: what the
 // Add file dialogs check before a file can be added by link, what linking
@@ -16,26 +17,6 @@ import { readUrl, readableUrl } from "./reader.ts";
 // reading only the status and headers, so a file is never downloaded.
 
 export type LinkOpens = "public" | "sign-in" | "not-found" | "unreachable";
-
-const SIGN_IN_HOSTS = new Set([
-  "accounts.google.com",
-  "login.microsoftonline.com",
-  "login.microsoft.com",
-  "login.live.com",
-  "account.live.com",
-  "appleid.apple.com",
-  "signin.aws.amazon.com",
-]);
-const SIGN_IN_PATH =
-  /(^|\/)(login|log-in|log_in|signin|sign-in|sign_in|servicelogin|sso)(\/|\.|$)/i;
-
-/** Whether an address is a sign-in page, by its host or its path. */
-export function isSignInPage(url: URL): boolean {
-  return (
-    SIGN_IN_HOSTS.has(url.hostname.toLowerCase()) ||
-    SIGN_IN_PATH.test(url.pathname)
-  );
-}
 
 /** What opening a link as a stranger found, and the kind of content it gave. */
 export type LinkReach = {

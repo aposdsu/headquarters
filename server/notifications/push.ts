@@ -7,7 +7,8 @@ import type { Database } from "../db/index.ts";
 import { notifications, pushSubscriptions } from "../db/schema.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import { isOn } from "../features/check.ts";
-import type { Handler } from "../jobs/outbox.ts";
+import { transactionThenDeliver, type Handler } from "../jobs/outbox.ts";
+import { membersChanged } from "../messages/access.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
@@ -176,6 +177,9 @@ export function createPushHandler(
             if (refusal === null) throw error;
             if (refusal === "gone") {
               await db.delete(pushSubscriptions).where(device);
+              await transactionThenDeliver(db, (tx) =>
+                membersChanged(tx, [row.memberId]),
+              );
               return;
             }
             // Sending it again can't help, so it isn't tried again.
