@@ -196,6 +196,19 @@ export function createStandIn({
     state.kind === "chapter" ||
     state.startedBy === memberId ||
     items.some((item) => item.kind === "message");
+  /** Whether it's on this person's list. One they left isn't, nor one they're out of with nothing to read. */
+  const isListed = (chat: Chat, person: ChatPerson) => {
+    const { kind, startedBy } = chat.state;
+    if (person.leftHow === "left" || !isTold(chat, person.memberId))
+      return false;
+    return (
+      person.inChat ||
+      kind === "event" ||
+      kind === "chapter" ||
+      startedBy === person.memberId ||
+      visible(chat, person).some((item) => item.kind === "message")
+    );
+  };
   /** Who's in it now, which someone who's out of it isn't told. */
   const peopleView = (chat: Chat, viewer: ChatPerson) =>
     viewer.inChat
@@ -447,7 +460,7 @@ export function createStandIn({
   /** Keeps how far this member has read, and tells all their tabs. */
   function readTo(chat: Chat, person: ChatPerson, n: number) {
     chat.read.set(person.memberId, n);
-    tellChat(chat, person);
+    if (isTold(chat, person.memberId)) tellChat(chat, person);
   }
 
   /** Tells all of someone's tabs how a chat is for them now. */
@@ -470,8 +483,7 @@ export function createStandIn({
     const all = [...chats.values()]
       .flatMap((chat) => {
         const person = personIn(chat, memberId);
-        if (!person || person.leftHow === "left") return [];
-        if (!isTold(chat, memberId)) return [];
+        if (!person || !isListed(chat, person)) return [];
         const state = known(chat, person);
         const names = othersIn(state, person).map((p) => p.name);
         return [
