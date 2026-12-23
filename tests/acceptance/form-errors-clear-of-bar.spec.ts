@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { groups } from "../../server/db/schema.ts";
+import {
+  grants,
+  groups,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { pickAudience } from "./audience-picker-helpers";
@@ -17,7 +23,7 @@ import {
   scrollToTheEnd,
 } from "./form-errors-helpers";
 import { grantOnly } from "./invitations-helpers";
-import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase } from "./shell-helpers";
 import {
   makeFormTask,
@@ -317,5 +323,144 @@ test("Confirm choosing a group deleted since the form opened puts focus on Who c
     page,
     form.see,
     page.getByText("A choice here was removed. Choose again."),
+  );
+});
+
+const TIME_TYPO = "Enter a time like 2:30 PM.";
+
+/** Types a time that can't be read, then leaves the field. */
+async function typeBadTime(page: Page, label: string) {
+  const time = page.getByRole("combobox", { name: label, exact: true });
+  await time.fill("abc");
+  await time.press("Tab");
+  await expect(time).toHaveAttribute("aria-invalid", "true");
+  return time;
+}
+
+test("Confirm saving with a sign-ups time that can't be read puts focus on it without opening its list over the message", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const form = await openNewEvent(page);
+  await form.title.fill(`Time ${tag()}`);
+  await chooseOption(form.pick, form.requirement);
+  await form.credit.fill("1");
+  const time = await typeBadTime(page, "Sign-ups open time");
+  await scrollToTheEnd(page);
+  await click(saveButton(page, "Create event"));
+
+  const why = page.getByText(TIME_TYPO).filter({ visible: true });
+  await expect(why).toHaveCount(1);
+  await expectClearOfBar(page, time, why);
+  await expect(time).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+
+  // It still opens when asked for.
+  await click(time);
+  await expect(time).toHaveAttribute("aria-expanded", "true");
+  await time.press("Escape");
+  await expect(time).toHaveAttribute("aria-expanded", "false");
+  await time.press("ArrowDown");
+  await expect(time).toHaveAttribute("aria-expanded", "true");
+});
+
+test("Confirm an event made all day after a start time that can't be read saves", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const form = await openNewEvent(page);
+  const name = `All day ${tag()}`;
+  await form.title.fill(name);
+  await chooseOption(form.pick, form.requirement);
+  await form.credit.fill("1");
+  await typeBadTime(page, "Start time");
+  await page.getByRole("checkbox", { name: "All day" }).check();
+  await click(saveButton(page, "Create event"));
+
+  await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+  await expect(
+    page.getByRole("heading", { name, level: 1 }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(page.getByText(TIME_TYPO).filter({ visible: true })).toHaveCount(
+    0,
+  );
+});
+
+test("Confirm granting a role someone already has puts focus on the Give it to box, with why clear of the bar", async ({
+  context,
+  page,
+}) => {
+  const db = getDb();
+  const t = tag();
+  const person = await makeMember({ lastName: `Held${t}` });
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Held role ${t}` })
+    .returning({ id: roles.id });
+  try {
+    await db
+      .insert(rolePermissions)
+      .values({ roleId: role!.id, permission: "edit-all-calendars" });
+    await db
+      .insert(grants)
+      .values({ roleId: role!.id, termId: THIS_TERM, memberId: person.id });
+    await signIn(context, SEEDED.admin);
+    await page.goto("/permissions/grants/new");
+    await page
+      .getByLabel("Role", { exact: true })
+      .selectOption({ label: `Held role ${t}` });
+    const holder = page.getByRole("combobox", { name: /Give it to/ });
+    await click(holder);
+    await page.keyboard.type(person.lastName);
+    await click(
+      page.getByRole("option", { name: new RegExp(person.lastName) }).first(),
+    );
+    // A phone's sheet closes with Done; a popover closes with Escape.
+    const done = page.getByRole("button", { name: "Done" });
+    if (await done.isVisible()) await click(done);
+    else await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await scrollToTheEnd(page);
+    await click(saveButton(page, "Grant role"));
+
+    await expectClearOfBar(
+      page,
+      holder,
+      page.getByText(/is already granted to/),
+    );
+  } finally {
+    await db.delete(roles).where(eq(roles.id, role!.id));
+  }
+});
+
+test("Confirm a calendar for an account type deleted since the form opened says why under the account types", async ({
+  context,
+  page,
+}) => {
+  const type = await makeAccountType(`Gone type ${tag()}`);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/settings/chapter/calendars/new");
+  await page.getByLabel("Name", { exact: true }).fill(`Cal ${tag()}`);
+  await chooseOption(
+    page.getByLabel("Who can see it", { exact: true }),
+    "Some account types",
+  );
+  const mine = page.getByRole("checkbox", { name: new RegExp(type.name) });
+  await click(mine);
+  // Actives start ticked: only the type about to go is left.
+  await click(page.getByRole("checkbox", { name: /^Actives\b/ }));
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await getDb().$client.query(
+    "update account_types set deleted_at = now() where id = $1",
+    [type.id],
+  );
+  await click(saveButton(page, "Create calendar"));
+
+  const why = page.getByText("Choose at least one account type.");
+  await expect(why).toBeVisible();
+  expect((await why.boundingBox())!.y).toBeGreaterThan(
+    (await mine.boundingBox())!.y,
   );
 });
