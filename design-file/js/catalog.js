@@ -660,7 +660,7 @@ window.CATALOG = (function () {
         sr('Take someone off the list', 'ev-org', { overlay: 'takeoff' }, { viewport: true }),
         sr('Joining the waiting list: a spot comes at once', 'event', { id: 'e2', overlay: 'waitsheet' }, { viewport: true }),
         sr('Joining while members can choose Ask me first', 'event', { id: 'e2', overlay: 'waitsheet', choose: true }, { viewport: true }),
-        sr('On the waiting list', 'event', { id: 'e2', my: 'waiting' }), sr('On the waiting list, having chosen Ask me first', 'event', { id: 'e2', my: 'waiting', ask: true })]),
+        sr('On the waiting list', 'event', { id: 'e2', my: 'waiting' }), sr('On the waiting list, having chosen Ask me first', 'event', { id: 'e2', my: 'waiting', ask: true }), sr('On the waiting list, and the event has room again', 'event', { id: 'e2', my: 'waiting', room: true })]),
       g('Who can edit an event', 'DESIGN.md › The event page for organisers › Who gets which; The event form (Kingsley, 2026-12-17)', [
         sr('An organiser who can’t edit it: Share and Add guests only', 'ev-org', { noEdit: true }),
         sr('Cancel after it started, while the chapter allows it', 'ev-org', { id: 'p1', my: 'closed', files: null, guests: false, lateCancel: true, overlay: 'cancel' }, { viewport: true }),
