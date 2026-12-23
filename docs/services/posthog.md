@@ -33,16 +33,16 @@ Events go to `https://us.i.posthog.com`, with the project's public token [T1].
 | Answer | Meaning | What happens |
 |---|---|---|
 | 200 | Taken | Nothing |
-| 200 with `exceptions_over_quota` beside an error, or `quota_limited` on the older address | Over the plan's amount, so that part wasn't kept [T2, T3] | Lost |
+| 200 with `exceptions_over_quota` beside an error, or `quota_limited` on the older address | Over the plan's amount, so that part wasn't kept [T2, T3] | Lost. **For an error from HQ's server,** the System page says so for a month |
 | 400 | An event is broken. **The whole request is refused,** the good ones too [T1] | Lost |
-| 402 | On the newer address: over the amount, and nothing left to keep [T3] | Lost |
+| 402 | On the newer address: over the amount, and nothing left to keep [T3] | The same |
 | 5xx, or no answer | PostHog's own trouble | **Unknown:** how often the packages try again. *Find out:* read their code, or stop a local server in the middle |
 
 **Which address:** the server's package, `posthog-node` 6.8.4, uses PostHog's newer one, `/i/v1/analytics/events`. That was seen by running it. **Unknown:** which one the browser's package uses. *Find out:* look at one request in the browser on the live site. Recordings have an amount of their own, and only the browser sees that answer.
 
 A request can be 20 MB at most [T1].
 
-**What a person notices:** nothing, in every case.
+**What a person notices:** members, nothing. The system admin sees on the System page: "PostHog dropped an error report on ...", with the day, and that new ones may not arrive until the month starts again. HQ notes it at most once a day (`server/errors.ts`, `server/error-quota.ts`).
 
 ## When an answer is lost
 
