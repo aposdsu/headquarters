@@ -2,18 +2,21 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import type { Database } from "../db/index.ts";
-import { Waiting } from "../jobs/outbox.ts";
+import { deliverSoon, Waiting } from "../jobs/outbox.ts";
 import {
+  askLater,
   clearStopped,
-  mayAskAgain,
+  isLimit,
+  letOthersAsk,
+  mayAsk,
   noteStopped,
+  stopsEverything,
   stopsOf,
   type Service,
   type StopReason,
 } from "../stopped.ts";
 import {
   markGoogleConnectionBroken,
-  clearSignInRefused,
   noteGoogleRefused,
   readRefreshToken,
   type GoogleAccount,
@@ -247,7 +250,7 @@ export async function googleAnswer(
   request: GoogleRequest,
   deps: GoogleDeps = {},
 ): Promise<Answer> {
-  const { db, account, url, method = "GET", headers, body, once } = request;
+  const { db, account } = request;
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
@@ -256,29 +259,74 @@ export async function googleAnswer(
   if (!connection) throw new GoogleConnectionBroken(account);
 
   const stops = await stopsOf(db, ["client", account]);
-  // Reported once, however much work is refused.
+  // The stopped services that this call is the one to ask again.
+  const asking = new Set<Service>();
+  for (const { service, reason } of stops) {
+    if (!stopsEverything(reason) || request.evenIfStopped) continue;
+    // Put back since, so nobody has refused it yet.
+    if (reason === "missing" && missingSettings(env).length === 0) continue;
+    if (await mayAsk(db, service)) {
+      asking.add(service);
+      continue;
+    }
+    for (const other of asking) await letOthersAsk(db, other);
+    throw new GoogleStopped(account, reason);
+  }
   const stop = async (service: Service, reason: StopReason, error: Error) => {
-    if (await noteStopped(db, service, reason)) {
+    const isNew = await noteStopped(db, service, reason, {
+      asked: asking.delete(service),
+    });
+    // Reported once, however much work is refused.
+    if (isNew) {
       errors.captureException(error, {
         properties: { account, stopped: `${service}: ${reason}` },
       });
     }
     return error;
   };
+  const clear = async (
+    service: Service,
+    isOver: (r: StopReason) => boolean,
+  ) => {
+    const over = stops
+      .filter((s) => s.service === service && isOver(s.reason))
+      .map((s) => s.reason);
+    if (over.length === 0) return;
+    asking.delete(service);
+    // Everything that waited goes, not only this.
+    if (await clearStopped(db, service, over)) await deliverSoon();
+  };
+  try {
+    return await ask(request, deps, { connection, env, errors, stop, clear });
+  } finally {
+    // Google didn't say either way, such as while it's down.
+    for (const service of asking) await askLater(db, service);
+  }
+}
+
+type Asking = {
+  connection: { refreshToken: string; stored: string };
+  env: Env;
+  errors: ErrorClient;
+  stop: (service: Service, reason: StopReason, error: Error) => Promise<Error>;
+  clear: (
+    service: Service,
+    isOver: (reason: StopReason) => boolean,
+  ) => Promise<void>;
+};
+
+async function ask(
+  request: GoogleRequest,
+  deps: GoogleDeps,
+  { connection, env, errors, stop, clear }: Asking,
+): Promise<Answer> {
+  const { db, account, url, method = "GET", headers, body, once } = request;
   if (missingSettings(env).length > 0) {
     throw await stop(
       "client",
       "missing",
       new GoogleStopped(account, "missing"),
     );
-  }
-  for (const { service, reason } of stops) {
-    // One that was missing is back, so nobody has refused it yet.
-    if (reason === "missing") continue;
-    if (!STOPS_EVERYTHING.has(reason) || request.evenIfStopped) continue;
-    if (!(await mayAskAgain(db, service))) {
-      throw new GoogleStopped(account, reason);
-    }
   }
 
   // ponytail: a new access token for every request; cache it until it
@@ -316,9 +364,7 @@ export async function googleAnswer(
     );
   }
   const { access_token } = checked(tokenResponse, TokenAnswer);
-  if (stops.some((s) => s.service === "client")) {
-    await clearStopped(db, "client");
-  }
+  await clear("client", () => true);
 
   const response = await call(
     url,
@@ -335,39 +381,54 @@ export async function googleAnswer(
     errors,
     once,
   );
-  if (lacksPermission(response)) {
-    const error = new GoogleNeedsPermission(account);
-    // Reported once, however much work needs it.
-    const isSignIn = response.status === 401;
-    if (await noteGoogleRefused(db, account, connection.stored, isSignIn)) {
-      errors.captureException(error, { properties: { account } });
-    }
-    throw error;
+  // The token was made a moment ago, so a 401 is never about its age.
+  if (response.status === 401) {
+    throw await stop(account, "sign-in", new GoogleStopped(account, "sign-in"));
   }
   if (refusedByWorkspace(response)) {
     const why = account === "sending" ? "gmail-off" : "not-allowed";
     throw await stop(account, why, new GoogleStopped(account, why));
   }
-  const full = usedUp(response, account, method);
+  // Any other answer is about what was asked, so the account can be used.
+  await clear(account, stopsEverything);
+  const change = changeOf(method, url);
+  if (lacksPermission(response)) {
+    const error = new GoogleNeedsPermission(account);
+    // Reported once, however much work needs it.
+    if (await noteGoogleRefused(db, account, connection.stored)) {
+      errors.captureException(error, { properties: { account } });
+    }
+    // The account can still read its mailbox, but no email goes out.
+    if (account === "sending" && change) {
+      await noteStopped(db, account, "permission");
+    }
+    throw error;
+  }
+  const full = change && usedUp(response, account, change);
   if (full) {
     const { status } = response;
     const reason = reasonOf(response.json);
     throw await stop(
       account,
       full,
-      full === "limit"
+      isLimit(full)
         ? new GoogleCalendarLimit(status, reason)
         : new GoogleRequestFailed(status, reason),
     );
   }
   refuseFailed(response);
-  if (connection.refused) {
-    await clearSignInRefused(db, account, connection.stored);
-  }
-  if (
-    stops.some((s) => s.service === account && isOver(s.reason, method, url))
-  ) {
-    await clearStopped(db, account);
+  if (change) {
+    await clear(
+      account,
+      (reason) =>
+        reason === "limit" ||
+        reason === "permission" ||
+        reason === `limit-${change}` ||
+        // An event that emails its guests is a change to an event as well.
+        (reason === "limit-events" && change === "invitations") ||
+        (change === "upload" &&
+          (reason === "storage-full" || reason === "drive-full")),
+    );
   }
   return response;
 }
@@ -378,23 +439,21 @@ export const missingSettings = (env: Env = process.env) =>
     ["GOOGLE_INTERNAL_CLIENT_ID", "GOOGLE_INTERNAL_CLIENT_SECRET"] as const
   ).filter((name) => !env[name]);
 
-/** The reasons that refuse whatever is asked. The rest only stop some of it. */
-const STOPS_EVERYTHING = new Set<StopReason>([
-  "refused",
-  "deleted",
-  "missing",
-  "gmail-off",
-  "not-allowed",
-]);
-
-/** Whether a call that worked shows that what stopped the account is over. */
-function isOver(reason: StopReason, method: string, url: string): boolean {
-  // Reading goes on while a limit on changes lasts, and everything but
-  // uploading while Drive is full.
-  if (reason === "limit") return method !== "GET";
-  return (
-    STOPS_EVERYTHING.has(reason) || new URL(url).pathname.includes("/upload/")
-  );
+/**
+ * What a call changes, as far as Google's limits tell changes apart, or null
+ * for one that only reads: those go on while a limit on changes lasts.
+ */
+type Change =
+  "events" | "invitations" | "sharing" | "calendars" | "upload" | "other";
+function changeOf(method: string, url: string): Change | null {
+  if (method === "GET") return null;
+  const { pathname, searchParams } = new URL(url);
+  if (pathname.includes("/upload/")) return "upload";
+  if (/\/acl(\/|$)/.test(pathname)) return "sharing";
+  if (pathname.includes("/events")) {
+    return searchParams.get("sendUpdates") === "all" ? "invitations" : "events";
+  }
+  return /\/calendars(\/|$)/.test(pathname) ? "calendars" : "other";
 }
 
 /** What the sign-in address answers when HQ's own details are no good. */
@@ -422,11 +481,15 @@ const refusedByWorkspace = ({ status, json }: Answer) =>
 function usedUp(
   { status, json }: Answer,
   account: GoogleAccount,
-  method: string,
+  change: Change,
 ): StopReason | null {
-  if (status !== 403 || method === "GET") return null;
+  if (status !== 403) return null;
   const reason = reasonOf(json);
-  if (account === "calendar" && reason === "quotaExceeded") return "limit";
+  if (account === "calendar" && reason === "quotaExceeded") {
+    return change === "upload" || change === "other"
+      ? "limit-events"
+      : `limit-${change}`;
+  }
   if (account !== "files") return null;
   if (reason === "storageQuotaExceeded") return "storage-full";
   return reason === "teamDriveFileLimitExceeded" ? "drive-full" : null;
@@ -434,13 +497,10 @@ function usedUp(
 
 /**
  * Whether Google refused for want of a permission. It has more than one way to
- * say so: the reason seen from Calendar and Drive, the one in Google's shared
- * list of errors, and Gmail's, whose page names a 401 for a sign-in that is
- * invalid or lacks a permission. The token was made a moment ago, so a 401 is
- * never about its age, and connecting the account again is the way out of both.
+ * say so: the reason seen from Calendar and Drive, and the one in Google's
+ * shared list of errors.
  */
 function lacksPermission({ status, json }: Answer): boolean {
-  if (status === 401) return true;
   if (status !== 403) return false;
   return (
     reasonOf(json) === "insufficientPermissions" ||

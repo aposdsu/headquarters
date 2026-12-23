@@ -3,6 +3,7 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { jobCalls } from "../db/schema.ts";
+import { askAllAgain } from "../google/ask-again.ts";
 import { logError } from "../log.ts";
 import type { DailyTask } from "./handlers.ts";
 import {
@@ -74,6 +75,7 @@ export async function handleSweep(
   if (!(await fromQStash(request, qstash))) return refused();
   await countCall(db);
   await checkJobs(db);
+  await askAllAgain(db);
   await handOverJobs(db, qstash);
   // Every pending row, including ones deliveries gave up on. One still
   // failing waits for tomorrow rather than repeating the whole sweep.

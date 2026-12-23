@@ -10,6 +10,7 @@ export async function GET() {
   await connection();
   return Response.json(
     { email: await emailState(getDb()) },
-    { headers: { "Cache-Control": "no-store" } },
+    // The same for everyone, so Vercel answers most of them itself.
+    { headers: { "Cache-Control": "public, max-age=0, s-maxage=30" } },
   );
 }

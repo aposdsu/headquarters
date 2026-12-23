@@ -2,10 +2,21 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { adminsWarning, pushWarning } from "@/server/admins-warning.ts";
-import { pinClock, unpinClock } from "@/server/clock.ts";
-import { chapterSettings, outbox } from "@/server/db/schema.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
+import {
+  accounts,
+  chapterSettings,
+  outbox,
+  scheduledJob,
+} from "@/server/db/schema.ts";
+import {
+  RESET_EMAIL_KIND,
+  resetEmailKey,
+  sendPasswordResetEmail,
+} from "@/server/email/password-reset.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import { emailState } from "@/server/email/state.ts";
+import { askAgainAtItsTime, askAllAgain } from "@/server/google/ask-again.ts";
 import { googleRequest } from "@/server/google/client.ts";
 import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
@@ -18,8 +29,13 @@ import { tryNow } from "@/server/google/try-now.ts";
 import { googleWarning } from "@/server/google/warning.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { dropOldTries } from "@/server/rate-limit.ts";
-import { startUpload } from "@/server/shared-files/uploads.ts";
-import { clearStopped, noteStopped, stopsOf } from "@/server/stopped.ts";
+import { shareUpload, startUpload } from "@/server/shared-files/uploads.ts";
+import {
+  ASK_AGAIN_KIND,
+  clearStopped,
+  noteStopped,
+  stopsOf,
+} from "@/server/stopped.ts";
 import { createTestDb } from "../support/db.ts";
 
 // What stops HQ's work at Google: noted at the first refusal, shown until
@@ -130,7 +146,7 @@ describe("each refusal that only a person or time can change", () => {
     [
       "calendar",
       refuses(403, "quotaExceeded"),
-      "limit",
+      "limit-calendars",
       "paused",
       /calendar changes was reached on Mar 14 .* by Mon, Mar 15 at 6:00 AM\.$/,
     ],
@@ -168,9 +184,9 @@ describe("each refusal that only a person or time can change", () => {
       pinClock(new Date(START.getTime() + 2 * DAY + HOUR));
       api = works;
       await ask(account);
-      const now = (await status())[account];
-      expect(now.state).toBe("connected");
-      expect(now.stopped).toBeUndefined();
+      const after = (await status())[account];
+      expect(after.state).toBe("connected");
+      expect(after.stopped).toBeUndefined();
       // The other accounts were never in it.
       expect(await stopsOf(t.db, ["sending", "calendar", "files"])).toEqual([]);
     },
@@ -239,6 +255,239 @@ it("a limit on calendar changes stays while reading works, and full storage whil
   expect((await status()).files.state).toBe("refused");
 });
 
+/** The reset email someone asked for, as Better Auth's hook queues it. */
+async function askForReset(id: string) {
+  const requestId = crypto.randomUUID();
+  await t.db.insert(accounts).values({
+    id,
+    name: id,
+    email: `${id}@example.test`,
+  });
+  await t.db.insert(outbox).values({
+    key: resetEmailKey(requestId),
+    kind: RESET_EMAIL_KIND,
+    payload: { requestId, accountId: id, url: "https://hq.example.test/r" },
+  });
+}
+const sends = () => calls.filter((c) => c.method === "POST").length;
+const handlers = {
+  [RESET_EMAIL_KIND]: sendPasswordResetEmail((input) =>
+    sendEmails(input, deps),
+  ),
+  [ASK_AGAIN_KIND]: askAgainAtItsTime(deps),
+  "group-email": ({ payload }: { payload: unknown }) =>
+    sendEmails(
+      {
+        db: t.db,
+        jobKey: (payload as { key: string }).key,
+        emails: [
+          {
+            kind: "group-email",
+            to: { address: `${(payload as { key: string }).key}@example.test` },
+            subject: "s",
+            text: "t",
+            html: "h",
+          },
+        ],
+      },
+      deps,
+    ),
+  "bounce-check": async () => {},
+};
+const deliverAll = (forJob?: string) =>
+  processOutbox(t.db, handlers, { forJob });
+const minutes = (at: Date) => (at.getTime() - START.getTime()) / 60_000;
+const jobs = async () =>
+  (await t.db.select().from(scheduledJob))
+    .filter((j) => j.kind === ASK_AGAIN_KIND && !j.queuedAt)
+    .sort((a, b) => a.runAt.getTime() - b.runAt.getTime());
+/** The times booked to ask again that haven't come, in minutes from the start. */
+const booked = async () => (await jobs()).map((j) => minutes(j.runAt));
+/** Plays only what's booked, as if nobody used HQ, up to this many minutes. */
+async function nobodySaves(until: number) {
+  for (;;) {
+    const [next] = await jobs();
+    if (!next || minutes(next.runAt) > until) return;
+    // QStash may call a moment early.
+    pinClock(new Date(next.runAt.getTime() - 30_000));
+    await deliverAll(next.key);
+  }
+}
+
+describe("asking again", () => {
+  const refuseSignIn = () =>
+    Response.json({ error: "invalid_client" }, { status: 401 });
+
+  it("one odd refusal, then nobody saves anything: the password link still goes out in time", async () => {
+    let asked = 0;
+    signIn = () =>
+      asked++ === 0 ? refuseSignIn() : Response.json({ access_token: "a" });
+    await askForReset("pat");
+    await deliverAll();
+    expect(sends()).toBe(0);
+    expect(await booked()).toEqual([25]); // 9:45, the first slot after 15 minutes
+    await nobodySaves(60);
+    expect(sends()).toBe(1);
+    expect((await status()).sending.state).toBe("connected");
+    const rows = await t.db.select().from(outbox);
+    expect(rows.every((r) => r.doneAt)).toBe(true);
+  });
+
+  it("asks at growing intervals, one time each, and the daily sweep whatever the time", async () => {
+    signIn = refuseSignIn;
+    await t.db.insert(outbox).values(
+      ["a", "b", "c"].map((key) => ({
+        key,
+        kind: "group-email",
+        payload: { key },
+      })),
+    );
+    let tokens = 0;
+    signIn = () => {
+      tokens++;
+      return refuseSignIn();
+    };
+    await deliverAll();
+    const at = [];
+    for (let i = 0; i < 5; i++) {
+      const [next] = await booked();
+      at.push(next);
+      await nobodySaves(next!);
+    }
+    // 15 minutes, 30, an hour, then two, each to its quarter hour.
+    expect(at).toEqual([25, 55, 115, 235, 355]);
+    expect(tokens).toBe(6);
+    expect(reported).toHaveBeenCalledTimes(1);
+
+    vi.stubGlobal("fetch", deps.fetch);
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    signIn = () => Response.json({ access_token: "a" });
+    await askAllAgain(t.db);
+    expect(await stopsOf(t.db, ["client"])).toEqual([]);
+  });
+
+  it("a new password link gets its one try at once, and when it goes the rest follow", async () => {
+    signIn = refuseSignIn;
+    await t.db
+      .insert(outbox)
+      .values({ key: "a", kind: "group-email", payload: { key: "a" } });
+    await deliverAll();
+    pinClock(new Date(START.getTime() + 2 * 60_000));
+    let tokens = 0;
+    signIn = () => {
+      tokens++;
+      return refuseSignIn();
+    };
+    await askForReset("pat");
+    await deliverAll();
+    await deliverAll();
+    expect(tokens).toBe(1);
+
+    signIn = () => Response.json({ access_token: "a" });
+    await askForReset("sam");
+    await deliverAll();
+    await deliverAll();
+    expect(sends()).toBe(3);
+  });
+
+  it("books another time when Google is down as it's asked", async () => {
+    api = refuses(403, "domainPolicy");
+    await expect(ask("sending")).rejects.toThrow();
+    api = () => new Response("{}", { status: 503 });
+    await nobodySaves(25);
+    expect(await booked()).toEqual([40]);
+    expect((await status()).sending.stopped!.since).toEqual(START);
+  });
+});
+
+it("a refused sign-in reads as disconnected, with since when, until it works or it's connected again", async () => {
+  for (const again of ["works", "connected"]) {
+    api = refuses(401, "authError");
+    await expect(ask("calendar")).rejects.toThrow();
+    const { calendar } = await status();
+    expect(calendar).toMatchObject({
+      state: "broken",
+      brokenAt: now(),
+      missingAccess: false,
+    });
+    expect(googleWarning(await status())).toMatchObject({
+      lead: "HQ can't update calendars.",
+      text: "Google ended its access to the calendar account.",
+    });
+    api = works;
+    if (again === "works") {
+      pinClock(new Date(START.getTime() + HOUR));
+      await ask("calendar");
+    } else {
+      await saveGoogleConnection(
+        t.db,
+        {
+          account: "calendar",
+          email: "calendar@example.test",
+          refreshToken: "r2",
+          scopes: GOOGLE_ACCOUNTS.calendar.scopes,
+        },
+        env,
+      );
+    }
+    expect((await status()).calendar.state).toBe("connected");
+  }
+});
+
+it("a limit on one kind of calendar change isn't over when another kind works", async () => {
+  const change = (path: string, method = "POST") =>
+    googleRequest(
+      {
+        db: t.db,
+        account: "calendar",
+        url: `https://www.googleapis.com/calendar/v3/calendars${path}`,
+        method,
+        schema: z.object({}),
+      },
+      deps,
+    );
+  const invite = () => change("/c/events?sendUpdates=all");
+  api = refuses(403, "quotaExceeded");
+  await expect(invite()).rejects.toThrow();
+  api = works;
+  await change("/c/events?sendUpdates=none");
+  await change("/c/acl");
+  await change("");
+  expect((await status()).calendar.state).toBe("paused");
+  await invite();
+  expect((await status()).calendar.state).toBe("connected");
+});
+
+it("email counts as stopped for the permission to send, not for the one to read", async () => {
+  api = refuses(403, "insufficientPermissions");
+  await expect(ask("sending", "GET")).rejects.toThrow();
+  expect(await emailState(t.db, env)).toBe("works");
+  await expect(ask("sending")).rejects.toThrow();
+  expect(await emailState(t.db, env)).toBe("stopped");
+});
+
+it("Try now asks nothing when nothing is stopped, only so often, and as an account that can answer", async () => {
+  expect(await tryNow(t.db, "client", deps)).toMatchObject({ works: true });
+  expect(calls).toEqual([]);
+
+  api = refuses(403, "domainPolicy");
+  await expect(ask("sending")).rejects.toThrow();
+  signIn = () => Response.json({ error: "invalid_client" }, { status: 401 });
+  await expect(ask("files")).rejects.toThrow();
+  signIn = () => Response.json({ access_token: "a" });
+  calls = [];
+  api = works;
+  expect(await tryNow(t.db, "client", deps)).toMatchObject({ works: true });
+  expect(calls.map((c) => c.url)).toEqual([
+    expect.stringContaining("/calendars/primary/"),
+  ]);
+
+  api = refuses(403, "domainPolicy");
+  calls = [];
+  for (let i = 0; i < 8; i++) await tryNow(t.db, "sending", deps);
+  expect(calls).toHaveLength(5);
+});
+
 it("an upload says why it can't go, asks each time, and clears it when one starts", async () => {
   const start = () =>
     startUpload(t.db, {
@@ -265,6 +514,12 @@ it("an upload says why it can't go, asks each time, and clears it when one start
     sessionUrl: "https://upload.example.test",
   });
   expect(await stopsOf(t.db, ["client", "files"])).toEqual([]);
+
+  // Refused while the file was on its way: it's still added, or taken back.
+  api = refuses(403, "domainPolicy");
+  await expect(ask("files")).rejects.toThrow();
+  api = works;
+  expect(await shareUpload(t.db, "x")).toBe("shared");
 });
 
 it("held emails wait without a try, are counted, and go out once Try now finds it works", async () => {

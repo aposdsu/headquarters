@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pinClock, unpinClock } from "@/server/clock.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
   chapterSettings,
@@ -19,6 +19,7 @@ import {
 import { sendEmails } from "@/server/email/send.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox, type Handlers } from "@/server/jobs/outbox.ts";
+import { stopsOf } from "@/server/stopped.ts";
 import { createFakeGoogle, type Reply } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -267,7 +268,15 @@ describe("each answer Gmail documents", () => {
         .select()
         .from(googleConnections)
         .where(eq(googleConnections.account, "sending"));
-      expect(connection!.refusedAt).toEqual(START);
+      const isSignIn = (answer as { status: number }).status === 401;
+      expect(connection!.refusedAt).toEqual(isSignIn ? null : START);
+      expect(await stopsOf(t.db, ["sending"])).toEqual([
+        {
+          service: "sending",
+          reason: isSignIn ? "sign-in" : "permission",
+          since: START,
+        },
+      ]);
       expect(await waiting()).toEqual(["group-email"]);
       // Said once, however often it's refused.
       await deliver();
@@ -276,12 +285,12 @@ describe("each answer Gmail documents", () => {
       // An email that goes through answers a refused sign-in. It says nothing
       // of a permission that reading the mailbox may still lack.
       google.respond(SEND, OK);
+      later(15);
       await deliver();
       expect(await waiting()).toEqual([]);
+      expect(await stopsOf(t.db, ["sending"])).toEqual([]);
       const [connected] = await t.db.select().from(googleConnections);
-      expect(connected!.refusedAt).toEqual(
-        (answer as { status: number }).status === 401 ? null : START,
-      );
+      expect(connected!.refusedAt).toEqual(isSignIn ? null : START);
     },
   );
 });
@@ -400,6 +409,8 @@ describe("while Gmail takes no email", () => {
     ]) {
       google.respond(SEND, answer);
       await deliver();
+      // A refused sign-in is asked about again at its time.
+      pinClock(new Date(now().getTime() + 15 * MINUTE));
     }
     expect(await waiting()).toEqual([]);
     expect(await refusedAt()).toEqual(START);

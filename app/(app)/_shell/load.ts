@@ -160,7 +160,7 @@ export async function loadShell(): Promise<Shell | null> {
     ...(member.onboardingStep &&
       (await invitationsOpen(db)) && { onboarding: true as const }),
     googleWarning: (await mayManageGoogle(db, access))
-      ? await adminsWarning(db, { push: on.has("notifications") })
+      ? await adminsWarning(db, { push: on.has("push-notifications") })
       : null,
     banners,
     popups,

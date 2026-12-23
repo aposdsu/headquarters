@@ -3,6 +3,7 @@ import { addDays, addHours, setHours, startOfDay } from "date-fns";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { EmailLimit } from "../email/limit.ts";
+import { isLimit } from "../stopped.ts";
 import type { AccountStatus } from "./status.ts";
 
 // What the Google connection and System pages say about an account Google
@@ -59,6 +60,26 @@ export function stoppedWords(
     help: `${ASK} ${can} ${NO_USE}`,
     canTry,
   });
+  if (isLimit(reason)) {
+    if (!emails) {
+      return {
+        label: "Paused",
+        line: `Google's limit for calendar changes was reached on ${sinceWhen(since, timeZone)}. It clears by itself, but Google doesn't say when. HQ tries again by ${formatChapterTime(nextSweep(timeZone), timeZone, "EEE, MMM d 'at' h:mm a")}.`,
+        canTry: false,
+      };
+    }
+    const at = nextTryAt(emails.nextTry, timeZone);
+    return {
+      label: "Paused",
+      line: `${whyEmailsPause(emails)} ${at ? `HQ tries again at ${at}, and sends the rest once one goes through.` : "HQ is trying again now."}`,
+      ...(emails.kind === "project" && {
+        help: systemAdmin
+          ? "You can raise it in Google Cloud."
+          : "The system admin can raise it there.",
+      }),
+      canTry: false,
+    };
+  }
   switch (reason) {
     case "gmail-off":
       return notWorking(
@@ -83,27 +104,8 @@ export function stoppedWords(
         "clear some out, and empty its trash.",
         false,
       );
-    case "limit": {
-      if (!emails) {
-        return {
-          label: "Paused",
-          line: `Google's limit for calendar changes was reached on ${sinceWhen(since, timeZone)}. It clears by itself, but Google doesn't say when. HQ tries again by ${formatChapterTime(nextSweep(timeZone), timeZone, "EEE, MMM d 'at' h:mm a")}.`,
-          canTry: false,
-        };
-      }
-      const at = nextTryAt(emails.nextTry, timeZone);
-      return {
-        label: "Paused",
-        line: `${whyEmailsPause(emails)} ${at ? `HQ tries again at ${at}, and sends the rest once one goes through.` : "HQ is trying again now."}`,
-        ...(emails.kind === "project" && {
-          help: systemAdmin
-            ? "You can raise it in Google Cloud."
-            : "The system admin can raise it there.",
-        }),
-        canTry: false,
-      };
-    }
-    // HQ's own sign-in details stop every account, so one flash says it.
+    // HQ's own sign-in details stop every account, so one flash says it. A
+    // refused sign-in reads as disconnected.
     default:
       return null;
   }

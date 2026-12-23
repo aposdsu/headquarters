@@ -11,7 +11,7 @@ import { getQStash, type QStashClient } from "../jobs/qstash.ts";
 import { logError } from "../log.ts";
 import { memberName } from "../members/name.ts";
 import { EMAILS_PAUSED, emailLimit, type EmailLimit } from "../email/limit.ts";
-import { stopsOf, type Stop } from "../stopped.ts";
+import { isLimit, stopsEverything, stopsOf, type Stop } from "../stopped.ts";
 import {
   GoogleCalendarLimit,
   GoogleConnectionBroken,
@@ -181,7 +181,11 @@ export async function loadGoogleStatus(
   const emails = await emailLimit(db);
   /** What stops this account alone. */
   const stopOf = (account: GoogleAccount): AccountStatus["stopped"] => {
-    const stop = stops.find((s) => s.service === account);
+    const theirs = stops.filter(
+      (s) => s.service === account && s.reason !== "permission",
+    );
+    // What stops all of it says more than a limit on some of it.
+    const stop = theirs.find((s) => stopsEverything(s.reason)) ?? theirs.at(0);
     if (stop?.reason !== "limit" || account !== "sending") return stop;
     // Email's limit is over once nothing is held for it.
     return emails ? { ...stop, emails } : undefined;
@@ -199,18 +203,20 @@ export async function loadGoogleStatus(
         GOOGLE_ACCOUNTS[account].scopes.some((s) => !row.scopes.includes(s))) ||
         row.refusedAt !== null);
     const own = stopOf(account);
+    // As when Google ended its access, and the way out is the same.
+    const signInRefused = own?.reason === "sign-in" ? own.since : null;
     const state = !row
       ? "never"
       : !keyWorks || client
         ? "not-working"
-        : row.brokenAt
+        : row.brokenAt || signInRefused
           ? "broken"
           : !canReadToken(row.refreshToken, env)
             ? "unreadable"
             : wrong
               ? "wrong-account"
               : own
-                ? own.reason === "limit"
+                ? isLimit(own.reason)
                   ? "paused"
                   : "refused"
                 : "connected";
@@ -239,7 +245,7 @@ export async function loadGoogleStatus(
               lastName: row.lastName,
             })
           : null,
-      brokenAt: row?.brokenAt ?? null,
+      brokenAt: row?.brokenAt ?? (row ? signInRefused : null),
       missingAccess,
       waiting,
     };

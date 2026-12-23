@@ -15,6 +15,7 @@ import {
   GoogleConnectionBroken,
   GoogleNeedsPermission,
   googleRequest,
+  GoogleStopped,
   type GoogleDeps,
 } from "../google/client.ts";
 import { readRefreshToken } from "../google/tokens.ts";
@@ -184,6 +185,9 @@ export async function sendEmails(
     // say whether it keeps a Message-ID we set or how soon a sent email can be
     // found, so without trying both with a real account, the search could hold
     // up a password reset for an email that never went.
+    // As with Gmail's limit: a refusal may be over, and nobody else would find
+    // out before the next time to ask.
+    const evenIfStopped = !before && turnFor(email.kind) === "at-once";
     try {
       await googleRequest(
         {
@@ -193,13 +197,20 @@ export async function sendEmails(
           method: "POST",
           body: { raw: message.toString("base64url") },
           schema: z.object({ id: z.string() }),
+          evenIfStopped,
         },
         deps,
       );
     } catch (error) {
       // Google refused this email, or the account can't send, so it reached
-      // nobody.
-      if (
+      // nobody. One that had its try keeps its record, or it would have another
+      // with every delivery.
+      if (evenIfStopped && error instanceof GoogleStopped) {
+        await db
+          .update(emailSends)
+          .set({ heldUntil: now() })
+          .where(eq(emailSends.id, record.id));
+      } else if (
         !before &&
         (refusedOneEmail(error) ||
           error instanceof GoogleConnectionBroken ||
