@@ -27,6 +27,14 @@ export function chosenTerms(terms: SwitchOnTerm[], ticks: Ticks) {
 export const settledBefore = (terms: SwitchOnTerm[]) =>
   terms.some((t) => t.settledOn || t.what === "carry");
 
+/** With no choice for any of them. */
+function leftAsTheyAre(terms: SwitchOnTerm[]): string {
+  if (terms.length > 1) return "HQ leaves these terms as they are:";
+  return terms[0]!.because === "under-way"
+    ? "HQ leaves the term that's under way as it is:"
+    : "HQ leaves this term as it is:";
+}
+
 /** What the question says before the terms, and after them. */
 export function questionWords(terms: SwitchOnTerm[]) {
   if (!terms.length) {
@@ -45,7 +53,7 @@ export function questionWords(terms: SwitchOnTerm[]) {
   return {
     before: terms.some((t) => t.what === "choose")
       ? "What you choose here is final for the terms there are:"
-      : "HQ leaves the term that's under way as it is:",
+      : leftAsTheyAre(terms),
     after: "Each term added from now on is carried over.",
   };
 }
@@ -68,9 +76,8 @@ export function termLine(term: SwitchOnTerm): string {
     "under-way": "it's under way",
     chosen: `chosen on ${term.settledOn && monthDay(term.settledOn)}`,
     "began-while-off": "it began while this was off",
-    // Placeholder copy, not yet worded by the designer.
-    first: "there's no term before it",
-    "source-deleted": "the term it would carry over was deleted",
+    first: "no term before it has anything set up",
+    "source-deleted": "the term before it was deleted",
   }[term.because!];
   return `Left as it is: ${why}`;
 }

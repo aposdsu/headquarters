@@ -159,8 +159,7 @@ export function ReviewForm({
       {!over && <p className={cn("text-fg-muted", TYPE.small)}>{intro}</p>}
       {carryOver.reviewedFrom && !refused && (
         <Flash variant="attention" className="mt-4">
-          {/* Placeholder copy, not yet worded by the designer. */}
-          {`This was reviewed when it carried over from ${carryOver.reviewedFrom}. It carries over from ${carryOver.from.name} now, so check it again.`}
+          {`This was reviewed with what ${carryOver.reviewedFrom} had. ${term.name} carries over from ${carryOver.from.name} now, so review it again.`}
         </Flash>
       )}
       {refused && (

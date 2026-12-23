@@ -103,15 +103,35 @@ it("still asks when HQ says saving starts it and the page didn't know", () => {
   expect(
     ask("2027-08-23", { saved: null, carries: null, startsNow: true })[0]!
       .description,
-  ).toContain("Its first day is tomorrow.");
+  ).toMatch(
+    /^Its first day is tomorrow, and HQ starts a term just before midnight\. Last term's officers/,
+  );
+  // New dates saved late the evening before.
+  expect(
+    ask("2027-08-19", { change: { startsOn: "2027-08-20" }, startsNow: true }),
+  ).toMatchObject([
+    {
+      description:
+        "With these dates it starts tomorrow, and HQ starts a term just before midnight, so what's ticked in What carries over takes effect as soon as you save.",
+      button: "Save and start",
+    },
+  ]);
 });
 
 it("says who has a position next when nobody is named for it", () => {
   expect(carriesOnLine(["Maya Chen"])).toBe(
     "Maya Chen carries on unless you name someone.",
   );
+  expect(carriesOnLine(["Maya Chen", "Olive Park"])).toBe(
+    "Maya Chen and Olive Park carry on unless you name someone, who replaces them both.",
+  );
   expect(carriesOnLine(["Maya Chen", "Olive Park", "Sam Lee"])).toBe(
-    "Maya Chen, Olive Park and Sam Lee carry on unless you name someone.",
+    "Maya Chen, Olive Park and Sam Lee carry on unless you name someone, who replaces them all.",
+  );
+  expect(
+    carriesOnLine(["Maya Chen", "Olive Park", "Sam Lee", "Ada Reyes"]),
+  ).toBe(
+    "Maya Chen, Olive Park and 2 more carry on unless you name someone, who replaces them all.",
   );
   expect(carriesOnLine([])).toBe("Nobody carries on. It starts empty.");
 });

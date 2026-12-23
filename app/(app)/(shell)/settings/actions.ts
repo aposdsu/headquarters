@@ -46,6 +46,8 @@ import {
   moveProfileField,
 } from "@/server/actions/profile-fields";
 import { setVenmoAccount } from "@/server/actions/store";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getTerm, listTerms } from "@/server/terms";
@@ -144,9 +146,12 @@ export const editLink = async (input: unknown) => run(editMenuLink, input);
 export const moveLink = async (input: unknown) => run(moveMenuLink, input);
 export const removeLink = async (input: unknown) => run(removeMenuLink, input);
 
-/** A refused term save, with the terms as they are now when it's about one. */
+/**
+ * A refused term save that the form asks about, with the terms and the day as
+ * they are now: the page can have been open since before midnight.
+ */
 type TermSave<T> = ActionResult<T> & {
-  terms?: Awaited<ReturnType<typeof listTerms>>;
+  now?: { terms: Awaited<ReturnType<typeof listTerms>>; today: string };
 };
 
 /**
@@ -160,16 +165,18 @@ export async function saveTerm(input: unknown) {
   const { termId, ...rest } = fields;
   const actor = await getRequestActor();
   const db = getDb();
-  // When someone else has made a term current since the page opened, the form
-  // asks about that term, so the refusal comes with the terms as they are now.
-  const withTerms = async <T>(result: ActionResult<T>): Promise<TermSave<T>> =>
-    !result.ok &&
-    result.error === "invalid-input" &&
-    result.fieldErrors.replaces
-      ? { ...result, terms: await listTerms(db) }
-      : result;
+  // Someone else can have made a term current since the page opened, or saving
+  // starts this one now.
+  const withNow = async <T>(result: ActionResult<T>): Promise<TermSave<T>> => {
+    if (result.ok || result.error !== "invalid-input") return result;
+    const { replaces, starts } = result.fieldErrors;
+    if (!replaces && !starts) return result;
+    const { timeZone } = await getChapterSettings(db);
+    const today = chapterToday(timeZone);
+    return { ...result, now: { terms: await listTerms(db), today } };
+  };
   if (termId === undefined) {
-    return withTerms(await createTerm(db, actor, rest));
+    return withNow(await createTerm(db, actor, rest));
   }
   const before = typeof termId === "string" ? await getTerm(db, termId) : null;
   if (!before) return { ok: false, error: "not-found" } as const;
@@ -214,7 +221,7 @@ export async function saveTerm(input: unknown) {
       return last;
     });
   } catch (error) {
-    if (error instanceof Refused) return withTerms(error.result);
+    if (error instanceof Refused) return withNow(error.result);
     throw error;
   }
   return saved;

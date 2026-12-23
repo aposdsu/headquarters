@@ -74,10 +74,9 @@ export const reviewStart = defineAction({
     if (!term) throw new NotFound("That term");
     const review = await loadTermReview(tx, term.id);
     if (review.state === "left-alone" && review.because === "source-deleted") {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "fromTermId",
-        `The term ${term.name} would carry over was deleted. Your choices weren't saved.`,
+        `This changed after you opened it. The term before ${term.name} was deleted, so nothing carries over. Your choices weren't saved.`,
       );
     }
     if (review.state !== "carries" || review.carryOver.started) {
@@ -94,10 +93,9 @@ export const reviewStart = defineAction({
 
     const { from } = review.carryOver;
     if (input.fromTermId && input.fromTermId !== from.id) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "fromTermId",
-        `${term.name} now carries over from ${from.name}. Your choices weren't saved.`,
+        `This changed after you opened it. ${term.name} carries over from ${from.name} now. Your choices weren't saved.`,
       );
     }
 

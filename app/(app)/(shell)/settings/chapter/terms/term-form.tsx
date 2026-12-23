@@ -116,12 +116,12 @@ export function TermForm({
 
   const ask = (questions: TermQuestion[], agreed: Agreed = {}) =>
     setAsking({ questions, at: 0, agreed });
-  const asked = (terms: Term[], startsNow = false) =>
+  const asked = (terms = others, day = today, startsNow = false) =>
     termQuestions({
       saved: term,
       next: { ...fields, name: fields.name.trim() },
-      others: terms,
-      today,
+      others: terms.filter((t) => t.id !== term?.id),
+      today: day,
       carries,
       startsNow,
     });
@@ -173,17 +173,14 @@ export function TermForm({
         if (term && f.confirmed) {
           // The page was open past midnight, or someone else moved the dates.
           ask([outsideToday(term.name)], agreed);
-        } else if (f.starts) {
-          // It was the night before by the time they saved, say.
+        } else if ("now" in result && result.now) {
+          // It was the night before by the time they saved, say, or someone
+          // else made a term current since the page opened.
+          const { terms, today: day } = result.now;
           ask(
-            asked(others, true).filter((q) => q.starts),
-            agreed,
-          );
-        } else if ("terms" in result && result.terms) {
-          // Someone else made a term current since the page opened.
-          const now = result.terms.filter((t) => t.id !== term?.id);
-          ask(
-            asked(now).filter((q) => q.replaces),
+            asked(terms, day, !!f.starts).filter((q) =>
+              f.starts ? q.starts : q.replaces,
+            ),
             agreed,
           );
         } else if (refusalOf(result)) {
@@ -221,7 +218,7 @@ export function TermForm({
       return;
     }
     setRefused(null);
-    const questions = asked(others);
+    const questions = asked();
     if (!questions.length) return save();
     // A refusal comes before any question about the dates.
     const { startsOn, endsOn } = fields;

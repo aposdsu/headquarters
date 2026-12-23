@@ -174,14 +174,13 @@ export function readyRows(
   const rows: ReadyRow[] = [];
   const review = `/settings/chapter/terms/${id}/start`;
   if (can.settings && nothingToCopy) {
-    // Placeholder copy, not yet worded by the designer.
     rows.push({
       href: review,
       title: `Nothing ${started ? "carried" : "carries"} over to this term`,
       detail:
         nothingToCopy === "first"
-          ? "No term before it has anything to carry over, so set this one up"
-          : "The term it would carry over was deleted, so set this one up",
+          ? "No term before it has anything set up, so set this one up"
+          : "The term before it was deleted, so set this one up",
     });
   }
   const nobody = nobodyHolds(gap);

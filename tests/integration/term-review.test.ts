@@ -31,7 +31,12 @@ import type { Permission } from "@/server/permissions/list.ts";
 import { createPushHandler } from "@/server/notifications/push.ts";
 import { termsToReady } from "@/server/setup.ts";
 import { loadReviewRows, loadTermReview } from "@/server/term-review.ts";
-import { whatWillCarry, whoCarriesOn } from "@/server/term-start.ts";
+import {
+  settleTermsAtSwitchOn,
+  termsAtSwitchOn,
+  whatWillCarry,
+  whoCarriesOn,
+} from "@/server/term-start.ts";
 import { loadToDo } from "@/server/term-to-do.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -539,7 +544,11 @@ it("names the term it would carry over from now, and says when that has changed 
     );
   expect(await save(ids.spring)).toMatchObject({
     ok: false,
-    fieldErrors: { fromTermId: [expect.stringContaining("Summer 2027")] },
+    fieldErrors: {
+      fromTermId: [
+        "This changed after you opened it. Fall 2027 carries over from Summer 2027 now. Your choices weren't saved.",
+      ],
+    },
   });
   expect(await save(summer.id)).toMatchObject({ ok: true });
   expect(await record()).toMatchObject({ reviewedFrom: null });
@@ -607,7 +616,7 @@ it("says why nothing carries over once the term it would copy is deleted", async
     error: "invalid-input",
     fieldErrors: {
       fromTermId: [
-        "The term Fall 2027 would carry over was deleted. Your choices weren't saved.",
+        "This changed after you opened it. The term before Fall 2027 was deleted, so nothing carries over. Your choices weren't saved.",
       ],
     },
   });
@@ -861,4 +870,66 @@ it("doesn't call a term reviewed once another is added before it", async () => {
     from: "Summer 2027",
     reviewed: null,
   });
+});
+
+it("offers no choice in the switch's question for a term with nothing to carry over", async () => {
+  const [later] = await t.db
+    .insert(terms)
+    .values({
+      name: "Spring 2028",
+      startsOn: "2028-01-18",
+      endsOn: "2028-05-12",
+    })
+    .returning();
+  // As before the switch was ever on for everyone.
+  await t.db.delete(termStarts);
+  await t.db
+    .delete(chapterSettings)
+    .where(eq(chapterSettings.name, "lastTerm"));
+  for (const table of [grants, positionHolders, memberAccountTypes]) {
+    await t.db.delete(table);
+  }
+  const shown = async () =>
+    (await termsAtSwitchOn(t.db)).map((s) => [s.name, s.what, s.because]);
+  expect(await shown()).toEqual([
+    ["Spring 2027", "leave", "under-way"],
+    ["Fall 2027", "leave", "first"],
+    // Fall runs before it, however it's filled in.
+    ["Spring 2028", "choose", null],
+  ]);
+  const settle = () =>
+    t.db.transaction((tx) =>
+      settleTermsAtSwitchOn(tx, { carry: [later.id], leave: [] }),
+    );
+  await settle();
+  const fall = async () => {
+    const [row] = await t.db
+      .select()
+      .from(termStarts)
+      .where(eq(termStarts.termId, ids.fall));
+    return row.leftAloneBecause;
+  };
+  expect(await fall()).toBe("first");
+});
+
+it("doesn't give up on a term already settled when the switch goes on again with nothing to copy yet", async () => {
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "lastTerm", value: crypto.randomUUID() })
+    .onConflictDoUpdate({
+      target: chapterSettings.name,
+      set: { value: crypto.randomUUID() },
+    });
+  pinClock(new Date("2027-06-10T19:00:00Z"));
+  const [shown] = (await termsAtSwitchOn(t.db)).filter(
+    (s) => s.id === ids.fall,
+  );
+  expect(shown).toMatchObject({ what: "leave", because: "source-deleted" });
+  await t.db.transaction((tx) => settleTermsAtSwitchOn(tx));
+  const [row] = await t.db
+    .select()
+    .from(termStarts)
+    .where(eq(termStarts.termId, ids.fall));
+  // Another term can still run before its night comes.
+  expect(row.leftAloneBecause).toBeNull();
 });

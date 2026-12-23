@@ -129,10 +129,10 @@ it("says first why a term starts empty when the one it would carry over was dele
   expect(readyRows({ ...empty, started: true }, EVERYTHING)[0]).toEqual({
     href: "/settings/chapter/terms/spring/start",
     title: "Nothing carried over to this term",
-    detail: "The term it would carry over was deleted, so set this one up",
+    detail: "The term before it was deleted, so set this one up",
   });
   expect(
     readyRows({ ...empty, nothingToCopy: "first" }, EVERYTHING)[0]!.detail,
-  ).toBe("No term before it has anything to carry over, so set this one up");
+  ).toBe("No term before it has anything set up, so set this one up");
   expect(readyRows(empty, { ...EVERYTHING, settings: false })).toHaveLength(1);
 });

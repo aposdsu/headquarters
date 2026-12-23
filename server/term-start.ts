@@ -180,16 +180,18 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
       parseISO(today),
     );
     const settledAt = start?.settledAt ?? null;
+    // One still ahead runs before this one does.
+    const ahead = all[i - 1]?.term;
+    const next = !ahead || ahead.startsOn <= today;
     const because = ((): LeftAlone | null => {
       if (start?.leftAloneBecause) return start.leftAloneBecause;
       const ran = last?.id === term.id;
-      if (settledAt) return daysAway <= 0 || ran ? "began-while-off" : null;
-      if (daysAway <= 0 || term.isCurrent) return "under-way";
+      if (settledAt && daysAway <= 0) return "began-while-off";
+      if (!settledAt && (daysAway <= 0 || term.isCurrent)) return "under-way";
       if (ran) return "began-while-off";
-      return i === 0 && !last ? "first" : null;
+      if (!last && i === 0) return "first";
+      return next ? whyAlone(term.id, copied) : null;
     })();
-    // One still ahead runs before this one does.
-    const ahead = all[i - 1]?.term;
     return [
       {
         id: term.id,
@@ -239,6 +241,14 @@ export async function settleTermsAtSwitchOn(
     );
   }
   const { timeZone } = await getChapterSettings(tx);
+  const rows = await tx.select().from(termStarts);
+  const settledBefore = rows.some((r) => r.settledAt);
+  // Settled before, nothing to copy isn't final: until its night comes, another
+  // term can still run before it.
+  const waits = ({ id, because }: SwitchOnTerm) =>
+    settledBefore &&
+    (because === "first" || because === "source-deleted") &&
+    !rows.some((r) => r.termId === id && r.leftAloneBecause);
   const settle = async (termId: string, because: LeftAlone | null) => {
     await tx
       .insert(termStarts)
@@ -252,7 +262,8 @@ export async function settleTermsAtSwitchOn(
       });
   };
   for (const term of shown) {
-    const because = chosen.leave.includes(term.id) ? "chosen" : term.because;
+    const left = waits(term) ? null : term.because;
+    const because = chosen.leave.includes(term.id) ? "chosen" : left;
     await settle(term.id, because);
     await timeStart(tx, term.id, because ? null : nightBefore(term, timeZone));
     // Its night may have come already, when its job found the switch off.

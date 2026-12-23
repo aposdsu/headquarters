@@ -98,24 +98,22 @@ function startNow(
   carries: NonNullable<Carries>,
 ): TermQuestion {
   const title = `Start ${next.name} now?`;
+  // HQ starts a term late the evening before, so its first day can be tomorrow.
+  const tomorrow = next.startsOn > today;
   if (carries !== "new") {
     return {
       title,
-      description:
-        "With these dates it includes today, so what's ticked in What carries over takes effect as soon as you save.",
+      description: `With these dates it ${tomorrow ? "starts tomorrow, and HQ starts a term just before midnight" : "includes today"}, so what's ticked in What carries over takes effect as soon as you save.`,
       button: "Save and start",
       takesAway: false,
       starts: true,
       ...(isUnreviewed(carries) && { unreviewed: true }),
     };
   }
-  const first =
-    next.startsOn < today
-      ? `was ${monthDay(next.startsOn)}`
-      : // Placeholder copy for both, not yet worded by the designer.
-        next.startsOn === today
-        ? "is today"
-        : "is tomorrow";
+  const past = next.startsOn < today ? `was ${monthDay(next.startsOn)}` : null;
+  const first = tomorrow
+    ? "is tomorrow, and HQ starts a term just before midnight"
+    : (past ?? "is today");
   return {
     title,
     description: `Its first day ${first}. Last term's officers, roles, requirements and statuses carry over as soon as you save.`,
