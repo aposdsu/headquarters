@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
 import { requestNewEmail } from "../actions";
 
@@ -28,6 +29,7 @@ export function ChangeEmailForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const focusRefused = useRefusedField();
 
   const set = (key: keyof Fields) => (value: string) =>
     setFields((f) => ({ ...f, [key]: value }));
@@ -53,7 +55,7 @@ export function ChangeEmailForm() {
       // A wrong password is emptied; the address stays as typed.
       if (found.password) set("password")("");
       const first = ORDER.find((k) => found[k]);
-      if (first) document.getElementById(IDS[first])?.focus();
+      if (first) focusRefused(IDS[first]);
     } catch {
       setFailed(true);
     }

@@ -18,6 +18,7 @@ import {
   type FieldControlProps,
 } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
 import {
@@ -117,6 +118,7 @@ export function EditProfileForm({
     birthdayField?.value ? String(Number(birthdayField.value.slice(3))) : "",
   );
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const focusWrong = useRefusedField();
   const [saving, setSaving] = useState(false);
 
   const setValue = (id: string, value: string) => {
@@ -136,10 +138,7 @@ export function EditProfileForm({
         : first?.key === "pronouns" && pronounChoice === OTHER
           ? "pronouns"
           : `field-${first?.id}`;
-    const field = document.getElementById(id);
-    // Focus alone can leave it behind a phone's fixed Save changes bar.
-    field?.scrollIntoView({ block: "center" });
-    field?.focus({ preventScroll: true });
+    focusWrong(id);
   }
 
   async function save(event: React.FormEvent) {

@@ -14,6 +14,7 @@ import { fullAppName } from "@/lib/app-name";
 import { prepareLogo } from "@/lib/prepare-logo";
 import { looksLikeEmail } from "@/lib/sign-in";
 import { US_TIME_ZONES } from "@/lib/time-zones";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
@@ -194,7 +195,7 @@ export function GeneralForm({
     ).find((k) => found[k]);
     if (first) {
       const id = first === "workspaceDomain" ? "workspace-domain" : first;
-      document.getElementById(id)?.focus();
+      focusField(id);
       return;
     }
     // Accounts on the old domain keep working, but it's worth saying so.

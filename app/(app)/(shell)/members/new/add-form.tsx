@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Field, fieldClass } from "@/components/ui/field";
+import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
 import { add } from "../actions";
 import { FormButtons } from "../form-buttons";
@@ -67,7 +68,7 @@ export function AddMemberForm({
       (k) => found[k],
     );
     if (first) {
-      document.getElementById(first)?.focus();
+      focusField(first);
       return;
     }
     setSaving(true);
