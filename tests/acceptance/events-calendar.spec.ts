@@ -4793,3 +4793,100 @@ test.describe("Swiping on a phone", () => {
     }
   });
 });
+
+// A phone's page is first drawn as a wide screen's, with taller weeks, and only
+// then made a phone's, which moves where the weeks are scrolled to.
+test.describe("A short phone opening this month by its address", () => {
+  test.beforeEach(() => {
+    test.skip(!onPhone(), "Phone rules");
+    test.setTimeout(120_000);
+  });
+
+  // Both faults only show once today's week is far enough down to need
+  // scrolling to, from about the third week of the month. The month that holds
+  // today comes from the server's clock, which can't be set from here, so early
+  // in a month these pass either way.
+  const SHORT_PHONE = { width: 375, height: 560 };
+
+  /** Opens today's month and waits until it's drawn as a phone's and at rest. */
+  async function openThisMonth(page: Page) {
+    const today = chapterToday("America/Los_Angeles");
+    await page.goto(`/events?view=month&date=${today}`);
+    await ready(page);
+    const cell = page
+      .getByRole("grid")
+      .getByRole("gridcell")
+      .filter({
+        hasText: `${dayLabel(today.slice(0, 7), Number(today.slice(8)))}, `,
+      });
+    // Only a phone's day is one button.
+    await expect(
+      cell.getByRole("button", { name: /open in Day view$/ }),
+    ).toBeAttached();
+    // A scroll is told of a frame after it happens.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 10; i++)
+        await new Promise((frame) => requestAnimationFrame(frame));
+    });
+    return cell;
+  }
+
+  test("Confirm opening this month on a short phone leaves the announcement banner unfolded", async ({
+    browser,
+  }, testInfo) => {
+    const poster = await makePoster();
+    const { type, readers } = await makeAudience("Openers");
+    const words = `Staying words ${tag()}`;
+    await seed(poster, {
+      text: `Staying news ${tag()}`,
+      audience: toAccountTypes(type),
+      ...bannerFor(words, "warning"),
+    });
+    const { context, page } = await visit(browser, readers[0]!.email, "/");
+    try {
+      // So a banner that folds is gone at once, not part way.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize(SHORT_PHONE);
+      await openThisMonth(page);
+      await expect(bannerOf(page, words)).toBeVisible();
+      expect(
+        (await seen(page.getByText(words))).length,
+        "the banner's words are still on the screen",
+      ).toBeGreaterThan(0);
+      await shot(page, testInfo, "month-opened-banner");
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm with the browser's text size at 200% this month opens on a short phone with today's week in view", async ({}, testInfo) => {
+    const member = await makeMember({
+      lastName: `Opens${tag()}`,
+      signIn: true,
+    });
+    const large = await largeTextBrowser("browser", {
+      ...devices["Pixel 7"],
+      viewport: SHORT_PHONE,
+    });
+    try {
+      await signIn(large.context, member.email!);
+      const page = await large.context.newPage();
+      const cell = await openThisMonth(page);
+      await enlarge(page, "browser");
+      await shot(page, testInfo, "month-opened-large-text");
+      await expect(async () => {
+        const box = await weeksBox(page);
+        const day = await rectOf(cell);
+        expect(day.top, "today starts in view").toBeGreaterThanOrEqual(
+          box.top - 1,
+        );
+        expect(
+          day.top + Math.min(day.bottom - day.top, box.bottom - box.top),
+          "as much of today as the box holds is in view",
+        ).toBeLessThanOrEqual(box.bottom + 1);
+      }).toPass({ timeout: 15_000 });
+    } finally {
+      await large.close();
+    }
+  });
+});
