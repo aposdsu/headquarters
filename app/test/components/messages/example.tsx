@@ -12,6 +12,7 @@ import {
   type StandIn,
 } from "@/app/(app)/(shell)/messages/stand-in-service";
 import type { Addresses } from "@/app/(app)/(shell)/messages/use-view";
+import { now } from "@/server/clock";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
 import { CHAT_IDS, EVERYONE, madeUpChats, PEOPLE, type ChatKey } from "./chats";
 import { stage, type Moment, type Staged } from "./moments";
@@ -71,11 +72,11 @@ async function load(
 ): Promise<MessagesService | null> {
   const made = await loadStandIn();
   if (!made) return null;
-  const { muted, fresh, ...start } = madeUpChats(Date.now(), timeZone);
+  const { muted, fresh, ...start } = madeUpChats(now().getTime(), timeZone);
   let clock: number | null = null;
   const standIn = made.createStandIn({
     start,
-    now: () => clock ?? Date.now(),
+    now: () => clock ?? now().getTime(),
   });
   const chatIds = start.chats.map(({ id }) => id);
   await readAll(standIn, chatIds);

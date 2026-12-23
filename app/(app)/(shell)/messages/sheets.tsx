@@ -2,14 +2,14 @@
 
 import { Bell, Eye } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
-import { useMessages, useModel } from "./context";
+import { useMessages, useModel, useTools } from "./context";
 import { NewMessage } from "./new-message";
-import { inOrder, type Box } from "./part";
+import { inOrder, type Box, type PartSheet } from "./part";
 
 // The sheets over Messages: from the bottom on phones, a dialog on wider
 // screens. Each is a step in the history, so Back closes it.
@@ -32,7 +32,7 @@ export function Sheets({
   extra,
 }: {
   /** What a part opened. */
-  extra: { title: string; body: ReactNode } | null;
+  extra: PartSheet | null;
 }) {
   const { nav } = useMessages();
   const { sheet, closeSheet } = nav;
@@ -71,7 +71,10 @@ export function Sheets({
         </DialogContent>
       </Dialog>
       <Dialog {...props("extra", extra !== null)}>
-        <DialogContent title={extra?.title ?? ""} footer={null}>
+        <DialogContent
+          title={extra?.title ?? ""}
+          footer={extra?.footer ?? null}
+        >
           {extra?.body}
         </DialogContent>
       </Dialog>
@@ -80,8 +83,9 @@ export function Sheets({
 }
 
 function Settings() {
-  const { model, parts } = useMessages();
-  const more = inOrder(parts.map((part) => part.settings?.(model)));
+  const { parts } = useMessages();
+  const tools = useTools();
+  const more = inOrder(parts.map((part) => part.settings?.(tools)));
   return (
     <>
       <Link href="/settings/privacy" className={line}>
@@ -107,6 +111,7 @@ function Settings() {
 
 function Plus({ chat }: { chat: ChatView }) {
   const { model, parts, nav } = useMessages();
+  const tools = useTools();
   const { chatId } = chat;
   const box: Box = {
     text: model.state.drafts[chatId] ?? "",
@@ -124,8 +129,8 @@ function Plus({ chat }: { chat: ChatView }) {
             key={label}
             type="button"
             onClick={() => {
-              nav.closeSheet();
-              choose({ chat, box, model });
+              choose({ chat, box, ...tools });
+              nav.closeSheet("plus");
             }}
             className={cn(
               "flex flex-col items-center gap-2 rounded-md py-2 focus-inside",

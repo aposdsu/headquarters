@@ -1,14 +1,10 @@
 "use client";
 
-import {
-  createContext,
-  use,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { createContext, use, useSyncExternalStore } from "react";
 import type { MessageView } from "@/lib/messages/shapes";
+import { now } from "@/server/clock";
 import type { MessagesModel, State } from "./model";
-import type { ScreenPart } from "./part";
+import type { PartSheet, ScreenPart, Tools } from "./part";
 import type { MessagesService, Person } from "./service";
 import type { Nav } from "./use-view";
 
@@ -28,7 +24,7 @@ export type Messages = {
   loadPeople: () => void;
   nav: Nav;
   /** Opens a sheet with a part's own content, which Back closes. */
-  showSheet: (sheet: { title: string; body: ReactNode }) => void;
+  showSheet: (sheet: PartSheet) => void;
   /** Someone's name wherever they're met, "Former member" when nobody knows it. */
   nameOf: (memberId: string, chatId?: string) => string;
   /** What a message without words says on one line. */
@@ -54,8 +50,20 @@ export function useModel<T>(pick: (state: State) => T): T {
   );
 }
 
+/** The parts, for asking them something while drawing: again whenever one changes what it keeps. */
+export function useParts(): Messages["parts"] {
+  useModel((state) => state.kept);
+  return useMessages().parts;
+}
+
+/** What the parts' functions are given. */
+export function useTools(): Tools {
+  const { model, showSheet } = useMessages();
+  return { model, showSheet };
+}
+
 const MINUTE = 60_000;
-const minute = () => Math.floor(Date.now() / MINUTE) * MINUTE;
+const minute = () => Math.floor(now().getTime() / MINUTE) * MINUTE;
 
 function everyMinute(change: () => void) {
   const timer = setInterval(change, MINUTE / 4);

@@ -1,11 +1,10 @@
-import { TZDate } from "@date-fns/tz";
-import { startOfDay, subDays } from "date-fns";
 import type { ChatPerson, ChatState } from "@/lib/messages/shapes";
 import type { Person } from "@/app/(app)/(shell)/messages/service";
 import {
   madeUpPerson,
   type MadeUp,
 } from "@/app/(app)/(shell)/messages/stand-in-service";
+import { dayStart } from "@/app/(app)/(shell)/messages/words";
 
 // The made-up people and chats of the test-only Messages page. Alex Kim is the
 // one looking.
@@ -81,13 +80,13 @@ export function madeUpChats(
   /** Written once everything else has been read, so they're new. */
   fresh: MadeUp["messages"];
 } {
-  const midnight = startOfDay(new TZDate(now, timeZone));
+  const midnight = dayStart(now, timeZone);
   // Just after midnight there's little of today, so today's times close up.
-  const room = Math.min(1, (now - midnight.getTime()) / (9 * HOUR));
+  const room = Math.min(1, (now - midnight) / (9 * HOUR));
   const today = (minutesAgo: number) =>
     Math.round(now - minutesAgo * MINUTE * room);
   const on = (daysAgo: number, hour: number, minute = 0) =>
-    subDays(midnight, daysAgo).getTime() + (hour * 60 + minute) * MINUTE;
+    midnight - daysAgo * 24 * HOUR + (hour * 60 + minute) * MINUTE;
   const began = on(300, 9);
 
   const member = (id: string, name: string, more?: Partial<ChatPerson>) => ({
@@ -146,7 +145,7 @@ export function madeUpChats(
       event: { kind: "event", id: idOf(201) },
       people: [
         ...members(
-          ["nw", "jl", "pr", "gl", "mc", "hp", "en", "am", "ak"],
+          ["nw", "df", "pr", "gl", "mc", "hp", "en", "am", "ak"],
           ["nw"],
         ),
         ...others,
@@ -158,7 +157,7 @@ export function madeUpChats(
         "Meet at 2700 N Mission Bay Dr at 1:45. Park on the east side.",
         today(52),
       ],
-      ["jl", "I have the grabbers from last time.", today(41)],
+      ["mc", "I have the grabbers from last time.", today(41)],
       ["pr", "Can someone bring the gloves?", today(24)],
       ["ak", "Yes, two boxes.", today(21)],
       ["nw", "This one still needs people too.", today(17)],

@@ -8,7 +8,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto } from "./chat-photo";
-import { useMessages, useModel } from "./context";
+import { useMessages, useModel, useParts, useTools } from "./context";
 import { inOrder, type ScreenPart } from "./part";
 import { chatName, clockTime, people } from "./words";
 
@@ -20,7 +20,9 @@ const round =
   "flex size-13 items-center justify-center rounded-full bg-control-hover group-hover:bg-avatar-bg";
 
 export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
-  const { model, nav, parts, people: everyone, timeZone } = useMessages();
+  const { nav, people: everyone, timeZone } = useMessages();
+  const parts = useParts();
+  const tools = useTools();
   const chat = useModel((state) => state.chats[chatId]);
   const [tab, setTab] = useState<string | null>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -30,7 +32,9 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
   if (!chat) return null;
 
   const [other] = chat.kind === "direct" ? chat.first : [];
-  const actions = inOrder(parts.map((p) => p.pageActions?.({ chat, model })));
+  const actions = inOrder(
+    parts.map((p) => p.pageActions?.({ chat, ...tools })),
+  );
   const tabs = tabsOf(chat, parts);
   const current = tabs.find((one) => one.name === tab) ?? tabs[0];
   const { mutedUntil } = chat.you;
