@@ -8,6 +8,7 @@ import {
   afterEmailed,
   codeLine,
   CodeStep,
+  notEmailed,
   openCode,
   setupLine,
 } from "@/components/two-step.tsx";
@@ -76,6 +77,20 @@ describe("The code step", () => {
     const sent = links(afterEmailed(openCode("email"), "sent"));
     expect(sent).toContain("Send another code");
     expect(sent).not.toContain("Email me a code");
+  });
+
+  it("says to sign in again once the step has run out, and only then", () => {
+    expect(notEmailed(401)).toBe("expired");
+    expect(notEmailed(404)).toBe("expired");
+    expect(notEmailed(500)).toEqual({
+      flash: "Couldn't send the code. Try again.",
+    });
+    expect(notEmailed(0)).toEqual({
+      flash: "Couldn't send the code. Check your connection and try again.",
+    });
+    expect(notEmailed(429)).toEqual({
+      flash: "Too many tries. Try again in a few minutes.",
+    });
   });
 
   it("leaves the way in chosen since alone", () => {
