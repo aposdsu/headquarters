@@ -61,13 +61,21 @@ export const EVERY_REQUEST = new Set([
   "server/system-gate.ts",
 ]);
 
+/**
+ * Loaded once a page has its answer, when QStash won't take a message, for HQ to
+ * do the work itself. It can do any job, so every page that hands over work
+ * would seem to be made of all of them: a job isn't followed past it. A change
+ * to this file is.
+ */
+const AFTER_THE_ANSWER = "server/jobs/deliver-here.ts";
+
 /** How the app and its browser tests are built, set up and run. */
 const SET_UP =
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.json|playwright\.config\.ts|agency\.json|\.github\/actions\/.*|\.github\/workflows\/ci\.yml|server\/db\/.*|drizzle\/[^/]+\.sql|drizzle\/meta\/_journal\.json)$/;
 
 /** What no page and no browser spec is made of. */
 const NOT_THE_APP =
-  /^(docs\/|design-file\/|\.impeccable\/|\.claude\/|\.github\/|workers\/|drizzle\/meta\/|scripts\/|tests\/(unit|integration|rules|screenshots)\/|tests\/.*\.test\.tsx?$|[^/]+\.md$|tests\/README\.md$|(vitest\.config\.mts|eslint\.config\.mjs|playwright\.screenshots\.config\.ts|drizzle\.config\.ts|vercel\.json|components\.json|\.prettierrc\.json|\.prettierignore|\.gitignore|\.worktreeinclude|\.gitattributes|\.env\.example|tests\/launch-switches\.json)$)/;
+  /^(docs\/|design-file\/|\.impeccable\/|\.claude\/|\.github\/|workers\/|drizzle\/meta\/|scripts\/|tests\/(unit|integration|rules|screenshots|support\/service-answers)\/|tests\/.*\.test\.tsx?$|[^/]+\.md$|tests\/README\.md$|(vitest\.config\.mts|eslint\.config\.mjs|playwright\.screenshots\.config\.ts|drizzle\.config\.ts|vercel\.json|components\.json|\.prettierrc\.json|\.prettierignore|\.gitignore|\.worktreeinclude|\.gitattributes|\.env\.example|tests\/launch-switches\.json)$)/;
 
 /** Files no page is made of, and the features whose specs read or run them. */
 const READ_BY_A_SPEC: [RegExp, string][] = [
@@ -80,6 +88,12 @@ const READ_BY_A_SPEC: [RegExp, string][] = [
     "component-screenshots",
   ],
 ];
+
+/**
+ * Real answers from outside services, a folder each. Tests read them by path, so
+ * a change to one counts for whatever names its folder.
+ */
+const ANSWERS = /\bservice-answers\/[\w-]+/;
 
 const CODE = /\.[cm]?[jt]sx?$/;
 const PAGE =
@@ -202,6 +216,8 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
   for (const file of code) {
     const text = tree.read(file);
     texts.set(file, text);
+    for (const [folder] of text.matchAll(new RegExp(ANSWERS, "g")))
+      link(file, folder);
     for (const name of imports(file, text)) {
       for (const to of find(file, name)) link(file, to);
       if (!/(^|\/)index\.generated(\.ts)?$/.test(name)) continue;
@@ -297,7 +313,12 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
     if (SET_UP.test(file))
       return all("the app or its browser tests are set up with it");
 
-    const from = back(file, (f) => EVERY_REQUEST.has(f) || EVERY_PAGE.test(f));
+    const recorded = /^tests\/support\//.test(file) && ANSWERS.exec(file)?.[0];
+    const from = back(
+      recorded || file,
+      (f) =>
+        EVERY_REQUEST.has(f) || EVERY_PAGE.test(f) || f === AFTER_THE_ANSWER,
+    );
     // Not the app's own code, which the set-up only borrows from.
     if (/^(tests|scripts)\//.test(file) && from.includes(HARNESS))
       return all("the browser tests are set up with it");
