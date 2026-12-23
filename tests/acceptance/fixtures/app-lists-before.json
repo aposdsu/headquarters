@@ -303,6 +303,12 @@
       "label": "Store",
       "covers": "The chapter store: items, ordering, cancelling, and marking orders paid and picked up",
       "paths": ["/store"]
+    },
+    {
+      "name": "messages",
+      "label": "Private messages",
+      "covers": "Messages between members, and Message reports",
+      "paths": ["/messages", "/message-reports"]
     }
   ],
   "menu": [
