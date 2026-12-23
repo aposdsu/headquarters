@@ -15,7 +15,7 @@ import { itemsFor, type MessageRow } from "../view.ts";
 import type { Visible } from "../visible.ts";
 
 /** What `may` needs to know, from HQ's last states. */
-function asked(
+export function asked(
   sql: SqlStorage,
   { memberId, chatId, seat }: Visible,
 ): { person: MayPerson; chat: MayChat } {

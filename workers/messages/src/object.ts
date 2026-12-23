@@ -207,6 +207,10 @@ export class ChapterMessages extends DurableObject<Env> {
         for (const part of registry.parts)
           part.fill?.(chapter, place, messages);
       },
+      eraseKept: (chatId, messageId) => {
+        for (const part of registry.parts)
+          part.erased?.message?.(chapter, chatId, messageId);
+      },
     };
     return chapter;
   }
