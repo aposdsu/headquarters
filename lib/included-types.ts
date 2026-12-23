@@ -87,18 +87,6 @@ export function typeLine(
   return builders.length ? `${count}, includes ${listed(builders)}` : count;
 }
 
-/** Something chosen for an audience, with its group when it's a position. */
-export type Chosen = { name: string; group?: string | null };
-
-/** What each is called: a position with its group too when another has the same name. */
-const toldApart = (chosen: readonly Chosen[]) =>
-  chosen.map(({ name, group }) =>
-    group && chosen.filter((other) => other.name === name).length > 1
-      ? // Placeholder copy, not yet worded by the designer.
-        `${name} (${group})`
-      : name,
-  );
-
 /**
  * Who an audience reaches, by name: the chosen types, then whatever else was
  * chosen, then the types those bring with them. One that another chosen type
@@ -107,7 +95,7 @@ const toldApart = (chosen: readonly Chosen[]) =>
 export function reachedLine(
   types: readonly OfferedType[],
   chosen: readonly string[],
-  others: readonly Chosen[] = [],
+  others: readonly string[] = [],
 ): string {
   const brought = (t: OfferedType) =>
     !t.deleted && t.chain.some((id) => chosen.includes(id));
@@ -115,7 +103,7 @@ export function reachedLine(
     ...types
       .filter((t) => chosen.includes(t.id) && !brought(t))
       .map((t) => t.plural),
-    ...toldApart(others),
+    ...others,
     ...types.filter(brought).map((t) => t.plural),
   ]);
 }

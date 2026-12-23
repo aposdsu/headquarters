@@ -312,14 +312,16 @@ it("offers each position with its group, since two can share a name", async () =
     await loadAccess(t.db, officer.memberId),
   );
   expect(
-    choices.filter((c) => c.kind === "position").map((c) => [c.name, c.group]),
+    choices
+      .filter((c) => c.kind === "position")
+      .map((c) => [c.name, c.group, c.called]),
   ).toEqual([
-    ["President", "Executive Board"],
-    ["President", "Service"],
+    ["President", "Executive Board", "President (Executive Board)"],
+    ["President", "Service", "President (Service)"],
   ]);
 });
 
-it("names the group of two positions that share a name", async () => {
+it("names a position's group when another shares its name, even with one chosen", async () => {
   const made = await t.db
     .insert(groups)
     .values([{ name: "Executive Board" }, { name: "Service" }])
@@ -350,7 +352,7 @@ it("names the group of two positions that share a name", async () => {
     "President (Executive Board)",
     "President (Service)",
   ]);
-  expect(lines.get(one)).toBe("President");
+  expect(lines.get(one)).toBe("President (Executive Board)");
 });
 
 it("lists nobody for an email sent before who was skipped was kept", async () => {
