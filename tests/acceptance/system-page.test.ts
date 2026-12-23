@@ -749,6 +749,8 @@ describe("System page: the Google connection", () => {
     const w = await quiet();
     await connect(w, "calendar", null);
     await held(w, "calendar", "2027-02-01T00:00:00.000Z");
+    // Held for longer, but sent since.
+    await held(w, "calendar", "2027-01-15T00:00:00.000Z", { done: true });
     const page = await readAll(w);
     expect(page.google.accounts.calendar.state).toBe("connected");
     expect(page.google.waiting).toEqual({
