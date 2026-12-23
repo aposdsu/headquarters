@@ -1449,6 +1449,54 @@ test("Confirm your own message has no Report among its options", async ({
   }
 });
 
+test("Confirm someone else's deleted message can still be reported without showing its words, and your own deleted one has no options", async ({
+  page,
+}, testInfo) => {
+  const remove = (from: string, message: string) =>
+    happen(page, { kind: "delete", chat: "jl", from, message });
+  const gone = log(page).getByText("Message deleted", { exact: true });
+  await open(page, { chat: "jl" });
+  await expect(log(page).getByText(REPORTED, { exact: true })).toBeVisible();
+  await remove("jl", REPORTED);
+  await expect(gone).toBeVisible();
+
+  await click(await optionsButton(page, "Message deleted"));
+  await expect(page.getByRole("menuitem")).toHaveText(["Report"]);
+  // Nor any reactions, which the same menu holds as buttons.
+  await expect(page.getByRole("menu")).not.toContainText("👍");
+  await click(menuitem(page, "Report"));
+  await expect(dialog(page)).toHaveAccessibleName("Report this message?");
+  await expect(dialog(page)).toContainText(
+    "This message was deleted. HQ can still send it with your report.",
+  );
+  await expect(dialog(page)).not.toContainText(REPORTED);
+  await shot(page, testInfo, "messages-report-deleted");
+  await click(reason(page, "Harassment or bullying"));
+  await click(button(dialog(page), "Send report"));
+  await expect(dialog(page)).toHaveAccessibleName("Report sent");
+  await click(button(dialog(page), "Done"));
+  await expect(dialog(page)).toHaveCount(0);
+  await click(await optionsButton(page, "Message deleted"));
+  await expect(menuitem(page, "Reported")).toBeVisible();
+  await expect(menuitem(page, "Report")).toHaveCount(0);
+
+  await open(page, { chat: "jl" });
+  const mine = "I count three so far.";
+  await expect(log(page).getByText(mine, { exact: true })).toBeVisible();
+  await remove("ak", mine);
+  const deleted = log(page).getByText("You deleted this message.", {
+    exact: true,
+  });
+  await expect(deleted).toBeVisible();
+  if (isPhone(page)) {
+    await click(deleted);
+    await expect(button(log(page), "Options")).toHaveCount(0);
+  } else {
+    await deleted.click({ button: "right" });
+  }
+  await expect(page.getByRole("menu")).toHaveCount(0);
+});
+
 test("Confirm a report that can't be sent says so and keeps what was chosen and typed", async ({
   page,
 }, testInfo) => {

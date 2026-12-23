@@ -8,7 +8,7 @@
 // one itself for what the stand-in doesn't do, such as an edited message.
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
-import { eq, like, and, isNull } from "drizzle-orm";
+import { eq, like, and, isNull, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   Command,
@@ -27,6 +27,7 @@ import {
   turnOffSending,
   turnOnSending,
 } from "@/server/actions/message-reports.ts";
+import { setNotificationChoice } from "@/server/actions/notification-settings.ts";
 import { startChat } from "@/server/actions/messages.ts";
 import { listAuditLog } from "@/server/audit-log.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
@@ -35,14 +36,17 @@ import {
   admins,
   auditLog,
   chats,
+  featureSwitchAudience,
   featureSwitches,
   groups,
   members,
   messageReports,
   messageSendingOff,
+  notifications,
   outbox,
   positionHolders,
   positions,
+  pushSubscriptions,
   signInMethods,
   terms,
 } from "@/server/db/schema.ts";
@@ -52,6 +56,8 @@ import { processOutbox } from "@/server/jobs/outbox.ts";
 import { deleteOldReports, listReports } from "@/server/message-reports.ts";
 import { chatPeople } from "@/server/messages/chats.ts";
 import { messagesToken } from "@/server/messages/token.ts";
+import { loadChoices, shownKinds } from "@/server/notifications/preferences.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 import { currentTestTerm } from "./current-term-helpers.ts";
 
@@ -1324,4 +1330,342 @@ describe("What a report says stays in the report", () => {
     expect(await w.reportEntries()).toHaveLength(steps.length);
     expect(written).not.toMatch(/MARKER-4417|harassment/i);
   });
+});
+
+// ---- Telling who handles reports ----
+
+const TOLD_KIND = "message-reported";
+const SENTENCE = "A member reported a message.";
+const SUBJECT = "A member reported a message";
+
+const toldRows = (w: World) =>
+  w.db.select().from(notifications).where(eq(notifications.kind, TOLD_KIND));
+/** Who was told, once for each notification they got. */
+const told = async (w: World) =>
+  (await toldRows(w)).map((n) => n.memberId).sort();
+const idsOf = (...people: { id: string }[]) => people.map((p) => p.id).sort();
+
+/** The pushes and emails queued for these notifications. */
+async function queuedFor(w: World) {
+  const mine = new Set((await toldRows(w)).map((n) => n.id));
+  return (await w.db.select().from(outbox)).filter((row) =>
+    mine.has((row.payload as { notificationId?: string }).notificationId!),
+  );
+}
+
+/** Gives the member a device to push to, so a push is queued for them. */
+async function withDevice(w: World, who: { id: string }) {
+  await w.db.insert(pushSubscriptions).values({
+    memberId: who.id,
+    endpoint: `https://push.test/${who.id}`,
+    p256dh: "made-up-key",
+    auth: "made-up-auth",
+  });
+}
+
+/** Leaves a feature on for these members only. */
+async function onOnlyFor(
+  w: World,
+  name: "messages" | "notifications",
+  people: { id: string }[],
+) {
+  await w.db
+    .insert(featureSwitches)
+    .values({ name, state: "some" })
+    .onConflictDoUpdate({
+      target: featureSwitches.name,
+      set: { state: "some" },
+    });
+  await w.db
+    .insert(featureSwitchAudience)
+    .values(people.map((p) => ({ switchName: name, memberId: p.id })));
+  clearSwitchCache();
+}
+
+/** A member whose position on the executive board was in a term that's over. */
+async function pastOfficer(w: World) {
+  const m = await w.person("Percy");
+  const day = (days: number) =>
+    new Date(now().getTime() + days * 24 * 60 * MINUTE)
+      .toISOString()
+      .slice(0, 10);
+  const [term] = await w.db
+    .insert(terms)
+    .values({
+      name: "A term long over",
+      startsOn: day(-400),
+      endsOn: day(-300),
+    })
+    .returning();
+  const [group] = await w.db
+    .insert(groups)
+    .values({ name: "Made-up past board", isExecutiveBoard: true })
+    .returning();
+  const [position] = await w.db
+    .insert(positions)
+    .values({ groupId: group!.id, name: "Made-up past position" })
+    .returning();
+  await w.db
+    .insert(positionHolders)
+    .values({ positionId: position!.id, memberId: m.id, termId: term!.id });
+  return m;
+}
+
+describe("Telling the executive board and admins about a report", () => {
+  it("Confirm a report tells each admin and each member of the executive board once, with the flag, the sentence, a link to the report, a push and an email, and nobody else", async () => {
+    const w = await world();
+    const officers = [await w.admin("Olive"), await w.officeHolder("Grace")];
+    await w.officeHolder("Nora", false);
+    await w.person("Dee");
+    for (const officer of officers) await withDevice(w, officer);
+    const { ana, chatId, messageId } = await w.pair();
+
+    const id = await w.reported(ana, chatId, messageId);
+
+    expect(await told(w)).toEqual(idsOf(...officers));
+    const queued = await queuedFor(w);
+    for (const row of await toldRows(w)) {
+      expect(row).toMatchObject({
+        icon: "flag",
+        href: `/message-reports/${id}`,
+      });
+      expect(row.parts.map((p) => p.text).join("")).toBe(SENTENCE);
+      const mine = queued.filter(
+        (q) =>
+          (q.payload as { notificationId: string }).notificationId === row.id,
+      );
+      expect(mine.map((q) => q.kind).sort()).toEqual([
+        "notification-email",
+        "push",
+      ]);
+      expect(
+        mine.find((q) => q.kind === "notification-email")!.payload,
+      ).toMatchObject({ subject: SUBJECT });
+    }
+  });
+
+  it("Confirm the same report sent again, or the same message reported again by the same person, tells nobody again, while another person's report does", async () => {
+    const w = await world();
+    const officer = await w.admin("Olive");
+    const [ana, ben, cal] = [
+      await w.person("Ana"),
+      await w.person("Ben"),
+      await w.person("Cal"),
+    ];
+    const chatId = await w.start(ana, [ben, cal]);
+    const messageId = await w.say(ben, chatId, "Unkind");
+    const id = randomUUID();
+
+    // Sent twice at once, then again with the same id and with a new one.
+    await Promise.all([
+      w.report(ana, chatId, messageId, { id }),
+      w.report(ana, chatId, messageId, { id }),
+    ]);
+    await w.report(ana, chatId, messageId, { id });
+    await w.report(ana, chatId, messageId);
+
+    expect(await w.reports()).toHaveLength(1);
+    expect(await told(w)).toEqual([officer.id]);
+
+    await w.reported(cal, chatId, messageId);
+    expect(await told(w)).toEqual([officer.id, officer.id]);
+  });
+
+  it("Confirm a report that isn't saved tells nobody, and one that is saved does", async () => {
+    const w = await world();
+    const officer = await w.admin("Olive");
+    const { ana, chatId, messageId } = await w.pair();
+    const own = await w.say(ana, chatId, "Mine");
+    const outsider = await w.person("Cal");
+
+    w.service.answerCalls("fail");
+    expect((await w.report(ana, chatId, messageId)).ok).toBe(false);
+    w.service.answerCalls("answer");
+    expect((await w.report(ana, chatId, own)).ok).toBe(false);
+    expect((await w.report(outsider, chatId, messageId)).ok).toBe(false);
+    const noReason = { id: randomUUID(), chatId, messageId };
+    expect((await reportMessage(w.db, ana.actor, noReason)).ok).toBe(false);
+
+    expect(await w.reports()).toEqual([]);
+    expect(await toldRows(w)).toEqual([]);
+
+    await w.reported(ana, chatId, messageId);
+    expect(await told(w)).toEqual([officer.id]);
+  });
+
+  it("Confirm a report is saved only if its notification is, so neither is left without the other", async () => {
+    const w = await world();
+    await w.admin("Olive");
+    const { ana, chatId, messageId } = await w.pair();
+    await w.db.execute(
+      sql.raw(`create function refuse_notification() returns trigger
+        language plpgsql as $$ begin raise exception 'refused'; end $$`),
+    );
+    await w.db.execute(
+      sql.raw(`create trigger refuse_notification before insert on notifications
+        for each row execute function refuse_notification()`),
+    );
+
+    const result = await w
+      .report(ana, chatId, messageId)
+      .catch(() => undefined);
+
+    expect(result?.ok).not.toBe(true);
+    expect(await w.reports()).toEqual([]);
+  });
+
+  it("Confirm nobody the report is about is told, even an admin or someone on the executive board", async () => {
+    const w = await world();
+    const officer = await w.admin("Olive");
+    const onBoard = await w.officeHolder("Grace");
+    const writer = await w.officeHolder("Ben");
+    await w.db.insert(admins).values({ memberId: writer.id });
+    const ana = await w.person("Ana");
+    const chatId = await w.start(ana, [writer]);
+    const messageId = await w.say(writer, chatId, "Unkind");
+
+    await w.reported(ana, chatId, messageId);
+
+    expect(await told(w)).toEqual(idsOf(officer, onBoard));
+  });
+
+  it("Confirm for a group's report, nobody who set its name, photo or description is told", async () => {
+    const w = await world();
+    const officer = await w.admin("Olive");
+    const g = await describedGroup(w);
+    await g.describe();
+    for (const setter of [g.ana, g.ben, g.cal]) {
+      await w.db.insert(admins).values({ memberId: setter.id });
+    }
+    const reporter = await w.person("Dee");
+    await w.change(g.chatId, { add: [reporter.id], by: g.ana.id });
+
+    const id = await w.reported(reporter, g.chatId, null);
+
+    expect(await told(w)).toEqual([officer.id]);
+    expect((await toldRows(w))[0]).toMatchObject({
+      href: `/message-reports/${id}`,
+    });
+  });
+
+  it("Confirm someone who left the chapter, or whose board position isn't in today's term, isn't told", async () => {
+    const w = await world();
+    const officer = await w.admin("Olive");
+    const onBoard = await w.officeHolder("Grace");
+    const goneAdmin = await w.admin("Gus");
+    const goneOfficer = await w.officeHolder("Hal");
+    for (const gone of [goneAdmin, goneOfficer]) {
+      await w.db
+        .update(members)
+        .set({ removedAt: now() })
+        .where(eq(members.id, gone.id));
+    }
+    await pastOfficer(w);
+    const { ana, chatId, messageId } = await w.pair();
+
+    await w.reported(ana, chatId, messageId);
+
+    expect(await told(w)).toEqual(idsOf(officer, onBoard));
+  });
+
+  for (const feature of ["messages", "notifications"] as const) {
+    it(`Confirm an officer without the ${feature} switch on for them isn't told`, async () => {
+      const w = await world();
+      const officer = await w.admin("Olive");
+      await w.admin("Gus");
+      await w.officeHolder("Hal");
+      const { ana, ben, chatId, messageId } = await w.pair();
+      await onOnlyFor(w, feature, [ana, ben, officer]);
+
+      await w.reported(ana, chatId, messageId);
+
+      expect(await told(w)).toEqual([officer.id]);
+    });
+  }
+
+  it("Confirm nothing in the notification, its email, its push or what's queued holds the message, the note, the reason, or who reported or wrote it", async () => {
+    const w = await world();
+    const officer = await w.admin("Olive");
+    await withDevice(w, officer);
+    const [reporter, writer] = [
+      await w.person("Quilla"),
+      await w.person("Torvald"),
+    ];
+    const chatId = await w.start(reporter, [writer]);
+    const messageId = await w.say(writer, chatId, "TEXT-MARKER-5521");
+
+    await w.reported(reporter, chatId, messageId, {
+      reason: "harassment",
+      note: "NOTE-MARKER-5521",
+    });
+
+    const rows = await toldRows(w);
+    const queued = await queuedFor(w);
+    expect(rows).toHaveLength(1);
+    expect(queued.map((q) => q.kind).sort()).toEqual([
+      "notification-email",
+      "push",
+    ]);
+    const written = JSON.stringify([rows, queued]);
+    expect(written).not.toMatch(/MARKER-5521|harassment|Quilla|Torvald/i);
+    for (const who of [reporter, writer]) {
+      expect(written).not.toContain(who.id);
+    }
+  });
+});
+
+describe("Choosing push and email for a reported message", () => {
+  const listed = async (w: World, who: Person) =>
+    (await shownKinds(w.db, await loadAccess(w.db, who.id))).includes(
+      TOLD_KIND,
+    );
+
+  it("Confirm the settings row is listed only for admins and the executive board", async () => {
+    const w = await world();
+
+    expect(await listed(w, await w.admin("Olive"))).toBe(true);
+    expect(await listed(w, await w.officeHolder("Grace"))).toBe(true);
+    expect(await listed(w, await w.officeHolder("Nora", false))).toBe(false);
+    expect(await listed(w, await pastOfficer(w))).toBe(false);
+    expect(await listed(w, await w.person("Dee"))).toBe(false);
+  });
+
+  it("Confirm the settings row is listed only for someone who has Messages on", async () => {
+    const w = await world();
+    const officer = await w.admin("Olive");
+    const other = await w.admin("Gus");
+
+    await onOnlyFor(w, "messages", [officer]);
+
+    expect(await listed(w, officer)).toBe(true);
+    expect(await listed(w, other)).toBe(false);
+  });
+
+  for (const channel of ["push", "email"] as const) {
+    it(`Confirm push and email start on for a reported message, and turning ${channel} off stops only that one`, async () => {
+      const w = await world();
+      const officer = await w.admin("Olive");
+      await withDevice(w, officer);
+      expect((await loadChoices(w.db, officer.id))[TOLD_KIND]).toEqual({
+        push: true,
+        email: true,
+      });
+
+      expect(
+        await setNotificationChoice(w.db, officer.actor, {
+          kind: TOLD_KIND,
+          channel,
+          on: false,
+        }),
+      ).toMatchObject({ ok: true });
+      const { ana, chatId, messageId } = await w.pair();
+      await w.reported(ana, chatId, messageId);
+
+      // It still shows in HQ.
+      expect(await told(w)).toEqual([officer.id]);
+      expect((await queuedFor(w)).map((q) => q.kind)).toEqual([
+        channel === "push" ? "notification-email" : "push",
+      ]);
+    });
+  }
 });

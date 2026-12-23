@@ -40,8 +40,17 @@ import {
   watch,
   write,
 } from "./messages-live-helpers";
+import { sql } from "./message-reports-helpers";
+import { signIn } from "../support/auth";
 import { enlarge } from "./large-text-helpers";
-import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  shot,
+} from "./shell-helpers";
 import { confirmPathFor, newAddress } from "./sign-in-email-change-helpers";
 import {
   expectGone,
@@ -1142,4 +1151,104 @@ test("Confirm signing up from a card after the last spot has gone says the event
   await expect(card.getByText("1 of 1 spots")).toBeVisible();
   await expect(button(card, "Sign up")).toHaveCount(0);
   expect(await signedUp(id, alice.id)).toBe(0);
+});
+
+/** What can be done with someone else's message: under it on a phone, beside it on a computer. */
+async function messageOptions(page: Page, words: string) {
+  const log = page.getByRole("log");
+  if (isPhone(page)) {
+    await click(said(page, words));
+    await click(log.getByRole("button", { name: "Options", exact: true }));
+    return;
+  }
+  await said(page, words).hover();
+  const theirs = /^Options for .+ message/;
+  await click(
+    log
+      .locator("div")
+      .filter({ has: page.getByText(words, { exact: true }) })
+      .filter({ has: page.getByRole("button", { name: theirs }) })
+      .last()
+      .getByRole("button", { name: theirs }),
+  );
+}
+
+test("Confirm a reported message reaches an officer with its words, and removing it shows it removed in both members' open chats", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const words = `Nobody wants your zindle here ${randomUUID().slice(0, 8)}`;
+  try {
+    const b = await browserFor(browser, testInfo, bob);
+    await openChat(b.page, chat.id, alice.name);
+    const a = await browserFor(browser, testInfo, alice);
+    await openChat(a.page, chat.id, bob.name);
+    await send(a.page, bob.name, words);
+
+    await expect(said(b.page, words)).toBeVisible();
+    await messageOptions(b.page, words);
+    await click(b.page.getByRole("menuitem", { name: "Report", exact: true }));
+    const report = b.page.getByRole("dialog");
+    await expect(report).toHaveAccessibleName("Report this message?");
+    await click(
+      report.getByRole("radio", {
+        name: "Harassment or bullying",
+        exact: true,
+      }),
+    );
+    await click(
+      report.getByRole("button", { name: "Send report", exact: true }),
+    );
+    await expect(report).toHaveAccessibleName("Report sent");
+    await click(report.getByRole("button", { name: "Done", exact: true }));
+    await expect(report).toHaveCount(0);
+
+    // The president is on the executive board.
+    await signIn(context, SEEDED.exec);
+    await page.goto("/message-reports");
+    await click(
+      page.getByRole("main").getByRole("link").filter({ hasText: bob.name }),
+    );
+    await expect(
+      page.getByRole("heading", {
+        name: `Report about ${alice.name}`,
+        level: 1,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText(words, { exact: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "messages-live-report");
+    await click(
+      page.getByRole("button", { name: "Remove the message", exact: true }),
+    );
+    const confirm = page.getByRole("dialog");
+    await click(
+      confirm.getByRole("button", { name: "Remove message", exact: true }),
+    );
+    await expect(confirm).toHaveCount(0);
+    await expect(
+      page.getByText(/You removed this message from the chat today\./),
+    ).toBeVisible();
+
+    await expect(said(b.page, "Message removed")).toBeVisible();
+    await expect(said(a.page, "This message was removed.")).toBeVisible();
+    for (const tab of [a.page, b.page]) {
+      await expect(said(tab, words)).toHaveCount(0);
+    }
+    await shot(a.page, testInfo, "messages-live-removed");
+  } finally {
+    // Every officer sees every report, so this one doesn't stay.
+    const made = await sql<{ id: string }>(
+      "delete from message_reports where chat_id = $1 returning id",
+      [chat.id],
+    );
+    await sql("delete from notifications where href = any($1::text[])", [
+      made.map((one) => `/message-reports/${one.id}`),
+    ]);
+  }
 });
