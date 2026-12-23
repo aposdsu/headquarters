@@ -434,7 +434,7 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
   });
   const empty = running
     ? groups.flatMap((g) =>
-        g.positions.filter((p) => !p.holderIds.length).map((p) => p.name),
+        g.positions.filter((p) => !p.holderIds.length).map((p) => p.called),
       )
     : [];
   return terms

@@ -56,6 +56,7 @@ import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
 import { lockMembers } from "./members/lock.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { termIncludingToday } from "./terms.ts";
 
 // Starting a term. Statuses, positions, given roles and requirements are kept
@@ -675,7 +676,6 @@ async function carryHolders(
   const held = await tx
     .select({
       positionId: positions.id,
-      position: positions.name,
       memberId: positionHolders.memberId,
       member: memberNameColumns,
       status: memberAccountTypes.accountTypeId,
@@ -741,12 +741,13 @@ async function carryHolders(
       })),
     );
   }
+  const called = await loadPositionNames(tx);
   return carried.map((c) => ({
     action: "positions.carry-over",
-    summary: `Carried ${memberName(c.member)} over as ${c.position} for ${term.name}`,
+    summary: `Carried ${memberName(c.member)} over as ${called.get(c.positionId)} for ${term.name}`,
     recordType: "position",
     recordId: c.positionId,
-    recordName: c.position,
+    recordName: called.get(c.positionId)!,
   }));
 }
 
@@ -762,7 +763,7 @@ async function carryGrants(
       grant: grants,
       role: roles.name,
       group: groups.name,
-      position: positions.name,
+      positionId: positions.id,
       accountType: accountTypes.name,
       member: memberNameColumns,
     })
@@ -786,10 +787,14 @@ async function carryGrants(
     .leftJoin(members, and(eq(members.id, grants.memberId), inChapter))
     .where(eq(grants.termId, from.id))
     .orderBy(asc(roles.name), asc(grants.id));
+  const called = await loadPositionNames(tx);
   const decided = given.flatMap(
-    ({ grant, role, group, position, accountType, member }) => {
+    ({ grant, role, group, positionId, accountType, member }) => {
       const to =
-        group ?? position ?? accountType ?? (member && memberName(member));
+        group ??
+        called.get(positionId ?? "") ??
+        accountType ??
+        (member && memberName(member));
       if (!to) return [];
       const carry = choices({ grantId: grant.id }) ?? startsTicked.grant(grant);
       return { grant, role, to, carry };

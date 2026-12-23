@@ -14,6 +14,7 @@ import {
 import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadRoster } from "./members/roster.ts";
 import { isPermission, type Permission } from "./permissions/list.ts";
+import { loadPositionNames } from "./position-names.ts";
 import type { ProfileViewer } from "./profile-fields.ts";
 
 // What Groups and positions reads. A deleted group or position is left out
@@ -26,7 +27,13 @@ export type GroupRow = {
   name: string;
   isExecutiveBoard: boolean;
   isTesters: boolean;
-  positions: { id: string; name: string; holderIds: string[] }[];
+  positions: {
+    id: string;
+    name: string;
+    /** Its name where its group isn't shown, as `loadPositionNames` has it. */
+    called: string;
+    holderIds: string[];
+  }[];
 };
 
 /** Every group with its positions and their holders in that term, the executive board first, then by name. */
@@ -34,7 +41,7 @@ export async function listGroups(
   db: Database,
   termId: string | null,
 ): Promise<GroupRow[]> {
-  const [groupRows, positionRows, held] = await Promise.all([
+  const [groupRows, positionRows, held, called] = await Promise.all([
     db
       .select({
         id: groups.id,
@@ -63,6 +70,7 @@ export async function listGroups(
           .from(positionHolders)
           .where(eq(positionHolders.termId, termId))
       : [],
+    loadPositionNames(db, { deleted: false }),
   ]);
   const holders = Map.groupBy(held, (h) => h.positionId);
   const byGroup = Map.groupBy(positionRows, (p) => p.groupId);
@@ -71,6 +79,7 @@ export async function listGroups(
     positions: (byGroup.get(g.id) ?? []).map((p) => ({
       id: p.id,
       name: p.name,
+      called: called.get(p.id) ?? p.name,
       holderIds: (holders.get(p.id) ?? []).map((h) => h.memberId),
     })),
   }));

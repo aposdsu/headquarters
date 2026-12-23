@@ -11,6 +11,7 @@ import {
 } from "./db/schema.ts";
 import { loadMemberNames } from "./members/name.ts";
 import type { Access } from "./permissions/check.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { termIncludingToday } from "./terms.ts";
 
 export type EditorKind = "position" | "group" | "role" | "member";
@@ -102,6 +103,7 @@ export async function listCalendarEditors(
     ...positionRows.flatMap((p) => holders(p.id)),
   ]);
   const maker = await madeBy(db, calendar);
+  const called = await loadPositionNames(db);
 
   const editors: CalendarEditor[] = [
     ...positionRows.map((p) => {
@@ -109,7 +111,7 @@ export async function listCalendarEditors(
       return {
         kind: "position" as const,
         id: p.id,
-        name: p.name,
+        name: called.get(p.id)!,
         line: `Position · ${who.length ? who.join(", ") : "Nobody this term"}`,
         madeIt: false,
         reachesYou: access.positionIds.includes(p.id),

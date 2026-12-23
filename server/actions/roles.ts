@@ -7,13 +7,13 @@ import {
   grants,
   groups,
   members,
-  positions,
   rolePermissions,
   roles,
   terms,
 } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
 import { isPermission } from "../permissions/list.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // Roles (named sets of HQ's permissions) and grants (a role given to one
@@ -137,6 +137,11 @@ const holderFields = [
   "memberId",
 ] as const;
 
+async function livePosition(tx: Database, id: string) {
+  const name = (await loadPositionNames(tx, { deleted: false })).get(id);
+  return name ? [{ name }] : [];
+}
+
 /** The holder's name ("Executive Board", "Alex Kim"), or NotFound for one that's gone. */
 async function holderName(
   tx: Database,
@@ -148,15 +153,7 @@ async function holderName(
         .from(groups)
         .where(and(eq(groups.id, input.groupId), isNull(groups.deletedAt)))
     : input.positionId
-      ? await tx
-          .select({ name: positions.name })
-          .from(positions)
-          .where(
-            and(
-              eq(positions.id, input.positionId),
-              isNull(positions.deletedAt),
-            ),
-          )
+      ? await livePosition(tx, input.positionId)
       : input.accountTypeId
         ? await tx
             .select({ name: accountTypes.name })

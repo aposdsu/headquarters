@@ -13,6 +13,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { can, type Access } from "../permissions/check.ts";
 import {
   canSee,
@@ -73,6 +74,7 @@ export async function loadOfficerTable(
     answers,
     held,
     positionRows,
+    called,
     termRows,
     [view],
     positionsOn,
@@ -118,6 +120,7 @@ export async function loadOfficerTable(
       .innerJoin(groups, eq(groups.id, positions.groupId))
       .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
       .orderBy(positions.name),
+    loadPositionNames(db, { deleted: false }),
     db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
     db
       .select()
@@ -208,7 +211,10 @@ export async function loadOfficerTable(
       id: "position",
       label: "Position",
       type: "positions",
-      options: positionRows.map((p) => ({ value: p.id, label: p.name })),
+      options: positionRows.map((p) => ({
+        value: p.id,
+        label: called.get(p.id) ?? p.name,
+      })),
       editable:
         manages && positionsOn && can(access, "manage-groups-and-positions"),
     },
