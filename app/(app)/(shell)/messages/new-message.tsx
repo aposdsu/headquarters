@@ -382,13 +382,15 @@ export function PeopleList({
             person={person}
             checked={chosen?.includes(person.id) ?? null}
             busy={starting !== null}
-            {...(blocked.includes(person.id)
-              ? chosen
-                ? {
-                    off: `You blocked ${firstName(person.name)}. Unblock them to add them.`,
-                  }
-                : { off: null, note: "You blocked them" }
-              : { off: offSays?.(person.id) ?? null })}
+            off={
+              offSays?.(person.id) ??
+              (chosen && blocked.includes(person.id)
+                ? `You blocked ${firstName(person.name)}. Unblock them to add them.`
+                : null)
+            }
+            note={
+              blocked.includes(person.id) ? "You blocked them" : person.detail
+            }
             onChoose={onChoose}
           />
         </li>
@@ -402,7 +404,7 @@ function PersonLine({
   checked,
   busy,
   off,
-  note = person.detail,
+  note,
   onChoose,
 }: {
   person: Person;
@@ -410,7 +412,7 @@ function PersonLine({
   busy: boolean;
   /** Why they can't be chosen. */
   off: string | null;
-  note?: string | null;
+  note: string | null;
   onChoose: (id: string) => void;
 }) {
   return (

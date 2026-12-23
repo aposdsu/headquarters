@@ -25,21 +25,37 @@ export function blockedOther(state: State, chat: ChatView): string | null {
 }
 
 /**
- * A message as this member is shown it: out of sight in a shared chat while
- * whoever wrote it is blocked, unless they chose Show. A one-to-one shows what
- * was said before the block. Goes by who's blocked now, because a message
- * already on screen isn't sent again when that changes.
+ * Whether a message is out of sight: in a shared chat, while whoever wrote it
+ * is blocked. A one-to-one shows what was said before the block. Goes by who's
+ * blocked now, because a message this tab already has isn't sent again when
+ * that changes, and by what the service said until it has told who that is.
  */
+const isHidden = (state: State, chat: ChatView, message: MessageView) =>
+  chat.kind !== "direct" &&
+  (state.you ? state.you.blocked.includes(message.from) : message.hidden);
+
+const asHidden = (message: MessageView, hidden: boolean): MessageView =>
+  hidden === message.hidden ? message : { ...message, hidden };
+
+/** A chat for its row in the list, its last message hidden or not as it is now. */
+export function useRowChat(chat: ChatView): ChatView {
+  const { last } = chat;
+  const hidden = useModel(
+    (state) => last?.kind === "message" && isHidden(state, chat, last),
+  );
+  if (last?.kind !== "message" || last.hidden === hidden) return chat;
+  return { ...chat, last: { ...last, hidden } };
+}
+
+/** A message as this member is shown it: hidden or not, unless they chose Show. */
 export function useHidden(
   chat: ChatView,
   message: MessageView,
 ): { view: MessageView; show: () => void } {
-  const blocked = useModel((state) => state.you?.blocked);
+  const hidden = useModel((state) => isHidden(state, chat, message));
   const [chosen, setChosen] = useState(false);
-  const theirs = blocked ? blocked.includes(message.from) : message.hidden;
-  const hidden = theirs && chat.kind !== "direct" && !chosen;
   return {
-    view: hidden === message.hidden ? message : { ...message, hidden },
+    view: asHidden(message, hidden && !chosen),
     show: () => setChosen(true),
   };
 }

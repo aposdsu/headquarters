@@ -21,6 +21,13 @@ type Blocked = {
 
 export function BlockedPeople({ start }: { start: Blocked[] }) {
   const [people, setPeople] = useState(start);
+  // The page is kept after it's left, so the list it comes back with replaces
+  // the one from before.
+  const [from, setFrom] = useState(start);
+  if (start !== from) {
+    setFrom(start);
+    setPeople(start);
+  }
   const [saving, setSaving] = useState<string | null>(null);
   const online = useOnline();
 

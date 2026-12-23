@@ -24,7 +24,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
-import { blockedOther } from "./blocking/use-blocked";
+import { blockedOther, useRowChat } from "./blocking/use-blocked";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { asSent, inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
@@ -316,6 +316,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
   const now = useNow();
   const own = useOwnWords(chat);
   const blocked = useModel((state) => blockedOther(state, chat) !== null);
+  const row = useRowChat(chat);
   const { you } = chat;
   const current = nav.view.chatId === chat.chatId;
   const to = { chatId: chat.chatId, about: false };
@@ -394,7 +395,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
                   {own.words}
                 </span>
               ) : (
-                lastSays(chat, me, (id) => nameOf(id, chat.chatId), says)
+                lastSays(row, me, (id) => nameOf(id, chat.chatId), says)
               )}
             </span>{" "}
             {!blocked && <Unread chat={chat} />}
