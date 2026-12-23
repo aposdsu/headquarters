@@ -95,5 +95,9 @@ export const tables: StepsOf = {
     // out of it when they went.
     "read-and-kept": `ALTER TABLE seats ADD COLUMN read_n INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE seats ADD COLUMN kept TEXT`,
+    // The numbers around all that someone may read, so a query for them never
+    // goes through what was said before they came or since they went.
+    bounds: `ALTER TABLE seats ADD COLUMN after_n INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE seats ADD COLUMN up_to_n INTEGER`,
   },
 };

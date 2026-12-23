@@ -154,10 +154,9 @@ export function unreadIn(
   const { count, id } = sql
     .exec<{ count: number; first: number | null; id: string | null }>(
       `SELECT COUNT(*) AS count, MIN(n) AS first, id FROM messages
-       WHERE ${where} AND n > ? AND kind = 'message' AND sender_id <> ?
+       WHERE ${where} AND kind = 'message' AND sender_id <> ?
          AND deleted_at IS NULL AND removed_at IS NULL ${notBlocked}`,
-      ...values,
-      readTo,
+      ...values({ after: readTo }),
       memberId,
       ...(blocked.size > 0 ? [JSON.stringify([...blocked])] : []),
     )
@@ -235,7 +234,7 @@ export function chatFor(chapter: Chapter, place: Visible): ChatView {
       .exec<MessageRow>(
         `SELECT ${MESSAGE_COLUMNS} FROM messages
          WHERE ${where} ${only} ORDER BY n DESC LIMIT 1`,
-        ...values,
+        ...values(),
       )
       .toArray();
   // The latest message, or a line when nobody has written.

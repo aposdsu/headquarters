@@ -194,3 +194,59 @@ it("reads a few rows for each chat on a list, however long or large it is", asyn
   const open = await rowsRead(() => openChat(tab, everyone));
   expect(open, "to open it, everyone in it included").toBeLessThan(700);
 }, 60_000);
+
+/** Puts messages in a chat without sending each one. */
+const fill = (chatId: string, from: string, count: number) =>
+  runInDurableObject(chapter(), (_, { storage }) => {
+    storage.sql.exec(
+      `WITH RECURSIVE made(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM made WHERE i < ?3)
+       INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at)
+       SELECT ?1, base + i, lower(hex(randomblob(16))), 'message', ?2, 'made up', ?4 + i
+       FROM made, (SELECT COALESCE(MAX(n), 0) AS base FROM messages WHERE chat_id = ?1)`,
+      chatId,
+      from,
+      count,
+      Date.now(),
+    );
+  });
+
+const LONG = 5_000;
+
+it("reads a few rows for someone who went, however much was said since", async () => {
+  const chatId = await newChat([ana, ben]);
+  const last = await say(await connect(ana), chatId, "their last");
+  tick();
+  const out = seat(ben, {
+    inChat: false,
+    leftHow: "removed",
+    periods: [{ from: 1_000, until: Date.now() }],
+  });
+  await putChat(chatId, chatOf([seat(ana), out], { version: 2 }));
+  tick();
+  await fill(chatId, ana.memberId, LONG);
+  const tab = await connect(ben);
+  let shown: string | undefined;
+  const rows = await rowsRead(async () => {
+    shown = (await list(tab)).chats[0].last?.id;
+  });
+  expect(shown).toBe(last.id);
+  expect(rows).toBeLessThan(40);
+});
+
+it("reads a few rows for someone just added, however long it went on before", async () => {
+  const chatId = await newChat([ana, ben]);
+  await fill(chatId, ana.memberId, LONG);
+  tick(LONG + 120_000);
+  await putMember(cal);
+  const added = seat(cal, { periods: [{ from: Date.now(), until: null }] });
+  const people = [seat(ana), seat(ben), added];
+  await putChat(chatId, chatOf(people, { version: 2 }));
+  const tab = await connect(cal);
+  const quiet = await rowsRead(() => list(tab));
+  tick();
+  await say(await connect(ana), chatId, "welcome");
+  const after = await rowsRead(() => list(tab));
+  expect(Math.max(quiet, after)).toBeLessThan(60);
+  const { chat, hidden } = await openChat(tab, chatId);
+  expect([chat.you.unread, hidden]).toEqual([1, true]);
+});

@@ -21,7 +21,7 @@ function numberOf(sql: SqlStorage, place: Visible, messageId: string): number {
   const [found] = sql.exec<{ n: number }>(
     `SELECT n FROM messages WHERE id = ? AND ${place.where}`,
     messageId,
-    ...place.values,
+    ...place.values(),
   );
   if (!found) throw new Refused("gone");
   return found.n;
@@ -35,13 +35,11 @@ function rowsFrom(
   n: number,
   size: number,
 ): { rows: MessageRow[]; more: boolean } {
-  const [compare, order] = side === "before" ? ["<", "DESC"] : [">", "ASC"];
   const rows = sql
     .exec<MessageRow>(
       `SELECT ${MESSAGE_COLUMNS} FROM messages
-       WHERE ${place.where} AND n ${compare} ? ORDER BY n ${order} LIMIT ?`,
-      ...place.values,
-      n,
+       WHERE ${place.where} ORDER BY n ${side === "before" ? "DESC" : "ASC"} LIMIT ?`,
+      ...place.values({ [side]: n }),
       size + 1,
     )
     .toArray();
@@ -60,7 +58,7 @@ const hidesEarlier = (sql: SqlStorage, place: Visible, n: number) =>
          AND kind = 'message' AND NOT ${place.where} LIMIT 1`,
       place.chatId,
       n,
-      ...place.values,
+      ...place.values(),
     )
     .toArray().length > 0;
 

@@ -92,9 +92,8 @@ export class ChapterMessages extends Chapter {
       const rows = sql
         .exec<MessageRow>(
           `SELECT ${MESSAGE_COLUMNS} FROM messages
-           WHERE ${place.where} AND n < ? ORDER BY n DESC LIMIT ?`,
-          ...place.values,
-          before,
+           WHERE ${place.where} ORDER BY n DESC LIMIT ?`,
+          ...place.values({ before }),
           AT_A_TIME,
         )
         .toArray();
