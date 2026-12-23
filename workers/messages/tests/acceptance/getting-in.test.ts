@@ -13,6 +13,7 @@ import {
   signToken,
   TIME_HEADER,
 } from "../../../../lib/messages/sign.ts";
+import worker from "../../src/index.ts";
 import {
   closeTabs,
   everything,
@@ -23,10 +24,12 @@ import {
   putMember,
   request,
   SECRETS,
+  SERVICE,
   signed,
   tokenFor,
   upgrade,
   uuid,
+  type Person,
 } from "./service.ts";
 
 beforeEach(reset);
@@ -94,6 +97,32 @@ describe("A call from HQ", () => {
     });
   }
 
+  it("Confirm a call with no signature is refused without its body being read", async () => {
+    const path = callPath("member", who.memberId);
+    const now = Date.now();
+    const good = await signCall(
+      SECRETS,
+      { method: "PUT", path, body: "{}" },
+      now,
+    );
+    const unsigned: Record<string, string>[] = [
+      {},
+      { [TIME_HEADER]: good[TIME_HEADER] },
+      { [SIGNATURE_HEADER]: good[SIGNATURE_HEADER] },
+    ];
+    for (const headers of unsigned) {
+      // Handed to the Worker itself, to see afterwards whether it read it.
+      const call = new Request(SERVICE + path, {
+        method: "PUT",
+        headers,
+        body: "{}",
+      }) as Parameters<typeof worker.fetch>[0];
+      const response = await worker.fetch(call, env);
+      expect(response.status).toBe(401);
+      expect(call.bodyUsed, JSON.stringify(Object.keys(headers))).toBe(false);
+    }
+  });
+
   it("Confirm everything under /v1/ but the status and the connection needs a signed call", async () => {
     for (const [method, path] of [
       ["POST", "/v1/members/close"],
@@ -112,6 +141,8 @@ describe("A call from HQ", () => {
 
 describe("A connection", () => {
   it("Confirm a wrong or old token, or another origin than the token's, is refused without the reason in an address", async () => {
+    // Someone who may connect, so each refusal is for the thing that's wrong.
+    await putMember(who);
     const good = await tokenFor(who);
     const [payload, signature] = good.split(".");
     const offers: [string, string[] | null, string | null][] = [
@@ -179,7 +210,34 @@ describe("A connection", () => {
     accepted.webSocket!.close(1000);
   });
 
+  it("Confirm someone is refused until HQ has sent their own state, though a chat names them", async () => {
+    const unknown = person("Made Up Unknown");
+    const named = person("Made Up Named");
+    const sent = await signed("PUT", callPath("chat", uuid()), {
+      state: groupState([named]),
+      lines: [],
+    });
+    expect(sent.status).toBe(200);
+    const tries = async (one: Person) =>
+      upgrade(offerProtocols(await tokenFor(one)), HQ);
+
+    for (const one of [unknown, named]) {
+      const refused = await tries(one);
+      expect(refused.webSocket, one.name).toBeNull();
+      expect(refused.status, one.name).toBe(401);
+    }
+
+    for (const one of [unknown, named]) {
+      await putMember(one);
+      const accepted = await tries(one);
+      expect(accepted.status, one.name).toBe(101);
+      accepted.webSocket!.accept();
+      accepted.webSocket!.close(1000);
+    }
+  });
+
   it("Confirm the answer names app-messages.v1 alone and never holds the token", async () => {
+    await putMember(who);
     const token = await tokenFor(who);
     const response = await upgrade(offerProtocols(token), HQ);
     expect(response.status).toBe(101);
