@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
-import { canEdit, changingOf } from "../changing/model";
-import { useChanging } from "../changing/use-changing";
+import { canEdit, changingIn, changingOf } from "../changing/model";
 import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
 import type { Choice, ScreenPart } from "../part";
@@ -46,7 +45,7 @@ function Edited({ message, mine }: At & { mine: boolean }) {
 /** The words whose 5 minutes ran out, now in the box to send as a new message. */
 function TooLate({ chat }: { chat: ChatView }) {
   const { chatId } = chat;
-  const late = useChanging((state) => state.tooLate[chatId]);
+  const late = useModel((state) => changingIn(state).tooLate[chatId]);
   const draft = useModel((state) => state.drafts[chatId]);
   if (!late || late !== draft) return null;
   return (
@@ -140,9 +139,9 @@ export default {
       });
     return all;
   },
-  useTaken({ chat, model }) {
+  takesBox({ chat, model }) {
     const { chatId } = chat;
-    const editing = useChanging((state) => state.editing[chatId]);
+    const editing = changingIn(model.state).editing[chatId];
     if (!editing) return null;
     const changing = changingOf(model);
     return {
@@ -151,19 +150,21 @@ export default {
       text: editing.text,
       setText: (text) => changing.setEdited(chatId, text),
       saves: "Save",
+      ready: !editing.saving && editing.text.trim() !== "",
       save: () => void changing.saveEdited(chatId),
-      saving: editing.saving,
       cancel: () => changing.stopEditing(chatId),
+      problem: null,
     };
   },
   onUpArrow({ chat, model }) {
-    const last = lastToEdit(chat, model);
-    if (last && !paused(model)) changingOf(model).startEditing(last);
+    const last = paused(model) ? null : lastToEdit(chat, model);
+    if (last) changingOf(model).startEditing(last);
+    return last !== null;
   },
   rowSays: {
     order: 20,
-    useSays({ chat }) {
-      const editing = useChanging((state) => state.editing[chat.chatId]);
+    says({ chat, model }) {
+      const editing = changingIn(model.state).editing[chat.chatId];
       return editing ? { lead: "Editing:", words: editing.text } : null;
     },
   },

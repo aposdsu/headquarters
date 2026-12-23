@@ -7,12 +7,14 @@ import { Toaster } from "@/components/ui/toaster";
 import { MessagesPage } from "@/app/(app)/(shell)/messages/messages";
 import type { ScreenPart } from "@/app/(app)/(shell)/messages/part";
 import type { MessagesService } from "@/app/(app)/(shell)/messages/service";
-import { standInService } from "@/app/(app)/(shell)/messages/stand-in-service";
+import {
+  standInService,
+  type StandIn,
+} from "@/app/(app)/(shell)/messages/stand-in-service";
 import type { Addresses } from "@/app/(app)/(shell)/messages/use-view";
 import { callPath } from "@/lib/messages/contract";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
 import { signCall } from "@/lib/messages/sign";
-import type { StandIn } from "@/lib/messages/stand-in";
 import { CHAT_IDS, EVERYONE, madeUpChats, PEOPLE, type ChatKey } from "./chats";
 import { stage, type Moment, type Staged } from "./moments";
 
@@ -69,11 +71,11 @@ async function load(
   moment: Moment | null,
   chat: string | null,
 ): Promise<MessagesService | null> {
-  const module = await loadStandIn();
-  if (!module) return null;
+  const made = await loadStandIn();
+  if (!made) return null;
   const { muted, fresh, ...start } = madeUpChats(Date.now(), timeZone);
   let clock: number | null = null;
-  const standIn = module.createStandIn({
+  const standIn = made.createStandIn({
     start,
     now: () => clock ?? Date.now(),
   });
@@ -84,7 +86,7 @@ async function load(
     standIn.write(message);
   }
   clock = null;
-  const service = standInService(standIn, module.STAND_IN_SECRETS, {
+  const service = standInService(standIn, made.STAND_IN_SECRETS, {
     me: PEOPLE.ak,
     people: EVERYONE.filter((person) => person !== PEOPLE.ak),
     chatIds,
@@ -148,9 +150,9 @@ function change(
 
 /** As HQ says it, in a signed call. */
 async function turnSendingOff(standIn: StandIn) {
-  const module = await loadStandIn();
+  const loaded = await loadStandIn();
   const state = standIn.held.member(PEOPLE.ak.id);
-  if (!module || !state) return;
+  if (!loaded || !state) return;
   const call = {
     method: "PUT",
     path: callPath("member", PEOPLE.ak.id),
@@ -163,7 +165,7 @@ async function turnSendingOff(standIn: StandIn) {
   await standIn.fetch(`https://messages.invalid${call.path}`, {
     method: call.method,
     body: call.body,
-    headers: await signCall(module.STAND_IN_SECRETS, call, Date.now()),
+    headers: await signCall(loaded.STAND_IN_SECRETS, call, Date.now()),
   });
 }
 

@@ -1,21 +1,15 @@
 "use client";
 
 import { CircleAlert, Ellipsis } from "lucide-react";
-import {
-  Fragment,
-  useRef,
-  useState,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { TYPE } from "@/components/ui/type";
 import { withUndo } from "@/components/ui/undo";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "./chat-photo";
-import { useMessages } from "./context";
-import { MessageOptions, useHasOptions } from "./message-options";
+import { useMessages, useParts } from "./context";
+import { useMessageOptions } from "./message-options";
 import { inOrder } from "./part";
 import type { Row, Said } from "./rows";
 import { TextButton } from "./states";
@@ -29,17 +23,6 @@ import {
 } from "./words";
 
 // One message: its bubble, what it holds, and what's under it.
-
-/** A finger held this long opens a message's options, unless it moves this far. */
-const HOLD_MS = 450;
-const STILL_PX = 10;
-/** Two taps this close together are one double tap. */
-const DOUBLE_MS = 300;
-
-const coarse = () => window.matchMedia("(pointer: coarse)").matches;
-/** Links and buttons in a message do their own thing. */
-const isControl = (target: EventTarget) =>
-  (target as Element).closest("a, button") !== null;
 
 export function Message({
   chat,
@@ -59,7 +42,8 @@ export function Message({
   /** The chat is being swiped to show every message's time. */
   times: boolean;
 }) {
-  const { model, parts, me, timeZone, nameOf } = useMessages();
+  const { me, timeZone, nameOf } = useMessages();
+  const parts = useParts();
   const { message, unsent } = said;
   const mine = said.from === me;
   const group = chat.kind !== "direct";
@@ -69,69 +53,24 @@ export function Message({
   const time = clockTime(said.at, timeZone);
   const shown = message && !message.gone && !message.hidden ? message : null;
   const at = shown && { chat, message: shown, mine };
-  const hasOptions = useHasOptions(at);
-  const [open, setOpen] = useState(false);
   const body = useRef<HTMLDivElement>(null);
-  /** What opened the options, or could have. */
-  const opener = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const held = useRef<{ x: number; y: number; timer: number } | null>(null);
-  const tappedAt = useRef(0);
-
-  function openOptions(from: HTMLButtonElement | null) {
-    if (!hasOptions) return;
-    opener.current = from;
-    setOpen(true);
-  }
-  function letGo() {
-    if (held.current) clearTimeout(held.current.timer);
-    held.current = null;
-  }
-  function press(e: PointerEvent) {
-    letGo();
-    if (e.pointerType === "mouse" || !hasOptions || isControl(e.target)) return;
-    const timer = window.setTimeout(() => {
-      held.current = null;
-      openOptions(null);
-    }, HOLD_MS);
-    held.current = { x: e.clientX, y: e.clientY, timer };
-  }
-  function moved(e: PointerEvent) {
-    const from = held.current;
-    if (!from) return;
-    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL_PX) letGo();
-  }
-  function tap() {
-    const twice = Date.now() - tappedAt.current < DOUBLE_MS;
-    tappedAt.current = twice ? 0 : Date.now();
-    if (twice && at)
-      for (const part of parts) part.onDoubleTap?.({ ...at, model });
-    onTap(said.id);
-  }
+  const options = useMessageOptions(at, {
+    body,
+    more,
+    onTap: () => onTap(said.id),
+  });
 
   return (
     <div
       data-row={said.id}
       data-at={said.at}
-      onClick={(e) => {
-        if (!isControl(e.target) && coarse()) tap();
-      }}
-      onPointerDown={press}
-      onPointerMove={moved}
-      onPointerUp={letGo}
-      onPointerCancel={letGo}
-      onContextMenu={(e) => {
-        // A link's own menu opens it in a new tab.
-        if (!hasOptions || isControl(e.target)) return;
-        e.preventDefault();
-        letGo();
-        openOptions(more.current);
-      }}
+      {...options.row}
       className={cn(
         "group/message relative px-3",
         first ? "mt-3" : "mt-0.5",
         // Holding a message is for its options, not for choosing its words.
-        hasOptions &&
+        options.has &&
           "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
       )}
     >
@@ -174,14 +113,12 @@ export function Message({
                 UnderMessage && <UnderMessage key={i} {...at} />,
             )}
         </div>
-        {hasOptions && (
+        {options.has && (
           <button
             ref={more}
             type="button"
-            aria-haspopup="dialog"
-            aria-expanded={open}
+            {...options.button}
             aria-label={`Options for ${mine ? "your" : `${name}'s`} message, ${time}`}
-            onClick={(e) => openOptions(e.currentTarget)}
             className="flex size-7 shrink-0 items-center justify-center self-center rounded-full opacity-0 group-hover/message:opacity-100 hover:bg-control-hover focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:hidden"
           >
             <Ellipsis aria-hidden className="size-4" />
@@ -212,12 +149,10 @@ export function Message({
       {tapped && !unsent && (
         <Under mine={mine} group={group}>
           <span className="tabular-nums">{time}</span>
-          {hasOptions && (
+          {options.has && (
             <button
               type="button"
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              onClick={(e) => openOptions(e.currentTarget)}
+              {...options.button}
               className="relative min-h-6 shrink-0 px-2 font-semibold text-link before:absolute before:inset-x-0 before:-inset-y-2.5"
             >
               Options
@@ -226,14 +161,7 @@ export function Message({
         </Under>
       )}
       {unsent && <UnsentLine id={unsent.id} state={unsent.state} />}
-      {open && at && (
-        <MessageOptions
-          at={at}
-          body={body}
-          back={opener}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {options.view}
     </div>
   );
 }

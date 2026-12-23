@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   canEdit,
+  changingIn,
   changingOf,
   pillsOf,
   withYours,
@@ -40,7 +41,8 @@ async function begin() {
     model.state.rooms[chatId]!.items.findLast(
       (item): item is MessageView => item.kind === "message",
     )!;
-  return { service, model, changing: changingOf(model), newest };
+  const doing = () => changingIn(model.state);
+  return { service, model, changing: changingOf(model), doing, newest };
 }
 const said = () => vi.mocked(toast.error).mock.calls.map(([words]) => words);
 
@@ -96,11 +98,11 @@ describe("the pills under a message", () => {
 
 describe("reacting", () => {
   it("shows at once, and the same one again takes it back", async () => {
-    const { changing, newest } = await begin();
+    const { changing, doing, newest } = await begin();
     void changing.react(newest(), maya, "❤️");
-    expect(changing.state.reacting).toEqual({ [newest().id]: "❤️" });
+    expect(doing().reacting).toEqual({ [newest().id]: "❤️" });
     await settle();
-    expect(changing.state.reacting).toEqual({});
+    expect(doing().reacting).toEqual({});
     expect(newest().reactions).toEqual([{ emoji: "❤️", memberIds: [maya] }]);
     void changing.react(newest(), maya, "❤️");
     await settle();
@@ -108,25 +110,25 @@ describe("reacting", () => {
   });
 
   it("ends on the last one chosen, however fast", async () => {
-    const { changing, newest } = await begin();
+    const { changing, doing, newest } = await begin();
     const message = newest();
     for (const emoji of ["❤️", "😂", "😂", "🎉"])
       void changing.react(message, maya, emoji);
-    expect(changing.state.reacting).toEqual({ [message.id]: "🎉" });
+    expect(doing().reacting).toEqual({ [message.id]: "🎉" });
     await settle();
-    expect(changing.state.reacting).toEqual({});
+    expect(doing().reacting).toEqual({});
     expect(newest().reactions).toEqual([{ emoji: "🎉", memberIds: [maya] }]);
   });
 
   it("goes back and says so when it's refused or offline", async () => {
-    const { service, changing, newest } = await begin();
+    const { service, changing, doing, newest } = await begin();
     service.behave({ failing: true });
     void changing.react(newest(), maya, "❤️");
     await settle();
-    expect(changing.state.reacting).toEqual({});
+    expect(doing().reacting).toEqual({});
     service.behave({ failing: false, offline: true });
     void changing.react(newest(), maya, "❤️");
-    expect(changing.state.reacting).toEqual({});
+    expect(doing().reacting).toEqual({});
     expect(said()).toEqual([
       "Couldn't add your reaction. Try again.",
       "You're offline, so that didn't save. Try again once you're back.",
@@ -151,21 +153,21 @@ describe("editing", () => {
   });
 
   it("saves the new words and leaves what was typed", async () => {
-    const { model, changing, newest } = await begin();
+    const { model, changing, doing, newest } = await begin();
     model.setDraft(chatId, "Half a thought");
     changing.startEditing(newest());
     changing.setEdited(chatId, " See you there ");
     void changing.saveEdited(chatId);
-    expect(changing.state.editing[chatId]?.saving).toBe(true);
+    expect(doing().editing[chatId]?.saving).toBe(true);
     await settle();
-    expect(changing.state.editing).toEqual({});
+    expect(doing().editing).toEqual({});
     expect(newest()).toMatchObject({ text: "See you there" });
     expect(newest().editedAt).not.toBeNull();
     expect(model.state.drafts[chatId]).toBe("Half a thought");
   });
 
   it("keeps the words in the box when the 5 minutes ran out, with what was typed", async () => {
-    const { model, changing, newest } = await begin();
+    const { model, changing, doing, newest } = await begin();
     model.setDraft(chatId, "Half a thought");
     changing.startEditing(newest());
     changing.setEdited(chatId, "See you there");
@@ -173,7 +175,7 @@ describe("editing", () => {
     void changing.saveEdited(chatId);
     await settle();
     const words = "See you there\nHalf a thought";
-    expect(changing.state).toMatchObject({
+    expect(doing()).toMatchObject({
       editing: {},
       tooLate: { [chatId]: words },
     });
@@ -183,13 +185,13 @@ describe("editing", () => {
   });
 
   it("stays open with its words when it couldn't be saved", async () => {
-    const { service, changing, newest } = await begin();
+    const { service, changing, doing, newest } = await begin();
     changing.startEditing(newest());
     changing.setEdited(chatId, "See you there");
     service.behave({ failing: true });
     void changing.saveEdited(chatId);
     await settle();
-    expect(changing.state.editing[chatId]).toMatchObject({
+    expect(doing().editing[chatId]).toMatchObject({
       text: "See you there",
       saving: false,
     });
@@ -199,13 +201,13 @@ describe("editing", () => {
 
 describe("deleting", () => {
   it("takes the words away and ends an edit of it", async () => {
-    const { changing, newest } = await begin();
+    const { changing, doing, newest } = await begin();
     changing.startEditing(newest());
     const deleted = changing.remove(newest());
     await settle();
     expect(await deleted).toBe(true);
     expect(newest()).toMatchObject({ gone: "deleted", text: "" });
-    expect(changing.state.editing).toEqual({});
+    expect(doing().editing).toEqual({});
   });
 
   it("changes nothing and says so when it's refused", async () => {

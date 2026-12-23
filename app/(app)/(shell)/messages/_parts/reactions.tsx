@@ -7,13 +7,13 @@ import { may } from "@/lib/messages/may";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import {
+  changingIn,
   changingOf,
   pillsOf,
   QUICK,
   withYours,
   yoursIn,
 } from "../changing/model";
-import { useChanging } from "../changing/use-changing";
 import { PersonPhoto } from "../chat-photo";
 import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
@@ -30,7 +30,7 @@ const canReact = (chat: ChatView, model: MessagesModel) =>
 /** Its reactions as this member just left them, before the service has answered. */
 function useReactions({ id, reactions }: MessageView) {
   const { me } = useMessages();
-  const waiting = useChanging((state) => state.reacting[id]);
+  const waiting = useModel((state) => changingIn(state).reacting[id]);
   return waiting === undefined ? reactions : withYours(reactions, me, waiting);
 }
 

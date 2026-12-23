@@ -4,12 +4,15 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   useLayoutEffect,
   useRef,
+  useState,
   type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
   type RefObject,
 } from "react";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
-import { useMessages } from "./context";
+import { useMessages, useParts } from "./context";
 import { inOrder } from "./part";
 
 // What can be done with a message, around the message itself: the reactions
@@ -23,16 +26,104 @@ const EDGE = 8;
 
 type At = { chat: ChatView; message: MessageView; mine: boolean };
 
-/** Whether a message has anything to choose. */
-export function useHasOptions(at: At | null): boolean {
-  const { model, parts, showSheet } = useMessages();
-  return (
+/** A finger held this long opens the options, unless it moves this far. */
+const HOLD_MS = 450;
+const STILL_PX = 10;
+/** Two taps this close together are one double tap. */
+const DOUBLE_MS = 300;
+
+/** Links and buttons in a message do their own thing. */
+const isControl = (target: EventTarget) =>
+  (target as Element).closest("a, button") !== null;
+
+/** Every way a message opens its options, and what a tap on it does. */
+export function useMessageOptions(
+  at: At | null,
+  {
+    body,
+    more,
+    onTap,
+  }: {
+    /** The message as it's drawn. */
+    body: RefObject<HTMLElement | null>;
+    /** Its "…" button, which takes the focus back after a right-click. */
+    more: RefObject<HTMLButtonElement | null>;
+    /** One tap, on a phone or tablet. */
+    onTap: () => void;
+  },
+) {
+  const { model, showSheet } = useMessages();
+  const parts = useParts();
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLElement>(null);
+  const held = useRef<{ x: number; y: number; timer: number } | null>(null);
+  const tappedAt = useRef(0);
+  const has =
     at !== null &&
-    parts.some((part) => part.options?.({ ...at, model, showSheet }).length)
-  );
+    parts.some((part) => part.options?.({ ...at, model, showSheet }).length);
+
+  function openFrom(from: HTMLElement | null) {
+    opener.current = from;
+    setOpen(true);
+  }
+  function letGo() {
+    if (held.current) clearTimeout(held.current.timer);
+    held.current = null;
+  }
+  return {
+    has,
+    row: {
+      onClick(e: MouseEvent) {
+        if (isControl(e.target)) return;
+        if (!window.matchMedia("(pointer: coarse)").matches) return;
+        const twice = Date.now() - tappedAt.current < DOUBLE_MS;
+        tappedAt.current = twice ? 0 : Date.now();
+        if (twice && at)
+          for (const part of parts) part.onDoubleTap?.({ ...at, model });
+        onTap();
+      },
+      onPointerDown(e: PointerEvent) {
+        letGo();
+        if (e.pointerType === "mouse" || !has || isControl(e.target)) return;
+        const timer = window.setTimeout(() => {
+          held.current = null;
+          openFrom(null);
+        }, HOLD_MS);
+        held.current = { x: e.clientX, y: e.clientY, timer };
+      },
+      onPointerMove(e: PointerEvent) {
+        const from = held.current;
+        if (!from) return;
+        const far = Math.hypot(e.clientX - from.x, e.clientY - from.y);
+        if (far > STILL_PX) letGo();
+      },
+      onPointerUp: letGo,
+      onPointerCancel: letGo,
+      onContextMenu(e: MouseEvent) {
+        // A link's own menu opens it in a new tab.
+        if (!has || isControl(e.target)) return;
+        e.preventDefault();
+        letGo();
+        openFrom(more.current);
+      },
+    },
+    button: {
+      "aria-haspopup": "dialog",
+      "aria-expanded": open,
+      onClick: (e: MouseEvent<HTMLElement>) => openFrom(e.currentTarget),
+    } as const,
+    view: open && at && (
+      <MessageOptions
+        at={at}
+        body={body}
+        back={opener}
+        onClose={() => setOpen(false)}
+      />
+    ),
+  };
 }
 
-export function MessageOptions({
+function MessageOptions({
   at,
   body,
   back,
@@ -45,7 +136,8 @@ export function MessageOptions({
   back: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const { model, parts, showSheet } = useMessages();
+  const { model, showSheet } = useMessages();
+  const parts = useParts();
   const content = useRef<HTMLDivElement>(null);
   const around = useRef<HTMLDivElement>(null);
   const lifted = useRef<HTMLDivElement>(null);

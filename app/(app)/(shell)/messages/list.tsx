@@ -23,7 +23,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
-import { useMessages, useModel, useNow } from "./context";
+import { useMessages, useModel, useNow, useParts } from "./context";
 import { inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
 import {
@@ -256,7 +256,8 @@ function More({ onSeen }: { onSeen: () => void }) {
 
 /** What a row says besides its last message: an unsent one, or what's typed. */
 function useOwnWords(chat: ChatView): RowSays | null {
-  const { model, parts, nav } = useMessages();
+  const { model, nav } = useMessages();
+  const parts = useParts();
   const draft = useModel((state) => state.drafts[chat.chatId]);
   const unsent = useModel((state) =>
     state.unsent.findLast(
@@ -284,22 +285,19 @@ function useOwnWords(chat: ChatView): RowSays | null {
         unsent ? { words: `Waiting to send: ${unsent.text}` } : null,
     },
   ];
-  // The parts don't change while the page is up, so the hooks keep their order.
-  const theirs = parts
-    .flatMap(({ rowSays }) => rowSays ?? [])
-    .map(({ order, useSays }) => {
-      const words = useSays({ chat, model });
-      return { order, says: () => words };
-    });
-  for (const { says } of inOrder([own, theirs])) {
-    const words = says();
+  const all = [...own, ...parts.flatMap(({ rowSays }) => rowSays ?? [])].sort(
+    (a, b) => a.order - b.order,
+  );
+  for (const { says } of all) {
+    const words = says({ chat, model });
     if (words) return words;
   }
   return null;
 }
 
 function ChatRow({ chat }: { chat: ChatView }) {
-  const { model, parts, nav, me, timeZone, nameOf, says } = useMessages();
+  const { model, nav, me, timeZone, nameOf, says } = useMessages();
+  const parts = useParts();
   const now = useNow();
   const own = useOwnWords(chat);
   const { you } = chat;

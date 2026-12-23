@@ -85,6 +85,8 @@ export type State = {
   drafts: Readonly<Record<string, string>>;
   /** Why the last message to a chat was refused, for the line above the box. */
   refused: Readonly<Record<string, { why: Refusal; until?: number }>>;
+  /** What the parts keep for themselves, by the part's name (`model.keep`). */
+  kept: Readonly<Record<string, unknown>>;
 };
 
 const NOWHERE: Room = {
@@ -117,7 +119,14 @@ const START: State = {
   unsent: [],
   drafts: {},
   refused: {},
+  kept: {},
 };
+
+function without<T>(all: Readonly<Record<string, T>>, key: string) {
+  const rest = { ...all };
+  delete rest[key];
+  return rest;
+}
 
 /** A command as the screens write it: the model numbers it. */
 type Unnumbered<C> = C extends unknown ? Omit<C, "requestId"> : never;
@@ -371,6 +380,16 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     // The tab that sent it gets only this answer, so it draws the message from
     // what it sent.
     onMessage(asSent(one, state.you.memberId, n, at, state.rooms[chatId]));
+    // Writing in the chat on screen reads it. Any other keeps what's new.
+    const chat = state.chats[chatId];
+    if (!chat || opened?.chatId !== chatId) return;
+    const you = {
+      ...chat.you,
+      unread: 0,
+      markedUnread: false,
+      mentionedBy: null,
+    };
+    set({ chats: { ...state.chats, [chatId]: { ...chat, you } } });
   }
 
   function onRefused(event: EventOf<"refused">) {
@@ -540,6 +559,12 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     reconnect: () => connection?.retry(),
 
     ask,
+    /**
+     * Keeps something of a part's own, such as the message being edited, and
+     * draws the page again. Read it with `model.state.kept[name]`.
+     */
+    keep: (name: string, value: unknown) =>
+      set({ kept: { ...state.kept, [name]: value } }),
 
     retryList() {
       if (state.connection.is === "stopped") connection?.retry();
@@ -584,8 +609,10 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         at: now(),
         state: "sending",
       };
-      const { [chatId]: _, ...refused } = state.refused;
-      set({ unsent: [...state.unsent, one], refused });
+      set({
+        unsent: [...state.unsent, one],
+        refused: without(state.refused, chatId),
+      });
       deliver(id);
     },
     sendAgain: deliver,
@@ -599,13 +626,13 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       return () => set({ unsent: state.unsent.toSpliced(at, 0, one) });
     },
     setDraft(chatId: string, text: string) {
-      const { [chatId]: _, ...drafts } = state.drafts;
-      const { [chatId]: why, ...others } = state.refused;
+      const drafts = without(state.drafts, chatId);
+      const until = state.refused[chatId]?.until;
       // A day's limit still holds, whatever is typed next.
-      const holds = why?.until !== undefined && why.until > now();
+      const holds = until !== undefined && until > now();
       set({
         drafts: text ? { ...drafts, [chatId]: text } : drafts,
-        refused: holds ? state.refused : others,
+        refused: holds ? state.refused : without(state.refused, chatId),
       });
     },
   };

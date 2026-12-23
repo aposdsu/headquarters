@@ -84,6 +84,11 @@ export type Changing = {
   reacting: Readonly<Record<string, string | null>>;
 };
 
+const without = <T>(all: Readonly<Record<string, T>>, key: string) =>
+  Object.fromEntries(Object.entries(all).filter(([one]) => one !== key));
+
+/** Where the model keeps it. */
+const KEPT = "changing";
 const NOTHING: Changing = { editing: {}, tooLate: {}, reacting: {} };
 
 const OFFLINE =
@@ -91,19 +96,20 @@ const OFFLINE =
 
 type Change = Extract<Asked, { type: "react" | "edit" | "delete" }>;
 
+/** What's being changed now, from what the model keeps. */
+export const changingIn = (state: MessagesModel["state"]): Changing =>
+  (state.kept[KEPT] as Changing | undefined) ?? NOTHING;
+
 function createChanging(model: MessagesModel) {
-  let state = NOTHING;
-  const listeners = new Set<() => void>();
   /** The newest reaction to each message, so an older answer changes nothing. */
   const newest = new Map<string, symbol>();
 
-  function set(change: Partial<Changing>) {
-    state = { ...state, ...change };
-    for (const listener of listeners) listener();
-  }
+  const now = () => changingIn(model.state);
+  const set = (change: Partial<Changing>) =>
+    model.keep(KEPT, { ...now(), ...change });
   function setEditing(chatId: string, to: Editing | null) {
-    const { [chatId]: _, ...others } = state.editing;
-    set({ editing: to ? { ...others, [chatId]: to } : others });
+    const editing = without(now().editing, chatId);
+    set({ editing: to ? { ...editing, [chatId]: to } : editing });
   }
 
   /** Null once it's done, or why it wasn't. */
@@ -117,24 +123,17 @@ function createChanging(model: MessagesModel) {
     toast.error(why === "offline" ? OFFLINE : failed);
 
   return {
-    get state() {
-      return state;
-    },
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-
     /** Reacts, or takes it back when it's the one they have. */
     async react(message: MessageView, me: string, emoji: string) {
       const { id, chatId } = message;
-      const had = id in state.reacting ? state.reacting[id] : undefined;
-      const now = had === undefined ? yoursIn(message.reactions, me) : had;
-      const next = now === emoji ? null : emoji;
+      const waiting = now().reacting[id];
+      const has =
+        waiting === undefined ? yoursIn(message.reactions, me) : waiting;
+      const next = has === emoji ? null : emoji;
       if (model.state.connection.is !== "open") return void say("offline", "");
       const turn = Symbol();
       newest.set(id, turn);
-      set({ reacting: { ...state.reacting, [id]: next } });
+      set({ reacting: { ...now().reacting, [id]: next } });
       const why = await ask({
         type: "react",
         chatId,
@@ -143,8 +142,7 @@ function createChanging(model: MessagesModel) {
       });
       if (newest.get(id) === turn) {
         newest.delete(id);
-        const { [id]: _, ...others } = state.reacting;
-        set({ reacting: others });
+        set({ reacting: without(now().reacting, id) });
       }
       if (why) say(why, "Couldn't add your reaction. Try again.");
     },
@@ -157,34 +155,34 @@ function createChanging(model: MessagesModel) {
       });
     },
     setEdited(chatId: string, text: string) {
-      const editing = state.editing[chatId];
+      const editing = now().editing[chatId];
       if (editing) setEditing(chatId, { ...editing, text });
     },
     stopEditing: (chatId: string) => setEditing(chatId, null),
     async saveEdited(chatId: string) {
-      const editing = state.editing[chatId];
+      const editing = now().editing[chatId];
       if (!editing || editing.saving) return;
       const { messageId } = editing;
       const text = editing.text.trim();
       if (!text) return;
       setEditing(chatId, { ...editing, saving: true });
       const why = await ask({ type: "edit", chatId, messageId, text });
-      const now = state.editing[chatId];
+      const after = now().editing[chatId];
       // Cancelled, or another one opened, while it was being saved.
-      if (now?.messageId !== messageId) {
+      if (after?.messageId !== messageId) {
         if (why) say(why, "Couldn't save your change. Try again.");
         return;
       }
       if (!why) return setEditing(chatId, null);
       if (why !== "edit-too-late") {
-        setEditing(chatId, { ...now, saving: false });
+        setEditing(chatId, { ...after, saving: false });
         return void say(why, "Couldn't save your change. Try again.");
       }
       // The words stay in the box, to send as a new one, over what was there.
       const draft = model.state.drafts[chatId];
-      const words = draft ? `${now.text}\n${draft}` : now.text;
+      const words = draft ? `${after.text}\n${draft}` : after.text;
       model.setDraft(chatId, words);
-      set({ tooLate: { ...state.tooLate, [chatId]: words } });
+      set({ tooLate: { ...now().tooLate, [chatId]: words } });
       setEditing(chatId, null);
     },
 
@@ -192,7 +190,7 @@ function createChanging(model: MessagesModel) {
     async remove({ chatId, id }: MessageView): Promise<boolean> {
       const why = await ask({ type: "delete", chatId, messageId: id });
       if (why) say(why, "Couldn't delete the message. Try again.");
-      else if (state.editing[chatId]?.messageId === id)
+      else if (now().editing[chatId]?.messageId === id)
         setEditing(chatId, null);
       return !why;
     },

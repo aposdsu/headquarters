@@ -4,7 +4,7 @@ import type {
   MessagesEvent,
 } from "@/lib/messages/contract";
 import type { ChatView } from "@/lib/messages/shapes";
-import type { Behavior, StandIn } from "@/lib/messages/stand-in";
+import type { StandIn } from "@/app/(app)/(shell)/messages/stand-in-service";
 
 // A stand-in connection that can be slow, refuse, or lose its way on purpose,
 // for the moments the test-only page shows.
@@ -54,7 +54,7 @@ export function stage(
       : view;
 
   // These moments come once there's something on screen to say it about.
-  const later: Partial<Record<Moment, Partial<Behavior>>> = {
+  const later: Partial<Record<Moment, Parameters<StandIn["behave"]>[0]>> = {
     offline: { offline: true },
     lost: { lost: "stopped" },
     paused: { pausedUntil: nextDay() },
