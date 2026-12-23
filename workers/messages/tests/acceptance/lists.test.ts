@@ -13,6 +13,7 @@ import {
   sendCommand,
   signed,
   uuid,
+  type Tab,
 } from "./service.ts";
 import {
   begin,
@@ -110,7 +111,7 @@ describe("A chat", () => {
     const writers = [1, 2, 3, 4].map((i) => person(`Made Up Writer ${i}`));
     const me = person("Made Up Reader");
     const chatId = await newChat([me, ...writers]);
-    const tabs = [];
+    const tabs: Tab[] = [];
     for (const one of writers) tabs.push(await connect(one));
     const said: Said[] = [];
     for (let i = 0; i < 120; i += 1) {
@@ -159,7 +160,7 @@ describe("A chat", () => {
     startClock();
     const people = [1, 2, 3, 4, 5].map((i) => person(`Made Up ${i}`));
     const chatId = await newChat(people);
-    const tabs = [];
+    const tabs: Tab[] = [];
     for (const one of people) tabs.push(await connect(one));
 
     // All at once, and on one tick of the clock, so only the chat's own
