@@ -426,7 +426,7 @@ it("leaves everything else to the officers who had it", async () => {
   ).toMatchObject(ok);
 });
 
-it("counts only terms that haven't ended", async () => {
+it("counts a position in an ended term by what it gave then", async () => {
   const [past] = await t.db
     .insert(terms)
     .values({
@@ -439,13 +439,28 @@ it("counts only terms that haven't ended", async () => {
     .update(grants)
     .set({ termId: past!.id })
     .where(eq(grants.positionId, w.head));
+  const add = (termId: string, by = w.officer, positionId = w.head) =>
+    addHolders(t.db, by, { positionId, termId, memberIds: [w.pat] });
+  // It gives nothing this term, and gave it in that one.
+  expect(await add(w.spring)).toMatchObject({ ok: true });
+  expect(await add(past!.id, w.officer, w.chair)).toMatchObject({ ok: true });
+  expect(await add(past!.id)).toEqual(refused(HEAD));
+  expect(await add(past!.id, w.admin)).toMatchObject({ ok: true });
   expect(
-    await addHolders(t.db, w.officer, {
+    await removeHolder(t.db, w.officer, {
       positionId: w.head,
-      termId: w.spring,
-      memberIds: [w.pat],
+      termId: past!.id,
+      memberId: w.pat,
     }),
-  ).toMatchObject({ ok: true });
+  ).toEqual(refused(HEAD));
+  // Having held it then doesn't stop an officer removing or restoring them.
+  const input = { memberId: w.pat };
+  expect(await removeMember(t.db, w.officer, input)).toMatchObject({
+    ok: true,
+  });
+  expect(await restoreMember(t.db, w.officer, input)).toMatchObject({
+    ok: true,
+  });
 });
 
 it("saves the rest of the Membership table and says why one row wasn't", async () => {

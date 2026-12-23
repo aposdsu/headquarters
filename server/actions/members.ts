@@ -70,6 +70,7 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  lockLastAdminCheck,
 } from "./define.ts";
 import { leaveUpcomingEvents } from "./waitlist.ts";
 
@@ -325,6 +326,7 @@ export const changeMemberEmail = defineAction({
   // Which permission depends on whether the member signs in; checked in run.
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     const access = await loadAccess(tx, actor.memberId);
     const [target] = await tx
       .select({

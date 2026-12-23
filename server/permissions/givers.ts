@@ -1,4 +1,4 @@
-import { and, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql, type SQLWrapper } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -11,6 +11,7 @@ import {
   positionHolders,
   positionOverrides,
   positions,
+  positionTransitions,
   rolePermissions,
   terms,
 } from "../db/schema.ts";
@@ -19,92 +20,117 @@ import { can, type Access } from "./check.ts";
 import type { Permission } from "./list.ts";
 
 // Who can change permissions, and through what: an admin, a grant of their
-// own, or a position or status that has it in a term that hasn't ended.
+// own, or a position or status that has it.
 // Actions that could change this compare it before and after their work
 // (`permissionGiversCheck` in actions/define.ts).
 
 const GIVES: Permission = "change-permissions";
 
 /**
- * The grants, positions and statuses that have the permission. A position has
- * it from any term that hasn't ended, because a finished hand-over gives next
- * term's holders what it has this term. An override that takes it away counts
- * too. A status has it from any it builds on.
+ * The grants that have the permission, and the statuses, each with the term
+ * it's for. A status has it from any it builds on.
  */
 const carriers = (today: string) => sql`
   open_terms as (
     select ${terms.id} as id from ${terms} where ${terms.endsOn} >= ${today}
   ),
   giving as (
-    select ${grants.id} as id, ${grants.memberId} as member_id,
-      ${grants.positionId} as position_id, ${grants.groupId} as group_id,
-      ${grants.accountTypeId} as account_type_id
+    select ${grants.id} as id, ${grants.termId} as term_id,
+      ${grants.memberId} as member_id, ${grants.positionId} as position_id,
+      ${grants.groupId} as group_id, ${grants.accountTypeId} as account_type_id
     from ${grants}
     join ${rolePermissions} on ${rolePermissions.roleId} = ${grants.roleId}
       and ${rolePermissions.permission} = ${GIVES}
-    where ${grants.termId} in (select id from open_terms)
-      and not ${grants.needsApproval}
-  ),
-  giving_positions as (
-    select ${positions.id} as id from ${positions}
-    where ${positions.deletedAt} is null and (
-      ${positions.id} in (select position_id from giving)
-      or ${positions.groupId} in (select group_id from giving)
-      or ${positions.id} in (
-        select ${positionOverrides.positionId} from ${positionOverrides}
-        where ${positionOverrides.permission} = ${GIVES}
-      )
-    )
+    where not ${grants.needsApproval}
   ),
   giving_types as (
-    select account_type_id as id from giving where account_type_id is not null
+    select account_type_id as id, term_id from giving
+    where account_type_id is not null
     union
-    select ${accountTypes.id} from ${accountTypes}
+    select ${accountTypes.id}, giving_types.term_id from ${accountTypes}
     join giving_types on ${accountTypes.buildsOnId} = giving_types.id
   )`;
 
 const today = async (db: Database) =>
   chapterToday((await getChapterSettings(db)).timeZone);
 
+const isOpen = (termId: SQLWrapper) =>
+  sql`${termId} in (select id from open_terms)`;
+
 /**
  * Everything that lets someone change permissions, one line each: their id,
- * then through what, such as a position held in a term. Someone removed from the chapter keeps theirs, on
- * lines of their own, since restoring them brings it back.
+ * then through what, such as a position held in a term. Someone removed from
+ * the chapter keeps theirs, on lines of their own, since restoring them brings
+ * it back.
+ *
+ * In a term that hasn't ended, a position or status counts when it gives the
+ * permission in any such term, because a finished hand-over gives next term's
+ * holders what it has this term. What's held in an ended term counts by what
+ * it gave then, and so does a position handed over from one. Removing or restoring someone doesn't turn on those.
+ * An override that takes the permission away counts like one that adds it.
  */
 export async function permissionGivings(db: Database): Promise<Set<string>> {
+  const heldIn = positionHolders.termId;
+  const typeIn = memberAccountTypes.termId;
   const { rows } = (await db.execute(sql`
     with recursive ${carriers(await today(db))},
     held as (
-      select ${admins.memberId} as member_id, 'admin' as by from ${admins}
+      select ${admins.memberId} as member_id, 'admin' as by, true as open
+      from ${admins}
       union all
-      select member_id, 'grant ' || id from giving where member_id is not null
+      select member_id, 'grant ' || id, true from giving
+      where member_id is not null and ${isOpen(sql`term_id`)}
       union all
       select ${positionHolders.memberId},
-        'position ' || ${positionHolders.positionId} || ' ' || ${positionHolders.termId}
+        'position ' || ${positionHolders.positionId} || ' ' || ${heldIn},
+        ${isOpen(heldIn)}
       from ${positionHolders}
-      where ${positionHolders.positionId} in (select id from giving_positions)
-        and ${positionHolders.termId} in (select id from open_terms)
+      join ${positions} on ${positions.id} = ${positionHolders.positionId}
+        and ${positions.deletedAt} is null
+      where exists (
+        select 1 from ${positionOverrides}
+        where ${positionOverrides.positionId} = ${positions.id}
+          and ${positionOverrides.permission} = ${GIVES}
+      ) or exists (
+        select 1 from giving
+        where (giving.position_id = ${positions.id}
+            or giving.group_id = ${positions.groupId})
+          and (giving.term_id = ${heldIn}
+            or (${isOpen(sql`giving.term_id`)} and ${isOpen(heldIn)})
+            or exists (
+              select 1 from ${positionTransitions}
+              where ${positionTransitions.positionId} = ${positions.id}
+                and ${positionTransitions.fromTermId} = giving.term_id
+                and ${positionTransitions.toTermId} = ${heldIn}
+            ))
+      )
       union all
       select ${memberAccountTypes.memberId},
-        'status ' || ${memberAccountTypes.accountTypeId} || ' ' || ${memberAccountTypes.termId}
+        'status ' || ${memberAccountTypes.accountTypeId} || ' ' || ${typeIn},
+        ${isOpen(typeIn)}
       from ${memberAccountTypes}
-      where ${memberAccountTypes.accountTypeId} in (select id from giving_types)
-        and ${memberAccountTypes.termId} in (select id from open_terms)
+      where exists (
+        select 1 from giving_types
+        where giving_types.id = ${memberAccountTypes.accountTypeId}
+          and (giving_types.term_id = ${typeIn}
+            or (${isOpen(sql`giving_types.term_id`)} and ${isOpen(typeIn)}))
+      )
     )
     select held.member_id || ' ' || held.by ||
-      case when ${members.removedAt} is null then '' else ' removed' end as line
+      case when ${members.removedAt} is not null and held.open
+        then ' removed' else '' end as line
     from held join ${members} on ${members.id} = held.member_id`)) as {
     rows: { line: string }[];
   };
   return new Set(rows.map((r) => r.line));
 }
 
-/** The statuses that let the people who have them change permissions, id to name. */
+/** The statuses that let whoever has them now change permissions, id to name. */
 export async function givingStatuses(
   db: Database,
 ): Promise<Map<string, string>> {
   const { rows } = (await db.execute(
-    sql`with recursive ${carriers(await today(db))} select ${accountTypes.id} as id, ${accountTypes.name} as name from ${accountTypes} where ${accountTypes.id} in (select id from giving_types)`,
+    sql`with recursive ${carriers(await today(db))} select ${accountTypes.id} as id, ${accountTypes.name} as name from ${accountTypes} where ${accountTypes.id} in (select id from giving_types where ${isOpen(sql`term_id`)})`,
   )) as { rows: { id: string; name: string }[] };
   return new Map(rows.map((r) => [r.id, r.name]));
 }
