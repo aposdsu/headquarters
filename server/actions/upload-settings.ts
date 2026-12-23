@@ -91,8 +91,10 @@ export const chooseSharedFileUploadFolder = defineSystemAction({
       (state === "ready" || state === "no-folder") &&
       (await isUsableFolder(tx, input.folderId));
     if (usable !== true) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("folderId", "HQ can't use that folder.");
+      throw new InvalidInput(
+        "folderId",
+        "HQ can't add files to that folder. Choose another one.",
+      );
     }
     const row = {
       name: "sharedFileUploadFolderId" as const,

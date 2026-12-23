@@ -10,6 +10,7 @@ import {
   addMember,
   changeMemberEmail,
   deleteAccount,
+  describeRemoval,
   forcePasswordReset,
   removeMember,
   removeMemberPhoto,
@@ -92,6 +93,11 @@ export async function cancelSignInEmail(input: unknown) {
   );
   if (result.ok) refresh();
   return result;
+}
+
+/** What removing the member would change, read each time a confirmation opens. */
+export async function whatRemovingChanges(input: unknown) {
+  return describeRemoval(getDb(), await getRequestActor(), input);
 }
 
 // These answer before the page re-renders, so the toast doesn't wait for

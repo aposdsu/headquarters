@@ -36,6 +36,8 @@ export default async function TaskFormPage({
   const answered = await countSubmissions(db, id);
   return (
     <FormEditor
+      // Starts again from what's saved when that changes.
+      key={JSON.stringify([form, task.deleteUploads])}
       taskId={id}
       taskTitle={task.title}
       form={form}

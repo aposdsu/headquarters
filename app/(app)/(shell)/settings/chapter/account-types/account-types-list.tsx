@@ -89,7 +89,11 @@ export function AccountTypesList({
           <Ellipsis aria-hidden className="text-fg-muted" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent
+        aria-labelledby={`more-${type.id}`}
+        align="end"
+        className="min-w-48"
+      >
         <DropdownMenuItem asChild>
           <Link href={`/settings/chapter/account-types/${type.id}`}>
             <Pencil aria-hidden />
@@ -191,7 +195,7 @@ export function AccountTypesList({
           ))}
         </ul>
 
-        <div className="relative hidden overflow-x-auto md:block">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className={cn("text-fg-muted", small)}>

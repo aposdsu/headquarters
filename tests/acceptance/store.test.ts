@@ -545,3 +545,42 @@ describe("The store switch", () => {
     expect(await w.reads.listStoreItems(w.db, w.actor)).toHaveLength(1);
   });
 });
+
+describe("Whether an item has orders", () => {
+  it("Confirm only the item that was ordered reads as having orders, on its own and in the list, until the order is cancelled", async () => {
+    const w = await world();
+    const ordered = await w.hoodie({ name: "Ordered hoodie" });
+    const untouched = await w.hoodie({ name: "Untouched hoodie" });
+    const m = await w.member();
+    const { id } = await w.order(m.id, ordered);
+    const read = async () => {
+      const list = await w.reads.listStoreItems(w.db, w.actor);
+      const one = async (itemId: string) =>
+        (await w.reads.getStoreItem(w.db, w.actor, itemId)).hasOrders;
+      return {
+        list: Object.fromEntries(
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          list.map((i: any) => [i.id, i.hasOrders]),
+        ),
+        ordered: await one(ordered),
+        untouched: await one(untouched),
+      };
+    };
+    expect(await read()).toEqual({
+      list: { [ordered]: true, [untouched]: false },
+      ordered: true,
+      untouched: false,
+    });
+    const cancelled = await w.actions.cancelOrder(
+      w.db,
+      { memberId: m.id },
+      { id },
+    );
+    expect(cancelled.ok, JSON.stringify(cancelled)).toBe(true);
+    expect(await read()).toEqual({
+      list: { [ordered]: false, [untouched]: false },
+      ordered: false,
+      untouched: false,
+    });
+  });
+});

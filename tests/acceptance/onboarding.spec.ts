@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { sessions } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
+import { staticAppName } from "../../lib/reading-page.ts";
 import { markExpired } from "./invitations-helpers";
+import { expectGonePage, expectOnlyTitle } from "./title-helpers";
 import {
   PASSWORD,
   acceptInvitation,
@@ -341,4 +343,25 @@ test("Confirm signing out during onboarding removes the drafts already in the br
   await expect(heading(page, /^Sign in to /)).toBeVisible();
   await shot(page, testInfo, "onboarding-signed-out");
   await expectGone(page, typed);
+});
+
+test("Confirm an invitation link, open or unknown, and an onboarding step each have one tab title of their own", async ({
+  page,
+}) => {
+  // The invitation page goes by the built-in name, not the saved one.
+  const join = `Join ${staticAppName()}`;
+  await page.goto("/invite/nobody-made-this-link");
+  await expect(heading(page, EXPIRED)).toBeVisible();
+  await expectOnlyTitle(page, join);
+
+  const invited = await invitePerson();
+  await openLink(page, invited.link);
+  await expect(heading(page, join)).toBeVisible();
+  await expectOnlyTitle(page, join);
+
+  await acceptInvitation(page, invited.link);
+  await expectOnlyTitle(page, "About you");
+
+  await page.goto("/welcome/not-a-step");
+  await expectGonePage(page);
 });

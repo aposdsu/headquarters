@@ -213,7 +213,7 @@ jobs:
     needs: [changes, e2e-plan]
     if: needs.e2e-plan.outputs.shards != '[]' && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
-    # A runner gets up to 300 tests, about 13 minutes with the build.
+    # A runner gets up to 300 tests, at most about 13 minutes with the build.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -256,7 +256,7 @@ jobs:
           name: playwright-traces-e2e-changed-${{ matrix.shard }}
           path: test-results/
 
-  # The Playwright acceptance tests, split across nine runners. Each width is
+  # The Playwright acceptance tests, split across ten runners. Each width is
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
   # last, which then runs out of time. The specs that change something the whole
@@ -269,8 +269,9 @@ jobs:
     runs-on: ubuntu-24.04
     # A shard should finish in under two thirds of this, so a slow runner or a
     # retried test doesn't drop a pull request whose tests all pass. With about
-    # 1,080 tests at each width, that's 12 to 13 minutes. Add a shard to a width
-    # when its shards pass 16, and the same one in launch-check.yml.
+    # 1,400 tests at each width, run two at a time, a quarter of a width takes
+    # 13 to 15 minutes. Add a shard to a width when its shards pass 16, and the
+    # same one in launch-check.yml.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -280,9 +281,10 @@ jobs:
           - { project: desktop, shard: 2, shards: 4 }
           - { project: desktop, shard: 3, shards: 4 }
           - { project: desktop, shard: 4, shards: 4 }
-          - { project: phone, shard: 1, shards: 3 }
-          - { project: phone, shard: 2, shards: 3 }
-          - { project: phone, shard: 3, shards: 3 }
+          - { project: phone, shard: 1, shards: 4 }
+          - { project: phone, shard: 2, shards: 4 }
+          - { project: phone, shard: 3, shards: 4 }
+          - { project: phone, shard: 4, shards: 4 }
           - { project: desktop-alone, shard: 1, shards: 1 }
           - { project: phone-alone, shard: 1, shards: 1 }
     services: *postgres
@@ -350,8 +352,9 @@ jobs:
   # since a skipped required check would count as passed. A cancelled pull
   # request run doesn't start it: GitHub then marks it cancelled, which doesn't
   # count as passed, and the run that replaced it needn't wait for this one to
-  # get a runner. A cancelled merge queue run still reports, since nothing
-  # waits behind it.
+  # get a runner. Nor does a cancelled hand-started run, which then reports no
+  # result on its commit, and a missing one doesn't count as passed either. A
+  # cancelled merge queue run still reports, since nothing waits behind it.
   #
   # A skipped job passes only when `changes` found docs, design files and agent
   # settings alone, when it's the screenshot job and `changes` found nothing

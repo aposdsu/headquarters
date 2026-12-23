@@ -1,6 +1,8 @@
 import {
   isImageType,
   refusal,
+  UPLOAD_DEFAULTS,
+  wrongKind,
   type Level,
   type UploadSettings,
 } from "./uploads.ts";
@@ -22,13 +24,30 @@ export type Prepared =
     }
   | { ok: false; reason: string };
 
+/**
+ * Why this browser can't use a file as an image, or null when it can. For
+ * asking before the member does more with it; prepareUpload checks again.
+ */
+export async function notAnImage(file: File): Promise<string | null> {
+  if (!file.type.startsWith("image/")) {
+    return refusal(file.type, file.size, UPLOAD_DEFAULTS, true);
+  }
+  try {
+    (await createImageBitmap(file)).close();
+    return null;
+  } catch {
+    return wrongKind(true);
+  }
+}
+
 export async function prepareUpload(
   file: File,
   level: Level,
   settings: UploadSettings,
+  { imagesOnly = false }: { imagesOnly?: boolean } = {},
 ): Promise<Prepared> {
   if (!file.type.startsWith("image/")) {
-    const reason = refusal(file.type, file.size, settings);
+    const reason = refusal(file.type, file.size, settings, imagesOnly);
     return reason
       ? { ok: false, reason }
       : { ok: true, blob: file, type: file.type, originalKept: true };
@@ -38,10 +57,7 @@ export async function prepareUpload(
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    return {
-      ok: false,
-      reason: "HQ can't use this kind of file. Choose a PNG, JPG or PDF.",
-    };
+    return { ok: false, reason: wrongKind(imagesOnly) };
   }
   const { longestSide, quality } = settings[level];
   const scale = Math.min(
@@ -72,7 +88,7 @@ export async function prepareUpload(
   const result = keep
     ? { blob: file as Blob, type: file.type }
     : { blob, type: blob.type };
-  const reason = refusal(result.type, result.blob.size, settings);
+  const reason = refusal(result.type, result.blob.size, settings, imagesOnly);
   if (reason) return { ok: false, reason };
   return { ok: true, ...result, width, height, originalKept: keep };
 }

@@ -8,7 +8,13 @@ import { draftKey } from "../../lib/drafts.ts";
 import { createAccount } from "../../server/accounts.ts";
 import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
-import { blogPosts, members } from "../../server/db/schema.ts";
+import {
+  blogPosts,
+  grants,
+  members,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -20,6 +26,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { focusRings, reachByKeyboard } from "./focus-ring-helpers";
 import {
   expectGone,
   expectNotOnScreen,
@@ -59,6 +66,7 @@ import {
   titleField,
   titleLink,
 } from "./blog-helpers";
+import { THIS_TERM } from "./roster-helpers";
 
 needsDatabase();
 
@@ -350,7 +358,7 @@ test("Confirm Schedule in the split button takes a date and a quarter-hour, and 
   await shot(page, testInfo, "scheduled");
 });
 
-test("Confirm feed cards show categories, title, excerpt, author, read time and who can read them, and a category label filters the feed", async ({
+test("Confirm feed cards show categories, title, excerpt, author, read time and who can read them, a title shows one focus ring around its card, and a category label filters the feed", async ({
   context,
   page,
 }, testInfo) => {
@@ -379,6 +387,9 @@ test("Confirm feed cards show categories, title, excerpt, author, read time and 
   await expect(item(page, `Outside ${t}`)).toContainText("3 min read");
   await expect(item(page, `Outside ${t}`)).toContainText("Public");
   await shot(page, testInfo, "feed");
+
+  await reachByKeyboard(page, titleLink(page, `Inside ${t}`));
+  await expect.poll(() => focusRings(page)).toEqual(["around it"]);
 
   await click(inside.getByRole("link", { name: "Recap" }));
   await expect(MAIN(page).getByText(/Category\s*Recap/)).toBeVisible();
@@ -497,6 +508,11 @@ test("Confirm an author's name opens their page with their post count, when they
   await signIn(context, reader.email);
   await openFeed(page, t);
   await click(titleLink(page, `By them ${t}`));
+  // The feed's card links the author too, so wait for the post's own page.
+  await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
+  await expect(
+    page.getByRole("heading", { name: `By them ${t}`, level: 1 }),
+  ).toBeVisible();
   await click(MAIN(page).getByRole("link", { name: publisher.name }).first());
   await expect(page).toHaveURL(new RegExp(`/blog/authors/${publisher.id}`));
   await expect(
@@ -787,7 +803,7 @@ test("Confirm Waiting for approval lists the oldest submission first", async ({
   ]);
 });
 
-test("Confirm Tags turns words into lower-case chips and suggests tags already used", async ({
+test("Confirm Tags turns words into lower-case chips and suggests tags already used, and the editor's tags, address and text each show one focus ring", async ({
   context,
   page,
 }) => {
@@ -801,8 +817,98 @@ test("Confirm Tags turns words into lower-case chips and suggests tags already u
   await tags.fill("Mission-Bay");
   await tags.press("Enter");
   await expect(MAIN(page).getByText("mission-bay")).toBeVisible();
+
+  const oneRing = (where: "its own" | "around it", on: string) =>
+    expect.poll(() => focusRings(page), { message: on }).toEqual([where]);
+  // The field's box draws the ring for the text box; a chip draws its own.
+  await tags.focus();
+  await oneRing("around it", "the tags text box");
+  await reachByKeyboard(
+    page,
+    page.getByRole("button", { name: "Remove tag mission-bay" }),
+  );
+  await oneRing("its own", "a tag's chip");
+
+  await click(page.getByLabel("Who can read it"));
+  await click(page.getByRole("option", { name: /^Public/ }));
+  await page.getByLabel("Address").focus();
+  await oneRing("around it", "the address");
+  await postField(page).focus();
+  await oneRing("around it", "the post's text");
+
   await tags.fill(used.slice(0, 6));
   await expect(page.getByRole("option", { name: used })).toBeVisible();
+});
+
+test("Confirm removing a tag by keyboard moves the focus to the Tags text field, and a click or tap doesn't", async ({
+  context,
+  page,
+}) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  const tags = page.getByLabel("Tags", { exact: true });
+  const chip = (name: string) =>
+    page.getByRole("button", { name: `Remove tag ${name}` });
+  for (const name of ["one", "two", "three"]) {
+    await tags.fill(name);
+    await tags.press("Enter");
+  }
+
+  for (const [name, key] of [
+    ["one", "Enter"],
+    ["two", "Space"],
+  ] as const) {
+    await reachByKeyboard(page, chip(name));
+    await page.keyboard.press(key);
+    await expect(chip(name)).toHaveCount(0);
+    await expect(tags).toBeFocused();
+  }
+
+  // A phone's keyboard would open by itself if the field took the focus.
+  await titleField(page).focus();
+  if (isPhone(page)) await chip("three").tap();
+  else await click(chip("three"));
+  await expect(chip("three")).toHaveCount(0);
+  await expect(tags).not.toBeFocused();
+});
+
+test("Confirm the eighth tag leaves the Tags field read-only with the focus still in it, and Backspace removes the last tag so it takes text again", async ({
+  context,
+  page,
+}) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  const tags = page.getByLabel("Tags", { exact: true });
+  const chips = page.getByRole("button", { name: /^Remove tag / });
+  for (let n = 1; n <= 8; n++) {
+    await tags.fill(`tag${n}`);
+    await tags.press("Enter");
+  }
+  await expect(chips).toHaveCount(8);
+
+  // Read-only, not disabled, which would drop the focus.
+  await expect(tags).not.toBeEditable();
+  await expect(tags).toBeEnabled();
+  await expect(tags).toBeFocused();
+  await page.keyboard.type("more,");
+  await page.keyboard.press("Enter");
+  await expect(tags).toHaveValue("");
+  await expect(chips).toHaveCount(8);
+
+  await page.keyboard.press("Backspace");
+  await expect(chips).toHaveCount(7);
+  await expect(
+    page.getByRole("button", { name: "Remove tag tag8" }),
+  ).toHaveCount(0);
+  await expect(tags).toBeEditable();
+  await expect(tags).toBeFocused();
+  await page.keyboard.type("last");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Remove tag last" }),
+  ).toBeVisible();
 });
 
 test("Confirm a published post that was changed says Edited in its byline", async ({
@@ -884,6 +990,69 @@ test("Confirm an image's description and caption stay the words typed, in the ed
   await expect(MAIN(page).locator('img[src="x"]')).toHaveCount(0);
   expect(alerts, "nothing typed ran as HTML").toBe(0);
   await shot(page, testInfo, "image-words-post");
+});
+
+// Why a picked file can't be an image in a post.
+const NOT_AN_IMAGE = {
+  other: "HQ can't use this kind of file. Choose a PNG or JPG.",
+  video: "HQ can't use videos. Choose a PNG or JPG.",
+};
+
+const PNG_PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+test("Confirm a PDF, a video or a broken image picked as a post's image is refused at once, with no box for its description, nothing uploaded and the text and cursor as they were, while a PNG opens the box", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  await clickReady(postField(page));
+  await postField(page).pressSequentially("Before after");
+  // The cursor goes between the two words.
+  for (let i = 0; i < "after".length; i++) {
+    await page.keyboard.press("ArrowLeft");
+  }
+  const pick = async (name: string, mimeType: string, buffer: Buffer) => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      clickReady(
+        page
+          .getByRole("toolbar", { name: "Post formatting" })
+          .getByRole("button", { name: "Image", exact: true }),
+      ),
+    ]);
+    await chooser.setFiles({ name, mimeType, buffer });
+  };
+  const box = page.getByRole("textbox", { name: /^Image description/ });
+
+  await pick("flyer.pdf", "application/pdf", Buffer.from("%PDF-1.4"));
+  await expect(page.getByText(NOT_AN_IMAGE.other).first()).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await shot(page, testInfo, "post-image-refused");
+
+  await pick("clip.mp4", "video/mp4", Buffer.from("Not a picture."));
+  await expect(page.getByText(NOT_AN_IMAGE.video).first()).toBeVisible();
+  await expect(box).toHaveCount(0);
+
+  // Named and typed as a picture, but the browser can't open it. An error
+  // toast stays until it's dismissed, so this is a second one in the PDF's words.
+  await pick("broken.jpg", "image/jpeg", Buffer.from("Not a picture."));
+  await expect(page.getByText(NOT_AN_IMAGE.other)).toHaveCount(2);
+  await expect(box).toHaveCount(0);
+
+  await page.keyboard.type("new ");
+  await expect(postField(page)).toHaveText("Before new after");
+  await expect(postField(page).locator("img")).toHaveCount(0);
+  const { rows } = await getDb().$client.query(
+    "select id from stored_files where uploaded_by = $1",
+    [writer.id],
+  );
+  expect(rows).toEqual([]);
+
+  await pick("dot.png", "image/png", Buffer.from(PNG_PIXEL, "base64"));
+  await expect(box).toBeVisible();
 });
 
 /** The next save the server takes that carries these words. */
@@ -1571,8 +1740,9 @@ test.describe("leaving the editor while its last save is still on the way", () =
     // Next keeps only a few left pages, so open several more.
     for (const [link, address] of [
       ["Home", /:\d+\/$/],
-      // Events adds the view and date it shows to its address.
-      ["Events", /\/events(\?.*)?$/],
+      // Events adds the view and date it shows to its address, and a link
+      // pressed before that lands is undone by it, so wait for both.
+      ["Events", /\/events\?view=\w+&date=[\d-]+(&.*)?$/],
       ["Announcements", /\/announcements$/],
       ["Shared files", /\/files$/],
       ["Leaderboards", /\/leaderboards$/],
@@ -2988,4 +3158,35 @@ test.describe("signed out while writing a new post", () => {
       await expectNoneOfTheFirst();
     });
   });
+});
+
+test("Confirm the audit log calls an unpublished post A blog draft and a published one by its title", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const t = tag();
+  const unread = `Unannounced ${t}`;
+  const live = `Announced ${t}`;
+  await seedPost(publisher, unread, "draft");
+  await seedPost(publisher, live, "published");
+
+  const reader = await makeWriter("Rowan");
+  const [role] = await getDb()
+    .insert(roles)
+    .values({ name: `Audit ${t}` })
+    .returning({ id: roles.id });
+  await getDb()
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "see-the-audit-log" });
+  await getDb()
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: reader.id });
+
+  await signIn(context, reader.email);
+  await page.goto(`/admin/audit?person=${publisher.id}`);
+  await expect(MAIN(page).getByText(live).first()).toBeVisible();
+  await expect(MAIN(page).getByText("A blog draft").first()).toBeVisible();
+  await expect(page.getByText(unread)).toHaveCount(0);
+  await shot(page, testInfo, "audit-log-blog-titles");
 });

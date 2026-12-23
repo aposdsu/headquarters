@@ -12,8 +12,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -47,7 +48,9 @@ import { FormButtons } from "../../../members/form-buttons";
 import { saveTaskForm } from "../../actions";
 import {
   formOf,
+  itemName,
   itemsOf,
+  mended,
   newQuestion,
   newSection,
   NEXT,
@@ -104,6 +107,15 @@ export function FormEditor({
     close: closePreview,
   } = usePreview();
   const [items, setItems] = useState(() => itemsOf(form));
+  const box = useRef<HTMLDivElement>(null);
+  useKeptRows(box, {
+    label: "Questions",
+    rows: items,
+    // A form without sections still has one box for them, which isn't saved.
+    saved: form.sections.length ? itemsOf(form) : questionsOf(itemsOf(form)),
+    nameOf: itemName,
+    onRestore: (kept) => setItems(mended(kept)),
+  });
   const questions = questionsOf(items);
   const sections = sectionsOf(items);
   const [open, setOpen] = useState<string | null>(null);
@@ -254,7 +266,11 @@ export function FormEditor({
       );
       if (result.ok) {
         toast.success("Saved.");
-        router.push(`/tasks/${taskId}`);
+        // The page is kept for when the member comes back, ready to save again.
+        startTransition(() => {
+          setSaving(false);
+          router.push(`/tasks/${taskId}`);
+        });
         return;
       }
       if (result.error === "invalid-input") {
@@ -320,66 +336,71 @@ export function FormEditor({
       {children}
       <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
         <div className="flex flex-col gap-4">
-          {loops.map((message) => (
-            <Flash key={message} variant="danger">
-              {message}
-            </Flash>
-          ))}
-          {answered > 0 && (
-            <Flash variant="attention">
-              {answered === 1 ? "1 member has" : `${answered} members have`}{" "}
-              sent answers. Changing a question changes it for them too, and
-              removing one removes their answers to it.
-            </Flash>
-          )}
-          {items.map((x, i) =>
-            x.type === "section" ? (
-              sections.length > 1 && (
-                <SectionBox
+          <div ref={box} className="flex flex-col gap-4">
+            {loops.map((message) => (
+              <Flash key={message} variant="danger">
+                {message}
+              </Flash>
+            ))}
+            {answered > 0 && (
+              <Flash variant="attention">
+                {answered === 1 ? "1 member has" : `${answered} members have`}{" "}
+                sent answers. Changing a question changes it for them too, and
+                removing one removes their answers to it.
+              </Flash>
+            )}
+            {items.map((x, i) =>
+              x.type === "section" ? (
+                sections.length > 1 && (
+                  <SectionBox
+                    key={x.key}
+                    section={x}
+                    at={sectionAt(i)}
+                    sections={sections}
+                    loop={Boolean(problems[x.key]?.loop)}
+                    change={(edit) => changeSection(x.key, edit)}
+                    remove={() => removeSection(x.key)}
+                  />
+                )
+              ) : x.key === open ? (
+                <OpenQuestion
                   key={x.key}
-                  section={x}
+                  {...shared(x)}
+                  // Section 1's box is always the first.
+                  first={i === 1}
+                  last={i === items.length - 1}
                   at={sectionAt(i)}
                   sections={sections}
-                  loop={Boolean(problems[x.key]?.loop)}
-                  change={(edit) => changeSection(x.key, edit)}
-                  remove={() => removeSection(x.key)}
+                  change={(edit) => change(x.key, edit)}
+                  move={(by) => move(x.key, by)}
+                  duplicate={() => duplicate(x)}
+                  remove={() => remove(x.key)}
+                  setFocus={setFocus}
                 />
-              )
-            ) : x.key === open ? (
-              <OpenQuestion
-                key={x.key}
-                {...shared(x)}
-                // Section 1's box is always the first.
-                first={i === 1}
-                last={i === items.length - 1}
-                at={sectionAt(i)}
-                sections={sections}
-                change={(edit) => change(x.key, edit)}
-                move={(by) => move(x.key, by)}
-                duplicate={() => duplicate(x)}
-                remove={() => remove(x.key)}
-                setFocus={setFocus}
-              />
-            ) : (
-              <ClosedQuestion
-                key={x.key}
-                {...shared(x)}
-                onOpen={() => setOpen(x.key)}
-              />
-            ),
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={add} disabled={questions.length >= MAX_QUESTIONS}>
-              <Plus aria-hidden />
-              Add question
-            </Button>
-            <Button
-              onClick={addSection}
-              disabled={sections.length >= MAX_SECTIONS}
-            >
-              <Plus aria-hidden />
-              Add section
-            </Button>
+              ) : (
+                <ClosedQuestion
+                  key={x.key}
+                  {...shared(x)}
+                  onOpen={() => setOpen(x.key)}
+                />
+              ),
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                onClick={add}
+                disabled={questions.length >= MAX_QUESTIONS}
+              >
+                <Plus aria-hidden />
+                Add question
+              </Button>
+              <Button
+                onClick={addSection}
+                disabled={sections.length >= MAX_SECTIONS}
+              >
+                <Plus aria-hidden />
+                Add section
+              </Button>
+            </div>
           </div>
           {questions.some((q) => q.kind === "file") && (
             <div className="mt-2 border-t border-border-default pt-6">

@@ -9,6 +9,7 @@ import {
   credits,
   events,
   eventSignUps,
+  hiddenChapterCalendars,
   memberPreferences,
   requirements,
   requirementTargets,
@@ -23,6 +24,12 @@ import { termForToday } from "../../server/terms.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
+import {
+  closeFilter,
+  makeCalendar,
+  openFilter,
+  untick,
+} from "./events-calendar-helpers";
 import { execMemberId } from "./events-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
@@ -911,6 +918,8 @@ async function eventsWorld() {
       limit?: number;
       who?: "mine" | "elsewhere" | "mine-but-not-to-join";
       locksAt?: number;
+      /** Instead of the world's own requirement, so on another calendar. */
+      requirementId?: string;
       /** Instead of the label and the tag. */
       title?: string;
       place?: string;
@@ -934,7 +943,12 @@ async function eventsWorld() {
       ends: await wall(over.ends ?? 72),
       attendanceLimit: over.limit ?? null,
       signUpsLock: over.locksAt === undefined ? null : await wall(over.locksAt),
-      attendCredit: [{ requirementId: requirement.data.id, credit: "3h" }],
+      attendCredit: [
+        {
+          requirementId: over.requirementId ?? requirement.data.id,
+          credit: "3h",
+        },
+      ],
       ...(over.place === undefined
         ? {}
         : { locations: [{ text: over.place }] }),
@@ -1125,6 +1139,53 @@ test("Confirm each event block shows the next 5 events and ends with a See all l
     }),
   );
   await expect(page).toHaveURL(/\/events(\?.*)?$/);
+});
+
+test("Confirm an event the member is signed up for stays in My upcoming events after they hide its calendar on Events, and one they aren't signed up for stays out of Events you can sign up for", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const w = await eventsWorld();
+  const other = await makeCalendar();
+  const mine = await w.make("Hiddenbutmine", { starts: -120 });
+  const open = await w.make("Hiddenandopen", { starts: -118 });
+  // On a calendar left showing, to prove the sign-up block has filled.
+  const shown = await w.make("Stillshown", {
+    starts: -116,
+    requirementId: other.requirementId,
+  });
+  await w.signUp(mine.id);
+
+  await signIn(context, w.member.email);
+  await page.goto("/events?view=list");
+  const panel = await openFilter(page);
+  await untick(
+    panel.getByRole("checkbox", {
+      name: new RegExp(`^${w.requirementName}`),
+    }),
+  );
+  await closeFilter(page);
+  await expect
+    .poll(
+      async () =>
+        (
+          await getDb()
+            .select()
+            .from(hiddenChapterCalendars)
+            .where(eq(hiddenChapterCalendars.memberId, w.member.id))
+        ).length,
+    )
+    .toBe(1);
+
+  await openHome(page);
+  const openBlock = block(page, "Events you can sign up for");
+  await expect(linkTo(openBlock, shown.title)).toBeVisible();
+  await expect(openBlock).not.toContainText(open.title);
+  const upcoming = block(page, "My upcoming events");
+  await expect(linkTo(upcoming, mine.title)).toBeVisible();
+  await expect(rowOf(upcoming, mine.title)).toContainText("Signed up");
+  await shot(page, testInfo, "home-hidden-calendar-sign-up");
 });
 
 // ---- tests: My tasks, What I owe and moving them ----------------------------

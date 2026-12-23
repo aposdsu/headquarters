@@ -362,6 +362,8 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Outside Tailwind's layers, so it beats a plain outline-none. Where a box shows
+   the ring for the field or link inside it, that one takes outline-none!. */
 :focus-visible {
   outline: 2px solid var(--focus-ring);
 }
@@ -526,6 +528,15 @@ body {
    the page's text, so the visible words stay as they are. */
 .spoken-pause::before {
   content: "" / ", ";
+}
+
+@layer base {
+  /* A box that scrolls sideways holds everything in it. Hidden labels are
+     absolutely placed, so without this one in a far column widens the page.
+     A variant, such as `md:overflow-x-auto`, needs its own `relative`. */
+  .overflow-x-auto {
+    position: relative;
+  }
 }
 
 /* Hidden until the animation ends, so `animate-[appear_10s_step-end]` shows

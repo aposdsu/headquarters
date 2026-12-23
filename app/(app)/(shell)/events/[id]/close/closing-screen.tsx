@@ -28,6 +28,7 @@ import {
   extraLine,
   type CreditFor,
 } from "@/lib/closing-words";
+import { SavedRows } from "@/lib/saved-rows";
 import { readAmount } from "@/lib/targets";
 import { DESKTOP, useMedia } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
@@ -95,6 +96,17 @@ const DECISION_OPTIONS = [
   { value: "excused", label: "Excused" },
 ] as const;
 
+const DECISION_WORDS = {
+  approved: "Approved",
+  rejected: "Rejected",
+  excused: "Excused",
+} satisfies Record<Decision, string>;
+
+/** Checked in with no decision yet: who "Approve everyone" is for. */
+const canApproveTogether = (row: Row) => row.checkedIn && !row.decision;
+
+const ATTENDANCE_TITLE = "attendance-title";
+
 type Result =
   | { ok: true }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
@@ -111,6 +123,7 @@ const plural = (n: number, one: string, many: string) =>
 
 export function ClosingScreen({ data }: { data: ClosingData }) {
   const [rows, setRows] = useState(data.rows);
+  const [book] = useState(() => new SavedRows(data.rows));
   const [changing, setChanging] = useState<Row | null>(null);
   const [asking, setAsking] = useState<"close" | "approve" | null>(null);
   const [busy, setBusy] = useState<"close" | "approve" | null>(null);
@@ -123,23 +136,27 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   const undecided = rows.filter((r) => !r.decision).length;
   const count = (d: Decision) => rows.filter((r) => r.decision === d).length;
 
-  /** Saves people's decisions, showing them at once and putting them back if saving fails. */
-  async function save(changed: Row[]) {
-    const before = rows;
+  /**
+   * Saves people's decisions, showing them at once and going back to what was
+   * last saved if it fails. With `keepNewer`, for a change that isn't a new
+   * decision, one someone else has made since the page showed these stays, and
+   * shows here. Returns whether it saved, and for whom another decision stood.
+   */
+  async function save(changed: Row[], keepNewer = false) {
     // A tick or a credit change before any decision approves them, on the
     // page as on the server.
     const saved = changed.map((r) => ({
       ...r,
       decision: r.decision ?? ("approved" as const),
     }));
-    const byId = new Map(saved.map((r) => [r.memberId, r]));
-    setRows((all) => all.map((r) => byId.get(r.memberId) ?? r));
-    let result: Result | null = null;
+    setRows((all) => book.show(all, saved));
+    let result: Awaited<ReturnType<typeof decide>> | null = null;
     try {
       result = await within15s(
         decide({
           eventId: data.eventId,
-          decisions: saved.map((r) => ({
+          decisions: saved.map((r, i) => ({
+            ...(keepNewer && { seen: changed[i]!.decision }),
             memberId: r.memberId,
             decision: r.decision,
             amounts: r.amounts,
@@ -150,11 +167,31 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
     } catch {
       // A dropped or slow request: trying again is safe.
     }
-    if (result?.ok) return true;
-    setRows(before);
+    if (result?.ok) {
+      const kept = new Map(
+        result.data.kept.map((k) => [k.memberId, k.standing]),
+      );
+      setRows(
+        book.settle(
+          saved,
+          saved.map((r) => {
+            const standing = kept.get(r.memberId);
+            if (standing === undefined) return r;
+            if (!standing) {
+              const drove = r.offeredToDrive;
+              return { ...r, decision: null, amounts: null, drove };
+            }
+            const { decision, amounts, drove } = standing;
+            return { ...r, decision, amounts, drove };
+          }),
+        ),
+      );
+      return { ok: true as const, kept };
+    }
+    setRows(book.settle(saved));
     // Placeholder copy, not yet worded by the designer.
     failed(result, "Couldn't save that. Check your connection and try again.");
-    return false;
+    return { ok: false as const };
   }
 
   async function act(
@@ -178,11 +215,9 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   }
 
   const approveEveryone = () => {
-    const checkedIn = rows.filter(
-      (r) => r.checkedIn && r.decision !== "approved",
-    );
-    if (checkedIn.length)
-      void save(checkedIn.map((r) => ({ ...r, decision: "approved" })));
+    // The button goes as it's pressed, so the focus moves to the list.
+    document.getElementById(ATTENDANCE_TITLE)?.focus({ preventScroll: true });
+    void save(rows.filter(canApproveTogether), true);
   };
 
   const closeButton = (bar: boolean) => (
@@ -338,7 +373,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           driving={driving}
           data={data}
           onDecide={(row, decision) => void save([{ ...row, decision }])}
-          onDrove={(row, drove) => void save([{ ...row, drove }])}
+          onDrove={(row, drove) => void save([{ ...row, drove }], true)}
           onChangeCredit={setChanging}
           onApproveEveryone={approveEveryone}
         />
@@ -371,11 +406,20 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           requirements={data.requirements}
           onClose={() => setChanging(null)}
           onSave={async (amounts) => {
-            const ok = await save([{ ...changing, amounts }]);
-            if (ok) {
-              setChanging(null);
+            const outcome = await save([{ ...changing, amounts }], true);
+            if (!outcome.ok) return;
+            setChanging(null);
+            if (!outcome.kept.size) {
               toast.success("Credit changed.");
+              return;
             }
+            const standing = outcome.kept.get(changing.memberId);
+            // Placeholder copy, not yet worded by the designer.
+            toast.error(
+              standing
+                ? `${standing.by ?? "Someone"} marked ${changing.name} ${DECISION_WORDS[standing.decision]}, so their credit wasn't changed.`
+                : `${changing.name} has no decision now, so their credit wasn't changed.`,
+            );
           }}
         />
       )}
@@ -538,10 +582,10 @@ function Attendance({
   onChangeCredit: (row: Row) => void;
   onApproveEveryone: () => void;
 }) {
-  const anyCheckedIn = rows.some((r) => r.checkedIn);
+  const anyToApprove = rows.some(canApproveTogether);
   const approveAll = (className: string, size: "control" | "small") =>
     editable &&
-    anyCheckedIn && (
+    anyToApprove && (
       <Button size={size} onClick={onApproveEveryone} className={className}>
         <Check aria-hidden />
         Approve everyone who checked in
@@ -648,7 +692,9 @@ function Attendance({
   return (
     <section className={ATTENDANCE_BOX}>
       <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
-        <h2 className={TYPE.sectionTitle}>Attendance</h2>
+        <h2 id={ATTENDANCE_TITLE} tabIndex={-1} className={TYPE.sectionTitle}>
+          Attendance
+        </h2>
         <Counter>{rows.length}</Counter>
         {editable && undecided > 0 && (
           <span className={cn("text-fg-muted", TYPE.small)}>
@@ -668,7 +714,7 @@ function Attendance({
       ) : (
         <>
           <ul className={ROWS_ONLY}>
-            {editable && anyCheckedIn && (
+            {editable && anyToApprove && (
               <li className="border-b border-border-muted px-4 py-3 md:hidden">
                 {approveAll("w-full", "control")}
               </li>

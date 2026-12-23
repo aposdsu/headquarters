@@ -16,16 +16,25 @@ import { AcceptForm } from "./accept-form";
 const heading = `Join ${staticAppName()}`;
 
 export const metadata: Metadata = {
-  title: heading,
   // The address holds the link's token, so no page it links to sees it.
   referrer: "no-referrer",
   robots: { index: false },
 };
 
 export const instant = false;
-export default async function InvitePage({
-  params,
-}: PageProps<"/invite/[token]">) {
+// The title is on the page, not in its metadata: Next.js keeps a page's metadata
+// when it turns out not to exist, next to the not-found page's own title.
+export default async function InvitePage(props: PageProps<"/invite/[token]">) {
+  const content = await inviteContent(props);
+  return (
+    <>
+      <title>{heading}</title>
+      {content}
+    </>
+  );
+}
+
+async function inviteContent({ params }: PageProps<"/invite/[token]">) {
   await connection();
   const db = getDb();
   if (!(await invitationsOpen(db))) notFound();

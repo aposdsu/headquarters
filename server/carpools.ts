@@ -1,6 +1,12 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, like, sql } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
-import { eventCarRiders, eventCars } from "./db/schema.ts";
+import {
+  eventCarRiders,
+  eventCars,
+  members,
+  notifications,
+} from "./db/schema.ts";
+import { memberName, memberNameColumns } from "./members/name.ts";
 
 // Carpools to an event: members signed up for it drive, with seats for
 // riders, and others take a seat.
@@ -64,6 +70,40 @@ export async function droppedBy(
       ),
     );
   return row?.by ?? null;
+}
+
+/** What riders call a driver whose account was deleted: HQ doesn't keep the name there. */
+export const UNNAMED_DRIVER = "Your driver";
+
+/** The driver who stopped, as their riders are told. */
+export async function stoppedDriverName(
+  db: Database,
+  driverId: string,
+): Promise<string> {
+  const [row] = await db
+    .select({ ...memberNameColumns, deletedAt: members.deletedAt })
+    .from(members)
+    .where(eq(members.id, driverId));
+  return row && !row.deletedAt ? memberName(row) : UNNAMED_DRIVER;
+}
+
+/**
+ * Takes a driver's name out of what their riders were told when they stopped,
+ * once their account is deleted. A push or email still to go reads the same
+ * words.
+ */
+export async function forgetStoppedDriver(tx: Database, driverId: string) {
+  await tx
+    .update(notifications)
+    .set({
+      parts: sql`jsonb_set(${notifications.parts}, '{0,text}', to_jsonb(${UNNAMED_DRIVER}::text))`,
+    })
+    .where(
+      and(
+        eq(notifications.kind, "driver-stopped"),
+        like(notifications.key, `driver-stopped:%:${driverId}:%`),
+      ),
+    );
 }
 
 /**

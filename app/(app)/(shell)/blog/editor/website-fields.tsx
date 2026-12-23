@@ -101,7 +101,7 @@ export function WebsiteFields({
                 maxLength={SLUG_MAX}
                 autoCapitalize="none"
                 spellCheck={false}
-                className="min-w-0 flex-1 bg-transparent outline-none"
+                className="min-w-0 flex-1 bg-transparent outline-none!"
               />
             </div>
           )}
@@ -136,8 +136,7 @@ export function WebsiteFields({
             type="file"
             accept={PHOTO_ACCEPT}
             aria-label="Sharing image file"
-            tabIndex={-1}
-            className="sr-only"
+            className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";

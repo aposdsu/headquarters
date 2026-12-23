@@ -1,7 +1,8 @@
 "use client";
 
 import { CircleAlert, FileSpreadsheet, Trash2, Upload } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { focusField } from "@/lib/focus-field";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { TYPE } from "./type";
@@ -37,24 +38,55 @@ export function FileUploadField({
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const pick = () => input.current?.click();
+  const describedBy = `${id}-label ${id}-hint${error ? ` ${id}-error` : ""}`;
+
+  // Choosing or removing a file here takes away the button that did it, and can
+  // do it twice when the file is then refused. Once the member has moved on, a
+  // file that comes or goes leaves the focus alone.
+  const hasFile = Boolean(file);
+  const root = useRef<HTMLDivElement>(null);
+  const changedHere = useRef(false);
+  useEffect(() => {
+    if (changedHere.current && document.activeElement === document.body)
+      focusField(id);
+  }, [hasFile, id]);
+  useEffect(() => {
+    const movedOn = (e: Event) => {
+      const to = e.target as Element;
+      // A crop window opened by the choice isn't moving on.
+      if (!root.current?.contains(to) && !to.closest("[role=dialog]"))
+        changedHere.current = false;
+    };
+    document.addEventListener("focusin", movedOn);
+    document.addEventListener("pointerdown", movedOn);
+    return () => {
+      // The app can keep a page that was left, and show it again.
+      changedHere.current = false;
+      document.removeEventListener("focusin", movedOn);
+      document.removeEventListener("pointerdown", movedOn);
+    };
+  }, []);
+
   const choose = (chosen?: File) => {
-    if (chosen) onChoose(chosen);
+    if (!chosen) return;
+    changedHere.current = true;
+    onChoose(chosen);
   };
   return (
-    <div>
-      <label htmlFor={id} className="sr-only">
+    <div ref={root}>
+      <label id={`${id}-label`} htmlFor={id} className="sr-only">
         {label}
       </label>
       <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
         {hint}
       </p>
+      {/* The buttons open it, so nobody meets it as a second control. */}
       <input
         ref={input}
         id={id}
         type="file"
         accept={accept}
-        aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
-        className="sr-only"
+        className="hidden"
         onChange={(e) => {
           const chosen = e.target.files?.[0];
           e.target.value = "";
@@ -63,7 +95,11 @@ export function FileUploadField({
       />
       {!file && (
         <div className="mt-2">
-          <Button className="w-full md:hidden" onClick={pick}>
+          <Button
+            className="w-full md:hidden"
+            aria-describedby={describedBy}
+            onClick={pick}
+          >
             <Upload aria-hidden />
             Choose file
           </Button>
@@ -95,6 +131,7 @@ export function FileUploadField({
                   <button
                     type="button"
                     data-choose-file
+                    aria-describedby={describedBy}
                     onClick={pick}
                     className="text-link"
                   >
@@ -122,14 +159,17 @@ export function FileUploadField({
                 {file.detail}
               </span>
             </span>
-            <Button size="small" onClick={pick}>
+            <Button size="small" aria-describedby={describedBy} onClick={pick}>
               Replace
             </Button>
             <Button
               variant="invisible"
               size="icon"
               aria-label={`Remove ${file.name}`}
-              onClick={onRemove}
+              onClick={() => {
+                changedHere.current = true;
+                onRemove();
+              }}
             >
               <Trash2 aria-hidden className="text-fg-muted" />
             </Button>

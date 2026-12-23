@@ -345,9 +345,8 @@ async function calendarsSummary(
       };
 }
 
-// "All three accounts connected", or "Sending account disconnected" in danger. The
-// wording for the other cases is placeholder copy, not yet worded by the
-// designer.
+// "All three accounts connected", or what's wrong with one in danger. The
+// "not connected" wording is placeholder copy, not yet worded by the designer.
 function googleSummary(accounts: AccountStatus[]): {
   summary: string;
   tone?: "danger";
@@ -363,7 +362,6 @@ function googleSummary(accounts: AccountStatus[]): {
   }
   const wrong = accounts.find((a) => a.state === "wrong-account");
   if (wrong) {
-    // Placeholder copy, not yet worded by the designer.
     return {
       summary: `${name(wrong)} connected as the wrong account`,
       tone: "danger",
@@ -371,7 +369,6 @@ function googleSummary(accounts: AccountStatus[]): {
   }
   if (never.length === accounts.length) return { summary: "Not connected" };
   if (never.length) return { summary: `${name(never[0])} not connected` };
-  // Placeholder copy, not yet worded by the designer.
   return { summary: "All three accounts connected" };
 }
 
