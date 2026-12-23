@@ -317,7 +317,7 @@
   // Each event's reminder (Kingsley, 2026-12-17): a select with a line under each choice, and when it goes out under it.
   // f.remind evening|24h|2h|none ; st.soon (the event is less than a day away when it's made) ; st.passed (that time has passed)
   function reminder(ctx, st, f) {
-    var items = [['6 PM the evening before', 'evening', 'Or 2 hours before, for an event made less than a day ahead'], ['24 hours before', '24h', 'At this time the day before'], ['2 hours before', '2h', 'Two hours before it starts'], ['No reminder', 'none', 'Nobody is reminded']];
+    var items = [['6 PM the evening before', 'evening', 'For an event made less than a day ahead, it goes out closer to the start'], ['24 hours before', '24h', 'At this time the day before'], ['2 hours before', '2h', 'Two hours before it starts'], ['No reminder', 'none', 'Nobody is reminded']];
     // Less than a day away when it's made: the evening before becomes 2 hours before, and 24 hours before has passed.
     var soon = !!st.soon || f.ds === TODAY || (f.ds === TODAY + 1 && f.s < NOW);
     var cur = f.remind || 'evening', passed = !!st.passed || (cur === '24h' && soon) || (cur === '2h' && f.ds === TODAY && f.s - 2 < NOW) || (cur === 'evening' && soon && f.ds === TODAY && f.s - 2 < NOW);
@@ -451,7 +451,7 @@
       upRows(st, trashNew) + (st.uploading === true || st.uploading === 'true' ? U.fileRow({ name: UPLOADS[(+st.up || 0) % UPLOADS.length][0], uploading: '1.2 of 3.4 MB', pct: 35 }) : '');
     var files = filesField(ctx, 'Files', 'Flyers, documents, photos or links. Members who can see the event can open them.', true, fileRows);
     // Check-in (Kingsley, 2026-12-04): opens 30 minutes before or at the start; closes halfway by default; only times inside the event; at least 30 minutes open.
-    var cerr = !!st.checkErr, open0 = f.opens === 'start' || cerr ? f.s : f.s - 0.5;
+    var cerr = !!st.checkErr || st.clash === 'latest', open0 = f.opens === 'start' || cerr ? f.s : f.s - 0.5;
     var CLOSE = [['start', 'At the start', f.s], ['10a', '10 minutes after the start', f.s + 1 / 6], ['20a', '20 minutes after the start', f.s + 1 / 3], ['30a', '30 minutes after the start', f.s + 0.5], ['60a', '1 hour after the start', f.s + 1], ['half', 'Halfway through', (f.s + f.e) / 2], ['60b', '1 hour before the end', f.e - 1], ['30b', '30 minutes before the end', f.e - 0.5], ['10b', '10 minutes before the end', f.e - 1 / 6], ['end', 'At the end', f.e]];
     // In time order, one choice a time: Halfway through, the one it starts on, when it's one of them.
     var seen = {}, closeItems = CLOSE.slice().sort(function (a, b) { return a[2] - b[2] || (b[0] === 'half') - (a[0] === 'half'); }).filter(function (c) { var k = c[2].toFixed(3); if (c[2] < f.s || c[2] > f.e || c[2] - open0 < 0.5 || seen[k]) return false; seen[k] = 1; return true; }).map(function (c) { return [c[1] + ' (' + tLbl(c[2]) + ')', c[0]]; });
@@ -479,7 +479,7 @@
     if (few) chapCals = ['Exec board'];
     var calErr = few && !onChap && !!(f.credit[0] && f.credit[0].r) && mainReq !== 'Chapter meetings';
     var calCtl = fld('Calendar', selCtl(ctx, st, 'cal', [[f.credit[0] && f.credit[0].r ? mainReq + ' (main requirement)' : 'Main requirement’s calendar', 'Service']].concat(chapCals.map(function (c) { return [c, c]; })), onChap ? f.cal : 'Service', { aria: 'Calendar', err: calErr,
-      help: calErr ? null : !onChap ? (f.credit[0] && f.credit[0].r ? 'Shows on the ' + mainReq + ' calendar.' : 'Shows on the calendar of the main requirement you choose.') : calLimit ? 'Shows on ' + f.cal + '. Only the executive board can see it.' : 'Shows on ' + f.cal + '. Everyone in the chapter can see it.' }),
+      help: calErr ? null : !onChap ? (f.credit[0] && f.credit[0].r ? 'Shows on the ' + mainReq + ' calendar.' + (st.keptOff && f.see === 'some' ? ' People outside the chapter can’t see it, because it was on a calendar only some people can see.' : '') : 'Shows on the calendar of the main requirement you choose.') : calLimit ? 'Shows on ' + f.cal + '. Only the executive board can see it.' : 'Shows on ' + f.cal + '. Everyone in the chapter can see it.' }),
       { err: calErr ? 'You can’t add events to the ' + mainReq + ' calendar. Choose another calendar, or a main requirement whose calendar you can edit.' : null });
     var details = locField(ctx, st, f) + rte(ctx, f, st.rteStep) + files +
       sec('Credit', credRows(ctx, onChap ? mix(st, { onChap: true }) : st, f, 'credit', 'Credit for attending', onChap ? f.cal + ' isn’t a requirement’s calendar, so credit is optional. The first row is the main requirement.' : 'The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.') +
@@ -488,13 +488,17 @@
       sec('Check-in', checkin) + sec('Linked events', linked);
 
     // The right column on desktop (after the details on phones and tablets)
+    // What people outside the chapter can see (st.keptOff: the event came from a calendar for some people, so it's off the public one)
+    var outside = function (t) { return '<div class="warn-line" style="margin:8px 0 0">' + I('circle-alert', 16) + '<span>' + t + '</span></div>'; };
+    var seeNote = calLimit ? '' : f.see === 'some' ? (st.keptOff ? '' : outside('This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter’s public Google calendar. To hide it there too, choose a calendar only some people can see.'))
+      : st.keptOff ? outside('When you save, people outside the chapter can see its title, time, place and description too, on the chapter’s public Google calendar.') : '';
     var someSee = f.see === 'some', someSign = f.signup === 'some';
     var picker = function (chosen, covers) {
       return '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions' }) + (chosen.length ? '<div class="box" style="margin-top:8px">' + chosen.map(function (c) { return U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: c[0] }), name: c[1], meta: c[2], meta2: c[3] }); }).join('') + '</div>' : '') + (covers ? '<div class="t-small muted" style="margin-top:8px">' + covers + '</div>' : '') + '</div>';
     };
     var signPick = !someSign ? '' : st.audErr ? '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: AUD[0][2], meta2: AUD[0][3] }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'PNMs', meta: 'Account type · 84 members', meta2: 'Includes ' + U.atNames(U.atInclude('pnm'), 3), err: 'PNMs can’t see this event. Add them to who can see it first.' }) + '</div></div>' : picker([AUD[0]], 'Covers 63 members');
     var org = D.member(f.organiser);
-    var side = sec('Who can see and sign up', calCtl + fld('Who can see it', selCtl(ctx, st, 'see', [[calLimit ? 'Everyone who can see ' + f.cal : 'Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? (calLimit ? 'Only the people you choose from the executive board.' : 'Only the account types, groups and positions you choose.') : calLimit ? 'Covers 11 members.' : 'Every member can see it and its details.' })) + (someSee ? picker(AUD, 'Covers 66 members') : '') +
+    var side = sec('Who can see and sign up', calCtl + fld('Who can see it', selCtl(ctx, st, 'see', [[calLimit ? 'Everyone who can see ' + f.cal : 'Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? (calLimit ? 'Only the people you choose from the executive board.' : 'Only the account types, groups and positions you choose.') : calLimit ? 'Covers 11 members.' : 'Every member can see it and its details.' }) + seeNote) + (someSee ? picker(AUD, 'Covers 66 members') : '') +
         fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers ' + (calLimit ? '11' : 'all 615') + ' members.' })) + signPick) +
       sec('Organiser and chairs', fld('Organiser', st.orgClear ? U.input({ icon: 'search', ph: 'Search members' }) : '<div class="inp ev-one">' + U.av(org, 24) + '<span class="v"><span class="vt">' + esc(U.name(org)) + '</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear organiser', size: 'md', cls: 'clear', act: 'ev:set:orgClear:true' }) + '</div>') +
         fld('Event chairs', U.input({ icon: 'search', ph: 'Search members' }) + (f.chairs.length ? '<div class="box" style="margin-top:8px">' + f.chairs.map(function (c) { return U.chosen({ lead: U.av(D.member(c), d ? 24 : 32), name: U.name(D.member(c)), meta: 'Member', act: 'ev:fchairrm:' + c }); }).join('') + '</div>' : ''),
@@ -513,10 +517,21 @@
     if (errTitle) probs.push(['#evf-title', 'Title: add a title.']);
     if (errEnd) probs.push(['#evf-e', 'Ends: enter an end time after the start time.']);
     if (serr && f.rep !== 'none') probs.push(['#', 'Ends: choose an end date after the event’s date.']);
-    if (cerr) probs.push(['#ev-checkin', 'Check-in closes: keep check-in open for at least 30 minutes.']);
+    if (cerr) probs.push(['#ev-checkin', 'Check-in closes: check-in has to be open for at least 30 minutes. Choose a later time.']);
     if (st.audErr && someSign) probs.push(['#', 'Who can sign up: PNMs can’t see this event.']);
     var errN = probs.length;
     var errFlash = st.errors && errN > 1 ? U.flash('danger', 'Fix ' + errN + ' problems before saving.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
+    // Two people editing (DESIGN.md › Components › Forms). st.clash: two | own | latest | chosen
+    if (st.clash) {
+      var CL = { two: [['Location', '#', 'Priya Raman changed it to Mariner’s Point.'], ['Description', '#', 'Priya Raman changed it.']], one: [['Description', '#', 'Priya Raman changed it.']], own: [['Attendance limit', '#', 'You changed it to 20 in another window.']] }[st.clash] || [], own = st.clash === 'own';
+      var clB = function (t, p, act) { return U.btn(t, { size: d ? 'sm' : 'md', aria: t + ' for ' + p, act: act }); };
+      var clNews = '<a href="#" class="ul">Date and time</a>, <a href="#ev-checkin" class="ul">Check-in</a>';
+      var clRest = function (i) { return i || CL.length < 2 ? 'chosen' : 'one'; };
+      errFlash = (st.clash === 'chosen' ? U.flash('info', 'Nothing is saved yet. Save when you’re ready.', 'These also show the latest: ' + clNews)
+        : U.flash('danger', '<b>This changed while you had it open, so nothing was saved.</b>', st.clash === 'latest' ? 'What you typed is still here. This now shows the latest: <a href="#ev-checkin" class="ul">Check-in</a>' : 'What you typed is still here. Choose which to keep.',
+          { extra: st.clash === 'latest' ? '<div style="margin-top:8px"><a href="#ev-checkin" class="ul">Check-in closes: check-in has to be open for at least 30 minutes. Choose a later time.</a></div>' : '<ul class="evf-clash">' + CL.map(function (c, i) { return '<li><span><a href="' + c[1] + '" class="ul">' + c[0] + '</a>: ' + esc(c[2]) + '</span><span class="evf-clash-b">' + clB(own ? 'Use that' : 'Use theirs', c[0], 'ev:set:clash:' + clRest(i)) + clB(own ? 'Keep this' : 'Keep mine', c[0], 'ev:set:clash:' + clRest(i)) + '</span></li>'; }).join('') + '</ul>' + (own ? '' : '<div class="f-2nd" style="margin-top:12px">These also show the latest: ' + clNews + '</div>') })) + '<div style="height:16px"></div>';
+    }
+    if (st.clash === 'one') main = main.split('De Anza Cove, 3000 N Mission Bay Dr, San Diego').join('Mariner’s Point, San Diego'); // theirs, just used
     var sugFlash = sug && !edit ? U.flash('info', 'An officer approves new events before they go on the calendar.', 'Until then, only you and the officers who approve events can see it.') + '<div style="height:16px"></div>' : '';
     var form = errFlash + sugFlash + top + (d ? '<div class="evf-cols"><div class="evf-main">' + tabs + main + danger + '</div><aside class="evf-side" aria-label="Who, where it shows, people and sign-ups">' + side + '</aside></div>'
       : tabs + main + '<div class="evf-side">' + side + '</div>' + danger);
@@ -534,6 +549,8 @@
       var which = st.which || '0';
       overlay = SCR.modal(ctx, { title: 'Change which events?', body: '<div class="radios" role="radiogroup" aria-label="Change which events?">' + U.radio(which === '0', 'This event', 'Only Thu, Mar 18 changes.', 'ev:set:which:0') + U.radio(which === '1', 'This and following events', 'Thu, Mar 18 and every date after it.', 'ev:set:which:1') + U.radio(which === '2', 'All events', 'Every date in the series.', 'ev:set:which:2') + '</div>',
         foot: foot(ctx, function (s) { return U.btn('Save changes', { v: 'primary', size: s, act: 'ev:fsaved:' + which }); }, cancelBtn()), stack: true });
+    } else if (st.overlay === 'public') {
+      overlay = confirmBox(ctx, { title: 'Let people outside the chapter see this event?', text: 'Its title, time, place and description go on the chapter’s public Google calendar. Until now, only some people could see it.', danger: function (s) { return U.btn('Save and show outside the chapter', { v: 'primary', size: s, act: 'ev:fsaved:0' }); }, cancel: cancelBtn() });
     } else if (st.overlay === 'audience') {
       var gone = mlist(['zm', 'lp', 'en']);
       overlay = confirmBox(ctx, { title: 'Save these changes?', text: '3 people on the list aren’t in the new audience. They keep their spot unless you take them off the list.',
@@ -544,7 +561,7 @@
     } else if (st.overlay === 'cancel' || st.overlay === 'delete') {
       overlay = eventOverlay(ctx, { overlay: st.overlay, repeat: f.rep !== 'none' }, findEvent('e1'), 'none', []).replace('ev:cancelled', 'ev:fcancelled');
     }
-    return { nav: 'events', back: back, body: head + '<div class="evf">' + form + '</div>', overlay: overlay, toast: st.toast, actionBar: bar };
+    return { nav: 'events', back: back, body: head + '<div class="evf">' + form + '</div>', overlay: overlay, toast: st.toast === 'theirs' ? U.toast('Location now has Priya Raman’s change.', 'ok', 'Undo') : st.toast, actionBar: bar };
   };
   // Find a time, from Free time (Free time and the create-event form › On the create-event form).
   S.eventHeat = function (ctx, st) { return S.eventForm(ctx, mix({ tab: 'find' }, st)); };
