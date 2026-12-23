@@ -106,7 +106,12 @@ export async function listLedger(
       .leftJoin(groups, eq(groups.id, budgets.groupId))
       .leftJoin(positions, eq(positions.id, budgets.positionId))
       .where(where)
-      .orderBy(desc(ledgerEntries.enteredOn), desc(ledgerEntries.recordedAt))
+      .orderBy(
+        desc(ledgerEntries.enteredOn),
+        desc(ledgerEntries.recordedAt),
+        // The same order every time, so pages never repeat or skip one.
+        desc(ledgerEntries.id),
+      )
       .limit(filters.limit ?? Number.MAX_SAFE_INTEGER)
       .offset(filters.offset ?? 0),
     db

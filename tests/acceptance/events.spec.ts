@@ -945,17 +945,31 @@ test("Confirm an event visible to one account type and one group doesn't appear 
     typeId: outType.id,
   });
   await givePosition(byGroup.member.id, `Helper ${t}`);
+  // The same id with its first character written as a code, such as "%33" for
+  // "3". These are fetched rather than opened, because a browser may write the
+  // character plainly again before sending the address.
+  const codedId = `%${id.charCodeAt(0).toString(16)}${id.slice(1)}`;
   try {
     const res = await outsider.page.goto(`/events/${id}`);
     expect(res?.status()).toBe(404);
     await expect(outsider.page.getByText(title)).toHaveCount(0);
     await shot(outsider.page, testInfo, "event-hidden-from-outsider");
+    for (const rest of ["", "/calendar.ics", `/files/${randomUUID()}`]) {
+      const coded = await outsider.page.request.get(
+        `/events/${codedId}${rest}`,
+      );
+      expect(coded.status(), rest).toBe(404);
+      expect(new URL(coded.url()).pathname).toBe(`/events/${id}${rest}`);
+    }
 
     for (const inside of [byType, byGroup]) {
       await inside.page.goto(`/events/${id}`);
       await expect(
         inside.page.getByRole("heading", { name: title, level: 1 }),
       ).toBeVisible();
+      const coded = await inside.page.request.get(`/events/${codedId}`);
+      expect(coded.status()).toBe(200);
+      expect(new URL(coded.url()).pathname).toBe(`/events/${id}`);
     }
   } finally {
     for (const w of [outsider, byType, byGroup]) await w.context.close();

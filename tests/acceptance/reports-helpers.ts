@@ -287,3 +287,41 @@ export const auditedDownloads = async (action: string, memberId: string) =>
       [action, memberId],
     )
   ).map((a) => `${a.summary} ${a.record_name}`);
+
+/** A saved members report that lists only the members whose name holds `search`. */
+export async function membersReport(
+  by: { id: string },
+  search: string,
+  columns = ["name", "email"],
+) {
+  const actions: Record<string, unknown> = await import(
+    /* @vite-ignore */ "../../server/actions/reports.ts"
+  );
+  const saveReport = actions.saveReport as (
+    ...args: unknown[]
+  ) => Promise<{ ok: boolean; data: { id: string } }>;
+  const before = process.env.APP_SWITCHES;
+  process.env.APP_SWITCHES = "on";
+  try {
+    const saved = await saveReport(
+      getDb(),
+      { memberId: by.id },
+      {
+        name: `Keys ${search}`,
+        subject: "members",
+        term: "current",
+        columns,
+        filters: {
+          rows: [{ column: "name", condition: "contains", value: search }],
+        },
+        view: "table",
+        shared: false,
+      },
+    );
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+    return saved.data.id;
+  } finally {
+    if (before === undefined) delete process.env.APP_SWITCHES;
+    else process.env.APP_SWITCHES = before;
+  }
+}

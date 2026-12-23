@@ -76,6 +76,7 @@ const HERE = [
   "app/(app)/_shell/load.ts › loadShell",
   "app/(app)/system/admins/page.tsx › AdminsPage",
   "server/actions/calendars.ts › named",
+  "server/actions/members.ts › markEmailWorking",
   "server/actions/requirements.ts › describeTargetChange",
   "server/actions/tasks.ts › describeAudienceChange",
   "server/announcements.ts › audienceNames",

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { Button, buttonClass } from "@/components/ui/button";
 import { refusalOf } from "@/components/refusal";
@@ -39,7 +41,9 @@ const joinNames = (names: string[]) =>
     ? names.join("")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
-export function AccountTypeForm({
+export const AccountTypeForm = startsAfresh(OpenAccountTypeForm);
+
+function OpenAccountTypeForm({
   editing,
   types,
   given = {},
@@ -60,6 +64,10 @@ export function AccountTypeForm({
   const [id] = useState(() => editing?.id ?? crypto.randomUUID());
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [name.trim(), pluralName.trim(), buildsOnId],
+    saving,
+  });
   const [checking, setChecking] = useState(false);
   // What the change to "Builds on" would do, while the form asks about it.
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -142,6 +150,7 @@ export function AccountTypeForm({
       if (!result) return;
       if (!result.ok) return refused(result);
       toast.success("Saved.");
+      leaving.saved();
       router.push(LIST);
     } catch {
       failed();
@@ -204,6 +213,7 @@ export function AccountTypeForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {question}
       {errors.form && (
         <div

@@ -165,7 +165,12 @@ export default defineConfig({
   // broken, and it shows there. The merge queue retries once, so a flaky test
   // doesn't send every queued pull request behind it back to the start; the
   // job's summary still lists it as flaky (tests/support/ci-reporter.ts).
-  retries: process.env.GITHUB_EVENT_NAME === "merge_group" ? 1 : 0,
+  // The nightly run retries too, so it only reports what fails twice.
+  retries: ["merge_group", "schedule"].includes(
+    process.env.GITHUB_EVENT_NAME ?? "",
+  )
+    ? 1
+    : 0,
   reporter: ci
     ? [["list"], ["github"], ["./tests/support/ci-reporter.ts"]]
     : "list",

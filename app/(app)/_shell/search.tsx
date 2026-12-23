@@ -16,6 +16,7 @@ import {
 } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import { useReturnFocus } from "@/components/ui/return-focus";
+import { openPage } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchRow, SearchType } from "@/server/search";
 import { ICONS, useShell } from "./nav";
@@ -325,7 +326,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
 
   const go = (href: string) => {
     onDone();
-    router.push(href);
+    openPage(() => router.push(href));
   };
   const toggle = (type: SearchType) =>
     setTypes((on) =>

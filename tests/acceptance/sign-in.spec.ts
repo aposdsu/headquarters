@@ -17,7 +17,9 @@ import {
   verifications,
 } from "../../server/db/schema.ts";
 import { makeMember as makeAdder, seedFile } from "./shared-files-helpers";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import { expectNoDialog } from "./discard-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { asksBeforeLeaving } from "./sign-out-helpers";
 
 // The sign-in screen at `/`, sign out, forgot and change password.
 // Home is `/` itself (no /home), the account page is Settings > Account
@@ -182,6 +184,28 @@ test("Confirm anyone not signed in who opens / sees the sign-in screen with emai
 });
 
 // "Static, no database connection": checked in the build output, as 54 does.
+test("Confirm the sign-in page and an ended session open when the page to go back to isn't an address", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const m = await makeMember();
+
+  // The ended session first, so the sign-in below is from the first address.
+  for (const address of ["/session-ended?next=//&opened=1", "/?next=//"]) {
+    const response = await page.goto(address);
+    expect(response?.status(), address).toBeLessThan(400);
+    await expectSignInScreen(page);
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+    expect(errors, address).toEqual([]);
+  }
+  await shot(page, testInfo, "sign-in-with-no-page-to-go-back-to");
+
+  await signInWithForm(page, m.email, PASSWORD);
+  await expectHome(page);
+  expect(errors).toEqual([]);
+});
+
 test("Confirm the sign-in screen is served as a static page that opens no database connection", async ({
   request,
 }) => {
@@ -502,11 +526,12 @@ test("Confirm a reset link that has timed out says it has expired and offers a n
 
 // --- change password, sign out ----------------------------------------------
 
-test("Confirm changing the password with the right current password signs the member out of their other sessions", async ({
+test("Confirm changing the password with the right current password signs the member out of their other sessions, from a form that opens empty after Cancel", async ({
   context,
   page,
   browser,
 }, testInfo) => {
+  test.skip(!isPhone(page), "A member's screen; one width shows it.");
   const m = await makeMember();
   await context.addCookies(await freshSession(m.email));
   // A file's picture is one of the requests that caches the session in a cookie
@@ -548,6 +573,26 @@ test("Confirm changing the password with the right current password signs the me
     await expect(
       page.getByText("Changing it signs you out of HQ on your other devices."),
     ).toBeVisible();
+
+    // Typed and cancelled, nothing asks, and its link opens it empty again.
+    const fields = [
+      page.getByLabel("Current password"),
+      page.getByLabel("New password", { exact: true }),
+      page.getByLabel("Confirm new password"),
+    ];
+    for (const field of fields) await field.fill("made-up-and-left-1");
+    expect(await asksBeforeLeaving(page)).toBe(false);
+    await click(
+      page
+        .getByRole("link", { name: "Cancel", exact: true })
+        .filter({ visible: true }),
+    );
+    await expect(page).toHaveURL(/\/settings\/account$/);
+    await expectNoDialog(page);
+    await click(page.getByRole("link", { name: /^Password/ }));
+    await expect(page).toHaveURL(/\/settings\/account\/password/);
+    for (const field of fields) await expect(field).toHaveValue("");
+    await expectNoDialog(page);
 
     // Wrong current password: the message, and the field is emptied.
     await page.getByLabel("Current password").fill("not-my-password");

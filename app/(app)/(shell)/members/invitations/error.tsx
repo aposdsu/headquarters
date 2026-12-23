@@ -1,8 +1,5 @@
 "use client";
 
-import { PageFailed } from "../states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// The invitations page failed to load. The shell around it still works.
-export default function InvitationsFailed({ retry }: { retry: () => void }) {
-  return <PageFailed title="Membership" retry={retry} />;
-}
+export default pageFailed("Membership");

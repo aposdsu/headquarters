@@ -1,31 +1,31 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
-import { like } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
-import { outbox } from "./db/schema.ts";
 import type { ErrorClient } from "./errors.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
-import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
+import { deliverSoon, type Handlers } from "./jobs/outbox.ts";
 import {
-  alertAddresses,
   alertEmailHandlers,
   alertMessage,
   getAlertSettings,
+  gigabytes,
   levelsReached,
+  queueAlertOnce,
 } from "./meter-alerts.ts";
 
 // The database-hours alert: Neon's free plan stops the database when the
-// month's hours run out, so the daily sweep reads the
-// month's compute hours from Neon's project details endpoint, the only usage
-// Neon's free plan reports, and emails the people the system admin chose at the
-// chosen levels of the month's hours, or once the month is on pace to run out.
+// month's hours run out, or the data it may send out does, so the daily sweep
+// reads both from Neon's project details endpoint, the only usage Neon's free
+// plan reports. It emails the people the system admin chose at the chosen levels
+// of each, or once the month is on pace to run out, one email about each.
 
 const KIND = "database-hours-alert";
 export const FREE_CU_HOURS = 100;
-export const PAID_DOLLARS_PER_CU_HOUR = 0.106;
+export const FREE_TRANSFER_BYTES = 5_000_000_000;
+const PAID_DOLLARS_PER_CU_HOUR = 0.106;
 export const TIMEOUT_MS = 10_000;
 // The first days of a month say too little about its pace.
 const MIN_PACE_MS = 3 * 24 * 60 * 60 * 1000;
@@ -78,45 +78,85 @@ export function periodEnd(start: Date): Date {
 }
 
 /**
- * Where the month is heading from the hours used so far: the hours it ends
- * on, and when the free hours run out if that's before the month does.
+ * Where the month is heading from what's used so far: how much by its end, and
+ * when the free amount runs out if that's before the month does. Null in the
+ * month's first days, which say too little about it.
  */
-export function projectUsage(usage: Usage, at: Date) {
-  const start = usage.periodStart.getTime();
-  const length = periodEnd(usage.periodStart).getTime() - start;
+export function projectMonth(
+  used: number,
+  free: number,
+  periodStart: Date,
+  at: Date,
+): { monthEnd: number; runsOutAt: Date | null } | null {
+  const start = periodStart.getTime();
   const elapsed = at.getTime() - start;
-  if (elapsed < MIN_PACE_MS || usage.hours <= 0) {
-    return { monthEndHours: usage.hours, runsOutAt: null };
+  if (elapsed < MIN_PACE_MS) return null;
+  const length = periodEnd(periodStart).getTime() - start;
+  const monthEnd = (used / elapsed) * length;
+  return {
+    monthEnd,
+    runsOutAt:
+      monthEnd > free ? new Date(start + (free / used) * elapsed) : null,
+  };
+}
+
+/** What the paid plan would cost for the hours still to come this month. */
+export const paidCost = (hours: number, monthEnd: number) =>
+  Math.max(monthEnd - hours, 0) * PAID_DOLLARS_PER_CU_HOUR;
+
+/** One of the two things that stop the database once the month's free amount is used. */
+type Limit = {
+  name: string;
+  used: number;
+  free: number;
+  /** "80 of 100 hours" */
+  figures: (used: number) => string;
+};
+
+/**
+ * What happens when a limit runs out, and what avoids it. Either email gives the
+ * paid plan's price from the hours, which are what it bills. When Neon's month
+ * starts again that same day, the plan isn't worth it for the hours between.
+ */
+function runOutWords(
+  runsOutAt: Date,
+  usage: Usage,
+  at: Date,
+  inZone: (d: Date, pattern: string) => string,
+): string {
+  const backAt = periodEnd(usage.periodStart);
+  const on = inZone(runsOutAt, "MMMM d");
+  const back = inZone(backAt, "MMMM d");
+  if (on === back) {
+    return `At this pace it runs out on ${on}, the same day Neon's month starts again. HQ stops working for everyone until ${inZone(backAt, "h:mm a")} that day.`;
   }
-  const monthEndHours = (usage.hours / elapsed) * length;
-  const runsOutAt =
-    monthEndHours > FREE_CU_HOURS
-      ? new Date(start + (FREE_CU_HOURS / usage.hours) * elapsed)
-      : null;
-  return { monthEndHours, runsOutAt };
+  const hours =
+    projectMonth(usage.hours, FREE_CU_HOURS, usage.periodStart, at)?.monthEnd ??
+    usage.hours;
+  const dollars = (from: number) => `$${paidCost(from, hours).toFixed(2)}`;
+  return [
+    `At this pace it runs out on ${on}, and HQ stops working for everyone until ${back}.`,
+    "Moving HQ to Neon's paid plan before then avoids it.",
+    `That plan bills every hour the database is awake: about ${dollars(usage.hours)} for the rest of ${inZone(runsOutAt, "MMMM")}, and about ${dollars(0)} for a full month.`,
+  ].join(" ");
+}
+
+function limitMessage(limit: Limit, usage: Usage, at: Date, timeZone: string) {
+  const { name, used, free, figures } = limit;
+  const inZone = (d: Date, pattern: string) =>
+    format(new TZDate(d, timeZone), pattern);
+  const percent = Math.round((used / free) * 100);
+  const lines = [`${name}: ${figures(used)} used this month (${percent}%).`];
+  const pace = projectMonth(used, free, usage.periodStart, at);
+  if (pace?.runsOutAt) {
+    lines.push(runOutWords(pace.runsOutAt, usage, at, inZone));
+  } else if (pace) {
+    lines.push(`At this pace it ends the month at ${figures(pace.monthEnd)}.`);
+  }
+  return alertMessage(`HQ alert: ${name.toLowerCase()} at ${percent}%`, lines);
 }
 
 const oneDecimal = (n: number) => (Math.round(n * 10) / 10).toString();
-
-// The run-out and cost lines are placeholder copy, not yet worded by the
-// designer.
-function composeMessage(usage: Usage, at: Date, timeZone: string) {
-  const { monthEndHours, runsOutAt } = projectUsage(usage, at);
-  const day = (d: Date) => format(new TZDate(d, timeZone), "MMMM d, yyyy");
-  const percent = Math.round((usage.hours / FREE_CU_HOURS) * 100);
-  const cost = (
-    Math.max(monthEndHours - usage.hours, 0) * PAID_DOLLARS_PER_CU_HOUR
-  ).toFixed(2);
-  const lines = [
-    `Database hours: ${oneDecimal(usage.hours)} of ${FREE_CU_HOURS} hours used this month (${percent}%).`,
-    runsOutAt
-      ? `At this pace the free hours run out on ${day(runsOutAt)}, before the month ends, and the database stops until the month starts again.`
-      : `At this pace it will use ${oneDecimal(monthEndHours)} hours by the end of the month.`,
-    `Switching to Neon's paid plan for the rest of the month would cost about $${cost}. It bills every hour used after the switch, at $${PAID_DOLLARS_PER_CU_HOUR} an hour.`,
-    `Data transferred this month: ${oneDecimal(usage.transferBytes / 1e9)} GB.`,
-  ];
-  return alertMessage(`HQ alert: database hours at ${percent}%`, lines);
-}
 
 /**
  * The daily check. A Neon failure goes to error tracking and the task still
@@ -141,46 +181,41 @@ export function checkDatabaseHours(deps: {
       return;
     }
     const at = now();
-    const prefix = `${KIND}:${usage.periodStart.toISOString()}:`;
-    const onPace = projectUsage(usage, at).runsOutAt !== null;
-
-    // What was already sent this month is the outbox rows queued for it.
-    const sent = new Set(
-      (
-        await db
-          .select({ key: outbox.key })
-          .from(outbox)
-          .where(like(outbox.key, `${prefix}%`))
-      ).map((row) => row.key.slice(prefix.length)),
-    );
-    // A jump past both levels sends once, and both count as sent.
-    const newKeys = levelsReached(
-      alert,
-      (usage.hours / FREE_CU_HOURS) * 100,
-    ).filter((level) => !sent.has(level));
-    if (alert.pace && onPace && !sent.has("pace")) newKeys.push("pace");
-    if (newKeys.length === 0) return;
-
     const { timeZone } = await getChapterSettings(db);
-    const addresses = await alertAddresses(db, alert);
-    const message = composeMessage(usage, at, timeZone);
-    // One email per check, however many reasons apply: the first key carries
-    // it and the others only record that their level or pace was handled.
-    await db.transaction(async (tx) => {
-      for (const [i, key] of newKeys.entries()) {
-        await queueSideEffect(tx, {
-          key: prefix + key,
-          kind: KIND,
-          payload: {
-            jobKey: prefix + newKeys[0],
-            emails:
-              i === 0
-                ? addresses.map((address) => ({ address, ...message }))
-                : [],
-          },
-        });
-      }
-    });
+    const period = `${KIND}:${usage.periodStart.toISOString()}:`;
+    // Either one stops the database, so each has its own levels and email.
+    const limits: (Limit & { prefix: string })[] = [
+      {
+        prefix: period,
+        name: "Database hours",
+        used: usage.hours,
+        free: FREE_CU_HOURS,
+        figures: (hours) => `${oneDecimal(hours)} of ${FREE_CU_HOURS} hours`,
+      },
+      {
+        prefix: `${period}transfer:`,
+        name: "Data transfer",
+        used: usage.transferBytes,
+        free: FREE_TRANSFER_BYTES,
+        figures: (bytes) =>
+          `${gigabytes(bytes)} of ${gigabytes(FREE_TRANSFER_BYTES)} GB`,
+      },
+    ];
+    let queued = false;
+    for (const limit of limits) {
+      const { prefix, used, free } = limit;
+      const reached = levelsReached(alert, (used / free) * 100);
+      const pace = projectMonth(used, free, usage.periodStart, at);
+      if (alert.pace && pace?.runsOutAt) reached.push("pace");
+      const sending = await queueAlertOnce(db, {
+        kind: KIND,
+        keys: reached.map((level) => prefix + level),
+        alert,
+        message: () => limitMessage(limit, usage, at, timeZone),
+      });
+      queued ||= sending;
+    }
+    if (!queued) return;
     // The sweep delivers the outbox before it runs its tasks, so ask for
     // a delivery now rather than leave the email for the next one.
     await deliverSoon(qstash);

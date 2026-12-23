@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { TYPE } from "@/components/ui/type";
 import { UPLOAD_DEFAULTS, type UploadSettings } from "@/lib/uploads";
 import { useRefusedField } from "@/components/use-refused-field";
@@ -30,7 +32,9 @@ const asFields = (s: UploadSettings) => ({
   documentCapBytes: String(s.documentCapBytes / MB),
 });
 
-export function UploadsForm({
+export const UploadsForm = startsAfresh(OpenUploadsForm);
+
+function OpenUploadsForm({
   saved,
   sharedFiles,
 }: {
@@ -42,6 +46,10 @@ export function UploadsForm({
   const [fields, setFields] = useState(() => asFields(saved));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: fields,
+    saving: busy,
+  });
   const focusRefused = useRefusedField();
 
   const input = (
@@ -82,7 +90,9 @@ export function UploadsForm({
     // Each field's id is the name its error comes back under.
     focusRefused(...Object.keys(result.errors));
     setBusy(false);
-    if (result.ok) router.refresh();
+    if (!result.ok) return;
+    leaving.saved();
+    router.refresh();
   }
 
   return (
@@ -91,6 +101,7 @@ export function UploadsForm({
       noValidate
       className="flex flex-col gap-6 pb-24 lg:pb-0"
     >
+      {leaving.question}
       {section(
         "Photos",
         <>
@@ -149,7 +160,7 @@ export function UploadsForm({
         // Placeholder copy, not yet worded by the designer.
         busyLabel="Saving…"
         busy={busy}
-        onCancel={() => router.push("/system/settings")}
+        onCancel={() => leaving.go("/system/settings")}
       />
     </form>
   );

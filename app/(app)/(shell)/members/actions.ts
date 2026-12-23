@@ -12,6 +12,7 @@ import {
   deleteAccount,
   describeRemoval,
   forcePasswordReset,
+  markEmailWorking,
   removeMember,
   removeMemberPhoto,
   restoreMember,
@@ -25,6 +26,7 @@ import {
   type CheckedAddress,
 } from "@/server/members/address-check";
 import { lostStatuses } from "@/server/members/removal";
+import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 
 // The Members pages' Server Actions: each calls its action for whoever is
@@ -69,6 +71,16 @@ export async function removePhoto(input: unknown) {
 
 export async function forceReset(input: unknown) {
   return forcePasswordReset(getDb(), await getRequestActor(), input);
+}
+
+export async function markWorking(input: unknown) {
+  const result = await markEmailWorking(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
 }
 
 export async function changeSignInEmail(input: unknown) {
@@ -129,10 +141,10 @@ export async function restore(
     await askAboutStatus(db, input.accountTypeId, checked),
   );
   if (result.ok || result.error !== "invalid-input") return result;
+  const access = await getRequestAccess();
+  if (!access || !can(access, "remove-members")) return result;
   // Their status was deleted while the dialog was open: it asks for another.
-  const lost = (await lostStatuses(db, await getRequestAccess())).get(
-    input.memberId,
-  );
+  const lost = (await lostStatuses(db, access)).get(input.memberId);
   return lost ? { ...result, lost } : result;
 }
 

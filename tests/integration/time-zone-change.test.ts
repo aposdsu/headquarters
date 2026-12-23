@@ -1,12 +1,17 @@
 import { eq } from "drizzle-orm";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeChapterSettings,
   describeTimeZoneChange,
 } from "@/server/actions/chapter-settings.ts";
+import { DraftRows } from "@/app/(app)/(shell)/blog/post-rows.tsx";
 import { ATTENDANCE_NOTICE_KIND } from "@/server/attendance-notices.ts";
+import { listOwnPosts } from "@/server/blog/read.ts";
+import { getChapterSettings } from "@/server/chapter-settings.ts";
 import { formatChapterTime } from "@/server/chapter-time.ts";
-import { pinClock, unpinClock } from "@/server/clock.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import * as s from "@/server/db/schema.ts";
 import { scheduleDuesReminder } from "@/server/dues-reminders.ts";
 import { createWeeklyEventsTask } from "@/server/email/weekly-events.ts";
@@ -113,6 +118,30 @@ const waiting = async () =>
       { runAt: j.runAt, payload: j.payload },
     ]),
   );
+
+it("shows a scheduled blog post at the new zone's time in the list of posts, publishing at the same moment", async () => {
+  await t.db.insert(s.blogPosts).values({
+    authorMemberId: admin.memberId,
+    title: "Spring service",
+    state: "scheduled",
+    // 9:30 PM on Friday in Los Angeles.
+    publishAt: at("2027-02-13T05:30:00Z"),
+  });
+  const list = async () =>
+    renderToStaticMarkup(
+      createElement(DraftRows, {
+        rows: await listOwnPosts(t.db, admin.memberId),
+        timeZone: (await getChapterSettings(t.db)).timeZone,
+        now: now(),
+      }),
+    );
+  expect(await list()).toContain("Publishes Fri, Feb 12, 9:30 PM");
+
+  await change(EASTERN);
+  expect(await list()).toContain("Publishes Sat, Feb 13, 12:30 AM");
+  const [post] = await t.db.select().from(s.blogPosts);
+  expect(post.publishAt).toEqual(at("2027-02-13T05:30:00Z"));
+});
 
 describe("what the question says", () => {
   const ask = async (timeZone: string) => {

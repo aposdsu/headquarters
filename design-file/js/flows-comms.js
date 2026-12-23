@@ -274,8 +274,8 @@
           st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them in Membership</b>', 'Correct them in Membership', { scroll: SKIPPED }),
           st('members', { qBounce: true }, 'The officer table: Email bounces', 'The link opens the officer table filtered to Email bounces, with Noah and Grace, the two skipped. Their addresses are corrected in its cells.', null, null, { next: 'Then the officer emails them directly.' })] },
         { label: 'Nobody skipped', steps: [st('email-sent', { noskip: true }, 'Sent to everyone')] },
-        { label: 'Gmail’s daily limit is reached', from: 'es', act: 'Gmail stops for the day', steps: [
-          st('email-sent', { state: 'limit' }, 'Daily limit reached', 'HQ sends the other 42 on Tue, Mar 16 from 8:00 AM. Nobody gets a second copy.')] },
+        { label: 'Gmail takes no more for now', from: 'es', act: 'Gmail refuses for a while', steps: [
+          st('email-sent', { state: 'limit' }, 'Paused', 'HQ tries again at 3:15 PM, and sends the other 42 once Gmail takes them.')] },
         { label: 'Gmail can’t be reached', from: 'es', act: 'The Google connection breaks', steps: [
           st('email-sent', { state: 'nogmail' }, 'HQ can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
         { label: 'Coming back later', steps: [

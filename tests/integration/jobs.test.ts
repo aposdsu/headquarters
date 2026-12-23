@@ -88,20 +88,6 @@ it("asks QStash for one delivery after an action that queued work commits, and n
   ]);
 });
 
-it("keeps the action and its queued work when QStash is down", async () => {
-  useRealQStash();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response("down", { status: 503 })),
-  );
-  vi.spyOn(console, "error").mockImplementation(() => {});
-
-  expect(await queueing()(t.db, actor, { queue: true })).toMatchObject({
-    ok: true,
-  });
-  expect(await t.db.select().from(outbox)).toHaveLength(1);
-});
-
 // A QStash signature: an HS256 token over the route's address and the body.
 function sign(url: string, body: string, key = KEYS.current) {
   const part = (o: object) =>

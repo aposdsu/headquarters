@@ -3,6 +3,7 @@
 import { CircleAlert, Check, Info, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent as Press } from "react";
 import { Toaster as Sonner, toast } from "sonner";
+import { appBarHeight } from "@/lib/app-bar";
 import { notePresses } from "./undo";
 
 /** The focus ring, 2px wide, and 2px to spare. */
@@ -18,7 +19,18 @@ const RING_ROOM = 4;
 function useBottomBars() {
   const [height, setHeight] = useState(0);
   useEffect(() => {
+    // A bar changes height without the page's elements changing when the text
+    // size does.
+    const sizes = new ResizeObserver(() => measure());
+    const watched = new WeakSet<Element>();
     const measure = () => {
+      for (const bar of document.querySelectorAll(
+        "[data-app-bar], [data-bottom-bar]",
+      )) {
+        if (watched.has(bar)) continue;
+        watched.add(bar);
+        sizes.observe(bar);
+      }
       const tops = [
         ...document.querySelectorAll<HTMLElement>("[data-bottom-bar]"),
       ]
@@ -34,13 +46,8 @@ function useBottomBars() {
         .map((box) => window.innerHeight - box.top);
       const covered = Math.max(0, ...tops);
       setHeight(covered);
-      // The app bar, while it stays at the top. Its back link's name can wrap,
-      // so it's measured too, in place of the height the styles start with.
-      const appBar = document.querySelector("[data-app-bar]");
-      const over =
-        appBar && getComputedStyle(appBar).position === "sticky"
-          ? appBar.getBoundingClientRect().height
-          : 0;
+      // In place of the app bar's height that the styles start with.
+      const over = appBarHeight();
       const root = document.documentElement.style;
       if (over) root.setProperty("--app-bar", `${over}px`);
       else root.removeProperty("--app-bar");
@@ -55,10 +62,16 @@ function useBottomBars() {
     };
     measure();
     const changes = new MutationObserver(measure);
-    changes.observe(document.body, { childList: true, subtree: true });
+    // A bar's words can change in place too, as when a back link gets its name.
+    changes.observe(document.body, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
     window.addEventListener("resize", measure);
     return () => {
       changes.disconnect();
+      sizes.disconnect();
       window.removeEventListener("resize", measure);
       document.body.style.paddingBottom = "";
       document.documentElement.style.scrollPaddingBottom = "";

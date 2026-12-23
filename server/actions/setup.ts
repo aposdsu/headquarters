@@ -147,6 +147,10 @@ export const previewPositions = defineRead({
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ db, input }) => {
+    await livePosition(db, input.positionId);
+    if (input.presidentPositionId) {
+      await livePosition(db, input.presidentPositionId);
+    }
     const { president } = await leaders(db);
     return budgetAccessChanges(db, {
       treasurerPositionId: input.positionId,

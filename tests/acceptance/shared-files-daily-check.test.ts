@@ -276,7 +276,11 @@ async function world(switchState: "off" | "some" | "everyone" = "everyone") {
   const file = async (f: Added) =>
     (
       await db.select().from(s.sharedFiles).where(eq(s.sharedFiles.id, f.id))
-    )[0] as { unavailableAt: Date | null; checkedAt: Date | null };
+    )[0] as {
+      unavailableAt: Date | null;
+      checkedAt: Date | null;
+      fileModifiedAt: Date | null;
+    };
   const marked = async (f: Added) => (await file(f)).unavailableAt !== null;
   const notices = async () =>
     (await db.select().from(s.notifications)) as any[];
@@ -371,6 +375,30 @@ describe("The daily check of shared files", () => {
     }
     expect(await w.notices()).toEqual([]);
     expect(w.reported).toEqual([]);
+  });
+
+  it("Confirm a file uploaded from HQ gets the date it last changed in Drive, never an earlier one, and one that was linked keeps its own", async () => {
+    const w = await world();
+    const older = new Date("2026-11-01T00:00:00.000Z");
+    const newer = new Date("2027-01-05T00:00:00.000Z");
+    const uploaded = (fileModifiedAt: Date) =>
+      w.driveFile({}, { uploaded: true, fileModifiedAt });
+    const missed = await uploaded(older);
+    const recorded = await uploaded(newer);
+    const linked = await w.driveFile({}, { fileModifiedAt: older });
+    const gone = await w.driveFile(
+      { api: "trashed" },
+      { uploaded: true, fileModifiedAt: older },
+    );
+    await w.run();
+
+    // The day the fake Drive says each file changed.
+    expect((await w.file(missed)).fileModifiedAt).toEqual(
+      new Date("2026-12-10T15:30:00.000Z"),
+    );
+    expect((await w.file(recorded)).fileModifiedAt).toEqual(newer);
+    expect((await w.file(linked)).fileModifiedAt).toEqual(older);
+    expect((await w.file(gone)).fileModifiedAt).toEqual(older);
   });
 
   it("Confirm a Drive file Google says is not found or in the trash is marked, and whoever added it is notified in HQ and by email", async () => {

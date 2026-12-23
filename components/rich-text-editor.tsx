@@ -85,6 +85,40 @@ export type UploadImage = (
   file: File,
 ) => Promise<{ ok: true; fileId: string } | { ok: false; reason: string }>;
 
+/** Where the cursor's line ends in the window, or the box's top with no text yet. */
+function cursorBottom(box: HTMLElement): number {
+  const start = box.getBoundingClientRect().top;
+  const selection = getSelection();
+  if (!selection?.rangeCount) return start;
+  const range = selection.getRangeAt(0);
+  const line = range.getBoundingClientRect();
+  if (line.height) return line.bottom;
+  // The cursor alone, or an empty line, can have no box: its paragraph does.
+  const { startContainer: at, startOffset } = range;
+  const paragraph =
+    at instanceof Element ? at.childNodes[startOffset] : at.parentElement;
+  return paragraph instanceof Element
+    ? paragraph.getBoundingClientRect().top
+    : start;
+}
+
+/**
+ * Brings the whole box into view, or its top when it's taller than the room
+ * between the bars, unless that would take the cursor's line out of view.
+ */
+function showWhole(box: HTMLElement) {
+  box.scrollIntoView({ block: "nearest" });
+  const page = getComputedStyle(document.documentElement);
+  const top = parseFloat(page.scrollPaddingTop) || 0;
+  const bottom =
+    window.innerHeight - (parseFloat(page.scrollPaddingBottom) || 0);
+  const at = box.getBoundingClientRect();
+  if (at.top >= top - 1) return;
+  if (cursorBottom(box) + (top - at.top) <= bottom) {
+    box.scrollIntoView({ block: "start" });
+  }
+}
+
 export function RichTextEditor({
   id,
   describedBy,
@@ -130,6 +164,7 @@ export function RichTextEditor({
   /** Reads a pasted link's preview; without it, pasted links get no card. */
   readPreview?: ReadPreview;
 }) {
+  const box = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const saved = useRef<Range | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -304,6 +339,7 @@ export function RichTextEditor({
   return (
     <>
       <div
+        ref={box}
         className={cn(
           fieldClass(),
           "h-auto px-0 has-[[role=textbox]:focus]:border-[var(--focus-ring)] has-[[role=textbox]:focus]:outline-2 has-[[role=textbox]:focus]:outline-[var(--focus-ring)] md:h-auto lg:h-auto",
@@ -418,9 +454,9 @@ export function RichTextEditor({
             onKeyUp={(e) => {
               links.keyUp(e);
               // The browser scrolls only the cursor's line into view, so the
-              // rest of the box could stay behind the bars at the bottom.
-              if (e.key === "Tab")
-                e.currentTarget.scrollIntoView({ block: "nearest" });
+              // rest of the box, and its focus ring, could stay behind the bars
+              // at the top and bottom.
+              if (e.key === "Tab" && box.current) showWhole(box.current);
             }}
             onKeyDown={(e) => {
               if (links.keyDown(e)) return;

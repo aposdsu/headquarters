@@ -1,13 +1,10 @@
 "use client";
 
 import { Page } from "@/app/(app)/_shell/page-frame";
-import { buttonClass } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 
-// The member pages' loading and failed states: skeletons in the shape of
-// what's coming, and the page failed flash with Try again, inside the shell so
-// the menu still works.
+// The member pages' loading states: skeletons in the shape of what's coming,
+// inside the shell so the menu still works.
 
 const box = "overflow-hidden rounded-md border border-border-default bg-canvas";
 
@@ -45,30 +42,6 @@ export function FormLoading({ title }: { title: string }) {
       <div aria-busy className={box}>
         <SkeletonRows />
       </div>
-    </Page>
-  );
-}
-
-/** The page failed to load or hit a bug: the danger flash with Try again. */
-export function PageFailed({
-  title,
-  retry,
-}: {
-  title: string;
-  retry: () => void;
-}) {
-  return (
-    <Page title={title} width="list">
-      <Flash
-        variant="danger"
-        action={
-          <button type="button" onClick={retry} className={buttonClass()}>
-            Try again
-          </button>
-        }
-      >
-        HQ couldn&rsquo;t load this page. Check your connection and try again.
-      </Flash>
     </Page>
   );
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EarlyForm } from "@/components/early-form";
+import { startsAfresh } from "@/components/starts-afresh";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -44,7 +45,10 @@ function check(fields: Fields, hasPassword: boolean): Errors {
   };
 }
 
-export function ChangePasswordForm({
+/** It never asks before it's left: a password is typed again anyway. */
+export const ChangePasswordForm = startsAfresh(OpenChangePasswordForm);
+
+function OpenChangePasswordForm({
   email,
   hasPassword,
 }: {

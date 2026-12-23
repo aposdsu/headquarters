@@ -34,6 +34,15 @@ describe("localPath", () => {
   });
 });
 
+describe("localPath, for what isn't an address", () => {
+  it.each(["//", "///", "/\t/", "/\n/", "//?a=b", "//#", "// ", "//["])(
+    "goes home for %j",
+    (next) => {
+      expect(localPath(next)).toBe("/");
+    },
+  );
+});
+
 describe("maskEmail", () => {
   it("shows the first letter and the domain", () => {
     expect(maskEmail("jordan.lee@example.edu")).toBe("j•••••@example.edu");

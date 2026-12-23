@@ -1,0 +1,12 @@
+{
+  "name": "Made-up handbook.pdf",
+  "mimeType": "application/pdf",
+  "owners": [
+    {
+      "emailAddress": "owner@example.test"
+    }
+  ],
+  "createdTime": "2027-01-05T18:00:00.000Z",
+  "modifiedTime": "2027-01-06T18:00:00.000Z",
+  "trashed": false
+}

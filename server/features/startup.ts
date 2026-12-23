@@ -17,6 +17,17 @@ const REQUIRED_IN_PRODUCTION = [
   "QSTASH_NEXT_SIGNING_KEY",
 ] as const;
 
+/** Test addresses, test pages and every switch on or off, for the tests. */
+const TEST_ONLY = [
+  "GOOGLE_TEST_URL",
+  "GITHUB_TEST_URL",
+  "NEON_API_URL",
+  "R2_TEST_URL",
+  "LINK_TEST_ADDRESS",
+  "APP_TEST_PAGES",
+  "APP_SWITCHES",
+] as const;
+
 /**
  * Refuses to start HQ in production when a required variable is missing, or
  * with a test-only setting such as APP_SWITCHES (every switch on or off, for
@@ -32,34 +43,11 @@ export function checkTestSettings(
       `HQ won't start in production without ${missing.join(", ")}. Set each one under Settings › Environment Variables for the Production environment in Vercel, then redeploy.`,
     );
   }
-  if (env.GOOGLE_TEST_URL) {
-    throw new Error(
-      "GOOGLE_TEST_URL is a test-only setting. HQ won't start with it in production.",
-    );
-  }
-  if (env.GITHUB_TEST_URL) {
-    throw new Error(
-      "GITHUB_TEST_URL is a test-only setting. HQ won't start with it in production.",
-    );
-  }
-  if (env.R2_TEST_URL) {
-    throw new Error(
-      "R2_TEST_URL is a test-only setting. HQ won't start with it in production.",
-    );
-  }
-  if (env.LINK_TEST_ADDRESS) {
-    throw new Error(
-      "LINK_TEST_ADDRESS is a test-only setting. HQ won't start with it in production.",
-    );
-  }
-  if (env.APP_TEST_PAGES) {
-    throw new Error(
-      "APP_TEST_PAGES is a test-only setting. HQ won't start with it in production.",
-    );
-  }
-  if (env.APP_SWITCHES) {
-    throw new Error(
-      "APP_SWITCHES is a test-only setting. HQ won't start with it in production.",
-    );
+  for (const name of TEST_ONLY) {
+    if (env[name]) {
+      throw new Error(
+        `${name} is a test-only setting. HQ won't start with it in production.`,
+      );
+    }
   }
 }
