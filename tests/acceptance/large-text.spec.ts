@@ -32,6 +32,7 @@ import {
   control,
   isPhone,
   needsDatabase,
+  openMenu,
   shot,
 } from "./shell-helpers";
 
@@ -1257,27 +1258,6 @@ test("Confirm Home, Settings, the event form, search and Requirements don't scro
   } finally {
     await large.close();
   }
-
-  // Forms with a field that has a width of its own, wider than a narrow page
-  // once the text is large. A system admin may open them all.
-  await context.clearCookies();
-  await signIn(context, SEEDED.admin);
-  for (const path of [
-    "/requirements/new",
-    "/settings/chapter/general",
-    "/tasks/new",
-    ...(switchOn("blog") ? ["/blog/new"] : []),
-  ]) {
-    await page.goto(path);
-    await expect(
-      main(page).getByRole("textbox").or(main(page).getByRole("combobox")),
-    ).not.toHaveCount(0);
-    await enlarge(page, "page");
-    expect
-      .soft(await sidewaysScroll(page), `tablet ${path}`)
-      .toBeLessThanOrEqual(0);
-    await shot(page, testInfo, `large-tablet${path.replaceAll("/", "-")}`);
-  }
 });
 
 test("Confirm Settings shows a long email address in full at 200% on a phone and a tablet", async ({
@@ -1893,5 +1873,142 @@ test("Confirm on a desktop the totals beside Who owes what are 296px wide at nor
       .toBeCloseTo(large, -0.5);
     expect.soft(await sidewaysScroll(page), "sideways").toBeLessThanOrEqual(0);
     await shot(page, testInfo, `large-totals-${window}`);
+  }
+});
+
+/** Every page that opens on a form, for someone who may do everything. */
+const FORM_PAGES = [
+  "/requirements/new",
+  "/tasks/new",
+  "/settings/chapter/general",
+  "/announcements/manage/new",
+  "/members/new",
+  "/group-email/new",
+  "/settings/chapter/terms/new",
+  "/settings/chapter/calendars/new",
+  "/store/new",
+  "/permissions/roles/new",
+  ...(switchOn("blog") ? ["/blog/new"] : []),
+];
+
+test("Confirm every form fits a 390px phone and a tablet at 200%, with the bottom bar's buttons whole and inside the window", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(300_000);
+  const check = async (on: Page, how: "browser" | "page", device: string) => {
+    const screen = on.viewportSize()!.width;
+    let bars = 0;
+    for (const path of FORM_PAGES) {
+      const what = `${device} ${path}`;
+      await on.goto(path);
+      await expect(
+        main(on).getByRole("textbox").or(main(on).getByRole("combobox")),
+      ).not.toHaveCount(0);
+      await enlarge(on, how);
+      await shot(
+        on,
+        testInfo,
+        `large-form-${device}${path.replaceAll("/", "-")}`,
+      );
+      // A phone's page that is too wide makes its window wider with it, so
+      // both are held to the screen's own width.
+      const wide = await on.evaluate(() =>
+        Math.max(document.documentElement.scrollWidth, window.innerWidth),
+      );
+      expect
+        .soft(wide, `${what}: the page's width`)
+        .toBeLessThanOrEqual(screen);
+      // Found by the mark the app puts on a bar fixed over the page's foot,
+      // whose buttons differ from form to form.
+      for (const bar of await on.locator("[data-bottom-bar]").all()) {
+        if (!(await bar.isVisible())) continue;
+        if (
+          (await bar.evaluate((el) => getComputedStyle(el).position)) !==
+          "fixed"
+        ) {
+          continue;
+        }
+        bars++;
+        const at = await barOf(bar);
+        const onScreen = { ...at.window, right: screen };
+        expect
+          .soft(inside(at, onScreen), `${what}: the bar is in view`)
+          .toBe(true);
+        for (const control of at.controls) {
+          expect
+            .soft(control.cut, `${what}: "${control.name}" is cut`)
+            .toBe(false);
+          expect
+            .soft(
+              inside(control, onScreen),
+              `${what}: "${control.name}" is inside the window`,
+            )
+            .toBe(true);
+        }
+      }
+    }
+    // A form or two keeps its buttons at its end instead.
+    expect
+      .soft(bars, `${device}: forms with a bar at their foot`)
+      .toBeGreaterThanOrEqual(FORM_PAGES.length - 2);
+  };
+
+  await signIn(context, SEEDED.admin);
+  await page.setViewportSize(TABLET);
+  await check(page, "page", "tablet");
+  const large = await largePhone(SEEDED.admin);
+  try {
+    await check(large.page, "browser", "phone");
+  } finally {
+    await large.close();
+  }
+});
+
+/** The words of a menu name that are broken across two lines. */
+const brokenWords = (name: Locator) =>
+  name.evaluate((el) => {
+    const broken: string[] = [];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      for (const word of node.textContent!.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const rects = [...range.getClientRects()];
+        if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 8)) {
+          broken.push(word[0]);
+        }
+      }
+    }
+    return broken;
+  });
+
+test("Confirm no name in a 390px phone's menu breaks inside a word at 200%", async ({
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  // A system admin's menu holds every name there is.
+  const large = await largePhone(SEEDED.admin);
+  try {
+    const on = large.page;
+    await on.goto("/");
+    await enlarge(on, "browser");
+    const menu = await openMenu(on);
+    for (const name of [/^Requirements/, /^Leaderboards/]) {
+      await expect(menu.getByRole("link", { name })).toBeAttached();
+    }
+    await shot(on, testInfo, "large-menu-names");
+    for (const item of await menu.getByRole("link").all()) {
+      const what = (await item.textContent())!.trim();
+      // The link home holds the app's name, which isn't a menu name.
+      if ((await item.getAttribute("href")) === "/" && what !== "Home")
+        continue;
+      expect.soft(await brokenWords(item), `${what}: broken`).toEqual([]);
+      expect.soft(await cutShort(item), `${what}: cut off`).toEqual([]);
+    }
+  } finally {
+    await large.close();
   }
 });
