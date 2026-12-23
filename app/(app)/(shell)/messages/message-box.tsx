@@ -238,7 +238,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       {listed.length > 0 && (
         <ul
           aria-label="Commands"
-          className="max-h-[16rem] overflow-y-auto border-t border-border-default px-2 pt-1.5"
+          className="max-h-[16rem] touch-pan-y touch-pinch-zoom overflow-y-auto border-t border-border-default px-2 pt-1.5"
         >
           {listed.map((command, i) => (
             <li key={command.name}>
@@ -299,7 +299,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
             }}
             onKeyDown={key}
             // Five lines, then it scrolls.
-            className="max-h-[calc(5lh+1.375rem)] min-h-11 min-w-0 flex-1 resize-none bg-transparent py-[0.6875rem] pr-1.5 pl-4 text-base leading-5.5 outline-none! placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-fg-muted"
+            className="max-h-[calc(5lh+1.375rem)] min-h-11 min-w-0 flex-1 touch-pan-y touch-pinch-zoom resize-none bg-transparent py-[0.6875rem] pr-1.5 pl-4 text-base leading-5.5 outline-none! placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-fg-muted"
           />
           {parts.map(
             ({ InBox }, i) => InBox && <InBox key={i} chat={chat} box={box} />,

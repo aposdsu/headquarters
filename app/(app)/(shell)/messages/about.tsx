@@ -53,7 +53,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
           <span className="sr-only max-md:hidden">Close</span>
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
+      <div className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain pb-6">
         <div className="flex flex-col items-center px-5 pb-1.5 text-center">
           <ChatPhoto chat={chat} size="page" />
           <h2 className="mt-2.5 text-2xl leading-8 font-semibold wrap-anywhere">

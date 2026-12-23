@@ -170,6 +170,30 @@ describe("gray lines", () => {
       "Aisha Mohammed cancelled the event",
     ],
     [{ what: "made-admin", memberIds: ["me"] }, "You are now a group admin"],
+    [
+      { what: "made-admin", byMemberId: "h", memberIds: ["a"] },
+      "Hannah Park made Aisha Mohammed a group admin",
+    ],
+    [
+      { what: "made-admin", byMemberId: "me", memberIds: ["h", "a"] },
+      "You made Hannah Park and Aisha Mohammed group admins",
+    ],
+    [
+      { what: "made-admin", memberIds: ["h", "a"] },
+      "Hannah Park and Aisha Mohammed are now group admins",
+    ],
+    [
+      { what: "stopped-admin", memberIds: ["a"] },
+      "Aisha Mohammed is no longer a group admin",
+    ],
+    [
+      { what: "stopped-admin", memberIds: ["h", "a"] },
+      "Hannah Park and Aisha Mohammed are no longer group admins",
+    ],
+    [
+      { what: "earlier-off", byMemberId: "h" },
+      "Hannah Park stopped new people from seeing earlier messages",
+    ],
   ])("%#", (line, words) => expect(says(line)).toBe(words));
 });
 

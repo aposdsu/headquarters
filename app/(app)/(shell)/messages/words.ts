@@ -149,6 +149,10 @@ export function lineSays(line: ShownLine, nameOf: NameOf): string {
       ? "are"
       : "is";
   const was = are === "are" ? "were" : "was";
+  const admin =
+    "memberIds" in line && line.memberIds.length > 1
+      ? "group admins"
+      : "a group admin";
   const said = () => {
     switch (line.what) {
       case "joined":
@@ -171,12 +175,9 @@ export function lineSays(line: ShownLine, nameOf: NameOf): string {
       case "photographed":
         return did("changed the photo", "The photo was changed");
       case "made-admin":
-        return did(
-          `made ${whom} a group admin`,
-          `${whom} ${are} now a group admin`,
-        );
+        return did(`made ${whom} ${admin}`, `${whom} ${are} now ${admin}`);
       case "stopped-admin":
-        return `${whom} ${are} no longer a group admin`;
+        return `${whom} ${are} no longer ${admin}`;
       case "audience-added":
         return did(
           `added ${line.value} to this chat`,
@@ -194,7 +195,7 @@ export function lineSays(line: ShownLine, nameOf: NameOf): string {
         );
       case "earlier-off":
         return did(
-          "stopped new people seeing earlier messages",
+          "stopped new people from seeing earlier messages",
           "New people don't see earlier messages",
         );
       case "pinned":
