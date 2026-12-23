@@ -127,29 +127,45 @@ export async function deleteUploadsBy(
   );
 }
 
-/**
- * Which uploads a member may send as answers: their own finished ones to the
- * task that HQ still has, or only those of `fileIds`.
- */
+/** Which of these a member may send as answers: their own finished uploads to the task. */
 export async function usableUploads(
   tx: Database,
   owner: { taskId: string; memberId: string },
-  fileIds?: string[],
+  fileIds: string[],
 ): Promise<Set<string>> {
-  if (fileIds && !fileIds.length) return new Set();
+  if (!fileIds.length) return new Set();
   const rows = await tx
     .select({ id: storedFiles.id })
     .from(storedFiles)
     .where(
       and(
         live,
-        fileIds && inArray(storedFiles.id, fileIds),
+        inArray(storedFiles.id, fileIds),
         eq(storedFiles.belongsToId, uploadsOf(owner.taskId, owner.memberId)),
         eq(storedFiles.uploadedBy, owner.memberId),
         isNotNull(storedFiles.confirmedAt),
       ),
     );
   return new Set(rows.map((r) => r.id));
+}
+
+/** Everything a member uploaded to a task that HQ has since deleted, sent or not. */
+export async function deletedUploads(
+  db: Database,
+  owner: { taskId: string; memberId: string },
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: storedFiles.id })
+    .from(storedFiles)
+    .where(
+      and(
+        eq(storedFiles.kind, KIND),
+        eq(storedFiles.belongsToType, TASK_SUBMISSION),
+        eq(storedFiles.belongsToId, uploadsOf(owner.taskId, owner.memberId)),
+        isNotNull(storedFiles.deletedAt),
+      ),
+    );
+  return rows.map((r) => r.id);
 }
 
 /** What HQ knows of a file named in the answers. */

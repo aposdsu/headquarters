@@ -18,6 +18,7 @@ export function DurationField({
   error,
   placeholder,
   className,
+  disabled,
 }: {
   id: string;
   label: string;
@@ -29,6 +30,7 @@ export function DurationField({
   placeholder?: string;
   /** Classes for the text field, such as a width that holds on phones too. */
   className?: string;
+  disabled?: boolean;
 }) {
   const minutes = value.trim() ? parseDuration(value) : null;
   return (
@@ -49,7 +51,13 @@ export function DurationField({
           maxLength={40}
           autoComplete="off"
           placeholder={placeholder}
-          className={cn(fieldClass(error), "md:w-30", className)}
+          disabled={disabled}
+          className={cn(
+            fieldClass(error),
+            "md:w-30",
+            "disabled:cursor-not-allowed disabled:opacity-50",
+            className,
+          )}
         />
       )}
     </Field>

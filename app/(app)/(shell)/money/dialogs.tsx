@@ -1,6 +1,7 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { withUndo } from "@/components/ui/undo";
@@ -897,6 +898,7 @@ export function FeeMenu({
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
   const { paid } = fee;
   return (
     <>
@@ -955,6 +957,10 @@ export function FeeMenu({
             )
           ) {
             setConfirm(false);
+          } else {
+            // Someone may have paid toward it since the page loaded: with that
+            // known, this turns into the dialog saying so.
+            router.refresh();
           }
           setBusy(false);
         }}

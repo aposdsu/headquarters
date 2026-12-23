@@ -78,12 +78,22 @@ export function AdjustDialog({
     existing ?? adjustments.find((a) => a.member.id === id);
   const adjusted = adjustmentOf(picked);
 
-  /** Picking someone else brings their adjustment, and drops the last one's. */
+  /** Someone's adjustment as the fields hold it, or both empty. */
+  const fieldsOf = (id: string | null) => {
+    const a = adjustmentOf(id);
+    return {
+      amount: a ? amountText(kind, a.amount) : "",
+      reason: a?.reason ?? "",
+    };
+  };
+
+  /** Picking someone brings their adjustment, unless something's been typed. */
   function pick(id: string | null) {
-    const next = adjustmentOf(id);
-    if (next || adjusted) {
-      setAmount(next ? amountText(kind, next.amount) : "");
-      setReason(next?.reason ?? "");
+    const was = fieldsOf(picked);
+    if (amount === was.amount && reason === was.reason) {
+      const next = fieldsOf(id);
+      setAmount(next.amount);
+      setReason(next.reason);
     }
     setPicked(id);
   }
@@ -198,7 +208,7 @@ export function AdjustDialog({
             <Button
               variant="primary"
               busy={saving}
-              disabled={removing}
+              disabled={removing || !who}
               onClick={save}
             >
               Save adjustment
@@ -244,6 +254,7 @@ export function AdjustDialog({
               onChange={setAmount}
               error={errors.amount}
               placeholder={placeholder}
+              disabled={!who}
             />
           ) : (
             <Field
@@ -261,7 +272,12 @@ export function AdjustDialog({
                     autoComplete="off"
                     maxLength={40}
                     placeholder={placeholder}
-                    className={cn(fieldClass(errors.amount), "w-18")}
+                    disabled={!who}
+                    className={cn(
+                      fieldClass(errors.amount),
+                      "w-18",
+                      "disabled:cursor-not-allowed disabled:opacity-50",
+                    )}
                   />
                   {kind === "percentage" && <span aria-hidden>%</span>}
                 </div>
@@ -281,9 +297,11 @@ export function AdjustDialog({
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={500}
                 rows={3}
+                disabled={!who}
                 className={cn(
                   fieldClass(errors.reason),
                   "h-auto py-2 md:h-auto lg:h-auto",
+                  "disabled:cursor-not-allowed disabled:opacity-50",
                 )}
               />
             )}

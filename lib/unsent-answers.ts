@@ -109,12 +109,14 @@ const plain = (answer: Answer | undefined) =>
 /**
  * What was kept, without the files HQ has deleted since they were uploaded,
  * such as when the answers sent before them were approved: each question goes
- * back to what was sent. `held` is every upload not sent that HQ still has.
+ * back to what was sent. `gone` is the deleted ones and not the ones HQ still
+ * has: Back can bring up the page as it was before an upload, with a list that
+ * misses the newest files, and missing a deleted one loses nothing.
  */
 export const withoutGone = (
   unsent: Unsent,
   sent: Answers,
-  held: readonly string[],
+  gone: readonly string[],
 ): Unsent => ({
   ...unsent,
   values: Object.fromEntries(
@@ -122,7 +124,7 @@ export const withoutGone = (
       id,
       isFileAnswer(answer) &&
       plain(answer) !== plain(sent[id]) &&
-      !held.includes(answer.fileId)
+      gone.includes(answer.fileId)
         ? (sent[id] ?? "")
         : answer,
     ]),

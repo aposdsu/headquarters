@@ -19,11 +19,11 @@ import {
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import {
+  loadMemberNames,
   memberInitials,
   memberName,
   memberNameSql,
   shownFirstName,
-  loadMemberNames,
 } from "./members/name.ts";
 import { can, type Access } from "./permissions/check.ts";
 import { TREASURER_ROW } from "./setup.ts";
@@ -944,6 +944,44 @@ export type PaidToward = {
   name: string | null;
 };
 
+/**
+ * What's been paid toward each of these fees, by fee id, leaving out any with
+ * nothing. Payments hold a fee, so it can't be removed while there are any,
+ * and that counts everyone who paid, those removed from the chapter too.
+ */
+async function paidTowardFees(
+  db: Database,
+  feeIds: string[],
+): Promise<Map<string, PaidToward>> {
+  if (!feeIds.length) return new Map();
+  const rows = await db
+    .select({
+      feeId: duesPayments.feeId,
+      memberId: duesPayments.memberId,
+      cents: sql<number>`sum(${duesPayments.cents})::int`,
+    })
+    .from(duesPayments)
+    .where(inArray(duesPayments.feeId, feeIds))
+    .groupBy(duesPayments.feeId, duesPayments.memberId);
+  const names = await loadMemberNames(
+    db,
+    rows.map((r) => r.memberId),
+  );
+  return new Map(
+    [...Map.groupBy(rows, (r) => r.feeId!)].map(([feeId, paid]) => [
+      feeId,
+      {
+        members: paid.length,
+        cents: paid.reduce((sum, r) => sum + r.cents, 0),
+        name:
+          paid.length === 1
+            ? (names.get(paid[0]!.memberId)?.name ?? null)
+            : null,
+      },
+    ]),
+  );
+}
+
 /** The Dues and fees tab: a term's dues per account type, its one-off fees and its totals. */
 export async function loadDuesAndFees(db: Database, termId: string) {
   const [[due], types, usual, feeRows, accounts, settings] = await Promise.all([
@@ -1031,35 +1069,7 @@ export async function loadDuesAndFees(db: Database, termId: string) {
     if (deletedAt) fee.deleted++;
     byFee.set(id, fee);
   }
-  // Payments toward a fee hold it: it can't be removed until they are.
-  const payers = new Map<string, { ids: string[]; cents: number }>();
-  for (const [memberId, account] of accounts) {
-    for (const c of account.charges) {
-      if (c.kind !== "fee" || c.termId !== termId || c.paidCents === 0)
-        continue;
-      const paid = payers.get(c.id) ?? { ids: [], cents: 0 };
-      paid.ids.push(memberId);
-      paid.cents += c.paidCents;
-      payers.set(c.id, paid);
-    }
-  }
-  const names = await loadMemberNames(
-    db,
-    [...payers.values()].flatMap((p) => (p.ids.length === 1 ? p.ids : [])),
-  );
-  const paidToward = (feeId: string): PaidToward | null => {
-    const paid = payers.get(feeId);
-    return paid
-      ? {
-          members: paid.ids.length,
-          cents: paid.cents,
-          name:
-            paid.ids.length === 1
-              ? (names.get(paid.ids[0]!)?.name ?? null)
-              : null,
-        }
-      : null;
-  };
+  const paid = await paidTowardFees(db, [...byFee.keys()]);
   const charges = [...accounts.values()].flatMap((a) =>
     a.charges.filter((c) => c.termId === termId),
   );
@@ -1097,7 +1107,7 @@ export async function loadDuesAndFees(db: Database, termId: string) {
       addedOn: formatChapterTime(createdAt, settings.timeZone, "yyyy-MM-dd"),
       members: list.length,
       cents: mostCommon(list),
-      paid: paidToward(f.id),
+      paid: paid.get(f.id) ?? null,
     })),
   };
 }
