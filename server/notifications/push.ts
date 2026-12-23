@@ -12,7 +12,7 @@ import { membersChanged } from "../messages/access.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
-import { plainText, type TextPart } from "./model.ts";
+import { plainText, pushStep, refusedStep, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
 import {
   currentPushKey,
@@ -100,7 +100,6 @@ export function createPushHandler(
       row.kind,
       {
         key: row.key,
-        via: "push",
         memberId: row.memberId,
         href: row.href,
         text: made,
@@ -165,7 +164,7 @@ export function createPushHandler(
       const { id, endpoint, p256dh, auth } = it;
       const device = eq(pushSubscriptions.id, id);
       try {
-        await step(`push:${id}`, async () => {
+        await step(pushStep(id), async () => {
           try {
             await send({ endpoint, keys: { p256dh, auth } }, message, {
               urgency: urgent ? "high" : "normal",
@@ -175,6 +174,7 @@ export function createPushHandler(
           } catch (error) {
             const refusal = refusalOf(error);
             if (refusal === null) throw error;
+            await step(refusedStep(id), async () => {});
             if (refusal === "gone") {
               await db.delete(pushSubscriptions).where(device);
               await transactionThenDeliver(db, (tx) =>

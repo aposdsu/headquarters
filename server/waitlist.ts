@@ -31,6 +31,7 @@ import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { slotFor } from "./jobs/slots.ts";
+import { reachedOne, refusedOne } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { loadAccess } from "./permissions/check.ts";
 
@@ -400,14 +401,28 @@ async function hold(
   });
 }
 
-/**
- * Whether the offer was emailed after all, or, for a push that's late, had
- * already gone to one of their devices.
- */
+/** The steps the offer's push has done, if it had one. */
+async function pushSteps(
+  tx: Database,
+  notificationId: string,
+): Promise<string[]> {
+  const [push] = await tx
+    .select({ done: outbox.doneSteps })
+    .from(outbox)
+    .where(
+      // A push timed for the morning is queued under its timed job's key.
+      inArray(outbox.key, [
+        `push:${notificationId}`,
+        `job:push:${notificationId}`,
+      ]),
+    );
+  return push?.done ?? [];
+}
+
+/** Whether the offer was emailed after all, or a push got to one of their devices. */
 async function offerWentOut(
   tx: Database,
   notificationId: string,
-  via: "email" | "push",
 ): Promise<boolean> {
   const [emailed] = await tx
     .select({ id: emailSends.id })
@@ -418,12 +433,8 @@ async function offerWentOut(
         isNotNull(emailSends.sentAt),
       ),
     );
-  if (emailed || via === "email") return emailed !== undefined;
-  const [push] = await tx
-    .select({ done: outbox.doneSteps })
-    .from(outbox)
-    .where(eq(outbox.key, `push:${notificationId}`));
-  return !!push && push.done.length > 0;
+  if (emailed) return true;
+  return reachedOne(await pushSteps(tx, notificationId));
 }
 
 /**
@@ -434,74 +445,78 @@ async function offerWentOut(
  */
 export async function tellSpotGone(
   db: Database,
-  offer: {
-    key: string;
-    via: "email" | "push";
-    memberId: string;
-    href: string | null;
-  },
+  offer: Offer,
+  heldUntil: Date,
+): Promise<void> {
+  const queued = await db.transaction(async (tx) => {
+    await saySpotGone(tx, offer, heldUntil);
+    return queuedWorkIn(tx);
+  });
+  if (queued) await deliverSoon();
+}
+
+type Offer = { key: string; memberId: string; href: string | null };
+
+async function saySpotGone(
+  tx: Database,
+  offer: Offer,
   heldUntil: Date,
 ): Promise<void> {
   const eventId = eventOfOffer(offer.href);
   if (!eventId) return;
   const { memberId } = offer;
-  const queued = await db.transaction(async (tx) => {
-    const [made] = await tx
-      .select({ id: notifications.id, answer: notifications.actionDone })
-      .from(notifications)
-      .where(eq(notifications.key, offer.key));
-    const event = await getEvent(tx, eventId);
-    if (
-      !made ||
-      made.answer ||
-      !event ||
-      event.cancelled ||
-      event.closedAt ||
-      event.starts <= now() ||
-      event.signedUpIds.includes(memberId) ||
-      !(await stillSees(tx, event, memberId))
-    ) {
-      return false;
-    }
-    // The job that ends the hold can run after this one, so their own row may
-    // still be there. Only a new place in line, or a new offer, counts.
-    const waiting = await loadWaitlist(tx, eventId);
-    if (
-      waiting.some(
-        (w) =>
-          w.memberId === memberId && !(w.holdUntil && w.holdUntil <= now()),
-      )
-    ) {
-      return false;
-    }
-    if (await offerWentOut(tx, made.id, offer.via)) return false;
-    const { timeZone } = await getChapterSettings(tx);
-    const until = formatChapterTime(heldUntil, timeZone, "h:mm a EEE, MMM d");
-    const canJoin =
-      now() < waitlistClosesAt(event) && (await waitlistSwitchedOn(tx));
-    await sendNotification(tx, {
-      key: `spot-gone:${offer.key}`,
-      memberId,
-      category: "events",
-      kind: "spot-gone",
-      icon: "clock",
-      text: [
-        { text: "Sorry, HQ couldn't tell you in time. A spot at " },
-        { text: event.title, bold: true },
-        {
-          text: ` was held for you until ${until}, and it's gone now.${
-            canJoin
-              ? " You can join the waiting list again, or sign up if there's room."
-              : ""
-          }`,
-        },
-      ],
-      href: `/events/${eventId}`,
-      email: { subject: `The spot held for you at ${event.title} is gone` },
-    });
-    return queuedWorkIn(tx);
+  const [made] = await tx
+    .select({ id: notifications.id, answer: notifications.actionDone })
+    .from(notifications)
+    .where(eq(notifications.key, offer.key));
+  const event = await getEvent(tx, eventId);
+  if (
+    !made ||
+    made.answer ||
+    !event ||
+    event.cancelled ||
+    event.closedAt ||
+    event.starts <= now() ||
+    event.signedUpIds.includes(memberId) ||
+    !(await stillSees(tx, event, memberId))
+  ) {
+    return;
+  }
+  // The job that ends the hold can run after this one, so their own row may
+  // still be there. Only a new place in line, or a new offer, counts.
+  const waiting = await loadWaitlist(tx, eventId);
+  if (
+    waiting.some(
+      (w) => w.memberId === memberId && !(w.holdUntil && w.holdUntil <= now()),
+    )
+  ) {
+    return;
+  }
+  if (await offerWentOut(tx, made.id)) return;
+  const { timeZone } = await getChapterSettings(tx);
+  const until = formatChapterTime(heldUntil, timeZone, "h:mm a EEE, MMM d");
+  const canJoin =
+    now() < waitlistClosesAt(event) && (await waitlistSwitchedOn(tx));
+  await sendNotification(tx, {
+    key: `spot-gone:${offer.key}`,
+    memberId,
+    category: "events",
+    kind: "spot-gone",
+    icon: "clock",
+    text: [
+      { text: "Sorry, HQ couldn't tell you in time. A spot at " },
+      { text: event.title, bold: true },
+      {
+        text: ` was held for you until ${until}, and it's gone now.${
+          canJoin
+            ? " You can join the waiting list again, or sign up if there's room."
+            : ""
+        }`,
+      },
+    ],
+    href: `/events/${eventId}`,
+    email: { subject: `The spot held for you at ${event.title} is gone` },
   });
-  if (queued) await deliverSoon();
 }
 
 /**
@@ -526,6 +541,7 @@ async function endHold(
   event: EventDetail,
   memberId: string,
   offeredAt: Date,
+  heldUntil: Date,
 ) {
   if (await stillSees(tx, event, memberId)) {
     await removeFromWaitlist(tx, event.id, memberId);
@@ -541,6 +557,16 @@ async function endHold(
       );
   }
   await settleOffer(tx, event.id, memberId, offeredAt, null);
+  // A push every device refused for good is finished, so it's never late, and
+  // only the end of the hold can say the spot is gone.
+  const key = offerKey(event.id, memberId, offeredAt);
+  const [offer] = await tx
+    .select({ id: notifications.id, href: notifications.href })
+    .from(notifications)
+    .where(eq(notifications.key, key));
+  if (offer && refusedOne(await pushSteps(tx, offer.id))) {
+    await saySpotGone(tx, { key, memberId, href: offer.href }, heldUntil);
+  }
 }
 
 /**
@@ -562,6 +588,7 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
     .select({
       memberId: eventWaitlist.memberId,
       offeredAt: eventWaitlist.offeredAt,
+      holdUntil: eventWaitlist.holdUntil,
     })
     .from(eventWaitlist)
     .where(
@@ -572,7 +599,7 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
       ),
     );
   for (const l of lapsed) {
-    await endHold(tx, event, l.memberId, l.offeredAt!);
+    await endHold(tx, event, l.memberId, l.offeredAt!, l.holdUntil!);
   }
 
   // Nobody who has left the chapter is given a spot, or keeps one held.
@@ -750,7 +777,10 @@ export const passOnHold: Handler = async ({ payload, db }) => {
   await db.transaction(async (tx) => {
     await lockEvent(tx, eventId);
     const [entry] = await tx
-      .select({ offeredAt: eventWaitlist.offeredAt })
+      .select({
+        offeredAt: eventWaitlist.offeredAt,
+        holdUntil: eventWaitlist.holdUntil,
+      })
       .from(eventWaitlist)
       .where(
         and(
@@ -763,7 +793,7 @@ export const passOnHold: Handler = async ({ payload, db }) => {
     // itself rather than leaving it for the time to pass.
     const event = await getEvent(tx, eventId);
     if (!event) return;
-    await endHold(tx, event, memberId, entry.offeredAt);
+    await endHold(tx, event, memberId, entry.offeredAt, entry.holdUntil!);
     await fillSpot(tx, eventId);
     queued = queuedWorkIn(tx);
   });

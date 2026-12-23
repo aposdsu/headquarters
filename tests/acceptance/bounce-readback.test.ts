@@ -487,6 +487,11 @@ async function world() {
     );
   const bouncing = (id: string): Promise<boolean> =>
     bounces.isEmailBouncing(db, id);
+  // The Message-ID of the latest email HQ sent to this address.
+  const sentId = (address: string) =>
+    inSent
+      .filter((m) => m.to.toLowerCase().includes(address.toLowerCase()))
+      .at(-1)!.messageId;
 
   return {
     db,
@@ -514,6 +519,7 @@ async function world() {
     mailbox,
     sendBatch,
     wasSentTo,
+    sentId,
     bouncing,
     listed,
     fetched,
@@ -1029,11 +1035,18 @@ describe("Delivery failures read back", () => {
   it("Confirm a report inside the returned email isn't taken for the notice's own", async () => {
     const w = await world();
     await w.emailed(["Pat.Bounce@example.test", "sam@example.test"]);
+    // The returned email is the one HQ sent Pat, with a report inside it. Taken
+    // as the notice's own, that report would mark Pat.
+    const inner = reportNotice([noSuchMailbox("pat.bounce@example.test")]);
+    inner.headers.push({
+      name: "Message-ID",
+      value: w.sentId("pat.bounce@example.test"),
+    });
     const returned: Part = {
       mimeType: "message/rfc822",
       headers: [{ name: "Content-Type", value: "message/rfc822" }],
       body: { size: 0 },
-      parts: [reportNotice([noSuchMailbox("pat.bounce@example.test")])],
+      parts: [inner],
     };
     const own = reportNotice([
       { address: "sam@example.test", action: "delayed", status: "4.4.1" },

@@ -3,6 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { DurationField } from "@/components/duration-field";
 import { Button } from "@/components/ui/button";
@@ -104,7 +105,9 @@ function changedOnly(of: (f: Fields) => object, fields: Fields, kept: Fields) {
 // quarter-hour slots.
 const quarter = (minutes: number) => (Math.round(minutes / 15) * 15) % 1440;
 
-export function EventsForm({
+export const EventsForm = startsAfresh(OpenEventsForm);
+
+function OpenEventsForm({
   saved,
   waitingList,
   waiting,

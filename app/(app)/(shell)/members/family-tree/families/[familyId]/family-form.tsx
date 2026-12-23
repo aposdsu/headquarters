@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
@@ -22,7 +23,9 @@ const LIST = "/members/family-tree/families";
 const notSaved = "Couldn't save. Reload the page and try again.";
 const notDeleted = "Couldn't delete the family. Try again.";
 
-export function FamilyForm({
+export const FamilyForm = startsAfresh(OpenFamilyForm);
+
+function OpenFamilyForm({
   family,
   starters,
   lineIds,
