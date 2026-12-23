@@ -78,13 +78,20 @@ export async function askForReview(
   });
 }
 
-/** Sent as the term starts, which is usually just before midnight. */
+/**
+ * Sent as the term starts, which is usually just before midnight. Whoever
+ * started it themselves, by adding it late say, knows already.
+ */
 export async function tellStartedUnreviewed(
   tx: Database,
   term: Term,
+  byMemberId: string | null,
   { waking, timeZone }: { waking: WakingHours; timeZone: string },
 ): Promise<void> {
-  await sendNotificationToMembers(tx, await officersFrom(tx, term.id), {
+  const others = (await officersFrom(tx, term.id)).filter(
+    (id) => id !== byMemberId,
+  );
+  await sendNotificationToMembers(tx, others, {
     key: `term-started-unreviewed:${term.id}`,
     category: "members",
     kind: "term-started-unreviewed",

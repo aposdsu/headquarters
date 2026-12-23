@@ -671,7 +671,7 @@ async function startTerm(
   if (!start.reviewedAt) {
     const { timeZone } = await getChapterSettings(tx);
     const { waking } = await getWaitlistSettings(tx);
-    await tellStartedUnreviewed(tx, term, { waking, timeZone });
+    await tellStartedUnreviewed(tx, term, byMemberId, { waking, timeZone });
   }
 }
 
