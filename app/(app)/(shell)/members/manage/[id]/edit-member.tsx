@@ -54,7 +54,7 @@ export function EditMember({
     setSaving(true);
     try {
       const result = await saveCheckedRows(
-        [toRow(member.id, changed, columns)],
+        [toRow(member.id, changed, columns, member.positionIds)],
         ask,
       );
       if (!result || "error" in result) throw new Error("refused");

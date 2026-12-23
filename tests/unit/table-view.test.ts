@@ -107,6 +107,14 @@ describe("edits", () => {
       answers: { f1: null },
     });
   });
+
+  it("sends the positions the table showed with the ones chosen", () => {
+    expect(toRow("Ann", { position: "p1,p2" }, columns, ["p1"])).toEqual({
+      memberId: "Ann",
+      positionIds: ["p1", "p2"],
+      loadedPositionIds: ["p1"],
+    });
+  });
 });
 
 it("reads the position being added in bulk, not the ones someone holds", () => {

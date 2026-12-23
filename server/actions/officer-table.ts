@@ -19,9 +19,11 @@ import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can } from "../permissions/check.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { carryStatusChanges } from "../term-start.ts";
 import { getTerm, termForToday } from "../terms.ts";
 import { syncTransitions } from "../transitions.ts";
+import { changedSince } from "./changed-since.ts";
 import {
   defineAction,
   InvalidInput,
@@ -166,12 +168,17 @@ export const setMemberStatus = defineAction({
   }),
 });
 
-/** Makes the positions a member holds this term exactly these. */
+/**
+ * Makes the positions a member holds this term exactly these. `loaded` is what
+ * the page showed them holding: when someone else has changed that since,
+ * it's refused, saying what they hold now.
+ */
 export const setMemberPositions = defineAction({
   name: "members.set-positions",
   input: z.object({
     memberId: z.uuid(),
     positionIds: z.array(z.uuid()).max(100),
+    loaded: z.array(z.uuid()).optional(),
   }),
   permission: "manage-groups-and-positions",
   feature: "groups-and-positions",
@@ -188,6 +195,30 @@ export const setMemberPositions = defineAction({
     const liveIds = live.map((p) => p.id);
     if (!ids.every((id) => liveIds.includes(id))) {
       throw new NotFound("That position");
+    }
+    if (input.loaded) {
+      const held = await tx
+        .select({ id: positionHolders.positionId })
+        .from(positionHolders)
+        .where(
+          and(
+            eq(positionHolders.memberId, member.id),
+            eq(positionHolders.termId, term.id),
+          ),
+        );
+      const inChapter = (from: string[]) => ({
+        positions: from.filter((id) => liveIds.includes(id)).sort(),
+      });
+      const now = inChapter(held.map((h) => h.id));
+      if (
+        changedSince(inChapter(ids), inChapter(input.loaded), now).length > 0
+      ) {
+        const called = await loadPositionNames(tx);
+        throw new InvalidInput(
+          "positionIds",
+          holdsNow(now.positions.map((id) => called.get(id)!)),
+        );
+      }
     }
     // Deleted positions keep their holders; only live ones are replaced.
     const gone = liveIds.length
@@ -233,6 +264,8 @@ const rowSchema = z.object({
   memberId: z.uuid(),
   status: z.uuid().optional(),
   positionIds: z.array(z.uuid()).optional(),
+  // The positions the table showed them holding, sent with `positionIds`.
+  loadedPositionIds: z.array(z.uuid()).optional(),
   // How long these may be is each cell's own action's to say, so one that's too
   // long fails its row and not the whole save.
   email: z.string().trim().optional(),
@@ -263,6 +296,12 @@ export type SaveRowsResult = {
 };
 
 // Placeholder copy, not yet worded by the designer.
+const holdsNow = (positions: string[]) =>
+  `This changed while you had it open. Positions now: ${
+    positions.length
+      ? positions.sort((a, b) => a.localeCompare(b)).join(", ")
+      : "none"
+  }.`;
 const FORBIDDEN = "You don't have permission to change this.";
 const GONE = "This can't be changed any more. Reload the page.";
 
@@ -332,7 +371,11 @@ async function saveRow(
       await setMemberPositions(
         tx,
         actor,
-        { memberId, positionIds: row.positionIds },
+        {
+          memberId,
+          positionIds: row.positionIds,
+          loaded: row.loadedPositionIds,
+        },
         options,
       ),
     );

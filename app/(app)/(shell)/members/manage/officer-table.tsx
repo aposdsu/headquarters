@@ -262,7 +262,12 @@ export function OfficerTableView({
   async function saveTable() {
     const result = await save(
       Object.entries(changes).map(([id, cells]) =>
-        toRow(id, cells, table.columns),
+        toRow(
+          id,
+          cells,
+          table.columns,
+          table.members.find((m) => m.id === id)?.positionIds,
+        ),
       ),
     );
     if (!result) return;

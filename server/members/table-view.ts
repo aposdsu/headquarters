@@ -530,17 +530,19 @@ export function changedCells(
   return changed;
 }
 
-/** One row as the save action takes it. */
+/** One row as the save action takes it, with the positions it showed them holding. */
 export function toRow(
   memberId: string,
   cells: Record<string, string>,
   columns: readonly Column[],
+  loadedPositionIds?: string[],
 ) {
   const answers: Record<string, string | null> = {};
   const row: {
     memberId: string;
     status?: string;
     positionIds?: string[];
+    loadedPositionIds?: string[];
     email?: string;
     answers?: Record<string, string | null>;
   } = { memberId };
@@ -549,6 +551,7 @@ export function toRow(
     else if (id === "email") row.email = value;
     else if (id === "position") {
       row.positionIds = value ? value.split(",") : [];
+      row.loadedPositionIds = loadedPositionIds;
     } else {
       const fieldId = columns.find((c) => c.id === id)?.fieldId;
       if (fieldId) answers[fieldId] = value || null;

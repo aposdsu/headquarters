@@ -27,8 +27,6 @@ import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
 // have, or without the ones they should.
 
 const CHANGED = "This changed while you had it open, so nothing was saved.";
-const RELOAD =
-  "This has changed since you opened it. Reload the page to see it.";
 
 const savedSwitches = process.env.APP_SWITCHES;
 
@@ -229,7 +227,13 @@ it("fails a row of Membership's table whose positions someone else changed, and 
   ]);
   expect(result).toMatchObject({
     saved: [grace],
-    failed: [{ memberId: maya, field: "position", message: RELOAD }],
+    failed: [
+      {
+        memberId: maya,
+        field: "position",
+        message: expect.stringContaining("Positions now: none."),
+      },
+    ],
   });
   expect(await w.holdersOf(chair)).toEqual([]);
   expect(await w.holdersOf(treasurer)).toEqual([grace]);
