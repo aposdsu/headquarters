@@ -20,6 +20,10 @@ import {
 } from "@/server/actions/members";
 import { resetTwoStep } from "@/server/actions/two-step";
 import { getDb } from "@/server/db";
+import {
+  askAboutStatus,
+  type CheckedAddress,
+} from "@/server/members/address-check";
 import { lostStatuses } from "@/server/members/removal";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 
@@ -112,9 +116,18 @@ export async function removeFromChapter(input: unknown) {
   return removeMember(getDb(), await getRequestActor(), input);
 }
 
-export async function restore(input: { memberId: string } & object) {
+/** Comes back with the addresses to check, if any, until they're `checked`. */
+export async function restore(
+  input: { memberId: string; accountTypeId?: string },
+  checked: CheckedAddress[] = [],
+) {
   const db = getDb();
-  const result = await restoreMember(db, await getRequestActor(), input);
+  const result = await restoreMember(
+    db,
+    await getRequestActor(),
+    input,
+    await askAboutStatus(db, input.accountTypeId, checked),
+  );
   if (result.ok || result.error !== "invalid-input") return result;
   // Their status was deleted while the dialog was open: it asks for another.
   const lost = (await lostStatuses(db, await getRequestAccess())).get(

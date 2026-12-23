@@ -573,3 +573,18 @@ it("asks officers at home to review a term from 14 days before, until they have"
   await reviewAsAdmin([]);
   expect(await asked()).toBe(false);
 });
+
+it("says why nothing carries over once the term it would copy is deleted", async () => {
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "lastTerm", value: crypto.randomUUID() });
+  // In a break, so no term with records includes today.
+  pinClock(new Date("2027-06-10T19:00:00Z"));
+  expect(await loadTermReview(t.db, ids.fall)).toMatchObject({
+    state: "left-alone",
+    because: "source-deleted",
+    begun: false,
+  });
+  expect((await loadReviewRows(t.db)).get(ids.fall)?.state).toBe("left-alone");
+  expect(await untick(ids.historian)).toMatchObject({ ok: false });
+});

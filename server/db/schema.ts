@@ -3707,7 +3707,14 @@ export const termStarts = pgTable("term_starts", {
   settledAt: timestamp("settled_at", { withTimezone: true }),
   // Null for one HQ carries over. Otherwise it never does, whatever changes.
   leftAloneBecause: text("left_alone_because", {
-    enum: ["under-way", "chosen", "began-while-off", "first"],
+    enum: [
+      "under-way",
+      "chosen",
+      "began-while-off",
+      "first",
+      // The term it was to carry over was deleted first.
+      "source-deleted",
+    ],
   }),
   // The term it was carried over from, once anything has been.
   fromTermId: uuid("from_term_id").references(() => terms.id, {

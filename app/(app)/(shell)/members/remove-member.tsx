@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -341,6 +342,7 @@ export function RestoreButton({
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string>();
   const [refused, setRefused] = useState<string | null>(null);
+  const { withCheck, question } = useAddressCheck();
   const lost = late ?? known;
   const stuck = lost !== null && lost.choices === null;
 
@@ -357,9 +359,15 @@ export function RestoreButton({
     if (lost && !status) return setError("Choose a status.");
     setBusy(true);
     try {
-      const result = await within15s(
-        restore({ memberId, ...(status && { accountTypeId: status }) }),
+      const result = await withCheck((checked) =>
+        within15s(
+          restore(
+            { memberId, ...(status && { accountTypeId: status }) },
+            checked,
+          ),
+        ),
       );
+      if (!result) return setBusy(false);
       // About them, or the status just chosen, and not about the one they lost.
       if (refusalOf(result) && (status || !("lost" in result))) {
         setRefused(refusalOf(result));
@@ -399,6 +407,7 @@ export function RestoreButton({
 
   return (
     <>
+      {question}
       <Button size="small" className={className} onClick={() => toggle(true)}>
         <Undo2 aria-hidden />
         Restore…
