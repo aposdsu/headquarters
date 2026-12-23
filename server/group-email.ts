@@ -13,7 +13,6 @@ import { z } from "zod";
 import { reachedLine } from "../lib/included-types.ts";
 import { audienceReader, typesInOrder } from "./audience.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
-import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   emailSends,
@@ -26,6 +25,7 @@ import {
   positions,
   savedFilters,
 } from "./db/schema.ts";
+import { emailsHeld } from "./email/limit.ts";
 import { isOn } from "./features/check.ts";
 import { loadGoogleStatus } from "./google/status.ts";
 import { cannotBeUsed } from "./google/warning.ts";
@@ -444,7 +444,7 @@ export type GroupEmailPage = SentEmail & {
   body: string;
   /** Where replies go: the sender's email. */
   replyTo: string | null;
-  /** Gmail's daily limit held the rest until then. */
+  /** Gmail takes no more email for now: HQ sends the rest from then. */
   heldUntil: Date | null;
   /** The sending account was connected and can't be used now. */
   cantSend: boolean;
@@ -498,24 +498,13 @@ export async function getGroupEmail(
     .where(
       and(eq(groupEmailSkipped.groupEmailId, id), isNull(members.removedAt)),
     );
-  const [held] = await db
-    .select({ until: emailSends.heldUntil })
-    .from(emailSends)
-    .where(
-      and(
-        eq(emailSends.jobKey, groupEmailKey(id)),
-        isNull(emailSends.sentAt),
-        isNotNull(emailSends.heldUntil),
-      ),
-    )
-    .limit(1);
+  const held = email.sending ? await emailsHeld(db) : null;
   const { state } = (await loadGoogleStatus(db)).sending;
-  const heldUntil = held?.until && held.until > now() ? held.until : null;
   return {
     ...email,
     body: row!.body,
     replyTo: row!.replyTo,
-    heldUntil,
+    heldUntil: held?.nextTry ?? null,
     cantSend: email.sent < email.recipients && cannotBeUsed(state),
     skipped: skipped
       .map((m) => ({

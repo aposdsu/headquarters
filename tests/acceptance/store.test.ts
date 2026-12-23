@@ -214,7 +214,7 @@ describe("Adding items", () => {
     expect(r.error).toBe("not-found");
   });
 
-  it("Confirm only the Treasurer may add items or mark orders, and nobody signed out may", async () => {
+  it("Confirm only the Treasurer may add or change items or mark orders, and nobody signed out may", async () => {
     const w = await world();
     const id = await w.hoodie();
     const m = await w.member();
@@ -222,6 +222,7 @@ describe("Adding items", () => {
     const plain = await w.member();
     const ledgerOnly = await w.grantedOnly("manage-the-ledger");
     const duesOnly = await w.grantedOnly("manage-dues-and-fees");
+    const before = await w.reads.listStoreItems(w.db, w.actor);
     for (const who of [
       { memberId: plain.id },
       { memberId: m.id },
@@ -229,6 +230,13 @@ describe("Adding items", () => {
     ]) {
       expect(
         await w.actions.createStoreItem(w.db, who, {
+          name: "Sneaky",
+          sizes: [{ size: "", price: "1" }],
+        }),
+      ).toEqual({ ok: false, error: "forbidden" });
+      expect(
+        await w.actions.updateStoreItem(w.db, who, {
+          itemId: id,
           name: "Sneaky",
           sizes: [{ size: "", price: "1" }],
         }),
@@ -258,6 +266,7 @@ describe("Adding items", () => {
     ).toBe("forbidden");
     const [still] = await w.reads.listOrders(w.db, w.actor, {});
     expect(still.status).toBe("not-paid");
+    expect(await w.reads.listStoreItems(w.db, w.actor)).toEqual(before);
   });
 });
 

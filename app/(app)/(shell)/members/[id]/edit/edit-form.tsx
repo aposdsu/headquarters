@@ -239,7 +239,7 @@ export function EditProfileForm({
   /** Who sees the field: the select when the member decides, else the chapter's line. */
   const who = (f: EditField) => {
     if (f.whoDecides === "chapter") {
-      return <ChapterDecides field={f} />;
+      return <ChapterDecides id={seenById(f)} field={f} />;
     }
     return (
       <WhoSelect
@@ -271,6 +271,7 @@ export function EditProfileForm({
         id={`field-${f.id}`}
         label={label}
         optional={optional && f.editable}
+        noteId={f.whoDecides === "chapter" ? seenById(f) : undefined}
         below={below}
         hint={
           hint ??
@@ -313,6 +314,7 @@ export function EditProfileForm({
       label={label}
       optional={extra.optional}
       hint={extra.hint}
+      noteId={extra.isPrivate ? `${key}-seen-by` : undefined}
       error={errors[key]}
     >
       {(props) => (
@@ -331,7 +333,7 @@ export function EditProfileForm({
             />
           </div>
           {extra.isPrivate && (
-            <SeenBy className="shrink-0 md:w-56">
+            <SeenBy id={`${key}-seen-by`} className="shrink-0 md:w-56">
               Only {isSelf ? "you" : firstName} and officers who manage members
               see this.
             </SeenBy>
@@ -701,7 +703,7 @@ function WhoSelect({
 }
 
 /** The line beside a field the chapter decides. */
-function ChapterDecides({ field }: { field: EditField }) {
+function ChapterDecides({ id, field }: { id: string; field: EditField }) {
   // Only the Every member wording is approved; the rest is placeholder copy,
   // not yet worded by the designer.
   const who = {
@@ -710,19 +712,25 @@ function ChapterDecides({ field }: { field: EditField }) {
     "only-me": "Only you and roster officers see this.",
     some: `${field.audienceName ?? "Some people"} see this.`,
   }[field.visibility];
-  return <SeenBy>{who} Set by the chapter.</SeenBy>;
+  return <SeenBy id={id}>{who} Set by the chapter.</SeenBy>;
 }
+
+const seenById = (field: EditField) => `field-${field.id}-seen-by`;
 
 /** The line that says who sees a field nobody chooses that for. */
 function SeenBy({
+  id,
   className,
   children,
 }: {
+  /** The field's `noteId`. */
+  id: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <p
+      id={id}
       className={cn(
         "flex items-center gap-1.5 text-fg-muted",
         TYPE.small,

@@ -1,4 +1,4 @@
-import { eq, lt, sql } from "drizzle-orm";
+import { and, eq, lt, notLike, sql } from "drizzle-orm";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { rateLimits } from "./db/schema.ts";
@@ -70,11 +70,17 @@ export async function giveTriesBack(
   for (const { key } of limits) await giveTryBack(db, key);
 }
 
+/** Rows that say something is refused, which end only when it works again. */
+export const STOPPED_KEY = "stopped:";
+
 /** Daily: drops the counts whose time is over. */
 export const dropOldTries: DailyTask = async ({ db }) => {
   await db
     .delete(rateLimits)
     .where(
-      lt(rateLimits.lastRequest, now().getTime() - LONGEST_SECONDS * 1000),
+      and(
+        lt(rateLimits.lastRequest, now().getTime() - LONGEST_SECONDS * 1000),
+        notLike(rateLimits.key, `${STOPPED_KEY}%`),
+      ),
     );
 };

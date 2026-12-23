@@ -1,5 +1,17 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { waitUntil } from "@vercel/functions";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
@@ -65,14 +77,20 @@ const CLAIM_MS = ROUTE_LIMIT_MS + 60 * 1000;
 // close to its slot when the call is its own. Otherwise that call could find
 // it not yet due, and it would wait for the next sweep. Any other call waits
 // for the slot itself, so a deadline never passes early.
-const DUE_EARLY_MS = 60 * 1000;
+export const DUE_EARLY_MS = 60 * 1000;
 
 /** No time is left in this delivery. The row carries on in the next one. */
 export class OutOfTime extends Waiting {}
 
 // The delivery running now: when it stops, for work that takes many calls,
-// whether it has got anything done, and whether this row ran out of time.
-type Delivery = { until?: Date; progress: boolean; ranOut?: boolean };
+// whether it has got anything done, whether this row ran out of time, and
+// whether work asked for another delivery that QStash didn't take.
+type Delivery = {
+  until?: Date;
+  progress: boolean;
+  ranOut?: boolean;
+  notTaken?: true;
+};
 const running = new AsyncLocalStorage<Delivery>();
 
 /**
@@ -132,8 +150,9 @@ export async function queueSideEffects(
 
 /**
  * Ask QStash to call the delivery route now. Called after a commit, so if it
- * fails the change still stands and the work waits for the next delivery or
- * the daily sweep.
+ * fails the change still stands, and this server delivers the work itself
+ * while the person gets their answer. Work that asks from inside a delivery
+ * leaves it to that one.
  */
 export async function deliverSoon(
   qstash: QStashClient | null = getQStash(),
@@ -143,6 +162,17 @@ export async function deliverSoon(
     await qstash.publish({ url: appUrl(DELIVER_PATH), body: {} });
   } catch (error) {
     logError("Couldn't ask QStash for a delivery", error);
+    const delivery = running.getStore();
+    if (delivery) {
+      delivery.notTaken = true;
+      return;
+    }
+    // Loaded only now: it knows every handler, and they all load this file.
+    waitUntil(
+      import("./deliver-here.ts").then(({ deliverHere }) =>
+        deliverHere(qstash),
+      ),
+    );
   }
 }
 
@@ -158,10 +188,12 @@ export async function deliverSoon(
  * Without it, the rows left to the sweep go before everything else, and when
  * the time runs out the rest of them get their tries back, so the deliveries
  * after it carry on with them.
+ * `leave` names kinds this run doesn't take.
  * `limitMs` is how long to go on starting work. `more` says it ran out after
  * getting something done, and `heldUntil` when the last hold ends of the rows
  * other deliveries have: the caller asks for another delivery for either. One
  * that got nothing done doesn't ask, or it would go on asking all day.
+ * `notTaken` says work asked for another delivery and QStash didn't take it.
  */
 export async function processOutbox(
   db: Database,
@@ -170,12 +202,19 @@ export async function processOutbox(
     maxAttempts = Infinity,
     forJob,
     limitMs,
-  }: { maxAttempts?: number; forJob?: string; limitMs?: number } = {},
+    leave = [],
+  }: {
+    maxAttempts?: number;
+    forJob?: string;
+    limitMs?: number;
+    leave?: readonly string[];
+  } = {},
 ): Promise<{
   processed: number;
   failed: number;
   more?: true;
   heldUntil?: Date;
+  notTaken?: true;
 }> {
   const until =
     limitMs === undefined ? undefined : new Date(now().getTime() + limitMs);
@@ -194,6 +233,7 @@ export async function processOutbox(
         Number.isFinite(maxAttempts)
           ? lt(outbox.attempts, maxAttempts)
           : undefined,
+        leave.length > 0 ? notInArray(outbox.kind, [...leave]) : undefined,
       ),
     )
     .orderBy(asc(outbox.createdAt));
@@ -327,7 +367,7 @@ export async function processOutbox(
         ),
       );
   }
-  return { processed, failed, more, heldUntil };
+  return { processed, failed, more, heldUntil, notTaken: delivery.notTaken };
 }
 
 async function queueDueJobs(db: Database, forJob?: string): Promise<void> {

@@ -16,6 +16,7 @@ import {
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
+import { emailsHeld } from "./email/limit.ts";
 import { emailsSentToday } from "./email/send.ts";
 import {
   loadGoogleStatus,
@@ -26,6 +27,7 @@ import { googleKeyWorks, type GoogleAccount } from "./google/tokens.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
+import { loadPushStatus } from "./notifications/push-refusals.ts";
 import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
 // What the System page shows, read when it opens and never in the background.
@@ -125,13 +127,18 @@ export function startSystemPage(deps: Deps) {
     // The chapter's own: another zone's midnight would count another day.
     const zone = await chapterZone;
     const day = startOfDay(new TZDate(readAt, zone));
-    return dayPace(
-      await emailsSentToday(db),
-      EMAILS_A_DAY,
-      day,
-      addDays(day, 1),
-      readAt,
-    );
+    // What Gmail itself says, which counts whatever HQ's own count is.
+    const held = await emailsHeld(db);
+    return {
+      ...dayPace(
+        await emailsSentToday(db),
+        EMAILS_A_DAY,
+        day,
+        addDays(day, 1),
+        readAt,
+      ),
+      ...(held && { held }),
+    };
   }).then((r) =>
     r ? { read: true as const, ...r } : { read: false as const },
   );
@@ -194,6 +201,11 @@ export function startSystemPage(deps: Deps) {
     };
   }).then((r) => r ?? { read: false as const });
 
+  const push = attempt(async () => ({
+    read: true as const,
+    ...(await loadPushStatus(db, env)),
+  })).then((r) => r ?? { read: false as const });
+
   const all = Promise.all([
     zoneRead,
     timeZone,
@@ -204,6 +216,7 @@ export function startSystemPage(deps: Deps) {
     unrecordedFiles,
     google,
     backups,
+    push,
   ]).then((readings) => {
     const [
       zoneRead,
@@ -215,6 +228,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      push,
     ] = readings;
     // In the boxes' order, after what the whole page rests on.
     const kinds = [
@@ -225,7 +239,11 @@ export function startSystemPage(deps: Deps) {
       database.read &&
         database.transfer.usedBytes >= database.transfer.limitBytes &&
         "transfer-used-up",
-      !emails.read ? "emails-unreadable" : emails.runsOutAt && "emails-run-out",
+      !emails.read
+        ? "emails-unreadable"
+        : emails.held
+          ? "emails-held"
+          : emails.runsOutAt && "emails-run-out",
       !jobs.read ? "jobs-unreadable" : jobs.runsOutAt && "jobs-run-out",
       !storage.read
         ? "storage-unreadable"
@@ -243,6 +261,10 @@ export function startSystemPage(deps: Deps) {
       !backups.read
         ? "backups-unreadable"
         : backups.overdue && "backup-overdue",
+      push.read &&
+        (push.keysWrong || push.refused.length > 0) &&
+        "push-refused",
+      push.read && push.otherKey > 0 && "push-other-key",
     ] as const;
     const needsLook = kinds.flatMap((k) =>
       typeof k === "string" ? [{ kind: k }] : [],
@@ -257,6 +279,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      push,
       needsLook,
     };
   });
@@ -273,6 +296,7 @@ export function startSystemPage(deps: Deps) {
     /** False when no Google account can be used or connected. */
     googleKeyWorks: googleKeyWorks(env),
     backups,
+    push,
     all,
   };
 }
