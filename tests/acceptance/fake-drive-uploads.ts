@@ -58,6 +58,9 @@ export function fakeDrive(base: string) {
   };
   const get = async <T>(path: string) =>
     (await (await fetch(`${base}${path}`)).json()) as T;
+  /** What the app holds for this account, in place of what it asked for. */
+  const grant = (address: string, scopes: string[]) =>
+    post("/__fake/grant", { address, scopes });
   /** A file put straight into the fake Drive, over the one with its id if there is one. Answers its id. */
   const put = async (settings: Record<string, unknown>) => {
     const id = `1${randomUUID().replace(/-/g, "")}`;
@@ -65,6 +68,7 @@ export function fakeDrive(base: string) {
     return id;
   };
   return {
+    grant,
     put,
     /** A folder in a shared drive, as the system admin's "HQ shared files" is. */
     folder: async (settings: Record<string, unknown> = {}) => {

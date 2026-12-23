@@ -50,8 +50,16 @@ let restoreSettings: (() => Promise<void>) | undefined;
 test.beforeEach(async () => {
   restoreSettings = await keepEventsSettings();
 });
+// The events each test makes are taken off again: one left on a day another
+// spec fills would sit among that spec's events.
+const madeTitles: string[] = [];
 test.afterEach(async () => {
   await restoreSettings?.();
+  if (madeTitles.length) {
+    await getDb()
+      .delete(events)
+      .where(inArray(events.title, madeTitles.splice(0)));
+  }
 });
 
 const setChairCredit = async (on: boolean) => {
@@ -118,6 +126,7 @@ async function makeEvent(input: {
       timeZone,
       "yyyy-MM-dd'T'HH:mm",
     );
+  madeTitles.push(input.title);
   const made = await createEvent(
     getDb(),
     { memberId: await execId() },
@@ -198,6 +207,7 @@ test("Confirm an organiser gives a chair credit toward two requirements, it is s
   const fellowshipId = await makeRequirement(fellowship);
   const chair = await makeMember({ lastName: `Chair${t}`, signIn: true });
   const title = `Chair credit ${t}`;
+  madeTitles.push(title);
 
   await openNew(page);
   await page.getByLabel("Title").fill(title);

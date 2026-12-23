@@ -9,6 +9,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { useRefusedField } from "@/components/use-refused-field";
 import { addDays, dayDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
 import { Affected } from "../../groups/parts";
@@ -49,6 +50,7 @@ export function LateFeesForm({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const focusWrong = useRefusedField();
 
   const cents = readMoney(amount);
   const days = /^\d+$/.test(grace.trim()) ? Number(grace.trim()) : null;
@@ -61,13 +63,22 @@ export function LateFeesForm({
     graceOk &&
     (dues.covered === null ? addDays(dues.dueOn, days) < today : !dues.covered);
 
+  /** Shows what's wrong, and moves the focus to the first of it. */
+  function show(found: { amount?: string; graceDays?: string }) {
+    setErrors(found);
+    focusWrong(
+      ...(found.amount ? ["late-fee-amount"] : []),
+      ...(found.graceDays ? ["late-fee-grace"] : []),
+    );
+  }
+
   function check(): boolean {
     if (!enabled) return true;
     const found = {
       amount: typeof cents === "object" ? cents.error : undefined,
       graceDays: graceOk ? undefined : GRACE_ERROR,
     };
-    setErrors(found);
+    show(found);
     return !found.amount && !found.graceDays;
   }
 
@@ -94,7 +105,7 @@ export function LateFeesForm({
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
       setConfirming(false);
-      setErrors({
+      show({
         amount: result.fieldErrors.amount?.[0],
         graceDays: result.fieldErrors.graceDays?.[0],
       });

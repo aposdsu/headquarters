@@ -88,8 +88,9 @@ export class Tab {
       if (!read.ok) throw new Error(`Not in the contract: ${read.reason}`);
       const event = read.value;
       if ("requestId" in event && event.requestId) {
-        this.waiting.get(event.requestId)?.(event);
+        const answer = this.waiting.get(event.requestId);
         this.waiting.delete(event.requestId);
+        if (typeof answer === "function") answer(event);
       }
       this.onEvent(event);
     });

@@ -15,7 +15,6 @@ import {
   memberAccountTypes,
   members,
   profileAnswers,
-  sessions,
   signInMethods,
   storedFiles,
   systemGrants,
@@ -51,13 +50,13 @@ import { correctedBy } from "../members/address-check.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
-import { forgetDevices } from "../notifications/devices.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
   canEdit,
   listProfileFields,
   type ProfileField,
 } from "../profile-fields.ts";
+import { endSessions } from "../sessions.ts";
 import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
@@ -544,8 +543,7 @@ export const forcePasswordReset = defineAction({
     if (!password) {
       throw new InvalidInput("memberId", "They sign in with Google only.");
     }
-    await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
-    await forgetDevices(tx, member.accountId);
+    await endSessions(tx, member.accountId);
     await tx
       .update(accounts)
       .set({ passwordResetForcedAt: now() })

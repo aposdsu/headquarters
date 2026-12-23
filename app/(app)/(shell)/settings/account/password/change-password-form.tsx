@@ -12,6 +12,8 @@ import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
 import { pushDeviceHeader } from "@/lib/push-device";
 import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { cn, saved } from "@/lib/utils";
 import { setFirstPassword } from "./actions";
 
@@ -57,9 +59,7 @@ export function ChangePasswordForm({
   const [checked, setChecked] = useState(false);
   const [failed, setFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
-
-  const focus = (key: keyof Fields) =>
-    document.getElementById(IDS[key])?.focus();
+  const focusWrong = useRefusedField();
 
   const set = (key: keyof Fields) => (value: string) => {
     const next = { ...fields, [key]: value };
@@ -76,7 +76,7 @@ export function ChangePasswordForm({
       return kept;
     });
     const first = ORDER.find((k) => found[k]);
-    if (first) focus(first);
+    if (first) focusWrong(IDS[first]);
   }
 
   async function submit(event: React.FormEvent) {
@@ -183,7 +183,7 @@ export function ChangePasswordForm({
                       href={`#${IDS[k]}`}
                       onClick={(e) => {
                         e.preventDefault();
-                        focus(k);
+                        focusField(IDS[k]);
                       }}
                       className="inline-block py-3 text-link underline lg:py-0"
                     >

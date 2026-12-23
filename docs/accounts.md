@@ -2,7 +2,7 @@
 
 What APOSDSU's copy of the app actually has: who owns each outside service, what each one is called, how it's set, and what changes when the app is handed over. Names only: no keys, passwords or card numbers ever go in this file. Update it the same day a service is added, changes a setting or changes hands.
 
-To set up a new chapter's copy from scratch, follow `docs/setup-accounts.md`. This file is the record of what that guide produced for APOSDSU.
+Every environment variable and key, with how to replace each one, is in `docs/environment-variables.md`. To set up a new chapter's copy from scratch, follow `docs/setup-accounts.md`. This file is the record of what that guide produced for APOSDSU.
 
 ## The chapter's Google Workspace
 
@@ -64,7 +64,7 @@ Set at sign-up, before any data arrives, as `docs/adr/0015-recording-how-members
 The app's project stays on Kingsley's own Vercel account, because if it outgrows the free Hobby plan, he pays for Pro.
 
 - `services@` has its own free Vercel account from the start. Hobby has no teams, so it can't be a member of Kingsley's project while the app is on Hobby. It's used once, early on, to test with an empty project whether Vercel's transfer request works between two free accounts; Vercel's docs don't say.
-- **If the app stays within Hobby,** the project transfers to `services@` at handover. If the test showed transfers don't work, the project is recreated there instead: connect the same GitHub repo, re-enter the environment variables, add the domain. That takes about 30 minutes and loses nothing, because the code lives in GitHub and the data in Neon and R2.
+- **If the app stays within Hobby,** the project transfers to `services@` at handover. If the test showed transfers don't work, the project is recreated there instead: connect the same GitHub repo, re-enter the environment variables, add the domain. That takes about 30 minutes and loses nothing, because the code lives in GitHub and the data in Neon and R2. The keys we made ourselves must be typed in unchanged, and Vercel doesn't show them, so they have to be in the password manager first (`docs/environment-variables.md`, "Keep these in the password manager").
 - **If the app outgrows Hobby,** it moves to Kingsley's Pro team, and `services@` joins that team as a Viewer, which is free and read-only, so the chapter can always see what's running. At handover it becomes an Owner ($20 a month for that seat) and Kingsley leaves. If Kingsley's Pro team holds his own projects too, the project moves into a chapter-owned Pro team instead.
 - Kingsley's own Vercel login never changes.
 

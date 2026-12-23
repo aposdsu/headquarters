@@ -31,6 +31,7 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { StatusLabel } from "@/components/ui/status-label";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import {
   canBranch,
@@ -141,7 +142,7 @@ export function FormEditor({
 
   useEffect(() => {
     if (!focusAfter.current) return;
-    document.getElementById(focusAfter.current)?.focus();
+    focusField(focusAfter.current);
     focusAfter.current = null;
   });
 

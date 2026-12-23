@@ -327,13 +327,16 @@ export async function scrollerOf(part: Locator, axis: "x" | "y") {
 }
 
 /**
- * The 9 AM label of the grid on the screen, not of one waiting off screen for a
- * swipe. No test that looks for it puts an event at 9 AM.
+ * The 9 AM label in the hours column of the grid on the screen, not of one
+ * waiting off screen for a swipe. An event's own time can read 9 AM too, so the
+ * label is told apart by its column, which holds one for each hour.
  */
 export const hourLabel = (page: Page) =>
   main(page)
     .getByText("9 AM", { exact: true })
-    .locator("xpath=self::*[not(ancestor-or-self::*[@inert])]");
+    .locator(
+      "xpath=self::span[count(../*)=24 and not(ancestor-or-self::*[@inert])]",
+    );
 
 /** Where the hours end on the right. */
 export async function hoursRight(page: Page) {
@@ -349,7 +352,15 @@ export async function leftmost(blocks: Locator) {
   return all[at]!;
 }
 
-/** The crowded day is in view from its start: its first event is beside the hours. */
+/** The day's column in Day or Week that a block is in, with its line per hour. */
+const dayColumnOf = (block: Locator) =>
+  block.locator("xpath=ancestor::div[count(span[@aria-hidden])>=24][1]");
+
+/**
+ * The crowded day is in view from its start: its column begins beside the hours.
+ * It isn't judged by an event's place, since another test's event on that day
+ * can sit before the crowd.
+ */
 export async function expectAtDayStart(
   page: Page,
   blocks: Locator,
@@ -358,10 +369,10 @@ export async function expectAtDayStart(
   await expect
     .poll(
       async () => {
-        const box = (await (await leftmost(blocks)).boundingBox())!;
-        const gap = box.x - (await hoursRight(page));
-        // The label's own space from the grid, and the block's from its day.
-        return gap > 0 && gap <= 18 ? "beside the hours" : `${gap}px away`;
+        const column = (await dayColumnOf(blocks.first()).boundingBox())!;
+        const gap = column.x - (await hoursRight(page));
+        // The label's own space from the grid.
+        return gap > 0 && gap <= 10 ? "beside the hours" : `${gap}px away`;
       },
       { message },
     )

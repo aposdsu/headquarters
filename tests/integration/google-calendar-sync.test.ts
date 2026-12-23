@@ -36,7 +36,10 @@ import {
 } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
-import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
+import {
+  allowMoving,
+  createFakeCalendarApi,
+} from "../acceptance/fake-google-calendar-api.ts";
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
 import { changeAudience } from "../support/calendar-audience.ts";
 import { createTestDb } from "../support/db.ts";
@@ -62,6 +65,7 @@ beforeEach(async () => {
   delete process.env.APP_SWITCHES;
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   api = createFakeCalendarApi();
+  allowMoving(api);
   qstash = createFakeQstash();
   clearSwitchCache();
   t = await createTestDb();
