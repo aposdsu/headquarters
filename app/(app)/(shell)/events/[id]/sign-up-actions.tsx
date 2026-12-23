@@ -674,6 +674,7 @@ function CheckInWays({
           )}
           <p>Type the code from the organiser&apos;s screen.</p>
           <TypedCodeForm
+            inApp
             onResult={(result) => {
               // The code says which event, which may not be this one.
               if (result.outcome === "not-signed-up") {

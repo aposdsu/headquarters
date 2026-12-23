@@ -27,7 +27,7 @@ export function AppFailed({ error }: { error: unknown }) {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className={buttonClass("default", "control", "mt-4 w-full")}
+          className={buttonClass("default", "page", "mt-4")}
         >
           Reload HQ
         </button>

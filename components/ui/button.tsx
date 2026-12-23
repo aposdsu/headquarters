@@ -24,6 +24,9 @@ const SIZE = {
   small: "h-7 px-2 text-xs leading-4.5 md:text-sm lg:text-xs",
   // Buttons that share a bar too narrow for them wrap their labels.
   bar: "min-h-11 shrink px-4 py-1 font-semibold whitespace-normal lg:h-11 lg:min-h-0",
+  // Full width on a page with no app bar or menu around it, such as signing in:
+  // the action bar's button, 40px on desktop.
+  page: "min-h-11 w-full px-4 py-1 whitespace-normal max-lg:font-semibold lg:min-h-10",
   /** A square icon button, as tall as a control beside it. */
   icon: "size-9 md:size-10 lg:size-8",
 };

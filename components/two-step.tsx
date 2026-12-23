@@ -405,12 +405,7 @@ function WayIn({
           error={error}
           input={input}
         />
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           Verify
         </Button>
       </EarlyForm>
@@ -449,7 +444,14 @@ function WayIn({
  * the link that opens the app on this device, which can't scan its own
  * screen; desktop shows the QR code first.
  */
-export function AuthenticatorKey({ uri }: { uri: string }) {
+export function AuthenticatorKey({
+  uri,
+  inApp = false,
+}: {
+  uri: string;
+  /** In Settings, with the app around it, rather than at sign-in. */
+  inApp?: boolean;
+}) {
   const [showQr, setShowQr] = useState(false);
   const key = new URL(uri).searchParams.get("secret") ?? "";
   return (
@@ -464,7 +466,11 @@ export function AuthenticatorKey({ uri }: { uri: string }) {
       </p>
       <a
         href={uri}
-        className={buttonClass("default", "control", "w-full lg:hidden")}
+        className={buttonClass(
+          "default",
+          inApp ? "control" : "page",
+          "w-full lg:hidden",
+        )}
       >
         <KeyRound aria-hidden />
         Add to authenticator app
@@ -573,12 +579,7 @@ export function AuthenticatorSetup({
         <strong>2.</strong> Enter the 6-digit code the app shows.
       </p>
       {field}
-      <Button
-        type="submit"
-        variant="primary"
-        busy={busy}
-        className="h-10 w-full lg:h-10"
-      >
+      <Button type="submit" variant="primary" busy={busy} size="page">
         Verify
       </Button>
     </EarlyForm>
@@ -662,12 +663,7 @@ export function EmailedSetup({
     <>
       <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         {field}
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           Verify
         </Button>
       </EarlyForm>
@@ -682,12 +678,15 @@ export function BackupCodesStep({
   button,
   onDone,
   className,
+  inApp = false,
 }: {
   codes: string[];
   /** "Continue" after setup, "Done" after making new codes. */
   button: string;
   onDone: () => void;
   className?: string;
+  /** In Settings, with the app around it, rather than at sign-in. */
+  inApp?: boolean;
 }) {
   const [saved, setSaved] = useState(false);
   return (
@@ -704,7 +703,8 @@ export function BackupCodesStep({
         variant="primary"
         disabled={!saved}
         onClick={onDone}
-        className="h-10 w-full lg:h-10"
+        size={inApp ? "control" : "page"}
+        className="w-full"
       >
         {button}
       </Button>

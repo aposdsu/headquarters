@@ -226,12 +226,7 @@ function PasswordStep({
           />
         )}
       </Field>
-      <Button
-        type="submit"
-        variant="primary"
-        busy={busy}
-        className="h-10 w-full lg:h-10"
-      >
+      <Button type="submit" variant="primary" busy={busy} size="page">
         {/* "Signing in…" is placeholder copy. */}
         {busy ? "Signing in…" : "Sign in"}
       </Button>

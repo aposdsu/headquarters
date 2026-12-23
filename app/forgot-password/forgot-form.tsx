@@ -139,12 +139,7 @@ export function ForgotForm({ app }: { app: string }) {
             />
           )}
         </Field>
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           {busy ? "Sending…" : "Email me a link"}
         </Button>
       </EarlyForm>
