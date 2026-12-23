@@ -1,10 +1,10 @@
 "use client";
 
-import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
 import { useId, useState, useTransition } from "react";
 import type { Audience, Choices } from "@/server/free-time";
+import { SearchField } from "@/components/ui/search-field";
 
 // "Who" on the Free time page: a search field over account types, groups and
 // positions (never single members), and the chosen ones below it. Each change is the page's address,
@@ -114,21 +114,12 @@ export function WhoPicker({
       )}
 
       {week && <input type="hidden" name="week" value={week} />}
-      <div className="relative">
-        <Search
-          aria-hidden
-          className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          id={searchId}
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Search account types, groups and positions"
-          placeholder="Search account types, groups and positions"
-          className="h-9 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 md:h-10 lg:h-8"
-        />
-      </div>
+      <SearchField
+        label="Search account types, groups and positions"
+        id={searchId}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
 
       <div
         className="max-h-64 overflow-y-auto"

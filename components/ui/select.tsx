@@ -5,6 +5,7 @@ import { Select as SelectPrimitive } from "radix-ui";
 import { Fragment, useRef } from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { cn } from "@/lib/utils";
+import { tapArea } from "./button";
 import { fieldClass, wrapsValue, type FieldControlProps } from "./field";
 import { TYPE } from "./type";
 
@@ -64,7 +65,8 @@ export function Select({
           fieldClass(error),
           wrapsValue,
           "disabled:cursor-not-allowed disabled:opacity-50",
-          "flex items-center justify-between gap-2 text-left data-[placeholder]:text-fg-muted",
+          tapArea,
+          "relative flex items-center justify-between gap-2 text-left data-[placeholder]:text-fg-muted",
           className,
         )}
       >

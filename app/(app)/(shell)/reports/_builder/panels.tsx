@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
-import { fieldClass } from "@/components/ui/field";
+import { fieldClass, fieldTap } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import {
@@ -132,14 +132,16 @@ export function FiltersPanel({
             className="min-w-0 flex-1"
           />
           {!["empty", "not-empty", "last-30"].includes(row.condition) && (
-            <input
-              aria-label="Value"
-              type={typeOf(row.column) === "date" ? "date" : "text"}
-              value={row.value}
-              maxLength={200}
-              onChange={(e) => setRow(at, { value: e.target.value })}
-              className={cn(fieldClass(), "min-w-0 flex-1")}
-            />
+            <label className={cn(fieldTap, "min-w-0 flex-1")}>
+              <input
+                aria-label="Value"
+                type={typeOf(row.column) === "date" ? "date" : "text"}
+                value={row.value}
+                maxLength={200}
+                onChange={(e) => setRow(at, { value: e.target.value })}
+                className={fieldClass()}
+              />
+            </label>
           )}
           <Button
             variant="invisible"

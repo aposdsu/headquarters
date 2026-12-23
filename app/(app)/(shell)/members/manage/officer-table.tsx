@@ -9,7 +9,6 @@ import {
   MailCheck,
   GraduationCap,
   Pencil,
-  Search,
   SlidersHorizontal,
   Upload,
   User,
@@ -21,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import { SearchField } from "@/components/ui/search-field";
 import { openPage } from "@/lib/leaving-page";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -36,7 +36,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldError, searchLabel } from "@/components/ui/field";
+import { Field, FieldError } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
@@ -607,24 +607,16 @@ export function OfficerTableView({
       />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <label className={cn(searchLabel, "min-w-[min(12rem,100%)] flex-1")}>
-          <span className="sr-only">Search members</span>
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-          />
-          <input
-            ref={searchField}
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-            placeholder="Search members"
-            className={cn(inputClass(), "pl-9 lg:h-8 lg:pl-9")}
-          />
-        </label>
+        <SearchField
+          label="Search members"
+          className="min-w-[min(12rem,100%)] flex-1"
+          ref={searchField}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+        />
         <TablePanel
           wide={tablet}
           title="Filter"

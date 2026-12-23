@@ -1,12 +1,13 @@
 "use client";
 
-import { Check, CircleAlert, Search, Users, X } from "lucide-react";
+import { Check, CircleAlert, Users, X } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
@@ -103,7 +104,13 @@ export function NewMessage() {
         </div>
       )}
       {failed && <Problem>{failed}</Problem>}
-      <SearchField label="Search members" value={typed} onChange={setTyped} />
+      <SearchField
+        label="Search members"
+        className="mb-2"
+        autoComplete="off"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+      />
       {!group && !search && (
         <>
           <button type="button" className={line} onClick={() => setGroup(true)}>
@@ -213,34 +220,6 @@ export function Problem({ children }: { children: string }) {
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
       {children}
     </p>
-  );
-}
-
-export function SearchField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (typed: string) => void;
-}) {
-  return (
-    <div className="relative mb-2">
-      <Search
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-      />
-      <input
-        type="search"
-        aria-label={label}
-        placeholder={label}
-        autoComplete="off"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(fieldClass(), "pl-9")}
-      />
-    </div>
   );
 }
 

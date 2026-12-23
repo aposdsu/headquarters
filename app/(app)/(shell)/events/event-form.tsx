@@ -38,7 +38,7 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Field, FieldError, fieldClass, fieldTap } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Select } from "@/components/ui/select";
@@ -2255,22 +2255,27 @@ function FormBody({
                 {volunteer && (
                   <div className="mt-2 flex items-center gap-2 pl-6">
                     <span id="event-volunteer-up-to">Up to</span>
-                    <input
-                      id="event-volunteerChairs"
-                      aria-labelledby="event-volunteer-up-to event-volunteerChairs event-volunteer-chairs"
-                      aria-invalid={errors.volunteerChairs ? true : undefined}
-                      aria-describedby={
-                        errors.volunteerChairs && "event-volunteerChairs-error"
-                      }
-                      value={volunteerChairs}
-                      onChange={(e) => edit(setVolunteerChairs)(e.target.value)}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      className={cn(
-                        fieldClass(errors.volunteerChairs),
-                        "w-16 px-2",
-                      )}
-                    />
+                    <label className={cn(fieldTap, "w-16")}>
+                      <input
+                        id="event-volunteerChairs"
+                        aria-labelledby="event-volunteer-up-to event-volunteerChairs event-volunteer-chairs"
+                        aria-invalid={errors.volunteerChairs ? true : undefined}
+                        aria-describedby={
+                          errors.volunteerChairs &&
+                          "event-volunteerChairs-error"
+                        }
+                        value={volunteerChairs}
+                        onChange={(e) =>
+                          edit(setVolunteerChairs)(e.target.value)
+                        }
+                        inputMode="numeric"
+                        autoComplete="off"
+                        className={cn(
+                          fieldClass(errors.volunteerChairs),
+                          "px-2",
+                        )}
+                      />
+                    </label>
                     <span id="event-volunteer-chairs">chairs.</span>
                   </div>
                 )}
@@ -2851,21 +2856,23 @@ function CreditList({
                     />
                   </div>
                   <div className="relative w-[136px] shrink-0">
-                    <input
-                      id={`credit-${list.key}-${i}-credit`}
-                      aria-label="Credit"
-                      {...saysWhy(amount, `credit-${list.key}-${i}-error`)}
-                      value={row.credit}
-                      onChange={(e) => set({ credit: e.target.value })}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      maxLength={20}
-                      className={cn(
-                        fieldClass(amount),
-                        "px-2",
-                        unit && "pr-14",
-                      )}
-                    />
+                    <label className={fieldTap}>
+                      <input
+                        id={`credit-${list.key}-${i}-credit`}
+                        aria-label="Credit"
+                        {...saysWhy(amount, `credit-${list.key}-${i}-error`)}
+                        value={row.credit}
+                        onChange={(e) => set({ credit: e.target.value })}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        maxLength={20}
+                        className={cn(
+                          fieldClass(amount),
+                          "px-2",
+                          unit && "pr-14",
+                        )}
+                      />
+                    </label>
                     {unit && (
                       <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted">
                         {unit}
@@ -3047,21 +3054,26 @@ function ChairCreditList({
                         />
                       </div>
                       <div className="relative w-[136px] shrink-0">
-                        <input
-                          id={`credit-chairCredits-${i}-credit`}
-                          aria-label="Credit"
-                          {...saysWhy(amount, `credit-chairCredits-${i}-error`)}
-                          value={row.credit}
-                          onChange={(e) => set({ credit: e.target.value })}
-                          inputMode="decimal"
-                          autoComplete="off"
-                          maxLength={20}
-                          className={cn(
-                            fieldClass(amount),
-                            "px-2",
-                            unit && "pr-14",
-                          )}
-                        />
+                        <label className={fieldTap}>
+                          <input
+                            id={`credit-chairCredits-${i}-credit`}
+                            aria-label="Credit"
+                            {...saysWhy(
+                              amount,
+                              `credit-chairCredits-${i}-error`,
+                            )}
+                            value={row.credit}
+                            onChange={(e) => set({ credit: e.target.value })}
+                            inputMode="decimal"
+                            autoComplete="off"
+                            maxLength={20}
+                            className={cn(
+                              fieldClass(amount),
+                              "px-2",
+                              unit && "pr-14",
+                            )}
+                          />
+                        </label>
                         {unit && (
                           <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted">
                             {unit}

@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { FieldError, fieldClass } from "@/components/ui/field";
+import { FieldError, fieldClass, fieldTap } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import {
@@ -331,23 +331,28 @@ function EndsField({
           <label htmlFor={`${id}-after`} className="w-12 shrink-0">
             After
           </label>
-          <input
-            id={`${id}-count`}
-            aria-label="Number of events"
-            {...(value.kind === "after" &&
-              errorId && { "aria-invalid": true, "aria-describedby": errorId })}
-            value={value.count}
-            onChange={(e) =>
-              onChange({ ...value, kind: "after", count: e.target.value })
-            }
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={4}
-            className={cn(
-              fieldClass(value.kind === "after" ? errorId : undefined),
-              "w-18 px-2",
-            )}
-          />
+          <label className={cn(fieldTap, "w-18")}>
+            <input
+              id={`${id}-count`}
+              aria-label="Number of events"
+              {...(value.kind === "after" &&
+                errorId && {
+                  "aria-invalid": true,
+                  "aria-describedby": errorId,
+                })}
+              value={value.count}
+              onChange={(e) =>
+                onChange({ ...value, kind: "after", count: e.target.value })
+              }
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={4}
+              className={cn(
+                fieldClass(value.kind === "after" ? errorId : undefined),
+                "px-2",
+              )}
+            />
+          </label>
           <span>events</span>
         </div>
       </RadioPrimitive.Root>

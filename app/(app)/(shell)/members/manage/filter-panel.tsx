@@ -14,6 +14,7 @@ import {
   type Column,
   type Filter,
 } from "@/server/members/table-view";
+import { fieldTap } from "@/components/ui/field";
 import { inputClass } from "./cell-editor";
 
 // The officer table's filters: the everyday ones, always there, then a row
@@ -211,18 +212,20 @@ export function FilterPanel({
                     ))}
                   </select>
                 ) : (
-                  <input
-                    aria-label="Value"
-                    type={
-                      chosen?.type === "date" || chosen?.type === "instant"
-                        ? "date"
-                        : "text"
-                    }
-                    value={row.value}
-                    maxLength={200}
-                    onChange={(e) => setRow(at, { value: e.target.value })}
-                    className={cn(inputClass(), "w-auto min-w-0 flex-1")}
-                  />
+                  <label className={cn(fieldTap, "min-w-0 flex-1")}>
+                    <input
+                      aria-label="Value"
+                      type={
+                        chosen?.type === "date" || chosen?.type === "instant"
+                          ? "date"
+                          : "text"
+                      }
+                      value={row.value}
+                      maxLength={200}
+                      onChange={(e) => setRow(at, { value: e.target.value })}
+                      className={inputClass()}
+                    />
+                  </label>
                 ))}
               <Button
                 variant="invisible"
