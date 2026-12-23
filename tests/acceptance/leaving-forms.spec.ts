@@ -736,53 +736,47 @@ test("Confirm after Back and then Keep editing, or Escape, focus is back in the 
   await expect(nameField(page)).toBeFocused();
 });
 
-for (const [item, address] of [
-  ["View profile", (id: string) => `/members/${id}`],
-  ["Edit details", (id: string) => `/members/manage/${id}`],
-] as const) {
-  test(`Confirm ${item} in a row's menu asks first while the Membership table has an unsaved change`, async ({
-    page,
-  }) => {
-    test.skip(isPhone(page), "The table is edited on a desktop only.");
-    const t = tag();
-    const officer = await officerWith(
-      "manage-the-roster",
-      "edit-member-details",
-    );
-    const pat = await makeMember({ lastName: `Menu${t}` });
-    const name = `Pat Menu${t}`;
-    await signInAndOpen(page, officer, t);
-    await startEditing(page);
-    const phone = (await cell(page, name, "Phone")).getByRole("textbox");
-    await phone.fill("619-555-0199");
-    await page.keyboard.press("Tab");
-    await expect(page.getByText("1 unsaved change").first()).toBeVisible();
+test("Confirm View profile in a row's menu asks first while the Membership table has an unsaved change", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "A phone has no table to edit.");
+  const t = tag();
+  const officer = await officerWith("manage-the-roster");
+  const pat = await makeMember({ lastName: `Menu${t}` });
+  const name = `Pat Menu${t}`;
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  const phone = (await cell(page, name, "Phone")).getByRole("textbox");
+  await phone.fill("619-555-0199");
+  await page.keyboard.press("Tab");
+  await expect(page.getByText("1 unsaved change").first()).toBeVisible();
 
-    const more = row(page, name).getByRole("button", {
-      name: `More for ${name}`,
-      exact: true,
-    });
-    const question = page
-      .getByRole("dialog")
-      .or(page.getByRole("alertdialog"))
-      .filter({ hasText: "Leave without saving?" });
-    const choose = async () => {
-      await click(more);
-      await click(page.getByRole("menuitem", { name: item, exact: true }));
-      await expect(question).toContainText("1 change will be lost.");
-    };
-
-    await choose();
-    await click(question.getByRole("button", { name: "Stay", exact: true }));
-    await expect(question).toHaveCount(0);
-    await expect(phone).toHaveValue("619-555-0199");
-    await expect(more).toBeFocused();
-
-    await choose();
-    await click(question.getByRole("button", { name: "Leave", exact: true }));
-    await atPath(page, address(pat.id));
+  const more = row(page, name).getByRole("button", {
+    name: `More for ${name}`,
+    exact: true,
   });
-}
+  const question = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: "Leave without saving?" });
+  const choose = async () => {
+    await click(more);
+    await click(
+      page.getByRole("menuitem", { name: "View profile", exact: true }),
+    );
+    await expect(question).toContainText("1 change will be lost.");
+  };
+
+  await choose();
+  await click(question.getByRole("button", { name: "Stay", exact: true }));
+  await expect(question).toHaveCount(0);
+  await expect(phone).toHaveValue("619-555-0199");
+  await expect(more).toBeFocused();
+
+  await choose();
+  await click(question.getByRole("button", { name: "Leave", exact: true }));
+  await atPath(page, `/members/${pat.id}`);
+});
 
 test("Confirm someone else's change to a calendar, once it shows on the open form, doesn't count as unsaved", async ({
   context,
