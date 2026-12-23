@@ -18,6 +18,10 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { loadOfficerTable } from "@/server/members/table.ts";
+import { toRow } from "@/server/members/table-view.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
+import { profileViewer } from "@/server/profile-fields.ts";
 import { createTestDb } from "../support/db.ts";
 import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
 
@@ -96,6 +100,7 @@ async function world(db: Database) {
       .sort();
   return {
     termId: term!.id,
+    group: group!.id,
     chair: chair!.id,
     treasurer: treasurer!.id,
     olive: { memberId: olive },
@@ -231,12 +236,62 @@ it("fails a row of Membership's table whose positions someone else changed, and 
       {
         memberId: maya,
         field: "position",
-        message: expect.stringContaining("Positions now: none."),
+        message: "Their positions changed meanwhile. They hold none now.",
       },
     ],
   });
   expect(await w.holdersOf(chair)).toEqual([]);
   expect(await w.holdersOf(treasurer)).toEqual([grace]);
+});
+
+it("saves the table's choice over what the refused row said, once the page has read it again", async () => {
+  const { chair, treasurer, maya } = w;
+  const secretary = (
+    await t.db
+      .insert(positions)
+      .values({ groupId: w.group, name: "Secretary" })
+      .returning()
+  )[0]!.id;
+  // What the page shows Otto of Maya's row, read as the page reads it.
+  const table = async () => {
+    const access = await loadAccess(t.db, w.otto.memberId);
+    const { members: rows, columns } = await loadOfficerTable(
+      t.db,
+      access,
+      await profileViewer(t.db, access),
+    );
+    return { columns, shown: rows.find((m) => m.id === maya)!.positionIds };
+  };
+  // His choice stays in the row through both saves.
+  const choice = { position: [chair, treasurer].join(",") };
+  const save = async ({ columns, shown }: Awaited<ReturnType<typeof table>>) =>
+    saveMemberRows(t.db, w.otto, [toRow(maya, choice, columns, shown)]);
+
+  const opened = await table();
+  expect(opened.shown).toEqual([chair]);
+  await setMemberPositions(t.db, w.olive, {
+    memberId: maya,
+    positionIds: [chair, secretary],
+    loaded: [chair],
+  });
+  expect(await save(opened)).toMatchObject({
+    saved: [],
+    failed: [
+      {
+        message:
+          "Their positions changed meanwhile. They hold Chair and Secretary now.",
+      },
+    ],
+  });
+  expect(await w.holdersOf(secretary)).toEqual([maya]);
+
+  expect(await save(await table())).toMatchObject({
+    saved: [maya],
+    failed: [],
+  });
+  expect(await w.holdersOf(chair)).toEqual([maya]);
+  expect(await w.holdersOf(treasurer)).toEqual([maya]);
+  expect(await w.holdersOf(secretary)).toEqual([]);
 });
 
 describeOnPostgres("Two saves of one position at the same moment", () => {

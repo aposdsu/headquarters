@@ -295,13 +295,17 @@ export type SaveRowsResult = {
   linked: string[];
 };
 
-// Placeholder copy, not yet worded by the designer.
+// "Chair, Historian and Treasurer": British English leaves out the last comma,
+// as the app does.
+const ALL_OF_THEM = new Intl.ListFormat("en-GB");
+
+/** A row's positions that someone else changed, with what they are now. */
 const holdsNow = (positions: string[]) =>
-  `This changed while you had it open. Positions now: ${
-    positions.length
-      ? positions.sort((a, b) => a.localeCompare(b)).join(", ")
-      : "none"
-  }.`;
+  `Their positions changed meanwhile. They hold ${
+    ALL_OF_THEM.format(positions.sort((a, b) => a.localeCompare(b))) || "none"
+  } now.`;
+
+// Placeholder copy, not yet worded by the designer.
 const FORBIDDEN = "You don't have permission to change this.";
 const GONE = "This can't be changed any more. Reload the page.";
 
