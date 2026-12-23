@@ -260,6 +260,97 @@ describe("How far someone has read when they send a message", () => {
   });
 });
 
+describe("Changing a message", () => {
+  const newest = async (
+    tab: Awaited<ReturnType<typeof tabOf>>,
+    chatId: string,
+  ) =>
+    (await tab.ask({ type: "open", chatId }, "chat")).items.findLast(
+      (item) => item.kind === "message",
+    )!;
+
+  it("keeps one reaction from each person, the most used first", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const { id: messageId } = await newest(tab, CHATS.formal);
+    const react = (memberId: string, emoji: string | null) =>
+      service.change(memberId, {
+        type: "react",
+        chatId: CHATS.formal,
+        messageId,
+        emoji,
+      });
+    expect(react(hannah, "😂")).toBeNull();
+    expect(react(noah, "🎉")).toBeNull();
+    expect(react(MEMBERS.priya, "🎉")).toBeNull();
+    expect(await newest(tab, CHATS.formal)).toMatchObject({
+      reactions: [
+        { emoji: "🎉", memberIds: [noah, MEMBERS.priya] },
+        { emoji: "😂", memberIds: [hannah] },
+      ],
+    });
+    react(noah, "😂");
+    react(MEMBERS.priya, null);
+    expect(await newest(tab, CHATS.formal)).toMatchObject({
+      reactions: [{ emoji: "😂", memberIds: [hannah, noah] }],
+    });
+    expect(react(jordan, "🎉")).toBe("not-found");
+  });
+
+  it("edits your own words for 5 minutes, and says so only when they changed", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const mine = say(CHATS.jordan, "See you their");
+    await tab.ask(mine, "sent");
+    const edit = (memberId: string, text: string) =>
+      service.change(memberId, {
+        type: "edit",
+        chatId: CHATS.jordan,
+        messageId: mine.messageId,
+        text,
+      });
+    expect(edit(maya, "See you their")).toBeNull();
+    expect(await newest(tab, CHATS.jordan)).toMatchObject({ editedAt: null });
+    expect(edit(jordan, "Not mine to change")).toBe("not-allowed");
+    expect(edit(maya, " ")).toBe("empty");
+    expect(edit(maya, "See you there")).toBeNull();
+    expect(await newest(tab, CHATS.jordan)).toMatchObject({
+      text: "See you there",
+      editedAt: Date.now(),
+    });
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+    expect(edit(maya, "Too late")).toBe("edit-too-late");
+  });
+
+  it("deletes your own for everyone, off the list and out of what's unread", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const { id: messageId } = await newest(tab, CHATS.jordan);
+    const remove = (memberId: string) =>
+      service.change(memberId, {
+        type: "delete",
+        chatId: CHATS.jordan,
+        messageId,
+      });
+    expect(remove(maya)).toBe("not-allowed");
+    expect(remove(jordan)).toBeNull();
+    expect(remove(jordan)).toBeNull();
+    await settle();
+    expect(tab.events.findLast((e) => e.type === "changed")).toMatchObject({
+      messages: [{ id: messageId, text: "", gone: "deleted" }],
+      chat: { you: { unread: 0 }, last: { id: messageId, text: "" } },
+    });
+    expect(
+      service.change(maya, {
+        type: "react",
+        chatId: CHATS.jordan,
+        messageId,
+        emoji: "🎉",
+      }),
+    ).toBe("gone");
+  });
+});
+
 describe("Mentions", () => {
   it("are kept only for people in the chat", async () => {
     const service = createStandIn();

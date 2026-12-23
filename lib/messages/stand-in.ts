@@ -1,8 +1,8 @@
 // A messages service that answers from memory, for building and testing screens
 // and HQ's side without the real one. It keeps to the same contract, asks the
 // same `may` and checks the same signatures. It does what every chat needs:
-// lists, opening, older messages, sending and reading. A command another
-// feature adds is refused.
+// lists, opening, older messages, sending and reading, reacting to a message,
+// and editing or deleting your own. Any other command is refused.
 //
 // It never goes to the live site: screens reach it through load-stand-in.ts.
 
@@ -70,7 +70,17 @@ type Message = {
   at: number;
   from: string;
   sent: Omit<CommandOf<"send">, "type" | "requestId" | "chatId" | "messageId">;
+  editedAt: number | null;
+  deleted: boolean;
+  /** Each person's, in the order they were made. */
+  reactions: Map<string, string>;
 };
+/** What a new message has none of yet. */
+const unchanged = () => ({
+  editedAt: null,
+  deleted: false,
+  reactions: new Map<string, string>(),
+});
 type SavedLine = {
   kind: "line";
   id: string;
@@ -105,6 +115,11 @@ type Tab = {
   set(state: ConnectionState): void;
 };
 
+type ChangeOf<T extends "react" | "edit" | "delete"> = Omit<
+  CommandOf<T>,
+  "requestId"
+>;
+
 export type StandIn = {
   /** A tab's connection for this member, already signed in. */
   connect(memberId: string): Connection;
@@ -114,6 +129,14 @@ export type StandIn = {
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
   /** Someone else writes, whatever the chat allows. */
   write(message: { chatId: string; from: string; text: string }): void;
+  /**
+   * Someone reacts, edits or deletes, as if from a tab of theirs. Answers why
+   * not when it's refused.
+   */
+  change(
+    memberId: string,
+    command: ChangeOf<"react"> | ChangeOf<"edit"> | ChangeOf<"delete">,
+  ): Refusal | null;
   /** Sends any event to a member's tabs, for what the stand-in doesn't do itself. */
   tell(memberId: string, event: MessagesEvent): void;
   /** What HQ's calls have left it holding, for tests. */
@@ -204,6 +227,7 @@ export function createStandIn({
     const quoted = chat.items.find((item) => item.id === messageId);
     if (quoted?.kind !== "message" || !canSee(person, quoted))
       return { state: "earlier", messageId };
+    if (quoted.deleted) return { state: "deleted", messageId };
     if (hasBlocked(person.memberId, quoted.from))
       return { state: "blocked", messageId };
     return {
@@ -225,7 +249,18 @@ export function createStandIn({
     const { id, n, at } = item;
     if (item.kind === "line")
       return { kind: "line", id, chatId: chat.id, n, at, line: item.line };
-    const { sent, from } = item;
+    const { sent, from, deleted, editedAt } = item;
+    if (deleted)
+      return {
+        ...itemView(chat, person, { ...item, deleted: false }),
+        text: "",
+        gone: "deleted",
+        replyTo: null,
+        mentions: [],
+        card: null,
+        poll: null,
+        reactions: [],
+      } as MessageView;
     return {
       kind: "message",
       id,
@@ -235,7 +270,7 @@ export function createStandIn({
       from,
       text: sent.text,
       gone: null,
-      editedAt: null,
+      editedAt,
       hidden: hasBlocked(person.memberId, from),
       silent: sent.silent ?? false,
       replyTo: sent.replyTo ? quoteOf(chat, person, sent.replyTo) : null,
@@ -251,8 +286,19 @@ export function createStandIn({
             endedAt: null,
           }
         : null,
-      reactions: [],
+      reactions: reactionsFor(person, item),
     };
+  }
+
+  /** The most used first, without anyone this member blocked. */
+  function reactionsFor(person: ChatPerson, { reactions }: Message) {
+    const by = new Map<string, string[]>();
+    for (const [memberId, emoji] of reactions)
+      if (!hasBlocked(person.memberId, memberId))
+        by.set(emoji, [...(by.get(emoji) ?? []), memberId]);
+    return [...by]
+      .map(([emoji, memberIds]) => ({ emoji, memberIds }))
+      .sort((a, b) => b.memberIds.length - a.memberIds.length);
   }
 
   function unreadOf(chat: Chat, person: ChatPerson): Message[] {
@@ -260,6 +306,7 @@ export function createStandIn({
     return visible(chat, person).filter(
       (item): item is Message =>
         item.kind === "message" &&
+        !item.deleted &&
         item.n > read &&
         item.from !== person.memberId &&
         !hasBlocked(person.memberId, item.from),
@@ -419,6 +466,12 @@ export function createStandIn({
       }
       case "send":
         return send(tab, chat, person, command);
+      case "react":
+      case "edit":
+      case "delete": {
+        const why = change(chat, person, command);
+        return why ? refuse(why) : { type: "done", requestId };
+      }
       case "read": {
         const upTo = items.find((item) => item.id === command.upTo);
         if (!upTo) return refuse("gone");
@@ -428,6 +481,70 @@ export function createStandIn({
       }
       default:
         return refuse("bad-request");
+    }
+  }
+
+  /** Changes a message, or says why not. */
+  function change(
+    chat: Chat,
+    person: ChatPerson,
+    command: Parameters<StandIn["change"]>[1],
+  ): Refusal | null {
+    const { memberId } = person;
+    const message = visible(chat, person).find(
+      (item) => item.id === command.messageId,
+    );
+    if (message?.kind !== "message") return "gone";
+    if (command.type === "delete") {
+      if (message.from !== memberId) return "not-allowed";
+      if (message.deleted) return null;
+      message.deleted = true;
+      tellChanged(chat, message);
+      return null;
+    }
+    if (message.deleted) return "gone";
+    if (command.type === "react") {
+      const why = whyNot(mayPerson(person), mayChat(chat), "react");
+      if (why) return why;
+      const { emoji } = command;
+      if ((message.reactions.get(memberId) ?? null) === emoji) return null;
+      message.reactions.delete(memberId);
+      if (emoji !== null) message.reactions.set(memberId, emoji);
+      tellChanged(chat, message);
+      return null;
+    }
+    if (message.from !== memberId) return "not-allowed";
+    const why = whyNot(mayPerson(person), mayChat(chat), "write");
+    if (why) return why;
+    if (now() > message.at + LIMITS.editMs) return "edit-too-late";
+    const { text } = command;
+    if (text.trim() === "" && !message.sent.event) return "empty";
+    if (text === message.sent.text) return null;
+    const mentions = command.mentions?.filter(
+      (one) => personIn(chat, one.memberId)?.inChat,
+    );
+    message.sent = { ...message.sent, text, mentions };
+    message.editedAt = now();
+    tellChanged(chat, message);
+    return null;
+  }
+
+  /**
+   * Tells everyone who may read a message how it is now. People who are out of
+   * the chat hear only that one is deleted, so its words leave their screens.
+   */
+  function tellChanged(chat: Chat, message: Message) {
+    for (const person of chat.state.people) {
+      if (!canSee(person, message)) continue;
+      if (!person.inChat && !message.deleted) continue;
+      for (const tab of tabsOf(person.memberId))
+        tab.tell({
+          type: "changed",
+          chatId: chat.id,
+          messages: [itemView(chat, person, message) as MessageView],
+          chat: chatView(chat, person),
+          people: null,
+        });
     }
   }
 
@@ -536,6 +653,7 @@ export function createStandIn({
         at: now(),
         from: tab.memberId,
         sent: { ...sent, mentions },
+        ...unchanged(),
       },
       tab,
     );
@@ -826,7 +944,8 @@ export function createStandIn({
       } else {
         const { from, at, text } = item;
         const id = `made-up-${i}`;
-        save(chat, { kind: "message", id, at, from, sent: { text } });
+        const sent = { text };
+        save(chat, { kind: "message", id, at, from, sent, ...unchanged() });
       }
     });
     // Everything but each chat's newest message has been read.
@@ -849,7 +968,14 @@ export function createStandIn({
       const chat = chats.get(chatId);
       if (!chat) throw new Error("The stand-in has no chat with that id.");
       const id = crypto.randomUUID();
-      save(chat, { kind: "message", id, at: now(), from, sent: { text } });
+      const sent = { text };
+      const at = now();
+      save(chat, { kind: "message", id, at, from, sent, ...unchanged() });
+    },
+    change(memberId, command) {
+      const chat = chats.get(command.chatId);
+      const person = chat && personIn(chat, memberId);
+      return person ? change(chat, person, command) : "not-found";
     },
     tell(memberId, event) {
       for (const tab of tabsOf(memberId)) tab.tell(event);
