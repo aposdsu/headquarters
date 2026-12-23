@@ -29,6 +29,7 @@ import { answersOnGoogle, googleEventId } from "./google/calendar-sync.ts";
 import {
   GoogleBadResponse,
   GoogleConnectionBroken,
+  GoogleNeedsPermission,
   GoogleRequestFailed,
   type GoogleDeps,
 } from "./google/client.ts";
@@ -277,7 +278,12 @@ export function readUpcomingGuestAnswers(deps: GoogleDeps = {}): DailyTask {
         await readGuestAnswers(db, id, deps);
       } catch (error) {
         // Nothing can be read until an admin connects the account again.
-        if (error instanceof GoogleConnectionBroken) return;
+        if (
+          error instanceof GoogleConnectionBroken ||
+          error instanceof GoogleNeedsPermission
+        ) {
+          return;
+        }
         // Google refusing one event says nothing about the next. Anything
         // else would fail for them all, each after its own retries.
         if (

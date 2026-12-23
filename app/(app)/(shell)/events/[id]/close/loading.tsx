@@ -37,7 +37,7 @@ export default function CloseEventLoading() {
           {[0, 1, 2].map((i) => (
             <li
               key={i}
-              className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:min-h-16 md:flex-row md:items-center md:gap-3"
+              className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:min-h-16 md:@min-[36rem]:flex-row md:@min-[36rem]:items-center md:@min-[36rem]:gap-3"
             >
               <div className="flex flex-1 items-center gap-3">
                 <div className={CIRCLE} />
@@ -49,7 +49,7 @@ export default function CloseEventLoading() {
               <div
                 className={cn(
                   PULSE,
-                  "h-10 w-full rounded-md md:w-[300px] md:shrink-0 lg:h-8",
+                  "h-10 w-full rounded-md lg:h-8 md:@min-[36rem]:w-[18.75rem] md:@min-[36rem]:shrink-0",
                 )}
               />
             </li>
@@ -73,7 +73,7 @@ export default function CloseEventLoading() {
                   <div className={cn(BAR, "w-20")} />
                 </td>
                 <td className="px-4 py-2">
-                  <div className={cn(PULSE, "h-8 w-[300px] rounded-md")} />
+                  <div className={cn(PULSE, "h-8 w-[18.75rem] rounded-md")} />
                 </td>
                 <td />
               </tr>
