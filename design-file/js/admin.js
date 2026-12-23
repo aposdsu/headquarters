@@ -98,7 +98,9 @@
     var rep = st.reply === 'bad' ? 'officers@aposdsu' : st.reply === 'empty' ? '' : 'officers@aposdsu.org';
     var reply = U.field({ label: 'Address for replies', opt: true, hint: 'When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn’t change with each term.', inp: { value: rep, ph: 'officers@yourchapter.org', state: st.reply === 'bad' ? 'error' : '' }, err: st.reply === 'bad' ? 'Enter an email address, like name@example.com.' : null }) +
       (st.reply === 'empty' ? '<div class="warn-line" style="margin:8px 0 0">' + I('circle-alert', 16) + '<span>Replies go to notifications@app.aposdsu.org, where nobody may read them.</span></div>' : '');
-    var tz = U.field({ label: 'Time zone', hint: 'Event times, due dates and the audit log use it.', inp: { value: st.overlay === 'tz' ? 'Mountain time (Denver)' : 'Pacific time (Los Angeles)', select: true } });
+    // st.givers: a time zone where today is another day, which would change who can change permissions
+    var refused = !st.givers ? '' : U.flash('danger', 'Only someone who can change permissions can choose Hawaii time now, because it’s a different day there and that changes who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>';
+    var tz = U.field({ label: 'Time zone', hint: 'Event times, due dates and the audit log use it.', inp: { value: st.givers ? 'Hawaii time' : st.overlay === 'tz' ? 'Mountain time (Denver)' : 'Pacific time (Los Angeles)', select: true } });
     var prev = logo === 'uploaded' || logo === 'notsquare' ? '<span class="logo-prev ad-logo">' + window.M1.logo(48, { k: 0.86, r: 6 / 28 }) + '</span>' : '<span class="logo-prev">' + U.mark(48) + '</span>';
     var under = { placeholder: 'Using the placeholder mark', uploaded: 'Your chapter’s logo', notsquare: 'Your chapter’s logo' }[logo];
     var logoCtl;
@@ -118,7 +120,7 @@
       : st.overlay === 'tz' ? confirmIt(ctx, { title: 'Change the time zone to Mountain time?', text: '38 upcoming events keep the moment they start, so a 7:00 PM event will show as 8:00 PM. Reminders and due dates follow the new time too.', go: 'Change time zone', green: true, act: 'toast:Saved.' })
       : st.overlay === 'domchange' ? confirmIt(ctx, { title: 'Change the Google Workspace domain?', text: '3 position accounts are on @aposdsu.org. They keep working, but new position accounts must be on @newchapter.org.', go: 'Change domain', green: true, act: 'toast:Saved.' })
       : st.overlay === 'domclear' ? confirmIt(ctx, { title: 'Clear the Google Workspace domain?', text: '3 position accounts are on @aposdsu.org. They keep working, but nobody can set a position account until a domain is set.', go: 'Clear domain', green: true, act: 'toast:Saved.' }) : '';
-    return frame(ctx, CH, 'general', 'General', '<div class="form ad-form">' + name + reply + tz + logoF + color + domain + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast === 'reply' ? U.toast('Saved. Replies go to officers@aposdsu.org.') : st.toast, warn: st.gbroken ? { google: ['danger', 'Sending account disconnected'] } : st.noTreasurer ? { positions: ['attention', 'No Treasurer chosen'] } : st.calCant ? { calendars: ['attention', 'Gamma Omicron can’t be read'] } : null });
+    return frame(ctx, CH, 'general', 'General', refused + '<div class="form ad-form">' + name + reply + tz + logoF + color + domain + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast === 'reply' ? U.toast('Saved. Replies go to officers@aposdsu.org.') : st.toast, warn: st.gbroken ? { google: ['danger', 'Sending account disconnected'] } : st.noTreasurer ? { positions: ['attention', 'No Treasurer chosen'] } : st.calCant ? { calendars: ['attention', 'Gamma Omicron can’t be read'] } : null });
   };
 
   // A "…" menu anchored to its button, so it sits 4px under it wherever the row is. items: [text, act, danger] or '-'.

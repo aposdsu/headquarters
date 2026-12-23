@@ -526,12 +526,14 @@
       var CL = { two: [['Location', '#', 'Priya Raman changed it to Mariner’s Point.'], ['Description', '#', 'Priya Raman changed it.']], one: [['Description', '#', 'Priya Raman changed it.']], own: [['Attendance limit', '#', 'You changed it to 20 in another window.']] }[st.clash] || [], own = st.clash === 'own';
       var clB = function (t, p, act) { return U.btn(t, { size: d ? 'sm' : 'md', aria: t + ' for ' + p, act: act }); };
       var clNews = '<a href="#" class="ul">Date and time</a>, <a href="#ev-checkin" class="ul">Check-in</a>';
+      // A part that took the other change keeps its row until the save, for the way back
+      var clDone = '<li><span><a href="#" class="ul">Location</a>: now has Priya Raman’s change.</span><span class="evf-clash-b">' + clB('Put mine back', 'Location', 'ev:set:clash:' + (st.clash === 'one' ? 'one' : 'chosen')) + '</span></li>';
       var clRest = function (i) { return i || CL.length < 2 ? 'chosen' : 'one'; };
-      errFlash = (st.clash === 'chosen' ? U.flash('info', 'Nothing is saved yet. Save when you’re ready.', 'These also show the latest: ' + clNews)
+      errFlash = (st.clash === 'chosen' ? U.flash('info', 'Nothing is saved yet. Save when you’re ready.', '', { extra: '<ul class="evf-clash">' + clDone + '</ul><div class="f-2nd" style="margin-top:12px">These also show the latest: ' + clNews + '</div>' })
         : U.flash('danger', '<b>This changed while you had it open, so nothing was saved.</b>', st.clash === 'latest' ? 'What you typed is still here. This now shows the latest: <a href="#ev-checkin" class="ul">Check-in</a>' : 'What you typed is still here. Choose which to keep.',
-          { extra: st.clash === 'latest' ? '<div style="margin-top:8px"><a href="#ev-checkin" class="ul">Check-in closes: check-in has to be open for at least 30 minutes. Choose a later time.</a></div>' : '<ul class="evf-clash">' + CL.map(function (c, i) { return '<li><span><a href="' + c[1] + '" class="ul">' + c[0] + '</a>: ' + esc(c[2]) + '</span><span class="evf-clash-b">' + clB(own ? 'Use that' : 'Use theirs', c[0], 'ev:set:clash:' + clRest(i)) + clB(own ? 'Keep this' : 'Keep mine', c[0], 'ev:set:clash:' + clRest(i)) + '</span></li>'; }).join('') + '</ul>' + (own ? '' : '<div class="f-2nd" style="margin-top:12px">These also show the latest: ' + clNews + '</div>') })) + '<div style="height:16px"></div>';
+          { extra: st.clash === 'latest' ? '<div style="margin-top:8px"><a href="#ev-checkin" class="ul">Check-in closes: check-in has to be open for at least 30 minutes. Choose a later time.</a></div>' : '<ul class="evf-clash">' + (st.clash === 'one' ? clDone : '') + CL.map(function (c, i) { return '<li><span><a href="' + c[1] + '" class="ul">' + c[0] + '</a>: ' + esc(c[2]) + '</span><span class="evf-clash-b">' + clB(own ? 'Use that' : 'Use theirs', c[0], 'ev:set:clash:' + clRest(i)) + clB(own ? 'Keep this' : 'Keep mine', c[0], 'ev:set:clash:' + clRest(i)) + '</span></li>'; }).join('') + '</ul>' + (own ? '' : '<div class="f-2nd" style="margin-top:12px">These also show the latest: ' + clNews + '</div>') })) + '<div style="height:16px"></div>';
     }
-    if (st.clash === 'one') main = main.split('De Anza Cove, 3000 N Mission Bay Dr, San Diego').join('Mariner’s Point, San Diego'); // theirs, just used
+    if (st.clash === 'one' || st.clash === 'chosen') main = main.split('De Anza Cove, 3000 N Mission Bay Dr, San Diego').join('Mariner’s Point, San Diego'); // theirs, just used
     var sugFlash = sug && !edit ? U.flash('info', 'An officer approves new events before they go on the calendar.', 'Until then, only you and the officers who approve events can see it.') + '<div style="height:16px"></div>' : '';
     var form = errFlash + sugFlash + top + (d ? '<div class="evf-cols"><div class="evf-main">' + tabs + main + danger + '</div><aside class="evf-side" aria-label="Who, where it shows, people and sign-ups">' + side + '</aside></div>'
       : tabs + main + '<div class="evf-side">' + side + '</div>' + danger);
@@ -562,7 +564,7 @@
     } else if (st.overlay === 'cancel' || st.overlay === 'delete') {
       overlay = eventOverlay(ctx, { overlay: st.overlay, repeat: f.rep !== 'none' }, findEvent('e1'), 'none', []).replace('ev:cancelled', 'ev:fcancelled');
     }
-    return { nav: 'events', back: back, body: head + '<div class="evf">' + form + '</div>', overlay: overlay, toast: st.toast === 'theirs' ? U.toast('Location now has Priya Raman’s change.', 'ok', 'Undo') : st.toast, actionBar: bar };
+    return { nav: 'events', back: back, body: head + '<div class="evf">' + form + '</div>', overlay: overlay, toast: st.toast, actionBar: bar };
   };
   // Find a time, from Free time (Free time and the create-event form › On the create-event form).
   S.eventHeat = function (ctx, st) { return S.eventForm(ctx, mix({ tab: 'find' }, st)); };

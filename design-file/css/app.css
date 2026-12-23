@@ -760,18 +760,28 @@
 /* time grid (Day, 3 days and Week): a 44px gutter and 56px hours on phones, 52px and 48px elsewhere (the hour height comes from calendar.js) */
 .app-ui .cal-tg { --gut: 52px; --hr: 48px; }
 .app-ui.sz-phone .cal-tg { --gut: 44px; --hr: 56px; }
-.app-ui .cal-tg-head { display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
+.app-ui .cal-tg-head { display: grid; grid-template-columns: var(--gut) var(--cols); background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
 /* Each day header is one line, 32px: "Sun 14" in label type, the number 600. On phones in 3 days, "Sun" over "14". */
 .app-ui .cal-tg-head > div { height: 32px; padding: 0 4px; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); border-left: 1px solid var(--border-muted); min-width: 0; }
-.app-ui .cal-tg-head > div.two { height: 48px; flex-direction: column; gap: 0; }
+.app-ui .cal-hd { display: inline-flex; align-items: center; gap: 4px; }
+/* A week or day too crowded for the screen (DESIGN.md › Calendar time grid › Crowded days) */
+.app-ui .cal-tg.wide { position: relative; overflow: hidden; }
+.app-ui .cal-tg.wide .cal-scroll { overflow: auto; scroll-padding: 40px 12px 8px calc(var(--gut) + 8px); }
+.app-ui .cal-tg.wide .cal-pin { position: sticky; top: 0; z-index: 3; background: var(--canvas); box-shadow: 0 -2px 0 var(--canvas-subtle); }
+.app-ui .cal-tg.wide .cal-col { isolation: isolate; }
+.app-ui .cal-tg.wide .cal-gut { position: sticky; left: 0; z-index: 2; background: var(--canvas); box-shadow: 1px 0 0 var(--border-default); }
+.app-ui .cal-tg.wide .cal-tg-head > div:first-child, .app-ui .cal-tg.wide .cal-allday > div:first-child { position: sticky; left: 0; z-index: 2; background: var(--canvas-subtle); box-shadow: 1px 0 0 var(--border-default); }
+.app-ui .cal-tg.wide .cal-allday > div:first-child { background: var(--canvas); }
+.app-ui .cal-tg.wide .cal-hd { position: sticky; left: calc(var(--gut) + 8px); right: 8px; }
+.app-ui .cal-tg.wide::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 12px; background: linear-gradient(to left, var(--scroll-fade), transparent); pointer-events: none; z-index: 4; }
 .app-ui .cal-tg-head > div:first-child { border-left: 0; }
 .app-ui .cal-tg-head b { display: inline-grid; place-items: center; height: 24px; color: var(--fg-default); font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-ui .cal-tg-head b.today { min-width: 24px; border-radius: 9999px; background: var(--accent-emphasis); color: var(--on-emphasis); }
-.app-ui .cal-allday { display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); border-bottom: 1px solid var(--border-default); }
+.app-ui .cal-allday { display: grid; grid-template-columns: var(--gut) var(--cols); border-bottom: 1px solid var(--border-default); }
 .app-ui .cal-allday > div { padding: 2px; border-left: 1px solid var(--border-muted); min-width: 0; }
 .app-ui .cal-allday > div:first-child { border-left: 0; }
 .app-ui .cal-scroll { height: calc(var(--hr) * 12); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-default) transparent; }
-.app-ui .cal-tg-body { position: relative; display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); height: calc(var(--hr) * 24); }
+.app-ui .cal-tg-body { position: relative; display: grid; grid-template-columns: var(--gut) var(--cols); height: calc(var(--hr) * 24); }
 .app-ui .cal-gut { position: relative; }
 .app-ui .cal-gut span { position: absolute; right: 4px; transform: translateY(-50%); font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); white-space: nowrap; }
 .app-ui.sz-desktop .cal-gut span, .app-ui.sz-tablet .cal-gut span { right: 8px; }
@@ -3440,6 +3450,7 @@
 .app-ui.sz-phone .ev-page.fill .cal-weeks > .cal-week { flex: 1 1 0; min-height: 0; }
 /* Events › Swiping (phones): the browser keeps vertical scrolling of the hours; sideways (and Month's up and down) is the swipe */
 .app-ui.sz-phone .ev-page.v-day .cal-tg, .app-ui.sz-phone .ev-strip { touch-action: pan-y; }
+.app-ui.sz-phone .ev-page.v-day .cal-tg.wide { touch-action: pan-x pan-y; }
 .app-ui.sz-phone .ev-page.v-month .cal-weeks { touch-action: none; }
 .app-ui .sw-clip { position: relative; overflow: hidden; }
 .app-ui .sw-peer { position: absolute; margin: 0; pointer-events: none; }

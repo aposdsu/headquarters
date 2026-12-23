@@ -188,8 +188,9 @@ window.U = (function () {
     return '<div class="banner ' + v + '" role="' + (v === 'danger' ? 'alert' : 'status') + '">' + I(o.icon || FLASH_ICON[v] || 'info', 16) + '<div class="bn-t">' + text + '</div>' +
       (o.dismiss ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'md', act: o.dismissAct || 'toast:Dismissed.' }) : '') + '</div>';
   }
-  function toast(text, kind, action) {
-    return '<div class="toast" role="status">' + (kind === 'error' ? I('circle-alert', 16, 'bad') : kind === 'info' ? I('info', 16, 'muted') : I('check', 16, 'ok')) + '<span>' + esc(text) + '</span>' + (action ? btn(action, { v: 'invisible', size: 'sm', act: 'undo', cls: 'act' }) : '') + (kind === 'error' || kind === 'info' ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'sm', act: 'dismiss-toast' }) : '') + '</div>';
+  // keys: the last thing pressed was a key, so the shortcut to Undo shows
+  function toast(text, kind, action, keys) {
+    return '<div class="toast" role="status">' + (kind === 'error' ? I('circle-alert', 16, 'bad') : kind === 'info' ? I('info', 16, 'muted') : I('check', 16, 'ok')) + '<span>' + esc(text) + '</span>' + (action ? btn(action, { v: 'invisible', size: 'sm', act: 'undo', cls: 'act' }) + (keys ? '<kbd class="kbd" aria-hidden="true">Alt+T</kbd><span class="sr-only">Press Alt+T, then Enter, to undo.</span>' : '') : '') + (kind === 'error' || kind === 'info' ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'sm', act: 'dismiss-toast' }) : '') + '</div>';
   }
   function fact(icon, value, second, o) {
     o = o || {};
