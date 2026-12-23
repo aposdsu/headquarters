@@ -72,7 +72,8 @@ const resetting = new WeakMap<Request, { id: string; email: string }>();
 /** Better Auth's before hook: finds whose reset link it is, while it can. */
 export async function rememberWhoResets(ctx: HookContext) {
   if (ctx.path !== "/reset-password" || !ctx.request) return;
-  const token = (ctx.body as { token?: unknown } | null)?.token;
+  const token =
+    (ctx.body as { token?: unknown } | null)?.token || ctx.query?.token;
   if (typeof token !== "string") return;
   const { internalAdapter } = ctx.context;
   const link = await internalAdapter.findVerificationValue(

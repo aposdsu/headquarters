@@ -207,6 +207,19 @@ it("sends one email for a password set from a link they asked for", async () => 
   expect(await signsIn(p.email, SECOND)).toBe(true);
 });
 
+it("sends it when the link's token comes in the address, too", async () => {
+  const p = await person("jordan@example.test");
+  await askForLink(p.email);
+  const [mail] = await rows(RESET_EMAIL_KIND);
+  const token = new URL(String(mail!.payload.url)).pathname.split("/").pop();
+  const set = await post(`/reset-password?token=${token}`, {
+    newPassword: SECOND,
+  });
+  expect(set.status).toBe(200);
+  expect((await deliver()).sent.map((e) => e.to.address)).toEqual([p.email]);
+  expect(await signsIn(p.email, SECOND)).toBe(true);
+});
+
 it("sends it once the member uses the link an officer's reset sent, not before", async () => {
   const officer = await person("officer@example.test", "Alex");
   await t.db.insert(admins).values({ memberId: officer.id });
