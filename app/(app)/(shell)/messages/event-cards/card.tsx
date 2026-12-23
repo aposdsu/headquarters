@@ -78,6 +78,7 @@ export function EventInChat({
       ) : (
         <Bubble
           text={addressOf(id)}
+          href={addressOf(id)}
           mine={mine}
           first={!message.text.trim()}
           last

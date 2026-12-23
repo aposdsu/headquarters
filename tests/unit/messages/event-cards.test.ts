@@ -78,6 +78,18 @@ describe("reading the events on cards", () => {
     expect(asked).toHaveLength(2);
   });
 
+  it("reads cards that come a moment apart in one request, without waiting for ever", async () => {
+    const { store, asked, settle } = cards();
+    const ids = Array.from({ length: 12 }, (_, i) => `e${i}`);
+    for (const id of ids) {
+      store.look(id);
+      await vi.advanceTimersByTimeAsync(80);
+    }
+    expect(asked).toEqual([ids.slice(0, 10)]);
+    await settle();
+    expect(asked).toEqual([ids.slice(0, 10), ids.slice(10)]);
+  });
+
   it("asks nothing by itself, and again only for a card that comes back after 5 minutes", async () => {
     const { store, asked, settle } = cards();
     store.look("e1");

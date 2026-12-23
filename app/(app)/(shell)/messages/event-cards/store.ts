@@ -13,8 +13,8 @@ export const ADDRESS = "/api/messages/events";
 export const inTime = () => AbortSignal.timeout(15_000);
 /** An answer older than this is read again when its card comes back on screen. */
 const FRESH_MS = 5 * 60_000;
-/** Cards this close together go in one request. */
-const TOGETHER_MS = 30;
+/** Cards that come no further apart than this go in one request. */
+const TOGETHER_MS = 100;
 
 export type Known = {
   /** Null when there's nothing to show but the link. */
@@ -117,7 +117,9 @@ export function createEventCards({
       if (reading.has(id) || (readAt !== null && now() - readAt < FRESH_MS))
         return;
       wanted.add(id);
-      timer ??= setTimeout(askForWanted, TOGETHER_MS);
+      if (timer) clearTimeout(timer);
+      if (wanted.size === EVENTS_AT_ONCE) askForWanted();
+      else timer = setTimeout(askForWanted, TOGETHER_MS);
     },
     /** Reads it again, whenever it was last read. */
     lookAgain(id: string) {

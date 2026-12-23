@@ -285,11 +285,14 @@ function Content({
 /** Words in a bubble, for a part that draws a message in its own way too. */
 export function Bubble({
   text,
+  href,
   mine,
   first,
   last,
 }: {
   text: string;
+  /** Where all of it leads, when it's one link. */
+  href?: string;
   mine: boolean;
   first: boolean;
   last: boolean;
@@ -309,22 +312,23 @@ export function Bubble({
           : [!first && "rounded-tl-md", !last && "rounded-bl-md"],
       )}
     >
-      {pieces(start ?? text).map((piece, i) =>
-        piece.href ? (
-          <a
-            key={i}
-            href={piece.href}
-            {...(piece.newTab && {
-              target: "_blank",
-              rel: "noopener noreferrer",
-            })}
-            className="underline underline-offset-3 focus-visible:outline-current"
-          >
-            {piece.text}
-          </a>
-        ) : (
-          <Fragment key={i}>{piece.text}</Fragment>
-        ),
+      {(href ? [{ text, href, newTab: true }] : pieces(start ?? text)).map(
+        (piece, i) =>
+          piece.href ? (
+            <a
+              key={i}
+              href={piece.href}
+              {...(piece.newTab && {
+                target: "_blank",
+                rel: "noopener noreferrer",
+              })}
+              className="underline underline-offset-3 focus-visible:outline-current"
+            >
+              {piece.text}
+            </a>
+          ) : (
+            <Fragment key={i}>{piece.text}</Fragment>
+          ),
       )}
       {start !== null && (
         <button
