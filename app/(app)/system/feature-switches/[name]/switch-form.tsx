@@ -258,7 +258,12 @@ export function SwitchForm({
             {asked && terms && (
               <div className="flex flex-col gap-3">
                 {changed?.message && (
-                  <Flash ref={changedNotice} tabIndex={-1} variant="danger">
+                  <Flash
+                    ref={changedNotice}
+                    tabIndex={-1}
+                    variant="danger"
+                    className="focus-inside"
+                  >
                     <span className="block font-semibold">
                       {changed.message}
                     </span>
