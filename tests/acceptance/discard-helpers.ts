@@ -1,9 +1,9 @@
 // A dialog or sheet with something unsaved in it asks before Escape, the x or
 // the backdrop closes it. The question takes the form's place in the same
 // dialog, so while it's asked the dialog is found by the question's name.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "../support/test";
-import { click } from "./shell-helpers";
+import { click, openMenu } from "./shell-helpers";
 
 export const discardQuestion = (page: Page) =>
   page
@@ -34,3 +34,31 @@ export const expectNoDialog = (page: Page) =>
   expect(
     page.getByRole("dialog").or(page.getByRole("alertdialog")),
   ).toHaveCount(0);
+
+// Not page.goBack(), which waits for a navigation that may never come.
+export const back = (page: Page) => page.evaluate(() => history.back());
+
+/** Presses the button and goes Back at once, while its dialog is still fading. */
+export const clickThenBack = (button: Locator) =>
+  button.evaluate((el: HTMLElement) => {
+    el.click();
+    history.back();
+  });
+
+/** Reaches a Money tab by links, so Back has somewhere to go within the app. */
+export async function openMoneyByLinks(
+  page: Page,
+  tab: "Dues and fees" | "Ledger",
+) {
+  await page.goto("/");
+  const menu = await openMenu(page);
+  await click(
+    menu
+      .getByRole("link", { name: "Money", exact: true })
+      .filter({ visible: true })
+      .first(),
+  );
+  await expect(page).toHaveURL(/\/money$/);
+  await click(page.getByRole("tab", { name: tab }));
+  await expect(page).toHaveURL(/\/money\?tab=/);
+}

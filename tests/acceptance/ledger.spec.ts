@@ -10,7 +10,13 @@ import {
 } from "./ledger-helpers";
 import { choose } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
-import { answerDiscard, expectNoDialog } from "./discard-helpers";
+import {
+  answerDiscard,
+  back,
+  discardQuestion,
+  expectNoDialog,
+  openMoneyByLinks,
+} from "./discard-helpers";
 
 // The ledger in the browser at phone and desktop width. What each action does
 // with the numbers is in ledger.test.ts.
@@ -112,7 +118,7 @@ test("Confirm the Add entry dialog asks for money in or out, and refuses a bad a
   );
 });
 
-test("Confirm opening an entry lets the Treasurer change it, and deleting it asks first and then takes it off the ledger, while a cancelled delete keeps a changed note that closing then asks about", async ({
+test("Confirm opening an entry lets the Treasurer change it, and deleting it asks first and then takes it off the ledger, while a cancelled delete keeps a changed note that closing then asks about, the browser's Back on the delete question over a changed entry asks too, and leaves the page over an unchanged one", async ({
   context,
   page,
 }, testInfo) => {
@@ -127,7 +133,7 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
     note: `Paper ${t}`,
   });
   await signIn(context, keeper.email);
-  await page.goto(LEDGER);
+  await openMoneyByLinks(page, "Ledger");
   await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category });
   await click(main(page).getByText(`Paper ${t}`));
   const dialog = page.getByRole("dialog", { name: "Edit entry" });
@@ -151,6 +157,41 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await answerDiscard(page, "Discard");
   await expectNoDialog(page);
 
+  const address = page.url();
+  const question = confirm.getByText("Delete this entry?");
+  const remove = dialog.getByRole("button", { name: "Delete entry…" });
+  await click(main(page).getByText(`Paper ${t}`));
+  await note.fill(`Card stock ${t}`);
+  await click(remove);
+  await expect(question).toBeVisible();
+  await back(page);
+  await expect(discardQuestion(page)).toBeVisible();
+  await expect(page).toHaveURL(address);
+  await answerDiscard(page, "Keep editing");
+  await expect(question).toBeVisible();
+  // Escape there goes back to the form without asking.
+  await page.keyboard.press("Escape");
+  await expect(note).toHaveValue(`Card stock ${t}`);
+  await expect(discardQuestion(page)).toHaveCount(0);
+  await click(remove);
+  await expect(question).toBeVisible();
+  await back(page);
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(page).toHaveURL(address);
+  // Neither saved nor deleted.
+  await expect(main(page).getByText(`Paper ${t}`)).toBeVisible();
+
+  // Nothing changed: Back leaves the page.
+  await click(main(page).getByText(`Paper ${t}`));
+  await click(remove);
+  await expect(question).toBeVisible();
+  await back(page);
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expectNoDialog(page);
+
+  await openMoneyByLinks(page, "Ledger");
+  await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category });
   await click(main(page).getByText(`Paper ${t}`));
   await click(dialog.getByRole("button", { name: "Delete entry…" }));
   await expect(confirm.getByText("Delete this entry?")).toBeVisible();
