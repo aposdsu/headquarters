@@ -35,6 +35,9 @@ it("names the roles and switches an account type has, which deleting it takes aw
     { name: "chapter-setup", state: "everyone" },
     { name: "blog", state: "some" },
     { name: "carpools", state: "some" },
+    // Still remembering who was chosen, from when they were on for some.
+    { name: "store", state: "everyone" },
+    { name: "dues", state: "off" },
   ]);
   const [officer] = await t.db
     .insert(members)
@@ -79,6 +82,8 @@ it("names the roles and switches an account type has, which deleting it takes aw
   await t.db.insert(featureSwitchAudience).values([
     { switchName: "carpools", accountTypeId: associate!.id },
     { switchName: "blog", accountTypeId: associate!.id },
+    { switchName: "store", accountTypeId: associate!.id },
+    { switchName: "dues", accountTypeId: associate!.id },
   ]);
 
   expect(await givenToAccountTypes(t.db)).toEqual({

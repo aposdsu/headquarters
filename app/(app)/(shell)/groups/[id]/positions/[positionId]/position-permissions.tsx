@@ -56,7 +56,7 @@ export function PositionPermissions({
   positionName: string;
   /** This term's holders. */
   holderCount: number;
-  /** The names of those who are admins, who keep every permission. */
+  /** Those who are admins, who keep every permission; none unless `editable`. */
   adminHolders: string[];
   /** Each grant that reaches the position this term. */
   roles: { id: string; roleId: string; roleName: string; meta: string }[];

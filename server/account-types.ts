@@ -3,6 +3,7 @@ import type { Database } from "./db/index.ts";
 import {
   accountTypes,
   featureSwitchAudience,
+  featureSwitches,
   grants,
   memberAccountTypes,
   members,
@@ -75,7 +76,8 @@ export type GivenToType = { roles: string[]; switches: string[] };
 
 /**
  * What each account type was given, by its id; one given nothing is left out.
- * A role given to it in several terms is named once.
+ * A role given to it in several terms is named once, and only switches that go
+ * by who was chosen: one that's off or on for everyone doesn't change.
  */
 export async function givenToAccountTypes(
   db: Database,
@@ -93,7 +95,16 @@ export async function givenToAccountTypes(
         name: featureSwitchAudience.switchName,
       })
       .from(featureSwitchAudience)
-      .where(isNotNull(featureSwitchAudience.accountTypeId)),
+      .innerJoin(
+        featureSwitches,
+        eq(featureSwitches.name, featureSwitchAudience.switchName),
+      )
+      .where(
+        and(
+          isNotNull(featureSwitchAudience.accountTypeId),
+          eq(featureSwitches.state, "some"),
+        ),
+      ),
   ]);
   const all: Record<string, GivenToType> = {};
   const of = (id: string | null) => (all[id!] ??= { roles: [], switches: [] });
