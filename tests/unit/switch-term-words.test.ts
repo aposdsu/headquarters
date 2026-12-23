@@ -52,6 +52,13 @@ it("says the choice is final the first time, and still stands after that", () =>
     before: "HQ leaves the term that's under way as it is:",
     after,
   });
+  // Nothing to choose, for terms that aren't all under way.
+  expect(questionWords([left("first")]).before).toBe(
+    "HQ leaves this term as it is:",
+  );
+  expect(questionWords([left("under-way"), left("first")]).before).toBe(
+    "HQ leaves these terms as they are:",
+  );
   expect(
     questionWords([
       term("Fall 2027", { what: "carry", settledOn: "2027-03-15" }),
@@ -84,6 +91,12 @@ describe("a term's line", () => {
     );
     expect(termLine(left("began-while-off"))).toBe(
       "Left as it is: it began while this was off",
+    );
+    expect(termLine(left("first"))).toBe(
+      "Left as it is: no term before it has anything set up",
+    );
+    expect(termLine(left("source-deleted"))).toBe(
+      "Left as it is: the term before it was deleted",
     );
   });
 
