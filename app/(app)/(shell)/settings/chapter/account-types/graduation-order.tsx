@@ -38,17 +38,24 @@ function OrderForm({ types, saved }: Props) {
   // What it was picked from. When the saved order changes, it shows that one,
   // unless something is picked and not saved yet.
   const [from, setFrom] = useState(saved.accountTypeIds);
-  if (!same(from, saved.accountTypeIds)) {
-    setFrom(saved.accountTypeIds);
-    if (same(picked, from)) setOrder(saved.accountTypeIds);
-  }
+  /** Someone else saved another order under what's picked. */
+  const [behind, setBehind] = useState(false);
   const [saving, setSaving] = useState(false);
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why, reload } = useRefusedSave({ className: "mt-4" });
 
   const byId = new Map(types.map((t) => [t.id, t]));
   // A type deleted from the list above leaves the order too.
-  const order = picked.filter((id) => byId.has(id));
+  const listed = (ids: string[]) => ids.filter((id) => byId.has(id));
+  const order = listed(picked);
+  if (!same(from, saved.accountTypeIds)) {
+    setFrom(saved.accountTypeIds);
+    if (same(picked, from)) setOrder(saved.accountTypeIds);
+    // Not when it only lost a type that was deleted, or is what they saved.
+    else if (!same(listed(from), saved.accountTypeIds)) {
+      setBehind(!same(order, saved.accountTypeIds));
+    }
+  }
   const leaving = useAskBeforeLeaving({
     changed: !same(order, saved.accountTypeIds),
     saving,
@@ -87,6 +94,7 @@ function OrderForm({ types, saved }: Props) {
         throw new Error(result.error);
       }
       toast.success("Saved.");
+      setBehind(false);
       showLatest();
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -104,7 +112,13 @@ function OrderForm({ types, saved }: Props) {
         The order Graduate members moves people along, like Potential New Member
         to Active to Alumni.
       </p>
-      <KeptNotice busy={saving} toasts reload={reload} className="mt-4" />
+      <KeptNotice
+        busy={saving}
+        toasts
+        reload={reload}
+        changed={behind}
+        className="mt-4"
+      />
       {why}
 
       <section

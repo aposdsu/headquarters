@@ -145,6 +145,7 @@ export function KeptNotice({
   busy,
   toasts = false,
   reload = false,
+  changed = false,
   className = "mb-4",
 }: {
   thing?: string;
@@ -156,9 +157,13 @@ export function KeptNotice({
    * again, so "your version replaces theirs" stays away.
    */
   reload?: boolean;
+  /** The form itself kept what they chose when the latest page came. */
+  changed?: boolean;
   className?: string;
 }) {
-  const { notice: found, loadLatest, refusals } = useKeptPage();
+  const kept = useKeptPage();
+  const { loadLatest, refusals } = kept;
+  const found = kept.notice ?? (changed ? "changed" : null);
   const notice = reload && found === "changed" ? null : found;
   const flash = useRef<HTMLDivElement>(null);
   const saved = useRef(false);
