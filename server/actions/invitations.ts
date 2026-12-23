@@ -27,7 +27,7 @@ const name = (what: string) =>
 const email = z
   .string()
   .trim()
-  .max(254)
+  .max(254, "Enter an email address, like name@example.com.")
   .pipe(z.email("Enter an email address, like name@example.com."));
 
 /** Refuses an address another member already has, naming them. */

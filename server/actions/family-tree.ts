@@ -7,6 +7,7 @@ import {
   type TreeIndex,
   type TreeLink,
 } from "../../lib/family-tree.ts";
+import { loadTreeNames } from "../family-tree.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
@@ -54,6 +55,7 @@ function rules(links: TreeLink[]): TreeIndex {
       status: null,
       pnmClass: null,
       classStart: null,
+      order: 0,
     })),
     links,
     families: [],
@@ -69,7 +71,9 @@ async function names(tx: Database, ids: string[]) {
 
 const ownBig = "A member can't be their own big.";
 
-const below = (big: MemberName, little: MemberName) =>
+type Named = Pick<MemberName, "name" | "firstName">;
+
+const below = (big: Named, little: Named) =>
   `${big.name} can't be ${little.firstName}'s big, because ${big.firstName} is already below ${little.firstName} in the tree.`;
 
 /**
@@ -99,10 +103,10 @@ async function replaceLinks(
   const links = await allLinks(tx);
   const tree = rules(links);
   for (const id of ids) {
-    const [big, little] =
-      side === "bigs" ? [people.get(id)!, member] : [member, people.get(id)!];
-    if (tree.isBelow(big.id, little.id)) {
-      throw new InvalidInput(side, below(big, little));
+    const [big, little] = side === "bigs" ? [id, memberId] : [memberId, id];
+    if (tree.isBelow(big, little)) {
+      const said = await loadTreeNames(tx, [big, little]);
+      throw new InvalidInput(side, below(said.get(big)!, said.get(little)!));
     }
   }
 

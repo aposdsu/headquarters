@@ -1,5 +1,6 @@
 import { ChevronRight, ClipboardList, Plus } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
@@ -21,7 +22,6 @@ import {
   termTargets,
 } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
-import { NoPermission } from "../settings/frame";
 import { amountFigure, KIND_WORDS, outsideCreditLine } from "./figures";
 import { NeedsJavaScript } from "./needs-javascript";
 import { ManagedTasks, NewTask } from "./managed-tasks";
@@ -60,13 +60,9 @@ export default async function RequirementsPage({ searchParams }: Props) {
     ? await viewManagedTasks(db, actor, { termId: term.id })
     : null;
   const tasks = managed?.ok ? managed.data : null;
-  if (!access || (!seesRequirements && !tasks)) {
-    return (
-      <Page title="Manage requirements" width="list">
-        <NoPermission />
-      </Page>
-    );
-  }
+  // Falling-behind notices used to open this page, so a member with nothing to
+  // manage goes to their own Requirements page.
+  if (!access || (!seesRequirements && !tasks)) redirect("/tasks");
   const makesTasks = can(access, "create-tasks");
   const tab: ManageTab =
     !seesRequirements || (tasks && askedTab === "tasks")

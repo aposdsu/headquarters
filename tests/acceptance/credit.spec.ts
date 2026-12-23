@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { closeEvent, saveDecisions } from "../../server/actions/closing.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
@@ -12,6 +13,7 @@ import {
   roles,
 } from "../../server/db/schema.ts";
 import { makeMember, tag, THIS_TERM } from "./roster-helpers";
+import { endedEvent } from "./closing-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 
 // Credit added by hand, screens: a requirement's page (/requirements/{id}) with
@@ -294,4 +296,55 @@ test("Confirm deleting a credit asks first, says the progress drops and the audi
     [id],
   );
   expect(audit.rows.length).toBeGreaterThanOrEqual(1);
+});
+
+test("Confirm credit from closing an event names the event and links to it, while credit added by hand says who added it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerFor();
+  const ev = await endedEvent(officer.id);
+  const actor = { memberId: officer.id };
+  const db = getDb();
+  for (const r of [
+    await saveDecisions(db, actor, {
+      eventId: ev.id,
+      decisions: [ev.approve, ev.reject, ev.excuse].map((p, i) => ({
+        memberId: p.id,
+        decision: (["approved", "rejected", "excused"] as const)[i]!,
+        drove: false,
+      })),
+    }),
+    await closeEvent(db, actor, { eventId: ev.id }),
+  ]) {
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  }
+
+  await signIn(context, officer.email);
+  await openCreditTab(page, ev.service.id);
+  const main = page.getByRole("main");
+  const link = main
+    .getByRole("link", { name: ev.title })
+    .filter({ visible: true })
+    .first();
+  await expect(link).toHaveAttribute("href", `/events/${ev.id}`);
+  await expect(main.getByText("Added by hand")).toHaveCount(0);
+  await shot(page, testInfo, "credit-from-an-event");
+
+  await giveCredit(
+    ev.service.id,
+    ev.reject.id,
+    officer.id,
+    60,
+    "Tutoring at the library",
+  );
+  await openCreditTab(page, ev.service.id);
+  await expect(
+    main
+      .getByText(new RegExp(`Added by .*${officer.lastName}`))
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await click(link);
+  await expect(page).toHaveURL(new RegExp(`/events/${ev.id}$`));
 });

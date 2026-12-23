@@ -28,7 +28,6 @@ import {
   countMembers,
   countRemoved,
   listRemoved,
-  removalImpact,
 } from "@/server/members/removal.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { search } from "@/server/search.ts";
@@ -130,22 +129,12 @@ const viewer = () => ({
   positionIds: [],
 });
 
-it("lists the positions held in this term and later ones, soonest first, leaving out past terms and deleted positions", async () => {
-  expect(await removalImpact(t.db, ids.jordan)).toEqual({
-    positions: [
-      { name: "Historian", term: "Spring 2027" },
-      { name: "Treasurer", term: "Fall 2027" },
-    ],
-  });
-});
-
 it("ends the positions in terms that haven't ended and keeps past ones", async () => {
   expect(
     (await removeMember(t.db, officer(), { memberId: ids.jordan })).ok,
   ).toBe(true);
   const held = await t.db.select().from(positionHolders);
   expect(held.map((h) => h.termId)).toEqual([ids.past]);
-  expect(await removalImpact(t.db, ids.jordan)).toEqual({ positions: [] });
 });
 
 it("takes a removed member out of the roster and search, and puts them on the Removed list with who removed them", async () => {

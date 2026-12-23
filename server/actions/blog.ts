@@ -94,12 +94,22 @@ const written = z.object({
   saveId: z.uuid().optional(),
 });
 
-const entry = (summary: string, post: { id: string; title: string }) => ({
+// Placeholder copy, not yet worded by the designer.
+const DRAFT = "A blog draft";
+
+/**
+ * What the audit log calls a post: the title members can read. Before a post
+ * is published, and for changes to it that aren't live, the title is only for
+ * its author and the people who approve posts, and more people read the log.
+ */
+const nameToLog = (post: Pick<BlogPost, "state" | "title">) =>
+  post.state === "published" ? post.title : DRAFT;
+
+const entry = (summary: string, post: { id: string; logName: string }) => ({
   summary,
   recordType: "blog_post",
   recordId: post.id,
-  // Placeholder copy, not yet worded by the designer.
-  recordName: post.title || "Untitled post",
+  recordName: post.logName,
 });
 
 /** The post, locked, when the actor may read it. Any other doesn't exist for them. */
@@ -282,7 +292,7 @@ export const saveBlogDraft = defineAction({
       id: post.id,
       versionId,
       savedAt,
-      title: fields.title,
+      logName: DRAFT,
       created,
     };
   },
@@ -342,7 +352,7 @@ export const publishBlogPost = defineAction({
     await checkReady(tx, post.id, fields);
     const at = await publishTime(tx, input.publishAt);
     await keepVersion(tx, actor, post, fields, input.saveId);
-    const done = { id: post.id, title: fields.title };
+    const done = { id: post.id, logName: fields.title };
     if (post.state === "published") {
       await applyChanges(tx, post, fields, actor.memberId);
       return { ...done, state: "changed" as const };
@@ -359,11 +369,11 @@ export const publishBlogPost = defineAction({
         })
         .where(eq(blogPosts.id, post.id));
       await timePost(tx, post.id, at);
-      return { ...done, state: "scheduled" as const };
+      return { ...done, logName: DRAFT, state: "scheduled" as const };
     }
     await timePost(tx, post.id, null);
-    await publishNow(tx, post.id, actor.memberId);
-    return { ...done, state: "published" as const };
+    const { told } = await publishNow(tx, post.id, actor.memberId);
+    return { ...done, state: "published" as const, told };
   },
   audit: (_input, post) =>
     post.state === "newer"
@@ -416,7 +426,7 @@ export const submitBlogPost = defineAction({
       })
       .where(eq(blogPosts.id, post.id));
     await tellPublishers(tx, actor, { id: post.id, title: fields.title });
-    return { newer: false as const, id: post.id, title: fields.title };
+    return { newer: false as const, id: post.id, logName: nameToLog(post) };
   },
   audit: (_input, post) =>
     post.newer ? null : entry("Submitted a blog post for approval", post),
@@ -473,7 +483,8 @@ export const approveBlogPost = defineAction({
       }
       return {
         id: post.id,
-        title: changes.title,
+        // They're live now, unless the post is still to come.
+        logName: nameToLog({ ...post, title: changes.title }),
         state: post.state === "published" ? "changed" : "scheduled",
         publishAt: post.publishAt,
       } as const;
@@ -487,17 +498,18 @@ export const approveBlogPost = defineAction({
       await timePost(tx, post.id, at);
       return {
         id: post.id,
-        title: post.title,
+        logName: DRAFT,
         state: "scheduled",
         publishAt: at,
       } as const;
     }
-    await publishNow(tx, post.id, actor.memberId);
+    const { told } = await publishNow(tx, post.id, actor.memberId);
     return {
       id: post.id,
-      title: post.title,
+      logName: post.title,
       state: "published",
       publishAt: null,
+      told,
     } as const;
   },
   audit: (_input, post) => entry("Approved a blog post", post),
@@ -546,7 +558,7 @@ export const sendBackBlogPost = defineAction({
       href: `/blog/${post.id}/edit`,
       email: { subject: `Your post was sent back: ${title}` },
     });
-    return { id: post.id, title };
+    return { id: post.id, logName: nameToLog(post) };
   },
   audit: (_input, post) => entry("Sent back a blog post", post),
 });
@@ -583,7 +595,7 @@ export const unpublishBlogPost = defineAction({
       .set({ savedAt: now() })
       .where(eq(blogPosts.id, post.id));
     await publicChanged(tx, post.id, actor.memberId, post.readers === "public");
-    return { id: post.id, title: post.title };
+    return { id: post.id, logName: nameToLog(post) };
   },
   audit: (_input, post) => entry("Unpublished a blog post", post),
 });
@@ -600,7 +612,7 @@ export const deleteBlogPost = defineAction({
       throw new NotFound("That draft");
     }
     await removePost(tx, post, actor.memberId);
-    return { id: post.id, title: post.title };
+    return { id: post.id, logName: nameToLog(post) };
   },
   audit: (_input, post) => entry("Deleted a blog post", post),
 });
@@ -626,7 +638,7 @@ export const featureBlogPost = defineAction({
         .set({ featuredAt: input.featured ? now() : null })
         .where(eq(blogPosts.id, post.id));
     }
-    return { id: post.id, title: post.title, changed };
+    return { id: post.id, logName: nameToLog(post), changed };
   },
   audit: (input, post) =>
     post.changed
@@ -650,7 +662,7 @@ export const setBlogComments = defineAction({
       .update(blogPosts)
       .set({ commentsOff: input.off })
       .where(eq(blogPosts.id, post.id));
-    return { id: post.id, title: post.title };
+    return { id: post.id, logName: nameToLog(post) };
   },
   audit: (input, post) =>
     entry(
@@ -713,7 +725,7 @@ export const restoreBlogVersion = defineAction({
     return {
       newer: false as const,
       id: post.id,
-      title: fields.title,
+      logName: nameToLog(post),
       versionId,
       previousVersionId,
       savedAt,
@@ -754,7 +766,7 @@ export const likeBlogPost = defineAction({
           .returning();
     return {
       id: post.id,
-      title: post.title,
+      logName: nameToLog(post),
       changed: changed.length > 0,
       likes: await tx.$count(blogLikes, eq(blogLikes.postId, post.id)),
     };
@@ -798,7 +810,7 @@ export const likeBlogComment = defineAction({
           .returning();
     return {
       id: post.id,
-      title: post.title,
+      logName: nameToLog(post),
       changed: changed.length > 0,
       likes: await tx.$count(
         blogCommentLikes,
@@ -856,7 +868,7 @@ export const addBlogComment = defineAction({
       })
       .onConflictDoNothing()
       .returning({ id: blogComments.id });
-    return { id: post.id, title: post.title, added: added.length > 0 };
+    return { id: post.id, logName: nameToLog(post), added: added.length > 0 };
   },
   audit: (_input, post) =>
     post.added ? entry("Commented on a blog post", post) : null,
@@ -880,7 +892,7 @@ export const deleteBlogComment = defineAction({
     }
     // Its replies go with it.
     await tx.delete(blogComments).where(eq(blogComments.id, comment.id));
-    return { id: post.id, title: post.title };
+    return { id: post.id, logName: nameToLog(post) };
   },
   audit: (_input, post) => entry("Deleted a comment on a blog post", post),
 });
@@ -896,7 +908,7 @@ export const viewBlogPost = defineAction({
       .values({ postId: post.id, memberId: actor.memberId })
       .onConflictDoNothing()
       .returning({ postId: blogPostViews.postId });
-    return { id: post.id, title: post.title, first: first.length > 0 };
+    return { id: post.id, logName: nameToLog(post), first: first.length > 0 };
   },
   audit: (_input, post) =>
     post.first ? entry("Opened a blog post", post) : null,

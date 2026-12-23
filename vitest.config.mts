@@ -2,6 +2,9 @@ import { execFileSync } from "node:child_process";
 import { totalmem } from "node:os";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { requireLocalDatabase } from "./tests/support/local-database.ts";
+
+requireLocalDatabase();
 
 // The tests read the lists built by `pnpm lists`, which `pnpm test` runs first.
 // Run any other way with one missing or out of date, Vitest stops here, saying

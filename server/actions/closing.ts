@@ -12,12 +12,14 @@ import {
   giveCredit,
   onTheList,
   recomputeLinkedCredit,
+  type Decision,
 } from "../closing.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   credits,
   eventAttendanceDecisions,
+  eventCars,
   eventChairCredits,
   eventChairs,
   eventCredits,
@@ -167,11 +169,25 @@ export const saveDecisions = defineAction({
       .array(
         z.object({
           memberId: z.uuid(),
-          decision: z.enum(DECISIONS),
+          // Each part left out stays as it is, so two people changing
+          // different parts of one person don't undo each other.
+          decision: z.enum(DECISIONS).optional(),
+          /** The credits that change; null puts them all back to the event's. */
           amounts: z
             .record(z.string().max(40), z.number().int().min(0).max(MAX_AMOUNT))
             .nullish(),
-          drove: z.boolean(),
+          /**
+           * The requirement each changed credit was for on the page, by the
+           * same keys, since a page can be older than the event's credits.
+           */
+          requirements: z.record(z.string().max(40), z.uuid()).optional(),
+          drove: z.boolean().optional(),
+          /**
+           * The decision the page showed, null for none, when this isn't a
+           * new one: it saves only while that still stands. Left out, it
+           * replaces whatever is saved.
+           */
+          seen: z.enum(DECISIONS).nullable().optional(),
         }),
       )
       .min(1)
@@ -201,54 +217,149 @@ export const saveDecisions = defineAction({
     const amountsOf = new Map(
       rows.map((r) => [creditKey(r.kind, r.position), r.amount]),
     );
-    const at = now();
-    await tx
-      .insert(eventAttendanceDecisions)
-      .values(
-        input.decisions.map((d) => {
-          const amounts = d.amounts ?? null;
-          if (amounts && Object.keys(amounts).some((k) => !amountsOf.has(k))) {
-            throw new InvalidInput(
-              "decisions",
-              "That credit isn't the event's.",
-            );
-          }
-          // Amounts that are all the event's own are no change.
-          const changed =
-            amounts &&
-            Object.entries(amounts).some(([k, v]) => amountsOf.get(k) !== v);
-          return {
-            eventId: event.id,
-            memberId: d.memberId,
-            decision: d.decision,
-            amounts: changed ? amounts : null,
-            drove: d.drove,
-            decidedByMemberId: actor.memberId,
-            decidedAt: at,
-          };
-        }),
+    const requirementOf = new Map(
+      rows.map((r) => [creditKey(r.kind, r.position), r.requirementId]),
+    );
+    if (
+      input.decisions.some((d) =>
+        Object.entries(d.requirements ?? {}).some(
+          ([key, id]) => requirementOf.get(key) !== id,
+        ),
       )
-      .onConflictDoUpdate({
-        target: [
-          eventAttendanceDecisions.eventId,
-          eventAttendanceDecisions.memberId,
-        ],
-        set: {
-          decision: sql`excluded.decision`,
-          amounts: sql`excluded.amounts`,
-          drove: sql`excluded.drove`,
-          decidedByMemberId: sql`excluded.decided_by_member_id`,
-          decidedAt: sql`excluded.decided_at`,
-        },
+    ) {
+      throw new InvalidInput(
+        "",
+        "This has changed since you opened it. Reload the page to see it.",
+      );
+    }
+    // The event is locked, so nobody changes these before they're saved.
+    const before = new Map(
+      (
+        await tx
+          .select({
+            memberId: eventAttendanceDecisions.memberId,
+            decision: eventAttendanceDecisions.decision,
+            amounts: eventAttendanceDecisions.amounts,
+            drove: eventAttendanceDecisions.drove,
+            byId: eventAttendanceDecisions.decidedByMemberId,
+            at: eventAttendanceDecisions.decidedAt,
+          })
+          .from(eventAttendanceDecisions)
+          .where(eq(eventAttendanceDecisions.eventId, event.id))
+      ).map(({ memberId, ...d }) => [
+        memberId,
+        { ...d, decision: d.decision as Decision },
+      ]),
+    );
+    const stillStands = (d: (typeof input.decisions)[number]) =>
+      d.seen === undefined ||
+      d.seen === (before.get(d.memberId)?.decision ?? null);
+    // Until someone decides, whether they drove is whether they offered to.
+    const offered = new Set(
+      (
+        await tx
+          .select({ memberId: eventCars.driverId })
+          .from(eventCars)
+          .where(eq(eventCars.eventId, event.id))
+      ).map((c) => c.memberId),
+    );
+    const at = now();
+    const values = input.decisions.filter(stillStands).map((d) => {
+      const was = before.get(d.memberId);
+      if (d.amounts && Object.keys(d.amounts).some((k) => !amountsOf.has(k))) {
+        throw new InvalidInput("decisions", "That credit isn't the event's.");
+      }
+      // An amount changed earlier goes with its credit once the event no
+      // longer gives it.
+      const stored = Object.entries(was?.amounts ?? {}).filter(([k]) =>
+        amountsOf.has(k),
+      );
+      const amounts =
+        d.amounts === null
+          ? null
+          : { ...Object.fromEntries(stored), ...d.amounts };
+      // Amounts that are all the event's own are no change.
+      const changed =
+        amounts &&
+        Object.entries(amounts).some(([k, v]) => amountsOf.get(k) !== v);
+      return {
+        eventId: event.id,
+        memberId: d.memberId,
+        // Someone undecided whose credit or drive is set came, so they're
+        // approved.
+        decision: d.decision ?? was?.decision ?? "approved",
+        amounts: changed ? amounts : null,
+        drove: d.drove ?? was?.drove ?? offered.has(d.memberId),
+        // Whose decision it is, which changing another part doesn't take over.
+        decidedByMemberId: was && !d.decision ? was.byId : actor.memberId,
+        decidedAt: was && !d.decision ? was.at : at,
+      };
+    });
+    if (values.length) {
+      await tx
+        .insert(eventAttendanceDecisions)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [
+            eventAttendanceDecisions.eventId,
+            eventAttendanceDecisions.memberId,
+          ],
+          set: {
+            decision: sql`excluded.decision`,
+            amounts: sql`excluded.amounts`,
+            drove: sql`excluded.drove`,
+            decidedByMemberId: sql`excluded.decided_by_member_id`,
+            decidedAt: sql`excluded.decided_at`,
+          },
+        });
+    }
+    const kept = input.decisions
+      .filter((d) => !stillStands(d))
+      .map((d) => ({ memberId: d.memberId, found: before.get(d.memberId) }));
+    const names = await loadMemberNames(
+      tx,
+      kept.flatMap((k) => k.found?.byId ?? []),
+    );
+    const after = new Map(before);
+    for (const v of values) {
+      after.set(v.memberId, {
+        decision: v.decision,
+        amounts: v.amounts,
+        drove: v.drove,
+        byId: v.decidedByMemberId,
+        at: v.decidedAt,
       });
-    return { id: event.id, title: event.title };
+    }
+    return {
+      id: event.id,
+      title: event.title,
+      saved: values.length,
+      /** Everyone decided, as it now stands, so the page shows others' changes. */
+      decisions: [...after].map(([memberId, { decision, amounts, drove }]) => ({
+        memberId,
+        decision,
+        amounts,
+        drove,
+      })),
+      // What stands in place of the ones not saved, and whose decision it is,
+      // for the page to show.
+      kept: kept.map(({ memberId, found }) => {
+        if (!found) return { memberId, standing: null };
+        const { byId, decision, amounts, drove } = found;
+        const by = (byId && names.get(byId)?.name) || null;
+        return { memberId, standing: { decision, amounts, drove, by } };
+      }),
+    };
   },
-  audit: (_input, event) => ({
-    summary: "Saved attendance decisions",
-    recordType: "event",
-    recordId: event.id,
-    recordName: event.title,
-  }),
+  audit: (_input, event) =>
+    event.saved
+      ? {
+          summary: "Saved attendance decisions",
+          recordType: "event",
+          recordId: event.id,
+          recordName: event.title,
+        }
+      : null,
 });
 
 /**

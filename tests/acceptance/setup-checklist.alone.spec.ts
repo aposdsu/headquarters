@@ -23,7 +23,6 @@ import {
   link,
   needsDatabase,
   openMenu,
-  requireLocalDatabase,
   shot,
 } from "./shell-helpers";
 
@@ -40,8 +39,7 @@ import {
 // runs apart from all other specs. Some tests also take the current mark off
 // the terms, or move the current term's first day, which are put back the same
 // way. One takes this term's grants away, and one adds a term of
-// its own and marks it current. Both run only on a database on this computer:
-// a run that's killed doesn't put things back.
+// its own and marks it current. A run that's killed doesn't put things back.
 //
 // Manual check (every spec shares groups and positions, so it can't be shown
 // here): in a chapter with no positions, the Executive board and Treasurer row
@@ -626,7 +624,6 @@ test("Confirm a finished checklist says when the officers have no roles for this
   context,
   page,
 }, testInfo) => {
-  requireLocalDatabase();
   const { $client } = getDb();
   await markFinished();
   const neither = noRoles(BOTH, "Fall 2026");
@@ -671,7 +668,6 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
   context,
   page,
 }, testInfo) => {
-  requireLocalDatabase();
   const { $client } = getDb();
   await markFinished();
 

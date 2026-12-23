@@ -37,9 +37,13 @@ test("Confirm the blog feed's current tab and, on a desktop, each month in Archi
 }, testInfo) => {
   test.skip(!switchOn("blog"), "The blog is switched off in this run");
   const publisher = await makePublisher();
-  await seedPost(publisher, `Ringed ${tag()}`, "published");
+  const mark = tag();
+  await seedPost(publisher, `Ringed ${mark}`, "published");
   await signIn(context, publisher.email);
-  await page.goto("/blog");
+  // Only this post: a longer feed loads more as Shift+Tab leaves Archive for
+  // its end, and Tab would then go to a new post. The months cover every post.
+  await page.goto(`/blog?q=${mark}`);
+  await expect(MAIN(page).getByRole("article")).toHaveCount(1);
 
   await expectTabRing(
     page,
