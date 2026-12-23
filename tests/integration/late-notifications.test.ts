@@ -124,6 +124,12 @@ async function deliverAt(when: Date) {
     if (row.kind === "push") await run(push, row.payload);
     if (row.kind === "notification-email") {
       await run(createNotificationEmailHandler(), row.payload);
+      // Sending clears the row's words. Each call here is the row's first
+      // delivery, only later, so they're put back.
+      await t.db
+        .update(outbox)
+        .set({ payload: row.payload })
+        .where(eq(outbox.key, row.key));
     }
   }
   const emails = vi
