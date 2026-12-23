@@ -18,6 +18,7 @@ import builtParts from "./_parts/index.generated";
 import { AboutChat } from "./about";
 import { Chat } from "./chat";
 import { MessagesProvider, useMessages, type Messages } from "./context";
+import { wasChosen } from "./chosen";
 import { ChatList } from "./list";
 import { createModel } from "./model";
 import type { PartSheet, ScreenPart } from "./part";
@@ -53,6 +54,8 @@ export function MessagesPage({
   );
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [extra, setExtra] = useState<PartSheet | null>(null);
+  /** What New message starts out looking for. */
+  const [search, setSearch] = useState("");
   const nav = useView(addresses);
   const { chatId } = nav.view;
 
@@ -70,7 +73,7 @@ export function MessagesPage({
       .then((found) => {
         if (!here) return;
         setService(found);
-        model.start(found?.connect() ?? null);
+        model.start(found?.connect() ?? null, found?.me);
         void readPeople(found);
       });
     const stops = parts.flatMap((part) => part.start?.(model) ?? []);
@@ -104,6 +107,11 @@ export function MessagesPage({
     peopleFailed,
     loadPeople: () => void readPeople(service),
     nav,
+    newMessageSearch: search,
+    findInNewMessage(name) {
+      setSearch(name);
+      nav.openSheet("new");
+    },
     showSheet(sheet) {
       setExtra(sheet);
       nav.openSheet("extra");
@@ -139,17 +147,26 @@ export function MessagesPage({
   );
 }
 
-/** "Message" on someone's profile leads here with who it's for. */
+/**
+ * "Message" on someone's profile leads here with who it's for. Pressing it
+ * starts the chat. The address alone, which anyone could have sent, only finds
+ * the person in New message.
+ */
 function StartWith() {
   const memberId = useSearchParams().get("with");
-  const { nav } = useMessages();
+  const { nav, people, peopleFailed, findInNewMessage } = useMessages();
   const { start } = useStartChat();
   const done = useRef<string | null>(null);
   useEffect(() => {
     if (!memberId || done.current === memberId) return;
+    if (!people && !peopleFailed) return;
     done.current = memberId;
     // This address isn't one to come back to.
     nav.go({ chatId: null, about: false }, { replace: true });
+    if (!wasChosen(memberId)) {
+      findInNewMessage(people?.get(memberId)?.name ?? "");
+      return;
+    }
     void start([memberId]).then((failed) => {
       if (failed) toast.error(failed);
     });
