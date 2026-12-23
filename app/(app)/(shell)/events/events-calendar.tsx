@@ -1986,9 +1986,11 @@ function MonthView({
 
 function MonthLine({
   entry,
+  phone = false,
   onOpen,
 }: {
   entry: ViewEntry;
+  phone?: boolean;
   onOpen: (id: string, anchor: HTMLElement) => void;
 }) {
   const inside = (
@@ -2020,22 +2022,27 @@ function MonthLine({
     "flex h-6 w-full min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs leading-4.5";
   if (entry.kind === "google")
     return <span className={cn(line, "text-fg-muted")}>{inside}</span>;
-  return (
+  const box = cn(
+    line,
+    "hover:bg-control-hover",
+    entry.suggestion && "border border-dashed bg-canvas",
+  );
+  const style = hasSpot(entry)
+    ? { backgroundColor: `var(--cal-${entry.color}-muted)` }
+    : entry.suggestion
+      ? { borderColor: `var(--cal-${entry.color})` }
+      : undefined;
+  // A phone opens the event's page: it has no popover.
+  return phone && entry.kind === "chapter" ? (
+    <Link href={`/events/${entry.eventId}`} className={box} style={style}>
+      {inside}
+    </Link>
+  ) : (
     <button
       type="button"
       onClick={(e) => onOpen(entry.key, e.currentTarget)}
-      className={cn(
-        line,
-        "hover:bg-control-hover",
-        entry.suggestion && "border border-dashed bg-canvas",
-      )}
-      style={
-        hasSpot(entry)
-          ? { backgroundColor: `var(--cal-${entry.color}-muted)` }
-          : entry.suggestion
-            ? { borderColor: `var(--cal-${entry.color})` }
-            : undefined
-      }
+      className={box}
+      style={style}
     >
       {inside}
     </button>
@@ -2317,9 +2324,12 @@ function TimeGrid({
                         )}
                         style={{ left: gutter + 8 }}
                       >
-                        {nameRoom < 1.75
-                          ? dayLabel(d).charAt(0)
-                          : dayLabel(d).split(",")[0]}{" "}
+                        <span className={cn(nameRoom < 1.75 && "sr-only")}>
+                          {dayLabel(d).split(",")[0]}
+                        </span>{" "}
+                        {nameRoom < 1.75 && (
+                          <span aria-hidden>{dayLabel(d).charAt(0)}</span>
+                        )}
                         <span
                           className={cn(
                             "font-semibold",
@@ -2335,11 +2345,11 @@ function TimeGrid({
                       <button
                         key={d}
                         type="button"
-                        aria-label={`${dayLabel(d)}, open in Day view`}
                         onClick={() => onDay(d)}
                         className="flex min-h-8 min-w-0 items-center justify-center gap-1 text-xs leading-4.5 focus-inside hover:bg-control-hover"
                       >
                         {label}
+                        <Spoken>, open in Day view</Spoken>
                       </button>
                     ) : (
                       <span
@@ -2366,7 +2376,12 @@ function TimeGrid({
                       {allDay
                         .filter((e) => daysOf(e).includes(d))
                         .map((e) => (
-                          <MonthLine key={e.key} entry={e} onOpen={onOpen} />
+                          <MonthLine
+                            key={e.key}
+                            entry={e}
+                            phone={phone}
+                            onOpen={onOpen}
+                          />
                         ))}
                     </div>
                   ))}
