@@ -261,7 +261,7 @@ test("Confirm a calendar whose only choice was deleted shows nothing chosen, and
   }
 });
 
-test("Confirm the delete dialog of a calendar only some people can see says each event keeps who could see it in HQ and none goes on a public Google calendar", async ({
+test("Confirm the delete dialog of a calendar only some people can see says the same people see each event in HQ and people outside the chapter still see none", async ({
   context,
   page,
 }, testInfo) => {
@@ -274,7 +274,7 @@ test("Confirm the delete dialog of a calendar only some people can see says each
     await click(page.getByRole("button", { name: "Delete calendar…" }));
     await expect(
       dialog(page).getByText(
-        "Each event keeps who could see it in HQ, and none of them goes on a public Google calendar.",
+        "The same people can see each event in HQ, and people outside the chapter still can't see any of them.",
         { exact: true },
       ),
     ).toBeVisible();
