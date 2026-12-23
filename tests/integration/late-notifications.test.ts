@@ -397,7 +397,7 @@ describe("an email offering a held spot", () => {
     return { eventId: event!.id, offerId: id };
   }
   const GONE =
-    "Sorry, we couldn't email you in time. A spot at Trivia night was held for you until 11:00 AM Wed, Feb 10, and it's gone now. You can still join the waiting list, or sign up if there's room.";
+    "Sorry, HQ couldn't tell you in time. A spot at Trivia night was held for you until 11:00 AM Wed, Feb 10, and it's gone now. You can join the waiting list again, or sign up if there's room.";
 
   it("goes while the spot is held", async () => {
     await offered();
