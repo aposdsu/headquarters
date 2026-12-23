@@ -105,6 +105,14 @@ function Status({
           HQ keeps them. You can attach a link instead.
         </Flash>
       );
+    // Placeholder copy, not yet worded by the designer.
+    case "not-working":
+      return (
+        <Flash variant="danger">
+          HQ can&apos;t upload files right now. Ask the system admin to fix it.
+          The System page tells them how. You can attach a link instead.
+        </Flash>
+      );
   }
 }
 

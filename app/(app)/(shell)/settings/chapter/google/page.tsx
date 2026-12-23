@@ -8,7 +8,11 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
-import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
+import {
+  askForHeldWork,
+  loadGoogleStatus,
+  type AccountStatus,
+} from "@/server/google/status";
 import { googleKeyWorks, isGoogleAccount } from "@/server/google/tokens";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -41,6 +45,7 @@ export default async function GooglePage({ searchParams }: Props) {
     getChapterSettings(db),
     searchParams,
   ]);
+  await askForHeldWork(db, status);
   const day = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const rows: AccountRow[] = [
     status.sending,

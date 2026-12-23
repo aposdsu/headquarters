@@ -1,12 +1,18 @@
-import { and, eq, inArray, isNull, min } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, min } from "drizzle-orm";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { googleConnections, members, outbox } from "../db/schema.ts";
+import {
+  deliverSoon,
+  DELIVERY_MAX_ATTEMPTS,
+  queueSideEffect,
+} from "../jobs/outbox.ts";
+import { getQStash, type QStashClient } from "../jobs/qstash.ts";
 import { memberName } from "../members/name.ts";
 import { GoogleConnectionBroken, GoogleNeedsPermission } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { addressIn, GOOGLE_ACCOUNTS, sameAddress } from "./connect.ts";
 import { canReadToken, googleKeyWorks, type GoogleAccount } from "./tokens.ts";
-import { cannotBeUsed } from "./warning.ts";
 
 // What the Google connection screen and the admins' warning show about each
 // of HQ's accounts.
@@ -36,7 +42,7 @@ export type AccountStatus = {
   brokenAt: Date | null;
   /** Connected, but without a permission HQ needs. */
   missingAccess: boolean;
-  /** Work held back until the account is connected again. */
+  /** Work held back until the account can be used, or since then until the next delivery. */
   waiting: number;
 };
 
@@ -75,6 +81,38 @@ export async function oldestWaiting(
     .from(outbox)
     .where(heldBackBy(accounts));
   return row.at;
+}
+
+/** Only notes that a delivery was asked for this hour: the delivery is what counts. */
+export const HELD_WORK_KIND = "google-held-work";
+
+/**
+ * Asks for a delivery when work is still held for an account that works again,
+ * as after the right key is put back: nothing else would send it before the
+ * next change or the daily sweep. At most once an hour, however often it's
+ * called, since QStash allows so many messages a day.
+ */
+export async function askForHeldWork(
+  db: Database,
+  status: Record<GoogleAccount, AccountStatus>,
+  qstash: QStashClient | null = getQStash(),
+): Promise<void> {
+  const ready = Object.values(status)
+    .filter((a) => a.state === "connected" && !a.missingAccess && a.waiting > 0)
+    .map((a) => a.account);
+  if (!qstash || ready.length === 0) return;
+  // A delivery leaves the ones that failed too often to the daily sweep.
+  const sendable = await db.$count(
+    outbox,
+    and(heldBackBy(ready), lt(outbox.attempts, DELIVERY_MAX_ATTEMPTS)),
+  );
+  if (sendable === 0) return;
+  const queued = await queueSideEffect(db, {
+    key: `${HELD_WORK_KIND}:${now().toISOString().slice(0, 13)}`,
+    kind: HELD_WORK_KIND,
+    payload: {},
+  });
+  if (queued) await deliverSoon(qstash);
 }
 
 export async function loadGoogleStatus(
@@ -122,10 +160,9 @@ export async function loadGoogleStatus(
             : wrong
               ? "wrong-account"
               : "connected";
-    const waiting =
-      cannotBeUsed(state) || missingAccess
-        ? await countWaiting(db, account)
-        : 0;
+    // Counted for one that works, too: what was held while it couldn't be used
+    // stays held until the next delivery.
+    const waiting = row ? await countWaiting(db, account) : 0;
     return {
       account,
       address,

@@ -268,9 +268,10 @@ it("works again by itself when the right key is put back", async () => {
   );
 
   const env = server(KEY);
+  // Held until the next delivery.
   expect((await loadGoogleStatus(t.db, env)).sending).toMatchObject({
     state: "connected",
-    waiting: 0,
+    waiting: 1,
   });
   await deliver(env);
   for (const row of await rows()) expect(row.doneAt).not.toBeNull();
