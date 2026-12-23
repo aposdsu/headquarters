@@ -3217,7 +3217,7 @@ async function twoEditors(
   const a = await openAs(first.email);
   const b = await openAs(sameOfficer ? first.email : second.email);
   const titleField = (page: Page) =>
-    page.getByLabel("Title").filter({ visible: true });
+    page.getByLabel("Title", { exact: true }).filter({ visible: true });
   const placeField = (page: Page) =>
     page.getByPlaceholder(PLACE_FIELD).filter({ visible: true }).first();
   const save = (page: Page) =>
@@ -3639,7 +3639,10 @@ for (const keep of ["Keep this", "Use that"] as const) {
     const s = await twoEditors(browser, {}, { sameOfficer: true });
     try {
       const limit = (page: Page) =>
-        page.getByLabel("Attendance limit").filter({ visible: true });
+        page
+          // The label goes on to "(Optional)"; a row's button only ends with it.
+          .getByLabel(/^Attendance limit/)
+          .filter({ visible: true });
       await limit(s.a).fill("20");
       await s.saved(s.a);
       await limit(s.b).fill("25");

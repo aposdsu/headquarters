@@ -257,7 +257,7 @@ window.SPEC = (function () {
   };
 
   C.toast = function (ctx) {
-    return grid([cell('Success', U.toast('Signed up.', 'ok'), 300), cell('With Undo (8 seconds)', U.toast('Removed from the list.', 'ok', 'Undo'), 340), cell('Error (stays until dismissed)', U.toast('Couldn’t sign you up. Try again.', 'error'), 380),
+    return grid([cell('Success', U.toast('Signed up.', 'ok'), 300), cell('With Undo (8 seconds)', U.toast('Removed from the list.', 'ok', 'Undo'), 340), cell('With Undo, when the last thing pressed was a key', U.toast('Removed from the list.', 'ok', 'Undo', true), 380), cell('The same, on a Mac', U.toast('Removed from the list.', 'ok', 'Undo', 'mac'), 380), cell('Error (stays until dismissed)', U.toast('Couldn’t sign you up. Try again.', 'error'), 380),
       cell('Tooltip and its info button', '<div style="display:flex;gap:8px;align-items:center">' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy email', size: 'md', state: 'hover' }) + '<span class="tip">Copy email</span></div><div style="display:flex;gap:8px;align-items:center;margin-top:12px"><span>Credit</span>' + U.btn('', { v: 'icon', icon: 'info', aria: 'What is credit?', size: 'md' }) + '<span class="tip">What a member gets for an event, counted toward a requirement.</span></div>', 420)]);
   };
 

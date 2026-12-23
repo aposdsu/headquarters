@@ -1111,6 +1111,9 @@ test("Confirm a deleted account's money page can still record a payment and lowe
   ).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Put back/ })).toHaveCount(0);
   await shot(page, testInfo, "deleted account money page");
+  // The page behind an open menu is hidden, so it closes before the test ends.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
 test("Confirm a removed member's money page still offers Add fee, since they can be restored", async ({

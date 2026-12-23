@@ -100,6 +100,8 @@
       if (st.show === 'fits' && !fits(e, st)) return;
       out.push(e);
     });
+    // st.crowd: that many PNM interviews at one hour, on Thu, Mar 18
+    if (st.crowd && d === 18) D.members.concat(D.others || [], D.rosterMore || []).slice(0, st.crowd).forEach(function (m) { out.push({ d: 18, s: 10, e: 11, k: 'c', t: m.first + ' ' + m.last + ', interview', cal: 'Interviews', id: 'e1', place: 'Student union' }); });
     // st.sug: a suggested event waiting for approval (Kingsley, 2026-12-09), which only its suggester and approvers see: dashed.
     if (st.sug && d === 26 && hid.indexOf('Fellowship') < 0 && (!st.show || st.show === 'all')) out.push({ d: 26, s: 19, e: 21.5, k: 'p', t: 'Movie night on the lawn', cal: 'Fellowship', id: 'sug1', place: 'Centennial Lawn' });
     if (st.gShow !== false && !st.gives) D.googleEvents.forEach(function (g) {
@@ -226,15 +228,29 @@
   // accessible name already says both; in a List row the calendar mark carries its words for screen readers.
   function okMark(e) { return e.k === 's' && !e.held ? I('circle-check', 12, 'ok-mark') : ''; }
   function gMark(sz, named) { return '<span class="g-mark" data-tip="In Google Calendar"' + (named ? '' : ' aria-hidden="true"') + '>' + I('calendar-check', sz) + (named ? '<span class="sr-only">In Google Calendar</span>' : '') + '</span>'; }
+  // Crowded days (DESIGN.md › Calendar time grid › Crowded days): the least width of an event, 24px in Week and 36px in Day, and so of its day.
+  function least(es, o) { return es.reduce(function (m, e) { return Math.max(m, e._indent * o.step + e._n * (o.min + 2) + 3); }, 64); } // 2px at the edge and the day's 1px line
+  // What minmax(least, 1fr) columns come to in W pixels: a day that needs more than its share takes it, and the others share the rest.
+  function shares(need, W) {
+    var fixed = {}, again = true, f = 0;
+    while (again) {
+      again = false; var left = W, n = 0;
+      need.forEach(function (x, i) { if (fixed[i]) left -= x; else n++; });
+      f = n ? left / n : 0;
+      need.forEach(function (x, i) { if (!fixed[i] && x > f) { fixed[i] = again = true; } });
+    }
+    return need.map(function (x, i) { return fixed[i] ? x : f; });
+  }
   function block(e, o) {
     var top = e.s * o.hr, ht = Math.max(20, (e.e - e.s) * o.hr - 2), ind = e._indent * o.step;
     // 2px in from the column's edges and 2px between blocks side by side.
     var pos = 'top:' + top + 'px;height:' + ht + 'px;left:calc(' + ind + 'px + (100% - ' + ind + 'px - 2px) * ' + e._slot + ' / ' + e._n + ' + 2px);width:calc((100% - ' + ind + 'px - 2px) / ' + e._n + ' - 2px);z-index:' + (1 + e._indent);
-    var thin = o.colW && (o.colW - ind - 2) / e._n - 2 < 28;
+    var thin = o.colW && (e._w - ind - 2) / e._n - 2 < 28;
     var room = Math.min(ht, e._room || ht), short = room < 40, lines = Math.max(1, Math.floor((room - 6) / o.lh));
     var second = o.day ? range(e) + (e.k === 'g' ? '' : (e.place ? ' · ' + e.place : '')) : fmt(e.s);
     var ok = okMark(e), gm = e._inG ? gMark(12) : '';
-    var inner = o.phone && !o.day && room < 64 ? '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, Math.floor((room - 4) / o.lh)) + '">' + ok + esc(e.t) + '</span>'
+    // In Day a block under 64px has no room for its full time, so its title takes every line
+    var inner = (o.phone && !o.day && room < 64) || (o.day && o.colW && (e._w - ind - 2) / e._n - 2 < 64) ? '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, Math.floor((room - 4) / o.lh)) + '">' + ok + esc(e.t) + '</span>'
       : short ? '<span class="t1">' + ok + esc(e.t) + '<span class="tm-in">, ' + fmt(e.s) + '</span></span>'
       : '<span class="tt" style="-webkit-line-clamp:' + Math.max(1, lines - 1) + '">' + ok + esc(e.t) + '</span><span class="tm">' + gm + esc(second) + '</span>';
     var a = e.k === 'g' ? '' : ' role="button" tabindex="0" data-act="calpop:' + key(e) + '"';
@@ -243,12 +259,12 @@
   function timegrid(ctx, st, days, view) {
     // Phones use desktop's 48px hours with smaller text (Kingsley, 2026-12-09: the calendar is data dense), and Day view has no day
     // header: the week strip above the grid says which day it is.
-    var phone = !big(ctx), hr = 48, two = false;
+    var phone = !big(ctx), hr = 48;
     // In Week and 3 days a day's header opens that day in Day view (Kingsley, 2026-12-09), as in Google Calendar: the way to read a
     // crowded day at full width.
     var head = phone && view === 'day' ? '' : '<div class="cal-tg-head"><div></div>' + days.map(function (d) {
       var n = '<b' + (d === TODAY ? ' class="today"' : '') + '>' + dom(d) + '</b>', go = view !== 'day';
-      return '<div class="' + (two ? 'two' : '') + (go ? ' go' : '') + '"' + (go ? ' role="button" tabindex="0" data-act="caldayview:' + d + '" aria-label="' + esc(dayName(d)) + ', open in Day view"' : '') + '>' + (two ? '<span>' + WD[wd(d)] + '</span>' + n : WD[wd(d)] + ' ' + n) + '</div>';
+      return '<div class="' + (go ? 'go' : '') + '"' + (go ? ' role="button" tabindex="0" data-act="caldayview:' + d + '" aria-label="' + esc(dayName(d)) + ', open in Day view"' : '') + '>' + '<span class="cal-hd">' + WD[wd(d)] + ' ' + n + '</span></div>';
     }).join('') + '</div>';
     var dayEs = days.map(function (d) { return st.loading ? [] : entries(d, st); });
     var all = dayEs.map(function (es) { return es.filter(function (e) { return e.allDay; }); });
@@ -262,17 +278,23 @@
     var gut = '<div class="cal-gut" aria-hidden="true">' + Array.from({ length: 23 }, function (_, i) { return '<span style="top:' + ((i + 1) * hr) + 'px">' + fmt(i + 1) + '</span>'; }).join('') + '</div>';
     // The day column's width at this size and view (about): it decides how deep indents go and when a block is too thin for words.
     var colW = view === 'week' ? (ctx.size === 'desktop' && st.sumHidden ? 126 : 83) : phone ? 335 : 580;
-    var o = { hr: hr, step: ctx.size === 'tablet' ? 12 : 24, day: view === 'day', lh: phone ? 15 : 18, phone: phone, colW: colW }, first = 7;
+    var o = { hr: hr, step: ctx.size === 'tablet' ? 12 : 24, day: view === 'day', lh: phone ? 15 : 18, phone: phone, colW: colW, min: view === 'day' ? 36 : 24 }, first = 7;
+    var laid = dayEs.map(function (es) { return lanes(es, hr, colW, o.step); }), need = laid.map(function (es) { return least(es, o); }), W = colW * days.length;
+    var ws = shares(need, W), sum = need.reduce(function (a, b) { return a + b; }, 0), wide = sum > W, gutW = phone ? 36 : 52;
     var cols = days.map(function (d, i) {
-      var es = lanes(dayEs[i], hr, colW, o.step);
-      es.forEach(function (e) { first = Math.min(first, e.s); });
+      var es = laid[i];
+      es.forEach(function (e) { e._w = ws[i]; first = Math.min(first, e.s); });
       // Loading: two blocks a day, so it doesn't look like a week with nothing on.
       if (st.loading) return '<div class="cal-col">' + [[9 + i % 3, 2], [14 + i % 2 * 2, 1.5]].map(function (x) { return '<span class="skel cal-skb" style="top:' + (x[0] * hr + 2) + 'px;height:' + (x[1] * hr - 4) + 'px"></span>'; }).join('') + '</div>';
       return '<div class="cal-col">' + es.map(function (e) { return block(e, o); }).join('') + (d === TODAY ? '<div class="cal-now" style="top:' + (NOW * hr) + 'px" aria-hidden="true"></div>' : '') + '</div>';
     }).join('');
     // The hours open 12px above 7:00 AM, so that label shows in full, or above the first event if it's earlier.
     var top = Math.max(0, Math.floor(first) * hr - 12);
-    return '<div class="box cal-tg v-' + view + '" style="--n:' + days.length + ';--hr:' + hr + 'px">' + head + allRow + '<div class="cal-scroll" data-scroll7="' + top + '"><div class="cal-tg-body">' + gut + cols + '</div></div></div>';
+    var tpl = need.map(function (x) { return 'minmax(' + x + 'px,1fr)'; }).join(' '), body = '<div class="cal-tg-body">' + gut + cols + '</div>';
+    // Too wide for the screen: one box scrolls both ways, with the hours pinned at the left and the headers at the top.
+    var at = Math.max(0, days.indexOf(st.sel || st.date || TODAY)), x0 = need.slice(0, at).reduce(function (a, b) { return a + b; }, 0);
+    if (wide) return '<div class="box cal-tg wide v-' + view + '" style="--n:' + days.length + ';--hr:' + hr + 'px;--cols:' + tpl + '"><div class="cal-scroll" data-scroll7="' + top + '" data-scrollx="' + (x0 + need[at] > W ? x0 : 0) + '"><div style="width:' + (gutW + sum) + 'px"><div class="cal-pin">' + head + allRow + '</div>' + body + '</div></div></div>';
+    return '<div class="box cal-tg v-' + view + '" style="--n:' + days.length + ';--hr:' + hr + 'px;--cols:' + tpl + '">' + head + allRow + '<div class="cal-scroll" data-scroll7="' + top + '">' + body + '</div></div>';
   }
 
   /* ---------- List ---------- */
@@ -671,6 +693,12 @@
   function after(root, keep) {
     fitChips(root);
     root = root || document;
+    root.querySelectorAll('[data-scrollx]').forEach(function (s) {
+      s.scrollLeft = +s.getAttribute('data-scrollx') || 0;
+      if (!s.closest('.sz-phone')) return;
+      var ends = function () { s.style.touchAction = s.scrollLeft <= 1 ? 'pan-y pan-right' : s.scrollLeft >= s.scrollWidth - s.clientWidth - 1 ? 'pan-y pan-left' : 'pan-x pan-y'; };
+      s.addEventListener('scroll', ends, { passive: true }); ends();
+    });
     root.querySelectorAll('[data-scroll7]').forEach(function (s) {
       if (once != null) { var hr = parseFloat(getComputedStyle(s.closest('.cal-tg')).getPropertyValue('--hr')) || 48; s.scrollTop = Math.max(0, once * hr - 12); return; }
       s.scrollTop = keep != null ? keep : +s.getAttribute('data-scroll7') || 0;
