@@ -247,7 +247,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 ### Event cards and polls
 
-- **An event card** is only the event's address. The browser asks HQ about the events on screen in one request, and HQ answers with what that member may see now. This is the one part of reading messages that uses HQ's database. It happens when a card comes on screen and the last answer is 5 minutes old, never on a timer.
+- **An event card** holds only which event it is, by its id: an event's address in the words is only a link. The browser asks HQ about the events on screen in one request, and HQ answers with what that member may see now. This is the one part of reading messages that uses HQ's database. It happens when a card comes on screen and the last answer is 5 minutes old, never on a timer.
 - **A poll** is a message whose text is the question. A vote sends everything the member now chooses, so one that repeats does no harm. Everyone in the chat can see who voted for what. A secret vote would still be readable by whoever runs the Worker, so HQ doesn't offer one.
 
 ### Search, mentions and the pinned message

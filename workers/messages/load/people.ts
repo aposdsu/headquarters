@@ -54,6 +54,7 @@ export async function makeChat(
       event: null,
       settings: null,
       readOnly: null,
+      startedBy: members[0].memberId,
       people: members.map((one) => ({
         ...one,
         isAdmin: false,

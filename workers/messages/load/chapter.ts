@@ -46,6 +46,16 @@ export async function busyChapter(
     count: SEARCHED,
   });
 
+  // These have been going a while: the first message in a new chat also tells
+  // everyone of the chat, which isn't what an evening is made of.
+  for (const { chatId, people } of [everyone, ...small])
+    await ask({
+      do: "fill",
+      chatId,
+      senderId: people[0].memberId,
+      count: 1,
+    });
+
   const problems = new Map<string, number>();
   const problem = (words: string) =>
     problems.set(words, (problems.get(words) ?? 0) + 1);
