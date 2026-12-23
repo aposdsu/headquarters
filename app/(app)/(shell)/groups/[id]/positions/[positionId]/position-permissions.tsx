@@ -16,7 +16,8 @@ import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
 import { addOverride, removeOverride } from "../../../actions";
-import { Box, MutedRow, plural } from "../../../parts";
+import { Box, MutedRow } from "../../../parts";
+import { overrideNote } from "./override-note";
 
 // A position's permissions: the roles that reach it, then its overrides,
 // which add a permission to its holders or take one away whatever their
@@ -44,9 +45,11 @@ export function PositionPermissions({
   positionId,
   positionName,
   holderCount,
+  adminHolders,
   roles,
   overrides,
   givenBy,
+  hidden,
   editable,
   linkRoles,
 }: {
@@ -54,11 +57,15 @@ export function PositionPermissions({
   positionName: string;
   /** This term's holders. */
   holderCount: number;
+  /** Those who are admins, who keep every permission; none unless `editable`. */
+  adminHolders: string[];
   /** Each grant that reaches the position this term. */
   roles: { id: string; roleId: string; roleName: string; meta: string }[];
   overrides: OverrideRow[];
   /** For each permission its roles give, whose grant gives it ("Executive Board"). */
   givenBy: Record<string, string>;
+  /** Permissions an override doesn't offer. */
+  hidden: readonly string[];
   /** Whether they can add and remove overrides here. */
   editable: boolean;
   /** Whether the From roles rows open the role's page. */
@@ -142,18 +149,16 @@ export function PositionPermissions({
     }
   }
 
-  const label = permission ? labelOf(permission) : "";
-  const action = label.charAt(0).toLowerCase() + label.slice(1);
-  const holders = `${positionName}'s ${plural(holderCount, "holder")}`;
   const note =
     permission && effect
-      ? effect === "add"
-        ? `${holders} will be able to ${action}.`
-        : `${holders} won't be able to ${action}${
-            givenBy[permission]
-              ? `, even though ${givenBy[permission]}'s role gives it`
-              : ""
-          }.`
+      ? overrideNote({
+          position: positionName,
+          holderCount,
+          admins: adminHolders,
+          permission: labelOf(permission),
+          effect,
+          givenBy: givenBy[permission],
+        })
       : null;
 
   const heading = (text: string) => (
@@ -297,7 +302,9 @@ export function PositionPermissions({
                   <option value="">Choose a permission</option>
                   {HEADINGS.map((h) => (
                     <optgroup key={h} label={h}>
-                      {PERMISSIONS.filter((p) => p.heading === h).map((p) => (
+                      {PERMISSIONS.filter(
+                        (p) => p.heading === h && !hidden.includes(p.name),
+                      ).map((p) => (
                         <option key={p.name} value={p.name}>
                           {p.label}
                         </option>

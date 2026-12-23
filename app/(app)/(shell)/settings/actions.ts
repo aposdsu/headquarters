@@ -9,6 +9,7 @@ import {
 } from "@/server/actions/define";
 import {
   changeChapterSettings,
+  describeTimeZoneChange,
   setChapterLogo,
   setReplyAddress,
 } from "@/server/actions/chapter-settings";
@@ -52,7 +53,7 @@ import { getDb } from "@/server/db";
 import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getTerm, listTerms } from "@/server/terms";
 import { isOn } from "@/server/features/check";
-import { deliverSoon } from "@/server/jobs/outbox";
+import { transactionThenDeliver } from "@/server/jobs/outbox";
 import { loadAccess } from "@/server/permissions/check";
 import { getRequestActor } from "@/server/request";
 
@@ -108,14 +109,24 @@ export async function saveGeneral(input: unknown) {
   }
   let saved: ActionResult<unknown>;
   try {
-    saved = await db.transaction(async (tx) => {
+    saved = await transactionThenDeliver(db, async (tx) => {
       const changed = await step(changeChapterSettings(tx, actor, fields));
       if (contactEmail !== undefined) {
         await step(setReplyAddress(tx, actor, { contactEmail }));
       }
       // Confirmed only now, so an upload that's never saved is swept a day later.
       if (typeof logoFileId === "string") {
-        await step(confirmUpload(tx, actor, { fileId: logoFileId }));
+        const upload = await confirmUpload(tx, actor, { fileId: logoFileId });
+        // It never reached storage, or was swept since. Anything else that's
+        // gone is this page, so the logo has to say it's the logo.
+        if (!upload.ok && upload.error === "not-found") {
+          throw new Refused({
+            ok: false,
+            error: "invalid-input",
+            fieldErrors: { fileId: ["Upload the logo again."] },
+          });
+        }
+        await step(Promise.resolve(upload));
       }
       if (logoFileId !== undefined) {
         await step(setChapterLogo(tx, actor, { fileId: logoFileId }));
@@ -126,14 +137,15 @@ export async function saveGeneral(input: unknown) {
     if (error instanceof Refused) return error.result;
     throw error;
   }
-  // The inner actions queued their work (a time zone change reschedules the
-  // sweep) inside savepoints, so they asked for delivery before this commit.
-  await deliverSoon();
   // Expire the cached manifest and icons (APP_LOOK_TAG in server/app-icons.tsx).
   updateTag("app-look");
   refresh();
   return saved;
 }
+
+/** What a new time zone would do, before General asks about it. */
+export const readTimeZoneChange = async (input: unknown) =>
+  describeTimeZoneChange(getDb(), await getRequestActor(), input);
 
 export const startLogoUpload = async (input: unknown) =>
   requestUpload(getDb(), await getRequestActor(), input);
@@ -183,7 +195,7 @@ export async function saveTerm(input: unknown) {
   }
   let saved: ActionResult<unknown>;
   try {
-    saved = await db.transaction(async (tx) => {
+    saved = await transactionThenDeliver(db, async (tx) => {
       const step = async <T>(result: Promise<ActionResult<T>>) => {
         const r = await result;
         if (!r.ok) throw new Refused(r);
@@ -318,7 +330,7 @@ export async function saveEvents(input: unknown) {
   }
   let saved: ActionResult<unknown>;
   try {
-    saved = await db.transaction(async (tx) => {
+    saved = await transactionThenDeliver(db, async (tx) => {
       if (waitlist !== undefined) {
         await step(saveWaitlistSettings(tx, actor, waitlist));
       }

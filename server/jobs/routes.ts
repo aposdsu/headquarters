@@ -3,6 +3,7 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { jobCalls } from "../db/schema.ts";
+import { logError } from "../log.ts";
 import type { DailyTask } from "./handlers.ts";
 import {
   DELIVER_PATH,
@@ -28,6 +29,9 @@ type Deps = {
 const DELIVERY_MS = 200 * 1000;
 const SWEEP_MS = 120 * 1000;
 
+/** Reading failure notices: the sweep's last task does it. */
+const DAILY_TASKS_DO = ["bounce-check"];
+
 // QStash calls again this often when a call fails, its own default.
 const QSTASH_RETRIES = 3;
 
@@ -51,6 +55,8 @@ export async function handleDeliver(
     limitMs: DELIVERY_MS,
   });
   const asked = await askForTheRest(qstash!, "delivery", result);
+  // QStash is back, if it was down when these were saved.
+  await handOverJobs(db, qstash);
   // A failure answers 500, so QStash calls again with growing waits.
   return result.failed || !asked
     ? text("Some work failed", 500)
@@ -68,7 +74,10 @@ export async function handleSweep(
   // Every pending row, including ones deliveries gave up on. One still
   // failing waits for tomorrow rather than repeating the whole sweep.
   await askInCaseThisDies(request, qstash!);
-  const result = await processOutbox(db, handlers, { limitMs: SWEEP_MS });
+  const result = await processOutbox(db, handlers, {
+    limitMs: SWEEP_MS,
+    leave: DAILY_TASKS_DO,
+  });
 
   let failed = !(await askForTheRest(qstash!, "sweep", result));
   for (const task of tasks) {
@@ -76,7 +85,7 @@ export async function handleSweep(
       await task({ db, qstash });
     } catch (error) {
       failed = true;
-      console.error("A daily task failed", error);
+      logError("A daily task failed", error);
     }
   }
   return failed ? text("A daily task failed", 500) : text("OK", 200);
@@ -93,16 +102,17 @@ export async function jobCallsToday(db: Database): Promise<number> {
 
 /**
  * Asks for a delivery for what this one leaves: at once when it ran out of
- * time, or once another delivery's hold on a row has ended, since one that
- * died never finishes it. False when QStash couldn't be asked.
+ * time or work asked for one in vain, or once another delivery's hold on a row
+ * has ended, since one that died never finishes it. False when QStash couldn't
+ * be asked.
  */
 async function askForTheRest(
   qstash: QStashClient,
   after: "delivery" | "sweep",
-  { more, heldUntil }: { more?: true; heldUntil?: Date },
+  { more, heldUntil, notTaken }: Awaited<ReturnType<typeof processOutbox>>,
 ): Promise<boolean> {
   try {
-    if (more) {
+    if (more || notTaken) {
       await qstash.publish({
         url: appUrl(DELIVER_PATH),
         body: {},
@@ -114,7 +124,7 @@ async function askForTheRest(
     if (heldUntil) await askAfter(qstash, heldUntil);
     return true;
   } catch (error) {
-    console.error("Couldn't ask QStash for another delivery", error);
+    logError("Couldn't ask QStash for another delivery", error);
     return false;
   }
 }
@@ -129,7 +139,7 @@ async function askInCaseThisDies(request: Request, qstash: QStashClient) {
     // Every hold it takes ends within two of its own limits.
     await askAfter(qstash, new Date(now().getTime() + 2 * ROUTE_LIMIT_MS));
   } catch (error) {
-    console.error("Couldn't ask QStash for a later delivery", error);
+    logError("Couldn't ask QStash for a later delivery", error);
   }
 }
 

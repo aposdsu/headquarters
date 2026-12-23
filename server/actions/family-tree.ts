@@ -1,7 +1,14 @@
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
-import { families, familyLinks, lineFamilies, members } from "../db/schema.ts";
+import {
+  chapterSettings,
+  families,
+  familyLinks,
+  lineFamilies,
+  members,
+} from "../db/schema.ts";
+import { SIGHT_SETTING, whatPnmsSee } from "../family-sight.ts";
 import {
   indexTree,
   type TreeIndex,
@@ -16,8 +23,8 @@ import { can, loadAccess } from "../permissions/check.ts";
 import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
 
 // The family tree's changes: who is whose big and little, and the families
-// lines are put in. A save that would make someone their own ancestor is
-// refused.
+// lines are put in, and what PNMs see of them. A save that would make someone
+// their own ancestor is refused.
 
 const FEATURE = "family-tree";
 const EDIT = "edit-the-family-tree";
@@ -362,4 +369,32 @@ export const deleteFamily = defineAction({
     return family;
   },
   audit: (_input, family) => familyAudit("Deleted a family", family),
+});
+
+/** Shows PNMs families, or lines with every big and little, or hides them. */
+export const setWhatPnmsSee = defineAction({
+  name: "chapter-settings.set-what-pnms-see",
+  input: z
+    .object({ what: z.enum(["families", "lines"]), shown: z.boolean() })
+    .strict(),
+  permission: MANAGE,
+  feature: FEATURE,
+  run: async ({ tx, input: { what, shown } }) => {
+    if ((await whatPnmsSee(tx))[what] === shown) return null;
+    const value = String(shown);
+    await tx
+      .insert(chapterSettings)
+      .values({ name: SIGHT_SETTING[what], value })
+      .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
+    return { shown };
+  },
+  audit: ({ what }, change) =>
+    change && {
+      summary: `${change.shown ? "Showed" : "Hid"} ${
+        what === "families" ? "families" : "lines, bigs and littles"
+      } ${change.shown ? "to" : "from"} PNMs`,
+      recordType: "chapter-settings",
+      recordId: "chapter",
+      recordName: "What PNMs see",
+    },
 });

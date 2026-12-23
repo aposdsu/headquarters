@@ -33,7 +33,7 @@ afterEach(() => {
     rmSync(folder, { recursive: true, force: true });
 });
 
-function check(files: Record<string, string>) {
+function check(files: Record<string, string | Buffer>) {
   const project = mkdtempSync(join(tmpdir(), "check-env-"));
   folders.push(project);
   mkdirSync(join(project, "scripts/agency"), { recursive: true });
@@ -88,11 +88,33 @@ test("every variable under an Optional comment is optional, and one listed twice
   expect(result.says).toContain("2 required variable(s) missing");
 });
 
+test("a variable optional for one feature and required by another is required", () => {
+  const optionalFirst = "# Optional\nFIRST=\n\n# Needed\nFIRST=\n";
+  const requiredFirst = "# Needed\nFIRST=\n\n# Optional\nFIRST=\n";
+  for (const example of [optionalFirst, requiredFirst]) {
+    const result = check({ ".env.example": example });
+    expect(result).toMatchObject({ passes: false, missing: ["FIRST"] });
+    expect(result.says).toContain("1 required variable(s) missing");
+  }
+});
+
+test("a file that isn't UTF-8 is still read", () => {
+  const result = check({
+    ".env.local": Buffer.from(
+      `# caf\u00e9\nFIRST=${VALUE}\nSECOND=${VALUE}\n`,
+      "latin1",
+    ),
+  });
+  expect(result).toMatchObject({ passes: true, missing: [] });
+});
+
 test.each([
   ["a byte order mark at the start", `\uFEFFFIRST=${VALUE}`, true],
   ["export in front", `export FIRST=${VALUE}`, true],
   ["a # inside the value", `FIRST=${VALUE}#1`, true],
   ["only a comment after the equals sign", "FIRST= # ask for it", false],
+  ["empty quotes and a comment", 'FIRST="" # ask for it', false],
+  ["a quoted value and a comment", `FIRST="${VALUE}" # note`, true],
 ])("reads %s as the app does", (_, line, isSet) => {
   const result = check({ ".env.local": `${line}\nSECOND=${VALUE}\n` });
   expect(result.missing).toEqual(isSet ? [] : ["FIRST"]);

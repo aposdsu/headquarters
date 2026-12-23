@@ -1,20 +1,31 @@
+import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { chapterSettings, googleConnections } from "../../server/db/schema.ts";
+import {
+  chapterSettings,
+  googleConnections,
+  pushSubscriptions,
+} from "../../server/db/schema.ts";
 import { checkAccessibility, expect } from "../support/test";
 import {
   BROKEN_TEXT,
+  OTHER_KEY,
+  UNREADABLE,
   queueWaiting,
+  saveConnection,
   seedConnection,
   setAddresses,
 } from "./google-connection-helpers";
+import { newDevice } from "./push-notifications-helpers";
+import { makeMember, tag } from "./roster-helpers";
 import { setBackups, signInMember, test } from "./system-page-helpers";
 import { shot } from "./shell-helpers";
 
 // The System page while HQ's Google accounts are disconnected or connected as
-// the wrong account. Either one puts a warning on every admin's pages, so this
-// runs apart from all other specs. The rest of the page is in
+// the wrong account, or a device has push on with another key. The first two put
+// a warning on every admin's pages and the last adds to what needs a look, so
+// these run apart from all other specs. The rest of the page is in
 // system-page.spec.ts.
 
 const box = (page: Page, title: string) =>
@@ -76,14 +87,8 @@ test("Confirm Google accounts connected as the wrong account are listed in what 
         target: chapterSettings.name,
         set: { value: "files@example.test" },
       });
-    await db.insert(googleConnections).values(
-      (["sending", "calendar", "files"] as const).map((account) => ({
-        account,
-        email: `someone-else-${account}@example.test`,
-        refreshToken: "v1.AAAA.AAAA.AAAA",
-        scopes: [],
-      })),
-    );
+    for (const account of ["sending", "calendar", "files"] as const)
+      await saveConnection(account, `someone-else-${account}@example.test`);
     await signInMember(context, { admin: true, grant: true });
     await page.goto("/system");
 
@@ -154,4 +159,76 @@ test("Confirm the System page says an account without a permission the app asks 
       exact: true,
     }),
   ).toHaveCount(1);
+});
+
+test("Confirm the System page says an account's saved sign-in doesn't work when the app can't read it", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await saveConnection("sending", "notifications@example.test", OTHER_KEY);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const google = box(page, "Google connection");
+  await expect(google.getByText("Disconnected", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(google.getByText(UNREADABLE)).toBeVisible();
+  await expect(google.getByText(/Google ended/)).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Sending account disconnected" }),
+  ).toBeVisible();
+  await checkAccessibility(page);
+  await shot(page, testInfo, "google-unreadable");
+});
+
+test("Confirm a device that turned push on with another key is counted in what needs a look and in the Push notifications box", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  const owner = await makeMember({ lastName: `Device${tag()}` });
+  const device = newDevice();
+  const publicKey = Buffer.concat([Buffer.from([4]), randomBytes(64)]).toString(
+    "base64url",
+  );
+  await getDb()
+    .insert(pushSubscriptions)
+    .values({ memberId: owner.id, ...device, publicKey });
+  try {
+    await signInMember(context, { admin: true, grant: true });
+    await page.goto("/system");
+
+    await expect(
+      page.getByRole("link", {
+        name: /Push is off on 1 device since its key changed/,
+      }),
+    ).toBeVisible();
+    const push = box(page, "Push notifications");
+    await expect(push.getByText("1 device", { exact: true })).toBeVisible();
+    await expect(
+      push.getByText(
+        "They turned push on with another key, so push is off there.",
+      ),
+    ).toBeVisible();
+    // "Not working" while no device at all uses the app's key, "Off" once one
+    // does, and other tests may have left devices behind.
+    await expect(push.getByText(/^(Off|Not working)$/)).toBeVisible();
+    await expect(
+      push.getByText(
+        "If that was on purpose, each member turns push on again in Settings, under Notifications. If not, ask the system admin to open this page.",
+      ),
+    ).toBeVisible();
+    await checkAccessibility(page);
+    await shot(page, testInfo, "push-on-another-key");
+  } finally {
+    await getDb()
+      .delete(pushSubscriptions)
+      .where(eq(pushSubscriptions.endpoint, device.endpoint));
+  }
 });

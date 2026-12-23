@@ -1,7 +1,5 @@
 "use client";
 
-import { PageFailed } from "../members/states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-export default function BlogError({ retry }: { retry: () => void }) {
-  return <PageFailed title="Blog" retry={retry} />;
-}
+export default pageFailed("Blog");

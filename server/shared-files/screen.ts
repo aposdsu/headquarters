@@ -1,7 +1,7 @@
 import type { Database } from "../db/index.ts";
 import type { LinkPreview } from "../links/preview.ts";
 import { previewFor } from "../links/previews.ts";
-import { readableUrl } from "../links/reader.ts";
+import { readableUrl } from "../../lib/links/address.ts";
 import { narrowed, type FilesAddress } from "./address.ts";
 import {
   foldersIn,

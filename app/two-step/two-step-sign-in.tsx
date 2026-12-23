@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { authLinkClass, AuthScreen } from "@/components/auth-screen";
 import {
+  afterEmailed,
   codeLine,
   CodeStep,
   firstMode,
   OFFLINE,
+  openCode,
   type CodeMethods,
-  type CodeMode,
+  type CodeState,
 } from "@/components/two-step";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
@@ -22,7 +24,7 @@ const EXPIRED = "Sign in again to get a new code.";
 
 type State =
   | { name: "loading" }
-  | { name: "code"; methods: CodeMethods; mode: CodeMode }
+  | { name: "code"; methods: CodeMethods; step: CodeState }
   | { name: "ended"; message: string };
 
 export function TwoStepSignIn() {
@@ -42,7 +44,7 @@ export function TwoStepSignIn() {
         }
         if (!res.ok) throw new Error(String(res.status));
         const methods = (await res.json()) as CodeMethods;
-        setState({ name: "code", methods, mode: firstMode(methods) });
+        setState({ name: "code", methods, step: openCode(firstMode(methods)) });
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -61,7 +63,7 @@ export function TwoStepSignIn() {
       heading="Two-step sign-in"
       line={
         state.name === "code"
-          ? codeLine(state.mode, state.methods.to)
+          ? codeLine(state.step, state.methods.to)
           : undefined
       }
     >
@@ -86,10 +88,19 @@ export function TwoStepSignIn() {
       {state.name === "code" && (
         <>
           <CodeStep
-            key={state.mode}
-            mode={state.mode}
+            step={state.step}
             methods={state.methods}
-            onMode={(mode) => setState({ ...state, mode })}
+            onMode={(mode) =>
+              setState({ ...state, step: openCode(mode, state.step.mode) })
+            }
+            // It comes in after the screen may have moved on.
+            onEmailed={(news) =>
+              setState((now) =>
+                now.name === "code"
+                  ? { ...now, step: afterEmailed(now.step, news) }
+                  : now,
+              )
+            }
             onDone={done}
             onFlash={setFlash}
             onExpired={(message) => {

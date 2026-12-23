@@ -7,17 +7,22 @@ import {
   isNull,
   like,
   lt,
+  ne,
+  notLike,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
-import { auditLog } from "./db/schema.ts";
+import { auditLog, members } from "./db/schema.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
+import { familySight } from "./family-sight.ts";
 import { isOn } from "./features/check.ts";
-import { can, loadAccess } from "./permissions/check.ts";
+import { memberNameSql } from "./members/name.ts";
+import { can, loadAccess, type Access } from "./permissions/check.ts";
 import {
   DEVELOPER,
   HQ,
@@ -25,11 +30,25 @@ import {
   SYSTEM_ADMIN,
   withoutActor,
   type ActorKind,
+  type Kind,
 } from "./audit-kinds.ts";
 
 // Reading the audit log. Like an action it checks who is asking, the
 // `audit-log` switch and the permission, but it changes nothing and writes no
 // entry of its own.
+
+/** The kinds of change someone can filter by: none of a feature that's off for them. */
+export async function auditKindsFor(
+  db: Database,
+  access: Access | null,
+): Promise<{ value: Kind; label: string }[]> {
+  const kinds: { value: Kind; label: string }[] = [];
+  for (const kind of KINDS) {
+    if ("feature" in kind && !(await isOn(db, kind.feature, access))) continue;
+    kinds.push({ value: kind.value, label: kind.label });
+  }
+  return kinds;
+}
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -101,6 +120,14 @@ export async function listAuditLog(
   const { timeZone } = await getChapterSettings(db);
   const kind = KINDS.find((k) => k.value === q.kind);
   const where: SQL[] = [];
+  // Someone families or lines are hidden from isn't shown changes to them, nor
+  // that there's anything hidden.
+  const sight = await familySight(db, actor.memberId);
+  if (!sight.families) where.push(notLike(auditLog.action, "families.%"));
+  if (!sight.lines) where.push(notLike(auditLog.action, "family-tree.%"));
+  if (!sight.families || !sight.lines) {
+    where.push(ne(auditLog.action, "chapter-settings.set-what-pnms-see"));
+  }
   if (q.personId === SYSTEM_ADMIN) {
     where.push(or(eq(auditLog.actorKind, "system-admin"), legacySystemAdmin)!);
   } else if (q.personId === HQ || q.personId === DEVELOPER) {
@@ -126,9 +153,18 @@ export async function listAuditLog(
         summary: auditLog.summary,
         recordType: auditLog.recordType,
         recordId: auditLog.recordId,
-        recordName: auditLog.recordName,
+        // A member by the name they have now, so entries from before a
+        // correction don't keep the old one.
+        recordName: sql<string>`coalesce(${memberNameSql}, ${auditLog.recordName})`,
       })
       .from(auditLog)
+      .leftJoin(
+        members,
+        and(
+          eq(auditLog.recordType, "member"),
+          sql`${members.id}::text = ${auditLog.recordId}`,
+        ),
+      )
       .where(filter)
       .orderBy(desc(auditLog.at), desc(auditLog.id))
       .limit(limit)

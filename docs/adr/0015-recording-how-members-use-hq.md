@@ -39,9 +39,10 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 ### Privacy
 
 - All text and all inputs are masked in recordings: names, numbers and anything typed show as blocks.
+- Addresses are sent as the page's route ("/members/[id]"), without ids, tokens, searches or anything else in the query string beyond which tab or view is open. The same goes for link addresses, error messages and page titles, and for a recording's attributes, such as what a screen reader hears and links to photos (`lib/posthog-clean.ts`, added 2026-12-23). QR codes are left out of recordings.
 - PostHog doesn't keep IP addresses.
 - HQ never tells PostHog who a member is: no name, email or HQ id is sent. A recording is found from a bug report's link, or by page and date.
-- Each member has a setting to turn recording off for themselves. It's on by default.
+- Each member has a setting to turn recording off for themselves. It's on by default. Off, only error reports are sent: no recordings, page views or taps.
 - The privacy notice, due by about December 5, says HQ records visits with details hidden, who can watch them, that recordings are kept up to 30 days, and how to turn recording off.
 - HQ's content security policy (`docs/adr/0012-security-defaults-for-launch.md`) allows PostHog's addresses, and nothing else is added for it.
 
@@ -56,6 +57,7 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 - PostHog tracks errors in place of Sentry: errors in the browser, and on the server in pages, form actions and route handlers, through Next.js's error hook. Background failures no code catches are reported too.
 - Error reports carry no personal data: no request bodies, no form values, and messages are written without names or emails (`docs/engineering-principles.md`: no personal data in logs).
 - Turning recording off stops recordings, not error reports.
+- When PostHog throws a server error away because the month's amount is used up, HQ notes it and the System page says so. `posthog-node` sends to PostHog's newer address, which answers 402 or names the amount beside the error it dropped. The amount is one for the browser and the server together. Recordings have their own, and nothing in HQ notices when that's used up.
 - Only the live site reports errors. In previews and tests, errors show in the test results and QA instead.
 - Source maps are uploaded at each production build, so errors point to the right line of code.
 - Grouping rules are set so repeats of one bug land in one issue.

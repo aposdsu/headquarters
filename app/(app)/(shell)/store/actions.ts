@@ -15,7 +15,7 @@ import {
   updateStoreItem,
 } from "@/server/actions/store";
 import { getDb } from "@/server/db";
-import { deliverSoon } from "@/server/jobs/outbox";
+import { transactionThenDeliver } from "@/server/jobs/outbox";
 import { getRequestActor } from "@/server/request";
 
 // The store's Server Actions: each calls its action for whoever is signed
@@ -56,7 +56,7 @@ export async function saveItem(input: unknown) {
   };
   let saved: ActionResult<{ id: string }>;
   try {
-    saved = await db.transaction(async (tx) => {
+    saved = await transactionThenDeliver(db, async (tx) => {
       if (typeof fields.newPhotoFileId === "string") {
         const { newPhotoFileId: fileId } = fields;
         const upload = await confirmUpload(tx, actor, { fileId });
@@ -81,7 +81,6 @@ export async function saveItem(input: unknown) {
     if (error instanceof Refused) return error.result;
     throw error;
   }
-  await deliverSoon();
   refresh();
   return saved;
 }

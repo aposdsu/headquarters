@@ -35,9 +35,10 @@ import {
   setCalendarHidden,
 } from "@/server/actions/calendar-view";
 import { getDb } from "@/server/db";
-import { getEvent } from "@/server/events";
+import { canEditEvent, getEvent } from "@/server/events";
 import { getFreeTime } from "@/server/free-time";
 import { previewLink } from "@/server/links/previews";
+import { logError } from "@/server/log";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import type { Action } from "@/server/actions/define";
 import { loadFormData } from "./form-data";
@@ -125,7 +126,9 @@ export async function update(input: {
   try {
     const access = await getRequestAccess();
     const event = await getEvent(db, input.id);
-    if (!access || !event) return { ...result, now: null };
+    if (!access || !event || !canEditEvent(access, event)) {
+      return { ...result, now: null };
+    }
     const { initial, reminderClock, audienceChoices } = await loadFormData(
       db,
       access,
@@ -136,7 +139,7 @@ export async function update(input: {
       now: { values: initial, at: reminderClock.now, choices: audienceChoices },
     };
   } catch (error) {
-    console.error("Couldn't read an event after refusing its save", error);
+    logError("Couldn't read an event after refusing its save", error);
     return { ...result, now: null };
   }
 }

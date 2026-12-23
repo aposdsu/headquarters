@@ -27,7 +27,7 @@ erDiagram
 
 **`chapter_settings`**: key/value chapter settings; no row means the default. `lastTerm` is the last term with records that included today, which a new term carries over in a break; only HQ writes it (`server/term-source.ts`). See [Chapter settings](shared-pieces.md#h-chapter-settings).
 
-**`outbox`**: work outside HQ, queued in the change's transaction and carried out with retries. Key: `key` (unique), `kind`, `payload`, `done_steps`, `attempts`, `last_error`, `claimed_until`, `done_at`.
+**`outbox`**: work outside HQ, queued in the change's transaction and carried out with retries. Key: `key` (unique), `kind`, `payload`, `done_steps`, `attempts`, `last_error`, `claimed_until`, `done_at`. Delete: the daily sweep deletes the finished jobs that sent a notification's email or push after 30 days; the other kinds that send email go after 12 months, and the rest stay.
 
 **`scheduled_job`**: work for later, in a 15-minute slot; handed to QStash within 7 days (`handed_over_at`), moved to the outbox when due (`queued_at`).
 

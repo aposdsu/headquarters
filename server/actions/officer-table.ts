@@ -14,14 +14,16 @@ import {
 } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import type { HeldUntil } from "../invitations.ts";
-import { deliverSoon } from "../jobs/outbox.ts";
+import { deliverQueued, transactionThenDeliver } from "../jobs/outbox.ts";
 import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can } from "../permissions/check.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { carryStatusChanges } from "../term-start.ts";
 import { getTerm, termForToday } from "../terms.ts";
 import { syncTransitions } from "../transitions.ts";
+import { changedSince } from "./changed-since.ts";
 import {
   defineAction,
   InvalidInput,
@@ -166,12 +168,17 @@ export const setMemberStatus = defineAction({
   }),
 });
 
-/** Makes the positions a member holds this term exactly these. */
+/**
+ * Makes the positions a member holds this term exactly these. `loaded` is what
+ * the page showed them holding: when someone else has changed that since,
+ * it's refused, saying what they hold now.
+ */
 export const setMemberPositions = defineAction({
   name: "members.set-positions",
   input: z.object({
     memberId: z.uuid(),
     positionIds: z.array(z.uuid()).max(100),
+    loaded: z.array(z.uuid()).optional(),
   }),
   permission: "manage-groups-and-positions",
   feature: "groups-and-positions",
@@ -188,6 +195,31 @@ export const setMemberPositions = defineAction({
     const liveIds = live.map((p) => p.id);
     if (!ids.every((id) => liveIds.includes(id))) {
       throw new NotFound("That position");
+    }
+    if (input.loaded) {
+      const held = await tx
+        .select({ id: positionHolders.positionId })
+        .from(positionHolders)
+        .where(
+          and(
+            eq(positionHolders.memberId, member.id),
+            eq(positionHolders.termId, term.id),
+          ),
+        );
+      const inChapter = (from: string[]) => ({
+        positions: from.filter((id) => liveIds.includes(id)).sort(),
+      });
+      const now = inChapter(held.map((h) => h.id));
+      if (
+        changedSince(inChapter(ids), inChapter(input.loaded), now).length > 0
+      ) {
+        const called = await loadPositionNames(tx);
+        const line = holdsNow(now.positions.map((id) => called.get(id)!));
+        throw new InvalidInput("positionIds", line, {
+          positionIds: [line],
+          [HOLDS]: now.positions,
+        });
+      }
     }
     // Deleted positions keep their holders; only live ones are replaced.
     const gone = liveIds.length
@@ -233,6 +265,8 @@ const rowSchema = z.object({
   memberId: z.uuid(),
   status: z.uuid().optional(),
   positionIds: z.array(z.uuid()).optional(),
+  // The positions they held when these were chosen, sent with `positionIds`.
+  loadedPositionIds: z.array(z.uuid()).optional(),
   // How long these may be is each cell's own action's to say, so one that's too
   // long fails its row and not the whole save.
   email: z.string().trim().optional(),
@@ -247,6 +281,8 @@ export type RowFailure = {
   message: string;
   /** Not saved until these addresses are checked: ask, then save it again. */
   check?: AddressToCheck[];
+  /** The positions they hold now, when someone else changed them meanwhile. */
+  holds?: string[];
 };
 export type SaveRowsResult = {
   saved: string[];
@@ -262,15 +298,37 @@ export type SaveRowsResult = {
   linked: string[];
 };
 
+// "Chair, Historian and Treasurer": British English leaves out the last comma,
+// as the app does.
+const ALL_OF_THEM = new Intl.ListFormat("en-GB");
+
+/** Beside that refusal's message, the ids of the positions they hold now. */
+const HOLDS = "holds";
+
+/** A row's positions that someone else changed, with what they are now. */
+const holdsNow = (positions: string[]) =>
+  `Their positions changed meanwhile. They hold ${
+    ALL_OF_THEM.format(positions.sort((a, b) => a.localeCompare(b))) || "none"
+  } now.`;
+
 // Placeholder copy, not yet worded by the designer.
 const FORBIDDEN = "You don't have permission to change this.";
 const GONE = "This can't be changed any more. Reload the page.";
 
 class Refused extends Error {
   readonly failure: Omit<RowFailure, "memberId">;
-  constructor(field: string, message: string, check?: AddressToCheck[]) {
+  constructor(
+    field: string,
+    message: string,
+    { check, holds }: Pick<RowFailure, "check" | "holds"> = {},
+  ) {
     super(message);
-    this.failure = { field, message, ...(check && { check }) };
+    this.failure = {
+      field,
+      message,
+      ...(check && { check }),
+      ...(holds && { holds }),
+    };
   }
 }
 
@@ -297,11 +355,10 @@ async function saveRow(
     if (result.ok) return result.data;
     if (result.error === "invalid-input") {
       const [key, messages] = Object.entries(result.fieldErrors)[0]!;
-      throw new Refused(
-        field === "answers" ? key : field,
-        messages[0]!,
-        result.check,
-      );
+      throw new Refused(field === "answers" ? key : field, messages[0]!, {
+        check: result.check,
+        holds: result.fieldErrors[HOLDS],
+      });
     }
     throw new Refused(field, result.error === "forbidden" ? FORBIDDEN : GONE);
   }
@@ -332,7 +389,11 @@ async function saveRow(
       await setMemberPositions(
         tx,
         actor,
-        { memberId, positionIds: row.positionIds },
+        {
+          memberId,
+          positionIds: row.positionIds,
+          loaded: row.loadedPositionIds,
+        },
         options,
       ),
     );
@@ -384,7 +445,7 @@ export async function saveMemberRows(
     );
     for (const row of rows.data) {
       try {
-        const sent = await tx.transaction((one) =>
+        const sent = await transactionThenDeliver(tx, (one) =>
           saveRow(one, actor, row, manages, options),
         );
         result.saved.push(row.memberId);
@@ -400,20 +461,19 @@ export async function saveMemberRows(
     }
     return true;
   };
-  const allowed = await db.transaction(save).catch((error: unknown) => {
-    if (error instanceof Forbidden) return false;
-    throw error;
-  });
+  let committed: object | undefined;
+  const allowed = await db
+    .transaction((tx) => {
+      committed = tx;
+      return save(tx);
+    })
+    .catch((error: unknown) => {
+      if (error instanceof Forbidden) return false;
+      throw error;
+    });
   if (!allowed) return null;
-  // The actions above asked for delivery before this commit, so ask again. A
-  // status change can tell money officers about a member's dues.
-  if (
-    result.invited.length ||
-    result.linked.length ||
-    rows.data.some((r) => r.status)
-  ) {
-    await deliverSoon();
-  }
+  // What the saved rows queued: only now is any of it certain.
+  if (committed) await deliverQueued(db, committed);
   return result;
 }
 

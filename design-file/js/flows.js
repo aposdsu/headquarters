@@ -11,14 +11,16 @@
   S.forgot = function (ctx, st) {
     st = st || {};
     var s = st.state || 'ask', inner;
+    // st.mail: 'stopped' (HQ can't send email at all) | 'paused' (Gmail takes no more for now): the same for everyone, so it says nothing about who has an account
+    var stopped = st.mail === 'stopped' ? U.flash('attention', 'HQ can’t send email right now. Try again later.') : '';
     if (s === 'done') {
       var r = S.signin(ctx, {});
       r.body = r.body.replace('</h1>', '</h1>' + U.flash('success', 'Your password is set. Sign in with it now.'));
       return r;
     }
-    if (s === 'ask') inner = '<h1>Reset your password</h1><p class="mb-auth-line">Enter the email you sign in with. HQ emails you a link to set a new password.</p><div class="panel">' +
+    if (s === 'ask') inner = '<h1>Reset your password</h1><p class="mb-auth-line">Enter the email you sign in with. HQ emails you a link to set a new password.</p>' + stopped + '<div class="panel">' +
       U.field({ label: 'Email', inp: { value: 'alex.kim@example.edu' } }) + U.btn('Email me a link', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:sent' }) + '</div><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
-    if (s === 'sent') inner = '<h1>Check your email</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour.</p>' +
+    if (s === 'sent') inner = '<h1>Check your email</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour.</p>' + (st.mail === 'paused' ? '<p class="t-small muted" style="margin-top:8px;text-align:center">HQ’s email is limited right now. If the link isn’t there in a few minutes, try again later.</p>' : '') +
       '<div class="auth-foot" style="display:flex;flex-direction:column;gap:8px"><span class="t-small muted">You can send it again in 45s</span><a href="#" data-go="signin">Back to sign in</a></div>';
     if (s === 'set') inner = '<h1>Set a new password</h1><div class="panel">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '••••••••••' } }) +
       U.field({ label: 'Confirm new password', inp: { value: '••••••••••' } }) + U.btn('Set password', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:done' }) + '</div>';

@@ -11,6 +11,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
+import type { AccountStep } from "@/server/transitions";
 import { actionBar, actionBarButton, sideButton } from "../../groups/parts";
 import { completeForThem, markStep, tickOff } from "../actions";
 
@@ -33,7 +34,7 @@ function failed(result: ActionResult<unknown>) {
 }
 
 export type StepRow = {
-  step: "backup-phone" | "backup-email" | "two-step" | "password";
+  step: AccountStep;
   title: string;
   /** What to do, or "Done by Grace Liu, Mar 20" once done. */
   description: string;
@@ -85,12 +86,13 @@ export function AccountSteps({
 export function TickOff({
   transitionId,
   waitingLine,
-  stepsLeft,
+  first,
 }: {
   transitionId: string;
   /** Set once their side is ticked: "You ticked it off. Waiting for Grace Liu." */
   waitingLine: string | null;
-  stepsLeft: boolean;
+  /** What an incoming holder does before they can tick: the account steps. */
+  first: string | null;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -117,16 +119,12 @@ export function TickOff({
             variant="primary"
             className={actionBarButton}
             busy={busy}
-            disabled={stepsLeft}
+            disabled={first !== null}
             onClick={() => void tick()}
           >
             Tick off my part
           </Button>
-          {stepsLeft && (
-            <p className={cn("text-fg-muted", TYPE.small)}>
-              Finish the account steps first.
-            </p>
-          )}
+          {first && <p className={cn("text-fg-muted", TYPE.small)}>{first}</p>}
         </>
       )}
     </div>

@@ -50,7 +50,11 @@ import {
   SUBMIT,
   type Answers,
 } from "../task-form-model.ts";
-import { notifyTaskAdded } from "../task-notices.ts";
+import {
+  matchTaskButtons,
+  notifyTaskAdded,
+  settleTaskButtons,
+} from "../task-notices.ts";
 import { timeTaskReminders } from "../task-reminders.ts";
 import {
   DELETE_UPLOADS,
@@ -320,13 +324,13 @@ export const updateTask = defineAction({
       }
     }
     // Only the members the change adds are told; the rest were told before.
+    const reached = await reachedMembers(tx, input.audience, input.termId);
     await notifyTaskAdded(
       tx,
       task,
-      (await reachedMembers(tx, input.audience, input.termId)).filter(
-        (id) => !reachedBefore.has(id),
-      ),
+      reached.filter((id) => !reachedBefore.has(id)),
     );
+    await settleTaskButtons(tx, task, reached);
     await timeTaskReminders(tx, task);
     return { id: task.id, title: task.title };
   },
@@ -349,8 +353,9 @@ export const deleteTask = defineAction({
     const [task] = await tx
       .delete(tasks)
       .where(and(eq(tasks.id, input.id), ne(tasks.how, "transition")))
-      .returning({ id: tasks.id, title: tasks.title });
+      .returning({ id: tasks.id, title: tasks.title, how: tasks.how });
     if (!task) throw new NotFound("That task");
+    await settleTaskButtons(tx, task, []);
     await deleteTaskUploads(tx, task.id, actor.memberId);
     return task;
   },
@@ -386,6 +391,25 @@ async function forTicking(tx: Database, taskId: string, memberId: string) {
   return task;
 }
 
+/** Why a member can't tick a task off: it's gone, it isn't for them, it closed, or it's done another way now. */
+export type NotTickable = "deleted" | "not-for-you" | "closed" | "changed";
+
+export async function whyNotTickable(
+  tx: Database,
+  taskId: string,
+  memberId: string,
+): Promise<NotTickable | null> {
+  try {
+    await forTicking(tx, taskId, memberId);
+    return null;
+  } catch (error) {
+    if (error instanceof NotFound) return "deleted";
+    if (error instanceof Closed) return "closed";
+    if (!(error instanceof Forbidden)) throw error;
+    return (await isTaskFor(tx, taskId, memberId)) ? "changed" : "not-for-you";
+  }
+}
+
 /** Ticks a task off for a member it's for, and says whether that changed anything. */
 export async function tickTaskDone(
   tx: Database,
@@ -398,6 +422,7 @@ export async function tickTaskDone(
     .values({ taskId: task.id, memberId })
     .onConflictDoNothing()
     .returning({ taskId: taskCompletions.taskId });
+  await matchTaskButtons(tx, task.id, memberId, true);
   return { id: task.id, title: task.title, changed: added.length > 0 };
 }
 
@@ -435,6 +460,7 @@ export const markTaskNotDone = defineAction({
         ),
       )
       .returning({ taskId: taskCompletions.taskId });
+    await matchTaskButtons(tx, task.id, actor.memberId, false);
     return { id: task.id, title: task.title, changed: removed.length > 0 };
   },
   audit: (_input, task) =>

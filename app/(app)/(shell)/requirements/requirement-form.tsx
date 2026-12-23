@@ -6,6 +6,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { RequirementLabel } from "@/components/requirement-label";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
@@ -175,19 +176,8 @@ function Form({
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const { keep, showLatest, refused: notSaved } = useKeptPage();
-  const [leaving, setLeaving] = useState(false);
   const focusRefused = useRefusedField();
   const partToFocus = useRef<string | null>(null);
-
-  const changed =
-    name !== (saved?.name ?? "") ||
-    color !== (saved?.color ?? newColor) ||
-    kind !== (saved?.kind ?? "hours") ||
-    blocked !== (saved?.blockHandCredit ?? false) ||
-    cap !== (saved?.cap ?? "") ||
-    targetsChanged(targets, saved?.targets ?? {}) ||
-    JSON.stringify(parts.map((p) => p.name)) !==
-      JSON.stringify(saved?.parts.map((p) => p.name) ?? []);
 
   // Checked on save, then on each change once shown.
   const errors: Errors = checked
@@ -199,13 +189,26 @@ function Form({
       }
     : refused;
 
-  // Leaving the page with changes asks first.
-  useEffect(() => {
-    if (!changed || saving) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [changed, saving]);
+  const {
+    go,
+    question,
+    saved: nowSaved,
+  } = useAskBeforeLeaving({
+    typed: [
+      name,
+      color,
+      kind,
+      blocked,
+      cap,
+      // One left empty is the same as one never typed in.
+      Object.entries(targets)
+        .map(([id, amount]) => [id, amount.trim()] as const)
+        .filter(([, amount]) => amount)
+        .sort(([a], [b]) => a.localeCompare(b)),
+      parts.map((p) => p.name),
+    ],
+    saving,
+  });
 
   useEffect(() => {
     if (!partToFocus.current) return;
@@ -315,6 +318,7 @@ function Form({
       if (result.ok) {
         setAffects(null);
         toast.success("Saved.");
+        nowSaved();
         startTransition(() => {
           if (saved) setSaving(false);
           else created();
@@ -349,10 +353,7 @@ function Form({
     setSaving(false);
   }
 
-  function cancel() {
-    if (changed) setLeaving(true);
-    else router.push(back);
-  }
+  const cancel = () => go(back);
 
   const typeErrors = types.flatMap((t) =>
     errors.byType?.[t.id] ? [{ id: t.id, message: errors.byType[t.id]! }] : [],
@@ -631,22 +632,7 @@ function Form({
         onCancel={() => setAffects(null)}
       />
 
-      <Dialog open={leaving} onOpenChange={setLeaving}>
-        <DialogContent
-          title="Leave without saving?"
-          description="Your changes won't be saved."
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Keep editing</Button>
-              </DialogClose>
-              <Button variant="danger" onClick={() => router.push(back)}>
-                Leave
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
+      {question}
     </form>
   );
 }
@@ -656,6 +642,8 @@ type Changes = {
   members: number;
   events: number;
   upcomingMainEvents: number;
+  /** Its calendar, which goes with it. */
+  calendar: { name: string } | null;
 };
 
 /** Delete, behind a confirmation that lists what the deletion changes. */
@@ -705,7 +693,7 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   }
 
   const blocked = (changes?.upcomingMainEvents ?? 0) > 0;
-  const rows = changes
+  const gone = changes
     ? [
         changes.credits > 0 &&
           `${changes.credits} ${changes.credits === 1 ? "credit" : "credits"} for ${changes.members} ${changes.members === 1 ? "member is" : "members are"} deleted`,
@@ -713,6 +701,14 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
           `${changes.events} ${changes.events === 1 ? "event stops" : "events stop"} giving ${name} credit`,
       ].filter((r): r is string => Boolean(r))
     : [];
+  const rows = [
+    ...(gone.length ? gone : ["Nobody has credit for it yet."]),
+    ...(changes?.calendar
+      ? [
+          `The ${changes.calendar.name} calendar is removed from Google Calendar`,
+        ]
+      : []),
+  ];
 
   return (
     <section className="mt-8 border-t border-border-default pt-6">
@@ -761,16 +757,14 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
               </Flash>
             )}
             <ul className="overflow-hidden rounded-md border border-border-default">
-              {(rows.length ? rows : ["Nobody has credit for it yet."]).map(
-                (row) => (
-                  <li
-                    key={row}
-                    className="border-t border-border-muted px-4 py-2 first:border-0"
-                  >
-                    {row}
-                  </li>
-                ),
-              )}
+              {rows.map((row) => (
+                <li
+                  key={row}
+                  className="border-t border-border-muted px-4 py-2 first:border-0"
+                >
+                  {row}
+                </li>
+              ))}
             </ul>
           </DialogContent>
         )}

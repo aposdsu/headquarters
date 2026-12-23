@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
@@ -14,8 +17,6 @@ import { saveCheckIn } from "../../actions";
 // Settings › Chapter › Check-in. Checkboxes, not switches: they save with
 // the form's "Save changes".
 
-// Placeholder copy, not yet worded by the designer.
-const FAILED = "Couldn't save your changes. Try again.";
 const NEAR: NearMeters[] = [100, 250, 500];
 /** Stored in meters, said in feet. */
 const NEAR_WORDS: Record<NearMeters, string> = {
@@ -28,6 +29,12 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
   const [fields, setFields] = useState(saved);
   const [kept, setKept] = useState(saved);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: fields,
+    saving,
+  });
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave();
   const set = <K extends keyof CheckInSettings>(
     key: K,
     value: CheckInSettings[K],
@@ -37,6 +44,8 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
+    clear();
+    keep();
     try {
       const changed = (Object.keys(fields) as (keyof CheckInSettings)[]).filter(
         (key) => fields[key] !== kept[key],
@@ -46,15 +55,17 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
       const result = await within15s(
         saveCheckIn({ ...only(fields), loaded: only(kept) }),
       );
-      if (!result.ok && result.error === "invalid-input") {
-        toast.error(result.fieldErrors[""]?.[0] ?? FAILED);
-        return;
+      if (!result.ok) {
+        if (refuse(result)) return;
+        throw new Error(result.error);
       }
-      if (!result.ok) throw new Error(result.error);
       setKept(fields);
+      leaving.saved();
+      showLatest();
       toast.success("Saved.");
     } catch {
-      toast.error(FAILED);
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't save your changes. Try again.");
     } finally {
       setSaving(false);
     }
@@ -74,7 +85,11 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
       <Button
         variant={bar ? "invisible" : "default"}
         size={bar ? "bar" : "control"}
-        onClick={() => setFields(kept)}
+        onClick={() => {
+          setFields(kept);
+          clear();
+          showLatest();
+        }}
         disabled={saving}
       >
         Cancel
@@ -84,6 +99,9 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
+      <KeptNotice busy={saving} />
+      {why}
       <div className="flex flex-col gap-6">
         <fieldset>
           <legend className="font-semibold">Ways to check in</legend>

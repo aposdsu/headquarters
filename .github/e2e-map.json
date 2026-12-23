@@ -4,6 +4,7 @@
     "announcements-banners",
     "announcements-popups",
     "bug-reports",
+    "failed-pages",
     "home-blocks",
     "home-term-ready",
     "notifications-bell-and-opening",
@@ -206,6 +207,7 @@
     "bug-reports",
     "chair-credit",
     "chapter-settings",
+    "failed-pages",
     "google-connection",
     "hq-tasks",
     "notifications",
@@ -333,6 +335,7 @@
   "app/(app)/system": [
     "ended-session-links",
     "error-check",
+    "failed-pages",
     "feature-switches-page",
     "loading-screens",
     "shared-files-upload",
@@ -344,7 +347,13 @@
     "two-step-reset"
   ],
   "app/(app)/welcome": ["onboarding"],
-  "app/.": ["about-privacy", "installable-app", "shell-navigation", "sign-in"],
+  "app/.": [
+    "about-privacy",
+    "failed-pages",
+    "installable-app",
+    "shell-navigation",
+    "sign-in"
+  ],
   "app/about": [
     "about-privacy",
     "help-page",
@@ -362,6 +371,7 @@
   "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
+  "app/api/messages": [],
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
@@ -388,6 +398,7 @@
     "feature-switches",
     "file-picker-focus",
     "focus-rings",
+    "posthog",
     "system-settings",
     "testing-label",
     "tooltips",

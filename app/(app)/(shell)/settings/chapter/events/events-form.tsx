@@ -3,6 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { DurationField } from "@/components/duration-field";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -12,6 +13,8 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { parseDuration } from "@/lib/duration";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
 import { clockOf } from "@/lib/waking-hours";
@@ -120,6 +123,12 @@ export function EventsForm({
   const [errors, setErrors] = useState<Errors>({});
   const [typos, setTypos] = useState({ start: false, end: false });
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: fields,
+    saving,
+  });
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave();
   const [asks, setAsks] = useState<Ask[]>([]);
   const asking = asks[0] ?? null;
   const focusWrong = useRefusedField();
@@ -137,6 +146,8 @@ export function EventsForm({
   async function save() {
     if (saving) return;
     setSaving(true);
+    clear();
+    keep();
     try {
       const waits = waitingList ? changedOnly(waitlistOf, fields, kept) : null;
       const rules = changedOnly(rulesOf, fields, kept);
@@ -146,9 +157,8 @@ export function EventsForm({
           ...rules?.now,
         }),
       );
+      if (!result.ok && refuse(result)) return;
       if (!result.ok && result.error === "invalid-input") {
-        const general = result.fieldErrors[""]?.[0];
-        if (general) toast.error(general);
         show({
           hold: result.fieldErrors.holdHours?.[0],
           waking: result.fieldErrors.waking?.[0],
@@ -157,6 +167,8 @@ export function EventsForm({
       }
       if (!result.ok) throw new Error(result.error);
       setKept(fields);
+      leaving.saved();
+      showLatest();
       toast.success("Saved.");
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -201,6 +213,8 @@ export function EventsForm({
         onClick={() => {
           setFields(kept);
           setErrors({});
+          clear();
+          showLatest();
         }}
         disabled={saving}
       >
@@ -211,6 +225,9 @@ export function EventsForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
+      <KeptNotice busy={saving} />
+      {why}
       {/* Sections sit 32px apart, as in every settings form. */}
       <div className="flex flex-col gap-8">
         <section>
@@ -264,7 +281,7 @@ export function EventsForm({
               className="mt-2"
               checked={fields.askFirst}
               onCheckedChange={(on) => set({ askFirst: on })}
-              detail="Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups close, everyone is moved in at once."
+              detail="Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups lock, everyone is moved in at once."
             >
               Members can choose &ldquo;Ask me first&rdquo;
             </CheckboxRow>

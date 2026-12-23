@@ -6,7 +6,7 @@ import {
 import type { Database } from "../db/index.ts";
 import { googleConnections } from "../db/schema.ts";
 import { googleConsentOrigin, googleUrl } from "./urls.ts";
-import type { GoogleAccount } from "./tokens.ts";
+import { googleKeyWorks, type GoogleAccount } from "./tokens.ts";
 export { GOOGLE_PAGE } from "./warning.ts";
 
 // Connecting one of HQ's own Google accounts: the internal project's sign-in.
@@ -142,6 +142,8 @@ export type ConnectResult =
       scopes: string[];
     }
   | { kind: "wrong-account"; signedInAs: string }
+  /** The permissions whose boxes were left unticked on Google's page. */
+  | { kind: "missing-permission"; missing: string[] }
   | { kind: "failed" };
 
 export type ConnectDeps = {
@@ -181,6 +183,8 @@ export async function finishConnect(
 ): Promise<ConnectResult> {
   const env = deps.env ?? process.env;
   const doFetch = deps.fetch ?? fetch;
+  // Without the key, HQ couldn't save what Google gives it.
+  if (!googleKeyWorks(env)) return { kind: "failed" };
   try {
     const response = await doFetch(googleUrl(TOKEN_URL, env), {
       method: "POST",
@@ -207,12 +211,17 @@ export async function finishConnect(
       return { kind: "wrong-account", signedInAs: email };
     }
     const scopes = tokens.scope.split(" ").filter(Boolean);
-    const missing = GOOGLE_ACCOUNTS[account].scopes.some(
+    // Google shows a box for each permission and sends someone who leaves one
+    // unticked back as if all were well. Without a refresh token or every
+    // permission, the account would break the first time HQ used it.
+    const missing = GOOGLE_ACCOUNTS[account].scopes.filter(
       (scope) => !scopes.includes(scope),
     );
-    // Without a refresh token or every permission, the account would break
-    // the first time HQ used it.
-    if (!tokens.refresh_token || missing) {
+    if (missing.length > 0) {
+      await giveBack();
+      return { kind: "missing-permission", missing };
+    }
+    if (!tokens.refresh_token) {
       await giveBack();
       return { kind: "failed" };
     }

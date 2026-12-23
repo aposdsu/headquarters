@@ -2,7 +2,14 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chapterSettings, googleConnections } from "../db/schema.ts";
+import {
+  chapterSettings,
+  googleConnections,
+  rateLimits,
+} from "../db/schema.ts";
+import { createErrorClient } from "../errors.ts";
+import { logLine } from "../log.ts";
+import { STOPPED_KEY } from "../rate-limit.ts";
 import { ADDRESS_SETTING, sameAddress } from "./connect.ts";
 
 // Refresh tokens for HQ's own Google accounts, encrypted with a key from the
@@ -21,7 +28,12 @@ export type GoogleConnection = {
   account: GoogleAccount;
   email: string;
   scopes: string[];
-  status: "connected" | "broken";
+  /**
+   * "broken": Google revoked it, or its saved token can't be read.
+   * "not-working": the key its token is saved with is missing or malformed, so
+   * no account can be used or connected.
+   */
+  status: "connected" | "broken" | "not-working";
   connectedAt: Date;
   /** The admin who signed in as the account, or null if unknown or deleted. */
   connectedBy: string | null;
@@ -62,6 +74,7 @@ export async function saveGoogleConnection(
 export async function getGoogleConnection(
   db: Database,
   account: GoogleAccount,
+  env: Env = process.env,
 ): Promise<GoogleConnection | null> {
   const [row] = await db
     .select()
@@ -72,7 +85,11 @@ export async function getGoogleConnection(
     account,
     email: row.email,
     scopes: row.scopes,
-    status: row.brokenAt ? "broken" : "connected",
+    status: !googleKeyWorks(env)
+      ? "not-working"
+      : row.brokenAt || !canReadToken(row.refreshToken, env)
+        ? "broken"
+        : "connected",
     connectedAt: row.connectedAt,
     connectedBy: row.connectedBy,
     brokenAt: row.brokenAt,
@@ -81,20 +98,21 @@ export async function getGoogleConnection(
 
 /**
  * The account's refresh token, and the stored (encrypted) form that names
- * this connection, or null if it isn't connected, is broken, or is connected
- * as another address than the chapter's setting: once the address changes,
- * nothing more is done as the old account.
+ * this connection, or null if it isn't connected, is broken, can't be read, or
+ * is connected as another address than the chapter's setting: once the address
+ * changes, nothing more is done as the old account.
  */
 export async function readRefreshToken(
   db: Database,
   account: GoogleAccount,
   env: Env = process.env,
-): Promise<{ refreshToken: string; stored: string } | null> {
+): Promise<{ refreshToken: string; stored: string; refused: boolean } | null> {
   const [row] = await db
     .select({
       email: googleConnections.email,
       refreshToken: googleConnections.refreshToken,
       brokenAt: googleConnections.brokenAt,
+      refusedAt: googleConnections.refusedAt,
       address: chapterSettings.value,
     })
     .from(googleConnections)
@@ -105,9 +123,22 @@ export async function readRefreshToken(
     .where(eq(googleConnections.account, account));
   if (!row || row.brokenAt) return null;
   if (row.address && !sameAddress(row.email, row.address)) return null;
+  if (!googleKeyWorks(env)) {
+    reportOnce(env, KEY_NEEDED);
+    return null;
+  }
+  const refreshToken = tryDecrypt(row.refreshToken, env);
+  if (refreshToken === null) {
+    reportOnce(
+      env,
+      `The saved token of HQ's ${account} Google account can't be read with GOOGLE_TOKEN_ENCRYPTION_KEY: the key was changed, or the token is damaged. Put the old key back, or connect the account again.`,
+    );
+    return null;
+  }
   return {
-    refreshToken: decrypt(row.refreshToken, key(env)),
+    refreshToken,
     stored: row.refreshToken,
+    refused: row.refusedAt !== null,
   };
 }
 
@@ -133,13 +164,14 @@ export async function markGoogleConnectionBroken(
 
 /**
  * Records that Google refused a call on the connection `stored` (from
- * readRefreshToken) for want of a permission. True the first time since it was
- * connected.
+ * readRefreshToken) for want of a permission, or refused the sign-in itself.
+ * True the first time since it was connected or last worked.
  */
 export async function noteGoogleRefused(
   db: Database,
   account: GoogleAccount,
   stored: string,
+  isSignIn = false,
 ): Promise<boolean> {
   const noted = await db
     .update(googleConnections)
@@ -152,17 +184,94 @@ export async function noteGoogleRefused(
       ),
     )
     .returning({ account: googleConnections.account });
+  // Which of the two it was. A call that works answers a refused sign-in, but
+  // says nothing of a permission that other calls need, so once one of those
+  // was refused, that's what counts.
+  if (!isSignIn) {
+    await db.delete(rateLimits).where(eq(rateLimits.key, signInKey(account)));
+  } else if (noted.length > 0) {
+    await db
+      .insert(rateLimits)
+      .values({
+        id: crypto.randomUUID(),
+        key: signInKey(account),
+        count: 1,
+        lastRequest: now().getTime(),
+      })
+      .onConflictDoNothing();
+  }
   return noted.length > 0;
 }
 
-function key(env: Env): Buffer {
-  const value = env.GOOGLE_TOKEN_ENCRYPTION_KEY;
-  const bytes = value ? Buffer.from(value, "base64") : Buffer.alloc(0);
-  if (bytes.length !== 32) {
-    throw new Error(
-      "GOOGLE_TOKEN_ENCRYPTION_KEY must be 32 random bytes in base64. Make one with `openssl rand -base64 32` and set it in Vercel's environment variables.",
+const signInKey = (account: GoogleAccount) =>
+  `${STOPPED_KEY}${account}:sign-in`;
+
+/** Google took a call on this connection, so a sign-in it refused works again. */
+export async function clearSignInRefused(
+  db: Database,
+  account: GoogleAccount,
+  stored: string,
+): Promise<void> {
+  const refused = await db
+    .delete(rateLimits)
+    .where(eq(rateLimits.key, signInKey(account)))
+    .returning({ id: rateLimits.id });
+  if (refused.length === 0) return;
+  await db
+    .update(googleConnections)
+    .set({ refusedAt: null })
+    .where(
+      and(
+        eq(googleConnections.account, account),
+        eq(googleConnections.refreshToken, stored),
+      ),
     );
+}
+
+// Whether a token can be read is worked out each time and never stored, so
+// putting the right key back brings every account back, and a server started
+// with a wrong one disconnects none for good.
+
+/** Whether the key the tokens are saved with is there and well formed. Without it no account can be used or connected. */
+export const googleKeyWorks = (env: Env = process.env): boolean =>
+  keyBytes(env).length === 32;
+
+/** Whether a stored token can be read with the key HQ has now. */
+export const canReadToken = (stored: string, env: Env = process.env) =>
+  tryDecrypt(stored, env) !== null;
+
+function tryDecrypt(stored: string, env: Env): string | null {
+  const bytes = key(env);
+  try {
+    return decrypt(stored, bytes);
+  } catch {
+    // Made with another key, or damaged. Nothing else can fail here.
+    return null;
   }
+}
+
+// What each server has said already, by the environment it runs with.
+const logged = new WeakMap<Env, Set<string>>();
+
+/** Logs and reports a message once for each running server, since every piece of work finds the same. */
+function reportOnce(env: Env, message: string) {
+  const said = logged.get(env) ?? new Set();
+  logged.set(env, said);
+  if (said.has(message)) return;
+  said.add(message);
+  logLine(message);
+  createErrorClient(process.env).captureException(new Error(message));
+}
+
+const KEY_NEEDED =
+  "GOOGLE_TOKEN_ENCRYPTION_KEY is missing, or isn't 32 bytes in base64. Put back the one HQ had in Vercel's environment variables. Without it, make one with `openssl rand -base64 32` and connect HQ's Google accounts again.";
+
+const keyBytes = (env: Env) =>
+  Buffer.from(env.GOOGLE_TOKEN_ENCRYPTION_KEY ?? "", "base64");
+
+function key(env: Env): Buffer {
+  const bytes = keyBytes(env);
+  if (bytes.length !== 32) throw new Error(KEY_NEEDED);
   return bytes;
 }
 

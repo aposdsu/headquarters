@@ -5,6 +5,7 @@ import type { Database } from "../db/index.ts";
 import { accounts, members, outbox } from "../db/schema.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
+import { isTooLate } from "./too-late.ts";
 
 // The email with a link to set a new password, queued by Better Auth's
 // sendResetPassword (server/auth.ts).
@@ -13,6 +14,9 @@ export const RESET_EMAIL_KIND = "password-reset-email";
 
 export const resetEmailKey = (requestId: string) =>
   `${RESET_EMAIL_KIND}:${requestId}`;
+
+/** How long the link works. */
+export const RESET_LINK_MINUTES = 60;
 
 const Payload = z.object({
   requestId: z.uuid(),
@@ -57,7 +61,7 @@ export function sendPasswordResetEmail(
       .from(accounts)
       .leftJoin(members, eq(members.accountId, accounts.id))
       .where(eq(accounts.id, accountId));
-    if (account) {
+    if (account && !(await isTooLate(db, key, RESET_LINK_MINUTES))) {
       const app = appName(await getChapterSettings(db));
       await send({
         db,

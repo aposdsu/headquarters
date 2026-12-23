@@ -23,6 +23,9 @@ import {
   SCREEN,
   BROKEN_AT,
   FAKE,
+  OTHER_KEY,
+  UNREADABLE,
+  saveConnection,
   accountButton,
   authRequests,
   expect,
@@ -269,7 +272,7 @@ test("Confirm an admin can connect the calendar account too, asking Google only 
   expect(await savedConnection("sending")).toBeNull();
 });
 
-test("Confirm signing in as a different account is refused, with a message saying which account HQ expected, and nothing is saved", async ({
+test("Confirm signing in as a different account, or with one of Google's boxes left unticked, is refused, saying which account HQ expected or which permission is missing, and nothing is saved", async ({
   context,
   page,
 }, testInfo) => {
@@ -296,6 +299,42 @@ test("Confirm signing in as a different account is refused, with a message sayin
   expect(await savedConnection("sending")).toBeNull();
   // Not one of the app's accounts, so the access it just gave is handed back.
   expect((await revokedFor(other)).length).toBe(revokedBefore + 1);
+
+  // The right account this time, but with one permission's box unticked:
+  // Google sends the admin back as if all were well.
+  const tryAgain = page
+    .getByRole("main")
+    .getByRole("button", { name: "Try again" });
+  await click(tryAgain);
+  await page.waitForURL(new RegExp(`localhost:\\d+/o/oauth2/v2/auth`));
+  await page.getByLabel("Google account").fill(ADDRESS.sending);
+  await page
+    .getByRole("checkbox", { name: "View your email messages and settings" })
+    .uncheck();
+  await click(page.getByRole("button", { name: "Allow" }));
+
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  const main = page.getByRole("main");
+  const missing = main.getByRole("alert").filter({
+    hasText:
+      "The box that lets HQ read bounces wasn't ticked on Google's page.",
+  });
+  await expect(missing).toContainText(
+    "Connect the sending account again and tick every box.",
+  );
+  await expect(tryAgain).toBeVisible();
+  await expect(box(page).getByText("Not connected")).toHaveCount(2);
+  await shot(page, testInfo, "missing-permission-refused");
+  expect(await savedConnection("sending")).toBeNull();
+
+  // Trying again with every box ticked connects the account.
+  await click(tryAgain);
+  await signInOnGoogle(page, ADDRESS.sending);
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  expect(
+    [...((await savedConnection("sending"))?.scopes ?? [])].sort(),
+  ).toEqual([...SENDING_SCOPES].sort());
 });
 
 test("Confirm signing in as the sending account for the calendar account is refused without taking back the sending account's access", async ({
@@ -929,6 +968,80 @@ test("Confirm reconnecting with one piece of work waiting says so in the singula
     await page.waitForURL(new RegExp(`${SCREEN}`));
     await expect(page.getByText(message)).toBeVisible();
   }
+});
+
+// ---- a saved sign-in the app can't read ------------------------------------------
+
+test("Confirm an account whose saved sign-in can't be read shows Disconnected and says so, and reconnecting sends what waited", async ({
+  context,
+  page,
+}, testInfo) => {
+  await saveConnection("sending", ADDRESS.sending, OTHER_KEY);
+  await seedConnection("calendar", false);
+  await queueWaiting("sending", 3);
+  await signIn(context, SEEDED.admin);
+
+  await page.goto("/settings");
+  await expect(page.getByText("HQ can't send email.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Its saved sign-in to the sending account doesn't work anymore. 3 emails are waiting.",
+    ),
+  ).toBeVisible();
+  await expect(reconnect(page).first()).toHaveAttribute(
+    "href",
+    /\/settings\/chapter\/google$/,
+  );
+
+  await page.goto(SCREEN);
+  const row = accountRow(page, "Sending account");
+  await expect(row.getByText("Disconnected", { exact: true })).toBeVisible();
+  await expect(row.getByText(UNREADABLE)).toBeVisible();
+  await expect(row.getByText("3 emails are waiting to go out.")).toBeVisible();
+  // HQ can't know when it stopped working, so no date.
+  await expect(row.getByText(/Google ended|Connected [A-Z]/)).toHaveCount(0);
+  await expect(
+    accountRow(page, "Calendar account").getByText("Connected", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await shot(page, testInfo, "sending-account-unreadable");
+
+  await click(row.getByRole("button", { name: "Reconnect" }));
+  await signInOnGoogle(page, ADDRESS.sending);
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  await expect(
+    page.getByText("Reconnected. HQ is sending 3 waiting emails now."),
+  ).toBeVisible();
+  await expect(row.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(row.getByText(UNREADABLE)).toHaveCount(0);
+});
+
+test("Confirm the warning counts accounts that can't be read as needing reconnecting, and an ended access is still said first", async ({
+  context,
+  page,
+}) => {
+  await putAddress("filesEmail", "files@example.test");
+  await saveConnection("sending", ADDRESS.sending, OTHER_KEY);
+  await saveConnection("files", "files@example.test", OTHER_KEY);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/settings");
+  await expect(
+    page.getByText("2 of HQ's accounts need reconnecting."),
+  ).toBeVisible();
+  await expect(page.getByText(/Google ended its access/)).toHaveCount(0);
+
+  await getDb()
+    .update(googleConnections)
+    .set({ brokenAt: BROKEN_AT })
+    .where(eq(googleConnections.account, "sending"));
+  await page.goto(SCREEN);
+  const row = accountRow(page, "Sending account");
+  await expect(row.getByText(BROKEN_TEXT)).toBeVisible();
+  await expect(row.getByText(UNREADABLE)).toHaveCount(0);
+  await expect(
+    accountRow(page, "Files account").getByText(UNREADABLE),
+  ).toBeVisible();
 });
 
 // ---- the files account ----------------------------------------------------------

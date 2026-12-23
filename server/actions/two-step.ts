@@ -19,6 +19,7 @@ import {
   givesPermissions,
   twoStepResetHeld,
 } from "../members/sign-in-guard.ts";
+import { keepingAccessInStep } from "../messages/access.ts";
 import { endSessions } from "../sessions.ts";
 import { changeKey } from "../two-step-auth.ts";
 import { saveTwoStepSettings } from "../two-step.ts";
@@ -57,7 +58,9 @@ const input = z
 export const saveTwoStepSettingsAsSystemAdmin = defineSystemAction({
   name: "accounts.two-step-settings",
   input,
-  run: ({ tx, input }) => saveTwoStepSettings(tx, input),
+  // Someone it's now required of can't open anything until they set it up.
+  run: ({ tx, input }) =>
+    keepingAccessInStep(tx, () => saveTwoStepSettings(tx, input)),
   audit: (input) => ({
     summary: `Set two-step sign-in to ${twoStepSummary(input).toLowerCase()}`,
     recordType: "two-step-settings",

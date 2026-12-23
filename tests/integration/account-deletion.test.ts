@@ -227,6 +227,16 @@ const COLUMNS: Record<string, string> = {
   "blog_comment_likes.member_id": CLEARED,
   "blog_post_views.member_id": CLEARED,
   // Records of what HQ did.
+  "chats.started_by_member_id":
+    "Counts the chats someone started in the last hour. No screen shows it.",
+  "chats.deleted_by_member_id": did,
+  "chats.permissions": nobody,
+  "chats.details_set":
+    "Who set a chat's name, description or photo, for a report about it. It holds only their id.",
+  "chat_members.member_id":
+    "Their place in their chats, as Former member, so what they wrote can be found and erased.",
+  "chat_members.added_by_member_id":
+    "Who added someone to a chat, as Former member.",
   "audit_log.actor_member_id": "The record of changes.",
   "email_sends.address": "Their address is replaced, so totals still count it.",
   "outbox.payload":
@@ -1505,12 +1515,38 @@ describe("deleting an account", () => {
           // Nothing listens there, so it gets as far as connecting.
           DATABASE_URL: "postgres://nobody@127.0.0.1:1/none",
           BETTER_AUTH_SECRET: "x",
+          CHAPTER_CONTACT_EMAIL: "contact@example.test",
         },
       },
     );
     expect(run.stderr).toContain("ECONNREFUSED");
     expect(run.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
   });
+
+  // Without it, the command could take the calendars from the chapter's own
+  // contact address, when someone who left used it too.
+  it.each([undefined, " ", "contact"])(
+    "stops before connecting when the contact address is %j",
+    (contact) => {
+      const run = spawnSync(
+        process.execPath,
+        ["scripts/finish-deletions.ts", "--go-ahead"],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            DATABASE_URL: "postgres://nobody@127.0.0.1:1/none",
+            BETTER_AUTH_SECRET: "x",
+            CHAPTER_CONTACT_EMAIL: contact,
+          },
+        },
+      );
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain("Set CHAPTER_CONTACT_EMAIL");
+      expect(run.stderr).toContain("Nothing was changed.");
+      expect(run.stderr).not.toContain("ECONNREFUSED");
+    },
+  );
 
   it("leaves alone an address someone else has, and an alert still to go to the chapter's advisor", async () => {
     await add(s.chapterSettings, { name: "advisorEmail", value: ADDRESS });

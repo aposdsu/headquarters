@@ -1,0 +1,136 @@
+import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { checkAccessibility, expect } from "../support/test";
+import { click, isPhone, shot } from "./shell-helpers";
+import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
+
+// What a member sees when a page can't load. Each test takes a table away for
+// as long as it needs, which every page reading it would notice, so these run
+// apart from all other specs. The page fails as it would for a fault of HQ's
+// own: the menu stays wherever HQ's frame could still be drawn.
+
+const PAGE_FAILED =
+  "Something went wrong on this page. Reload it to try again.";
+
+/** Runs `body` while the table can't be read, and always puts it back. */
+async function without(table: string, body: () => Promise<void>) {
+  const { $client } = getDb();
+  await $client.query(`alter table ${table} rename to ${table}_away`);
+  try {
+    await body();
+  } finally {
+    await $client.query(`alter table ${table}_away rename to ${table}`);
+  }
+}
+
+const title = (page: Page, name: string) =>
+  page.getByRole("heading", { level: 1, name, exact: true });
+const failed = (page: Page) => page.getByText(PAGE_FAILED);
+const reload = (page: Page) =>
+  page.getByRole("button", { name: "Reload page", exact: true });
+
+test("Confirm Home that can't load says so under its title with the menu still there, and Reload page loads it", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInMember(context, {});
+  await without("member_preferences", async () => {
+    await page.goto("/");
+    await expect(failed(page)).toBeVisible();
+    await expect(title(page, "Home")).toBeVisible();
+    await expect(page.getByRole("navigation").first()).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page).toHaveTitle(/\S/);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "home-failed");
+  });
+  await click(reload(page));
+  await expect(failed(page)).toHaveCount(0);
+  await expect(title(page, "Home")).toBeVisible();
+});
+
+test("Confirm a Settings page that can't load says so inside Settings, which keeps its title and its other pages", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInMember(context, {});
+  // Only the page itself reads what a member chose to be notified about.
+  await without("notification_choices", async () => {
+    await page.goto("/settings/notifications");
+    await expect(failed(page)).toBeVisible();
+    await expect(reload(page)).toBeVisible();
+    // On phones the frame has the page's name and no list beside it.
+    const phone = isPhone(page);
+    await expect(
+      title(page, phone ? "Notifications" : "Settings"),
+    ).toBeVisible();
+    if (!phone)
+      await expect(
+        page
+          .getByRole("navigation", { name: "Settings", exact: true })
+          .getByRole("link", { name: "Privacy" }),
+      ).toBeVisible();
+    await shot(page, testInfo, "settings-failed");
+  });
+});
+
+test("Confirm a system page that can't load says so with the system menu still there", async ({
+  page,
+}, testInfo) => {
+  await asSystemAdmin(page, async () => {
+    await without("unrecorded_files", async () => {
+      await page.goto("/system/files");
+      await expect(failed(page)).toBeVisible();
+      // A page below a top-level one doesn't keep its own title, since that
+      // may be what failed.
+      await expect(title(page, "Something went wrong")).toBeVisible();
+      await expect(page.getByRole("navigation").first()).toBeVisible();
+      await shot(page, testInfo, "system-files-failed");
+    });
+  });
+});
+
+test("Confirm the System page shows its other boxes when the backups can't be read", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  await asSystemAdmin(page, async () => {
+    await without("backups", async () => {
+      await page.goto("/system");
+      const backups = page.locator("section#backups");
+      await expect(backups.getByText("Couldn't read")).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Couldn't read the last backup" }),
+      ).toHaveAttribute("href", "#backups");
+      await expect(
+        page.locator("section#email").getByText("Emails sent today"),
+      ).toBeVisible();
+      await expect(failed(page)).toHaveCount(0);
+      await shot(page, testInfo, "backups-unreadable");
+    });
+  });
+});
+
+test("Confirm when HQ's frame itself can't load, a plain page with a title and a language offers Reload HQ, which opens the page once HQ is back", async ({
+  page,
+  context,
+}, testInfo) => {
+  await signInMember(context, {});
+  await without("chapter_settings", async () => {
+    await page.goto("/announcements");
+    await expect(title(page, "Something went wrong")).toBeVisible();
+    await expect(page).toHaveTitle("Something went wrong");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(
+      page.getByText(
+        "Reload HQ to try again. If it keeps happening, tell an officer.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "app-failed");
+  });
+  await click(page.getByRole("button", { name: "Reload HQ", exact: true }));
+  await expect(title(page, "Announcements")).toBeVisible();
+});

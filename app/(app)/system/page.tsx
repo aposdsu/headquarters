@@ -1,5 +1,6 @@
 import {
   Archive,
+  BellRing,
   Calendar,
   ExternalLink,
   Folder,
@@ -8,7 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense, type ComponentProps, type ReactNode } from "react";
 import { Meter, MeterUnreadable } from "@/components/meter";
 import { Flash } from "@/components/ui/flash";
@@ -19,10 +20,15 @@ import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { mayManageGoogle } from "@/server/google/guard";
+import { askForHeldWork } from "@/server/google/status";
 import type { GoogleAccount } from "@/server/google/tokens";
-import { GOOGLE_PAGE } from "@/server/google/warning";
+import {
+  ASK_SYSTEM_ADMIN,
+  GOOGLE_PAGE,
+  NONE_WORKS,
+  UNREADABLE,
+} from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
-import { getUnrecordedFiles } from "@/server/storage/check";
 import { gigabytes } from "@/server/meter-alerts";
 import {
   startSystemPage,
@@ -123,6 +129,10 @@ async function Boxes() {
   // Read when asked for, not when the app is built.
   await connection();
   const readings = startSystemPage({ db: getDb() });
+  after(async () => {
+    const google = await readings.google;
+    if (google.read) await askForHeldWork(getDb(), google.accounts);
+  });
   const access = await getRequestAccess();
   // The system admin's login isn't a member's.
   const viewer = !access
@@ -133,7 +143,7 @@ async function Boxes() {
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-col gap-4">
-      <p className={cn("text-fg-muted", TYPE.small)}>
+      <p id="read-at" className={cn("text-fg-muted", TYPE.small)}>
         {`Read when you opened this page, ${formatChapterTime(readings.readAt, timeZone, "h:mm a")}. `}
         <ReadAgain />
       </p>
@@ -185,7 +195,8 @@ async function Boxes() {
           id="google"
           title="Google connection"
           after={
-            viewer === "system-admin" && (
+            viewer === "system-admin" &&
+            readings.googleKeyWorks && (
               <p
                 className={cn(
                   "border-t border-border-muted px-4 py-3 text-fg-muted",
@@ -204,11 +215,38 @@ async function Boxes() {
             )
           }
         >
+          {!readings.googleKeyWorks && (
+            <div className="p-4">
+              <Flash variant="danger">
+                <p className="font-semibold">{NONE_WORKS}</p>
+                <p>
+                  {viewer === "system-admin" ? (
+                    <>
+                      <span className="font-mono wrap-anywhere">
+                        GOOGLE_TOKEN_ENCRYPTION_KEY
+                      </span>{" "}
+                      is missing or wrong in HQ&apos;s settings on Vercel. Put
+                      back the copy from the password manager, then redeploy. If
+                      there&apos;s no copy, HQ&apos;s environment variables
+                      guide says how to make a new one, and then an admin
+                      reconnects each account.
+                    </>
+                  ) : (
+                    ASK_SYSTEM_ADMIN
+                  )}
+                </p>
+              </Flash>
+            </div>
+          )}
           <Google readings={readings} />
         </ReadBox>
         <ReadBox id="backups" title="Backups">
           <Backups readings={readings} />
         </ReadBox>
+        {/* Nothing to say while push goes out, so nothing stands in for it. */}
+        <Suspense>
+          <PushTrouble readings={readings} viewer={viewer} />
+        </Suspense>
       </div>
       <Box id="usage" title="Usage elsewhere">
         {[
@@ -227,6 +265,11 @@ async function Boxes() {
               <span className={cn("block text-fg-muted", TYPE.small)}>
                 {note}
               </span>
+              {name === "PostHog" && (
+                <Suspense>
+                  <ErrorsRefused readings={readings} />
+                </Suspense>
+              )}
             </span>
             <ExternalLink aria-hidden className="size-4 text-fg-muted" />
           </a>
@@ -236,12 +279,25 @@ async function Boxes() {
   );
 }
 
+/** Under PostHog's name: when it last threw an error away, while that's recent. */
+async function ErrorsRefused({ readings }: { readings: Readings }) {
+  const { errors, needsLook, timeZone } = await readings.all;
+  if (!errors.read || !errors.refusedAt) return null;
+  if (!needsLook.some((n) => n.kind === "errors-refused")) return null;
+  return (
+    <span className={cn("block text-attention-fg", TYPE.small)}>
+      {`PostHog dropped an error report on ${formatChapterTime(errors.refusedAt, timeZone, "MMM d")}. The month's free amount was used up, so new ones may not reach it until its month starts again.`}
+    </span>
+  );
+}
+
 const hour = (d: Date, timeZone: string) =>
   formatChapterTime(d, timeZone, "h a");
 
 async function NeedsLook({ readings }: { readings: Readings }) {
   const reading = await readings.all;
-  const { needsLook, database, emails, jobs, storage, timeZone } = reading;
+  const { needsLook, database, emails, jobs, storage, push, errors, timeZone } =
+    reading;
   if (needsLook.length === 0) {
     return (
       <p className={cn("text-fg-muted", TYPE.small)}>
@@ -257,6 +313,11 @@ async function NeedsLook({ readings }: { readings: Readings }) {
   const date = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const items = needsLook.map(({ kind }) => {
     switch (kind) {
+      case "time-zone-unreadable":
+        return {
+          href: "#read-at",
+          text: "Couldn't read the chapter's time zone, so times here are in UTC",
+        };
       case "compute-runs-out":
         return {
           href: "#database",
@@ -276,8 +337,25 @@ async function NeedsLook({ readings }: { readings: Readings }) {
             ? usedUp("Data transfer", date(database.hours.resetsAt))
             : "Data transfer used up",
         };
+      case "transfer-runs-out":
+        return {
+          href: "#database",
+          danger: true,
+          text:
+            database.read && database.transfer.runsOutAt
+              ? `Data transfer runs out ${date(database.transfer.runsOutAt)}`
+              : "Data transfer runs out",
+        };
       case "database-unreadable":
         return { href: "#database", text: "Couldn't read database hours" };
+      case "emails-held":
+        return {
+          href: "#email",
+          text:
+            emails.read && emails.held
+              ? `Emails paused until ${time(emails.held.nextTry)}`
+              : "Emails paused",
+        };
       case "emails-run-out":
         return {
           href: "#email",
@@ -318,6 +396,12 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         };
       case "storage-unreadable":
         return { href: "#storage", text: "Couldn't read file storage" };
+      case "google-not-working":
+        return {
+          href: "#google",
+          danger: true,
+          text: "Google accounts not working",
+        };
       case "sending-disconnected":
         return {
           href: "#google-sending",
@@ -358,6 +442,35 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         return { href: "#google", text: "Couldn't read the Google connection" };
       case "backup-overdue":
         return { href: "#backups", danger: true, text: "Backup overdue" };
+      case "backups-unreadable":
+        return { href: "#backups", text: "Couldn't read the last backup" };
+      case "push-refused":
+        return {
+          href: "#push",
+          danger: true,
+          text: "Push notifications not working",
+        };
+      case "push-other-key":
+        return {
+          href: "#push",
+          danger: push.read && push.devices === 0,
+          text: push.read
+            ? `Push is off on ${plural(push.otherKey, "device")} since its key changed`
+            : "Push is off on some devices since its key changed",
+        };
+      case "errors-refused":
+        return {
+          href: "#usage",
+          text:
+            errors.read && errors.refusedAt
+              ? `PostHog dropped an error report on ${date(errors.refusedAt)}`
+              : "PostHog dropped an error report",
+        };
+      case "errors-unreadable":
+        return {
+          href: "#usage",
+          text: "Couldn't read whether PostHog dropped error reports",
+        };
     }
   });
   return (
@@ -405,20 +518,28 @@ async function Database({ readings }: { readings: Readings }) {
     );
   }
   const day: Day = (d) => formatChapterTime(d, timeZone, "MMM d");
-  const transferUsedUp =
-    database.transfer.usedBytes >= database.transfer.limitBytes;
+  const transferUsedUp = database.transfer.status === "limit-reached";
+  const transferRunsOut =
+    database.transfer.status === "runs-out-early"
+      ? database.transfer.runsOutAt
+      : null;
   const transfer = `${gigabytes(database.transfer.usedBytes)} of ${gigabytes(database.transfer.limitBytes)} GB`;
   return (
     <>
       <HoursMeter hours={database.hours} day={day} timeZone={timeZone} />
       <Meter
         limitReached={transferUsedUp}
+        runsOutEarly={transferRunsOut !== null}
         name="Data transfer"
         figures={transfer}
         spoken={transfer}
         used={database.transfer.usedBytes}
         limit={database.transfer.limitBytes}
-        note={`${transferUsedUp ? "Back" : "Resets"} ${day(database.hours.resetsAt)}`}
+        note={
+          transferRunsOut
+            ? `Runs out ${day(transferRunsOut)} at this pace`
+            : `${transferUsedUp ? "Back" : "Resets"} ${day(database.hours.resetsAt)}`
+        }
       />
     </>
   );
@@ -477,6 +598,28 @@ async function Emails({ readings }: { readings: Readings }) {
   if (!emails.read) {
     return <Unreadable name="Emails sent today" service="Gmail" />;
   }
+  if (emails.held) {
+    const { kind, nextTry } = emails.held;
+    const again = formatChapterTime(nextTry, await readings.timeZone, "h:mm a");
+    const figures = `${count(emails.used)} of ${count(emails.limit)}`;
+    // Placeholder copy, not yet worded by the designer.
+    return (
+      <Meter
+        name="Emails sent today"
+        figures={figures}
+        spoken={figures}
+        used={emails.used}
+        limit={emails.limit}
+        limitReached
+        note={`HQ tries again at ${again}`}
+        extra={
+          kind === "project"
+            ? "The daily limit set for HQ in Google Cloud is reached. The system admin can raise it there."
+            : "Gmail isn't taking more email for now. That can last several hours."
+        }
+      />
+    );
+  }
   return (
     <DailyMeter
       name="Emails sent today"
@@ -519,7 +662,7 @@ async function Storage({
 }) {
   const [storage, unrecorded] = await Promise.all([
     readings.storage,
-    getUnrecordedFiles(getDb()),
+    readings.unrecordedFiles,
   ]);
   if (!storage.read) {
     return <Unreadable name="Files stored" service="Cloudflare" />;
@@ -527,7 +670,9 @@ async function Storage({
   const over = storage.status === "over-limit";
   const near = storage.status === "near-limit";
   const figures = storageFigures(storage.usedBytes);
-  const missing = `${count(unrecorded.length)} ${unrecorded.length === 1 ? "file" : "files"} in R2 that HQ has no record of`;
+  const missing = unrecorded
+    ? `${count(unrecorded)} ${unrecorded === 1 ? "file" : "files"} in R2 that HQ has no record of`
+    : "Couldn't check for files in R2 that HQ has no record of.";
   return (
     <>
       <Meter
@@ -545,14 +690,14 @@ async function Storage({
             : undefined
         }
       />
-      {unrecorded.length > 0 && (
+      {unrecorded !== 0 && (
         <p
           className={cn(
             "border-t border-border-muted px-4 py-3 text-attention-fg",
             TYPE.small,
           )}
         >
-          {linksFiles ? (
+          {linksFiles && unrecorded ? (
             <Link href="/system/files?status=no-record" className="underline">
               {missing}
             </Link>
@@ -636,8 +781,10 @@ async function Google({ readings }: { readings: Readings }) {
                 </StatusLabel>
               ) : a.state === "connected" ? (
                 <StatusLabel variant="success">Connected</StatusLabel>
-              ) : a.state === "broken" ? (
+              ) : a.state === "broken" || a.state === "unreadable" ? (
                 <StatusLabel variant="danger">Disconnected</StatusLabel>
+              ) : a.state === "not-working" ? (
+                <StatusLabel variant="danger">Not working</StatusLabel>
               ) : a.state === "wrong-account" ? (
                 <StatusLabel variant="danger">Wrong account</StatusLabel>
               ) : (
@@ -648,7 +795,8 @@ async function Google({ readings }: { readings: Readings }) {
             }
           >
             <p className="truncate">{a.address ?? "No address yet."}</p>
-            {a.brokenAt && (
+            {a.state === "unreadable" && <p>{UNREADABLE}</p>}
+            {a.state === "broken" && a.brokenAt && (
               <p>
                 {`Google ended HQ's access on ${formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")}.`}
               </p>
@@ -702,8 +850,117 @@ function HoursMeter({
   );
 }
 
+/** The browsers behind each push service, by its maker. */
+const PUSH_BROWSERS: Record<string, string> = {
+  Apple: "iPhones, iPads and Safari",
+  Google: "Chrome and most Android browsers",
+  Mozilla: "Firefox",
+  Microsoft: "Edge",
+};
+
+/** What to do about the rows above it. */
+function LastRow({ children }: { children: ReactNode }) {
+  return (
+    <p
+      className={cn(
+        "border-t border-border-muted px-4 py-3 text-fg-muted",
+        TYPE.small,
+      )}
+    >
+      {children}
+    </p>
+  );
+}
+
+/** Why push isn't going out, while it isn't. */
+async function PushTrouble({
+  readings,
+  viewer,
+}: {
+  readings: Readings;
+  viewer: "system-admin" | "manages-google" | "reads";
+}) {
+  const push = await readings.push;
+  if (!push.read) return null;
+  const { keysWrong, refused, devices, otherKey } = push;
+  const stopped = keysWrong || refused.length > 0;
+  if (!stopped && otherKey === 0) return null;
+  const timeZone = await readings.timeZone;
+  const setting = (name: string) => (
+    <span className="font-mono wrap-anywhere">{name}</span>
+  );
+  const notWorking = <StatusLabel variant="danger">Not working</StatusLabel>;
+  return (
+    <Box id="push" title="Push notifications">
+      {keysWrong ? (
+        <Row
+          id="push-keys"
+          Icon={BellRing}
+          title="Every device"
+          label={notWorking}
+        >
+          <p>
+            HQ&apos;s two push keys are wrong or don&apos;t belong together, so
+            nobody gets push.
+          </p>
+        </Row>
+      ) : (
+        refused.map(({ maker, since }) => (
+          <Row
+            key={maker}
+            id={`push-${maker.toLowerCase()}`}
+            Icon={BellRing}
+            title={maker}
+            label={notWorking}
+          >
+            {PUSH_BROWSERS[maker] && <p>{PUSH_BROWSERS[maker]}</p>}
+            <p>
+              {`${maker} has refused HQ's push key since ${formatChapterTime(since, timeZone, "MMM d 'at' h:mm a")}, so these devices get no push.`}
+            </p>
+          </Row>
+        ))
+      )}
+      {stopped && (
+        <LastRow>
+          {viewer === "system-admin" ? (
+            <>
+              {setting("VAPID_PUBLIC_KEY")} and {setting("VAPID_PRIVATE_KEY")}{" "}
+              in HQ&apos;s settings on Vercel have to be from the same pair. Put
+              back both copies from the password manager, then redeploy.
+              {!keysWrong && " This goes away once a push gets through."}
+            </>
+          ) : (
+            "A setting HQ needs is missing or wrong, and only the system admin can fix it."
+          )}
+        </LastRow>
+      )}
+      {otherKey > 0 && (
+        <>
+          <Row
+            id="push-other-key"
+            Icon={BellRing}
+            title={plural(otherKey, "device")}
+            label={devices === 0 ? notWorking : <StatusLabel>Off</StatusLabel>}
+          >
+            <p>They turned push on with another key, so push is off there.</p>
+          </Row>
+          <LastRow>
+            {viewer === "system-admin"
+              ? "If HQ's push key wasn't meant to change, put back both copies from the password manager, then redeploy, and they get push again. If it was, each member turns push on again in Settings, under Notifications."
+              : "If that was on purpose, each member turns push on again in Settings, under Notifications. If not, ask the system admin to open this page."}
+          </LastRow>
+        </>
+      )}
+    </Box>
+  );
+}
+
 async function Backups({ readings }: { readings: Readings }) {
-  const { newestAt, hoursAgo, overdue } = await readings.backups;
+  const backups = await readings.backups;
+  if (!backups.read) {
+    return <Unreadable name="Last backup" service="HQ's database" />;
+  }
+  const { newestAt, hoursAgo, overdue } = backups;
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-4">
@@ -721,7 +978,7 @@ async function Backups({ readings }: { readings: Readings }) {
               overdue ? "font-semibold text-danger-fg" : "text-fg-muted",
             )}
           >
-            {`${hoursAgo} hours ago`}
+            {plural(hoursAgo, "hour")} ago
           </p>
         )}
       </div>

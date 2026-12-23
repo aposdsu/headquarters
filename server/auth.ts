@@ -24,7 +24,11 @@ import {
   twoFactors,
   verifications,
 } from "./db/schema.ts";
-import { RESET_EMAIL_KIND, resetEmailKey } from "./email/password-reset.ts";
+import {
+  RESET_EMAIL_KIND,
+  RESET_LINK_MINUTES,
+  resetEmailKey,
+} from "./email/password-reset.ts";
 import {
   CODE_MINUTES,
   TWO_STEP_CODE_KIND,
@@ -45,13 +49,27 @@ import {
   signInAvailable,
 } from "./google/sign-in.ts";
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
-import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
+import {
+  deliverSoon,
+  queueSideEffect,
+  transactionThenDeliver,
+} from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { forgetSignedOutDevice } from "./notifications/devices.ts";
 import { refuseForcedReset } from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
 import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
-import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
+import {
+  floodLimits,
+  forgetWrongPasswords,
+  giveSignInTryBack,
+  takeSignInTry,
+} from "./sign-in-limits.ts";
+import {
+  endPasswordOnlySessions,
+  isSystemAdminAccount,
+  systemAdminRules,
+} from "./system-admin.ts";
 import {
   hqTwoStep,
   twoStepAfterPassword,
@@ -61,7 +79,7 @@ import { staticAppName } from "../lib/reading-page.ts";
 
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
 /** How long a link to set a new password works. */
-export const RESET_LINK_SECONDS = 60 * 60;
+export const RESET_LINK_SECONDS = RESET_LINK_MINUTES * 60;
 
 /**
  * HQ's Better Auth settings. Better Auth reads its
@@ -93,6 +111,9 @@ export function authOptions(db: Database) {
       // only when it has one. The email goes through the outbox so a Gmail outage can't lose it.
       resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
       sendResetPassword: async ({ user, url }) => {
+        // Only the recovery command gives the system admin login a new
+        // password. Better Auth has answered as it does for any address.
+        if (await isSystemAdminAccount(db, user.id)) return;
         const requestId = crypto.randomUUID();
         await queueSideEffect(db, {
           key: resetEmailKey(requestId),
@@ -109,38 +130,36 @@ export function authOptions(db: Database) {
       // A new password ends a reset an officer forced, and push on the
       // devices it signed out.
       onPasswordReset: async ({ user }) => {
-        await db.transaction((tx) => endSessions(tx, user.id));
-        await db
-          .update(accounts)
-          .set({ passwordResetForcedAt: null })
-          .where(eq(accounts.id, user.id));
+        await transactionThenDeliver(db, async (tx) => {
+          await tx
+            .update(accounts)
+            .set({ passwordResetForcedAt: null })
+            .where(eq(accounts.id, user.id));
+          await endSessions(tx, user.id);
+          await forgetWrongPasswords(tx, user.email);
+        });
       },
     },
     // Names live on the member record and email changes need a confirmation
     // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
     // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
-    disabledPaths: ["/update-user", "/change-email", "/unlink-account"],
+    // Its ways of ending sessions are off too: they would leave push and
+    // messages reaching a browser that was signed out.
+    disabledPaths: [
+      "/update-user",
+      "/change-email",
+      "/unlink-account",
+      "/revoke-session",
+      "/revoke-sessions",
+      "/revoke-other-sessions",
+    ],
     session: {
       // The session is read from the signed cookie for 5 minutes, so reading
       // it needs no query. Finding the member also looks the session's row up,
       // so an ended session is refused at once.
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
-    rateLimit: {
-      // On everywhere, not only in production, so tests check the real limits.
-      // In the database, so every server instance shares the counts. Vercel
-      // replaces X-Forwarded-For with the client's address, which Better
-      // Auth reads by default.
-      enabled: true,
-      storage: "database",
-      // Reading a session only reads a cookie; counting it would write to
-      // the database on every check and keep Neon awake.
-      customRules: {
-        "/get-session": false,
-        // Forgot password: 5 tries in 15 minutes.
-        "/request-password-reset": { window: 15 * 60, max: 5 },
-      },
-    },
+    rateLimit: floodLimits(db),
     account: {
       // Members' Google tokens are stored encrypted.
       encryptOAuthTokens: true,
@@ -181,6 +200,7 @@ export function authOptions(db: Database) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        await takeSignInTry(db, ctx);
         await onlyLinkCalendars(db, ctx);
         await onlyWhileGoogleSignInIsOn(db, ctx);
         await systemAdminRules(db, ctx);
@@ -189,6 +209,7 @@ export function authOptions(db: Database) {
         await forgetSignedOutDevice(db, ctx);
       }),
       after: createAuthMiddleware(async (ctx) => {
+        await giveSignInTryBack(db, ctx);
         await endPasswordOnlySessions(db, ctx);
         await endSessionsAfterPasswordChange(db, ctx);
         return twoStepAfterPassword(db, ctx);

@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { useKeptPage } from "@/components/kept-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { reasonFor } from "@/lib/refusals";
 import { cn, within15s } from "@/lib/utils";
 import {
   cancelSignInEmail,
@@ -53,6 +55,8 @@ export function ChangeSignInEmailDialog({
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Saved apart from the form, so a page kept by a refused save shows it too.
+  const { showLatest } = useKeptPage();
 
   function close(next: boolean) {
     if (busy) return;
@@ -76,6 +80,7 @@ export function ChangeSignInEmailDialog({
         return;
       }
       if (!result.ok) throw new Error(result.error);
+      showLatest();
       toast.success(
         result.data.waiting ? `Link sent to ${address}.` : "Saved.",
       );
@@ -92,14 +97,23 @@ export function ChangeSignInEmailDialog({
   }
 
   async function act(
-    action: (input: { memberId: string }) => Promise<{ ok: boolean }>,
+    action: (input: {
+      memberId: string;
+    }) => Promise<{ ok: boolean; fieldErrors?: Record<string, string[]> }>,
     done: string,
   ) {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(action({ memberId }));
+      const why = reasonFor(result);
+      if (why) {
+        toast.error(why);
+        setBusy(false);
+        return;
+      }
       if (!result.ok) throw new Error("refused");
+      showLatest();
       toast.success(done);
       setBusy(false);
       onOpenChange(false);

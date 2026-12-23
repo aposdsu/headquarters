@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useKeptPage } from "@/components/kept-page";
 import { Button, buttonClass } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,7 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn, within15s } from "@/lib/utils";
-import type { AccountTypeRow } from "@/server/account-types";
+import type { AccountTypeRow, GivenToType } from "@/server/account-types";
 import { moveType } from "../../actions";
 import { DeleteAccountTypeDialog, rosterTab } from "./delete-dialog";
 
@@ -44,10 +45,13 @@ const countText = (n: number) => `${n} member${n === 1 ? "" : "s"} this term`;
 
 export function AccountTypesList({
   types,
+  given,
   rosterOn,
   order,
 }: {
   types: AccountTypeRow[];
+  /** What each type was given, which deleting it takes away. */
+  given: Record<string, GivenToType>;
   /** The Members page is on, so counts can link to its tabs. */
   rosterOn: boolean;
   /** The graduation order's account type ids, or null to leave its column out. */
@@ -55,6 +59,8 @@ export function AccountTypesList({
 }) {
   const [deleting, setDeleting] = useState<AccountTypeRow | null>(null);
   const [busy, setBusy] = useState(false);
+  // Saved apart from the form, so a page kept by a refused save shows it too.
+  const { showLatest } = useKeptPage();
   // What was just moved keeps keyboard focus once the page re-renders.
   const [focus, setFocus] = useState<string | null>(null);
   useEffect(() => {
@@ -67,6 +73,7 @@ export function AccountTypesList({
       const result = await within15s(moveType({ id: type.id, direction }));
       if (!result.ok) throw new Error(result.error);
       setFocus(`more-${type.id}`);
+      showLatest();
       toast.success("Moved.");
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -257,9 +264,13 @@ export function AccountTypesList({
       <DeleteAccountTypeDialog
         type={deleting}
         types={types}
+        given={given}
         rosterOn={rosterOn}
         onClose={() => setDeleting(null)}
-        onDeleted={() => setFocus(null)}
+        onDeleted={() => {
+          setFocus(null);
+          showLatest();
+        }}
       />
     </div>
   );

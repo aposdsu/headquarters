@@ -6,8 +6,10 @@ import { toast } from "sonner";
 import {
   AuthenticatorKey,
   BackupCodesStep,
+  setupLine,
   useEmailedCode,
   useSetupCode,
+  type Emailed,
 } from "@/components/two-step";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
@@ -103,12 +105,13 @@ function AppForm({
 function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
   const back = useBack();
   const [flash, setFlash] = useState<string>();
-  const { field, busy, verify } = useSetupCode(
+  const { field, input, busy, verify } = useSetupCode(
     "/two-factor/verify-otp",
     onVerified,
     setFlash,
   );
-  const { send, link } = useEmailedCode(setFlash);
+  const [emailed, setEmailed] = useState<Emailed>("sending");
+  const { send, link } = useEmailedCode(emailed, setFlash, setEmailed, input);
   const sent = useRef(false);
   useEffect(() => {
     if (sent.current) return;
@@ -123,7 +126,7 @@ function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
         </Flash>
       )}
       <div className={BOX}>
-        <p>Enter the 6-digit code we emailed to {to}.</p>
+        <p role="status">{setupLine(emailed, to)}</p>
         {field}
         <p className={TYPE.small}>{link}</p>
       </div>

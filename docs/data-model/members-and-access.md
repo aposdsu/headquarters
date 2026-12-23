@@ -56,7 +56,7 @@ erDiagram
 
 **`verification`** (code: `verifications`): Better Auth's one-time values (reset links, email change). Expires by `expires_at`.
 
-**`rate_limit`** (code: `rateLimits`): sign-in attempt counts shared by every server. Better Auth owns it.
+**`rate_limit`** (code: `rateLimits`): counts of tries for every limit on them, shared by every server (`server/rate-limit.ts`). `last_request` is when the first try counted was. The daily sweep deletes the ones whose time is over.
 
 **`terms`**: a named period with start and end dates. Owner: `server/actions/terms.ts`. Key: `name` (unique), `starts_on`, `ends_on` (inclusive), `is_current` (at most one). Terms never overlap (exclusion constraint `terms_no_overlap`, hand-written in `drizzle/0002_permissions.sql`), so at most one includes any day. Delete: hard delete, refused while anything per-term uses it (foreign keys without cascade).
 
@@ -78,9 +78,9 @@ erDiagram
 
 **`grants`**: a role given to one group, position, account type or member for a term. Key: `role_id`, `term_id`, exactly one holder (`grants_one_holder`), unique per role, term and holder; `needs_approval`/`approver_member_id` stored for later proposals and ignored by the check. Delete: hard.
 
-**`position_transitions`**: a position's hand-over from one term's holders to the next, done through its task (`tasks.how` 'transition'). Key: (`position_id`, `to_term_id`) unique, `from_term_id`, `task_id` (unique, cascade), `completed_at`, `completed_by_member_id`. Owner: `server/transitions.ts` and `server/actions/transitions.ts`. Delete: with its task, when an unfinished one loses either side's holders.
+**`position_transitions`**: a position's hand-over from one term's holders to the next, done through its task (`tasks.how` 'transition'). Key: (`position_id`, `to_term_id`) unique, `from_term_id`, `task_id` (unique, cascade), `someone_left` (someone who held it when it began was taken off since, so the account steps stay), `completed_at`, `completed_by_member_id`. Owner: `server/transitions.ts` and `server/actions/transitions.ts`. Delete: with its task, when an unfinished one has nobody coming in any more. It stays when nobody holds the position now. One whose last outgoing holder goes after the incoming side ticked it off finishes instead.
 
-**`position_transition_steps`**: a step of a hand-over someone did. Primary key (`transition_id`, `step`), `step` one of the four position account steps ('backup-phone', 'backup-email', 'two-step', 'password') or a side's tick-off ('outgoing', 'incoming'), `done_by_member_id`, `done_at`. Delete: hard (unticking an account step), cascading with the hand-over.
+**`position_transition_steps`**: a step of a hand-over someone did. Primary key (`transition_id`, `step`), `step` one of the four position account steps ('backup-phone', 'backup-email', 'two-step', 'password'), the one step when nobody leaves ('get-password') or a side's tick-off ('outgoing', 'incoming'), `done_by_member_id`, `done_at`. Delete: hard (unticking an account step), cascading with the hand-over.
 
 **`position_overrides`**: one permission added to or taken away from a position's holders, with no term. Key: (`position_id`, `permission`) unique, `effect` 'add' | 'take-away', `set_by_member_id`, `set_at`. Delete: hard.
 
@@ -120,5 +120,5 @@ erDiagram
 - **roles and grants** (`roles.ts`, feature `roles-and-grants`): `roles.create`, `roles.update`, `roles.delete`, `grants.create`, `grants.remove` · change-permissions.
 - **admins** (`admins.ts`): `admins.add`, `admins.remove` · change-permissions; the same names as system actions for the system admin.
 - **setup** (`setup.ts`, feature `chapter-setup`): `setup.choose-leaders` (with an optional President), `setup.choose-positions` (the Treasurer and President group in Chapter settings), `setup.finish`, and the read `previewPositions` · change-permissions.
-- **family tree** (`family-tree.ts`, feature `family-tree`): `family-tree.set-bigs`, `family-tree.set-littles` · edit-the-family-tree; `families.create`, `families.update`, `families.delete` · manage-families.
+- **family tree** (`family-tree.ts`, feature `family-tree`): `family-tree.set-bigs`, `family-tree.set-littles` · edit-the-family-tree; `families.create`, `families.update`, `families.delete`, `chapter-settings.set-what-pnms-see` (two `chapter_settings` keys, `pnmsSeeFamilies` and `pnmsSeeLines`; no row means hidden) · manage-families. Who may see families, and lines with bigs and littles, is `familySight` (`server/family-sight.ts`), which every read of them asks.
 - **sign-in and privacy**: `google-sign-in.disconnect` · any-member (feature `google-sign-in`); `privacy.record-visits` · any-member; `accounts.two-step-settings` (system action); `members.reset-two-step` (`two-step.ts`, feature `force-password-reset`) · force-a-password-reset, never their own, nor that of someone who can change permissions; the same name as a system action for those.

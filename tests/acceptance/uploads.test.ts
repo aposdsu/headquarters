@@ -30,8 +30,11 @@
 //       -> data { fileId, url }  url: presigned PUT on the bucket, for exactly
 //          this size and content type, valid for a short time
 //   confirmUpload(db, actor, { fileId }) -> data { fileId }
-//   getDownloadLink(db, actor, { fileId }) -> data { url }  one-hour GET link
-//   deleteFile(db, actor, { fileId, reason }) -> data { fileId }
+// server/actions/event-files.ts:
+//   discardEventUpload(db, actor, { fileId }) -> data { fileId }  deletes the
+//       actor's own event-file upload that isn't on an event ("events" switch)
+// server/storage/client.ts
+//   signDownload(bucket, key) -> a GET link that works for one hour
 // server/storage/sweep.ts
 //   sweepUnconfirmedUploads(db): Promise<{ deleted: number }>
 //       the daily sweep: uploads never confirmed after a day are deleted
@@ -46,8 +49,8 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { deleteQueuedObjects } from "../support/stored-objects.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -319,24 +322,24 @@ describe("One-hour download link", () => {
     const me = await w.admin();
     const actor = { memberId: me.id };
     const { fileId, key } = await w.uploadAndConfirm(actor);
+    const { bucket } = (await w.files()).find((f) => f.id === fileId)!;
+    const { signDownload } = await load("@root/server/storage/client.ts");
 
-    const link = await w.actions.getDownloadLink(w.db, actor, { fileId });
-    expect(link.ok).toBe(true);
-
-    const first = await w.fake.storage.fetch(link.data.url);
+    const url = await signDownload(bucket, key);
+    const first = await w.fake.storage.fetch(url);
     expect(first.status).toBe(200);
     expect((await first.arrayBuffer()).byteLength).toBe(1000);
 
     // 59 minutes later it still works; 61 minutes later it doesn't.
     w.clock.pinClock(new Date(PINNED.getTime() + 59 * 60_000));
-    expect((await w.fake.storage.fetch(link.data.url)).status).toBe(200);
+    expect((await w.fake.storage.fetch(url)).status).toBe(200);
     w.clock.pinClock(new Date(PINNED.getTime() + 61 * 60_000));
-    expect((await w.fake.storage.fetch(link.data.url)).status).toBe(403);
+    expect((await w.fake.storage.fetch(url)).status).toBe(403);
 
     // The object itself is still there; a new link opens it again.
     expect(w.fake.has(key)).toBe(true);
-    const again = await w.actions.getDownloadLink(w.db, actor, { fileId });
-    expect((await w.fake.storage.fetch(again.data.url)).status).toBe(200);
+    const again = await signDownload(bucket, key);
+    expect((await w.fake.storage.fetch(again)).status).toBe(200);
   });
 });
 
@@ -348,10 +351,6 @@ describe("Signed in only", () => {
     const before = (await w.files()).length;
 
     expect(await w.request(null)).toEqual({
-      ok: false,
-      error: "not-signed-in",
-    });
-    expect(await w.actions.getDownloadLink(w.db, null, { fileId })).toEqual({
       ok: false,
       error: "not-signed-in",
     });
@@ -473,16 +472,21 @@ describe("Deleting goes through the record", () => {
     const w = await world();
     const me = await w.admin();
     const actor = { memberId: me.id };
-    const gone = await w.uploadAndConfirm(actor);
-    const other = await w.uploadAndConfirm(actor);
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "events", state: "everyone" });
+    const { discardEventUpload } = await load(
+      "@root/server/actions/event-files.ts",
+    );
+    const eventFile = { kind: "event-file", belongsToType: "event" };
+    const gone = await w.uploadAndConfirm(actor, eventFile);
+    const other = await w.uploadAndConfirm(actor, eventFile);
     expect(w.fake.keys()).toHaveLength(2);
 
     w.clock.pinClock(new Date(PINNED.getTime() + 2 * HOUR));
-    const res = await w.actions.deleteFile(w.db, actor, {
-      fileId: gone.fileId,
-      reason: "Replaced by a new photo",
-    });
+    const res = await discardEventUpload(w.db, actor, { fileId: gone.fileId });
     expect(res.ok).toBe(true);
+    await deleteQueuedObjects(w.db);
 
     // The object is gone from R2, and only that one.
     expect(w.fake.has(gone.key)).toBe(false);
@@ -499,13 +503,13 @@ describe("Deleting goes through the record", () => {
       PINNED.getTime() + 2 * HOUR,
     );
     expect(row.deletedBy).toBe(me.id);
-    expect(row.deleteReason).toBe("Replaced by a new photo");
+    expect(row.deleteReason).toBe("Not added to an event");
     expect(row.key).toBe(gone.key);
     expect(rows.find((f) => f.id === other.fileId)!.deletedAt).toBeNull();
 
     // One audit entry, by this member, about this file.
     const entries = (await w.audit()).filter(
-      (a) => a.action === "files.delete",
+      (a) => a.action === "events.discard-upload",
     );
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
@@ -515,35 +519,12 @@ describe("Deleting goes through the record", () => {
     });
     expect(String(entries[0].summary).length).toBeGreaterThan(0);
 
-    // A deleted file has no download link, and deleting it again is refused
-    // without touching R2 again.
+    // Deleting it again is refused without touching R2 again.
     expect(
-      await w.actions.getDownloadLink(w.db, actor, { fileId: gone.fileId }),
+      await discardEventUpload(w.db, actor, { fileId: gone.fileId }),
     ).toEqual({ ok: false, error: "not-found" });
-    expect(
-      await w.actions.deleteFile(w.db, actor, {
-        fileId: gone.fileId,
-        reason: "Again",
-      }),
-    ).toEqual({ ok: false, error: "not-found" });
+    await deleteQueuedObjects(w.db);
     expect(w.fake.log.filter((l) => l.method === "DELETE")).toHaveLength(1);
-
-    // A reason is required.
-    expect(
-      await w.actions.deleteFile(w.db, actor, {
-        fileId: other.fileId,
-        reason: "",
-      }),
-    ).toMatchObject({ ok: false, error: "invalid-input" });
-    expect(w.fake.has(other.key)).toBe(true);
-    expect(
-      (
-        await w.db
-          .select()
-          .from(w.s.storedFiles)
-          .where(eq(w.s.storedFiles.id, other.fileId))
-      )[0].deletedAt,
-    ).toBeNull();
   });
 });
 

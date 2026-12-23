@@ -2,6 +2,7 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import { memberPreferences } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
+import { membersChanged } from "../messages/access.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { isPreferenceName, preferences } from "../preferences.ts";
 import { defineAction, NotFound } from "./define.ts";
@@ -56,6 +57,7 @@ export const savePreference = defineAction({
         target: [memberPreferences.memberId, memberPreferences.name],
         set: { value: input.value, updatedAt: now() },
       });
+    if (input.name === "messages") await membersChanged(tx, [actor.memberId]);
     return { memberId: actor.memberId, name: input.name };
   },
   audit: (_input, { memberId, name }) => ({

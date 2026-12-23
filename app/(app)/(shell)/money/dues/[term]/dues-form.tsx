@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MoneyInput } from "@/components/money-field";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -56,6 +57,10 @@ export function DuesForm({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [dueOn, amounts],
+    saving,
+  });
   const focusRefused = useRefusedField();
 
   const read = (id: string) => {
@@ -116,6 +121,7 @@ export function DuesForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        leaving.saved();
         router.push(back);
         return;
       }
@@ -172,6 +178,7 @@ export function DuesForm({
       }}
       className="flex flex-col gap-6"
     >
+      {leaving.question}
       {errors[""] && (
         <Flash id="dues-refused" tabIndex={-1} variant="danger">
           {errors[""]}
@@ -266,7 +273,7 @@ export function DuesForm({
         submit="Save dues"
         busy={saving}
         busyLabel="Saving…"
-        onCancel={() => router.push(back)}
+        onCancel={() => leaving.go(back)}
       />
       <Confirm
         open={confirming}

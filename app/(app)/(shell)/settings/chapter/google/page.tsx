@@ -1,15 +1,21 @@
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
 import { TYPE } from "@/components/ui/type";
+import { permissionName } from "@/lib/google-permissions";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
-import { WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
+import { GOOGLE_ACCOUNTS, WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
-import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
-import { isGoogleAccount } from "@/server/google/tokens";
+import {
+  askForHeldWork,
+  loadGoogleStatus,
+  type AccountStatus,
+} from "@/server/google/status";
+import { googleKeyWorks, isGoogleAccount } from "@/server/google/tokens";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
@@ -26,6 +32,7 @@ type Props = {
     result?: string;
     account?: string;
     waiting?: string;
+    missing?: string;
   }>;
 };
 
@@ -41,6 +48,7 @@ export default async function GooglePage({ searchParams }: Props) {
     getChapterSettings(db),
     searchParams,
   ]);
+  after(() => askForHeldWork(db, status));
   const day = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const rows: AccountRow[] = [
     status.sending,
@@ -60,6 +68,12 @@ export default async function GooglePage({ searchParams }: Props) {
     reconnect: a.missingAccess,
   }));
   const account = isGoogleAccount(query.account) ? query.account : null;
+  // Only permissions HQ asks this account for: anyone can make up a link.
+  const missing = account
+    ? GOOGLE_ACCOUNTS[account].scopes
+        .map(permissionName)
+        .filter((name) => query.missing?.split(",").includes(name))
+    : [];
   // The address that signed in is in a short-lived cookie the callback set,
   // never the URL. A link someone made up has no cookie, so says nothing.
   const signedInAs = z
@@ -71,6 +85,7 @@ export default async function GooglePage({ searchParams }: Props) {
     <>
       <GoogleConnection
         rows={rows}
+        noneWorks={!googleKeyWorks()}
         canAddAddress={canAddAddress}
         cameBack={
           query.result === "connected" && account
@@ -81,11 +96,15 @@ export default async function GooglePage({ searchParams }: Props) {
               }
             : query.result === "wrong-account" && account && signedInAs.success
               ? { kind: "wrong-account", account, signedInAs: signedInAs.data }
-              : query.result === "cancelled"
-                ? { kind: "cancelled" }
-                : query.result === "failed"
-                  ? { kind: "failed" }
-                  : null
+              : query.result === "missing-permission" &&
+                  account &&
+                  missing.length
+                ? { kind: "missing-permission", account, missing }
+                : query.result === "cancelled"
+                  ? { kind: "cancelled" }
+                  : query.result === "failed"
+                    ? { kind: "failed" }
+                    : null
         }
       />
       {canAddAddress ? (

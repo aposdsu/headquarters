@@ -11,6 +11,7 @@ import {
   CodeStep,
   failure,
   OFFLINE,
+  openCode,
   SignOutLink,
   type CodeMode,
 } from "@/components/two-step";
@@ -82,7 +83,7 @@ export function SystemSignIn({ heading }: { heading: string }) {
     password: { heading, line: undefined },
     code: {
       heading: "Two-step sign-in",
-      line: step.name === "code" ? codeLine(step.mode) : undefined,
+      line: step.name === "code" ? codeLine(openCode(step.mode)) : undefined,
     },
     setup: {
       heading: "Set up two-step sign-in",
@@ -112,8 +113,7 @@ export function SystemSignIn({ heading }: { heading: string }) {
       )}
       {step.name === "code" && (
         <CodeStep
-          key={step.mode}
-          mode={step.mode}
+          step={openCode(step.mode)}
           methods={METHODS}
           onMode={(mode) => setStep({ name: "code", mode })}
           onDone={open}

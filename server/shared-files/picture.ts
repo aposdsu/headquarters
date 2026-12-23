@@ -3,8 +3,10 @@ import type { Actor } from "../actions/define.ts";
 import type { Database } from "../db/index.ts";
 import { sharedFiles, storedFiles } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
+import { linkPicture } from "../links/pictures.ts";
 import { previewFor } from "../links/previews.ts";
-import { readUrl, readableUrl } from "../links/reader.ts";
+import { readableUrl } from "../../lib/links/address.ts";
+import { readUrl } from "../links/reader.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { getObject } from "../storage/client.ts";
 
@@ -82,7 +84,9 @@ export async function sharedFilePicture(
     const preview = address
       ? await previewFor(db, actor.memberId, address)
       : null;
-    return preview?.imageUrl ? read(preview.imageUrl, size) : null;
+    return address && preview?.imageUrl
+      ? linkPicture(db, actor.memberId, address.href, preview.imageUrl)
+      : null;
   }
   return null;
 }

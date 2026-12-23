@@ -343,7 +343,7 @@ test("Confirm the list shows each requirement as a filled label in its own color
   expect(pink).not.toBe(blue);
 });
 
-test("Confirm deleting a requirement first says what will change, and deleting returns to the list with 'Deleted.'", async ({
+test("Confirm deleting a requirement first says what will change, its calendar's removal last, and deleting returns to the list with 'Deleted.'", async ({
   context,
   page,
 }, testInfo) => {
@@ -361,7 +361,11 @@ test("Confirm deleting a requirement first says what will change, and deleting r
     .getByRole("dialog", { name: `Delete ${name}?` })
     .or(page.getByRole("alertdialog", { name: `Delete ${name}?` }));
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Nobody has credit for it yet.")).toBeVisible();
+  const calendarGoes = `The ${name} calendar is removed from Google Calendar`;
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "Nobody has credit for it yet.",
+    calendarGoes,
+  ]);
   await shot(page, testInfo, "requirement-delete-confirmation");
 
   // Cancel keeps it.
@@ -370,11 +374,24 @@ test("Confirm deleting a requirement first says what will change, and deleting r
   await page.goto("/requirements");
   await expect(rowFor(page, name)).toBeVisible();
 
-  // Delete it.
+  // Delete it, now that somebody has credit for it.
   await click(rowFor(page, name));
   await expect(page).toHaveURL(/\/requirements\/[0-9a-f-]{36}$/);
+  const member = await makeMember({ lastName: `Credited${tag()}` });
+  await getDb()
+    .insert(credits)
+    .values({
+      requirementId: page.url().split("/").pop()!,
+      termId: THIS_TERM,
+      memberId: member.id,
+      amount: 60,
+    });
   await page.goto(page.url().replace(/\/?$/, "") + "/edit");
   await click(page.getByRole("button", { name: "Delete requirement…" }));
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "1 credit for 1 member is deleted",
+    calendarGoes,
+  ]);
   await click(
     dialog.getByRole("button", { name: "Delete requirement", exact: true }),
   );

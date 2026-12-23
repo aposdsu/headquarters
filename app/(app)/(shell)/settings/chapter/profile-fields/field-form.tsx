@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -81,7 +83,22 @@ export function FieldForm({
   const [asked, setAsked] = useState(editing?.askDuringOnboarding ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
-  const { keep, showLatest, refused } = useKeptPage();
+  const leaving = useAskBeforeLeaving({
+    typed: {
+      name: name.trim(),
+      kind,
+      options: options.map((o) => o.text),
+      visibility,
+      audience: Object.values(audience).map((ids) => [...ids].sort()),
+      whoDecides,
+      whoEdits,
+      asked,
+    },
+    saving,
+  });
+  const { keep, showLatest } = useKeptPage();
+  // A new field can't be gone: with nothing there, it's the page.
+  const { refuse, clear, why } = useRefusedSave({ record: !!editing });
   const [deleting, setDeleting] = useState(false);
   const focusRefused = useRefusedField();
 
@@ -94,6 +111,7 @@ export function FieldForm({
       return;
     }
     setSaving(true);
+    clear();
     keep();
     try {
       const input = {
@@ -112,11 +130,14 @@ export function FieldForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        leaving.saved();
         showLatest();
         router.push(LIST);
         return;
       }
-      if (result.error === "invalid-input") {
+      if (refuse(result)) {
+        setErrors({});
+      } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
         const next: Errors = {
           name: f.name?.[0],
@@ -139,8 +160,6 @@ export function FieldForm({
                 ? "audience"
                 : "refused",
         );
-      } else if (refused(result.error)) {
-        setErrors({});
       } else {
         throw new Error(result.error);
       }
@@ -175,7 +194,9 @@ export function FieldForm({
 
   return (
     <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
-      <KeptNotice thing="field" busy={saving} />
+      {leaving.question}
+      <KeptNotice thing={editing ? "field" : undefined} busy={saving} />
+      {why}
       {errors.form && (
         <div
           id="refused"

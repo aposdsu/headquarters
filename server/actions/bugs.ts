@@ -8,6 +8,7 @@ import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { accounts, auditLog, members } from "../db/schema.ts";
 import { fileBugIssue } from "../github.ts";
+import { logError } from "../log.ts";
 import { defineAction, defineRead, InvalidInput } from "./define.ts";
 
 // "Report a bug": a member's words filed as a public GitHub issue. The audit
@@ -145,17 +146,16 @@ export const reportBug = defineAction({
       `- Device: ${deviceName(input.userAgent)}`,
       ...(recording ? [`- Recording: ${recording}`] : []),
     ].join("\n");
-    // ponytail: if GitHub files the issue but its answer is lost, sending again
-    // files a second one. Look the key up on GitHub first if that ever happens.
     try {
       const firstLine = input.description.split("\n")[0].slice(0, 70);
       const issue = await fileBugIssue({
+        key: input.key,
         title: `Bug report: ${firstLine}`,
         body,
       });
       return { url: issue.url, repeat: false };
     } catch (error) {
-      console.error("Filing a bug report failed", error);
+      logError("Filing a bug report failed", error);
       throw new InvalidInput("", FAILED_MESSAGE);
     }
   },

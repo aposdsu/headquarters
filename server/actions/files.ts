@@ -1,17 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, like } from "drizzle-orm";
 import { z } from "zod";
 import { refusal, UPLOAD_TYPES } from "../../lib/uploads.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { admins, eventChairs, events, storedFiles } from "../db/schema.ts";
-import { canCloseEvent } from "../closing.ts";
+import { storedFiles } from "../db/schema.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { objectSize, signDownload, signUpload } from "../storage/client.ts";
 import {
   getUploadSettings,
   isImageOnly,
-  removeStoredFile,
   STORED_FILE_KINDS,
 } from "../storage/files.ts";
 import {
@@ -32,8 +30,10 @@ const fileId = z.object({ fileId: z.uuid() });
 
 const uploadInput = z.object({
   // A task's uploads have their own way in, which checks the task, and only
-  // HQ itself puts a file in the public blog.
-  kind: z.enum(STORED_FILE_KINDS).exclude(["blog-public", "task-upload"]),
+  // HQ itself puts a file in the public blog or keeps a link's picture.
+  kind: z
+    .enum(STORED_FILE_KINDS)
+    .exclude(["blog-public", "link-picture", "task-upload"]),
   contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),
@@ -164,128 +164,39 @@ export const confirmUpload = defineAction({
   }),
 });
 
-export const deleteFile = defineAction({
-  name: "files.delete",
-  input: z.object({
-    fileId: z.uuid(),
-    reason: z.string().trim().min(1).max(200),
-  }),
-  // The uploader or an admin. Screens that delete a file someone else added
-  // (an organiser removing an event file) call removeStoredFile from their
-  // own action, under their own permission.
-  permission: "any-member",
-  run: async ({ tx, actor, input }) => {
-    const [file] = await tx
-      .select()
-      .from(storedFiles)
-      .where(
-        and(eq(storedFiles.id, input.fileId), isNull(storedFiles.deletedAt)),
-      )
-      .for("update");
-    if (!file) throw new NotFound("That file");
-    if (file.uploadedBy !== actor.memberId && !(await isAdmin(tx, actor))) {
-      throw new NotFound("That file");
-    }
-    await removeStoredFile(tx, file, actor.memberId, input.reason);
-    return { fileId: file.id, kind: file.kind };
-  },
-  audit: (_input, file) => ({
-    summary: "Deleted a stored file",
-    recordType: "stored_file",
-    recordId: file.fileId,
-    recordName: file.kind,
-  }),
-});
-
-async function isAdmin(db: Database, actor: Actor): Promise<boolean> {
-  const [row] = await db
-    .select({ memberId: admins.memberId })
-    .from(admins)
-    .where(eq(admins.memberId, actor.memberId));
-  return !!row;
-}
-
 /**
- * A link that opens a stored file for an hour. A read, so it isn't an action
- * and writes no audit entry, but it answers in the same shape.
+ * A link that opens a file sent with this task's form for an hour, for the
+ * member who sent it and whoever approves form answers. Any other file isn't
+ * found: a page that shows one checks who may see it and signs its own link.
+ * A read, so it isn't an action and writes no audit entry, but it answers in
+ * the same shape.
  */
-export async function getDownloadLink(
+export async function getTaskFileLink(
   db: Database,
   actor: Actor | null,
-  raw: unknown,
+  taskId: string,
+  sentFileId: string,
 ): Promise<ActionResult<{ url: string }>> {
   if (!actor) return { ok: false, error: "not-signed-in" };
-  const parsed = fileId.safeParse(raw);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: "invalid-input",
-      fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<
-        string,
-        string[]
-      >,
-    };
-  }
+  const ids = z.object({ taskId: z.uuid(), fileId: z.uuid() });
+  const asked = ids.safeParse({ taskId, fileId: sentFileId });
+  if (!asked.success) return { ok: false, error: "not-found" };
   const [file] = await db
     .select()
     .from(storedFiles)
     .where(
       and(
-        eq(storedFiles.id, parsed.data.fileId),
+        eq(storedFiles.id, asked.data.fileId),
+        eq(storedFiles.kind, "task-upload"),
+        // It belongs to the task and the member who sent it.
+        like(storedFiles.belongsToId, `${asked.data.taskId.toLowerCase()}:%`),
         isNull(storedFiles.deletedAt),
       ),
     );
-  if (!file || !(await canSee(db, actor, file))) {
-    return { ok: false, error: "not-found" };
-  }
+  const mayOpen =
+    file &&
+    (file.uploadedBy === actor.memberId ||
+      can(await loadAccess(db, actor.memberId), "approve-form-answers"));
+  if (!mayOpen) return { ok: false, error: "not-found" };
   return { ok: true, data: { url: await signDownload(file.bucket, file.key) } };
-}
-
-async function closesEvent(db: Database, memberId: string, eventId: string) {
-  const [event] = await db
-    .select({ organiserId: events.organiserMemberId })
-    .from(events)
-    .where(eq(events.id, eventId));
-  if (!event) return false;
-  const chairs = await db
-    .select({ memberId: eventChairs.memberId })
-    .from(eventChairs)
-    .where(eq(eventChairs.eventId, eventId));
-  return canCloseEvent(await loadAccess(db, memberId), {
-    organiserId: event.organiserId,
-    chairIds: chairs.map((c) => c.memberId),
-  });
-}
-
-// Who can open what. Task uploads are private to the member and whoever
-// approves form answers.
-async function canSee(
-  db: Database,
-  actor: Actor,
-  file: {
-    kind: string;
-    uploadedBy: string | null;
-    belongsToId: string | null;
-  },
-): Promise<boolean> {
-  // A check-in photo is for its sender and whoever can close its event.
-  if (file.kind === "check-in-photo") {
-    if (file.uploadedBy === actor.memberId) return true;
-    return (
-      (await isAdmin(db, actor)) ||
-      (!!file.belongsToId &&
-        (await closesEvent(db, actor.memberId, file.belongsToId)))
-    );
-  }
-  if (file.kind === "task-upload") {
-    return (
-      file.uploadedBy === actor.memberId ||
-      can(await loadAccess(db, actor.memberId), "approve-form-answers")
-    );
-  }
-  // A post's readers get its images' links with the post, so a link by id is
-  // only for the uploader. The public copies have their own addresses.
-  if (file.kind === "blog-image") return file.uploadedBy === actor.memberId;
-  if (file.kind === "blog-public") return false;
-  return true;
 }
