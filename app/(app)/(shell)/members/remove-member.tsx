@@ -2,6 +2,7 @@
 
 import {
   Briefcase,
+  Calendar,
   CalendarX2,
   ListChecks,
   MapPin,
@@ -22,7 +23,7 @@ import { money } from "@/lib/money";
 import { cn, within15s } from "@/lib/utils";
 import type { RemovalImpact } from "@/server/members/removal-impact";
 import { removeFromChapter, restore, whatRemovingChanges } from "./actions";
-import { removalLines } from "./removal-words";
+import { keepsCalendarsLine, removalLines } from "./removal-words";
 
 // Removing a member from the chapter and restoring them: the confirmation
 // with what changes, the refusal for the chapter's only admin, and Restore.
@@ -255,6 +256,7 @@ export function ChangesBox({
 /** A facts row for each thing removing them ends, and what they still owe. */
 function Changes({ impact }: { impact: RemovalImpact }) {
   const { positions, events, tasks } = removalLines(impact);
+  const keeps = keepsCalendarsLine(impact.keepsCalendars);
   const owed = typeof impact.owedCents === "number" ? impact.owedCents : null;
   return (
     <ul className="divide-y divide-border-muted">
@@ -281,6 +283,7 @@ function Changes({ impact }: { impact: RemovalImpact }) {
           detail="Restoring them doesn't share them again."
         />
       )}
+      {keeps && <Change icon={Calendar} {...keeps} />}
     </ul>
   );
 }

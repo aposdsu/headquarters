@@ -41,6 +41,12 @@ const COLUMNS: Record<string, string> = {
   "members.deleted_by_member_id": did,
   // Signing in.
   "user.email": "Goes with the account's row.",
+  "user.password_reset_forced_at": "Goes with the account's row.",
+  "user.two_step_reset_at":
+    "Goes with the account's row. It only holds back a change of email for a day.",
+  "user.email_changed_by_officer_at":
+    "Goes with the account's row. It only holds back a two-step reset for a day.",
+  "user.last_signed_in_at": "Goes with the account's row.",
   "session.user_id": CLEARED,
   "session.ip_address": "Goes with the session's row.",
   "account.user_id": CLEARED,
@@ -108,6 +114,7 @@ const COLUMNS: Record<string, string> = {
   "budget_audiences.member_id": CLEARED,
   "group_email_audiences.member_id": CLEARED,
   "group_email_skipped.member_id": CLEARED,
+  "group_emails.skipped_no_email": "A count, naming nobody.",
   "announcements.audience": "Their id is taken out of it.",
   "tasks.approver_member_id": CLEARED,
   "feature_switch.changed_by_member_id": did,
@@ -226,6 +233,8 @@ const holding = tables.flatMap((t) => {
       (c) =>
         linked.has(c.name) ||
         c.columnType === "PgJsonb" ||
+        // What was done to someone's sign-in, and when.
+        (t.name === "user" && /_at$/.test(c.name) && !c.notNull) ||
         /(^|_)(member_id|driver_id|email|address|phone)$/.test(c.name),
     )
     .map((c) => `${t.name}.${c.name}`);
@@ -250,6 +259,7 @@ const NEW_ADDRESS = "jordan.pending@example.test";
 const GOOGLE_ADDRESS = "jordan.calendar@example.test";
 const PHONE = "619-555-0177";
 const SECRET = "zxsecret";
+const APP_SECRET = "a-test-secret";
 const secret = (what: string) => `${SECRET} ${what}`;
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -290,7 +300,7 @@ beforeEach(async () => {
   r2 = createFakeR2({ now });
   setStorage(r2.storage);
   pinClock(AT);
-  vi.stubEnv("BETTER_AUTH_SECRET", "a-test-secret");
+  vi.stubEnv("BETTER_AUTH_SECRET", APP_SECRET);
   for (const name of [
     "remove-members",
     "roster",
@@ -401,7 +411,11 @@ async function fillEverything() {
   });
   await add(s.twoFactors, {
     id: "two-factor",
-    secret: secret("two-step"),
+    // Stored as the app stores it, which finishing a deletion checks.
+    secret: await symmetricEncrypt({
+      key: APP_SECRET,
+      data: secret("two-step"),
+    }),
     backupCodes: secret("codes"),
     userId: "jordan-account",
   });
@@ -1142,6 +1156,23 @@ describe("deleting an account", () => {
       secret: await symmetricEncrypt({ key: "the-apps-own", data: "otp" }),
       backupCodes: "",
     });
+    await expect(finishDeletions(t.db)).rejects.toThrow("isn't the one");
+    expect(await id()).toBe(before);
+
+    // Someone set theirs up since the app's secret changed.
+    await add(s.accounts, {
+      id: "maya",
+      name: "Maya",
+      email: "m@example.test",
+    });
+    await add(s.twoFactors, {
+      id: "older",
+      userId: "maya",
+      secret: await symmetricEncrypt({ key: "the-one-before", data: "otp" }),
+      backupCodes: "",
+      setUpAt: new Date("2026-01-05T20:00:00Z"),
+    });
+    vi.stubEnv("BETTER_AUTH_SECRET", "the-one-before");
     await expect(finishDeletions(t.db)).rejects.toThrow("isn't the one");
     expect(await id()).toBe(before);
 

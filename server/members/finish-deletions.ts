@@ -1,5 +1,5 @@
 import { symmetricDecrypt } from "better-auth/crypto";
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import { leaveUpcomingEvents } from "../actions/waitlist.ts";
 import { recordAudit } from "../audit-record.ts";
 import { forgetAuthor } from "../blog/remove.ts";
@@ -22,31 +22,33 @@ export class FinishDeletionsError extends Error {}
 
 /**
  * Whether BETTER_AUTH_SECRET is the one the app uses with this database: it
- * opens what signing in stored with it, or made the marks on deleted accounts.
- * Null when the database holds neither.
+ * opens the newest two-step sign-in, or made the newest mark on a deleted
+ * account. Older ones may be from a secret the app used before. Null when the
+ * database holds neither.
  */
 async function secretFits(db: Database): Promise<boolean | null> {
-  const stored = await db
+  const [newest] = await db
     .select({ data: twoFactors.secret })
     .from(twoFactors)
-    .where(eq(twoFactors.verified, true));
-  for (const { data } of stored) {
-    try {
-      await symmetricDecrypt({ key: process.env.BETTER_AUTH_SECRET!, data });
-      return true;
-    } catch {
-      // Made with another secret; one since may not be.
-    }
+    .where(eq(twoFactors.verified, true))
+    .orderBy(desc(twoFactors.setUpAt))
+    .limit(1);
+  if (newest) {
+    return symmetricDecrypt({
+      key: process.env.BETTER_AUTH_SECRET!,
+      data: newest.data,
+    }).then(
+      () => true,
+      () => false,
+    );
   }
-  if (stored.length) return false;
   const marks = await db
     .select({ id: members.apoonlineId })
     .from(members)
-    .where(and(isNotNull(members.deletedAt), isNotNull(members.apoonlineId)));
-  const made = marks.flatMap(({ id }) =>
-    isDeletedApoonlineId(id!) ? id! : [],
-  );
-  return made.length ? made.some(madeWithThisSecret) : null;
+    .where(and(isNotNull(members.deletedAt), isNotNull(members.apoonlineId)))
+    .orderBy(desc(members.deletedAt));
+  const mark = marks.find(({ id }) => isDeletedApoonlineId(id!));
+  return mark ? madeWithThisSecret(mark.id!) : null;
 }
 
 /**

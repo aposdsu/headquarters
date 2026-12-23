@@ -67,6 +67,8 @@ it("deletes the work that sent old emails, gives up what never went, and leaves 
       work("group-old", "group-email", OLD),
       work("group-recent", "group-email", RECENT),
       work("waiting", "notification-email", null),
+      work("moved", "invitation-moved", OLD),
+      work("reset", "two-step-reset-email", OLD),
       work("weekly", "weekly-events", null),
       work("weekly-done", "weekly-events", OLD),
       { ...work("new", "notification-email", null), createdAt: RECENT },
