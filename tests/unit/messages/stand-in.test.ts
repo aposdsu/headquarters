@@ -313,10 +313,11 @@ describe("Changing a message", () => {
     expect(await newest(tab, CHATS.jordan)).toMatchObject({ editedAt: null });
     expect(edit(jordan, "Not mine to change")).toBe("not-allowed");
     expect(edit(maya, " ")).toBe("empty");
+    const editedAt = Date.now();
     expect(edit(maya, "See you there")).toBeNull();
     expect(await newest(tab, CHATS.jordan)).toMatchObject({
       text: "See you there",
-      editedAt: Date.now(),
+      editedAt,
     });
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
     expect(edit(maya, "Too late")).toBe("edit-too-late");
