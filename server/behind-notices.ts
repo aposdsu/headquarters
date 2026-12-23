@@ -11,7 +11,11 @@ import type { About, Words } from "./notifications/late.ts";
 import type { TextPart } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
-import { behindOnceCounted, memberProgress } from "./progress.ts";
+import {
+  behindOnceCounted,
+  memberProgress,
+  type ProgressRow,
+} from "./progress.ts";
 import { getTerm, termIncludingToday } from "./terms.ts";
 
 // Telling members they're behind, from the daily sweep: a summary once a week
@@ -23,6 +27,11 @@ import { getTerm, termIncludingToday } from "./terms.ts";
 const SUBJECT_MAX = 200;
 /** No summary until the term is this many days old: nobody is behind yet. */
 const QUIET_DAYS = 21;
+/**
+ * With more of the term left than this and nothing else scheduled, more
+ * events may still be added, so nobody is told they can't meet a percentage.
+ */
+const SETTLED_DAYS = 14;
 
 /** "Service", "Service and Meetings", "Service, Meetings and Fundraising". */
 function listed(names: string[]): string {
@@ -37,6 +46,38 @@ function boldNames(names: string[]): TextPart[] {
     const before = i === 0 ? "" : i === names.length - 1 ? " and " : ", ";
     return [...(before ? [{ text: before }] : []), { text: name, bold: true }];
   });
+}
+
+/** What a notice names: the requirements they're behind on, can't meet apart. */
+type Behind = { behind: string[]; cantMeet: string[] };
+
+const namesOf = (b: Behind) => [...b.behind, ...b.cantMeet];
+
+/**
+ * "You're behind on Service.", or with an opening, "Spring 2027 ends Fri, May
+ * 14, and you're behind on Service." Ones they can no longer meet get their
+ * own sentence, with who can help: signing up for more wouldn't.
+ */
+function wording(b: Behind, opening = ""): TextPart[] {
+  const behind: TextPart[] = b.behind.length
+    ? [
+        {
+          text: opening
+            ? `${opening}, and you're behind on `
+            : "You're behind on ",
+        },
+        ...boldNames(b.behind),
+      ]
+    : [];
+  if (b.cantMeet.length === 0) return [...behind, { text: "." }];
+  const before = behind.length ? ". " : opening && `${opening}. `;
+  return [
+    ...behind,
+    // Placeholder copy, not yet worded by the designer.
+    { text: `${before}You can't meet ` },
+    ...boldNames(b.cantMeet),
+    { text: " this term. Ask an officer what you can do." },
+  ];
 }
 
 /** The Sunday on or before a "yyyy-mm-dd" day. */
@@ -55,6 +96,7 @@ export function createBehindNoticesTask(): DailyTask {
     const weekly = day >= addDays(term.startsOn, QUIET_DAYS);
     const emailDay = day === addDays(term.endsOn, -behindEmailDays);
     if (!weekly && !emailDay) return;
+    const settled = day >= addDays(term.endsOn, -SETTLED_DAYS);
 
     const holders = await db
       .select({ id: memberAccountTypes.memberId })
@@ -70,10 +112,20 @@ export function createBehindNoticesTask(): DailyTask {
 
     const queued = await db.transaction(async (tx) => {
       for (const memberId of memberIds) {
-        const behind = (await memberProgress(tx, { memberId, termId: term.id }))
-          .filter(behindOnceCounted)
-          .map((r) => r.name);
-        if (behind.length === 0) continue;
+        const rows = (
+          await memberProgress(tx, { memberId, termId: term.id })
+        ).filter(
+          (r) =>
+            behindOnceCounted(r) &&
+            (settled || r.status !== "cant-meet" || r.attendance?.toCome !== 0),
+        );
+        if (rows.length === 0) continue;
+        const names = (keep: (r: ProgressRow) => boolean) =>
+          rows.filter(keep).map((r) => r.name);
+        const behind: Behind = {
+          behind: names((r) => r.status !== "cant-meet"),
+          cantMeet: names((r) => r.status === "cant-meet"),
+        };
         if (weekly) await sendSummary(tx, term.id, memberId, day, behind);
         if (emailDay) {
           await sendEndOfTermEmail(tx, term, memberId, timeZone, behind);
@@ -90,7 +142,7 @@ async function sendSummary(
   termId: string,
   memberId: string,
   day: string,
-  behind: string[],
+  behind: Behind,
 ) {
   await sendNotification(tx, {
     key: `behind-week:${termId}:${memberId}:${weekStart(day)}`,
@@ -98,11 +150,13 @@ async function sendSummary(
     category: "attendance",
     kind: "falling-behind",
     icon: "circle-alert",
-    // Placeholder copy, not yet worded by the designer.
-    text: [{ text: "You're behind on " }, ...boldNames(behind), { text: "." }],
+    text: wording(behind),
     href: "/tasks",
     email: {
-      subject: `You're behind on ${listed(behind)}`.slice(0, SUBJECT_MAX),
+      subject: `You're behind on ${listed(namesOf(behind))}`.slice(
+        0,
+        SUBJECT_MAX,
+      ),
     },
   });
 }
@@ -146,7 +200,7 @@ async function sendEndOfTermEmail(
   term: TermEnd & { id: string },
   memberId: string,
   timeZone: string,
-  behind: string[],
+  behind: Behind,
 ) {
   await sendNotification(tx, {
     key: `behind-email:${term.id}:${memberId}`,
@@ -154,14 +208,7 @@ async function sendEndOfTermEmail(
     category: "attendance",
     kind: "falling-behind",
     icon: "circle-alert",
-    // Placeholder copy, not yet worded by the designer.
-    text: [
-      {
-        text: `${term.name} ends ${dayDate(term.endsOn)}, and you're behind on `,
-      },
-      ...boldNames(behind),
-      { text: "." },
-    ],
+    text: wording(behind, `${term.name} ends ${dayDate(term.endsOn)}`),
     href: "/tasks",
     email: termEndSubject(term, timeZone) ?? undefined,
   });

@@ -735,6 +735,30 @@ export async function decisionsOnTheList(
   ).filter((d) => listed.has(d.memberId));
 }
 
+type CreditLine = {
+  kind: string;
+  position: number;
+  requirementId: string;
+  amount: number;
+};
+
+/**
+ * What an approved decision gives, given the event's attending and driving
+ * credit: driving only to those who drove, and the closer's own amounts where
+ * they changed them.
+ */
+export function creditDecided<L extends CreditLine>(
+  lines: readonly L[],
+  d: Pick<DecisionRow, "drove" | "amounts">,
+): { requirementId: string; amount: number }[] {
+  return lines
+    .filter((l) => l.kind === "attending" || d.drove)
+    .map((l) => ({
+      requirementId: l.requirementId,
+      amount: d.amounts?.[creditKey(l.kind, l.position)] ?? l.amount,
+    }));
+}
+
 /**
  * The credit each approved member gets from the event: its attending
  * amounts, and its driving amounts for those who drove, or the closer's own
@@ -755,13 +779,7 @@ export async function attendanceCredit(
       ),
     );
   return approved.flatMap((d) =>
-    rows
-      .filter((r) => r.kind === "attending" || d.drove)
-      .map((r) => ({
-        memberId: d.memberId,
-        requirementId: r.requirementId,
-        amount: d.amounts?.[creditKey(r.kind, r.position)] ?? r.amount,
-      })),
+    creditDecided(rows, d).map((c) => ({ memberId: d.memberId, ...c })),
   );
 }
 
