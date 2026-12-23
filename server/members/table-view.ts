@@ -301,6 +301,18 @@ export function rawValue(m: TableMember, column: string): string {
 const optionLabel = (c: Column, value: string) =>
   c.options?.find((o) => o.value === value)?.label ?? value;
 
+/** What a value picked for a column reads, with a position as its choice says it. */
+export function pickedValue(c: Column, value: string): string {
+  if (c.type === "choice" || c.type === "positions") {
+    return optionLabel(c, value);
+  }
+  if (c.type === "birthday") {
+    const [month, day] = value.split("-").map(Number);
+    return `${MONTHS[month! - 1]} ${day}`;
+  }
+  return value;
+}
+
 /** What a cell reads; "" when empty. */
 export function shownValue(m: TableMember, c: Column): string {
   const raw = rawValue(m, c.id);
@@ -315,13 +327,8 @@ export function shownValue(m: TableMember, c: Column): string {
       .sort()
       .join(", ");
   }
-  if (c.type === "choice") return optionLabel(c, raw);
   if (c.type === "instant") return m.lastSignedIn ?? "";
-  if (c.type === "birthday") {
-    const [month, day] = raw.split("-").map(Number);
-    return `${MONTHS[month! - 1]} ${day}`;
-  }
-  return raw;
+  return pickedValue(c, raw);
 }
 
 function sortKey(m: TableMember, c: Column): string | number | null {
