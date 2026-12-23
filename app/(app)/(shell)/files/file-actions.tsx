@@ -97,7 +97,7 @@ export type FileAction =
     }
   | { kind: "new-version"; item: ManagedFile };
 
-/** The "…" button and its menu: 32px on desktop, 40px elsewhere. */
+/** The "…" button and its menu. */
 export function FileMenu({
   item,
   onChoose,
