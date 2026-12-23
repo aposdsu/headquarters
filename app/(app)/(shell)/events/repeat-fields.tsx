@@ -196,6 +196,8 @@ export function RepeatFields({
         }}
         options={options}
         error={error}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error && "event-repeat-error"}
         className="max-w-full md:w-75"
       />
       {value.choice !== "none" && (

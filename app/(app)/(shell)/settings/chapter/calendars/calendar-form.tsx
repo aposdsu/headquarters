@@ -24,6 +24,8 @@ import type { AnnouncementAudience } from "@/lib/announcements";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { CHANGED_MEANWHILE } from "@/lib/event-changes";
 import { includedWith, typeLine } from "@/lib/included-types";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import {
@@ -158,6 +160,7 @@ export function CalendarForm({
   /** The calendar as the page last had it from HQ. */
   const [latest, setLatest] = useState(calendar);
   const [errors, setErrors] = useState<Errors>({});
+  const focusRefused = useRefusedField();
   const [saving, setSaving] = useState(false);
   const [change, setChange] = useState<Change | null>(null);
   const [allLosing, setAllLosing] = useState(false);
@@ -294,7 +297,8 @@ export function CalendarForm({
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
         setErrors({ name: f.name?.[0], audience: f.audience?.[0] });
-        if (f.name) document.getElementById("calendar-name")?.focus();
+        if (f.name) focusRefused("calendar-name");
+        else if (f.audience) focusRefused("calendar-who");
       } else {
         throw new Error(result.error);
       }
@@ -323,6 +327,7 @@ export function CalendarForm({
         if (said.error !== "invalid-input") throw new Error(said.error);
         setChange(null);
         setErrors({ audience: said.fieldErrors.audience?.[0] });
+        focusRefused("calendar-who");
         return;
       }
       // Nobody loses it and Google stays as it is: nothing to ask.
@@ -347,10 +352,10 @@ export function CalendarForm({
     const found = check();
     setErrors(found);
     if (found.name) {
-      document.getElementById("calendar-name")?.focus();
+      focusField("calendar-name");
       return;
     }
-    if (found.audience) return;
+    if (found.audience) return focusField("calendar-who");
     // Only a change to who can see it is asked about.
     if (!base || sameAudience(audience(), base.audience)) await save();
     else await ask();
@@ -478,6 +483,12 @@ export function CalendarForm({
             {(props) => (
               <Select
                 {...props}
+                // For the choices below it, the error is under those.
+                aria-describedby={
+                  errors.audience
+                    ? "calendar-who-error"
+                    : props["aria-describedby"]
+                }
                 value={kind}
                 onChange={(v) => {
                   setKind(v as Kind);
@@ -524,17 +535,17 @@ export function CalendarForm({
                   );
                 })}
               </div>
-              {typeIds.length ? (
-                <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-                  Covers {plural(covers(typeIds), "member")}
-                  {tickedWithBuilders &&
-                    ". To leave a type out, choose groups or members under Something else…"}
-                </p>
+              {errors.audience ? (
+                <FieldError id="calendar-who-error">
+                  {errors.audience}
+                </FieldError>
               ) : (
-                errors.audience && (
-                  <FieldError id="calendar-who-error">
-                    {errors.audience}
-                  </FieldError>
+                typeIds.length > 0 && (
+                  <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                    Covers {plural(covers(typeIds), "member")}
+                    {tickedWithBuilders &&
+                      ". To leave a type out, choose groups or members under Something else…"}
+                  </p>
                 )
               )}
             </div>
