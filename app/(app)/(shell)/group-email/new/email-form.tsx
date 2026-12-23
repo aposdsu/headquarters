@@ -533,7 +533,7 @@ function Form({
             variant="primary"
             busy={counting === "send"}
             disabled={counting !== null}
-            className="max-lg:h-11 max-md:flex-1"
+            className="max-lg:h-11 max-md:flex-1 md:max-lg:h-11"
           >
             Send
           </Button>
@@ -541,7 +541,7 @@ function Form({
             busy={counting === "preview"}
             disabled={counting !== null}
             onClick={() => void openPreview()}
-            className="max-lg:h-11"
+            className="max-lg:h-11 md:max-lg:h-11"
           >
             <Eye aria-hidden />
             Preview

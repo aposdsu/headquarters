@@ -3,7 +3,7 @@
 import { GripVertical } from "lucide-react";
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { STARTING_COLUMNS, type Column } from "@/server/members/table-view";
@@ -98,7 +98,11 @@ export function ColumnsPanel({
                       move(c.id, chosen.indexOf(over));
                     }
                   }}
-                  className="flex size-10 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+                  className={buttonClass(
+                    "invisible",
+                    "icon",
+                    "cursor-grab touch-none text-fg-muted",
+                  )}
                 >
                   <GripVertical aria-hidden className="size-4" />
                 </button>

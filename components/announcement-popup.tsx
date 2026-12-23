@@ -88,7 +88,7 @@ export function PopupFooter({
 /** The x as the preview draws it; the dialog uses its own close button. */
 export function PopupCloseMark() {
   return (
-    <span className="-m-1 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted lg:size-8">
+    <span className="-m-0.5 flex size-9 shrink-0 items-center justify-center rounded-md text-fg-muted md:-m-1 md:size-10 lg:size-8">
       <X aria-hidden className="size-4" />
     </span>
   );

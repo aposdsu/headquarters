@@ -622,7 +622,7 @@ export function OfficerTableView({
               setPage(0);
             }}
             placeholder="Search members"
-            className={cn(inputClass(), "h-10 pl-9 lg:h-8 lg:pl-9")}
+            className={cn(inputClass(), "pl-9 lg:h-8 lg:pl-9")}
           />
         </label>
         <TablePanel
