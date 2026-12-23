@@ -130,7 +130,8 @@ export type ChatPerson = z.infer<typeof chatPerson>;
  * A one-to-one or a group that nobody has ever written in is known only to
  * whoever started it: for the others it isn't in "list", and nothing about it is
  * sent by itself. They can open it and write in it, because two people can start
- * the same chat at once. The first message brings it to everyone, for good.
+ * the same chat at once. The first message brings it to everyone, for good: each
+ * of the others gets "changed" with the whole chat, and then the message.
  */
 export const chatState = z
   .object({
