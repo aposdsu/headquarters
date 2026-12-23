@@ -308,8 +308,13 @@ async function world({ state = "everyone" as State } = {}) {
     (await sql("select id from terms where is_current"))[0]?.id;
 
   /** Adds a term through the action, as the Terms screen does. */
-  const create = async (name = "Fall 2027", startsOn = STARTS, endsOn = ENDS) =>
-    (await ok(terms.createTerm(db, actor, { name, startsOn, endsOn })))
+  const create = async (
+    name = "Fall 2027",
+    startsOn = STARTS,
+    endsOn = ENDS,
+    starts?: boolean,
+  ) =>
+    (await ok(terms.createTerm(db, actor, { name, startsOn, endsOn, starts })))
       .id as string;
   const markCurrent = async (termId: string) =>
     ok(
@@ -319,13 +324,19 @@ async function world({ state = "everyone" as State } = {}) {
         replaces: await currentId(),
       }),
     );
-  const dates = (termId: string, startsOn: string, endsOn: string) =>
+  const dates = (
+    termId: string,
+    startsOn: string,
+    endsOn: string,
+    starts?: boolean,
+  ) =>
     ok(
       terms.changeTermDates(db, actor, {
         termId,
         startsOn,
         endsOn,
         confirmed: true,
+        starts,
       }),
     );
 
@@ -1588,7 +1599,7 @@ describe("Added late, or moved to include today", () => {
   it("Confirm a term added when its dates already include today starts at once", async () => {
     const w = await world();
     w.at(MID_TERM);
-    const fall = await w.create();
+    const fall = await w.create("Fall 2027", STARTS, ENDS, true);
 
     expect(await w.records(fall)).toEqual(STARTING);
     expect(await w.isCurrent(fall)).toBe(true);
@@ -1605,7 +1616,7 @@ describe("Added late, or moved to include today", () => {
     const w = await world();
     const fall = await w.create();
     w.at("2027-08-10T12:00:00-07:00");
-    await w.dates(fall, "2027-08-09", ENDS);
+    await w.dates(fall, "2027-08-09", ENDS, true);
 
     expect(await w.records(fall)).toEqual(STARTING);
     expect(await w.startRow(fall)).toMatchObject({
@@ -2268,5 +2279,129 @@ describe("When a review can't be saved", () => {
     expect((await w.start()).holders).toEqual(
       without(STARTING.holders, "Treasurer: Ben Baker"),
     );
+  });
+});
+
+describe("A save that would start a term asks first", () => {
+  const terms = async (w: any) =>
+    (await w.sql("select name from terms order by name")).map(
+      (r: any) => r.name,
+    );
+  const refused = (result: any) => {
+    expect(result.error).toBe("invalid-input");
+    expect(result.fieldErrors.starts).toBeDefined();
+  };
+  const fallInput = { name: "Fall 2027", startsOn: STARTS, endsOn: ENDS };
+
+  for (const [when, instant] of [
+    ["already include today", MID_TERM],
+    ["begin tomorrow, after 11:45 pm", NIGHT_BEFORE],
+  ]) {
+    it(`Confirm adding a term whose dates ${when} is refused until it's agreed, and nothing is saved`, async () => {
+      const w = await world();
+      w.at(instant!);
+      const before = await terms(w);
+      refused(await w.terms.createTerm(w.db, w.actor, fallInput));
+      expect(await terms(w)).toEqual(before);
+      expect(await w.isCurrent(w.spring.id)).toBe(true);
+      expect(await w.hqAudit()).toEqual([]);
+
+      const id = await w.create("Fall 2027", STARTS, ENDS, true);
+      expect(await w.records(id)).toEqual(STARTING);
+    });
+  }
+
+  it("Confirm moving a term's dates to include today is refused until it's agreed, and the dates stay", async () => {
+    const w = await world();
+    const fall = await w.create();
+    w.at("2027-08-10T12:00:00-07:00");
+    refused(
+      await w.terms.changeTermDates(w.db, w.actor, {
+        termId: fall,
+        startsOn: "2027-08-09",
+        endsOn: ENDS,
+        confirmed: true,
+      }),
+    );
+    expect(
+      await w.sql("select starts_on::text as day from terms where id = $1", [
+        fall,
+      ]),
+    ).toEqual([{ day: STARTS }]);
+    await w.expectNothingCopied(fall);
+  });
+
+  it("Confirm someone with only Change term dates can agree to it", async () => {
+    const w = await world();
+    const fall = await w.create();
+    const role = await w.insert(w.s.roles, { name: "Dates only" });
+    await w.insert(w.s.rolePermissions, {
+      roleId: role.id,
+      permission: "change-term-dates",
+    });
+    await w.insert(w.s.grants, {
+      roleId: role.id,
+      termId: w.spring.id,
+      memberId: w.ben.id,
+    });
+    // Spring's last evening, moving Fall up to tomorrow.
+    w.at("2027-05-14T23:50:00-07:00");
+    const input = {
+      termId: fall,
+      startsOn: "2027-05-15",
+      endsOn: ENDS,
+      confirmed: true,
+    };
+    refused(await w.terms.changeTermDates(w.db, { memberId: w.ben.id }, input));
+    await w.ok(
+      w.terms.changeTermDates(
+        w.db,
+        { memberId: w.ben.id },
+        { ...input, starts: true },
+      ),
+    );
+    expect((await w.startRow(fall)).carriedByMemberId).toBe(w.ben.id);
+  });
+
+  for (const state of ["off", "some"] as const) {
+    it(`Confirm with the switch ${state === "off" ? "off" : "on for some people only"}, adding a term that includes today asks nothing`, async () => {
+      const w = await world();
+      await w.switchTo(state);
+      w.at(MID_TERM);
+      const id = await w.create();
+      await w.expectNothingCopied(id);
+    });
+  }
+
+  it("Confirm a term that's over, or one with no term before it, asks nothing", async () => {
+    const w = await world();
+    w.at(MID_TERM);
+    await w.create("Summer 2027", "2027-06-01", "2027-07-30");
+    await w.create("Spring 2020", "2020-01-10", "2020-05-10");
+    expect(await w.hqAudit()).toEqual([]);
+
+    const empty = await world();
+    await empty.sql("delete from member_account_types");
+    await empty.sql("delete from position_holders");
+    await empty.sql("delete from grants");
+    await empty.sql("delete from requirement_targets");
+    await empty.sql("delete from requirement_terms");
+    await empty.sql("delete from term_starts");
+    await empty.sql("delete from terms");
+    await empty.create("Spring 2027", "2027-01-19", "2027-05-14");
+    expect(await empty.hqAudit()).toEqual([]);
+  });
+
+  it("Confirm a next term deleted and added again is asked about and carried like any other", async () => {
+    const w = await world();
+    const first = await w.create();
+    await w.ok(w.terms.deleteTerm(w.db, w.actor, { termId: first }));
+    const again = await w.create();
+    await w.expectToCarry(again);
+    await w.ok(w.terms.deleteTerm(w.db, w.actor, { termId: again }));
+
+    w.at(MID_TERM);
+    refused(await w.terms.createTerm(w.db, w.actor, fallInput));
+    expect(await terms(w)).not.toContain("Fall 2027");
   });
 });
