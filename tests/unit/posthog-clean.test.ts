@@ -1,0 +1,246 @@
+import type { CaptureResult } from "posthog-js";
+import { expect, it } from "vitest";
+import {
+  cleanAddress,
+  cleanEvent,
+  cleaning,
+  cleanPath,
+  cleanText,
+  maskAttribute,
+} from "@/lib/posthog-clean.ts";
+
+// Nothing sent to PostHog holds what a member typed, who anyone is, or a
+// private link. Each test looks at the whole of what would be sent.
+
+const HQ = "https://hq.example.org";
+const ID = "5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a10";
+const TOKEN = "sEcReT-tOkEn_123";
+
+it.each([
+  ["/", "/"],
+  ["/events", "/events"],
+  ["/events/", "/events"],
+  [`/members/${ID}/edit`, "/members/[id]/edit"],
+  // A page of its own comes before one with an id in its place.
+  ["/members/manage", "/members/manage"],
+  ["/blog/new", "/blog/new"],
+  [`/invite/${TOKEN}`, "/invite/[token]"],
+  [`/confirm-email/${TOKEN}`, "/confirm-email/[token]"],
+  [`/unsubscribe/${TOKEN}`, "/unsubscribe/[token]"],
+  ["/check-in/ABC123/photo", "/check-in/[code]/photo"],
+  ["/files/jordan-lees-taxes", "/files/[folder]"],
+  ["/api/auth/reset/anything", "/api/auth/[...all]"],
+  ["/jordan-lee", "/[other]"],
+  [`/members/${ID}/edit/jordan`, "/[other]"],
+  ["/_next/static/chunks/12ab.js", "/_next/static/chunks/12ab.js"],
+])("sends the path %s as %s", (path, sent) => {
+  expect(cleanPath(path)).toBe(sent);
+});
+
+it.each([
+  ["/members?q=Jordan+Lee", `${HQ}/members`],
+  ["/search?q=late%20dues&tab=people", `${HQ}/search?tab=people`],
+  // Something typed where a tab's name goes.
+  ["/search?tab=Jordan%20Lee&view=555-0100", `${HQ}/search`],
+  [`${HQ}/reset-password?token=${TOKEN}#${TOKEN}`, `${HQ}/reset-password`],
+  ["https://www.google.com/search?q=jordan", "https://www.google.com"],
+  ["mailto:jordan@example.org", "mailto:"],
+  ["tel:+16195550100", "tel:"],
+  [`blob:${HQ}/${ID}`, "blob:"],
+  ["http://[", "[address]"],
+])("sends the address %s as %s", (address, sent) => {
+  expect(cleanAddress(address, HQ)).toBe(sent);
+});
+
+it.each([
+  [
+    `Failed to load ${HQ}/members?q=Jordan (500)`,
+    `Failed to load ${HQ}/members (500)`,
+  ],
+  ["GET '/members?q=Jordan' failed", "GET '/members' failed"],
+  [`No member ${ID}`, "No member [id]"],
+  ["jordan.lee@example.org was refused", "[email] was refused"],
+  ["Failed query: select 1\nparams: Jordan,Lee", "Failed query: select 1"],
+  ["x is not a function", "x is not a function"],
+  ["Use and/or, 1/2", "Use and/or, 1/2"],
+])("sends the message %j as %j", (message, sent) => {
+  expect(cleanText(message, HQ)).toBe(sent);
+});
+
+/** What each kind of event holds, with a secret everywhere one can be. */
+const PAGE = `${HQ}/members/${ID}?q=jordan-typed#${TOKEN}`;
+const everywhere = {
+  $current_url: PAGE,
+  $pathname: `/members/${ID}`,
+  $host: "hq.example.org",
+  $referrer: `${HQ}/search?q=jordan-typed`,
+  $referring_domain: "hq.example.org",
+  $prev_pageview_pathname: `/invite/${TOKEN}`,
+  $session_entry_url: PAGE,
+  $session_entry_pathname: `/members/${ID}`,
+  $session_entry_referrer: "https://www.google.com/search?q=jordan-typed",
+  $session_entry_utm_source: "jordan-typed",
+  $session_entry_gclid: "jordan-typed",
+  $search_engine: "google",
+  ph_keyword: "jordan-typed",
+  utm_term: "jordan-typed",
+  title: "jordan-typed",
+};
+
+const sent = (event: string, properties: object, more: object = {}) =>
+  cleanEvent(
+    {
+      uuid: "u",
+      event,
+      properties: { ...everywhere, ...properties },
+      ...more,
+    } as CaptureResult,
+    HQ,
+  );
+
+const expectNothingPrivate = (event: CaptureResult) => {
+  const all = JSON.stringify(event).toLowerCase();
+  for (const secret of ["jordan", ID, TOKEN.toLowerCase(), "555"])
+    expect(all).not.toContain(secret);
+};
+
+it("cleans a page view, and still says which page it was", () => {
+  const event = sent(
+    "$pageview",
+    {},
+    { $set_once: { $initial_current_url: PAGE, $initial_utm_term: "jordan" } },
+  );
+  expectNothingPrivate(event);
+  expect(event.properties).toMatchObject({
+    $current_url: `${HQ}/members/[id]`,
+    $pathname: "/members/[id]",
+    $referrer: `${HQ}/search`,
+    $prev_pageview_pathname: "/invite/[token]",
+    $session_entry_referrer: "https://www.google.com",
+  });
+  expect(event.properties).not.toHaveProperty("title");
+});
+
+it("cleans a tap's links", () => {
+  const event = sent("$autocapture", {
+    $external_click_url: "https://jordan.example/555",
+    $elements: [
+      { tag_name: "a", attr__href: `/members/${ID}?q=jordan-typed` },
+      { tag_name: "a", attr__href: "mailto:jordan@example.org" },
+    ],
+    $elements_chain: `a.w-1/2:attr__href="/members/${ID}"nth-child="1"`,
+  });
+  // Another site's name stays, so this one is checked on its own.
+  expect(event.properties.$external_click_url).toBe("https://jordan.example");
+  delete event.properties.$external_click_url;
+  expectNothingPrivate(event);
+  expect(event.properties.$elements[0].attr__href).toBe("/members/[id]");
+  expect(event.properties.$elements_chain).toContain("a.w-1/2");
+});
+
+it("cleans an error's message and where it happened", () => {
+  const event = sent("$exception", {
+    $exception_list: [
+      {
+        type: "Error",
+        value: `No answer from ${PAGE} for jordan@example.org\nparams: jordan`,
+        stacktrace: {
+          frames: [
+            { filename: `${HQ}/_next/static/chunks/12ab.js`, lineno: 3 },
+            // A script in the page itself is named by the page's address.
+            { filename: PAGE, lineno: 1 },
+          ],
+        },
+      },
+    ],
+  });
+  expectNothingPrivate(event);
+  const [error] = event.properties.$exception_list;
+  expect(error.value).toBe(`No answer from ${HQ}/members/[id] for [email]`);
+  expect(error.stacktrace.frames[0]).toEqual({
+    filename: `${HQ}/_next/static/chunks/12ab.js`,
+    lineno: 3,
+  });
+});
+
+it("cleans a heat map's addresses, and joins the ones of one page", () => {
+  const event = sent("$$heatmap", {
+    $heatmap_data: {
+      [`${HQ}/members/${ID}?q=jordan`]: [{ x: 1 }],
+      [`${HQ}/members/another`]: [{ x: 2 }],
+    },
+  });
+  expectNothingPrivate(event);
+  expect(event.properties.$heatmap_data).toEqual({
+    [`${HQ}/members/[id]`]: [{ x: 1 }, { x: 2 }],
+  });
+});
+
+it("leaves the visit's random ids, the time and the recording alone", () => {
+  const at = new Date();
+  const event = sent(
+    "$snapshot",
+    { $session_id: ID, $snapshot_data: [{ data: "/packed?x" }] },
+    { timestamp: at },
+  );
+  expect(event.properties.$session_id).toBe(ID);
+  expect(event.properties.$snapshot_data).toEqual([{ data: "/packed?x" }]);
+  expect(event.timestamp).toBe(at);
+});
+
+it("keeps only how things look in a recording's attributes", () => {
+  for (const [name, value] of [
+    ["class", "flex w-1/2"],
+    ["viewBox", "0 0 24 24"],
+    ["_cssText", ".a{color:red}"],
+    ["rr_width", "120px"],
+    ["aria-expanded", "true"],
+    ["data-state", "open"],
+    ["href", "/_next/static/css/a.css"],
+    ["style", "width: 40%"],
+  ] as const)
+    expect(maskAttribute(name, value), name).toBe(value);
+  for (const [name, value] of [
+    ["aria-label", "More for Jordan Lee"],
+    ["alt", "Jordan Lee"],
+    ["title", "Jordan Lee"],
+    ["placeholder", "Jordan"],
+    ["value", "Jordan"],
+    ["href", `/members/${ID}`],
+    ["href", "mailto:jordan@example.org"],
+    ["src", `https://files.example/photo?signature=${TOKEN}`],
+    ["id", `member-${ID}`],
+    ["data-name", "Jordan Lee"],
+    ["content", "Jordan Lee"],
+  ] as const)
+    expect(maskAttribute(name, value), name).toBe("");
+  expect(
+    maskAttribute("style", `background: url("https://files.example/${TOKEN}")`),
+  ).toBe("background: none");
+});
+
+it("gives the recorder and every event these rules", () => {
+  const options = cleaning(
+    { session_recording: { maskAllInputs: true } },
+    { origin: HQ, sends: (event) => event === "$exception" },
+  );
+  const before = options.before_send as (
+    e: CaptureResult | null,
+  ) => CaptureResult | null;
+  const event = (name: string) =>
+    ({
+      uuid: "u",
+      event: name,
+      properties: { ...everywhere },
+    }) as CaptureResult;
+  expect(before(event("$pageview"))).toBeNull();
+  expectNothingPrivate(before(event("$exception"))!);
+  const { session_recording: recording } = options;
+  expect(recording?.maskAllInputs).toBe(true);
+  const request = { name: PAGE } as Parameters<
+    NonNullable<NonNullable<typeof recording>["maskCapturedNetworkRequestFn"]>
+  >[0];
+  expect(recording?.maskCapturedNetworkRequestFn?.(request)?.name).toBe(
+    `${HQ}/members/[id]`,
+  );
+});

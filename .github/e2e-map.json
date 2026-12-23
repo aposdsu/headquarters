@@ -397,6 +397,7 @@
     "feature-switches",
     "file-picker-focus",
     "focus-rings",
+    "posthog",
     "system-settings",
     "testing-label",
     "tooltips",
