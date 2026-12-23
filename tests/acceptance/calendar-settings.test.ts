@@ -33,7 +33,9 @@
 //       the others that only some people can see in HQ
 //     updateCalendar(..., asked?: { lose: memberId[], signedUp: memberId[], google,
 //       onlySomeInHq, stayHidden })  what the person was shown; if the answer is
-//       different as it saves, nothing is saved: invalid-input on "asked"
+//       different as it saves, nothing is saved: invalid-input on "asked". A new
+//       audience without it saves nothing either: invalid-input on "audience",
+//       "This has changed since you opened it. Reload the page to see it."
 //     describeCalendarDelete(db, actor, { id }) gains everyEventHasRequirement: boolean
 //     deleteCalendar(db, actor, { id, moveTo? })  moveTo is another chapter calendar's id;
 //       null or left out sends each event to its main requirement's calendar, and with
@@ -59,6 +61,7 @@ import {
   type FakeCalendarApi,
   tidyHtml,
 } from "./fake-google-calendar-api.ts";
+import { changeAudience } from "../support/calendar-audience.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -435,19 +438,19 @@ describe("Changing a calendar", () => {
     const w = await world();
     const id = await w.makeId("Meetings");
     await w.deliver();
-    const r = await w.cal.updateCalendar(w.db, w.as, {
+    const r = await changeAudience(w.db, w.as, {
       calendarId: id,
       name: "Chapter meetings",
       color: "red",
       audience: { kind: "account-types", accountTypeIds: [w.types.pnm.id] },
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
-    expect(r.data).toEqual({ id, name: "Chapter meetings" });
+    expect(r.ok && r.data).toEqual({ id, name: "Chapter meetings" });
     expect(await w.listed("Chapter meetings")).toMatchObject({ color: "red" });
     expect(await w.rowsOf(id)).toEqual([
       expect.objectContaining({ accountTypeId: w.types.pnm.id }),
     ]);
-    await w.cal.updateCalendar(w.db, w.as, {
+    await changeAudience(w.db, w.as, {
       calendarId: id,
       name: "Chapter meetings",
       color: "red",
@@ -478,8 +481,8 @@ describe("Changing a calendar", () => {
     const w = await world();
     const id = await w.makeId("Meetings");
     await w.deliver();
-    const save = (audience: unknown) =>
-      w.cal.updateCalendar(w.db, w.as, {
+    const save = (audience: object) =>
+      changeAudience(w.db, w.as, {
         calendarId: id,
         name: "Meetings",
         color: "blue",
@@ -859,7 +862,7 @@ describe("Moving events keeps who can see them", () => {
     );
     expect(r.ok, JSON.stringify(r)).toBe(true);
 
-    const saved = await w.cal.updateCalendar(w.db, w.as, {
+    const saved = await changeAudience(w.db, w.as, {
       calendarId: id,
       name: "Meetings",
       color: "blue",
@@ -879,10 +882,13 @@ describe("Changing one part of a calendar", () => {
     const w = await world();
     const id = await w.makeId("Meetings");
     const save = async (part: Record<string, unknown>) => {
-      const r = await w.cal.updateCalendar(w.db, w.as, {
-        calendarId: id,
-        ...part,
-      });
+      const input = { calendarId: id, ...part };
+      const r = part.audience
+        ? await changeAudience(w.db, w.as, {
+            calendarId: id,
+            audience: part.audience,
+          })
+        : await w.cal.updateCalendar(w.db, w.as, input);
       expect(r.ok, JSON.stringify(r)).toBe(true);
     };
     const board = [expect.objectContaining({ groupId: w.board.id })];
@@ -934,14 +940,16 @@ describe("A calendar's audience naming a deleted group or position", () => {
       positionIds,
       memberIds: [],
     });
-    return { w, id, insert, group, position, save, custom };
+    const change = (audience: object) =>
+      changeAudience(w.db, w.as, { calendarId: id, audience });
+    return { w, id, insert, group, position, save, change, custom };
   }
 
   it("Confirm saving keeps the live choices and leaves the deleted ones out", async () => {
     const t = await withDeleted();
-    const r = await t.save({
-      audience: t.custom([t.w.board.id, t.group.id], [t.position.id]),
-    });
+    const r = await t.change(
+      t.custom([t.w.board.id, t.group.id], [t.position.id]),
+    );
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(await t.w.rowsOf(t.id)).toEqual([
       expect.objectContaining({ groupId: t.w.board.id, positionId: null }),
@@ -950,7 +958,7 @@ describe("A calendar's audience naming a deleted group or position", () => {
 
   it("Confirm an audience of only deleted choices is refused, so the calendar is never opened to everyone, and a rename alone leaves its choices", async () => {
     const t = await withDeleted();
-    const limited = await t.save({ audience: { kind: "executive-board" } });
+    const limited = await t.change({ kind: "executive-board" });
     expect(limited.ok, JSON.stringify(limited)).toBe(true);
     const before = await t.w.rowsOf(t.id);
 
@@ -1269,7 +1277,7 @@ describe("Events that leave a calendar only some people can see", () => {
       heldPrivately(w, id);
       const seen = watchPublic(w, [id]);
 
-      const r = await w.cal.updateCalendar(w.db, w.as, {
+      const r = await changeAudience(w.db, w.as, {
         calendarId: board,
         audience: { kind: "everyone" },
       });
@@ -1354,7 +1362,7 @@ describe("A Google calendar's public rule matches who can see the calendar", () 
   }
 
   const limit = (w: World, calendarId: string) => async () => {
-    const r = await w.cal.updateCalendar(w.db, w.as, {
+    const r = await changeAudience(w.db, w.as, {
       calendarId,
       audience: { kind: "executive-board" },
     });
@@ -1376,7 +1384,7 @@ describe("A Google calendar's public rule matches who can see the calendar", () 
     const w = await world();
     const id = await w.makeId("Meetings", { kind: "executive-board" });
     await deliverAll(w);
-    const opened = await w.cal.updateCalendar(w.db, w.as, {
+    const opened = await changeAudience(w.db, w.as, {
       calendarId: id,
       audience: { kind: "everyone" },
     });
@@ -1660,7 +1668,7 @@ describe("Text that Google keeps in its own way", () => {
     await deliverAll(w);
     const from = w.api.changes().length;
 
-    const opened = await w.cal.updateCalendar(w.db, w.as, {
+    const opened = await changeAudience(w.db, w.as, {
       calendarId,
       audience: { kind: "everyone" },
     });
@@ -1721,7 +1729,7 @@ describe("A calendar being opened to everyone", () => {
       .find((c) => c.id === row.googleCalendarId) as GoogleCalendar;
   };
   const setAudience = async (w: World, calendarId: string, kind: string) => {
-    const r = await w.cal.updateCalendar(w.db, w.as, {
+    const r = await changeAudience(w.db, w.as, {
       calendarId,
       audience: { kind },
     });
@@ -2010,7 +2018,7 @@ describe("Confirming a change to who can see a calendar", () => {
     const { w, id, forEveryone, narrower, keptOff } = await mixedWorld();
     const said = await describeChange(w, id, EVERYONE);
 
-    const r = await w.cal.updateCalendar(w.db, w.as, {
+    const r = await changeAudience(w.db, w.as, {
       calendarId: id,
       audience: EVERYONE,
     });
@@ -2183,5 +2191,100 @@ describe("Confirming a change to who can see a calendar", () => {
 
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(await w.rowsOf(calendarId)).toHaveLength(1);
+  });
+});
+
+describe("Saving who can see a calendar without what the question said", () => {
+  const RELOAD =
+    "This has changed since you opened it. Reload the page to see it.";
+
+  const state = async (w: World, calendarId: string) => ({
+    calendar: (
+      await w.db
+        .select()
+        .from(w.s.calendars)
+        .where(eq(w.s.calendars.id, calendarId))
+    )[0],
+    audience: await w.rowsOf(calendarId),
+    jobs: (await w.db.select().from(w.s.outbox)).length,
+    audit: (await w.db.select().from(w.s.auditLog)).length,
+  });
+
+  for (const [change, from, to] of [
+    ["opening a calendar to everyone", "executive-board", "everyone"],
+    ["limiting a calendar to some people", "everyone", "executive-board"],
+  ] as const) {
+    it(`Confirm ${change} without it saves nothing and says to reload the page`, async () => {
+      const w = await world();
+      const id = await w.makeId("Committee", { kind: from });
+      await deliverAll(w);
+      const before = await state(w, id);
+
+      const r = await w.cal.updateCalendar(w.db, w.as, {
+        calendarId: id,
+        name: "Renamed",
+        color: before.calendar.color === "purple" ? "green" : "purple",
+        audience: { kind: to },
+      });
+
+      expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+      expect(r.fieldErrors).toEqual({ audience: [RELOAD] });
+      expect(await state(w, id)).toEqual(before);
+    });
+  }
+
+  it("Confirm the same audience sent in another order saves without it", async () => {
+    const w = await world();
+    const first = await w.person("Ann", w.types.pnm.id);
+    const second = await w.person("Bob", w.types.pnm.id);
+    const audience = w.custom({
+      accountTypeIds: [w.types.pnm.id, w.types.outsider.id],
+      groupIds: [w.board.id],
+      memberIds: [first.id, second.id],
+    });
+    const id = await w.makeId("Committee", audience);
+    await deliverAll(w);
+    const before = await state(w, id);
+
+    const r = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId: id,
+      name: "Renamed",
+      color: "red",
+      audience: {
+        ...audience,
+        accountTypeIds: [...audience.accountTypeIds].reverse(),
+        memberIds: [...audience.memberIds].reverse(),
+      },
+    });
+
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const after = await state(w, id);
+    expect(after.calendar).toMatchObject({ name: "Renamed", color: "red" });
+    const chosen = (rows: Record<string, unknown>[]) =>
+      rows
+        .map((a) =>
+          JSON.stringify([
+            a.accountTypeId,
+            a.groupId,
+            a.positionId,
+            a.memberId,
+          ]),
+        )
+        .sort();
+    expect(chosen(after.audience)).toEqual(chosen(before.audience));
+  });
+
+  it("Confirm a new name or color alone saves without it", async () => {
+    const w = await world();
+    const id = await w.makeId("Committee", { kind: "executive-board" });
+
+    for (const part of [{ name: "Renamed" }, { color: "red" }]) {
+      const r = await w.cal.updateCalendar(w.db, w.as, {
+        calendarId: id,
+        ...part,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect((await state(w, id)).calendar).toMatchObject(part);
+    }
   });
 });

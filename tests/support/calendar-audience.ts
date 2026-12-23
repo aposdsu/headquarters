@@ -9,9 +9,18 @@ type Args = Parameters<typeof updateCalendar>;
 export async function changeAudience(
   db: Args[0],
   actor: Args[1],
-  input: { calendarId: string; audience: object },
+  input: {
+    calendarId: string;
+    audience: object;
+    name?: string;
+    color?: string;
+  },
 ) {
-  const said = await describeCalendarAudienceChange(db, actor, input);
+  const { calendarId, audience } = input;
+  const said = await describeCalendarAudienceChange(db, actor, {
+    calendarId,
+    audience,
+  });
   if (!said.ok) return said;
   return updateCalendar(db, actor, {
     ...input,
