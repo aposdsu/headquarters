@@ -5,7 +5,7 @@ import { memberName } from "../members/name.ts";
 import { GoogleConnectionBroken, GoogleNeedsPermission } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { addressIn, GOOGLE_ACCOUNTS, sameAddress } from "./connect.ts";
-import { GOOGLE_ACCOUNT_IDS, type GoogleAccount } from "./tokens.ts";
+import type { GoogleAccount } from "./tokens.ts";
 
 // What the Google connection screen and the admins' warning show about each
 // of HQ's accounts.
@@ -28,9 +28,6 @@ export type AccountStatus = {
   waiting: number;
 };
 
-const needsPermission = (account: GoogleAccount) =>
-  new GoogleNeedsPermission(account).message;
-
 /** What processOutbox records for work this account holds back until it's connected again. */
 const heldBackBy = (accounts: GoogleAccount[]) =>
   and(
@@ -39,7 +36,7 @@ const heldBackBy = (accounts: GoogleAccount[]) =>
       outbox.lastError,
       accounts.flatMap((a) => [
         new GoogleConnectionBroken(a).message,
-        needsPermission(a),
+        new GoogleNeedsPermission(a).message,
       ]),
     ),
   );
@@ -53,41 +50,6 @@ export async function countWaiting(
   account: GoogleAccount,
 ): Promise<number> {
   return db.$count(outbox, heldBackBy([account]));
-}
-
-/** The accounts Google refused some waiting work for want of a permission. */
-async function refusedAccounts(db: Database): Promise<GoogleAccount[]> {
-  const rows = await db
-    .selectDistinct({ error: outbox.lastError })
-    .from(outbox)
-    .where(
-      and(
-        isNull(outbox.doneAt),
-        inArray(outbox.lastError, GOOGLE_ACCOUNT_IDS.map(needsPermission)),
-      ),
-    );
-  return GOOGLE_ACCOUNT_IDS.filter((a) =>
-    rows.some((r) => r.error === needsPermission(a)),
-  );
-}
-
-/**
- * Once the account is connected again, what Google refused is no reason to ask
- * for that until it's been tried again.
- */
-export async function forgetRefusals(
-  tx: Database,
-  account: GoogleAccount,
-): Promise<void> {
-  await tx
-    .update(outbox)
-    .set({ lastError: null })
-    .where(
-      and(
-        isNull(outbox.doneAt),
-        eq(outbox.lastError, needsPermission(account)),
-      ),
-    );
 }
 
 /** When the oldest work held for any of these accounts was queued. */
@@ -112,6 +74,7 @@ export async function loadGoogleStatus(
       email: googleConnections.email,
       connectedAt: googleConnections.connectedAt,
       brokenAt: googleConnections.brokenAt,
+      refusedAt: googleConnections.refusedAt,
       scopes: googleConnections.scopes,
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
@@ -121,7 +84,6 @@ export async function loadGoogleStatus(
     .leftJoin(members, eq(members.id, googleConnections.connectedBy));
   // Read once for every account.
   const settings = await getChapterSettings(db);
-  const refused = await refusedAccounts(db);
   const status = async (account: GoogleAccount): Promise<AccountStatus> => {
     const row = rows.find((r) => r.account === account);
     const address = addressIn(settings, account);
@@ -132,7 +94,7 @@ export async function loadGoogleStatus(
       !!row &&
       ((row.scopes.length > 0 &&
         GOOGLE_ACCOUNTS[account].scopes.some((s) => !row.scopes.includes(s))) ||
-        refused.includes(account));
+        row.refusedAt !== null);
     const waiting =
       row?.brokenAt || wrong || missingAccess
         ? await countWaiting(db, account)

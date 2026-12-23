@@ -11,6 +11,7 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -323,6 +324,109 @@ async function isPublicInGoogle(
 }
 
 /**
+ * Whether anyone can read this calendar, or soon can: HQ's record and Google's
+ * can differ while one is opening or closing, and either is enough. One that's
+ * gone from Google can't be read.
+ */
+async function isOpen(
+  db: Database,
+  deps: Deps,
+  googleCalendarId: string,
+): Promise<boolean> {
+  const [own] = await db
+    .select({ id: calendars.id })
+    .from(calendars)
+    .where(eq(calendars.googleCalendarId, googleCalendarId));
+  if (own && (await isForEveryone(db, own.id))) return true;
+  try {
+    return await isPublicInGoogle(db, deps, googleCalendarId);
+  } catch (error) {
+    if (!isGone(error)) throw error;
+    return false;
+  }
+}
+
+/**
+ * Takes an event that belongs on a limited calendar off every public one it
+ * still has a copy on, telling no guest. It's for when something stopped it from
+ * moving: who can see it matters more than its guests' answers. A cancelled one
+ * is left to its own work, which tells its guests.
+ */
+async function leavePublic(db: Database, deps: Deps, eventId: string) {
+  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!event || event.cancelledAt) return;
+  const target = await placeInGoogle(db, event);
+  if (!target || target.isPublic) return;
+  const recorded = await copyOf(db, eventId);
+  const noted = await db
+    .select({ id: googleCopyWrites.googleCalendarId })
+    .from(googleCopyWrites)
+    .where(eq(googleCopyWrites.eventId, eventId));
+  for (const id of new Set([
+    ...(recorded ? [recorded] : []),
+    ...noted.map((n) => n.id),
+  ])) {
+    if (id === target.googleCalendarId || !(await isOpen(db, deps, id))) {
+      continue;
+    }
+    await remove(
+      db,
+      deps,
+      eventUrl(id, googleEventId(eventId), "?sendUpdates=none"),
+    );
+    // Unless another delivery has put it on its own calendar meanwhile.
+    if ((await copyOf(db, eventId)) === id) await recordCopy(db, eventId, null);
+  }
+}
+
+/**
+ * Makes a limited calendar in Google. When that fails, the events waiting for
+ * it leave any public calendar they're on, and are written once it's made.
+ */
+async function makeLimited<T>(
+  db: Database,
+  deps: Deps,
+  make: () => Promise<T>,
+  belongOnIt: SQL,
+): Promise<T> {
+  try {
+    return await make();
+  } catch (error) {
+    // Without a connection, nothing can be taken off.
+    if (!(error instanceof GoogleConnectionBroken)) {
+      const waiting = await db
+        .select({ id: events.id })
+        .from(events)
+        .where(
+          and(
+            belongOnIt,
+            or(
+              inArray(
+                events.id,
+                db
+                  .select({ id: googleEventCopies.eventId })
+                  .from(googleEventCopies),
+              ),
+              inArray(
+                events.id,
+                db
+                  .select({ id: googleCopyWrites.eventId })
+                  .from(googleCopyWrites),
+              ),
+            ),
+          ),
+        );
+      // One that can't be taken off doesn't keep the rest there. This work
+      // isn't done either way, so it's tried again.
+      for (const { id } of waiting) {
+        await leavePublic(db, deps, id).catch(() => {});
+      }
+    }
+    throw error;
+  }
+}
+
+/**
  * Makes the calendar in Google, public when it's for everyone in the
  * chapter, and records Google's id. Only this kind of row makes calendars,
  * one row per calendar, so a calendar is never made twice.
@@ -336,10 +440,20 @@ function createCalendar(deps: Deps): Handler {
     if (!calendar.googleCalendarId) {
       const { timeZone } = await getChapterSettings(db);
       await step("create", async () => {
-        const made = await request(db, deps, `${API}/calendars`, Made, {
-          method: "POST",
-          body: { summary: calendar.name, timeZone },
-        });
+        const make = () =>
+          request(db, deps, `${API}/calendars`, Made, {
+            method: "POST",
+            body: { summary: calendar.name, timeZone },
+          });
+        const made = (await isForEveryone(db, calendarId))
+          ? await make()
+          : await makeLimited(
+              db,
+              deps,
+              make,
+              // A requirement's calendar is never limited, so they picked it.
+              eq(events.calendarId, calendarId),
+            );
         const saved = await db
           .update(calendars)
           .set({ googleCalendarId: made.id })
@@ -359,11 +473,9 @@ function createCalendar(deps: Deps): Handler {
     }
     // Its events go in now: their own rows ran before it existed and wait
     // for a later delivery.
-    for (const eventId of await eventsBelongingOn(db, calendarId)) {
-      await syncEvent(db, deps, step, eventId, `event:${eventId}:`, {
-        makingCalendar: true,
-      });
-    }
+    await syncEach(db, deps, step, await eventsBelongingOn(db, calendarId), {
+      makingCalendar: true,
+    });
   };
 }
 
@@ -390,10 +502,16 @@ function createPrivateCalendar(deps: Deps): Handler {
     if (!(await privateCalendarId(db))) {
       const settings = await getChapterSettings(db);
       await step("create", async () => {
-        const made = await request(db, deps, `${API}/calendars`, Made, {
-          method: "POST",
-          body: { summary: appName(settings), timeZone: settings.timeZone },
-        });
+        const made = await makeLimited(
+          db,
+          deps,
+          () =>
+            request(db, deps, `${API}/calendars`, Made, {
+              method: "POST",
+              body: { summary: appName(settings), timeZone: settings.timeZone },
+            }),
+          eq(events.keepOffPublic, true),
+        );
         await db
           .insert(chapterSettings)
           .values({ name: PRIVATE_CALENDAR_ROW, value: made.id })
@@ -402,11 +520,14 @@ function createPrivateCalendar(deps: Deps): Handler {
     }
     const id = await privateCalendarId(db);
     if (!id) return;
+    const belong: string[] = [];
     for (const event of await recentEvents(db)) {
       if (mayBeOnGoogle(event, true)) continue;
-      if ((await placeInGoogle(db, event))?.googleCalendarId !== id) continue;
-      await syncEvent(db, deps, step, event.id, `event:${event.id}:`);
+      if ((await placeInGoogle(db, event))?.googleCalendarId === id) {
+        belong.push(event.id);
+      }
     }
+    await syncEach(db, deps, step, belong);
     // What waited for the calendar can go out now.
     await deliverSoon(deps.qstash);
   };
@@ -466,9 +587,7 @@ const DeletePayload = z.object({
 function deleteCalendar(deps: Deps): Handler {
   return async ({ payload, step, db }) => {
     const { googleCalendarId, eventIds } = DeletePayload.parse(payload);
-    for (const eventId of eventIds) {
-      await syncEvent(db, deps, step, eventId, `event:${eventId}:`);
-    }
+    await syncEach(db, deps, step, eventIds);
     if (!googleCalendarId) return;
     await step("delete", () => remove(db, deps, calendarUrl(googleCalendarId)));
     await forgetCalendar(db, googleCalendarId);
@@ -946,12 +1065,65 @@ async function syncEvent(
   options: SyncOptions = {},
 ): Promise<void> {
   await step(`${prefix}sync`, async () => {
-    for (let pass = 0; pass < PASSES; pass++) {
-      if (await syncOnce(db, deps, eventId, options)) return;
+    try {
+      for (let pass = 0; pass < PASSES; pass++) {
+        if (await syncOnce(db, deps, eventId, options)) return;
+      }
+      throw new Error("The event kept changing while Google was answering.");
+    } catch (error) {
+      if (
+        !(error instanceof GoogleConnectionBroken) &&
+        !(error instanceof CalendarComing)
+      ) {
+        await leavePublic(db, deps, eventId);
+      }
+      throw error;
     }
-    throw new Error("The event kept changing while Google was answering.");
   });
 }
+
+/**
+ * Brings several events in line, each in its own step. One that fails doesn't
+ * hold up the rest: its error is thrown after them.
+ */
+async function syncEach(
+  db: Database,
+  deps: Deps,
+  step: Step,
+  eventIds: string[],
+  options?: SyncOptions,
+): Promise<void> {
+  const failed: unknown[] = [];
+  for (const eventId of eventIds) {
+    try {
+      await syncEvent(db, deps, step, eventId, `event:${eventId}:`, options);
+    } catch (error) {
+      // No other could go through either.
+      if (error instanceof GoogleConnectionBroken) throw error;
+      failed.push(error);
+    }
+  }
+  if (failed.length > 0) throw failed[0];
+}
+
+/** The event's calendar is about to be made in Google, so it waits where it is. */
+class CalendarComing extends Waiting {}
+
+/** Whether making this calendar is queued and hasn't been tried yet. */
+const isComing = async (db: Database, { calendarId }: GooglePlace) =>
+  (await db.$count(
+    outbox,
+    and(
+      isNull(outbox.doneAt),
+      isNull(outbox.lastError),
+      calendarId === null
+        ? eq(outbox.kind, PRIVATE_CALENDAR_KIND)
+        : and(
+            eq(outbox.kind, CALENDAR_KIND),
+            sql`${outbox.payload}->>'calendarId' = ${calendarId}`,
+          ),
+    ),
+  )) > 0;
 
 /** One pass of `syncEvent`. False when HQ changed meanwhile, so it starts over. */
 async function syncOnce(
@@ -1003,7 +1175,10 @@ async function syncOnce(
     ) {
       await deliverSoon(deps.qstash);
     }
-    throw new Waiting("The event's calendar isn't in Google yet.");
+    const why = "The event's calendar isn't in Google yet.";
+    throw queued || (await isComing(db, target))
+      ? new CalendarComing(why)
+      : new Waiting(why);
   }
   const place = { ...target, googleCalendarId: destination };
 
@@ -1194,7 +1369,7 @@ async function moveCopy(
       if (
         to.isPublic ||
         error instanceof GoogleConnectionBroken ||
-        !(await isPublicInGoogle(db, deps, from))
+        !(await isOpen(db, deps, from))
       ) {
         throw error;
       }
@@ -1207,8 +1382,7 @@ async function moveCopy(
     // calendar next.
     if (!(await isThere(db, deps, from, googleId))) return;
     // The calendar it's going to is missing. It stays where it is until that
-    // one is made again, unless anyone could read it there.
-    if (!to.isPublic && (await isPublicInGoogle(db, deps, from))) await drop();
+    // one is made again, unless anyone could read it there (syncEvent).
     throw error;
   }
 }

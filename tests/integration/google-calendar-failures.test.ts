@@ -13,6 +13,7 @@ import {
   appName,
   CHAPTER_SETTING_DEFAULTS,
 } from "@/server/chapter-settings.ts";
+import { queueCalendarCreate } from "@/server/calendars.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
@@ -22,6 +23,8 @@ import {
   events,
   featureSwitches,
   googleConnections,
+  googleCopyWrites,
+  googleEventCopies,
   members,
   outbox,
   terms,
@@ -1182,6 +1185,46 @@ it("takes every limited event off a deleted public calendar in one delivery, tho
   await settle();
   expect(holders(stays)).toEqual(["Service"]);
   for (const id of limited) expect(holders(id)).toEqual([HQ]);
+});
+
+it("takes every event off the public calendar when their limited calendar can't be made, though the first can't be taken off yet", async () => {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const ids = [await event(open), await event(open), await event(open)];
+  await settle();
+  const board = await calendar("Board", onlyMe());
+  await settle();
+  // HQ isn't sure one of them is there: Google's answer was lost.
+  const [stuck, , unsure] = ids;
+  await t.db
+    .delete(googleEventCopies)
+    .where(eq(googleEventCopies.eventId, unsure!));
+  await t.db
+    .insert(googleCopyWrites)
+    .values({ eventId: unsure!, googleCalendarId: api.calendar("Open")!.id });
+  // They belong on Board now, and only making it is left to do.
+  await t.db.update(events).set({ calendarId: board });
+  await t.db
+    .update(calendars)
+    .set({ googleCalendarId: null })
+    .where(eq(calendars.id, board));
+  await queueCalendarCreate(t.db, board, "again");
+  const refuseMaking: Meddle = ({ method, path }) =>
+    method === "POST" && path === "/calendars"
+      ? answer(403, "forbidden")
+      : undefined;
+  meddle = (call) =>
+    call.method === "DELETE" &&
+    call.path.endsWith(`/events/${googleId(stuck!)}`)
+      ? failed()
+      : refuseMaking(call);
+  await deliver();
+  expect(ids.map(publicHolders)).toEqual([["Open"], [], []]);
+  expect((await left()).length).toBeGreaterThan(0);
+
+  meddle = refuseMaking;
+  await deliver();
+  expect(ids.map(publicHolders)).toEqual([[], [], []]);
 });
 
 it("takes an event off the public calendar when its limited calendar was deleted in Google", async () => {

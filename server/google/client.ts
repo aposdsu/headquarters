@@ -1,11 +1,10 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import type { Database } from "../db/index.ts";
-import { outbox } from "../db/schema.ts";
 import { Waiting } from "../jobs/outbox.ts";
 import {
   markGoogleConnectionBroken,
+  noteGoogleRefused,
   readRefreshToken,
   type GoogleAccount,
 } from "./tokens.ts";
@@ -222,24 +221,14 @@ export async function googleAnswer(
     reasonOf(response.json) === "insufficientPermissions"
   ) {
     const error = new GoogleNeedsPermission(account);
-    // Reported once, not each time the waiting work is tried.
-    if (!(await isWaitingFor(db, error))) {
+    // Reported once, however much work needs it.
+    if (await noteGoogleRefused(db, account, connection.stored)) {
       errors.captureException(error, { properties: { account } });
     }
     throw error;
   }
   refuseFailed(response);
   return response;
-}
-
-/** Whether work is already waiting because of this. */
-async function isWaitingFor(db: Database, error: Waiting): Promise<boolean> {
-  const [row] = await db
-    .select({ id: outbox.id })
-    .from(outbox)
-    .where(and(isNull(outbox.doneAt), eq(outbox.lastError, error.message)))
-    .limit(1);
-  return row !== undefined;
 }
 
 const TokenAnswer = z.object({ access_token: z.string().min(1) });

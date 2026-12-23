@@ -12,11 +12,7 @@ import {
   GOOGLE_ACCOUNTS,
   sameAddress,
 } from "../google/connect.ts";
-import {
-  countWaiting,
-  forgetRefusals,
-  loadGoogleStatus,
-} from "../google/status.ts";
+import { countWaiting, loadGoogleStatus } from "../google/status.ts";
 import {
   GOOGLE_ACCOUNT_IDS,
   saveGoogleConnection,
@@ -128,7 +124,6 @@ export const connectGoogleAccount = defineAction({
     }
     const waiting = await countWaiting(tx, input.account);
     await saveGoogleConnection(tx, { ...input, connectedBy: actor.memberId });
-    await forgetRefusals(tx, input.account);
     return { account: input.account, waiting };
   },
   // Never the address or the token: the record's name is the only detail.
