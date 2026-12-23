@@ -3,6 +3,7 @@ import { dropDrafts } from "./drafts";
 import { dropKept } from "./kept-forms";
 import { forgetVisitor } from "./posthog";
 import { dropPushSubscription } from "./push-device";
+import { FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY } from "./sign-in";
 
 let leaving = false;
 
@@ -26,7 +27,7 @@ const SIGNED_OUT_KEY = "hq:signed-out";
 
 /**
  * Leaves nothing of the member's in this browser: what they typed and didn't
- * send, the ID that joins their visits, and its push subscription. Neither can fail in a way that stops the
+ * send, their email kept for a page about passwords, the ID that joins their visits, and its push subscription. Neither can fail in a way that stops the
  * other. Call it once a sign-out has worked, then load a page in full: Next
  * keeps recent pages in the document with what was typed in them, and Back
  * would show it.
@@ -81,6 +82,8 @@ function forget() {
     dropKept(sessionStorage);
     // The next sign-in is a new visit, so the news window may open again.
     sessionStorage.removeItem(POPUPS_SHOWN_KEY);
+    sessionStorage.removeItem(FORGOT_EMAIL_KEY);
+    sessionStorage.removeItem(RESET_REQUIRED_EMAIL_KEY);
   } catch {
     // Storage is turned off, so nothing was kept.
   }

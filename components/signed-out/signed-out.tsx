@@ -11,13 +11,16 @@ import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
 import { onSaveAnswers, type Refused } from "@/lib/signed-out";
 import {
   changedForms,
+  dropLate,
   forgetSent,
   isChanged,
+  isTouch,
   noteSent,
   noteStart,
   restoreForm,
   restoreLate,
   scopeOf,
+  touchForms,
 } from "./fields";
 
 // For a member signed out while a page is open: the next save opens "You're
@@ -172,6 +175,13 @@ function useRestoredForms(owner: string) {
         dropIfDone();
       });
 
+    const touch = (event: Event) => {
+      const { target } = event;
+      if (isTouch(event) && target instanceof Element) {
+        touchForms(restored, target);
+      }
+    };
+
     // The form may arrive after the page, become interactive later, or be in
     // a dialog the member opens.
     const changes = new MutationObserver(restore);
@@ -179,9 +189,21 @@ function useRestoredForms(owner: string) {
     const retry = setInterval(restore, 250);
     const stopRetrying = setTimeout(() => clearInterval(retry), 10_000);
     document.addEventListener("click", undone);
+    const touches = [
+      "pointerdown",
+      "pointerup",
+      "keydown",
+      "beforeinput",
+      "click",
+      // A form's button can be outside it.
+      "submit",
+    ];
+    // On the window, so it's before the form is noted as sent.
+    for (const name of touches) window.addEventListener(name, touch, true);
     const stopHearing = onSaveAnswers({
       saved: () => {
         if (restored.length === 0) return;
+        dropLate(restored);
         restored = [];
         waiting = [];
         dropIfDone();
@@ -192,8 +214,12 @@ function useRestoredForms(owner: string) {
       clearInterval(retry);
       clearTimeout(stopRetrying);
       document.removeEventListener("click", undone);
+      for (const name of touches) window.removeEventListener(name, touch, true);
       stopHearing();
     }
-    return stop;
+    return () => {
+      stop();
+      dropLate(restored);
+    };
   }, [pathname, owner]);
 }

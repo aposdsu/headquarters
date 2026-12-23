@@ -20,8 +20,9 @@ import {
   twoStepResetHeld,
 } from "../members/sign-in-guard.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
+import { lockMembers } from "../members/lock.ts";
 import { endSessions } from "../sessions.ts";
-import { forgetEmailedCodes } from "../sign-in-limits.ts";
+import { forgetCodes } from "../sign-in-limits.ts";
 import { changeKey } from "../two-step-auth.ts";
 import { saveTwoStepSettings } from "../two-step.ts";
 import {
@@ -92,6 +93,8 @@ async function clearTwoStep(
   memberId: string,
   byMemberId: string | null,
 ): Promise<Reset> {
+  // First, in the order email-change.ts gives.
+  await lockMembers(tx, [memberId]);
   const [member] = await tx
     .select({
       ...memberNameColumns,
@@ -138,7 +141,7 @@ async function clearTwoStep(
       ),
     );
   await endSessions(tx, accountId);
-  await forgetEmailedCodes(tx, accountId);
+  await forgetCodes(tx, accountId);
   await queueTwoStepResetEmail(tx, {
     memberId,
     byMemberId,

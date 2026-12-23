@@ -115,11 +115,9 @@ describe("The code step", () => {
       `${START}Use a backup code.`,
     );
     const only = words({ app: false, backup: false });
-    expect(only.replace(/<[^>]+>/g, "")).toBe(
-      `${START}Set a new password to sign in today, or try again tomorrow.`,
-    );
-    expect(only).toMatch(
-      /<a [^>]*href="\/forgot-password"[^>]*>Set a new password<\/a>/,
+    expect(only.startsWith(START)).toBe(true);
+    expect(only.slice(START.length)).toMatch(
+      /^<a [^>]*href="\/forgot-password"[^>]*>Set a new password<\/a> to sign in today, or try again tomorrow\.$/,
     );
   });
 
