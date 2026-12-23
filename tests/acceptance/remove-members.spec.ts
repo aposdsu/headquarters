@@ -225,7 +225,7 @@ test("Confirm the Remove dialog says Google stops sharing the chapter's calendar
   }
 });
 
-test("Confirm the Remove dialog says an address that is also a position's account keeps the Google calendars shared with it, and not that Google stops sharing them, and the Delete account dialog says the same", async ({
+test("Confirm the Remove dialog says an address that is also a position's account keeps the Google calendars shared with it, and not that Google stops sharing them, and the Delete account dialog says the same, before and after they are removed", async ({
   context,
   page,
 }, testInfo) => {
@@ -248,7 +248,9 @@ test("Confirm the Remove dialog says an address that is also a position's accoun
     await page.goto(profile(target.id));
     const d = await openRemoveDialog(page);
     const keeps = "One of their emails keeps its Google calendars";
-    const why = `It's also ${position}'s account. Change it on that position's page.`;
+    const after = `It's also ${position}'s account. Change it on that position's page.`;
+    // While they're still in the chapter, there's time to change it first.
+    const why = `${after} Do that before you remove them.`;
     await expect(d.getByText(keeps)).toBeVisible();
     await expect(d.getByText(why)).toBeVisible();
     await expect(
@@ -264,6 +266,22 @@ test("Confirm the Remove dialog says an address that is also a position's accoun
     await expect(deletion.getByText(keeps)).toBeVisible();
     await expect(deletion.getByText(why)).toBeVisible();
     await shot(page, testInfo, "delete-keeps-shared-calendars");
+    await click(deletion.getByRole("button", { name: "Cancel" }));
+    await expect(deletion).toBeHidden();
+
+    await getDb()
+      .update(members)
+      .set({ removedAt: new Date(), removedByMemberId: officer.id })
+      .where(eq(members.id, target.id));
+    await page.goto(profile(target.id));
+    await click(moreButton(page));
+    await click(page.getByRole("menuitem", { name: "Delete account…" }));
+    await expect(deletion.getByText(keeps)).toBeVisible();
+    await expect(deletion.getByText(after)).toBeVisible();
+    await expect(
+      deletion.getByText("Do that before you remove them."),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "delete-removed-keeps-shared-calendars");
     await click(deletion.getByRole("button", { name: "Cancel" }));
     await expect(deletion).toBeHidden();
   } finally {
