@@ -3691,3 +3691,87 @@ export const blogPostViews = pgTable(
     index("blog_post_views_member_idx").on(t.memberId),
   ],
 );
+
+/**
+ * What HQ does about a term by itself: it carries over what the term before it
+ * had, or it leaves the term alone. That's settled once, when the term is
+ * created while the switch is on for everyone, or for the terms there already,
+ * when the switch goes on. HQ never copies anything into a term that isn't
+ * settled, or that has no row.
+ */
+export const termStarts = pgTable("term_starts", {
+  termId: uuid("term_id")
+    .primaryKey()
+    .references(() => terms.id, { onDelete: "cascade" }),
+  // Null while it has only been reviewed by someone testing the feature.
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+  // Null for one HQ carries over. Otherwise it never does, whatever changes.
+  leftAloneBecause: text("left_alone_because", {
+    enum: ["under-way", "chosen", "began-while-off", "first"],
+  }),
+  // The term it was carried over from, once anything has been.
+  fromTermId: uuid("from_term_id").references(() => terms.id, {
+    onDelete: "set null",
+  }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedByMemberId: uuid("reviewed_by_member_id").references(
+    () => members.id,
+    { onDelete: "set null" },
+  ),
+  // Requirements follow the current mark, so making the term current early
+  // carries them before the rest.
+  requirementsCarriedAt: timestamp("requirements_carried_at", {
+    withTimezone: true,
+  }),
+  requirementsCarriedByMemberId: uuid(
+    "requirements_carried_by_member_id",
+  ).references(() => members.id, { onDelete: "set null" }),
+  // Set once, when the term starts. Nothing is carried again after that.
+  carriedAt: timestamp("carried_at", { withTimezone: true }),
+  // Whose change started it, or null when HQ did the night before.
+  carriedByMemberId: uuid("carried_by_member_id").references(() => members.id, {
+    onDelete: "set null",
+  }),
+  carriedBecause: text("carried_because", {
+    enum: ["night-before", "made-current", "created", "dates-changed"],
+  }),
+});
+
+/**
+ * What an officer chose to carry into a term or leave out, where it differs
+ * from what HQ would do. Starting the term writes the rest, so afterwards
+ * these are the record of what was carried and what wasn't.
+ */
+export const termStartChoices = pgTable(
+  "term_start_choices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => termStarts.termId, { onDelete: "cascade" }),
+    // Someone who held a position last term.
+    positionId: uuid("position_id").references(() => positions.id, {
+      onDelete: "cascade",
+    }),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+    // Last term's grant.
+    grantId: uuid("grant_id").references(() => grants.id, {
+      onDelete: "cascade",
+    }),
+    requirementId: uuid("requirement_id").references(() => requirements.id, {
+      onDelete: "cascade",
+    }),
+    carry: boolean("carry").notNull(),
+  },
+  (t) => [
+    check(
+      "term_start_choices_one_target",
+      sql`num_nonnulls(${t.positionId}, ${t.grantId}, ${t.requirementId}) = 1 and (${t.positionId} is null) = (${t.memberId} is null)`,
+    ),
+    unique("term_start_choices_once")
+      .on(t.termId, t.positionId, t.memberId, t.grantId, t.requirementId)
+      .nullsNotDistinct(),
+  ],
+);

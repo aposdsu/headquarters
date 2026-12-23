@@ -19,6 +19,7 @@ import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can } from "../permissions/check.ts";
+import { carryStatusChanges } from "../term-start.ts";
 import { getTerm, termForToday } from "../terms.ts";
 import { syncTransitions } from "../transitions.ts";
 import {
@@ -86,6 +87,17 @@ export async function recordStatuses(
       target: [memberAccountTypes.memberId, memberAccountTypes.termId],
       set: { accountTypeId: sql`excluded.account_type_id` },
     });
+  await carryStatusChanges(
+    tx,
+    termId,
+    statuses
+      .filter((s) => changed.includes(s.memberId))
+      .map((s) => ({
+        memberId: s.memberId,
+        from: before.get(s.memberId),
+        to: s.accountTypeId,
+      })),
+  );
   // The timeline shows the day a type changed part way through a term.
   const today = chapterToday((await getChapterSettings(tx)).timeZone);
   const partWay = changed.filter((id) => before.has(id));

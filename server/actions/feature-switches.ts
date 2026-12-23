@@ -8,6 +8,11 @@ import { FEATURES, type Feature } from "../features/list.ts";
 import { loadAudience, storeSwitch, type Target } from "../features/store.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
+  settleTermsAtSwitchOn,
+  termsAtSwitchOn,
+  type SwitchOnTerm,
+} from "../term-start.ts";
+import {
   CHANGE_FEATURE_SWITCHES,
   memberChangesSwitches,
 } from "../system-access.ts";
@@ -16,6 +21,8 @@ import {
   defineSystemAction,
   Forbidden,
   NotFound,
+  type ActionResult,
+  type Actor,
   type AuditEntry,
 } from "./define.ts";
 
@@ -33,6 +40,8 @@ const input = z
     positionIds: ids,
     accountTypeIds: ids,
     memberIds: ids,
+    /** For "Start a new term": which terms they chose HQ carries over. */
+    terms: z.object({ carry: ids, leave: ids }).optional(),
   })
   .strict()
   .refine(
@@ -53,9 +62,22 @@ const labelOf = (name: Feature) => FEATURES.find((f) => f.name === name)!.label;
 const key = (targets: Target[]) =>
   [...new Set(targets.map((t) => `${t.kind}:${t.id}`))].sort().join();
 
+/** "A, B and C", with none left out of the record. */
+const listed = (names: string[]) =>
+  [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ");
+
+/** What someone chose for the terms there were, after "on for everyone". */
+function choiceMade({ carry, leave }: { carry: string[]; leave: string[] }) {
+  if (!carry.length) return leave.length ? ", carrying over no terms" : "";
+  const rest = leave.length
+    ? ` and leaving ${listed(leave)} as ${leave.length > 1 ? "they are" : "it is"}`
+    : "";
+  return `, carrying over ${listed(carry)}${rest}`;
+}
+
 async function save(
   tx: Database,
-  { name, state, ...chosen }: z.output<typeof input>,
+  { name, state, terms: aboutTerms, ...chosen }: z.output<typeof input>,
   memberId: string | null,
 ): Promise<Saved> {
   const of = (kind: Target["kind"], list: string[]) =>
@@ -79,11 +101,17 @@ async function save(
     return { name, summary: null };
   }
   await storeSwitch(tx, { name, state, targets, at: now(), memberId });
+  // In the same transaction, so no term can start before this is settled.
+  const settled =
+    name === "start-a-term" && state === "everyone"
+      ? await settleTermsAtSwitchOn(tx, aboutTerms)
+      : null;
   let on = state === "off" ? "off" : "on for everyone";
   if (state === "some") {
     const names = (await loadAudience(tx, name)).map((a) => a.name).sort();
     on = `on for some people (${names.join(", ")})`;
   }
+  if (settled) on += choiceMade(settled);
   return { name, summary: `Turned ${labelOf(name)} ${on}` };
 }
 
@@ -111,6 +139,9 @@ export const saveSwitch = forgetting(
     name: "feature-switches.change",
     input,
     permission: "any-member",
+    // Turning on "Start a new term" can start one, which carries over what last
+    // term's holders had. That's HQ's own work, allowed by whoever turns it on.
+    permissionGiversCheck: false,
     run: async ({ tx, actor, input }) => {
       if (!(await memberChangesSwitches(tx, actor.memberId))) {
         throw new Forbidden();
@@ -187,3 +218,32 @@ export const removeSwitchChangesAsSystemAdmin = defineSystemAction({
   },
   audit: granted("Stopped them changing feature switches"),
 });
+
+/**
+ * Saves a switch for whoever is asking: the system admin, or a member with the
+ * grant. When the terms it asks about have changed since they were shown, it
+ * answers with them as they are now. Anyone else is refused before anything
+ * they sent is read.
+ */
+export async function saveSwitchFor(
+  db: Database,
+  who: Actor | "system-admin" | null,
+  input: unknown,
+): Promise<ActionResult<Saved> & { terms?: SwitchOnTerm[] }> {
+  if (!who) return { ok: false, error: "not-signed-in" };
+  if (
+    who !== "system-admin" &&
+    !(await memberChangesSwitches(db, who.memberId))
+  ) {
+    return { ok: false, error: "forbidden" };
+  }
+  const result =
+    who === "system-admin"
+      ? await saveSwitchAsSystemAdmin(db, input)
+      : await saveSwitch(db, who, input);
+  return !result.ok &&
+    result.error === "invalid-input" &&
+    result.fieldErrors.terms
+    ? { ...result, terms: await termsAtSwitchOn(db) }
+    : result;
+}

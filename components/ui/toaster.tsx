@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Check, X } from "lucide-react";
+import { CircleAlert, Check, Info, X } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 
@@ -72,6 +72,8 @@ export function Toaster() {
           close: <X aria-hidden className="size-4" />,
           success: <Check aria-hidden className="size-4 text-success-fg" />,
           error: <CircleAlert aria-hidden className="size-4 text-danger-fg" />,
+          // Nothing was done, and nothing went wrong.
+          info: <Info aria-hidden className="size-4 text-fg-muted" />,
         }}
         toastOptions={{
           unstyled: true,

@@ -57,6 +57,7 @@ import {
   listProfileFields,
   type ProfileField,
 } from "../profile-fields.ts";
+import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
   addressTaken,
@@ -146,6 +147,9 @@ export async function insertMember(
     termId: term.id,
     accountTypeId: type.id,
   });
+  await carryStatusChanges(tx, term.id, [
+    { memberId: input.id, from: undefined, to: type.id },
+  ]);
   await followAccountTypes(tx, [input.id]);
   return member;
 }
@@ -716,6 +720,12 @@ export const restoreMember = defineAction({
         .update(members)
         .set({ removedAt: null, removedByMemberId: null })
         .where(eq(members.id, member.id));
+      // A term that started without them gives them the last status they had.
+      const missed = await statusesNotCarried(tx, { memberId: member.id });
+      if (missed.length) {
+        await tx.insert(memberAccountTypes).values(missed);
+        await followAccountTypes(tx, [member.id]);
+      }
       newStatus = await replaceDeletedStatus(
         tx,
         actor,
