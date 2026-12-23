@@ -186,6 +186,7 @@ async function corrected(firstName: string) {
     ask: {
       memberId: id,
       name: `${firstName} Lee`,
+      firstName,
       email,
       correctedBy: "Olive Lee",
     },
