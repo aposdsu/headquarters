@@ -89,10 +89,11 @@ beforeEach(async () => {
     { roleId: role.id, termId: spring.id, memberId: jordan.id },
     { roleId: role.id, termId: fall.id, memberId: jordan.id },
   ]);
-  // Two admins, so deleting Jordan leaves someone who can change permissions.
+  // Two admins: deleting one takes another, and leaves someone who can change
+  // permissions.
   await db
     .insert(admins)
-    .values([{ memberId: jordan.id }, { memberId: other.id }]);
+    .values([{ memberId: jordan.id }, { memberId: officer.id }]);
   ids = {
     officer: officer.id,
     jordan: jordan.id,
@@ -225,7 +226,7 @@ it("deletes the photo's objects only once the deletion has committed", async () 
 });
 
 it("leaves the photo and its objects alone when the only admin's deletion is refused", async () => {
-  await t.db.delete(admins).where(eq(admins.memberId, ids.other));
+  await t.db.delete(admins).where(eq(admins.memberId, ids.officer));
   const keys = await photo();
   expect(
     await deleteAccount(t.db, officer(), { memberId: ids.jordan }),

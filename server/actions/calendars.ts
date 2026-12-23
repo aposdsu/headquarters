@@ -805,7 +805,7 @@ export const subscribeCalendar = defineAction({
       id: z.uuid().optional(),
       googleId: z
         .string()
-        .max(254)
+        .max(254, ID_ERROR)
         .refine((v) => googleCalendarId(v) === v, ID_ERROR),
       // What the search showed; the first read sets both again.
       googleName: z.string().trim().max(300).optional(),
@@ -891,7 +891,7 @@ const shareInput = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .pipe(z.email("Not an email address.").max(254)),
+    .pipe(z.email("Not an email address.").max(254, "Not an email address.")),
 });
 
 /**

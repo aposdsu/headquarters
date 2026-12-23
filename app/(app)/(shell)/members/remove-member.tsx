@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
@@ -313,12 +314,18 @@ export function RestoreButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   async function confirm() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(restore({ memberId }));
+      if (refusalOf(result)) {
+        setRefused(refusalOf(result));
+        setBusy(false);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       toast.success(`Restored. ${name} can sign in again.`);
       setOpen(false);
@@ -336,7 +343,14 @@ export function RestoreButton({
         <Undo2 aria-hidden />
         Restore…
       </Button>
-      <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (busy) return;
+          setRefused(null);
+          setOpen(next);
+        }}
+      >
         <DialogContent
           title={`Restore ${name}?`}
           description="They can sign in again. Their old positions, sign-ups and tasks don't come back."
@@ -352,7 +366,9 @@ export function RestoreButton({
               </Button>
             </>
           }
-        />
+        >
+          <RefusalFlash>{refused}</RefusalFlash>
+        </DialogContent>
       </Dialog>
     </>
   );

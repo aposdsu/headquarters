@@ -29,9 +29,24 @@ import {
   signInAndOpen,
   startEditing,
 } from "./officer-table-helpers";
-import { csv, csvFile, expectHydrated, next } from "./people-import-helpers";
+import {
+  chooseType,
+  makeInviter,
+  openInvitations,
+  openInviteDialog,
+} from "./invitations-helpers";
+import {
+  chooseFile,
+  csv,
+  csvFile,
+  expectHydrated,
+  expectStep,
+  next,
+  openImport,
+} from "./people-import-helpers";
 import {
   THIS_TERM,
+  choose as chooseIn,
   main,
   makeAccountType,
   makeMember,
@@ -42,8 +57,53 @@ import { whileChangingPermissions } from "./two-step-reset-helpers";
 
 needsDatabase();
 
-const ONLY_THEY_CAN =
-  "Only someone who can change permissions can do this, because it changes who else can.";
+// The headings of an APOonline export, which the import recognises.
+const APOONLINE_HEADINGS = [
+  "APOonline ID",
+  "Full Name",
+  "First Name",
+  "Preferred First Name",
+  "Middle Name",
+  "Last Name",
+  "Suffix",
+  "Maiden Name",
+  "National ID Number",
+  "Chapter ID Number",
+  "Login Email",
+  "Contact Email",
+  "Phone Number",
+  "Birthday",
+  "Potential New Member Class",
+  "Graduation Class",
+  "Home Address Line 1",
+  "Home Address Line 2",
+  "Home Address City",
+  "Home Address State",
+  "Home Address Zip Code",
+  "Home Address Country",
+  "Campus Address Line 1",
+  "Campus Address Line 2",
+  "Campus Address City",
+  "Campus Address State",
+  "Campus Address Zip Code",
+  "Campus Address Country",
+  "Date Registered",
+  "Date Last Logged In",
+  "Account Type",
+  "Nickname",
+];
+
+const ONLY = "Only someone who can change permissions can";
+const ASK = "Ask an admin to do it.";
+
+/** The refusal's own words are on screen, and nothing invites another try. */
+async function expectRefusal(page: Page, why: string, then = ASK) {
+  await expect(
+    page.getByText(`${ONLY} do this, because ${why}.`),
+  ).toBeVisible();
+  await expect(page.getByText(then)).toBeVisible();
+  await expect(page.getByText(/try again/i)).toHaveCount(0);
+}
 
 const full = (m: { lastName: string }) => `Pat ${m.lastName}`;
 
@@ -155,13 +215,25 @@ async function theQuestion(page: Page, ...people: Corrected[]) {
     .getByRole("dialog")
     .filter({ has: page.getByRole("heading", { name }) });
   await expect(question).toBeVisible();
+  await expect(
+    question.getByText(
+      people.length === 1
+        ? "Pat hasn't made an account yet. Whoever opens the invitation sent to this address will be able to change permissions, so check it with Pat in person or by phone first."
+        : "They haven't made accounts yet. Whoever opens the invitations sent to these addresses will be able to change permissions, so check each one in person or by phone first.",
+    ),
+  ).toBeVisible();
+  await expect(
+    question.getByText(
+      "If it's wrong, go back and change it in Membership, under Invitations.",
+    ),
+  ).toBeVisible();
   for (const person of people) {
     const theirs = question
       .getByRole("listitem")
       .filter({ hasText: full(person) });
     await expect(theirs.getByText(person.email)).toBeVisible();
     await expect(
-      theirs.getByText(`Changed by ${full(person.corrector)}`),
+      theirs.getByText(`Changed by ${full(person.corrector)}`, { exact: true }),
     ).toBeVisible();
   }
   return question;
@@ -203,7 +275,13 @@ for (const [where, give] of [
       try {
         await signIn(context, officer.email);
         await give(page, position, person.lastName);
-        await expect(page.getByText(ONLY_THEY_CAN)).toBeVisible();
+        await expectRefusal(
+          page,
+          `${position.name} lets its holders change them`,
+          where === "on Assign positions"
+            ? `Leave ${position.name} as it was to save the rest, or ask an admin.`
+            : ASK,
+        );
         await shot(page, testInfo, "who-gives-refused");
         expect(await position.holders()).toBe(0);
       } finally {
@@ -340,7 +418,13 @@ test("Confirm the Membership table saves the other rows and says why it can't gi
       await page.keyboard.press("Tab");
       await click(saveButton(page));
 
-      await expect(main(page).getByText(ONLY_THEY_CAN)).toBeVisible();
+      // The row's line, named in the table's message, with nothing to ask.
+      await expect(
+        page.getByText(
+          `${full(held)}: only someone who can change permissions can give or take away ${to.name}, because it lets members change them.`,
+        ),
+      ).toBeVisible();
+      await expect(page.getByText(/ask an admin/i)).toHaveCount(0);
       await shot(page, testInfo, "who-gives-table-row");
       const phone = async () =>
         (
@@ -459,6 +543,175 @@ test("Confirm saving what an account type builds on asks once about everyone it 
         "update account_types set builds_on_id = null where id = $1",
         [from.id],
       );
+      await drop();
+    }
+  });
+});
+
+/** A status that changes permissions, and a removal of the role afterwards. */
+async function changingStatus() {
+  const status = await makeAccountType(`Vowed${tag()}`);
+  const role = await changingRole({ accountTypeId: status.id });
+  return { status, drop: role.drop };
+}
+const lets = (status: { name: string }) =>
+  `${status.name} lets members change them`;
+const named = async (lastName: string) =>
+  (
+    await getDb()
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.lastName, lastName))
+  ).length;
+
+test("Confirm Invite someone says why an officer can't invite with a status that changes permissions, and nobody is invited", async ({
+  context,
+  page,
+}) => {
+  await whileChangingPermissions([], async () => {
+    const { status, drop } = await changingStatus();
+    try {
+      const officer = await makeInviter(`Inviter${tag()}`);
+      const lastName = `Asked${tag()}`;
+      await signIn(context, officer.email);
+      await openInvitations(page);
+      const dialog = await openInviteDialog(page);
+      await dialog.getByLabel("First name", { exact: true }).fill("Liam");
+      await dialog.getByLabel("Last name", { exact: true }).fill(lastName);
+      await dialog
+        .getByLabel("Email", { exact: true })
+        .fill(`${lastName}@example.test`);
+      await chooseType(dialog, status.name);
+      await click(dialog.getByRole("button", { name: "Send invitation" }));
+
+      await expectRefusal(page, lets(status));
+      expect(await named(lastName)).toBe(0);
+    } finally {
+      await drop();
+    }
+  });
+});
+
+test("Confirm Add a member says why an officer can't add someone with a status that changes permissions, and nobody is added", async ({
+  context,
+  page,
+}) => {
+  await whileChangingPermissions([], async () => {
+    const { status, drop } = await changingStatus();
+    try {
+      const officer = await officerWith(
+        "manage-the-roster",
+        "change-a-members-status",
+      );
+      const lastName = `Added${tag()}`;
+      await signIn(context, officer.email);
+      await page.goto("/members/new");
+      await page.getByLabel("First name", { exact: true }).fill("Robin");
+      await page.getByLabel("Last name", { exact: true }).fill(lastName);
+      await chooseIn(page, "Status", status.name);
+      await click(page.getByRole("button", { name: "Add member" }));
+
+      await expectRefusal(page, lets(status));
+      expect(await named(lastName)).toBe(0);
+    } finally {
+      await drop();
+    }
+  });
+});
+
+test("Confirm importing new people says why an officer can't give them a status that changes permissions, and nobody is imported", async ({
+  context,
+  page,
+}) => {
+  test.slow();
+  await whileChangingPermissions([], async () => {
+    const { status, drop } = await changingStatus();
+    try {
+      const officer = await makeInviter(`Importer${tag()}`);
+      const t = tag();
+      const lastName = `Brought${t}`;
+      // An APOonline export, whose account type the officer matches to a status.
+      const text = csv([
+        APOONLINE_HEADINGS,
+        APOONLINE_HEADINGS.map(
+          (heading) =>
+            ({
+              "APOonline ID": `ao-${t}`,
+              "First Name": "Alma",
+              "Last Name": lastName,
+              "Contact Email": `alma-${t}@example.test`,
+              "Account Type": "Active",
+            })[heading] ?? "",
+        ),
+      ]);
+      await signIn(context, officer.email);
+      await openImport(page);
+      await chooseFile(page, csvFile(text));
+      await next(page, "Match columns");
+      await expectStep(page, 2, "Match columns");
+      const kind = main(page).getByRole("combobox", {
+        name: "Active",
+        exact: true,
+      });
+      if ((await kind.evaluate((el) => el.tagName)) === "SELECT") {
+        await kind.selectOption({ label: status.name });
+      } else {
+        await kind.focus();
+        await page.keyboard.press("Enter");
+        await click(
+          page.getByRole("option", { name: status.name, exact: true }),
+        );
+      }
+      await next(page, "Preview import");
+      await expectStep(page, 3, "Check the preview");
+      await next(page, "Import 1 person");
+
+      await expectRefusal(
+        page,
+        lets(status),
+        "Give those people another status, or ask an admin to import them.",
+      );
+      expect(await named(lastName)).toBe(0);
+    } finally {
+      await drop();
+    }
+  });
+});
+
+test("Confirm Restore says why an officer can't bring back someone who could change permissions, and they stay removed", async ({
+  context,
+  page,
+}) => {
+  await whileChangingPermissions([], async () => {
+    const { status, drop } = await changingStatus();
+    try {
+      const officer = await officerWith("remove-members", "manage-the-roster");
+      const gone = await makeMember({
+        lastName: `Left${tag()}`,
+        typeId: status.id,
+      });
+      await getDb().$client.query(
+        "update members set removed_at = now() where id = $1",
+        [gone.id],
+      );
+      await signIn(context, officer.email);
+      await page.goto(`/members/${gone.id}`);
+      await click(page.getByRole("button", { name: "Restore…" }));
+      await click(
+        page
+          .getByRole("dialog")
+          .or(page.getByRole("alertdialog"))
+          .first()
+          .getByRole("button", { name: "Restore", exact: true }),
+      );
+
+      await expectRefusal(page, `${full(gone)} could change them again`);
+      const { rows } = await getDb().$client.query(
+        "select removed_at from members where id = $1",
+        [gone.id],
+      );
+      expect(rows[0].removed_at).not.toBeNull();
+    } finally {
       await drop();
     }
   });

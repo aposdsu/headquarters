@@ -52,7 +52,6 @@ export function useAddressCheck(): {
   }
 
   const one = asking?.people.length === 1;
-  // Placeholder copy throughout, not yet worded by the designer.
   const question = (
     <Dialog
       open={asking !== null}
@@ -65,7 +64,11 @@ export function useAddressCheck(): {
               ? `Is this ${asking.people[0]!.name}'s email?`
               : "Are these their emails?"
           }
-          description={`${one ? "They haven't" : "These people haven't"} made an account yet, and this lets them change permissions. Whoever opens the invitation sent to the address makes the account, so check it with them first.`}
+          description={
+            one
+              ? `${asking.people[0]!.firstName} hasn't made an account yet. Whoever opens the invitation sent to this address will be able to change permissions, so check it with ${asking.people[0]!.firstName} in person or by phone first.`
+              : "They haven't made accounts yet. Whoever opens the invitations sent to these addresses will be able to change permissions, so check each one in person or by phone first."
+          }
           footer={
             <>
               <DialogClose asChild>
@@ -92,6 +95,10 @@ export function useAddressCheck(): {
               </li>
             ))}
           </ul>
+          <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+            If it&apos;s wrong, go back and change it in Membership, under
+            Invitations.
+          </p>
         </DialogContent>
       )}
     </Dialog>

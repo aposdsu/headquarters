@@ -57,6 +57,7 @@ import {
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { can, loadAccess } from "@/server/permissions/check.ts";
+import { giversOnly } from "@/server/permissions/givers.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Only someone who can change permissions changes who else can: by a position,
@@ -186,13 +187,17 @@ async function world() {
   };
 }
 
-const ONLY_THEY_CAN =
-  "Only someone who can change permissions can do this, because it changes who else can.";
-const refused = {
+const only = (what: string) =>
+  `Only someone who can change permissions can ${what}`;
+const refused = (why: string, ask = "Ask an admin to do it.") => ({
   ok: false,
   error: "invalid-input",
-  fieldErrors: { "": [ONLY_THEY_CAN] },
-};
+  fieldErrors: {
+    "": [`${only(`do this, because ${why}.`)}${ask && `\n${ask}`}`],
+  },
+});
+const HEAD = "Head lets its holders change them";
+const STEWARD = "Steward lets members change them";
 
 /** Everything that decides who can change permissions, to see nothing moved. */
 async function decides() {
@@ -209,110 +214,141 @@ async function decides() {
   return all.map((rows) => rows.map((r) => JSON.stringify(r)).sort());
 }
 
-/** Each way of changing who can, by whoever's given. */
-const ways: [string, (a: Actor) => Promise<ActionResult<unknown>>][] = [
-  [
-    "adding someone to a position for next term",
-    (a) =>
-      addHolders(t.db, a, {
-        positionId: w.head,
-        termId: w.fall,
-        memberIds: [w.pat],
-      }),
-  ],
-  [
-    "taking someone off a position",
-    (a) =>
-      removeHolder(t.db, a, {
-        positionId: w.head,
-        termId: w.spring,
-        memberId: w.holder,
-      }),
-  ],
-  [
-    "assigning positions",
-    (a) =>
-      setPositionHolders(t.db, a, {
-        termId: w.spring,
-        positions: [{ positionId: w.head, memberIds: [w.pat] }],
-      }),
-  ],
-  [
-    "a member's positions",
-    (a) =>
-      setMemberPositions(t.db, a, { memberId: w.pat, positionIds: [w.head] }),
-  ],
-  [
-    "giving a status that builds on one that has it",
-    (a) =>
-      setMemberStatus(t.db, a, {
-        memberId: w.pat,
-        accountTypeId: w.seniorSteward,
-      }),
-  ],
-  [
-    "taking a status away",
-    (a) =>
-      setMemberStatus(t.db, a, { memberId: w.sam, accountTypeId: w.regular }),
-  ],
-  [
-    "adding a member with a status",
-    (a) =>
-      addMember(t.db, a, {
-        firstName: "New",
-        lastName: "Lee",
-        email: null,
-        accountTypeId: w.steward,
-      }),
-  ],
-  [
-    "inviting someone with a status",
-    (a) =>
-      inviteMember(t.db, a, {
-        firstName: "New",
-        lastName: "Lee",
-        email: "new@example.test",
-        accountTypeId: w.steward,
-      }),
-  ],
-  [
-    "importing people with a status",
-    (a) =>
-      importPeople(t.db, a, {
-        id: randomUUID(),
-        accountTypeId: w.steward,
-        rows: [{ id: randomUUID(), name: "New Person", email: "" }],
-      }),
-  ],
-  [
-    "what a status builds on",
-    (a) =>
-      editAccountType(t.db, a, {
-        id: w.regular,
-        name: "Regular",
-        pluralName: "Regulars",
-        buildsOnId: w.steward,
-      }),
-  ],
-  [
-    "deleting a position",
-    (a) => deletePosition(t.db, a, { positionId: w.head }),
-  ],
-  ["deleting its group", (a) => deleteGroup(t.db, a, { groupId: w.board })],
-  [
-    "removing someone who can",
-    (a) => removeMember(t.db, a, { memberId: w.holder }),
-  ],
-  [
-    "deleting the account of someone who can",
-    (a) => deleteAccount(t.db, a, { memberId: w.sam }),
-  ],
-];
+const row = (what: string) => ({
+  ok: false,
+  error: "invalid-input",
+  fieldErrors: { "": [only(what)] },
+});
 
-for (const [name, act] of ways) {
+/** Each way of changing who can, by whoever's given, and why it's refused. */
+const ways: [string, unknown, (a: Actor) => Promise<ActionResult<unknown>>][] =
+  [
+    [
+      "adding someone to a position for next term",
+      refused(HEAD),
+      (a) =>
+        addHolders(t.db, a, {
+          positionId: w.head,
+          termId: w.fall,
+          memberIds: [w.pat],
+        }),
+    ],
+    [
+      "taking someone off a position",
+      refused(HEAD),
+      (a) =>
+        removeHolder(t.db, a, {
+          positionId: w.head,
+          termId: w.spring,
+          memberId: w.holder,
+        }),
+    ],
+    [
+      "assigning positions",
+      refused(HEAD, "Leave Head as it was to save the rest, or ask an admin."),
+      (a) =>
+        setPositionHolders(t.db, a, {
+          termId: w.spring,
+          positions: [{ positionId: w.head, memberIds: [w.pat] }],
+        }),
+    ],
+    [
+      "a member's positions",
+      row("change who holds Head, because it lets its holders change them."),
+      (a) =>
+        setMemberPositions(t.db, a, { memberId: w.pat, positionIds: [w.head] }),
+    ],
+    [
+      "giving a status that builds on one that has it",
+      row(
+        "give or take away Senior steward, because it lets members change them.",
+      ),
+      (a) =>
+        setMemberStatus(t.db, a, {
+          memberId: w.pat,
+          accountTypeId: w.seniorSteward,
+        }),
+    ],
+    [
+      "taking a status away",
+      row(
+        "give or take away Senior steward, because it lets members change them.",
+      ),
+      (a) =>
+        setMemberStatus(t.db, a, { memberId: w.sam, accountTypeId: w.regular }),
+    ],
+    [
+      "adding a member with a status",
+      refused(STEWARD),
+      (a) =>
+        addMember(t.db, a, {
+          firstName: "New",
+          lastName: "Lee",
+          email: null,
+          accountTypeId: w.steward,
+        }),
+    ],
+    [
+      "inviting someone with a status",
+      refused(STEWARD),
+      (a) =>
+        inviteMember(t.db, a, {
+          firstName: "New",
+          lastName: "Lee",
+          email: "new@example.test",
+          accountTypeId: w.steward,
+        }),
+    ],
+    [
+      "importing people with a status",
+      refused(
+        STEWARD,
+        "Give those people another status, or ask an admin to import them.",
+      ),
+      (a) =>
+        importPeople(t.db, a, {
+          id: randomUUID(),
+          accountTypeId: w.steward,
+          rows: [{ id: randomUUID(), name: "New Person", email: "" }],
+        }),
+    ],
+    [
+      "what a status builds on",
+      refused("Regular lets members change them"),
+      (a) =>
+        editAccountType(t.db, a, {
+          id: w.regular,
+          name: "Regular",
+          pluralName: "Regulars",
+          buildsOnId: w.steward,
+        }),
+    ],
+    [
+      "deleting a position",
+      refused(HEAD),
+      (a) => deletePosition(t.db, a, { positionId: w.head }),
+    ],
+    [
+      "deleting its group",
+      refused(HEAD),
+      (a) => deleteGroup(t.db, a, { groupId: w.board }),
+    ],
+    [
+      "removing someone who can",
+      refused("Hana Lee can change them"),
+      (a) => removeMember(t.db, a, { memberId: w.holder }),
+    ],
+    [
+      "deleting the account of someone who can",
+      refused("Sam Lee can change them"),
+      (a) => deleteAccount(t.db, a, { memberId: w.sam }),
+    ],
+  ];
+
+for (const [name, why, act] of ways) {
   it(`takes someone who can change permissions: ${name}`, async () => {
     const before = await decides();
-    expect(await act(w.officer)).toEqual(refused);
+    expect(await act(w.officer)).toEqual(why);
     expect(await decides()).toEqual(before);
     expect(await t.db.select().from(auditLog)).toHaveLength(0);
 
@@ -325,10 +361,13 @@ it("takes someone who can to restore or delete an admin who was removed", async 
   const removed = await member("Rey");
   await t.db.insert(admins).values({ memberId: removed });
   const input = { memberId: removed };
-  expect(await removeMember(t.db, w.officer, input)).toEqual(refused);
+  const can = refused("Rey Lee can change them");
+  expect(await removeMember(t.db, w.officer, input)).toEqual(can);
   expect(await removeMember(t.db, w.admin, input)).toMatchObject({ ok: true });
-  expect(await restoreMember(t.db, w.officer, input)).toEqual(refused);
-  expect(await deleteAccount(t.db, w.officer, input)).toEqual(refused);
+  expect(await restoreMember(t.db, w.officer, input)).toEqual(
+    refused("Rey Lee could change them again"),
+  );
+  expect(await deleteAccount(t.db, w.officer, input)).toEqual(can);
   expect(await restoreMember(t.db, w.admin, input)).toMatchObject({ ok: true });
 });
 
@@ -343,7 +382,9 @@ it("takes someone who can to give a position that takes the permission away", as
     termId: w.spring,
     memberIds: [w.holder],
   };
-  expect(await addHolders(t.db, w.officer, input)).toEqual(refused);
+  expect(await addHolders(t.db, w.officer, input)).toEqual(
+    refused("it changes who else can"),
+  );
   expect(await addHolders(t.db, w.admin, input)).toMatchObject({ ok: true });
 });
 
@@ -414,7 +455,15 @@ it("saves the rest of the Membership table and says why one row wasn't", async (
   ]);
   expect(result).toMatchObject({
     saved: [w.holder],
-    failed: [{ memberId: w.pat, field: "status", message: ONLY_THEY_CAN }],
+    failed: [
+      {
+        memberId: w.pat,
+        field: "status",
+        message: only(
+          "give or take away Steward, because it lets members change them.",
+        ),
+      },
+    ],
   });
 });
 
@@ -427,14 +476,18 @@ it("leaves only those rows out of an imported member list", async () => {
       [w.holder, "Plain"],
     ],
   };
-  const reason = (first: string) =>
-    `Only someone who can change permissions can change ${first}'s status like this, because it changes who else can.`;
+  const reason = (status: string) =>
+    only(`give or take away ${status}, because it lets members change them.`);
   expect(await previewMemberUpdate(t.db, w.officer, file)).toMatchObject({
     data: {
       members: [{ name: "Hana Lee" }],
       skipped: [
-        { name: "Pat Lee", label: "Can't change", reason: reason("Pat") },
-        { name: "Sam Lee", label: "Can't change", reason: reason("Sam") },
+        { name: "Pat Lee", label: "Can't change", reason: reason("Steward") },
+        {
+          name: "Sam Lee",
+          label: "Can't change",
+          reason: reason("Senior steward"),
+        },
       ],
     },
   });
@@ -516,6 +569,7 @@ it("asks for an address to be checked before someone with no account can change 
     {
       memberId: w.pat,
       name: "Pat Lee",
+      firstName: "Pat",
       email: "pat@example.test",
       correctedBy: "Olive Lee",
     },
@@ -622,4 +676,35 @@ it("asks about everyone at once when a list or what a status builds on lets seve
     ok: true,
     data: { updated: 2 },
   });
+});
+
+it("names several, and names none to someone who may not see them", async () => {
+  await t.db
+    .insert(grants)
+    .values({ roleId: w.giving, termId: w.spring, positionId: w.chair });
+  expect(
+    await setPositionHolders(t.db, w.officer, {
+      termId: w.spring,
+      positions: [w.head, w.chair].map((positionId) => ({
+        positionId,
+        memberIds: [w.pat],
+      })),
+    }),
+  ).toEqual(
+    refused(
+      "Head and Service let their holders change them",
+      "Leave Head and Service as they were to save the rest, or ask an admin.",
+    ),
+  );
+  const access = await loadAccess(t.db, w.pat);
+  const nothing = { people: [], back: false, positions: [], statuses: [] };
+  for (const causes of [
+    { ...nothing, people: [w.holder] },
+    { ...nothing, positions: [w.head] },
+    { ...nothing, statuses: [w.steward] },
+  ]) {
+    expect(await giversOnly(t.db, access, causes, "save")).toBe(
+      refused("it changes who else can").fieldErrors[""][0],
+    );
+  }
 });

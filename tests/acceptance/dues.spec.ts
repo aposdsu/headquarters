@@ -3,6 +3,7 @@ import {
   addFee,
   changeDues,
   recordPayment,
+  setDues,
 } from "../../server/actions/dues.ts";
 import { setMemberStatus } from "../../server/actions/officer-table.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
@@ -31,9 +32,12 @@ import {
   auditedDownloads,
   copyWith,
   readCsv,
+  slugOf,
+  LAST_SLUG,
+  LAST_TERM,
 } from "./reports-helpers";
 import { makeMany } from "./roster-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
 // What each action does with the numbers is in dues.test.ts.
@@ -79,7 +83,7 @@ test("Confirm the Treasurer sets dues for an account type with a due date and a 
       .or(page.getByRole("link", { name: /^(Set dues|Edit)$/ }))
       .first(),
   );
-  await page.getByLabel("Due date").fill("2099-03-19");
+  await page.getByLabel("Due date", { exact: true }).fill("2099-03-19");
   await page.getByRole("textbox", { name: type.name }).fill("85");
   await click(page.getByRole("button", { name: "Save dues" }));
   await click(
@@ -856,7 +860,7 @@ test("Confirm the dues confirmation leaves out types with no members, and a save
   // A save that changes no amounts, only the due date, still asks. Cancelled,
   // so the term's due date, which every test shares, stays as it was.
   await openForm();
-  await page.getByLabel("Due date").fill("2099-03-20");
+  await page.getByLabel("Due date", { exact: true }).fill("2099-03-20");
   await save();
   await expect(dialog).toBeVisible();
   await click(dialog.getByRole("button", { name: "Cancel" }));
@@ -1014,9 +1018,7 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
   expect(f.row(owes.lastName)!.Payments).toContain("30.00");
   const row2 = f.row(changed.lastName)!;
   expect(row2.Owes).toBe("45.00");
-  for (const part of ["85.00", "45.00"]) {
-    expect(row2["Changed dues"]).toContain(part);
-  }
+  expect(row2["Changed dues"]).toBe("Yes");
   // The reason is private, and a file gets forwarded.
   expect(f.csv).not.toContain(NOTE(t));
 
@@ -1605,4 +1607,837 @@ test("Confirm a member's dues task says it ticks itself off once the dues are pa
   ).toBeVisible();
   await expect(main(page).getByText(KEPT)).toHaveCount(0);
   await shot(page, testInfo, "member's dues task");
+});
+
+/** A store order for this member that isn't paid. */
+async function orderUnpaid(memberId: string, name: string) {
+  const manager = await officerWith("manage-the-store");
+  const item = await createStoreItem(
+    getDb(),
+    { memberId: manager.id },
+    { name, sizes: [{ size: "M", price: "35.00" }] },
+  );
+  if (!item.ok) throw new Error(`createStoreItem: ${JSON.stringify(item)}`);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId },
+    { itemId: item.data.id, size: "M", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(`placeOrder: ${JSON.stringify(placed)}`);
+}
+
+/** A fee that belongs to last term, still to pay unless paid afterwards. */
+async function arrangeEarlierFee(
+  by: { id: string },
+  memberId: string,
+  name: string,
+  amount: string,
+) {
+  const id = await arrangeFee(by, {
+    name,
+    amount,
+    dueOn: "2099-04-01",
+    memberIds: [memberId],
+  });
+  await query("update fees set term_id = $2 where id = $1", [id, LAST_TERM]);
+  return id;
+}
+
+/** A late fee on this term's dues, dated far ahead. */
+async function arrangeLateFee(memberId: string) {
+  await query(
+    "insert into late_fees (member_id, term_id, cents, due_on, unpaid_by) values ($1, $2, 1000, '2099-04-10', '2099-04-09')",
+    [memberId, THIS_TERM],
+  );
+}
+
+/** The box on this page that has this heading. */
+const boxHeaded = (page: Page, name: string) =>
+  main(page)
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name, exact: true }) })
+    .last();
+
+test("Confirm To pay has its total in its header and no Total row, on What I owe and on a member's account, while Home's What I owe box keeps its Total row", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Sum type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    lastName: `Sum${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await addFeeFor(treasurer, [member.id], `Formal ${t}`, "15.00");
+
+  const expectNoTotalRow = async () => {
+    const toPay = boxHeaded(page, "To pay");
+    await expect(toPay.getByRole("listitem")).toHaveCount(2);
+    // Once, in the header.
+    await expect(toPay.getByText("$100.00", { exact: true })).toHaveCount(1);
+    await expect(toPay.getByText("Total", { exact: true })).toHaveCount(0);
+  };
+
+  await signIn(context, member.email);
+  await page.goto("/owe");
+  await expectNoTotalRow();
+  await shot(page, testInfo, "to pay without a total row");
+
+  await page.goto("/");
+  const home = boxHeaded(page, "What I owe");
+  await expect(home.getByText("Total", { exact: true })).toBeVisible();
+  await expect(home.getByText("$100.00", { exact: true })).toBeVisible();
+
+  await context.clearCookies();
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${member.id}`);
+  await expectNoTotalRow();
+});
+
+test("Confirm a late fee reads Overdue whatever date it has, on What I owe, Home, the member's account and Who owes what", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Late${t}`, signIn: true });
+  const later = await makeMember({ lastName: `Ahead${t}` });
+  await arrangeLateFee(member.id);
+  await addFeeFor(treasurer, [later.id], `Formal ${t}`, "15.00");
+  const lateRow = (box: ReturnType<typeof boxHeaded>) =>
+    box.getByRole("listitem").filter({ hasText: "Late fee" });
+
+  await signIn(context, member.email);
+  await page.goto("/owe");
+  await expect(lateRow(boxHeaded(page, "To pay"))).toContainText("Overdue");
+  await expect(
+    main(page).getByRole("region", { name: "Due dates" }),
+  ).toHaveText(
+    new RegExp(`Late fee, ${seedTerms.fall2026.name}\\s*Overdue\\s*$`),
+  );
+  await shot(page, testInfo, "late fee overdue on what I owe");
+
+  await page.goto("/");
+  await expect(lateRow(boxHeaded(page, "What I owe"))).toContainText("Overdue");
+
+  await context.clearCookies();
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${member.id}`);
+  await expect(lateRow(boxHeaded(page, "To pay"))).toContainText("Overdue");
+  // The label under the name, and the one on the row.
+  await expect(main(page).getByText("Overdue", { exact: true })).toHaveCount(2);
+
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  const row = (m: { lastName: string }) =>
+    main(page).getByRole("row", { name: new RegExp(m.lastName) });
+  await expect(row(member)).toContainText("Overdue");
+  await expect(row(later)).not.toContainText("Overdue");
+  await click(page.getByRole("button", { name: /^Filter/ }));
+  await page
+    .getByRole("dialog")
+    .getByRole("checkbox", { name: "Overdue only" })
+    .check();
+  await page.keyboard.press("Escape");
+  await expect(row(later)).toHaveCount(0);
+  await expect(row(member)).toBeVisible();
+});
+
+test("Confirm Who owes what for an earlier term lists only what is still owed from it, while this term counts everything and Record payment offers every charge", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const one = await makeMember({ lastName: `One${t}Old` });
+  const two = await makeMember({ lastName: `Two${t}Old` });
+  const paidUp = await makeMember({ lastName: `Settled${t}` });
+  const newer = await makeMember({ lastName: `New${t}` });
+  await arrangeEarlierFee(treasurer, one.id, `Old formal ${t}`, "95.00");
+  await arrangeEarlierFee(treasurer, two.id, `Old retreat ${t}`, "80.00");
+  const settledFee = await arrangeEarlierFee(
+    treasurer,
+    paidUp.id,
+    `Old shirt ${t}`,
+    "20.00",
+  );
+  const paid = await recordPayment(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      memberId: paidUp.id,
+      charge: { kind: "fee", feeId: settledFee },
+      amount: "20.00",
+      paidOn: "2026-12-01",
+    },
+  );
+  expect(paid.ok, JSON.stringify(paid)).toBe(true);
+  await addFeeFor(treasurer, [one.id, newer.id], `Now formal ${t}`, "15.00");
+  await orderUnpaid(one.id, `Hoodie ${t}`);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await signIn(context, treasurer.email);
+  // This term counts everything owed, whatever term it's from.
+  await page.goto("/money");
+  await searchBox(page).fill(`One${t}`);
+  const heading = (name: string | RegExp) =>
+    main(page).getByRole("heading", { name, exact: true });
+  await expect(heading("1 member owes $145.00")).toBeVisible();
+
+  await page.goto(`/money?term=${LAST_SLUG}`);
+  const from = seedTerms.spring2026.name;
+  const row = (m: { lastName: string }) =>
+    main(page).getByRole("row", { name: new RegExp(m.lastName) });
+  await searchBox(page).fill(t);
+  await expect(
+    heading(`2 members still owe $175.00 from ${from}`),
+  ).toBeVisible();
+  await expect(row(one)).toContainText("$95.00");
+  await expect(row(one)).not.toContainText("$145.00");
+  await expect(row(newer)).toHaveCount(0);
+  await expect(
+    main(page).getByRole("columnheader", { name: "Store" }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "who owes what for an earlier term");
+
+  expect((await copyWith(page, copyEmails(page).first())).sort()).toEqual(
+    [one.email, two.email].sort(),
+  );
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadButton(page)),
+  ]);
+  const f = await readCsv(download);
+  expect(f.header).not.toContain("Store");
+  expect(f.rows).toHaveLength(2);
+  expect(f.row(one.lastName)).toMatchObject({ Owes: "95.00", Fees: "95.00" });
+
+  await searchBox(page).fill(`One${t}`);
+  await expect(
+    heading(`1 member still owes $95.00 from ${from}`),
+  ).toBeVisible();
+
+  const show = main(page).getByRole("combobox", { name: "Show" });
+  const choose = async (option: "Owe" | "Paid up" | "Everyone") => {
+    await click(show);
+    await click(
+      page.getByRole("option", { name: new RegExp(`^${option} \\(`) }),
+    );
+  };
+  await searchBox(page).fill(t);
+  await choose("Paid up");
+  await expect(heading("1 member paid up")).toBeVisible();
+  await choose("Everyone");
+  await expect(heading("3 members, 2 owe $175.00")).toBeVisible();
+
+  // The counts in Show and on the tab are of this term's debts too. Other
+  // tests add members, so the number is read off the page.
+  await choose("Owe");
+  await searchBox(page).fill("");
+  const owing = /^(\d+) members? still owes? /;
+  const title = heading(owing);
+  await expect(title).toBeVisible();
+  const count = owing.exec((await title.textContent())!.trim())![1]!;
+  await expect(show).toContainText(`Owe (${count})`);
+  await expect(page.getByRole("tab", { name: /^Who owes what/ })).toHaveText(
+    new RegExp(`^Who owes what\\s*${count}$`),
+  );
+
+  // Paying is not limited to the term on screen.
+  await click(page.getByRole("button", { name: "Record payment" }).first());
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("combobox", { name: "Member", exact: true })
+    .fill(one.lastName);
+  await click(page.getByRole("option", { name: new RegExp(one.lastName) }));
+  await click(dialog.getByRole("combobox", { name: "What it's for" }));
+  for (const name of [`Old formal ${t}`, `Now formal ${t}`]) {
+    await expect(
+      page.getByRole("option", { name: new RegExp(name) }),
+    ).toBeVisible();
+  }
+});
+
+/** The amount after this label in a box's text, in cents. */
+async function figure(box: ReturnType<typeof boxHeaded>, label: string) {
+  const text = (await box.textContent())!;
+  const found = new RegExp(`${label}\\s*\\$([\\d,]+\\.\\d\\d)`).exec(text);
+  expect(found, `${label} in "${text}"`).not.toBeNull();
+  return Math.round(Number(found![1]!.replaceAll(",", "")) * 100);
+}
+
+/** What the table's Total row has under Owes, in cents. */
+async function tableTotal(page: Page) {
+  const cell = main(page)
+    .getByRole("row", { name: /^Total/ })
+    .getByRole("cell")
+    .nth(1);
+  return Math.round(
+    Number((await cell.textContent())!.replace(/[$,]/g, "")) * 100,
+  );
+}
+
+test("Confirm Who owes what has totals, due dates and overdue boxes beside the list on desktop and above it on tablets and phones, with Download CSV in the term's box", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Box type ${t}`);
+  const treasurer = await makeDownloadingTreasurer(t);
+  const member = await makeMember({ lastName: `Box${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await payFor(treasurer, member.id, "30.00");
+  const feeName = `Boxed formal ${t}`;
+  await addFeeFor(treasurer, [member.id], feeName, "15.00");
+  await arrangeFee(treasurer, {
+    name: `Past fee ${t}`,
+    amount: "12.00",
+    dueOn: "2020-01-15",
+    memberIds: [member.id],
+  });
+  await arrangeEarlierFee(treasurer, member.id, `Old fee ${t}`, "20.00");
+  await orderUnpaid(member.id, `Hoodie ${t}`);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+
+  const totals = main(page).getByRole("complementary", {
+    name: "Totals",
+    exact: true,
+  });
+  const region = (name: string) =>
+    totals.getByRole("region", { name, exact: true });
+  const term = region(seedTerms.fall2026.name);
+  const dates = region("Due dates");
+  const overdue = region("Overdue");
+
+  // Other tests add charges, so the figures are checked against each other.
+  await expect(term).toContainText("Owed in all");
+  const stillOwed = await figure(term, "Still owed");
+  expect(await figure(term, "Billed")).toBe(
+    (await figure(term, "Paid")) + stillOwed,
+  );
+  const earlier = await figure(term, "Earlier terms");
+  const store = await figure(term, "Store orders");
+  const later = (await term.textContent())!.includes("Later terms")
+    ? await figure(term, "Later terms")
+    : 0;
+  const inAll = await figure(term, "Owed in all");
+  expect(earlier).toBeGreaterThanOrEqual(2000);
+  expect(store).toBeGreaterThanOrEqual(3500);
+  expect(inAll).toBe(stillOwed + earlier + later + store);
+  expect(inAll).toBe(await tableTotal(page));
+
+  await expect(dates.getByText("Dues", { exact: true })).toBeVisible();
+  await expect(dates).toContainText(
+    new RegExp(`${feeName}\\s*${dayDate("2099-04-01")}`),
+  );
+  await expect(overdue).toContainText(/Members\s*[1-9]/);
+  const pastDue = await figure(overdue, "Owed");
+  expect(pastDue).toBeGreaterThanOrEqual(1200);
+  // Only what is past due: the fee due later isn't in it.
+  expect(pastDue).toBeLessThanOrEqual(inAll - 1500);
+
+  await expect(
+    term.getByRole("button", { name: "Download CSV", exact: true }),
+  ).toBeVisible();
+  await expect(downloadButton(page)).toHaveCount(1);
+
+  const place = async (part: typeof term) => (await part.boundingBox())!;
+  const expectPlace = async () => {
+    const width = page.viewportSize()!.width;
+    await expect
+      .poll(async () => {
+        const aside = await place(totals);
+        const first = await place(term);
+        const second = await place(dates);
+        if (width >= 1024) {
+          const table = await place(
+            main(page)
+              .locator("section")
+              .filter({ has: page.getByRole("table") })
+              .last(),
+          );
+          return (
+            aside.x >= table.x + table.width &&
+            first.y + first.height <= second.y
+          );
+        }
+        const search = await place(searchBox(page));
+        const above = aside.y + aside.height <= search.y;
+        return width >= 768
+          ? above &&
+              first.x + first.width <= second.x &&
+              Math.abs(first.y - second.y) < 2
+          : above && first.y + first.height <= second.y;
+      })
+      .toBe(true);
+  };
+  await expectPlace();
+  await shot(page, testInfo, "who owes what totals");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expectPlace();
+
+  // An earlier term's box has its own three figures and nothing more.
+  await page.goto(`/money?term=${LAST_SLUG}`);
+  const last = region(seedTerms.spring2026.name);
+  await expect(last).toContainText("Still owed");
+  const lastOwed = await figure(last, "Still owed");
+  expect(await figure(last, "Billed")).toBe(
+    (await figure(last, "Paid")) + lastOwed,
+  );
+  expect(lastOwed).toBe(await tableTotal(page));
+  for (const label of [
+    "Earlier terms",
+    "Later terms",
+    "Store orders",
+    "Owed in all",
+  ]) {
+    await expect(totals).not.toContainText(label);
+  }
+});
+
+/** The Totals column of the Money tab on screen. */
+const totalsColumn = (page: Page) =>
+  main(page).getByRole("complementary", { name: "Totals", exact: true });
+const hideTotals = (page: Page) =>
+  page.getByRole("button", { name: "Hide totals", exact: true });
+const showTotals = (page: Page) =>
+  page.getByRole("button", { name: "Show totals", exact: true });
+
+/** Clicks Hide or Show totals and waits for the choice to reach the server. */
+async function chooseTotals(page: Page, button: ReturnType<typeof hideTotals>) {
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+    click(button),
+  ]);
+}
+
+test("Confirm Hide totals hides the boxes on tablets and desktop, is remembered after a reload and keeps Download CSV in reach, and isn't offered on phones", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const member = await makeMember({ lastName: `Hide${t}` });
+  const other = await makeMember({ lastName: `Other${t}` });
+  await addFeeFor(treasurer, [member.id, other.id], `Formal ${t}`, "15.00");
+  const totals = totalsColumn(page);
+  const hide = hideTotals(page);
+  const show = showTotals(page);
+  const table = main(page).getByRole("table");
+  /** The one Download CSV button is at the bottom of the term's box. */
+  const expectDownloadInTotals = async () => {
+    await expect(
+      totals
+        .getByRole("region", { name: seedTerms.fall2026.name, exact: true })
+        .getByRole("button", { name: "Download CSV", exact: true }),
+    ).toBeVisible();
+    await expect(downloadButton(page)).toHaveCount(1);
+  };
+  /** The one Download CSV button is in the table box's header. */
+  const expectDownloadInHeader = async () => {
+    const inTableBox = main(page)
+      .locator("section")
+      .filter({ has: page.getByRole("table") })
+      .last()
+      .getByRole("button", { name: "Download CSV", exact: true });
+    await expect(inTableBox).toBeVisible();
+    await expect(downloadButton(page)).toHaveCount(1);
+    const button = (await inTableBox.boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(
+      (await table.boundingBox())!.y,
+    );
+  };
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await expect(totals).toBeVisible();
+  await expectDownloadInTotals();
+  const phone = isPhone(page);
+  const own = page.viewportSize()!;
+  if (phone) {
+    await expect(hide).toHaveCount(0);
+    await page.setViewportSize({ width: 768, height: 1024 });
+  }
+
+  await chooseTotals(page, hide);
+  await expect(totals).toBeHidden();
+  await expect(show).toBeVisible();
+  await expectDownloadInHeader();
+  await searchBox(page).fill(member.lastName);
+  await expect(table.getByRole("link")).toHaveCount(1);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadButton(page)),
+  ]);
+  const f = await readCsv(download);
+  expect(f.rows).toHaveLength(1);
+  expect(f.row(member.lastName)).toMatchObject({ Owes: "15.00" });
+  await shot(page, testInfo, "totals hidden");
+
+  // Kept for the member, not only in this browser.
+  await context.clearCookies();
+  await page.evaluate(() => localStorage.clear());
+  await signIn(context, treasurer.email);
+  await page.reload();
+  await expect(show).toBeVisible();
+  await expect(totals).toBeHidden();
+
+  // A phone has no button to bring them back, so it shows the boxes anyway.
+  const wider = page.viewportSize()!;
+  await page.setViewportSize(phone ? own : { width: 390, height: 844 });
+  await page.reload();
+  await expect(totals).toBeVisible();
+  await expect(hide).toHaveCount(0);
+  await expect(show).toHaveCount(0);
+  await expectDownloadInTotals();
+
+  await page.setViewportSize(wider);
+  await chooseTotals(page, show);
+  await expect(totals).toBeVisible();
+  await expect(hide).toBeVisible();
+  await expectDownloadInTotals();
+});
+
+test("Confirm Dues and fees has its own totals of what was billed and who has paid in full, with the due dates, beside the boxes on desktop and above them on tablets and phones", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Billed type ${t}`);
+  const treasurer = await makeDownloadingTreasurer(t);
+  const settled = await makeMember({
+    lastName: `Settled${t}`,
+    typeId: type.id,
+  });
+  const owes = await makeMember({ lastName: `Owes${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await payFor(treasurer, settled.id, "85.00");
+  const feeName = `Billed formal ${t}`;
+  await addFeeFor(treasurer, [owes.id], feeName, "15.00");
+  await arrangeLateFee(owes.id);
+
+  await signIn(context, treasurer.email);
+  const totals = totalsColumn(page);
+  const region = (name: string) =>
+    totals.getByRole("region", { name, exact: true });
+  const term = region(seedTerms.fall2026.name);
+  const dates = region("Due dates");
+  const billedOnWhoOwes = async () => {
+    await page.goto("/money");
+    await expect(term).toContainText("Billed");
+    return figure(term, "Billed");
+  };
+  // Other tests charge and uncharge members between one page load and the
+  // next, so the tab's figures must fall between two readings of Who owes what.
+  await expect(async () => {
+    const before = await billedOnWhoOwes();
+    await page.goto("/money?tab=dues-and-fees");
+    await expect(term).toContainText("Fees billed");
+    const here =
+      (await figure(term, "Dues billed")) + (await figure(term, "Fees billed"));
+    const after = await billedOnWhoOwes();
+    expect(here).toBeGreaterThanOrEqual(before);
+    expect(here).toBeLessThanOrEqual(after);
+  }).toPass({ timeout: 45_000 });
+
+  await page.goto("/money?tab=dues-and-fees");
+  await expect(term).toContainText(/Paid in full\s*[\d,]+ of [\d,]+/);
+  const [, paid, of] = /Paid in full\s*([\d,]+) of ([\d,]+)/
+    .exec((await term.textContent())!)!
+    .map((n) => Number(n.replaceAll(",", "")));
+  // At least this test's one member who has paid, and its one who hasn't.
+  expect(paid).toBeGreaterThanOrEqual(1);
+  expect(of! - paid!).toBeGreaterThanOrEqual(1);
+  expect(await figure(term, "Fees billed")).toBeGreaterThanOrEqual(2500);
+
+  await expect(dates.getByText("Dues", { exact: true })).toBeVisible();
+  await expect(dates).toContainText(
+    new RegExp(`${feeName}\\s*${dayDate("2099-04-01")}`),
+  );
+  await expect(
+    totals.getByRole("button", { name: "Download CSV" }),
+  ).toHaveCount(0);
+  await expect(region("Overdue")).toHaveCount(0);
+
+  const duesBox = boxHeaded(page, `${seedTerms.fall2026.name} dues`);
+  const place = async (part: typeof term) => (await part.boundingBox())!;
+  const expectPlace = async () => {
+    const width = page.viewportSize()!.width;
+    await expect
+      .poll(async () => {
+        const aside = await place(totals);
+        const first = await place(term);
+        const second = await place(dates);
+        const boxes = await place(duesBox);
+        if (width >= 1024) {
+          return (
+            aside.x >= boxes.x + boxes.width &&
+            first.y + first.height <= second.y
+          );
+        }
+        const above = aside.y + aside.height <= boxes.y;
+        return width >= 768
+          ? above &&
+              first.x + first.width <= second.x &&
+              Math.abs(first.y - second.y) < 2
+          : above && first.y + first.height <= second.y;
+      })
+      .toBe(true);
+  };
+  await expectPlace();
+  await shot(page, testInfo, "dues and fees totals");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expectPlace();
+});
+
+test("Confirm Hide totals on Dues and fees and on Who owes what are separate choices", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Apart${t}` });
+  await addFeeFor(treasurer, [member.id], `Formal ${t}`, "15.00");
+  const totals = totalsColumn(page);
+  const open = async (tab: "who-owes" | "dues-and-fees", shown: boolean) => {
+    await page.goto(tab === "who-owes" ? "/money" : `/money?tab=${tab}`);
+    await expect(shown ? hideTotals(page) : showTotals(page)).toBeVisible();
+    await expect(totals).toBeVisible({ visible: shown });
+  };
+
+  await signIn(context, treasurer.email);
+  // Phones have no Hide button.
+  if (isPhone(page)) {
+    await page.setViewportSize({ width: 768, height: 1024 });
+  }
+
+  await open("dues-and-fees", true);
+  await chooseTotals(page, hideTotals(page));
+  await expect(totals).toBeHidden();
+  await open("who-owes", true);
+
+  await chooseTotals(page, hideTotals(page));
+  await expect(totals).toBeHidden();
+  await open("dues-and-fees", false);
+  await chooseTotals(page, showTotals(page));
+  await expect(totals).toBeVisible();
+  await open("who-owes", false);
+});
+
+test("Confirm a wide Who owes what table scrolls sideways inside its box with the member's name kept in sight", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Pinned type with a longer name ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Alexandria",
+    lastName: `Pinned${t}`,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await arrangeLateFee(member.id);
+  await signIn(context, treasurer.email);
+
+  const table = main(page).getByRole("table");
+  const name = table.getByRole("link", { name: new RegExp(member.lastName) });
+  const owesHeading = table.getByRole("columnheader", { name: "Owes" });
+  const x = async (part: typeof name) => (await part.boundingBox())!.x;
+  /** Scrolls the table's box to its right edge; false when the table fits. */
+  const scrollToEnd = () =>
+    table.evaluate((el) => {
+      let box = el.parentElement!;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowX)) {
+        box = box.parentElement!;
+      }
+      box.scrollLeft = box.scrollWidth;
+      return box.scrollLeft > 0;
+    });
+  const check = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/money");
+    await searchBox(page).fill(t);
+    await expect(table.getByRole("link")).toHaveCount(1);
+    // On a phone the totals come first, so the row starts below the window.
+    await name.scrollIntoViewIfNeeded();
+    const nameAt = await x(name);
+    const owesAt = await x(owesHeading);
+    const scrolled = await scrollToEnd();
+    if (scrolled) {
+      // The other columns moved and the name didn't.
+      expect(await x(owesHeading)).toBeLessThan(owesAt);
+      expect(Math.abs((await x(name)) - nameAt)).toBeLessThan(2);
+      await expect(name).toBeInViewport();
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    return scrolled;
+  };
+
+  await check(1280, 800);
+  await expect(totalsColumn(page)).toBeVisible();
+  await shot(page, testInfo, "name stays in sight beside the totals");
+  // A phone is too narrow for the table, so there it has to scroll.
+  expect(await check(390, 844)).toBe(true);
+});
+
+test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Hint${t}` });
+  const name = `Old raffle ${t}`;
+  const id = await arrangeFee(treasurer, {
+    name,
+    amount: "6.00",
+    memberIds: [member.id],
+  });
+  await query(
+    "update fees set created_at = '2026-11-09T20:00:00Z' where id = $1",
+    [id],
+  );
+  const addHint =
+    "Without one, it's due now, and shows as overdue from tomorrow.";
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money?tab=dues-and-fees");
+  await click(page.getByRole("button", { name: "Add fee" }).first());
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(addHint)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await click(page.getByRole("button", { name: `More for ${name}` }));
+  await click(page.getByRole("menuitem", { name: "Edit fee" }));
+  await expect(
+    dialog.getByText(
+      "Without one, it was due the day it was added, so it shows as overdue at once.",
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByText(addHint)).toHaveCount(0);
+  await shot(page, testInfo, "edit fee due date hint");
+});
+
+test("Confirm clicking anywhere on a member's row in Who owes what opens their account, with one link on the row and column headers that still sort", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Row type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const able = await makeMember({ lastName: `Able${t}`, typeId: type.id });
+  const baker = await makeMember({ lastName: `Baker${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await addFeeFor(treasurer, [able.id], `Formal ${t}`, "15.00");
+  await signIn(context, treasurer.email);
+
+  const table = main(page).getByRole("table");
+  const row = table.getByRole("row", { name: new RegExp(able.lastName) });
+  const open = async () => {
+    await page.goto("/money");
+    await searchBox(page).fill(t);
+    await expect(table.getByRole("link")).toHaveCount(2);
+  };
+
+  await open();
+  await expect(row.getByRole("link")).toHaveCount(1);
+  await expect(row.getByRole("link")).toContainText(able.lastName);
+
+  // The Owes figure, and the last column, which says their status.
+  for (const column of ["Owes", "Status"] as const) {
+    await open();
+    const cell =
+      column === "Owes"
+        ? row.getByRole("cell").nth(1)
+        : row.getByRole("cell").last();
+    await expect(cell).toContainText(column === "Owes" ? "$100.00" : type.name);
+    // By position, as a person clicks: whatever is on top there takes it.
+    await cell.evaluate((el) => {
+      el.scrollIntoView({ block: "center", inline: "center" });
+      (el as HTMLElement).style.outline = "3px solid #e5484d";
+    });
+    const at = (await cell.boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(page).toHaveURL(new RegExp(`/money/members/${able.id}$`));
+  }
+
+  // A middle click on an amount opens the account in a new tab, and the list
+  // stays where it was. A phone has no middle button.
+  if (!isPhone(page)) {
+    await open();
+    const amount = row.getByRole("cell").nth(1);
+    await amount.scrollIntoViewIfNeeded();
+    const at = (await amount.boundingBox())!;
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      page.mouse.click(at.x + at.width / 2, at.y + at.height / 2, {
+        button: "middle",
+      }),
+    ]);
+    await expect(tab).toHaveURL(new RegExp(`/money/members/${able.id}$`));
+    await expect(page).toHaveURL(/\/money$/);
+    await expect(searchBox(page)).toHaveValue(t);
+    await tab.close();
+  }
+
+  // Largest balance first to start with.
+  await open();
+  const links = table.getByRole("link");
+  await expect(links).toContainText([able.lastName, baker.lastName]);
+  const owes = table.getByRole("columnheader", { name: "Owes" });
+  await click(owes.getByRole("button"));
+  await expect(owes).toHaveAttribute("aria-sort", "ascending");
+  await expect(links).toContainText([baker.lastName, able.lastName]);
+  const name = table.getByRole("columnheader", { name: "Member" });
+  await click(name.getByRole("button"));
+  await expect(name).toHaveAttribute("aria-sort", "ascending");
+  await expect(links).toContainText([able.lastName, baker.lastName]);
+  await expect(page).toHaveURL(/\/money$/);
+  await shot(page, testInfo, "who owes what rows and sorting");
+});
+
+test("Confirm Dues and fees for a later term whose dues are set before anyone has a status in it lists the due date and leaves out Paid in full", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Later type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  // Nobody is given a status in the later term.
+  const set = await setDues(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      termId: seedTerms.spring2027.id,
+      dueOn: "2099-09-20",
+      amounts: [{ accountTypeId: type.id, amount: "85.00" }],
+    },
+  );
+  expect(set.ok, JSON.stringify(set)).toBe(true);
+
+  await signIn(context, treasurer.email);
+  await page.goto(
+    `/money?tab=dues-and-fees&term=${slugOf(seedTerms.spring2027.name)}`,
+  );
+  const totals = totalsColumn(page);
+  const term = totals.getByRole("region", {
+    name: seedTerms.spring2027.name,
+    exact: true,
+  });
+  await expect(term).toContainText("Dues billed");
+  await expect(
+    totals.getByRole("region", { name: "Due dates", exact: true }),
+  ).toContainText(new RegExp(`Dues\\s*${dayDate("2099-09-20")}`));
+  await expect(totals).not.toContainText("Paid in full");
+  await expect(totals).not.toContainText("0 of 0");
+  await shot(page, testInfo, "later term with nobody in it yet");
 });

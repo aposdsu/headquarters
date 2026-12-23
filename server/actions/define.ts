@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { CHECK_THIS } from "../../lib/refusals.ts";
 import { recordAudit, type AuditActor } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -14,9 +15,10 @@ import {
   type AddressToCheck,
 } from "../members/address-check.ts";
 import {
-  GIVERS_ONLY,
-  givingsDiffer,
+  giversOnly,
+  givingCauses,
   newlyGiving,
+  type RefusalPlace,
   permissionGivings,
 } from "../permissions/givers.ts";
 import type { Permission } from "../permissions/list.ts";
@@ -88,6 +90,15 @@ export class InvalidInput extends Error {
   }
 }
 
+/** Undoes work that changes who can change permissions, by someone who can't. */
+class GiversOnly extends InvalidInput {
+  readonly say: (db: Database) => Promise<string>;
+  constructor(say: (db: Database) => Promise<string>) {
+    super("", "Only someone who can change permissions can do this.");
+    this.say = say;
+  }
+}
+
 /** Undoes work that needs a question answered first (`askFirst`). */
 class CheckAddresses extends InvalidInput {
   readonly people: AddressToCheck[];
@@ -153,9 +164,10 @@ export type ActionSpec<S extends z.ZodType, T> = {
    * The work writes what decides who can change permissions (positions and
    * who holds them, statuses, roles, grants, overrides, the admin role, or
    * whether a member is removed). It's undone when it changes that and the
-   * actor can't change permissions themself.
+   * actor can't change permissions themself. It can say where the
+   * refusal is read, for its words.
    */
-  permissionGiversCheck?: true;
+  permissionGiversCheck?: true | RefusalPlace;
   /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
    * `NotFound` for a record that doesn't exist, `Closed` for one that can't
@@ -202,7 +214,9 @@ function parse<S extends z.ZodType>(
   schema: S,
   raw: unknown,
 ): { ok: true; input: z.output<S> } | Refusal {
-  const parsed = schema.safeParse(raw);
+  // A rule's own message wins; without one, plain words instead of the
+  // library's.
+  const parsed = schema.safeParse(raw, { error: () => CHECK_THIS });
   if (parsed.success) return { ok: true, input: parsed.data };
   const { fieldErrors, formErrors } = z.flattenError(parsed.error);
   return {
@@ -267,7 +281,13 @@ export function defineAction<S extends z.ZodType, T>(
       (tx) => spec.run({ tx, actor: caller, input }),
       spec.permissionGiversCheck &&
         ((tx, work) =>
-          keepingWhoGivesPermissions(tx, caller, access, work, options)),
+          keepingWhoGivesPermissions(tx, caller, access, work, {
+            ...options,
+            place:
+              spec.permissionGiversCheck === true
+                ? "save"
+                : spec.permissionGiversCheck,
+          })),
     );
   };
 }
@@ -339,6 +359,14 @@ async function perform<S extends z.ZodType, T>(
     if (error instanceof NotFound) return { ok: false, error: "not-found" };
     if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
     if (error instanceof Closed) return { ok: false, error: "closed" };
+    if (error instanceof GiversOnly) {
+      // Read once the work is undone: deleting someone clears their name.
+      return {
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { "": [await error.say(db)] },
+      };
+    }
     if (error instanceof InvalidInput) {
       return {
         ok: false,
@@ -389,7 +417,7 @@ async function keepingWhoGivesPermissions<T>(
   actor: Actor,
   access: Access | null,
   work: () => Promise<T>,
-  options: ActionOptions = {},
+  options: ActionOptions & { place?: RefusalPlace },
 ): Promise<T> {
   await lockLastAdminCheck(tx);
   const theirs = access ?? (await loadAccess(tx, actor.memberId));
@@ -398,8 +426,11 @@ async function keepingWhoGivesPermissions<T>(
   }
   const before = await permissionGivings(tx);
   const result = await work();
-  if (givingsDiffer(before, await permissionGivings(tx))) {
-    throw new InvalidInput("", GIVERS_ONLY);
+  const causes = await givingCauses(tx, before, await permissionGivings(tx));
+  if (causes) {
+    throw new GiversOnly((db) =>
+      giversOnly(db, theirs, causes, options.place ?? "save"),
+    );
   }
   return result;
 }

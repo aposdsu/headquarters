@@ -37,13 +37,17 @@ import {
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { createTestDb } from "../support/db.ts";
 
-const ONLY_THEY_CAN =
-  "Only someone who can change permissions can do this, because it changes who else can.";
-const refused = {
+const ONLY = "Only someone who can change permissions can";
+const refusal = (words: string) => ({
   ok: false,
   error: "invalid-input",
-  fieldErrors: { "": [ONLY_THEY_CAN] },
-};
+  fieldErrors: { "": [words] },
+});
+/** A refused save: what caused it, and what to do on a second line. */
+const refused = (why: string) =>
+  refusal(`${ONLY} do this, because ${why}.\nAsk an admin to do it.`);
+/** A refused Membership table change: one line, and nothing to ask. */
+const refusedRow = (words: string) => refusal(`${ONLY} ${words}.`);
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let saved: string | undefined;
@@ -81,7 +85,7 @@ async function role(name: string, permissions: string[]) {
 
 /**
  * This term and the next. A position and a status that change permissions this
- * term, a status that graduating gives and that doesn't, an admin, and an
+ * term, another status that doesn't, an admin, and an
  * officer with the permissions these actions need but not that one.
  */
 async function world() {
@@ -105,16 +109,16 @@ async function world() {
     )[0]!.id;
   const head = await position("Head");
   const chair = await position("Service");
-  const type = async (name: string, graduatesTo = false) =>
+  const type = async (name: string) =>
     (
       await db
         .insert(accountTypes)
-        .values({ name, pluralName: `${name}s`, sortOrder: 50, graduatesTo })
+        .values({ name, pluralName: `${name}s`, sortOrder: 50 })
         .returning()
     )[0]!.id;
   const steward = await type("Steward");
   const regular = await type("Regular");
-  await type("Graduate", true);
+  const graduate = await type("Graduate");
   const giving = await role("Gives permissions", ["change-permissions"]);
   await db.insert(grants).values([
     { roleId: giving, termId: spring, positionId: head },
@@ -144,6 +148,7 @@ async function world() {
     giving,
     steward,
     regular,
+    graduate,
     officer: { memberId: officer },
     admin: { memberId: admin },
   };
@@ -181,6 +186,7 @@ async function corrected(firstName: string) {
     ask: {
       memberId: id,
       name: `${firstName} Lee`,
+      firstName,
       email,
       correctedBy: "Olive Lee",
     },
@@ -208,43 +214,75 @@ describe("Who else can change permissions", () => {
     const input = { memberId: later };
     const before = await decides();
 
-    expect(await removeMember(t.db, w.officer, input)).toEqual(refused);
-    expect(await deleteAccount(t.db, w.officer, input)).toEqual(refused);
+    const why = refused("Lou Lee can change them");
+    expect(await removeMember(t.db, w.officer, input)).toEqual(why);
+    expect(await deleteAccount(t.db, w.officer, input)).toEqual(why);
     expect(await decides()).toEqual(before);
     expect(await removeMember(t.db, w.admin, input)).toMatchObject({
       ok: true,
     });
   });
 
-  it("Confirm restoring someone whose position or status lets them change permissions takes someone who can", async () => {
-    for (const id of [
-      await holding("Hana"),
-      await withStatus("Sam", w.steward),
-    ]) {
-      const input = { memberId: id };
-      expect(await removeMember(t.db, w.admin, input)).toMatchObject({
-        ok: true,
-      });
-      const before = await decides();
-      expect(await restoreMember(t.db, w.officer, input)).toEqual(refused);
-      expect(await decides()).toEqual(before);
-      expect(await restoreMember(t.db, w.admin, input)).toMatchObject({
+  it("Confirm restoring someone whose status lets them change permissions takes someone who can, and restoring a former position holder doesn't", async () => {
+    const sam = await withStatus("Sam", w.steward);
+    const hana = await holding("Hana");
+    for (const memberId of [sam, hana]) {
+      expect(await removeMember(t.db, w.admin, { memberId })).toMatchObject({
         ok: true,
       });
     }
+
+    // A status stays with someone who's removed.
+    const before = await decides();
+    expect(await restoreMember(t.db, w.officer, { memberId: sam })).toEqual(
+      refused("Sam Lee could change them again"),
+    );
+    expect(await decides()).toEqual(before);
+    expect(await restoreMember(t.db, w.admin, { memberId: sam })).toMatchObject(
+      { ok: true },
+    );
+
+    // Removing ended the position, so restoring gives them nothing back.
+    expect(
+      await restoreMember(t.db, w.officer, { memberId: hana }),
+    ).toMatchObject({ ok: true });
   });
 
   it("Confirm graduating someone whose status lets them change permissions takes someone who can, and graduating anyone else doesn't", async () => {
-    const sam = await withStatus("Sam", w.steward);
-    const pat = await withStatus("Pat", w.regular);
-    const graduate = (by: { memberId: string }, ids: string[]) =>
-      graduateMembers(t.db, by, { memberIds: ids, termId: w.spring });
+    // Steward graduates to Regular, and Regular to Graduate.
+    const order = [w.steward, w.regular, w.graduate];
+    for (const [at, id] of order.entries()) {
+      await t.db
+        .update(accountTypes)
+        .set({ graduationPlace: at + 1 })
+        .where(eq(accountTypes.id, id));
+    }
+    const sam = {
+      id: await withStatus("Sam", w.steward),
+      from: w.steward,
+      to: w.regular,
+    };
+    const pat = {
+      id: await withStatus("Pat", w.regular),
+      from: w.regular,
+      to: w.graduate,
+    };
+    const graduate = (by: { memberId: string }, them: (typeof sam)[]) =>
+      graduateMembers(t.db, by, { termId: w.spring, members: them });
     const before = await decides();
 
-    expect(await graduate(w.officer, [pat, sam])).toEqual(refused);
+    expect(await graduate(w.officer, [pat, sam])).toEqual(
+      refused("Steward lets members change them"),
+    );
     expect(await decides()).toEqual(before);
-    expect(await graduate(w.officer, [pat])).toMatchObject({ ok: true });
-    expect(await graduate(w.admin, [sam])).toMatchObject({ ok: true });
+    expect(await graduate(w.officer, [pat])).toMatchObject({
+      ok: true,
+      data: { graduated: [pat.id] },
+    });
+    expect(await graduate(w.admin, [sam])).toMatchObject({
+      ok: true,
+      data: { graduated: [sam.id] },
+    });
   });
 
   it("Confirm swapping a status, or adding a position, that changes permissions for someone who already can takes someone who can", async () => {
@@ -268,8 +306,16 @@ describe("Who else can change permissions", () => {
       });
     const before = await decides();
 
-    expect(await swap(w.officer)).toEqual(refused);
-    expect(await second(w.officer)).toEqual(refused);
+    expect(await swap(w.officer)).toEqual(
+      refusedRow(
+        "give or take away Steward and Warden, because they let members change them",
+      ),
+    );
+    expect(await second(w.officer)).toEqual(
+      refusedRow(
+        "change who holds Service, because it lets its holders change them",
+      ),
+    );
     expect(await decides()).toEqual(before);
     expect(await swap(w.admin)).toMatchObject({ ok: true });
     expect(await second(w.admin)).toMatchObject({ ok: true });

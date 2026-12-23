@@ -123,7 +123,7 @@ export const setMemberStatus = defineAction({
   permission: "change-a-members-status",
   feature: "roster",
   lastAdminCheck: true,
-  permissionGiversCheck: true,
+  permissionGiversCheck: "row",
   run: async ({ tx, input }) => {
     const member = await named(tx, input.memberId);
     const [type] = await tx
@@ -159,7 +159,7 @@ export const setMemberPositions = defineAction({
   permission: "manage-groups-and-positions",
   feature: "groups-and-positions",
   lastAdminCheck: true,
-  permissionGiversCheck: true,
+  permissionGiversCheck: "row",
   run: async ({ tx, actor, input }) => {
     const member = await named(tx, input.memberId);
     const term = await currentTerm(tx);
@@ -216,8 +216,10 @@ const rowSchema = z.object({
   memberId: z.uuid(),
   status: z.uuid().optional(),
   positionIds: z.array(z.uuid()).optional(),
-  email: z.string().trim().max(254).optional(),
-  answers: z.record(z.uuid(), z.string().max(2000).nullable()).optional(),
+  // How long these may be is each cell's own action's to say, so one that's too
+  // long fails its row and not the whole save.
+  email: z.string().trim().optional(),
+  answers: z.record(z.uuid(), z.string().nullable()).optional(),
 });
 const rowsSchema = z.array(rowSchema).max(2000);
 

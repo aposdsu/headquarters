@@ -340,7 +340,11 @@ export const setPositionAccount = defineAction({
         .trim()
         .toLowerCase()
         // Placeholder copy, not yet worded by the designer.
-        .pipe(z.email("Enter an email address.").max(254)),
+        .pipe(
+          z
+            .email("Enter an email address.")
+            .max(254, "Enter an email address."),
+        ),
     })
     .strict(),
   permission: PERMISSION,
@@ -442,7 +446,7 @@ export const setPositionHolders = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
-  permissionGiversCheck: true,
+  permissionGiversCheck: "assign-positions",
   run: async ({ tx, actor, input }) => {
     const [term] = await tx
       .select({ id: terms.id, name: terms.name })
