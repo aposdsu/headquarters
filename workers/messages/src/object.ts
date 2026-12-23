@@ -1,11 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  CLOSED,
   readCommand,
   type CallAnswer,
   type CallName,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
-import type { SignIn } from "../../../lib/messages/sign.ts";
+import {
+  accessEnded,
+  signInAgainAt,
+  type SignIn,
+} from "../../../lib/messages/sign.ts";
 import { Connections } from "./connections.ts";
 import { Due } from "./due.ts";
 import { logFailure } from "./log.ts";
@@ -18,7 +23,8 @@ import { visible } from "./visible.ts";
 /** Who a connection the Worker let through is for. Never passed on from outside. */
 export const WHO_HEADER = "X-App-Who";
 
-type Send = (connection: WebSocket, event: MessagesEvent) => void;
+/** Does something with a connection, now or once what's written is kept. */
+type Do = (act: () => void) => void;
 
 /** Every chat in the chapter. There's one of these, named "chapter". */
 export class ChapterMessages extends DurableObject<Env> {
@@ -28,9 +34,7 @@ export class ChapterMessages extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.connections = new Connections(ctx);
-    const chapter = this.chapter((to, event) =>
-      this.connections.send(to, event),
-    );
+    const chapter = this.chapter((act) => act());
     this.due = new Due(
       ctx.storage,
       new Map(
@@ -57,10 +61,7 @@ export class ChapterMessages extends DurableObject<Env> {
     );
     if (member?.may_use === 0) return new Response(null, { status: 401 });
     const { 0: browser, 1: service } = new WebSocketPair();
-    this.connections.accept(service, {
-      memberId: who.memberId,
-      signedInAt: who.signedInAt,
-    });
+    this.connections.accept(service, who);
     return new Response(null, { status: 101, webSocket: browser });
   }
 
@@ -131,18 +132,34 @@ export class ChapterMessages extends DurableObject<Env> {
 
   /** Keeps all that's written, or none of it when it throws, then sends. */
   private keep<T>(run: (chapter: Chapter) => T): T {
-    const waiting: [WebSocket, MessagesEvent][] = [];
+    const waiting: (() => void)[] = [];
     const result = this.ctx.storage.transactionSync(() =>
-      run(this.chapter((to, event) => waiting.push([to, event]))),
+      run(this.chapter((act) => waiting.push(act))),
     );
-    for (const [to, event] of waiting) this.connections.send(to, event);
+    for (const act of waiting) act();
     return result;
   }
 
-  private chapter(send: Send): Chapter {
+  private chapter(then: Do): Chapter {
     const { sql } = this.ctx.storage;
+    const send = (to: WebSocket, event: MessagesEvent) =>
+      then(() => this.connections.send(to, event));
+    const close = (connection: WebSocket, code: number) =>
+      then(() => this.connections.close(connection, code));
     return {
       sql,
+      connections: this.connections,
+      update: (connection, changes) =>
+        this.connections.update(connection, changes),
+      close,
+      end: (memberId, endedAt) => {
+        for (const one of this.connections.of(memberId)) {
+          const { signedInAt } = this.connections.attached(one);
+          if (!accessEnded(signedInAt, endedAt)) continue;
+          send(one, { type: "ended", askAgainAt: signInAgainAt(endedAt) });
+          close(one, CLOSED.ended);
+        }
+      },
       later: (at, kind, what) => this.due.add(at, kind, what),
       tell: (memberId, event) => {
         for (const to of this.connections.of(memberId)) send(to, event);

@@ -7,12 +7,30 @@ import type {
   MessagesEvent,
   Refusal,
 } from "../../../lib/messages/contract.ts";
+import type { Attached, Connections } from "./connections.ts";
 import type { StepsOf } from "./steps.ts";
 import type { Visible } from "./visible.ts";
 
 /** What a part has to work with. */
 export interface Chapter {
   readonly sql: SqlStorage;
+  /** The open ones, to look at. */
+  readonly connections: Pick<
+    Connections,
+    "all" | "of" | "attached" | "heardAt"
+  >;
+  /**
+   * Keeps something on a connection, at once and without writing a row. It
+   * stays when the command then fails, so do it last.
+   */
+  update(connection: WebSocket, changes: Partial<Attached>): void;
+  /** Closes a connection, after everything sent to it before. */
+  close(connection: WebSocket, code: number): void;
+  /**
+   * Tells and closes a member's connections that access ending at this time
+   * ends. It doesn't stop them coming back.
+   */
+  end(memberId: string, endedAt: number): void;
   /** Notes something for a part's `due` to do at a time. */
   later(at: number, kind: string, what: string): void;
   /** Sends to every connection of one member. */
