@@ -1,9 +1,11 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { reviewStart } from "@/server/actions/term-start.ts";
-import { createTerm } from "@/server/actions/terms.ts";
+import { createTerm, updateTerm } from "@/server/actions/terms.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
+  admins,
   chapterSettings,
   grants,
   groups,
@@ -11,6 +13,8 @@ import {
   members,
   positionHolders,
   positions,
+  requirements,
+  requirementTerms,
   rolePermissions,
   roles,
   terms,
@@ -20,6 +24,7 @@ import {
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
+import { givesPermissions } from "@/server/permissions/givers.ts";
 import type { Permission } from "@/server/permissions/list.ts";
 import { loadReviewRows, loadTermReview } from "@/server/term-review.ts";
 import { loadToDo } from "@/server/term-to-do.ts";
@@ -135,16 +140,54 @@ afterEach(async () => {
   else process.env.APP_SWITCHES = saved;
 });
 
-const untick = (positionId: string) =>
+type Choice = {
+  positionId?: string;
+  memberId?: string;
+  grantId?: string;
+  requirementId?: string;
+  carry: boolean;
+};
+const review = (choices: Choice[]) =>
   reviewStart(
     t.db,
     { memberId: ids.olive },
-    {
-      termId: ids.fall,
-      seenReviewedAt: null,
-      choices: [{ positionId, memberId: ids.maya, carry: false }],
-    },
+    { termId: ids.fall, seenReviewedAt: null, choices },
   );
+const untick = (positionId: string) =>
+  review([{ positionId, memberId: ids.maya, carry: false }]);
+/** Saved by someone who may change everything. */
+const reviewAsAdmin = async (choices: Choice[]) => {
+  await t.db.insert(admins).values({ memberId: ids.olive });
+  expect(await review(choices)).toMatchObject({ ok: true });
+};
+const start = async () => {
+  pinClock(new Date(NIGHT_BEFORE));
+  await handlers["term-start"]!({
+    payload: { termId: ids.fall },
+    step: async (_name, run) => void (await run()),
+    db: t.db,
+  });
+};
+const record = async () => {
+  const found = await loadTermReview(t.db, ids.fall);
+  if (found.state !== "carries") throw new Error(found.state);
+  return found.carryOver;
+};
+const holdersShown = async () =>
+  (await record()).groups.flatMap((g) =>
+    g.rows.flatMap((r) =>
+      r.kind === "holder" ? [[r.position, r.name, r.carry]] : [],
+    ),
+  );
+const holdersIn = async (termId: string) =>
+  (
+    await t.db
+      .select()
+      .from(positionHolders)
+      .where(eq(positionHolders.termId, termId))
+  )
+    .map((h) => h.positionId)
+    .sort();
 
 it("lets only someone who can change permissions decide whether a holder who can carries on", async () => {
   expect(await untick(ids.president)).toEqual({
@@ -190,12 +233,7 @@ it("shows the same page before and after the start", async () => {
     ],
     without: ["Olive Park"],
   });
-  pinClock(new Date(NIGHT_BEFORE));
-  await handlers["term-start"]!({
-    payload: { termId: ids.fall },
-    step: async (_name, run) => void (await run()),
-    db: t.db,
-  });
+  await start();
   expect(await carrying()).toEqual(before);
 });
 
@@ -264,4 +302,232 @@ it("lists what's left only for someone who can do it", async () => {
     })),
   );
   expect(await toDo(ids.olive)).toEqual([["Assign positions", null]]);
+});
+
+it("counts a role that lets holders change permissions when it's given only for the new term, once the old one is over", async () => {
+  await t.db.delete(grants).where(eq(grants.positionId, ids.president));
+  const [role] = await t.db
+    .select()
+    .from(roles)
+    .where(eq(roles.name, "Runs permissions"));
+  await t.db.insert(grants).values({
+    roleId: role.id,
+    termId: ids.fall,
+    positionId: ids.president,
+  });
+  await t.db
+    .update(terms)
+    .set({ endsOn: "2027-03-31" })
+    .where(eq(terms.id, ids.spring));
+  expect(
+    await givesPermissions(
+      t.db,
+      [ids.president, ids.historian],
+      [ids.spring, ids.fall],
+    ),
+  ).toEqual([ids.president]);
+});
+
+it("does what the officer saw: someone unticked stays out when their status changes later", async () => {
+  const [alumni] = await t.db
+    .insert(accountTypes)
+    .values({ name: "Alumni", pluralName: "Alumni", graduationPlace: 2 })
+    .returning();
+  await t.db
+    .update(accountTypes)
+    .set({ graduationPlace: 1 })
+    .where(eq(accountTypes.name, "Active"));
+  const status = (accountTypeId: string) =>
+    t.db.update(memberAccountTypes).set({ accountTypeId });
+  await status(alumni.id);
+  // Both start unticked for her. One is ticked on purpose.
+  await reviewAsAdmin([
+    { positionId: ids.historian, memberId: ids.maya, carry: true },
+    { positionId: ids.president, memberId: ids.maya, carry: false },
+  ]);
+  const [active] = await t.db
+    .select()
+    .from(accountTypes)
+    .where(eq(accountTypes.name, "Active"));
+  await status(active.id);
+  await start();
+  expect(await holdersIn(ids.fall)).toEqual([ids.historian]);
+});
+
+it("leaves out someone ticked who graduated after the review", async () => {
+  const [alumni] = await t.db
+    .insert(accountTypes)
+    .values({ name: "Alumni", pluralName: "Alumni", graduationPlace: 2 })
+    .returning();
+  await t.db
+    .update(accountTypes)
+    .set({ graduationPlace: 1 })
+    .where(eq(accountTypes.name, "Active"));
+  await reviewAsAdmin([
+    { positionId: ids.historian, memberId: ids.maya, carry: true },
+    { positionId: ids.president, memberId: ids.maya, carry: true },
+  ]);
+  await t.db.update(memberAccountTypes).set({ accountTypeId: alumni.id });
+  await start();
+  expect(await holdersIn(ids.fall)).toEqual([]);
+  expect(await holdersShown()).toEqual([
+    ["Historian", "Maya Chen", false],
+    ["President", "Maya Chen", false],
+  ]);
+});
+
+it("keeps on the record only what was decided at the start", async () => {
+  const [priya] = await t.db
+    .insert(members)
+    .values({ firstName: "Priya", lastName: "Raman" })
+    .returning();
+  const [helper] = await t.db
+    .insert(grants)
+    .values({
+      roleId: (
+        await t.db.select().from(roles).where(eq(roles.name, "Runs settings"))
+      )[0].id,
+      termId: ids.spring,
+      memberId: priya.id,
+    })
+    .returning();
+  await t.db.insert(positionHolders).values({
+    positionId: ids.historian,
+    memberId: priya.id,
+    termId: ids.spring,
+  });
+  await reviewAsAdmin([
+    { grantId: helper.id, carry: true },
+    { positionId: ids.historian, memberId: priya.id, carry: false },
+    { positionId: ids.historian, memberId: ids.maya, carry: true },
+    { positionId: ids.president, memberId: ids.maya, carry: true },
+  ]);
+  // Since then Priya has left, and someone else was named President.
+  await t.db
+    .update(members)
+    .set({ removedAt: new Date("2027-06-01T19:00:00Z") })
+    .where(eq(members.id, priya.id));
+  await t.db.insert(positionHolders).values({
+    positionId: ids.president,
+    memberId: ids.olive,
+    termId: ids.fall,
+  });
+  await start();
+  expect(await holdersShown()).toEqual([["Historian", "Maya Chen", true]]);
+  expect(
+    (await record()).grants.map((g) => [g.role, g.holder.name, g.carry]),
+  ).toEqual([
+    ["Runs permissions", "President", true],
+    ["Runs settings", "Olive Park", false],
+  ]);
+});
+
+it("has no checkbox for a role the same holder already has for the new term", async () => {
+  const [given] = await t.db
+    .select()
+    .from(grants)
+    .where(eq(grants.positionId, ids.president));
+  await t.db.insert(grants).values({
+    roleId: given.roleId,
+    termId: ids.fall,
+    positionId: ids.president,
+  });
+  const shown = async () =>
+    (await record()).grants.map((g) => [g.role, g.already]);
+  expect(await shown()).toEqual([
+    ["Runs permissions", true],
+    ["Runs settings", false],
+  ]);
+  await start();
+  // It wasn't carried, so the record doesn't say it was.
+  expect(await shown()).toEqual([["Runs settings", false]]);
+});
+
+it("keeps the status counts from the moment of the start", async () => {
+  await start();
+  const counts = async () =>
+    (await record()).statuses.types.map((s) => [s.name, s.count]);
+  expect(await counts()).toEqual([["Active", 1]]);
+  const [other] = await t.db
+    .insert(accountTypes)
+    .values({ name: "Associate", pluralName: "Associates" })
+    .returning();
+  await t.db.update(memberAccountTypes).set({ accountTypeId: other.id });
+  expect(await counts()).toEqual([["Active", 1]]);
+});
+
+it("lists no requirement added to last term after they moved early", async () => {
+  const add = async (name: string) => {
+    const [row] = await t.db
+      .insert(requirements)
+      .values({ name, color: "blue", kind: "hours" })
+      .returning();
+    await t.db
+      .insert(requirementTerms)
+      .values({ requirementId: row.id, termId: ids.spring });
+  };
+  await add("Service");
+  const moved = await updateTerm(
+    t.db,
+    { memberId: ids.olive },
+    { termId: ids.fall, isCurrent: true, replaces: ids.spring },
+  );
+  expect(moved).toMatchObject({ ok: true });
+  await add("Fellowship");
+  const names = async () => (await record()).requirements.map((r) => r.name);
+  expect(await names()).toEqual(["Service"]);
+  await start();
+  expect(await names()).toEqual(["Service"]);
+});
+
+it("names the term it really copied from, even once another is added between", async () => {
+  await start();
+  await t.db.insert(terms).values({
+    name: "Summer 2027",
+    startsOn: "2027-06-01",
+    endsOn: "2027-08-01",
+  });
+  expect((await loadReviewRows(t.db)).get(ids.fall)?.from).toBe("Spring 2027");
+});
+
+it("names the term it would carry over from now, and says when that has changed since the review", async () => {
+  expect(await untick(ids.historian)).toMatchObject({ ok: true });
+  expect(await record()).toMatchObject({
+    from: { name: "Spring 2027" },
+    reviewedFrom: null,
+  });
+  const [summer] = await t.db
+    .insert(terms)
+    .values({
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-08-01",
+    })
+    .returning();
+  pinClock(new Date("2027-06-10T19:00:00Z"));
+  expect(await record()).toMatchObject({
+    from: { name: "Summer 2027" },
+    reviewedFrom: "Spring 2027",
+  });
+  expect((await loadReviewRows(t.db)).get(ids.fall)?.from).toBe("Summer 2027");
+  // A page opened before that isn't saved for a term it didn't list.
+  await t.db.insert(admins).values({ memberId: ids.olive });
+  const [start] = await t.db.select().from(termStarts);
+  const save = (fromTermId: string) =>
+    reviewStart(
+      t.db,
+      { memberId: ids.olive },
+      {
+        termId: ids.fall,
+        seenReviewedAt: start.reviewedAt!.toISOString(),
+        fromTermId,
+        choices: [],
+      },
+    );
+  expect(await save(ids.spring)).toMatchObject({
+    ok: false,
+    fieldErrors: { fromTermId: [expect.stringContaining("Summer 2027")] },
+  });
+  expect(await save(summer.id)).toMatchObject({ ok: true });
+  expect(await record()).toMatchObject({ reviewedFrom: null });
 });

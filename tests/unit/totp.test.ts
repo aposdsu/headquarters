@@ -19,10 +19,10 @@ it("accepts the code before and after the current one, and nothing further", () 
 });
 
 it("writes the key in base32 in the authenticator link", () => {
-  const uri = new URL(totpUri(KEY, "APO HQ", "jo@example.edu"));
+  const uri = new URL(totpUri(KEY, "APO App", "jo@example.edu"));
   expect(uri.protocol).toBe("otpauth:");
   expect(uri.searchParams.get("secret")).toBe(
     "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
   );
-  expect(uri.searchParams.get("issuer")).toBe("APO HQ");
+  expect(uri.searchParams.get("issuer")).toBe("APO App");
 });

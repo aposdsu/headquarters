@@ -29,6 +29,7 @@ import {
   inChapter,
   loadChoices,
   startsTicked,
+  termBefore,
   type Because,
   type LeftAlone,
   type Named,
@@ -63,6 +64,8 @@ export type GrantRow = {
     name: string;
   };
   carry: boolean;
+  /** They have it for the new term already, so there's nothing to choose. */
+  already: boolean;
 };
 
 export type RequirementRow = {
@@ -80,6 +83,8 @@ export type CarryOver = {
   from: Named;
   /** The last time someone saved the choices. */
   reviewed: Saved | null;
+  /** The term they were saved for, when it would be carried over from another now. */
+  reviewedFrom: string | null;
   /** Requirements that went ahead, when the term was made current early. */
   requirementsMoved: Saved | null;
   started: (Saved & { because: Because }) | null;
@@ -178,9 +183,11 @@ export async function loadTermReview(
   if (before.term.startsOn > today && !before.start?.carriedAt) {
     return { state: "another-first", term, first: before.term };
   }
+  const from = await termBefore(db, term);
+  if (!from) return { state: "none" };
   return {
     state: "carries",
-    carryOver: await willCarryOver(db, term, before.term, start),
+    carryOver: await willCarryOver(db, term, from, start),
   };
 }
 
@@ -211,14 +218,14 @@ async function saves(db: Database, start: Start | null) {
 async function willCarryOver(
   db: Database,
   term: Term,
-  from: Term,
+  from: Named,
   start: Start | null,
 ): Promise<CarryOver> {
   const choices = await loadChoices(db, term.id);
   const [holders, given, { reviewed, moved }, layout, types] =
     await Promise.all([
       decideHolders(db, term, from, choices),
-      decideGrants(db, from, choices),
+      decideGrants(db, term, from, choices),
       saves(db, start),
       loadLayout(db, term.id),
       listAccountTypes(db),
@@ -261,24 +268,40 @@ async function willCarryOver(
     term,
     from,
     reviewed,
+    reviewedFrom:
+      start?.reviewedFromTermId && start.reviewedFromTermId !== from.id
+        ? await termName(db, start.reviewedFromTermId)
+        : null,
     requirementsMoved: moved,
     started: null,
     groups: grouped.filter((g) => g.rows.length),
     hasBoard: layout.groups.some((g) => g.isExecutiveBoard),
     empty,
-    grants: given.map(({ grant, role, to, carry }) => ({
+    grants: given.map(({ grant, role, to, carry, already }) => ({
       grantId: grant.id,
       role,
       holder: { kind: holderKind(grant), name: to },
       carry,
+      already,
     })),
+    // Once they've moved, only what was decided then.
     requirements: await requirementRows(
       db,
       from.id,
-      (id) => choices({ requirementId: id }) ?? startsTicked.requirement(),
+      (id) =>
+        choices({ requirementId: id }) ??
+        (moved ? undefined : startsTicked.requirement()),
     ),
     statuses: await statusesGoingIn(db, term, from),
   };
+}
+
+async function termName(db: Database, id: string) {
+  const [term] = await db
+    .select({ name: terms.name })
+    .from(terms)
+    .where(eq(terms.id, id));
+  return term?.name ?? null;
 }
 
 const holderKind = (grant: typeof grants.$inferSelect) =>
@@ -442,6 +465,7 @@ async function carriedOver(
     term,
     from,
     reviewed,
+    reviewedFrom: null,
     requirementsMoved: moved,
     started: { ...started!, because: start.carriedBecause! },
     groups: layout.groups.flatMap((group) => {
@@ -472,11 +496,16 @@ async function carriedOver(
           (g.member ? memberName(g.member) : ""),
       },
       carry: g.carry,
+      already: false,
     })),
     requirements: await requirementRows(db, from.id, (id) =>
       kept({ requirementId: id }),
     ),
-    statuses: { ...now, alreadySet: [] },
+    statuses: {
+      ...now,
+      types: start.statusesAtStart ?? now.types,
+      alreadySet: [],
+    },
   };
 }
 
@@ -507,12 +536,17 @@ export async function loadReviewRows(
     all.flatMap(({ start }) => start?.reviewedByMemberId ?? []),
   );
   const rows = new Map<string, ReviewRow>();
-  all.forEach(({ term, start }, i) => {
+  for (const [i, { term, start }] of all.entries()) {
     const state = pageFor(term, start, all[i - 1]?.term, today);
-    if (!state) return;
+    if (!state) continue;
+    const before = all[i - 1]!.term;
+    const from =
+      state === "waiting"
+        ? await termBefore(db, term)
+        : all.find((t) => t.term.id === start?.fromTermId)?.term;
     const by = start?.reviewedByMemberId;
     rows.set(term.id, {
-      from: all[i - 1]!.term.name,
+      from: (from ?? before).name,
       state,
       settled: !!start?.settledAt,
       past: term.startsOn <= today || state === "started",
@@ -524,6 +558,6 @@ export async function loadReviewRows(
         : null,
       startedAt: start?.carriedAt ?? null,
     });
-  });
+  }
   return rows;
 }

@@ -1360,6 +1360,11 @@ export const invitations = pgTable("invitations", {
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  // Why the current link wasn't sent, when HQ knows. Read only while
+  // expires_at is sent_at, which is what marks one as not sent.
+  notSentReason: text("not_sent_reason").$type<
+    "removed" | "bouncing" | "no-email" | "expired" | "email-changed"
+  >(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow()
@@ -1573,6 +1578,12 @@ export const calendars = pgTable(
     color: text("color").notNull(),
     // Google's id for it, once the outbox has made it there.
     googleCalendarId: text("google_calendar_id"),
+    // Since when a calendar for everyone has waited to be public in Google.
+    // Null once it is, and for one only some people can see.
+    openingSince: timestamp("opening_since", { withTimezone: true }),
+    // What stopped the last try to make it public: an event on it that couldn't
+    // be readied, or Google. Null when nothing has, or it isn't waiting.
+    openingHeldBy: text("opening_held_by", { enum: ["events", "google"] }),
     // Set for a subscribed calendar: a Google calendar someone else owns,
     // which HQ only reads. Null for HQ's own calendars.
     subscribedGoogleId: text("subscribed_google_id").unique(),
@@ -1839,6 +1850,9 @@ export const events = pgTable(
     calendarId: uuid("calendar_id").references(() => calendars.id, {
       onDelete: "set null",
     }),
+    // It has been on a calendar only some people can see, so it stays off
+    // public Google calendars until someone opens it to everyone themselves.
+    keepOffPublic: boolean("keep_off_public").notNull().default(false),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -1948,7 +1962,29 @@ export const events = pgTable(
 export const googleEventCopies = pgTable("google_event_copies", {
   eventId: uuid("event_id").primaryKey(),
   googleCalendarId: text("google_calendar_id").notNull(),
+  // What HQ last sent, guest list included, and the details Google answered it
+  // with, as hashes. Google can tidy a description, so its text alone doesn't
+  // say whether a copy is up to date. Null until a write is confirmed.
+  sentHash: text("sent_hash"),
+  returnedHash: text("returned_hash"),
 });
+
+/**
+ * Where else in Google a copy of an event may be: noted before HQ writes one
+ * and deleted once Google has said it's there, so a copy whose answer never
+ * came is still found.
+ */
+export const googleCopyWrites = pgTable(
+  "google_copy_writes",
+  {
+    eventId: uuid("event_id").notNull(),
+    googleCalendarId: text("google_calendar_id").notNull(),
+    // Google may still be carrying the write out until then. Null once it has
+    // answered.
+    sendingUntil: timestamp("sending_until", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.googleCalendarId] })],
+);
 
 /**
  * What an event gives: for attending, extra for running it (the organiser
@@ -3682,6 +3718,10 @@ export const termStarts = pgTable("term_starts", {
     () => members.id,
     { onDelete: "set null" },
   ),
+  // The term it would have been carried over from then.
+  reviewedFromTermId: uuid("reviewed_from_term_id").references(() => terms.id, {
+    onDelete: "set null",
+  }),
   // Requirements follow the current mark, so making the term current early
   // carries them before the rest.
   requirementsCarriedAt: timestamp("requirements_carried_at", {
@@ -3699,12 +3739,17 @@ export const termStarts = pgTable("term_starts", {
   carriedBecause: text("carried_because", {
     enum: ["night-before", "made-current", "created", "dates-changed"],
   }),
+  // How many had each status as it started, since they change afterwards.
+  statusesAtStart:
+    jsonb("statuses_at_start").$type<
+      { id: string; name: string; count: number }[]
+    >(),
 });
 
 /**
- * What an officer chose to carry into a term or leave out, where it differs
- * from what HQ would do. Starting the term writes the rest, so afterwards
- * these are the record of what was carried and what wasn't.
+ * What an officer chose to carry into a term or leave out: every checkbox they
+ * could change, as it stood when they saved. Starting the term replaces them
+ * with what was decided then, so afterwards they're the record of it.
  */
 export const termStartChoices = pgTable(
   "term_start_choices",
@@ -3728,6 +3773,9 @@ export const termStartChoices = pgTable(
       onDelete: "cascade",
     }),
     carry: boolean("carry").notNull(),
+    // How its checkbox started out. Someone who started ticked and has
+    // graduated since isn't carried over; one ticked on purpose is.
+    startedTicked: boolean("started_ticked"),
   },
   (t) => [
     check(

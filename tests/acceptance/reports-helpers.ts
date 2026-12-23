@@ -64,7 +64,7 @@ export const downloadButton = (page: Page) =>
 /** A requirement for a term with what each account type owes (hours in minutes). */
 export async function makeRequirement(
   name: string,
-  kind: "hours" | "count" | "counter",
+  kind: "hours" | "count" | "counter" | "percentage",
   targets: [accountTypeId: string, amount: number][] = [],
   termId: string = THIS_TERM,
 ) {

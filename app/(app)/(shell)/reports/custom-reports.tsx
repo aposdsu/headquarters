@@ -14,9 +14,10 @@ import { ReportsTabs } from "./tabs";
 
 /**
  * The Custom reports tab: the ready-made reports, and while the report builder
- * is on, the saved ones and the way to build another.
+ * is on, the saved ones and the way to build another. They aren't about one
+ * term, but the tabs keep the one in the address for when they're left.
  */
-export async function CustomReports() {
+export async function CustomReports({ term }: { term?: string }) {
   const access = await getRequestAccess();
   if (!access || !can(access, "view-reports")) {
     return (
@@ -51,7 +52,7 @@ export async function CustomReports() {
         )
       }
     >
-      <ReportsTabs current="custom" builder={builder} />
+      <ReportsTabs current="custom" builder={builder} term={term} />
       <div className="flex flex-col gap-4">
         <ReadyMade builder={builder} money={money} />
         {saved && (

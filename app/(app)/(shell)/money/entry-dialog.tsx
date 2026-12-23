@@ -89,6 +89,8 @@ export function EntryDialog({
         budget.cents
       : 0;
 
+  const changed = !samePlain(f, start());
+
   useOnOpen(open, () => setF(start()));
 
   function close() {
@@ -162,7 +164,7 @@ export function EntryDialog({
       >
         <DialogContent
           title={entry ? "Edit entry" : "Add entry"}
-          changed={!samePlain(f, start())}
+          changed={changed}
           className={WIDE}
           footer={
             <>
@@ -336,6 +338,7 @@ export function EntryDialog({
         <Confirm
           open={open && deleting}
           onCancel={() => setDeleting(false)}
+          discardBehind={changed ? close : undefined}
           title="Delete this entry?"
           button="Delete entry"
           busy={saving}

@@ -450,7 +450,7 @@ test.describe("Reviewing what carries over", () => {
     // Roles given.
     await expect(
       m.getByText(
-        "What each position, group and person can do beyond every member.",
+        `What each position, group and person can do beyond every member. They're added to any role already given for ${term.name}, so untick one that shouldn't carry over.`,
       ),
     ).toBeVisible();
     await expect(tick(page, c.keeps.name)).toBeChecked();
@@ -460,8 +460,6 @@ test.describe("Reviewing what carries over", () => {
         `Given to ${c.stays.name}. Roles given to one person start unticked.`,
       ),
     ).toBeVisible();
-    // A role also given for the new term doesn't replace last term's.
-    await expect(m.getByText(/everyone who (had|has) it/i)).toBeVisible();
 
     // Requirements.
     await expect(tick(page, c.hours.name)).toBeChecked();
@@ -691,10 +689,28 @@ test.describe("Reviewing what carries over", () => {
         ),
       ),
     ).toBeVisible();
+    // One added to last term since they moved isn't coming, so isn't listed.
+    const late = await one<{ id: string; name: string }>(
+      "insert into requirements (name, color, kind) values ($1, 'blue', 'hours') returning id, name",
+      [`Late ${tag()}`],
+    );
+    made.requirements.push(late.id);
+    await sql(
+      "insert into requirement_terms (requirement_id, term_id) values ($1, $2)",
+      [late.id, FALL],
+    );
+    await page.reload();
+    await expect(m.getByText(c.hours.name)).toBeVisible();
+    await expect(m.getByText(late.name)).toHaveCount(0);
+
     await click(save(page));
     await expect(
       page.getByText(`Saved. The rest starts on ${monthDay(term.startsOn)}.`),
     ).toBeVisible();
+    await startNow(term.id);
+    await open(page, term.id);
+    await expect(m.getByText(c.hours.name)).toBeVisible();
+    await expect(m.getByText(late.name)).toHaveCount(0);
   });
 
   test("Confirm when someone else saved first, nothing is saved, the ticks stay, and 'Load the latest' shows theirs", async ({
@@ -837,6 +853,78 @@ test.describe("Reviewing what carries over", () => {
 
     await page.goto(`${TERMS}/${term.id}`);
     await expect(rowLink(page)).toContainText(`Started ${monthDay(today)}`);
+  });
+
+  test("Confirm a role already given to the same holder for the new term has no tick, and says it's already given", async ({
+    page,
+  }) => {
+    const c = await chapter();
+    const term = await addTerm();
+    await sql(
+      `insert into grants (role_id, term_id, group_id)
+         select role_id, $2, group_id from grants where id = $1`,
+      [c.keeps.grantId, term.id],
+    );
+    const group = await one<{ name: string }>(
+      "select name from groups where id = $1",
+      [c.groupId],
+    );
+    await open(page, term.id);
+    await expect(tick(page, c.keeps.name)).toHaveCount(0);
+    await expect(
+      main(page).getByText(
+        `Group: ${group.name}, already given for ${term.name}`,
+      ),
+    ).toBeVisible();
+    await expect(tick(page, c.personal.name)).toBeVisible();
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+  });
+
+  test("Confirm the record lists only what was decided when the term started, with the statuses counted then", async ({
+    page,
+  }) => {
+    const c = await chapter();
+    const term = await addTerm();
+    const replaced = await member("Replaced", seedAccountTypes.active.id);
+    const incoming = await member("Incoming", seedAccountTypes.active.id);
+    const led = await position(c.groupId, `Led ${tag()}`, replaced.id);
+    const going = await member("Going", seedAccountTypes.active.id);
+    const theirs = await role(
+      `Theirs ${tag()}`,
+      ["view-reports"],
+      "member_id",
+      going.id,
+    );
+    await open(page, term.id);
+    await tick(page, theirs.name).check();
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+
+    // Before the start: someone with a ticked role and an unticked holder
+    // leave the chapter, and someone else is named for a ticked holder's
+    // position.
+    await sql("update members set removed_at = now() where id = any($1)", [
+      [going.id, c.leaves.id],
+    ]);
+    await hold(led.id, incoming.id, term.id);
+    await startNow(term.id);
+
+    await open(page, term.id);
+    const m = main(page);
+    await expect(m.getByText(c.chair.name).first()).toBeVisible();
+    await expect(m.getByText(theirs.name)).toHaveCount(0);
+    await expect(m.getByText(replaced.name)).toHaveCount(0);
+    await expect(m.getByText(c.leaves.name)).toHaveCount(0);
+
+    const counted = m.getByText(/^\d+ members?$/);
+    const atStart = await counted.innerText();
+    await sql(
+      "insert into member_account_types (member_id, term_id, account_type_id) values ($1, $2, $3)",
+      [c.nostatus.id, term.id, seedAccountTypes.active.id],
+    );
+    await page.reload();
+    await expect(counted).toHaveText(atStart);
   });
 
   test("Confirm the record of a term nobody reviewed warns that last term's officers carried on, and says what started it", async ({

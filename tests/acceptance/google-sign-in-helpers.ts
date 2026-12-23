@@ -15,7 +15,7 @@ import { expect } from "../support/test";
 /** Better Auth's provider id for Google sign-in (the calendar's is "google-calendar"). */
 export const GOOGLE_PROVIDER = "google";
 export const PASSWORD = "a-long-made-up-password-for-tests";
-export const SIGN_IN_HEADING = "Sign in to APO HQ";
+export const SIGN_IN_HEADING = "Sign in to APO App";
 export const ACCOUNT = "/settings/account";
 
 export type Member = {

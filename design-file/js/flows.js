@@ -18,7 +18,7 @@
     }
     if (s === 'ask') inner = '<h1>Reset your password</h1><p class="mb-auth-line">Enter the email you sign in with. HQ emails you a link to set a new password.</p><div class="panel">' +
       U.field({ label: 'Email', inp: { value: 'alex.kim@example.edu' } }) + U.btn('Email me a link', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:sent' }) + '</div><div class="auth-foot"><a href="#" data-go="signin">Back to sign in</a></div>';
-    if (s === 'sent') inner = '<h1>Check your email</h1><p class="mb-auth-line">If a•••••@example.edu has an APO HQ account, a link to set a new password is on its way. It works for 1 hour.</p>' +
+    if (s === 'sent') inner = '<h1>Check your email</h1><p class="mb-auth-line">If a•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour.</p>' +
       '<div class="auth-foot" style="display:flex;flex-direction:column;gap:8px"><span class="t-small muted">You can send it again in 45s</span><a href="#" data-go="signin">Back to sign in</a></div>';
     if (s === 'set') inner = '<h1>Set a new password</h1><div class="panel">' + U.field({ label: 'New password', hint: 'At least 8 characters.', inp: { value: '••••••••••' } }) +
       U.field({ label: 'Confirm new password', inp: { value: '••••••••••' } }) + U.btn('Set password', { v: 'primary', full: true, size: 'lg', act: 'rs:forgot:state:done' }) + '</div>';
@@ -121,7 +121,7 @@
       intro: 'An officer invites someone (one at a time or by import). The email links to the Join page; onboarding asks for what the chapter needs before the dashboard.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('invite', {}, 'Join APO HQ', 'From the invitation email’s link.', 'Sets a password, taps <b>Create account</b>', 'Create account', { id: 'inv' }),
+          st('invite', {}, 'Join APO App', 'From the invitation email’s link.', 'Sets a password, taps <b>Create account</b>', 'Create account', { id: 'inv' }),
           st('setup-2fa', {}, 'Two-step setup', 'Only when it’s required for them. No second sign-in: they’re already in.', 'Adds HQ to the app, types the code, taps <b>Verify</b>', 'Verify'),
           st('backup-codes', { ticked: true }, 'Save your backup codes', 'Only after two-step setup.', 'Taps <b>Continue</b>', 'Continue'),
           st('onboarding', { step: 1 }, '1. About you', 'Names, preferred first name and pronouns.', 'Taps <b>Add contact details</b>', 'Add contact details'),

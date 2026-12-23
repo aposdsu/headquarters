@@ -1810,6 +1810,85 @@ describe("Telling members they are behind", { timeout: 120_000 }, () => {
     }
   });
 
+  /**
+   * Four meetings missed and one still to come, so 75% is out of reach: ben is
+   * behind on nothing else, ana also on Service.
+   */
+  async function outOfReach() {
+    const w = await world();
+    const service = await w.requirement("Service", "hours", 100 * H);
+    const meetings = await w.requirement("Meetings", "percentage", 75);
+    const ana = await w.member({ type: w.actives });
+    const ben = await w.member({ type: w.actives });
+    await w.credit(service, ben, 100 * H);
+    for (const day of [
+      "2027-01-25",
+      "2027-01-26",
+      "2027-01-27",
+      "2027-01-28",
+      "2027-05-05",
+    ]) {
+      const startsAt = new Date(`${day}T20:00:00Z`);
+      const closed = day < "2027-02" ? startsAt : null;
+      const [e] = await w.db
+        .insert(w.s.events)
+        .values({
+          title: "Weekly sit-down",
+          startsAt,
+          endsAt: new Date(startsAt.getTime() + 3_600_000),
+          closedAt: closed,
+          closeApprovedAt: closed,
+        })
+        .returning();
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: e.id,
+        kind: "attending",
+        position: 0,
+        requirementId: meetings.id,
+        amount: 1,
+      });
+    }
+    /** The subjects sent to a member since the first `from` emails. */
+    const subjects = (m: Person, from = 0) =>
+      w
+        .sent()
+        .slice(from)
+        .filter((x) => x.to === m.email)
+        .map((x) => x.subject);
+    return { ...w, ana, ben, subjects };
+  }
+
+  it("Confirm the subjects name a requirement the member can't meet only when there's nothing they're still just behind on", async () => {
+    const w = await outOfReach();
+
+    await w.sweepDay("2027-04-26");
+    expect(w.subjects(w.ben)).toEqual(["You can't meet Meetings this term"]);
+    expect(w.subjects(w.ana)).toEqual(["You're behind on Service"]);
+
+    // 14 days before the end, in the same week, so this email goes alone.
+    const before = w.sent().length;
+    await w.sweepDay("2027-04-30");
+    expect(w.subjects(w.ben, before)).toEqual([
+      "You can't meet Meetings, and Spring 2027 ends in 14 days",
+    ]);
+    expect(w.subjects(w.ana, before)).toEqual([
+      "You're behind, and Spring 2027 ends in 14 days",
+    ]);
+  });
+
+  it("Confirm an end-of-term email about only what can't be met, sent on a later day than it was made, counts the days again", async () => {
+    const w = await outOfReach();
+    await w.sweepDay("2027-04-26");
+    const before = w.sent().length;
+
+    await w.sweepAt(sweepTime("2027-04-30"));
+    await w.deliver(new Date("2027-05-02T19:00:00Z"));
+
+    expect(w.subjects(w.ben, before)).toContain(
+      "You can't meet Meetings, and Spring 2027 ends in 12 days",
+    );
+  });
+
   it("Confirm the chapter's number of days is saved, applies from then on, and the email goes that many days before the term ends", async () => {
     const w = await world();
     const { ana, ben } = await w.behindCast();

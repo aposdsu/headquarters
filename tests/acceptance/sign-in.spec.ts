@@ -51,7 +51,7 @@ test.beforeEach(async ({ context }) => {
 
 const PASSWORD = "a-long-made-up-password-for-tests";
 const NEW_PASSWORD = "another-long-made-up-password";
-const SIGN_IN_HEADING = "Sign in to APO HQ";
+const SIGN_IN_HEADING = "Sign in to APO App";
 
 /** A member with an account and a password, unique to the test. */
 async function makeMember() {
@@ -383,7 +383,7 @@ test("Confirm forgot password queues a reset email through the outbox and shows 
   ).toBeVisible();
   await expect(
     page.getByText(
-      /has an APO HQ account, a link to set a new password is on its way\. It works for 1 hour\./,
+      /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
     ),
   ).toBeVisible();
   await expect(
@@ -397,7 +397,7 @@ test("Confirm forgot password queues a reset email through the outbox and shows 
   await requestReset(page, stranger);
   await expect(
     page.getByText(
-      /has an APO HQ account, a link to set a new password is on its way\. It works for 1 hour\./,
+      /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
     ),
   ).toBeVisible();
   // Other tests queue reset emails at the same time, but only for real
