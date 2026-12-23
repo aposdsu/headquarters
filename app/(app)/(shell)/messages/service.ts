@@ -18,6 +18,9 @@ export type Started =
   /** `words` say why, when it's something the member can act on. */
   | { ok: false; words: string | null };
 
+/** What a change to a group answers. `words` say why not, when it's something the member can act on. */
+export type Changed = { ok: true } | { ok: false; words: string | null };
+
 export type MessagesService = {
   /** The member looking. */
   me: string;
@@ -25,4 +28,29 @@ export type MessagesService = {
   people: () => Promise<Person[]>;
   /** Starts a chat with these people, or answers with the one they have. */
   startChat: (memberIds: string[], name?: string) => Promise<Started>;
+
+  // ---- A group ----
+
+  /** `existing` is another group that has exactly these people already: nobody was added. */
+  addPeople: (
+    chatId: string,
+    memberIds: string[],
+  ) => Promise<
+    | { ok: true; existing: { id: string; name: string | null } | null }
+    | { ok: false; words: string | null }
+  >;
+  removePerson: (chatId: string, memberId: string) => Promise<Changed>;
+  /** Who becomes a group admin if this member leaves now, or null when nobody has to. */
+  nextAdmin: (chatId: string) => Promise<string | null>;
+  leaveGroup: (chatId: string) => Promise<Changed>;
+  setAdmin: (
+    chatId: string,
+    memberId: string,
+    isAdmin: boolean,
+  ) => Promise<Changed>;
+  /** Null takes the name or the description away; one left out stays as it is. */
+  saveDetails: (
+    chatId: string,
+    details: { name?: string | null; description?: string | null },
+  ) => Promise<Changed>;
 };

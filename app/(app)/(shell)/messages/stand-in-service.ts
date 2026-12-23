@@ -1,9 +1,9 @@
 import { callPath, type CallBody } from "@/lib/messages/contract";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
-import type { ChatPerson } from "@/lib/messages/shapes";
+import type { ChatPerson, ChatState } from "@/lib/messages/shapes";
 import { signCall } from "@/lib/messages/sign";
 import { now } from "@/server/clock";
-import type { MessagesService, Person } from "./service";
+import type { Changed, MessagesService, Person } from "./service";
 
 // The screens on the stand-in service, which has made-up members and chats. It
 // only exists where the stand-in does, so never on the live site.
@@ -48,16 +48,96 @@ export function standInService(
 ): MessagesService {
   const everyone = [me, ...people];
   const keyOf = (memberIds: readonly string[]) => [...memberIds].sort().join();
-  /** The chat each set of people has. */
-  const started = new Map<string, string>();
+  /** The one-to-one with each person, and every group. */
+  const direct = new Map<string, string>();
+  const groups = new Set<string>();
   for (const id of chatIds) {
     const chat = standIn.held.chat(id);
-    if (chat?.kind !== "direct" && chat?.kind !== "group") continue;
-    const others = chat.people.filter(
-      (p) => p.memberId !== me.id && (p.inChat || chat.kind === "direct"),
-    );
-    started.set(keyOf(others.map((p) => p.memberId)), id);
+    if (chat?.kind === "group") groups.add(id);
+    const other = chat?.people.find((p) => p.memberId !== me.id);
+    if (chat?.kind === "direct" && other) direct.set(other.memberId, id);
   }
+  /** The group with exactly this member and these others in it. */
+  function groupWith(memberIds: readonly string[]): string | undefined {
+    const key = keyOf([me.id, ...memberIds]);
+    return [...groups].find((id) => {
+      const here = standIn.held.chat(id)!.people.filter((p) => p.inChat);
+      return keyOf(here.map((p) => p.memberId)) === key;
+    });
+  }
+
+  /** Sends a chat's whole state, as HQ does. */
+  async function put(
+    chatId: string,
+    state: ChatState,
+    lines: CallBody<"chat">["lines"],
+  ): Promise<boolean> {
+    const call = {
+      method: "PUT",
+      path: callPath("chat", chatId),
+      body: JSON.stringify({ state, lines } satisfies CallBody<"chat">),
+    };
+    const answer = await standIn.fetch(ADDRESS + call.path, {
+      method: call.method,
+      body: call.body,
+      headers: await signCall(secrets, call, now().getTime()),
+    });
+    return answer.ok;
+  }
+
+  type Lines = CallBody<"chat">["lines"];
+  type Line = Lines[number];
+  type NewLine = Line extends infer L
+    ? L extends Line
+      ? Omit<L, "key" | "at" | "byMemberId"> & { byMemberId?: string }
+      : never
+    : never;
+
+  /** Changes a group this member is in, with the same rules HQ has. */
+  async function change(
+    chatId: string,
+    work: (chat: ChatState, at: number) => NewLine[],
+  ): Promise<Changed> {
+    const held = standIn.held.chat(chatId);
+    if (!held?.people.some((p) => p.memberId === me.id && p.inChat))
+      return { ok: false, words: null };
+    const chat = structuredClone(held);
+    chat.version += 1;
+    const at = now().getTime();
+    const lines = work(chat, at).map((line, i) => ({
+      byMemberId: me.id,
+      ...line,
+      key: `${chatId}:${chat.version}:${i}`,
+      at,
+    })) as Lines;
+    if (lines.length === 0) return { ok: true };
+    return (await put(chatId, chat, lines))
+      ? { ok: true }
+      : { ok: false, words: null };
+  }
+  const goes = (
+    chat: ChatState,
+    memberId: string,
+    how: "left" | "removed",
+    at: number,
+  ) => {
+    const person = chat.people.find((p) => p.memberId === memberId)!;
+    Object.assign(person, { inChat: false, isAdmin: false, leftHow: how });
+    person.periods = person.periods.map((p) => ({
+      ...p,
+      until: p.until ?? at,
+    }));
+  };
+  /** Whoever has been in longest, when no group admin would be left. */
+  const nextAdmin = (chat: ChatState, without: string) => {
+    const others = chat.people.filter(
+      (p) => p.inChat && p.memberId !== without,
+    );
+    if (others.some((p) => p.isAdmin)) return null;
+    const since = (p: ChatPerson) => p.periods.at(-1)?.from ?? 0;
+    return others.sort((a, b) => since(a) - since(b))[0] ?? null;
+  };
+
   return {
     me: me.id,
     connect: () => standIn.connect(me.id),
@@ -65,8 +145,10 @@ export function standInService(
     async startChat(memberIds, name) {
       const chosen = memberIds.map((id) => people.find((p) => p.id === id));
       if (chosen.some((person) => !person)) return { ok: false, words: null };
-      const key = keyOf(memberIds);
-      const there = started.get(key);
+      const there =
+        memberIds.length === 1
+          ? direct.get(memberIds[0]!)
+          : groupWith(memberIds);
       if (there) return { ok: true, chatId: there, existing: true };
       const kind = memberIds.length === 1 ? "direct" : "group";
       const chatId = crypto.randomUUID();
@@ -96,20 +178,105 @@ export function standInService(
           })),
         },
       };
-      const call = {
-        method: "PUT",
-        path: callPath("chat", chatId),
-        body: JSON.stringify(body),
-      };
-      const answer = await standIn.fetch(ADDRESS + call.path, {
-        method: call.method,
-        body: call.body,
-        headers: await signCall(secrets, call, from),
-      });
-      if (!answer.ok) return { ok: false, words: null };
-      started.set(key, chatId);
+      if (!(await put(chatId, body.state, body.lines)))
+        return { ok: false, words: null };
+      if (kind === "direct") direct.set(memberIds[0]!, chatId);
+      else groups.add(chatId);
       return { ok: true, chatId, existing: false };
     },
+    async addPeople(chatId, memberIds) {
+      const cannot = memberIds.find((id) => !standIn.held.member(id)?.mayUse);
+      if (cannot) {
+        const name = everyone.find((p) => p.id === cannot)?.name;
+        return {
+          ok: false,
+          words: name ? `${name} can't be added to this group.` : null,
+        };
+      }
+      const here = standIn.held.chat(chatId)?.people.filter((p) => p.inChat);
+      const all = new Set([
+        ...(here ?? []).map((p) => p.memberId),
+        ...memberIds,
+      ]);
+      all.delete(me.id);
+      const same = groupWith([...all]);
+      if (same && same !== chatId) {
+        const name = standIn.held.chat(same)?.name ?? null;
+        return { ok: true, existing: { id: same, name } };
+      }
+      const done = await change(chatId, (chat, at) => {
+        const adding = memberIds.filter(
+          (id) => !chat.people.some((p) => p.memberId === id && p.inChat),
+        );
+        for (const id of adding) {
+          const was = chat.people.find((p) => p.memberId === id);
+          const back = { from: at, until: null };
+          if (was) {
+            Object.assign(was, { inChat: true, leftHow: null });
+            was.periods.push(back);
+          } else {
+            chat.people.push({
+              memberId: id,
+              name: standIn.held.member(id)!.name,
+              isAdmin: false,
+              inChat: true,
+              leftHow: null,
+              gone: null,
+              periods: [back],
+              lets: [],
+            });
+          }
+        }
+        return adding.length > 0 ? [{ what: "added", memberIds: adding }] : [];
+      });
+      return done.ok ? { ok: true, existing: null } : done;
+    },
+    removePerson: (chatId, memberId) =>
+      change(chatId, (chat, at) => {
+        goes(chat, memberId, "removed", at);
+        return [{ what: "removed", memberIds: [memberId] }];
+      }),
+    async nextAdmin(chatId) {
+      const chat = standIn.held.chat(chatId);
+      return (chat && nextAdmin(chat, me.id)?.memberId) ?? null;
+    },
+    leaveGroup: (chatId) =>
+      change(chatId, (chat, at) => {
+        const next = nextAdmin(chat, me.id);
+        goes(chat, me.id, "left", at);
+        if (next) next.isAdmin = true;
+        return [
+          { what: "left", memberIds: [me.id] },
+          ...(next
+            ? [
+                {
+                  what: "made-admin" as const,
+                  memberIds: [next.memberId],
+                  byMemberId: undefined,
+                },
+              ]
+            : []),
+        ];
+      }),
+    setAdmin: (chatId, memberId, isAdmin) =>
+      change(chatId, (chat) => {
+        chat.people.find((p) => p.memberId === memberId)!.isAdmin = isAdmin;
+        return [
+          {
+            what: isAdmin ? "made-admin" : "stopped-admin",
+            memberIds: [memberId],
+          },
+        ];
+      }),
+    saveDetails: (chatId, details) =>
+      change(chatId, (chat) => {
+        const { name = chat.name, description = chat.description } = details;
+        const lines: NewLine[] = [];
+        if (name !== chat.name) lines.push({ what: "named", value: name });
+        if (description !== chat.description) lines.push({ what: "described" });
+        Object.assign(chat, { name, description });
+        return lines;
+      }),
   };
 }
 
