@@ -38,6 +38,7 @@ import {
   primaryCalendarUser,
   TOKEN_URL,
 } from "./google/member-calendar.ts";
+import { ADDING_SCOPE, addingSwitchedOn } from "./google/member-copies.ts";
 import {
   googleSignInUser,
   SIGN_IN_PROVIDER,
@@ -271,6 +272,24 @@ export function authOptions(db: Database) {
 }
 
 /**
+ * Google is asked only for what the settings above say. Better Auth would add
+ * the permissions and address parameters a request names, and none of HQ's own
+ * requests needs any but `allowed`.
+ */
+function refuseExtras(body: unknown, allowed: string[] = []) {
+  const { scopes, additionalParams, loginHint } = (body ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const asksMore = [scopes ?? []]
+    .flat()
+    .some((scope) => !allowed.includes(String(scope)));
+  if (asksMore || additionalParams !== undefined || loginHint !== undefined) {
+    throw new APIError("BAD_REQUEST");
+  }
+}
+
+/**
  * The calendar connection is only ever linked to a signed-in member, from
  * Google Calendar settings, while `calendar-reading` is on for them. It can't
  * sign anyone in, and it's removed only by disconnecting, which also revokes
@@ -294,7 +313,11 @@ async function onlyLinkCalendars(
           .where(eq(members.accountId, session.user.id))
       : [];
     const access = member ? await loadAccess(db, member.id) : null;
-    if (access && (await isOn(db, "calendar-reading", access))) return;
+    if (access && (await isOn(db, "calendar-reading", access))) {
+      // Adding events is asked for too, once HQ adds them.
+      const adding = await addingSwitchedOn(db);
+      return refuseExtras(ctx.body, adding ? [ADDING_SCOPE] : []);
+    }
   }
   throw new APIError("NOT_FOUND");
 }
@@ -326,12 +349,14 @@ async function onlyWhileGoogleSignInIsOn(
           .where(eq(members.accountId, session.user.id))
       : [];
     const access = member ? await loadAccess(db, member.id) : null;
-    if (access && (await isOn(db, "google-sign-in", access))) return;
+    if (access && (await isOn(db, "google-sign-in", access))) {
+      return refuseExtras(ctx.body);
+    }
   } else if (
     ctx.path === "/sign-in/social" ||
     ctx.path.startsWith("/callback/")
   ) {
-    if (await signInAvailable(db)) return;
+    if (await signInAvailable(db)) return refuseExtras(ctx.body);
   } else return;
   throw new APIError("NOT_FOUND");
 }
