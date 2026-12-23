@@ -42,6 +42,8 @@ type Drag = {
   offset: number;
   size: number;
   samples: Sample[];
+  /** What scrolls sideways under the finger before it can swipe. */
+  box: Element | null;
   stop: () => void;
 };
 
@@ -123,11 +125,35 @@ export function useSwipe({
     const fingerOf = (e: TouchEvent) =>
       [...e.changedTouches].find((t) => t.identifier === drag?.finger);
 
+    // A touch belongs to what it began on, even once that's been replaced. Its
+    // events don't reach the calendar then, so they're heard there.
+    let unlisten = () => {};
+    const listenTo = (target: Element) => {
+      unlisten();
+      const hear = (e: Event) => {
+        if (el.contains(target)) return;
+        if (e.type === "touchmove") move(e as TouchEvent);
+        else end(e as TouchEvent);
+      };
+      const types = ["touchmove", "touchend", "touchcancel"];
+      for (const type of types)
+        target.addEventListener(type, hear, { passive: false });
+      unlisten = () => {
+        for (const type of types) target.removeEventListener(type, hear);
+      };
+    };
+
     const start = (e: TouchEvent) => {
+      const target = e.target as Element;
       const touch = e.changedTouches[0]!;
       const { identifier: finger, clientX: x, clientY: y } = touch;
-      if (drag?.is === "settling") {
-        // Caught where it is, to keep dragging either way.
+      const fingers = [...e.touches].map((t) => t.identifier);
+      if (
+        drag?.is === "settling" ||
+        (drag?.is === "swipe" && !fingers.includes(drag.finger))
+      ) {
+        // Caught where it is, to keep dragging either way. So is a swipe whose
+        // finger left without a word.
         const main = rails().find((r) => r.dataset.rail === "-1 1")!;
         const at = new DOMMatrixReadOnly(getComputedStyle(main).transform);
         const from = drag.what === "month" ? at.m42 : at.m41;
@@ -135,14 +161,15 @@ export function useSwipe({
         follow(drag, from);
         const samples = [{ at: e.timeStamp, offset: from }];
         drag = { ...drag, is: "swipe", finger, x, y, from, samples };
+        listenTo(target);
         return;
       }
       if (drag?.is === "swipe") return;
       drag = null;
       // Two fingers are a pinch.
       if (e.touches.length > 1) return;
-      const what = (e.target as Element).closest<HTMLElement>("[data-swipe]")
-        ?.dataset.swipe as Swiped | undefined;
+      const what = target.closest<HTMLElement>("[data-swipe]")?.dataset
+        .swipe as Swiped | undefined;
       if (!what || x < EDGE || x > window.innerWidth - EDGE) return;
       drag = {
         what,
@@ -154,8 +181,10 @@ export function useSwipe({
         offset: 0,
         size: 0,
         samples: [],
+        box: target.closest("[data-scrolls-first]"),
         stop: () => {},
       };
+      listenTo(target);
     };
 
     const move = (e: TouchEvent) => {
@@ -168,7 +197,7 @@ export function useSwipe({
         const is = gestureOf(along, across);
         if (is === "tap") return;
         // Decided once, for the rest of the touch. A scroll is the browser's.
-        if (is === "scroll" || !e.cancelable || scrollsFirst(e.target, along)) {
+        if (is === "scroll" || !e.cancelable || scrollsFirst(drag.box, along)) {
           drag = null;
           return;
         }
@@ -205,6 +234,12 @@ export function useSwipe({
     el.addEventListener("touchcancel", end);
     return () => {
       drag?.stop();
+      unlisten();
+      // A phone turned mid-swipe can become a wider screen, with no swipe to
+      // finish this one.
+      if (drag) setSwiping(null);
+      drag = null;
+      for (const rail of rails()) rail.style.transform = "";
       el.removeEventListener("touchstart", start);
       el.removeEventListener("touchmove", move);
       el.removeEventListener("touchend", end);
@@ -216,8 +251,7 @@ export function useSwipe({
 }
 
 /** A day too crowded for the screen scrolls sideways until it's at that end. */
-function scrollsFirst(target: EventTarget | null, along: number) {
-  const box = (target as Element).closest("[data-scrolls-first]");
+function scrollsFirst(box: Element | null, along: number) {
   if (!box) return false;
   const left = box.scrollWidth - box.clientWidth - box.scrollLeft;
   return along < 0 ? left > 1 : box.scrollLeft > 0;

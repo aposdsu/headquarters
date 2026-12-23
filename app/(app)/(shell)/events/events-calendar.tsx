@@ -131,8 +131,9 @@ type Props = {
   now: string;
   show: Show;
   period: { title: string; days: string[] };
-  /** The period's. For Day and Month, also those on either side of it. */
+  /** The period's. For Day and Month with `around`, also those on either side of it. */
   entries: ViewEntry[];
+  around?: boolean;
   lists: { signedUp: ViewEntry[]; fits: ViewEntry[] | null };
   /** The requirement the suggestions lead with, when there is one. */
   fitsFirst: string | null;
@@ -299,6 +300,7 @@ export function EventsCalendar(props: Props) {
     show,
     period,
     entries,
+    around = false,
     lists,
     fitsFirst,
     askFirstHint,
@@ -379,9 +381,12 @@ export function EventsCalendar(props: Props) {
       : monthTitle(at);
   // Days too far from the last load to know what's on them, after quick swipes
   // or a jump. They show as loading, never as empty.
-  const loaded = swipes ? loadedDays(view, date) : null;
+  const loaded =
+    swipes && around
+      ? loadedDays(view, date)
+      : { first: period.days[0]!, last: period.days.at(-1)! };
   const isLoading = (d: string) =>
-    !!loaded && (d < loaded.first || d > loaded.last);
+    swipes && (d < loaded.first || d > loaded.last);
   const stepped = (what: Swiped, step: Step) =>
     what === "month"
       ? monthFrom(at, step)

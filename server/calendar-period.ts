@@ -97,13 +97,17 @@ export function periodFor(
   };
 }
 
-/** The moments whose entries `view` needs. */
+/**
+ * The moments whose entries `view` needs. With `around`, Day and Month have the
+ * ones on either side too, for a phone to swipe to.
+ */
 export function entriesFor(
   view: ViewName,
   date: string,
   timeZone: string,
+  around: boolean,
 ): { from: Date; to: Date } {
-  if (view !== "day" && view !== "month")
+  if (!around || (view !== "day" && view !== "month"))
     return periodFor(view, date, timeZone);
   const { first, last } = loadedDays(view, date);
   return {
@@ -170,7 +174,15 @@ function hourLabel(d: Date, timeZone: string) {
 
 /** The entries in the chapter's wall-clock time. */
 export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
-  return entries.map((e, i) => {
+  const seen = new Map<string, number>();
+  /** The same event keeps its key whatever else is loaded with it. */
+  const googleKey = (e: Entry) => {
+    const same = `google:${e.starts.toISOString()}:${e.ends.toISOString()}:${e.calendarName}:${e.title}`;
+    const nth = seen.get(same) ?? 0;
+    seen.set(same, nth + 1);
+    return `${same}:${nth}`;
+  };
+  return entries.map((e) => {
     // A Google all-day event's dates are midnight UTC; a chapter one's are
     // the chapter's midnights.
     const wall = (d: Date) =>
@@ -191,7 +203,7 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
     return {
       key:
         chapter?.eventId ??
-        (theirs ? `subscribed:${theirs.copyId}` : `google:${i}:${e.title}`),
+        (theirs ? `subscribed:${theirs.copyId}` : googleKey(e)),
       kind: e.kind,
       eventId: chapter?.eventId ?? null,
       title: e.title,

@@ -39,9 +39,9 @@ export function monthDays(date: string) {
 }
 
 /**
- * The first and last day whose entries Day or Month has. Both have the ones on
- * either side too, so a swipe on a phone brings in one that's already drawn.
- * For Day that's the weeks on either side: the week strip marks each day that
+ * The first and last day whose entries a phone's Day or Month has. Both have the
+ * ones on either side too, so a swipe brings in one that's already drawn. For
+ * Day that's the weeks on either side: the week strip marks each day that
  * has anything on, and swipes a week at a time.
  */
 export function loadedDays(view: "day" | "month", date: string) {

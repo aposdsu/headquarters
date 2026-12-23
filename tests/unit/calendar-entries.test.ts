@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { loadedDays, monthDays, shiftDays } from "@/lib/calendar-steps.ts";
-import { entriesFor, periodFor } from "@/server/calendar-period.ts";
+import {
+  entriesFor,
+  periodFor,
+  viewEntries,
+} from "@/server/calendar-period.ts";
 
 const LA = "America/Los_Angeles";
-const loaded = (view: "day" | "week" | "month", date: string) => {
-  const { from, to } = entriesFor(view, date, LA);
+const loaded = (
+  view: "day" | "week" | "month",
+  date: string,
+  around = true,
+) => {
+  const { from, to } = entriesFor(view, date, LA, around);
   return [new Date(from).toISOString(), new Date(to).toISOString()];
 };
 
@@ -31,6 +39,36 @@ describe("the entries a view loads", () => {
       new Date(to).toISOString(),
     ]);
   });
+});
+
+it.each(["day", "month"] as const)(
+  "a computer loads only what %s shows, since it can't swipe",
+  (view) => {
+    const { from, to } = periodFor(view, "2030-03-14", LA);
+    expect(loaded(view, "2030-03-14", false)).toEqual([
+      new Date(from).toISOString(),
+      new Date(to).toISOString(),
+    ]);
+  },
+);
+
+it("a Google event keeps its key when more load before it, and two alike differ", () => {
+  const google = (title: string, day: string) => ({
+    kind: "google" as const,
+    title,
+    starts: new Date(`${day}T17:00:00Z`),
+    ends: new Date(`${day}T18:00:00Z`),
+    allDay: false,
+    calendarName: "Classes",
+  });
+  const lab = google("Lab", "2030-03-14");
+  const [alone] = viewEntries([lab], LA);
+  const [, later, twin] = viewEntries(
+    [google("Lab", "2030-03-01"), lab, lab],
+    LA,
+  );
+  expect(later!.key).toBe(alone!.key);
+  expect(twin!.key).not.toBe(later!.key);
 });
 
 describe("the days a phone knows about", () => {
