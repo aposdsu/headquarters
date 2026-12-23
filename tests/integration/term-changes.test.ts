@@ -657,7 +657,7 @@ describe("finishing setup", () => {
     expect(await home()).toEqual(["Winter 2027"]);
   });
 
-  it("for Home, keeps a permission that's still missing after the first day, until it's given or the term ends", async () => {
+  it("for Home, stops naming a missing permission on the first day, but not someone left with nothing", async () => {
     await finishedForFall();
     await give("board", { termId: ids.spring, groupId: ids.group });
     await give("treasurer", { termId: ids.spring, positionId: ids.position });
@@ -670,14 +670,14 @@ describe("finishing setup", () => {
       (await termsToReady(t.db)).flatMap((r) =>
         r.gap.missing.map((m) => [m.who, ...m.permissions]),
       );
-    const treasurer = [["treasurer", "Manage dues and fees"]];
-    expect(await missing()).toEqual(treasurer);
+    expect(await missing()).toEqual([["treasurer", "Manage dues and fees"]]);
     pinClock(new Date("2027-02-10T20:00:00Z"));
-    expect(await missing()).toEqual(treasurer);
-    // The setup checklist only asks once they're left with nothing.
-    expect(await gaps()).toEqual([]);
-    await t.db.delete(positionOverrides);
     expect(await missing()).toEqual([]);
+    await t.db.delete(grants).where(eq(grants.termId, ids.spring));
+    expect((await missing()).map(([who]) => who)).toEqual([
+      "board",
+      "treasurer",
+    ]);
   });
 
   it("looks at the next term from 30 days before it starts, or once it's marked current", async () => {

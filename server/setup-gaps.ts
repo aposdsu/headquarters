@@ -99,7 +99,7 @@ export async function setupGaps(
     treasurerId: string | undefined;
     /** The permissions finishing setup gives each of them. */
     starting: Record<Who, readonly Permission[]>;
-    /** Every term that can't wait, each until it's put right or ends. */
+    /** Every term that can't wait, not only the next. */
     forHome?: boolean;
   },
 ): Promise<Gap[]> {
@@ -215,8 +215,8 @@ export async function setupGaps(
           : !theirs.some((p) =>
               PERMISSIONS.some((q) => positionCan(term.id, p, q.name)),
             ));
-      // Once a term is running, setup asks only about someone left with nothing.
-      if (none || (lacking.length && (forHome || term.startsOn > today))) {
+      // Once a term is running, leaving some out can be the chapter's choice.
+      if (none || (lacking.length && term.startsOn > today)) {
         missing.push({
           who,
           all: nothing,
