@@ -687,6 +687,59 @@ test("Confirm correcting a refused graduation order saves it", async ({
   await expect.poll(() => listed(page)).toEqual([second.name, first.name]);
 });
 
+/** The … menu on an account type's row. */
+const rowMenu = (page: Page, name: string) =>
+  page
+    .getByRole("button", { name: `More for ${name}`, exact: true })
+    .filter({ visible: true })
+    .first();
+
+test("Confirm an account type moved after a refused graduation order shows in its new place", async ({
+  page,
+}) => {
+  // Moving one writes every type's place.
+  const places = await sql<{ id: string; at: number }>(
+    "select id, sort_order as at from account_types",
+  );
+  undo.push(async () => {
+    for (const { id, at } of places) {
+      await sql("update account_types set sort_order = $2 where id = $1", [
+        id,
+        at,
+      ]);
+    }
+  });
+  const { first, second, third } = await openOrder(page);
+  // Next to each other at the end of the list.
+  for (const [i, type] of [first, second, third].entries()) {
+    await sql("update account_types set sort_order = $2 where id = $1", [
+      type.id,
+      100_000 + i,
+    ]);
+  }
+  await page.reload();
+  const y = async (name: string) =>
+    (await rowMenu(page, name).boundingBox())?.y ?? NaN;
+  const expectAbove = (upper: string, lower: string) =>
+    expect
+      .poll(async () => (await y(upper)) < (await y(lower)), {
+        message: `${upper} is above ${lower}`,
+      })
+      .toBe(true);
+  await expectAbove(first.name, second.name);
+  await addToOrder(page, third.name);
+  await sql("update account_types set deleted_at = now() where id = $1", [
+    third.id,
+  ]);
+  await pressRenewing(page, save(page));
+  await expect(page.getByText(REFUSED).first()).toBeVisible();
+
+  await click(rowMenu(page, first.name));
+  await click(page.getByRole("menuitem", { name: "Move down" }));
+  await expect(page.getByText("Moved.", { exact: true })).toBeVisible();
+  await expectAbove(second.name, first.name);
+});
+
 // ---- A save refused for a reason -------------------------------------------------
 
 const settingRows = (names: string[]) =>
