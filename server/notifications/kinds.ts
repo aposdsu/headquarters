@@ -342,17 +342,6 @@ const ROWS = [
     permission: "close-events",
   },
   {
-    id: "paid-more-than-owed",
-    group: "officers",
-    label: "A member has paid more than they owe",
-    push: true,
-    email: true,
-    happenings: ["paid-more-than-owed"],
-    about: "members who have paid more than they owe",
-    feature: "dues",
-    permission: "manage-dues-and-fees",
-  },
-  {
     id: "new-term",
     group: "officers",
     label: "A new term needs you",
@@ -364,6 +353,17 @@ const ROWS = [
     about: "new terms that need you",
     feature: "start-a-term",
     permission: "change-chapter-settings",
+  },
+  {
+    id: "paid-more-than-owed",
+    group: "officers",
+    label: "A member has paid more than they owe",
+    push: true,
+    email: true,
+    happenings: ["paid-more-than-owed"],
+    about: "members who have paid more than they owe",
+    feature: "dues",
+    permission: "manage-dues-and-fees",
   },
 ] as const satisfies readonly Row[];
 

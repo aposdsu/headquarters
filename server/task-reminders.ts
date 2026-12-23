@@ -1,7 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { daysBetween } from "../lib/repeat.ts";
-import { dayDate } from "../lib/term-dates.ts";
+import { dayDate, daysBetween } from "../lib/term-dates.ts";
 import { reachedMembers } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import {

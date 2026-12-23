@@ -1,5 +1,5 @@
 import { asc, eq, like } from "drizzle-orm";
-import { daysBetween } from "../lib/repeat.ts";
+import { daysBetween } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart, chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
