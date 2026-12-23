@@ -98,41 +98,45 @@ export function SegmentedControl<V extends string>({
   disabled?: boolean;
 }) {
   return (
-    <RadioGroup.Root
-      {...field}
-      disabled={disabled}
-      aria-label={label}
-      value={value}
-      onValueChange={(v) => onChange(v as V)}
-      orientation="horizontal"
-      className={cn(
-        "flex w-full rounded-md bg-control-hover",
-        !fill && "md:max-w-80",
-      )}
-    >
-      {options.map((o) => (
-        <RadioGroup.Item
-          key={o.value}
-          value={o.value}
-          disabled={o.disabled}
-          className={cn(
-            "focus-visible:-outline-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-50",
-            "relative flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border border-transparent px-2 text-base leading-6 text-fg-default md:h-10 lg:h-8 lg:text-sm lg:leading-5",
-            // A 44px tap area on phones around the 36px segment.
-            "max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1",
-            "data-[state=checked]:border-border-field data-[state=checked]:font-semibold dark:data-[state=checked]:border-fg-muted",
-            o.tone ? TONE[o.tone] : "data-[state=checked]:bg-canvas",
-          )}
-        >
-          {o.icon && (
-            <o.icon
-              aria-hidden
-              className="mr-2 size-4 shrink-0 text-fg-muted"
-            />
-          )}
-          <span className="truncate">{o.label}</span>
-        </RadioGroup.Item>
-      ))}
-    </RadioGroup.Root>
+    <div className={cn("@container w-full", !fill && "md:max-w-80")}>
+      <RadioGroup.Root
+        {...field}
+        disabled={disabled}
+        aria-label={label}
+        value={value}
+        onValueChange={(v) => onChange(v as V)}
+        orientation="horizontal"
+        className="flex w-full rounded-md bg-control-hover @max-[15.5rem]:flex-wrap @max-[15.5rem]:gap-y-2"
+      >
+        {options.map((o) => (
+          <RadioGroup.Item
+            key={o.value}
+            value={o.value}
+            disabled={o.disabled}
+            className={cn(
+              "focus-visible:-outline-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-50",
+              "relative flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border border-transparent px-2 text-base leading-6 text-fg-default md:h-10 lg:h-8 lg:text-sm lg:leading-5",
+              // With larger text the words may not fit side by side: a segment
+              // keeps its own width, and the next goes under it.
+              "@max-[15.5rem]:h-auto @max-[15.5rem]:min-h-9 @max-[15.5rem]:min-w-fit @max-[15.5rem]:md:min-h-10 @max-[15.5rem]:lg:min-h-8",
+              // A 44px tap area on phones around the 36px segment.
+              "max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1",
+              "data-[state=checked]:border-border-field data-[state=checked]:font-semibold dark:data-[state=checked]:border-fg-muted",
+              o.tone ? TONE[o.tone] : "data-[state=checked]:bg-canvas",
+            )}
+          >
+            {o.icon && (
+              <o.icon
+                aria-hidden
+                className="mr-2 size-4 shrink-0 text-fg-muted"
+              />
+            )}
+            <span className="truncate @max-[15.5rem]:whitespace-normal">
+              {o.label}
+            </span>
+          </RadioGroup.Item>
+        ))}
+      </RadioGroup.Root>
+    </div>
   );
 }
