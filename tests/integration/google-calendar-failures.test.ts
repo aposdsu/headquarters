@@ -1,8 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCalendar, deleteCalendar } from "@/server/actions/calendars.ts";
-import { createEvent, updateEvent } from "@/server/actions/events.ts";
+import {
+  cancelEvent,
+  createEvent,
+  updateEvent,
+} from "@/server/actions/events.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
 import {
   appName,
@@ -868,3 +872,232 @@ it.each(["lacks the permission", "answers 403 forbidden"])(
     ).toEqual([]);
   },
 );
+
+// ---- leaving a public calendar when the new calendar can't be made --------------
+
+/**
+ * Counts the calls that make a calendar, and answers the first `times` of them
+ * with `failure` in place of Google. The rest go through.
+ */
+function onMakes(failure?: () => Response, times = Infinity) {
+  const makes = { calls: 0 };
+  meddle = ({ method, path }) => {
+    if (method !== "POST" || path !== "/calendars") return;
+    makes.calls++;
+    if (failure && makes.calls <= times) return failure();
+  };
+  return makes;
+}
+
+/** Delivers until one delivery has asked Google to make a calendar, and stops there. */
+async function deliverUntilAsked(makes: { calls: number }) {
+  for (let i = 0; i < 4 && !makes.calls; i++) await deliver();
+  expect(makes.calls, "nothing asked for the calendar").toBeGreaterThan(0);
+}
+
+/**
+ * The two kinds of limited calendar an event can be bound for: one someone made
+ * and chose for it, and HQ's own private one, which takes an event that has
+ * been on a limited calendar and is now on one for everyone.
+ */
+const BOUND_FOR = [
+  "a calendar someone chose",
+  "HQ's own private calendar",
+] as const;
+
+/**
+ * An event with a guest, in Google on a calendar anyone can read, then changed
+ * so that it belongs on a limited calendar that isn't in Google yet. Nothing of
+ * the change has been delivered.
+ */
+async function boundFor(kind: (typeof BOUND_FOR)[number]) {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const chosen = kind === "a calendar someone chose";
+  // Passing through this one is what keeps the event off public calendars.
+  const passed = chosen ? null : await calendar("Passed", onlyMe());
+  const id = await event(open);
+  await t.db
+    .insert(eventGuests)
+    .values({ eventId: id, name: "Sam", email: "sam@example.com" });
+  await settle();
+  expect(holders(id)).toEqual(["Open"]);
+  expect(isPublic("Open")).toBe(true);
+  const before = api.changes().length;
+  if (passed) {
+    await edit(id, passed);
+    await edit(id, open);
+  } else await edit(id, await calendar("Board", onlyMe()));
+  const name = chosen ? "Board" : HQ;
+  expect(api.calendar(name), "the calendar isn't made yet").toBeUndefined();
+  const since = () => api.changes().slice(before);
+  return { id, name, since };
+}
+
+const made = (name: string) =>
+  api.calendars().filter((c) => c.summary === name);
+const removalsIn = (changes: ReturnType<typeof api.changes>) =>
+  changes.filter((c) => c.method === "DELETE" && c.path.includes("/events/"));
+const eventsMadeIn = (changes: ReturnType<typeof api.changes>) =>
+  changes.filter((c) => c.method === "POST" && c.path.endsWith("/events"));
+
+/** Off the public calendar, unannounced, and not in Google anywhere while its calendar isn't. */
+async function expectTakenOff(
+  id: string,
+  since: () => ReturnType<typeof api.changes>,
+) {
+  expect(holders(id)).toEqual([]);
+  const removals = removalsIn(since());
+  expect(removals.length).toBeGreaterThan(0);
+  for (const c of removals) expect(c.query.sendUpdates).toBe("none");
+  expect((await left()).length).toBeGreaterThan(0);
+}
+
+/** Google makes the calendar at last: the event goes there, once. */
+async function expectWrittenOnceMade(
+  id: string,
+  name: string,
+  since: () => ReturnType<typeof api.changes>,
+) {
+  meddle = null;
+  await settle();
+  expect(made(name)).toHaveLength(1);
+  expect(holders(id)).toEqual([name]);
+  expect(eventsMadeIn(since()).map((c) => c.query.sendUpdates)).toEqual([
+    "all",
+  ]);
+}
+
+describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
+  it.each([
+    ["403 forbidden", "forbidden"],
+    ["a missing permission", "insufficientPermissions"],
+  ])(
+    "leaves the public calendar in the delivery that Google refuses to make it with %s",
+    async (_, reason) => {
+      const { id, name, since } = await boundFor(kind);
+      const makes = onMakes(() => answer(403, reason));
+
+      await deliverUntilAsked(makes);
+
+      expect(makes.calls).toBe(1);
+      await expectTakenOff(id, since);
+      await expectWrittenOnceMade(id, name, since);
+    },
+  );
+
+  // The client itself asks five times over a 500 or a 429, so that many is one try.
+  it.each([
+    ["a 500", () => failed(500), 5],
+    ["a 429", () => answer(429, "rateLimitExceeded"), 5],
+    ["a 403 quotaExceeded", () => answer(403, "quotaExceeded"), 1],
+    ["no answer", noAnswer, 1],
+  ])(
+    "is moved there, guest's answer and all, when a second try in the same delivery makes it after %s",
+    async (_, failure, asks) => {
+      const { id, name, since } = await boundFor(kind);
+      api.guestAnswers(googleId(id), "sam@example.com", "accepted");
+      const makes = onMakes(failure, asks);
+
+      await deliverUntilAsked(makes);
+
+      expect(makes.calls).toBe(asks + 1);
+      expect(made(name)).toHaveLength(1);
+      expect(holders(id)).toEqual([name]);
+      expect(api.find(googleId(id))!.event.attendees).toEqual([
+        expect.objectContaining({
+          email: "sam@example.com",
+          responseStatus: "accepted",
+        }),
+      ]);
+      // Moved, not removed and made again.
+      expect(removalsIn(since())).toEqual([]);
+      expect(eventsMadeIn(since())).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["a 500", () => failed(500), 5],
+    ["a 429", () => answer(429, "rateLimitExceeded"), 5],
+    ["a 403 quotaExceeded", () => answer(403, "quotaExceeded"), 1],
+    ["no answer", noAnswer, 1],
+  ])(
+    "leaves the public calendar in the delivery where making it fails twice with %s",
+    async (_, failure, asks) => {
+      const { id, name, since } = await boundFor(kind);
+      const makes = onMakes(failure);
+
+      await deliverUntilAsked(makes);
+
+      expect(makes.calls).toBe(2 * asks);
+      await expectTakenOff(id, since);
+      await expectWrittenOnceMade(id, name, since);
+    },
+  );
+
+  it("is still taken off the public calendar by a later delivery when taking it off fails at first", async () => {
+    const { id, name, since } = await boundFor(kind);
+    let removable = false;
+    let asked = 0;
+    meddle = ({ method, path }) => {
+      if (method === "POST" && path === "/calendars") {
+        asked++;
+        return answer(403, "forbidden");
+      }
+      if (!removable && method === "DELETE" && path.includes("/events/"))
+        return failed();
+    };
+
+    for (let i = 0; i < 4 && !asked; i++) await deliver();
+    expect(holders(id)).toEqual(["Open"]);
+    expect((await left()).length).toBeGreaterThan(0);
+
+    removable = true;
+    await deliver();
+    await expectTakenOff(id, since);
+    await expectWrittenOnceMade(id, name, since);
+  });
+
+  it("is moved there with its guest's answer when Google makes it at once", async () => {
+    const { id, name, since } = await boundFor(kind);
+    api.guestAnswers(googleId(id), "sam@example.com", "accepted");
+
+    await settle();
+
+    expect(made(name)).toHaveLength(1);
+    expect(holders(id)).toEqual([name]);
+    expect(api.find(googleId(id))!.event.attendees).toEqual([
+      expect.objectContaining({ responseStatus: "accepted" }),
+    ]);
+    expect(removalsIn(since())).toEqual([]);
+  });
+
+  it("still tells its guests it's off when it was cancelled before the calendar could be made", async () => {
+    const { id, since } = await boundFor(kind);
+    const r = await cancelEvent(t.db, actor, { id, applyTo: "this" });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    onMakes(() => answer(403, "forbidden"));
+
+    for (let i = 0; i < 3; i++) await deliver();
+
+    expect(holders(id)).toEqual([]);
+    const removals = removalsIn(since());
+    expect(removals.length).toBeGreaterThan(0);
+    for (const c of removals) expect(c.query.sendUpdates).toBe("all");
+  });
+});
+
+it("tries once, and leaves the event where it is, when a calendar for everyone can't be made", async () => {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const id = await event(open);
+  await settle();
+  await edit(id, await calendar("Also open", everyone));
+  const makes = onMakes(() => failed(500));
+
+  await deliverUntilAsked(makes);
+
+  expect(makes.calls).toBe(5);
+  expect(holders(id)).toEqual(["Open"]);
+  expect((await left()).length).toBeGreaterThan(0);
+});
