@@ -42,7 +42,7 @@ The migration adds two empty tables and fills in nothing, so the version still r
 
 ### Which term it copies
 
-The term that includes today, or in a break, the last one that did. Dates can change after a term has run, so HQ stores which one that was, in `chapter_settings`, and never works it out from the dates again. It's stored by the daily check, before a change to a term, the time zone or this switch, and again as soon as HQ starts a term, which may be on that term's last day. A term counts only once it has records, because an empty one may have been added by mistake. If the stored term is gone, the new one is left alone.
+The term that includes today, or in a break, the last one that did. Dates can change after a term has run, so HQ stores which one that was, in `chapter_settings`, and never works it out from the dates again. It's stored by the daily check, before a change to a term, the time zone or this switch, and again as soon as HQ starts a term, which may be on that term's last day. A term counts only once it has records, because an empty one may have been added by mistake. If the stored term is gone, and no other has run by the new one's night, the new one is left alone.
 
 One case isn't covered: a term HQ didn't start, first set up by hand on its last day after the 6:00 am check. The next term carries over the one before it, unless one of those changes is saved later that day.
 
@@ -60,11 +60,11 @@ One transaction takes the lock that every change of terms takes, then holds the 
 
 The record of changes says HQ did it, with an entry for each position and each given role, so an admin can see exactly who was carried over. `term_starts` keeps whose change set it off, and `term_start_choices` keeps what was carried and what was left out.
 
+HQ carries over positions and roles that can change permissions, as it does any other. Everywhere else, only someone who can change permissions may change who else can. Here it's HQ's own work, allowed by the admin who switched it on, and it gives nobody anything they didn't have last term. So it isn't refused when the officer who added the term, moved its dates or made it current can't change permissions themselves.
+
 ### What an officer reviewed
 
 What an officer saw when they saved is what happens, so every checkbox is stored, not only the ones they changed. Storing only the changes would bring back someone they left out, if that person's status changed before the start.
-
-HQ carries over positions and roles that can change permissions, as it does any other. Everywhere else, only someone who can change permissions may change who else can. Here it's HQ's own work, allowed by the admin who switched it on, and it gives nobody anything they didn't have last term. So it isn't refused when the officer who added the term, moved its dates or made it current can't change permissions themselves.
 
 ## Consequences
 
