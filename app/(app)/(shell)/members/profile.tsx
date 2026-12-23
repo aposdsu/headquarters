@@ -272,7 +272,7 @@ export function MemberProfile({
           <h1
             id="page-title"
             tabIndex={-1}
-            className="mt-3 text-xl leading-7 font-semibold break-words lg:text-2xl lg:leading-8"
+            className="mt-3 text-xl leading-7 font-semibold wrap-anywhere lg:text-2xl lg:leading-8"
           >
             {p.name}
           </h1>

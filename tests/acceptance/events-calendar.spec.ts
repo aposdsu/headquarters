@@ -3484,6 +3484,16 @@ test("Confirm an event ending at midnight reaches the bottom of the day", async 
   }
 });
 
+/**
+ * A Week day header's name: the words it shows ("Thu 18"), then what it does.
+ * Exact, so it takes no other day's. The words are a box of their own, so
+ * the browser reads a space before the comma.
+ */
+const weekHeaderName = (day: number) =>
+  new RegExp(
+    `^${dayLabel(testMonth(), day).slice(0, 3)} ${day} ?, open in Day view$`,
+  );
+
 /** A phone's own width; on a larger screen, a desktop and then a tablet. */
 const gridWidths = (page: Page) =>
   isPhone(page) ? [page.viewportSize()!.width] : [1280, 900];
@@ -3553,7 +3563,7 @@ for (const count of [4, 8, 30]) {
             });
             await expect(headers).toHaveCount(7);
             const crowded = main(page).getByRole("button", {
-              name: `${dayLabel(testMonth(), 20)}, open in Day view`,
+              name: weekHeaderName(20),
             });
             const need = (await crowded.boundingBox())!.width;
             // Each event and the 2px after it, 2px before, and the day's line.
@@ -3642,7 +3652,7 @@ test("Confirm a day too crowded for the screen opens at its start and scrolls si
       const header =
         view === "week"
           ? main(page).getByRole("button", {
-              name: `${dayLabel(testMonth(), day)}, open in Day view`,
+              name: weekHeaderName(day),
             })
           : null;
       const entry = gridBlock(page, allDay.title);
@@ -3712,8 +3722,30 @@ test("Confirm a day too crowded for the screen opens at its start and scrolls si
       await press("Next");
       await expect(page).not.toHaveURL(new RegExp(`date=${date}`));
       await press("Previous");
-      await expect(page).toHaveURL(new RegExp(`date=${date}`));
-      await expectAtDayStart(page, blocks, `${view}: Previous goes back to it`);
+      if (view === "day") {
+        await expect(page).toHaveURL(new RegExp(`date=${date}`));
+        await expectAtDayStart(page, blocks, "day: Previous goes back to it");
+      } else {
+        // Week moves to a week's Sunday, and the grid opens at its start. The
+        // crowded day is a Thursday.
+        const sunday = day - 4;
+        await expect(page).toHaveURL(
+          new RegExp(`date=${testMonth()}-${sunday}`),
+        );
+        const first = main(page).getByRole("button", {
+          name: weekHeaderName(sunday),
+        });
+        await expect
+          .poll(
+            async () => {
+              const from =
+                (await first.boundingBox())!.x - (await hoursRight(page));
+              return from > -2 && from <= 18 ? "at the start" : `${from}px off`;
+            },
+            { message: "week: opens at the Sunday" },
+          )
+          .toBe("at the start");
+      }
     }
   } finally {
     await closeContext(context);
@@ -3879,6 +3911,13 @@ const placeOf = async (page: Page, words: string) => {
   const [first] = await seen(main(page).getByText(words));
   return { x: first?.x ?? NaN, y: first?.y ?? NaN };
 };
+
+/**
+ * Where the words are, on the screen or carried off it by a drag. For words
+ * that are in one day or month only.
+ */
+const carried = async (page: Page, words: string) =>
+  (await main(page).getByText(words).first().boundingBox())!;
 
 /** The words come to rest here, after whatever settling there is. */
 async function restsAt(page: Page, words: string, at: Point) {
@@ -4135,12 +4174,12 @@ test.describe("Swiping on a phone", () => {
         const touch = await finger(page);
         await touch.down({ x: 340, y: RIGHT.y });
         await touch.move(-100, 0);
-        const first = await placeOf(page, here.title);
+        const first = await carried(page, here.title);
         await touch.move(-60, 0);
         await expect
-          .poll(async () => (await placeOf(page, here.title)).x - first.x)
+          .poll(async () => (await carried(page, here.title)).x - first.x)
           .toBeCloseTo(-60, -0.5);
-        const moved = await placeOf(page, here.title);
+        const moved = await carried(page, here.title);
         expect(moved.y, "it moves only sideways").toBeCloseTo(place.y, 0);
         // The next day is beside it, a day's width along: the screen's, less
         // the hours if they stay put.
@@ -4191,10 +4230,10 @@ test.describe("Swiping on a phone", () => {
       const touch = await finger(page);
       await touch.down({ x: 195, y: 700 });
       await touch.move(0, -150);
-      const first = await placeOf(page, here.title);
+      const first = await carried(page, here.title);
       await touch.move(0, -60);
       await expect
-        .poll(async () => (await placeOf(page, here.title)).y - first.y)
+        .poll(async () => (await carried(page, here.title)).y - first.y)
         .toBeCloseTo(-60, -0.5);
       await expect
         .poll(async () => (await seen(main(page).getByText(next.title))).length)
@@ -4246,6 +4285,29 @@ test.describe("Swiping on a phone", () => {
         await touch.up();
         await expect(page).toHaveURL(new RegExp(`/events/${event.id}$`));
       }
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm tapping an all-day event in Day opens its page", async ({
+    browser,
+  }) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const event = await makeCalendarEvent({
+      calendar,
+      allDay: true,
+      starts: `${isoOf(day)}T00:00`,
+      ends: `${isoOf(day)}T00:00`,
+    });
+    const { context, page } = await asNewMember(browser, "Allday");
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      const box = (await gridBlock(page, event.title).boundingBox())!;
+      const touch = await finger(page);
+      await touch.tap({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      await expect(page).toHaveURL(new RegExp(`/events/${event.id}$`));
     } finally {
       await closeContext(context);
     }

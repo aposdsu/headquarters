@@ -688,12 +688,12 @@ function AppBar() {
   return (
     <header
       data-app-bar
-      className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-[min(0.75rem,3.75vw)] pl-[6px] md:pl-[min(0.75rem,3.75vw)] lg:hidden [@media(max-height:499px)]:static"
+      className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle px-[min(0.75rem,3.75vw)] lg:hidden [@media(max-height:499px)]:static"
     >
       {parent ? (
         <Link
           href={back?.href ?? parent.href}
-          className="ml-1.5 flex min-h-11 items-center gap-1 text-link md:ml-0"
+          className="flex min-h-11 items-center gap-1 text-link"
         >
           <ChevronLeft aria-hidden className="size-5" />
           {back?.label ?? parent.label}
