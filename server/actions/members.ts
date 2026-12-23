@@ -56,6 +56,7 @@ import {
   type ProfileField,
 } from "../profile-fields.ts";
 import { endSessions } from "../sessions.ts";
+import { forgetWrongPasswords } from "../sign-in-limits.ts";
 import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
@@ -579,6 +580,7 @@ export const forcePasswordReset = defineAction({
       .update(accounts)
       .set({ passwordResetForcedAt: now() })
       .where(eq(accounts.id, member.accountId));
+    await forgetWrongPasswords(tx, account.email);
     // Queues the email in this transaction (sendResetPassword in server/auth.ts).
     await createAuth(tx).api.requestPasswordReset({
       body: { email: account.email, redirectTo: "/reset-password" },

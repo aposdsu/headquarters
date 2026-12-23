@@ -47,10 +47,15 @@ export type TwoStepCounts = { everyone: SetUpCounts; admins: SetUpCounts };
 
 /** Something new rules do to people as soon as they're saved. */
 export type TwoStepChange = {
-  /** "members" when turning theirs off leaves the admins' on. */
+  /** "members" when the admins' is on before and after. */
   who: "everyone" | "members" | "admins";
-  /** Those who haven't set it up are held back, or those who have aren't asked. */
-  kind: "require" | "turn-off";
+  /**
+   * Those who haven't set it up are held back, those who have aren't asked any
+   * more, or those who had before it was Off are asked again.
+   */
+  kind: "require" | "turn-off" | "turn-on";
+  /** Turned on by requiring it. */
+  required?: boolean;
   /** Never 0: with nobody to tell about, there's nothing to ask. */
   count: number;
 };
@@ -88,7 +93,30 @@ export function changesToConfirm(
           ];
     },
   );
-  return changes.filter((change) => change.count > 0);
+  return [...changes, ...turnedOn(saved, next, counts)].filter(
+    (change) => change.count > 0,
+  );
+}
+
+/** Who goes from Off to being asked, so what they set up before counts again. */
+function turnedOn(
+  saved: TwoStepSettings,
+  next: TwoStepSettings,
+  counts: TwoStepCounts,
+): TwoStepChange[] {
+  const turnsOn = (setting: keyof TwoStepCounts) =>
+    saved[setting] === "off" && next[setting] !== "off";
+  const setting = turnsOn("everyone") ? "everyone" : "admins";
+  if (!turnsOn(setting)) return [];
+  const membersOnly = setting === "everyone" && !turnsOn("admins");
+  return [
+    {
+      who: membersOnly ? "members" : setting,
+      kind: "turn-on",
+      required: next[setting] === "required",
+      count: counts[setting].setUp - (membersOnly ? counts.admins.setUp : 0),
+    },
+  ];
 }
 
 /** How many backup codes a set holds. */

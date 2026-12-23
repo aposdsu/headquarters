@@ -91,10 +91,10 @@ Sign up at upstash.com as `services@`. Don't create a team: a team's owner can n
    - Name: `Sign-in and password reset`.
    - **If** Request Path **Matches Expression** `^/api/auth/(sign-in|request-password-reset|reset-password)`.
    - **And** Method **Equals** `POST`.
-   - **Then** **Rate Limit**: Fixed Window, 60 seconds, 30 requests, keyed by IP address, and when it's exceeded, **Too Many Requests (429)**.
+   - **Then** **Rate Limit**: Fixed Window, 60 seconds, 600 requests, keyed by IP address, and when it's exceeded, **Too Many Requests (429)**.
    - Save, then press **Review Changes** and **Publish**.
 
-   30 a minute is looser than the app's own limits (3 sign-ins every 10 seconds and 3 reset emails a minute, per address), so in normal use the app's own message comes first, and the firewall only catches floods. Members on the same campus Wi-Fi share one address, which is why it isn't tighter.
+   Members on the same campus Wi-Fi share one address, so a whole meeting signing in at once has to fit. The app has its own limits by account, with its own messages, and the firewall only catches floods.
 
 ## 7. Google Cloud (signing in with Google, email, calendars)
 

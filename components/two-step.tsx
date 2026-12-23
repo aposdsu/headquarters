@@ -26,6 +26,9 @@ export const TOO_MANY = "Too many tries. Try again in a few minutes.";
 // Placeholder copy, not yet worded by the designer.
 export const OFFLINE = "Couldn't sign in. Check your connection and try again.";
 const WRONG_EMAILED = "That code isn't right. Check the email and try again.";
+// Placeholder copy, not yet worded by the designer: the step lasts 10 minutes
+// and allows 5 tries.
+const SIGN_IN_AGAIN = "Sign in again to get a new code.";
 const EXPIRED_EMAILED = "That code has expired. Send another code.";
 /** Seconds between emailed codes. */
 const RESEND_SECONDS = 60;
@@ -126,14 +129,23 @@ function useWait() {
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
-/** Asks Better Auth to email a code; a flash's message when it couldn't. */
-async function sendCode(): Promise<string | undefined> {
+/** Why a code couldn't be emailed: a flash's message, or that the step is over. */
+export function notEmailed(status: number): { flash: string } | "expired" {
+  // Nobody is waiting for a code any more, or they may not have one emailed.
+  if (status === 401 || status === 404) return "expired";
+  if (status === 429) return { flash: TOO_MANY };
+  return {
+    flash:
+      status === 0
+        ? "Couldn't send the code. Check your connection and try again."
+        : "Couldn't send the code. Try again.",
+  };
+}
+
+/** Asks Better Auth to email a code; why it couldn't, if so. */
+async function sendCode() {
   const sent = await postAuth("/two-factor/send-otp", {});
-  if (sent.ok) return undefined;
-  if (sent.status === 429) return TOO_MANY;
-  return sent.status === 0
-    ? "Couldn't send the code. Check your connection and try again."
-    : "Couldn't send the code. Try again.";
+  return sent.ok ? undefined : notEmailed(sent.status);
 }
 
 /** Where an emailed code is. */
@@ -257,7 +269,8 @@ export function CodeStep({
     onEmailed?.("sending");
     const problem = await sendCode();
     sending.current = false;
-    onFlash(problem);
+    if (problem === "expired") return onExpired(SIGN_IN_AGAIN);
+    onFlash(problem?.flash);
     onEmailed?.(problem ? "failed" : "sent");
     if (!problem) startWait();
   }
@@ -287,9 +300,7 @@ export function CodeStep({
     }
     setBusy(false);
     if (result.expired) {
-      // Placeholder copy, not yet worded by the designer: the step lasts 10
-      // minutes and allows 5 tries.
-      onExpired("Sign in again to get a new code.");
+      onExpired(SIGN_IN_AGAIN);
       return;
     }
     onFlash(result.flash);
@@ -517,7 +528,12 @@ export function useEmailedCode(
     onEmailed("sending");
     const problem = await sendCode();
     sending.current = false;
-    onFlash(problem);
+    // Setting up is for someone signed in, so there's no step to run out.
+    onFlash(
+      problem === "expired"
+        ? "Couldn't send the code. Try again."
+        : problem?.flash,
+    );
     onEmailed(problem ? "failed" : "sent");
     if (!problem) startWait();
   }

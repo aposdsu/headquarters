@@ -101,13 +101,14 @@ describe("asking for a reset link", () => {
     expect(await t.db.select().from(outbox)).toHaveLength(before);
   });
 
-  it("refuses a sixth try from one address within 15 minutes", async () => {
-    const from = "198.51.100.77";
-    const statuses = [];
-    for (let i = 0; i < 6; i++) {
-      statuses.push((await ask(`limit-${i}@example.test`, from)).status);
+  it("refuses a sixth try for one account within 15 minutes, wherever it's from, and answers the same with no account", async () => {
+    const id = await member("limit@example.test");
+    for (const email of ["limit@example.test", "no-limit@example.test"]) {
+      const statuses = [];
+      for (let i = 0; i < 6; i++) statuses.push((await ask(email)).status);
+      expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
     }
-    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(await queued(id)).toHaveLength(5);
   });
 });
 
