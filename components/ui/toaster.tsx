@@ -9,12 +9,12 @@ import { notePresses } from "./undo";
 const RING_ROOM = 4;
 
 // How much of the bottom of the screen the fixed bars (tab bar, action bar)
-// take up. Measured, since a bar grows with the phone's text size and the safe
-// area. The page's scrolling leaves that much room too, so a control reached
-// with Tab stops above the bars, or above the window's edge, with room for its
-// focus ring. While a toast shows below desktop width, the
-// page also gets the toast's height plus 8px, so its last control can scroll
-// clear of it.
+// take up, and how much of the top the app bar does. Measured, since a bar
+// grows with the phone's text size and the safe area. The page's scrolling
+// leaves that much room too, so a control reached with Tab stops clear of the
+// bars, or above the window's edge, with room for its focus ring. While a toast
+// shows below desktop width, the page also gets the toast's height plus 8px, so
+// its last control can scroll clear of it.
 function useBottomBars() {
   const [height, setHeight] = useState(0);
   useEffect(() => {
@@ -34,6 +34,16 @@ function useBottomBars() {
         .map((box) => window.innerHeight - box.top);
       const covered = Math.max(0, ...tops);
       setHeight(covered);
+      // The app bar, while it stays at the top. Its back link's name can wrap,
+      // so it's measured too, in place of the height the styles start with.
+      const appBar = document.querySelector("[data-app-bar]");
+      const over =
+        appBar && getComputedStyle(appBar).position === "sticky"
+          ? appBar.getBoundingClientRect().height
+          : 0;
+      const root = document.documentElement.style;
+      if (over) root.setProperty("--app-bar", `${over}px`);
+      else root.removeProperty("--app-bar");
       document.documentElement.style.scrollPaddingBottom = `${covered + RING_ROOM}px`;
       const toast = document.querySelector<HTMLElement>(
         "[data-sonner-toast][data-front=true]",
@@ -52,6 +62,7 @@ function useBottomBars() {
       window.removeEventListener("resize", measure);
       document.body.style.paddingBottom = "";
       document.documentElement.style.scrollPaddingBottom = "";
+      document.documentElement.style.removeProperty("--app-bar");
     };
   }, []);
   return height;

@@ -1414,6 +1414,71 @@ describe("The ci workflow", () => {
       expect(other).not.toMatch(specs);
   });
 
+  it("Confirm a merge queue run never has more than 18 jobs side by side", () => {
+    const { jobs } = workflow("ci.yml");
+    const needs = new Map(
+      [...jobs].map(([id, job]) => {
+        const list = job.match(
+          /^ {4}needs:([ \t]*[\w-]+|\s*\[[^\]]*\]|(\n {6}- [\w-]+)+)/m,
+        )?.[1];
+        return [id, list?.match(/\w[\w-]*/g) ?? []];
+      }),
+    );
+
+    /** How many runners a job takes: one for each combination of its matrix. */
+    const runners = (id: string) => {
+      const matrix = jobs.get(id)!.match(/^ {6}matrix:.*(\n {7,}.*)*/m)?.[0];
+      if (!matrix) return 1;
+      const lists = [...matrix.matchAll(/^ {8}[\w-]+:\s*\[([^\]]*)\]/gm)];
+      const entries = matrix.match(/^ {10}- /gm)?.length ?? 0;
+      expect(
+        Boolean(entries) !== Boolean(lists.length),
+        `${id}: a matrix this test can count, a list of entries or of values`,
+      ).toBe(true);
+      return (
+        entries ||
+        lists.reduce((all, [, list]) => all * list.split(",").length, 1)
+      );
+    };
+
+    // The jobs a queued change runs when everything has changed. Without a
+    // status function, a job is also left out when one it needs was.
+    const outputs = { docs_only: "", screenshots: "true", messages: "true" };
+    const event = { cancelled: false, failed: false, event: "merge_group" };
+    const runs = (id: string): boolean => {
+      const condition = jobs.get(id)!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "true";
+      const waits = /\b(always|cancelled|failure)\s*\(/.test(condition);
+      return (
+        (waits || needs.get(id)!.every(runs)) &&
+        jobRuns(condition, {
+          ...event,
+          needs: Object.fromEntries(
+            [...jobs.keys()].map((other) => [other, { outputs }]),
+          ),
+        })
+      );
+    };
+
+    const after = (id: string): string[] =>
+      needs.get(id)!.flatMap((other) => [other, ...after(other)]);
+    // The largest group of jobs none of which waits for another in it.
+    let most = { count: 0, jobs: [] as string[] };
+    const grow = (rest: string[], group: string[], count: number) => {
+      if (count > most.count) most = { count, jobs: group };
+      rest.forEach((id, i) => {
+        const free = group.every(
+          (one) => !after(id).includes(one) && !after(one).includes(id),
+        );
+        if (free) grow(rest.slice(i + 1), [...group, id], count + runners(id));
+      });
+    };
+    grow([...jobs.keys()].filter(runs), [], 0);
+
+    // The whole suite alone takes 14, so fewer would mean jobs went uncounted.
+    expect(most.count).toBeGreaterThan(14);
+    expect(most.count, most.jobs.join(", ")).toBeLessThanOrEqual(18);
+  });
+
   it("Confirm the merge queue splits each width over more than two runners with every part run", () => {
     const { text } = workflow("ci.yml");
     const parts = new Map<string, { shard: number; shards: number }[]>();
@@ -1697,17 +1762,25 @@ describe("The map from app folders and shared files to specs", () => {
 // jobs it needs. Without a status function, GitHub also requires success().
 function jobRuns(
   condition: string,
-  run: { cancelled: boolean; failed: boolean; event: string },
+  run: {
+    cancelled: boolean;
+    failed: boolean;
+    event: string;
+    needs?: Record<string, { outputs: Record<string, string> }>;
+  },
 ) {
   let expr = condition.replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").trim() || "true";
   if (!/\b(always|cancelled|success|failure)\s*\(/.test(expr))
     expr = `success() && (${expr})`;
+  // A job's name can hold a hyphen, which JavaScript reads as a minus.
+  expr = expr.replace(/\bneeds\.([\w-]+)\./g, 'needs["$1"].');
   const evaluate = new Function(
     "always",
     "cancelled",
     "success",
     "failure",
     "github",
+    "needs",
     `return (${expr});`,
   );
   return Boolean(
@@ -1717,6 +1790,7 @@ function jobRuns(
       () => !run.cancelled && !run.failed,
       () => run.failed,
       { event_name: run.event },
+      run.needs,
     ),
   );
 }
@@ -1918,6 +1992,40 @@ describe("The required ci check", () => {
     const quick = run({ ...neither, quick: "skipped" }, "[1]");
     expect(quick.code, quick.out).toBe(1);
   }, 120_000);
+  it("Confirm the required check counts the messages job, and passes it skipped only when nothing it's made of changed", () => {
+    const { needed, check } = requiredCheck();
+    expect(needed).toContain("messages");
+    expect(ciJob()).toMatch(
+      /^ {10}MESSAGES:\s*\$\{\{\s*needs\.changes\.outputs\.messages\s*\}\}\s*$/m,
+    );
+    const passed = Object.fromEntries(needed.map((id) => [id, "success"]));
+    const run = (result: string, messages: string, event: string) =>
+      check({ ...passed, messages: result }, event, {
+        DOCS_ONLY: "",
+        SCREENSHOTS: "true",
+        SHARDS: "[1]",
+        MESSAGES: messages,
+      });
+
+    for (const event of ["pull_request", "merge_group"]) {
+      const green = run("success", "true", event);
+      expect(green.code, green.out).toBe(0);
+      for (const result of ["skipped", "failure", "cancelled"]) {
+        const r = run(result, "true", event);
+        expect(r.code, `${result}: ${r.out}`).toBe(1);
+        expect(r.out).toContain(`messages didn't pass (${result})`);
+      }
+    }
+    const other = run("skipped", "", "pull_request");
+    expect(other.code, other.out).toBe(0);
+    // Without knowing what changed, a skip says nothing.
+    const unknown = check(
+      { ...passed, changes: "failure", messages: "skipped" },
+      "pull_request",
+      { DOCS_ONLY: "", SCREENSHOTS: "true", SHARDS: "[1]", MESSAGES: "" },
+    );
+    expect(unknown.code, unknown.out).toBe(1);
+  }, 120_000);
 });
 
 describe("The pull request description check", () => {
@@ -1950,5 +2058,190 @@ describe("The pull request description check", () => {
     expect(expressions, group).toEqual(["github.event.pull_request.number"]);
     // A name of its own, so it never cancels another workflow's run.
     expect(group).toMatch(/^[a-z]/i);
+  });
+});
+
+// The messages service is a package of its own in workers/messages/, deployed
+// to Cloudflare. The app never installs, checks or builds it.
+const SERVICE_DIR = "workers/messages";
+
+describe("The messages service's checks", () => {
+  /** The `changes` job's own shell step, run on a made-up list of files. */
+  function changes(files: string[], event = "pull_request") {
+    const job = workflow("ci.yml").jobs.get("changes") ?? "";
+    const step = job.slice(job.indexOf("id: diff"));
+    const lines = step.split("\n");
+    const start = lines.findIndex((line) => /^ {8}run: \|/.test(line));
+    expect(start, "the job lists the changed files").toBeGreaterThan(-1);
+    const body: string[] = [];
+    for (const line of lines.slice(start + 1)) {
+      if (line.trim() && !line.startsWith(" ".repeat(10))) break;
+      body.push(line.slice(10));
+    }
+
+    const dir = tempDir();
+    const slashes = (p: string) => p.replaceAll("\\", "/");
+    const output = path.join(dir, "output");
+    writeFileSync(output, "");
+    const script = path.join(dir, "step.sh");
+    writeFileSync(
+      script,
+      [
+        // Git answers with the made-up change and fetches nothing.
+        'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; fetch) ;; *) return 9 ;; esac; }',
+        ...body,
+      ].join("\n"),
+    );
+    const r = spawnSync(bashPath(), ["-e", slashes(script)], {
+      encoding: "utf8",
+      timeout: 30_000,
+      env: {
+        ...process.env,
+        FILES: files.join("\n"),
+        GITHUB_EVENT_NAME: event,
+        GITHUB_OUTPUT: slashes(output),
+        QUEUE_BASE: "base",
+      },
+    });
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+    return readFileSync(output, "utf8").split(/\r?\n/);
+  }
+
+  it("Confirm CI checks the messages service when it or what it shares with the app changes, and always in the merge queue", () => {
+    for (const file of [
+      `${SERVICE_DIR}/src/index.ts`,
+      `${SERVICE_DIR}/package.json`,
+      "lib/messages/contract.ts",
+      "lib/messages/parts/reactions.ts",
+    ]) {
+      expect(changes([file, "app/page.tsx"]), file).toContain("messages=true");
+    }
+    for (const files of [
+      ["app/page.tsx", "server/db/seed.ts"],
+      ["lib/dates.ts"],
+      ["README.md"],
+    ]) {
+      expect(changes(files), files.join()).not.toContain("messages=true");
+      expect(changes(files, "merge_group"), files.join()).toContain(
+        "messages=true",
+      );
+    }
+  }, 120_000);
+
+  it("Confirm the messages job runs the service's install, lint, typecheck, tests and browser check, only when the change calls for it", () => {
+    const { jobs } = workflow("ci.yml");
+    expect(jobs.get("changes")).toMatch(
+      /^ {6}messages:\s*\$\{\{\s*steps\.diff\.outputs\.messages\s*\}\}/m,
+    );
+    const job = jobs.get("messages");
+    expect(job, "ci.yml has a job named messages").toBeDefined();
+    expect(job).toMatch(/^ {4}needs:\s*\[?\s*changes\b/m);
+    // Whatever a job it waits for did, only the change decides.
+    const condition = job!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "";
+    const runs = (messages: string, failed: boolean, cancelled = false) =>
+      jobRuns(condition, {
+        cancelled,
+        failed,
+        event: "pull_request",
+        needs: { changes: { outputs: { messages } } },
+      });
+    for (const failed of [false, true]) {
+      expect(runs("true", failed), condition).toBe(true);
+      expect(runs("", failed), condition).toBe(false);
+    }
+    expect(runs("true", false, true), "a cancelled run").toBe(false);
+    expect(job).not.toMatch(/continue-on-error/);
+
+    const { commands } = JSON.parse(read("agency.json"));
+    const { scripts } = JSON.parse(read(`${SERVICE_DIR}/package.json`));
+    const run = job!.match(/for key in ([^;]+);/)?.[1].split(/\s+/) ?? [];
+    for (const key of [
+      "messages_install",
+      "messages_lint",
+      "messages_typecheck",
+      "messages_test",
+      "messages_browsers",
+    ]) {
+      expect(run, "the job's commands").toContain(key);
+      expect(commands[key], key).toContain(`--dir ${SERVICE_DIR} `);
+      const script = key.replace("messages_", "");
+      if (script !== "install") expect(scripts, key).toHaveProperty(script);
+    }
+    expect(commands.messages_install).toContain("--frozen-lockfile");
+  });
+
+  it("Confirm one command runs the service on your own computer with the made-up secret in its example file", () => {
+    const { commands } = JSON.parse(read("agency.json"));
+    expect(commands.messages_dev).toBe(`pnpm --dir ${SERVICE_DIR} dev`);
+    const { scripts } = JSON.parse(read(`${SERVICE_DIR}/package.json`));
+    expect(scripts.dev).toContain("wrangler dev --env-file example.vars");
+    const secret = read(`${SERVICE_DIR}/example.vars`).match(
+      /^MESSAGES_SECRET="?([^"\n]+)"?/m,
+    )?.[1];
+    expect(secret).toContain("made-up");
+    expect(secret!.length).toBeGreaterThanOrEqual(32);
+    expect(read("README.md"), "the command is written down").toContain(
+      commands.messages_dev,
+    );
+    // A fresh clone has only what git keeps.
+    const ignored = spawnSync(
+      "git",
+      ["check-ignore", "-q", `${SERVICE_DIR}/example.vars`],
+      { cwd: ROOT },
+    );
+    expect(ignored.status, "example.vars is committed").toBe(1);
+  });
+
+  it("Confirm nothing in workers/messages/ is part of the app's install, type check or build", () => {
+    // Install: the service is its own workspace, with a lockfile of its own.
+    expect(read("pnpm-workspace.yaml")).not.toMatch(/workers/);
+    expect(JSON.parse(read("package.json")).workspaces).toBeUndefined();
+    expect(read("pnpm-lock.yaml")).not.toMatch(/^ {2}workers\//m);
+    expect(existsSync(at(`${SERVICE_DIR}/pnpm-workspace.yaml`))).toBe(true);
+    expect(existsSync(at(`${SERVICE_DIR}/pnpm-lock.yaml`))).toBe(true);
+
+    // Type check, the build's own included: the files TypeScript would read.
+    expect(existsSync(at(`${SERVICE_DIR}/src`)), "the service exists").toBe(
+      true,
+    );
+    const ts = require("typescript") as typeof import("typescript");
+    const config = ts.readConfigFile(at("tsconfig.json"), ts.sys.readFile);
+    const { fileNames } = ts.parseJsonConfigFileContent(
+      config.config,
+      ts.sys,
+      ROOT,
+    );
+    expect(fileNames.length).toBeGreaterThan(100);
+    const inService = (file: string) =>
+      path.relative(ROOT, file).replaceAll("\\", "/").startsWith("workers/");
+    expect(fileNames.filter(inService)).toEqual([]);
+
+    // Build: nothing the app is built from imports the service.
+    const imports = spawnSync(
+      "git",
+      [
+        "grep",
+        "-nE",
+        "(from|import|require)[ (]*[\"'][^\"']*workers/messages",
+        "--",
+        "app",
+        "components",
+        "lib",
+        "server",
+        "scripts",
+        "*.config.ts",
+        "*.config.mjs",
+      ],
+      { cwd: ROOT, encoding: "utf8" },
+    );
+    expect(imports.stdout).toBe("");
+  });
+
+  it("Confirm Cloudflare keeps no record of each call, which would hold its address", () => {
+    const ts = require("typescript") as typeof import("typescript");
+    const file = `${SERVICE_DIR}/wrangler.jsonc`;
+    const { config, error } = ts.parseConfigFileTextToJson(file, read(file));
+    expect(error).toBeUndefined();
+    expect(config.observability?.logs?.invocation_logs).toBe(false);
   });
 });

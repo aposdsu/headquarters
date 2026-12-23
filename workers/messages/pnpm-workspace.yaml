@@ -1,0 +1,5 @@
+# This folder is a package of its own, apart from the app above it. Both tools
+# ship ready-made binaries, so neither needs its install script.
+allowBuilds:
+  esbuild: false
+  workerd: false

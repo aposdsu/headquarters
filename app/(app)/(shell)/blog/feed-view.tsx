@@ -118,11 +118,13 @@ export function FeedView({
 
   return (
     <>
-      <div className="flex items-center gap-2">
+      {/* The search box always has room to type in: when it wouldn't, Filter
+          and Sort go under it together. */}
+      <div className="flex flex-wrap items-center gap-2">
         <form
           role="search"
           onSubmit={(e) => e.preventDefault()}
-          className="min-w-0 flex-1"
+          className="min-w-32 flex-1"
         >
           <label className="relative block">
             <span className="sr-only">Search posts</span>
@@ -141,13 +143,15 @@ export function FeedView({
             />
           </label>
         </form>
-        <FilterButton
-          filters={filters}
-          choices={choices}
-          total={list.total}
-          onChange={change}
-        />
-        <SortButton sort={filters.sort} onSort={(sort) => change({ sort })} />
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <FilterButton
+            filters={filters}
+            choices={choices}
+            total={list.total}
+            onChange={change}
+          />
+          <SortButton sort={filters.sort} onSort={(sort) => change({ sort })} />
+        </div>
       </div>
       <Chips filters={filters} choices={choices} onChange={change} />
       <div

@@ -3,13 +3,20 @@ import { LIMITS } from "../../lib/messages/shapes.ts";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, messagesMemberVersion } from "../db/schema.ts";
-import { stopIfOutOfTime, Waiting, type Handler } from "../jobs/outbox.ts";
+import {
+  stopIfOutOfTime,
+  Waiting,
+  type Handler,
+  type Step,
+} from "../jobs/outbox.ts";
 import { appUrl } from "../jobs/qstash.ts";
+import { resendChats } from "./chats.ts";
 import {
   accessPayload,
   chatPayload,
   memberPayload,
   reportGonePayload,
+  resendPayload,
 } from "./queue.ts";
 import { callMessages, messagesService } from "./service.ts";
 import { loadChatState, loadMemberState } from "./state.ts";
@@ -68,8 +75,9 @@ export async function sendMember(
   return body;
 }
 
-type EachStep = (name: string, fn: () => Promise<void>) => Promise<void>;
-const everyStep: EachStep = (_name, fn) => fn();
+export type EachStep = Step;
+/** For a try outside any delivery, which has no steps to skip. */
+export const everyStep: EachStep = (_name, fn) => fn();
 
 /** Sends these members' states, one after another. */
 export async function sendMembers(
@@ -118,6 +126,11 @@ export const reportGoneJob: Handler = async ({ payload }) => {
     about: reportId,
     body: null,
   });
+};
+
+export const resendJob: Handler = async ({ payload, step, db }) => {
+  serviceNow();
+  await resendChats(db, resendPayload.parse(payload), { step });
 };
 
 /** The room photos and files may take, in gigabytes, until the system admin sets it. */

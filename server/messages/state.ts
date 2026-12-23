@@ -136,14 +136,21 @@ export async function loadMemberState(
     { memberId },
     "messages",
   );
-  const devices = await db
-    .select({
-      endpoint: pushSubscriptions.endpoint,
-      p256dh: pushSubscriptions.p256dh,
-      auth: pushSubscriptions.auth,
-    })
-    .from(pushSubscriptions)
-    .where(eq(pushSubscriptions.memberId, memberId));
+  // Nothing is pushed to someone who can't use Messages, so their devices stay
+  // in HQ. So does their name, unless it's in a chat that others still read.
+  const devices = !mayUse
+    ? []
+    : await db
+        .select({
+          endpoint: pushSubscriptions.endpoint,
+          p256dh: pushSubscriptions.p256dh,
+          auth: pushSubscriptions.auth,
+        })
+        .from(pushSubscriptions)
+        .where(eq(pushSubscriptions.memberId, memberId));
+  const named =
+    mayUse ||
+    (await db.$count(chatMembers, eq(chatMembers.memberId, memberId))) > 0;
   const [choice] = await db
     .select({ enabled: notificationChoices.enabled })
     .from(notificationChoices)
@@ -160,7 +167,7 @@ export async function loadMemberState(
     .where(eq(messageSendingOff.memberId, memberId));
   return {
     version,
-    name,
+    name: named ? name : "",
     mayUse,
     maySend: !off,
     showSeen,

@@ -4,6 +4,7 @@ import { id, line } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { resendChats } from "./chats.ts";
 import { closeConnections, sendChat, sendMembers } from "./jobs.ts";
 import { messagesService } from "./service.ts";
 
@@ -16,6 +17,7 @@ export const MESSAGES_CHAT = "messages-chat";
 export const MESSAGES_MEMBER = "messages-member";
 export const MESSAGES_ACCESS = "messages-access";
 export const MESSAGES_SETTINGS = "messages-settings";
+export const MESSAGES_RESEND = "messages-resend";
 export const MESSAGES_FOLLOW = "messages-follow";
 export const MESSAGES_REPORT_GONE = "messages-report-gone";
 
@@ -27,10 +29,7 @@ export const accessPayload = memberPayload.extend({
 
 export const reportGonePayload = z.object({ reportId: id });
 
-export const followPayload = z.object({
-  lost: z.array(id),
-  gained: z.array(id),
-});
+export const resendPayload = memberPayload.extend({ every: z.boolean() });
 
 const queue = async (
   tx: Database,
@@ -42,6 +41,18 @@ const queue = async (
   if (!messagesService()) return;
   await queueSideEffect(tx, { key: `${kind}:${key}`, kind, payload }, tryNow);
 };
+
+// What a transaction has already queued of the jobs that read the state when
+// they run: once is enough, however many of its changes ask for it.
+const askedIn = new WeakMap<object, Set<string>>();
+function firstAsk(tx: Database, kind: string, payload: unknown): boolean {
+  const asked = askedIn.get(tx) ?? new Set();
+  askedIn.set(tx, asked);
+  const what = `${kind} ${JSON.stringify(payload)}`;
+  if (asked.has(what)) return false;
+  asked.add(what);
+  return true;
+}
 
 /** How long a try waits for the service before it's left to a delivery. */
 export const TRY_MS = 5_000;
@@ -82,12 +93,12 @@ export async function queueMembers(
   key?: string,
 ) {
   if (memberIds.length === 0) return;
-  await queue(
-    tx,
-    MESSAGES_MEMBER,
-    { memberIds: [...memberIds] } satisfies z.input<typeof memberPayload>,
-    key,
-    (db) => sendMembers(db, memberIds, { timeoutMs: TRY_MS }),
+  const payload = { memberIds: [...memberIds] } satisfies z.input<
+    typeof memberPayload
+  >;
+  if (!key && !firstAsk(tx, MESSAGES_MEMBER, payload)) return;
+  await queue(tx, MESSAGES_MEMBER, payload, key, (db) =>
+    sendMembers(db, memberIds, { timeoutMs: TRY_MS }),
   );
 }
 
@@ -110,19 +121,36 @@ export async function queueAccessEnded(
   );
 }
 
-/** Whoever gained or lost Messages, for the app to tell the service about, whether or not this copy has one. */
-export async function queueFollow(
+/**
+ * Sends the one-to-ones these members are in again, or with `every` each chat
+ * they are or were in.
+ */
+export async function queueResend(
   tx: Database,
-  lost: string[],
-  gained: string[],
+  memberIds: readonly string[],
+  { every = false, key }: { every?: boolean; key?: string } = {},
 ) {
-  if (lost.length + gained.length === 0) return;
-  await queueSideEffect(tx, {
+  if (memberIds.length === 0) return;
+  const payload = { memberIds: [...memberIds], every } satisfies z.input<
+    typeof resendPayload
+  >;
+  if (!key && !firstAsk(tx, MESSAGES_RESEND, payload)) return;
+  await queue(tx, MESSAGES_RESEND, payload, key, (db) =>
+    resendChats(db, payload, { timeoutMs: TRY_MS }),
+  );
+}
+
+/**
+ * A switch was changed from someone's computer, which knows neither whether the
+ * app has a messages service nor what a switch nobody set means there. So it's
+ * queued whatever this copy has, and the app works out who it's on for.
+ */
+export const queueFollow = (tx: Database) =>
+  queueSideEffect(tx, {
     key: `${MESSAGES_FOLLOW}:${crypto.randomUUID()}`,
     kind: MESSAGES_FOLLOW,
-    payload: { lost, gained } satisfies z.input<typeof followPayload>,
+    payload: {},
   });
-}
 
 /** Has the service delete what it kept for a report HQ no longer has. */
 export const queueReportGone = (tx: Database, reportId: string) =>
