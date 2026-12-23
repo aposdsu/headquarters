@@ -98,6 +98,28 @@ async function setSignUpsOpen(eventId: string, when: "later" | "already") {
     })
     .where(eq(events.id, eventId));
 }
+/** Narrows who can sign up to one person who isn't in the test, or lifts it. */
+async function setSignUpsFor(
+  eventId: string,
+  who: "someone-else" | "everyone",
+) {
+  const [other] = who === "everyone" ? [] : await people(tag(), 1, "Only");
+  await getDb()
+    .update(events)
+    .set({
+      whoCanSignUp: other
+        ? {
+            accountTypeIds: [],
+            groupIds: [],
+            positionIds: [],
+            memberIds: [other.id],
+          }
+        : null,
+    })
+    .where(eq(events.id, eventId));
+}
+const PASSED_OVER =
+  "It's for some members only now. You keep your place on the waiting list in case that changes.";
 const MAIN = (page: Page) => page.getByRole("main");
 const visible = (l: Locator) => l.filter({ visible: true }).first();
 const dialog = (page: Page, name: string | RegExp) =>
@@ -236,7 +258,35 @@ test("Confirm a member of a full event sees how many are waiting, joins the wait
     expect(await waitingIds(ev.id)).toEqual([early!.id, me.member.id]);
     await shot(page, testInfo, "on-the-waiting-list");
 
+    // Who can sign up is narrowed while they wait: they keep their place, and
+    // aren't counted out in line.
+    await setSignUpsFor(ev.id, "someone-else");
+    await page.reload();
+    await expect(
+      visible(page.getByText("You can't sign up for this event")),
+    ).toBeVisible();
+    await expect(visible(page.getByText(PASSED_OVER))).toBeVisible();
+    await expect(visible(control(page, "Leave waiting list"))).toBeVisible();
+    await expect(
+      page.getByText(/You're \d+\w\w (in line|on the waiting list)/),
+    ).toHaveCount(0);
+    for (const name of ["Sign up", "Join waiting list"]) {
+      await expect(control(page, name).filter({ visible: true })).toHaveCount(
+        0,
+      );
+    }
+    await shot(page, testInfo, "passed-over");
+
     await click(visible(control(page, "Leave waiting list")));
+    // Off the list, there's no place to tell them about.
+    await expect(
+      visible(page.getByText("It's for some members only.", { exact: true })),
+    ).toBeVisible();
+    await expect(page.getByText(PASSED_OVER)).toHaveCount(0);
+    expect(await waitingIds(ev.id)).toEqual([early!.id]);
+
+    await setSignUpsFor(ev.id, "everyone");
+    await page.reload();
     await expect(visible(control(page, "Join waiting list"))).toBeVisible();
     expect(await waitingIds(ev.id)).toEqual([early!.id]);
   } finally {
@@ -423,9 +473,12 @@ test("Confirm a member with a spot held for them is told so with the date they m
 
     // A held spot runs out whether or not sign-ups are open, so it looks the
     // same before they are, and can be taken.
+    // Nor does narrowing who can sign up take it from them.
     await setSignUpsOpen(ev.id, "later");
+    await setSignUpsFor(ev.id, "someone-else");
     await page.reload();
     await expectHeld();
+    await expect(page.getByText(/some members only/)).toHaveCount(0);
     await expect(page.getByText(/Sign-ups (aren't )?open/)).toHaveCount(0);
     await shot(page, testInfo, "spot-held");
 
@@ -642,6 +695,15 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
       await expect(row, where).not.toContainText(/signed up/i);
     }
   };
+  /** A held spot's row says when it must be taken by; a place in line doesn't. */
+  const acceptBy = async (scope: Locator, where: string) => {
+    const row = (ev: { t: string }) =>
+      scope.getByRole("listitem").filter({ hasText: title(ev) });
+    await expect(row(held), where).toContainText(
+      /Accept it by \d{1,2}:\d\d\s[AP]M \w{3}, \w{3} \d{1,2}/,
+    );
+    await expect(row(waiting), where).not.toContainText("Accept it by");
+  };
   const block = (name: string) =>
     MAIN(page)
       .locator("section")
@@ -650,6 +712,7 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
   const home = async (where: string) => {
     await page.goto("/");
     await labelled(block("My upcoming events"), where);
+    await acceptBy(block("My upcoming events"), where);
     const canSignUp = block("Events you can sign up for");
     for (const [ev] of places) {
       await expect(canSignUp.getByText(title(ev)), where).toHaveCount(0);
@@ -664,17 +727,18 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
       ).toBeVisible();
       await closeFilter(page);
     } else {
-      await labelled(
-        page
-          .getByRole("complementary")
-          .getByRole("region", { name: "Your sign-ups, 2" }),
-        "box",
-      );
+      const box = page
+        .getByRole("complementary")
+        .getByRole("region", { name: "Your sign-ups, 2" });
+      await labelled(box, "box");
+      await acceptBy(box, "box");
     }
   };
   const chosen = async (where: string) => {
     await page.goto("/events?view=list&date=2030-03-01&show=signed-up");
     await labelled(main(page), where);
+    // Phones have no box: the list they choose is Your sign-ups.
+    if (isPhone(page)) await acceptBy(main(page), where);
     await expect(main(page).getByText(title(free))).toHaveCount(0);
   };
 
@@ -855,6 +919,18 @@ test("Confirm the popover for a waiting-list place says which place and offers L
     ).toBeVisible();
     await s.offers("Leave waiting list");
     await shot(s.page, testInfo, "popover-waiting");
+
+    await setSignUpsFor(s.ev.id, "someone-else");
+    await s.page.reload();
+    await clickUntil(s.entry, () => expect(s.popover).toBeVisible());
+    await expect(
+      s.popover.getByText(PASSED_OVER, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      s.popover.getByText(/You're \d+\w\w |You can't sign up|spots taken/),
+    ).toHaveCount(0);
+    await s.offers("Leave waiting list");
+    await shot(s.page, testInfo, "popover-passed-over");
 
     await click(s.button("Leave waiting list"));
     await expect.poll(s.mine).toEqual({ signedUp: 0, waiting: 0 });
