@@ -1,5 +1,6 @@
 import { and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -267,10 +268,10 @@ const IMPORT_WAIT_MS = 12_000;
  * takes the lock on who can change permissions, within the same time.
  */
 async function takeImportTurn(tx: Database, saves = false) {
-  const until = Date.now() + IMPORT_WAIT_MS;
+  const until = now().getTime() + IMPORT_WAIT_MS;
   const within = () =>
     tx.execute(
-      sql`select set_config('lock_timeout', ${`${Math.max(until - Date.now(), 1)}ms`}, true)`,
+      sql`select set_config('lock_timeout', ${`${Math.max(until - now().getTime(), 1)}ms`}, true)`,
     );
   try {
     await within();
