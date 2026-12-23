@@ -10,6 +10,7 @@ import {
   isNull,
   ne,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
@@ -1736,6 +1737,35 @@ const noteFields = {
   noteForEveryone: z.boolean().optional(),
 };
 
+/** Changes the note on someone's sign-up. Answers whether it said something else. */
+async function changeNote(
+  tx: Database,
+  eventId: string,
+  memberId: string,
+  { note, noteForEveryone }: { note?: string; noteForEveryone?: boolean },
+): Promise<boolean> {
+  const to = {
+    note: note || null,
+    noteForEveryone: noteForEveryone ?? false,
+  };
+  const changed = await tx
+    .update(eventSignUps)
+    .set(to)
+    .where(
+      and(
+        eq(eventSignUps.eventId, eventId),
+        eq(eventSignUps.memberId, memberId),
+        isNull(eventSignUps.cancelledAt),
+        or(
+          sql`${eventSignUps.note} is distinct from ${to.note}`,
+          ne(eventSignUps.noteForEveryone, to.noteForEveryone),
+        ),
+      ),
+    )
+    .returning({ memberId: eventSignUps.memberId });
+  return changed.length > 0;
+}
+
 export const signUpForEvent = defineAction({
   name: "events.sign-up",
   input: z.object({ id: z.uuid(), ...noteFields }),
@@ -1743,9 +1773,14 @@ export const signUpForEvent = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const event = await openForSignUps(tx, input.id, actor.memberId, true);
-    // Signing up again is safe: a retry finds it done and changes nothing.
+    // Signing up again is safe: a retry finds it done. A note that came with it
+    // is the one they want now, though: the first try's answer may never have
+    // come, and they changed it since. Without one, the note there is stays.
     if (event.signedUpIds.includes(actor.memberId)) {
-      return { id: event.id, title: event.title, added: false };
+      const noteChanged =
+        input.note !== undefined &&
+        (await changeNote(tx, event.id, actor.memberId, input));
+      return { id: event.id, title: event.title, added: false, noteChanged };
     }
     // They can be removed from the chapter while this is on its way.
     if (!(await holdMembership(tx, [actor.memberId])).length) {
@@ -1771,12 +1806,19 @@ export const signUpForEvent = defineAction({
       });
     await leaveForSignUpList(tx, event.id, actor.memberId);
     await queueMemberCopy(tx, event.id, actor.memberId);
-    return { id: event.id, title: event.title, added: true };
+    return {
+      id: event.id,
+      title: event.title,
+      added: true,
+      noteChanged: false,
+    };
   },
   audit: (_input, event) =>
-    event.added
+    event.added || event.noteChanged
       ? {
-          summary: "Signed up for an event",
+          summary: event.added
+            ? "Signed up for an event"
+            : "Changed a sign-up note",
           recordType: "event",
           recordId: event.id,
           recordName: event.title,
