@@ -619,9 +619,8 @@ describe("Keeping uploaded files private", () => {
     const unfinished = await w.upload(w.ana, task, { confirm: false });
     const elsewhere = await w.upload(w.ana, other);
     const gone = await w.upload(w.ana, task);
-    const removed = await w.files.deleteFile(w.db, w.who(w.ana), {
+    const removed = await w.actions.discardTaskUpload(w.db, w.who(w.ana), {
       fileId: gone,
-      reason: "Changed my mind",
     });
     expect(removed.ok, messages(removed)).toBe(true);
     const own = await w.files.requestUpload(w.db, w.who(w.ana), {
