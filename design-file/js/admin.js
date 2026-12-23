@@ -507,7 +507,7 @@
   function gAccount(ctx, kind, state, ro, o) {
     o = o || {};
     var d = isD(ctx), acc = G_ACC[kind];
-    var addr = o.to || acc[2], title = acc[1], what = acc[3];
+    var addr = o.now || o.to || acc[2], title = acc[1], what = acc[3];
     var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), wrong: U.lbl('danger', 'Wrong account'), perm: U.lbl('attention', 'Needs reconnecting'), noaddr: U.lbl('', 'Not set up'), none: U.lbl('', 'Not connected'), connecting: '' }[state];
     var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : state === 'wrong' ? 'Connected as ' + (o.to ? acc[2] : 'priya.raman@aposdsu.org') + ', not ' + addr + '.' : state === 'perm' ? 'HQ needs a permission it didn’t ask for before.' : '';
     var waiting = state === 'broken' || state === 'wrong' ? '<div class="row-meta ad-bad">' + acc[4] + '</div>' : '';
@@ -522,21 +522,23 @@
     st = st || {};
     var send = st.send || 'connected', cal = st.cal || 'connected', files = st.files || 'connected';
     var flash = st.flash === 'wrong' ? U.flash('danger', 'You signed in as priya.raman@aposdsu.org. Sign in as ' + SEND + ' to connect the sending account.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' })
+      : st.flash === 'making' ? U.flash('info', 'HQ is making its calendars again in events@app.aposdsu.org.', '3 of 8 are ready. Each one’s new link shows on its page when it is.')
+      : st.flash === 'oldcals' ? U.flash('attention', 'Delete the old calendars in Google.', 'Chapter meetings, Service, Fellowship and 5 more are still in ' + CALA + '. They don’t update anymore, and anyone who added one still sees it. HQ can’t delete them, so sign in to Google Calendar as ' + CALA + ' and delete them there.', { extra: '<div class="btn-row" style="margin-top:8px;align-items:center;gap:16px">' + U.btn('I’ve deleted them', { size: bsz(ctx), act: 'rs:ch-google:flash:' }) + '<a href="#" class="ul">Open Google Calendar</a></div>' })
       : st.flash === 'cancelled' ? U.flash('attention', 'Google wasn’t connected. Connect it when you’re ready.')
       : st.flash === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) : null;
     // The addresses (DESIGN.md › Google connection › Account addresses). st.to: the sending account's new address, saved ; st.typed: what's typed
     // over it ; st.err: bad | cleared ; st.view: someone who can only see them ; st.ask: send | cal | files | two
     var to = { send: 'mail@app.aposdsu.org', cal: 'events@app.aposdsu.org', files: 'uploads@app.aposdsu.org' };
     var stops = { send: 'Emails wait until you connect ', cal: 'Calendar changes wait until you connect ', files: 'Uploads to shared files are off until you connect ' };
-    var also = { send: '.', cal: '. The calendars HQ already made stay in ' + CALA + ', where HQ can’t update them anymore.', files: ' and the system admin chooses their folder again.' };
-    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send, false, { to: st.to ? to.send : null, view: st.view }) + gAccount(ctx, 'cal', cal, false, { view: st.view }) + gAccount(ctx, 'files', files, false, { view: st.view }) });
+    var also = { send: '.', cal: '. Then HQ makes all its calendars again there, with new links, so anyone who added one has to add it again. The old ones stay in ' + CALA + ' and stop updating. HQ can’t delete them, so you’ll do that in Google.', files: ' and the system admin chooses their folder again.' };
+    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send, false, { to: st.to ? to.send : null, view: st.view }) + gAccount(ctx, 'cal', cal, false, { view: st.view, now: st.flash === 'making' || st.flash === 'oldcals' ? to.cal : null }) + gAccount(ctx, 'files', files, false, { view: st.view }) });
     var b = null, overlay = '';
-    if (st.view) body += '<p class="t-small muted" style="margin-top:8px">You need Change chapter settings to change these addresses.</p>';
+    if (st.view) body += '<p class="t-small muted" style="margin-top:8px">You also need Change chapter settings to change these addresses.</p>';
     else {
-      var state = { send: send, cal: cal, files: files }, bad = st.err === 'bad' ? 'Enter an email address, like name@example.com.' : st.err === 'cleared' ? 'HQ uses this account, so it needs an address. To switch accounts, type the new one.' : null;
+      var state = { send: send, cal: cal, files: files }, bad = st.err === 'bad' ? 'Enter an email address, like name@example.com.' : st.err === 'cleared' ? 'An address can’t be removed, only changed. Type the new one.' : null;
       var addrF = function (kind, ph) {
         var hit = bad && kind === (st.err === 'bad' ? 'cal' : 'send'), asked = st.ask === kind || (st.ask === 'two' && kind !== 'files');
-        return U.field({ label: G_ACC[kind][1], inp: { value: hit ? (st.err === 'bad' ? 'calendar' : '') : asked || (st.to && kind === 'send') ? to[kind] : state[kind] === 'noaddr' ? '' : G_ACC[kind][2], ph: ph, state: hit ? 'error' : '' }, err: hit ? bad : null });
+        return U.field({ label: G_ACC[kind][1], inp: { value: hit ? (st.err === 'bad' ? 'calendar' : '') : asked || (st.to && kind === 'send') || (kind === 'cal' && (st.flash === 'making' || st.flash === 'oldcals')) ? to[kind] : state[kind] === 'noaddr' ? '' : G_ACC[kind][2], ph: ph, state: hit ? 'error' : '' }, err: hit ? bad : null });
       };
       b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving, 'chapter');
       body += '<div style="margin-top:32px"><h2 class="t-section">Account addresses</h2><p class="t-small muted measure" style="margin:4px 0 16px">The Google account HQ signs in as for each job. Save an address, then connect the account above.</p><div class="form ad-form">' +
