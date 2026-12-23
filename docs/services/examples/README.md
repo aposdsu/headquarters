@@ -44,26 +44,11 @@ One file for each case. **The tests don't use them yet.** The first test or mock
 | `github/issue-filed-without-its-label.json` | built | H1: labels are dropped without saying so |
 | `github/issue-filed.json` | published | H1, shortened |
 | `github/token.json` | published | H2, shortened, with GitHub's sample token replaced |
-| `gmail/error-400-bad-request.json` | published | S1 |
-| `gmail/error-401-invalid-token.json` | published | S1 |
-| `gmail/error-403-gmail-turned-off.json` | published | S1 |
-| `gmail/error-403-project-daily-limit.json` | published | S1 |
-| `gmail/error-403-too-fast-for-user.json` | published | S1 |
-| `gmail/error-403-too-fast.json` | published | S1 |
-| `gmail/error-500.json` | published | S1 |
-| `gmail/list-last-page.json` | built | Shape from S13 |
-| `gmail/list-more-pages.json` | built | Shape from S13 |
-| `gmail/notice-blocked-as-spam.eml` | built | Layout from S16, sender and subject from S6, status from S17. X-Failed-Recipients has no source |
-| `gmail/notice-inbox-full.eml` | built | Layout from S16, sender and subject from S6, status from S17. X-Failed-Recipients has no source |
-| `gmail/notice-no-such-address.eml` | built | Layout from S16, sender and subject from S6, status from S17. X-Failed-Recipients has no source |
-| `gmail/notice-one-failed-one-still-trying.eml` | built | Two people with different results, as in the second example of S16. No X-Failed-Recipients on purpose |
-| `gmail/notice-server-never-answered.eml` | built | Layout from S16, sender and subject from S6, status from S17. X-Failed-Recipients has no source |
-| `gmail/send-ok.json` | built | Fields from S10. Which ones a send returns is unknown |
-| `google-sign-in/error-access-ended.json` | built | S4 names the code, S20 gives the shape. Status and any description unknown |
+| `google-sign-in/error-access-ended.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
 | `google-sign-in/error-code-already-used.json` | built | G2 names the code, G6 gives the shape |
-| `google-sign-in/error-wrong-client-secret.json` | built | S4 names the code, S20 gives the shape. Status and any description unknown |
+| `google-sign-in/error-wrong-client-secret.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
 | `google-sign-in/id-token-claims.json` | published | G1. `email_verified` is text in Google's example |
-| `google-sign-in/token-ok.json` | published | S4 |
+| `google-sign-in/token-ok.json` | published | G2 |
 | `google-sign-in/token-one-permission-unticked.json` | built | Fields from G1. `gmail.readonly` was asked for and left out |
 | `google-sign-in/userinfo.json` | built | Fields from G1. Whether `email_verified` is text or not is unknown |
 | `neon/error.json` | built | Fields from N1 |
@@ -86,6 +71,6 @@ One file for each case. **The tests don't use them yet.** The first test or mock
 | `web-push/apple-vapid-pk-hash-mismatch.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
 | `web-push/mozilla-error.json` | published | P6 |
 
-**Missing on purpose,** because no source shows them: any 429 from Gmail, a refused permission from Gmail or Calendar, an empty list from Gmail, and a notice about our own sending limit. The letter and number is the source, listed at the end of its page: S `gmail.md`, C `chapter-calendars.md`, Q `qstash.md`, P `web-push.md`, G `google-sign-in.md`, D `drive.md`, R `r2.md`, H `github.md`, N `neon.md`, T `posthog.md`.
+**Missing on purpose,** because no source shows it: a refused permission from Calendar. The letter and number is the source, listed at the end of its page: C `chapter-calendars.md`, Q `qstash.md`, P `web-push.md`, G `google-sign-in.md`, D `drive.md`, R `r2.md`, H `github.md`, N `neon.md`, T `posthog.md`.
 
 The examples marked "published" keep their owner's terms: Google's developer pages are under CC BY 4.0 with code samples under Apache 2.0, GitHub's and Cloudflare's documentation under CC BY 4.0. Mozilla's comes from its Autopush documentation, and Neon's from its OpenAPI file.
