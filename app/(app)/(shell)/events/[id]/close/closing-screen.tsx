@@ -761,9 +761,11 @@ function Attendance({
               </li>
             )}
             {rows.map((row) => (
+              // A phone draws a row only once it's near the screen, so a long
+              // list opens sooner. It's still found, read out and printed.
               <li
                 key={row.memberId}
-                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:@min-[36rem]:flex-row md:@min-[36rem]:flex-wrap md:@min-[36rem]:items-center md:@min-[36rem]:gap-3"
+                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 [contain-intrinsic-size:auto_7.5rem] [content-visibility:auto] last:border-b-0 md:min-h-16 md:@min-[36rem]:flex-row md:@min-[36rem]:flex-wrap md:@min-[36rem]:items-center md:@min-[36rem]:gap-3 print:[content-visibility:visible]"
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3 md:@min-[36rem]:min-w-44">
                   <MemberAvatar
