@@ -328,7 +328,23 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
   await shot(page, testInfo, "adjusted-member-picked-again");
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await expectNoDialog(page);
-  // What's been typed stays when the choice changes to an adjusted member.
+  // Editing what an adjusted member has doesn't carry it to someone else: both
+  // fields start empty, so nobody's amount or reason is saved on another member.
+  await openAdjust();
+  await pick(w.a.lastName);
+  await expectAdjusted(dialog);
+  await dialog.getByLabel("Reason").fill("Edited reason");
+  await clear();
+  await pick(w.b.lastName);
+  await expect(
+    dialog.getByText(`Required now: 15h, from ${w.base}.`, { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Required this term")).toHaveValue("");
+  await expect(dialog.getByLabel("Reason")).toHaveValue("");
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expectNoDialog(page);
+  // What's been typed into empty fields stays when the choice changes, to an
+  // adjusted member and on to a third.
   await openAdjust();
   await pick(w.b.lastName);
   await dialog.getByLabel("Required this term").fill("2h");
@@ -336,6 +352,10 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
   await clear();
   await pick(w.a.lastName);
   await expect(dialog.getByText(without, { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Required this term")).toHaveValue("2h");
+  await expect(dialog.getByLabel("Reason")).toHaveValue("Typed first");
+  await clear();
+  await pick(w.c.lastName);
   await expect(dialog.getByLabel("Required this term")).toHaveValue("2h");
   await expect(dialog.getByLabel("Reason")).toHaveValue("Typed first");
   await click(dialog.getByRole("button", { name: "Cancel" }));
