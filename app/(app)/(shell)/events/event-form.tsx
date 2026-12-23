@@ -24,6 +24,7 @@ import {
   MemberPicker,
   PickOne,
   type PickableMember,
+  wrongChoiceId,
 } from "@/components/member-picker";
 import {
   RichTextEditor,
@@ -527,7 +528,9 @@ const TIME_FIELDS: Record<string, string> = {
   open: "event-signUpsOpen-time",
   lock: "event-signUpsLock-time",
 };
-/** The field an error is about. */
+/** The field an error is about, by its key and message. */
+type FieldFor = (key: string, message: string) => string;
+
 function fieldFor(key: string, message: string, typos: Set<string>) {
   if (key === "times") {
     const typo = Object.keys(TIME_FIELDS).find((t) => typos.has(t));
@@ -811,6 +814,15 @@ function FormBody({
   // once that's drawn.
   const [focusOn, setFocusOn] = useState<{ id: string } | null>(null);
   const focusWrong = useRefusedField();
+  /** Every field with an error is on Event details. */
+  const showWrong = (errors: Errors) => {
+    setTab("details");
+    const wrong = Object.entries(errors).filter(([key]) => key !== "");
+    // Refused as a whole, it's the message at the top.
+    focusWrong(
+      ...(wrong.length ? wrong.map((e) => fieldOf(...e)) : ["event-refused"]),
+    );
+  };
   // Comes back with what was typed after signing in again: what's typed was
   // changed from this, not from the event as it is by then.
   const loadedRef = useRef<HTMLSpanElement>(null);
@@ -882,6 +894,12 @@ function FormBody({
       ];
     }),
   );
+
+  const [outsideFirst] = Object.keys(outside);
+  const fieldOf: FieldFor = (key, message) =>
+    key === "whoCanSignUp" && outsideFirst
+      ? wrongChoiceId(outsideFirst)
+      : fieldFor(key, message, typos);
 
   // Who the Find a time map counts: those who can sign up, or everyone who can
   // see it when that's left open, which is everyone with an account type.
@@ -1137,13 +1155,8 @@ function FormBody({
     setChecked(true);
     setRefused({});
     setCaughtUp([]);
-    const wrong = Object.entries(found);
-    if (wrong.length) {
-      // Every field with an error is on Event details.
-      setTab("details");
-      focusWrong(
-        ...wrong.map(([key, message]) => fieldFor(key, message, typos)),
-      );
+    if (Object.keys(found).length) {
+      showWrong(found);
       return;
     }
     // A date of a series asks which dates the change reaches, and then
@@ -1530,16 +1543,17 @@ function FormBody({
       if (parts.length && !result.now) {
         // Nothing to choose from without the event as it now is.
         setRefused({ "": RELOAD_TO_SEE });
+        showWrong({});
         setSaving(false);
         return;
       }
       const news = result.now ? catchUp(parts, result.now) : false;
       if (!parts.length) {
-        setRefused(
-          Object.fromEntries(
-            Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
-          ),
+        const found = Object.fromEntries(
+          Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
         );
+        setRefused(found);
+        if (!news) showWrong(found);
       }
       if (parts.length || news) {
         // Every part is on Event details.
@@ -1689,7 +1703,7 @@ function FormBody({
             <span className="block font-semibold">
               Fix {problems.length} problems before saving.
             </span>
-            <ProblemList problems={problems} typos={typos} />
+            <ProblemList problems={problems} fieldFor={fieldOf} />
           </Flash>
         )}
         {refusedOverLatest && (
@@ -1710,12 +1724,17 @@ function FormBody({
             </span>
             {rows}
             {problems.length > 0 && (
-              <ProblemList problems={problems} typos={typos} />
+              <ProblemList problems={problems} fieldFor={fieldOf} />
             )}
           </Flash>
         )}
         {errors[""] && (
-          <Flash variant="danger" className="mb-4">
+          <Flash
+            id="event-refused"
+            tabIndex={-1}
+            variant="danger"
+            className="mb-4"
+          >
             {errors[""]}
           </Flash>
         )}
@@ -2117,9 +2136,8 @@ function FormBody({
                       ? "Anyone who can see it can sign up."
                       : `Anyone who can see it can sign up. Covers ${plural(seeCovers)}.`
                 }
-                error={
-                  signSome && signIds.length ? undefined : errors.whoCanSignUp
-                }
+                // Or on the choice that's outside who can see it.
+                error={outsideFirst ? undefined : errors.whoCanSignUp}
               >
                 {(props) => (
                   <Select
@@ -2133,11 +2151,7 @@ function FormBody({
                       { value: "everyone", label: "Everyone who can see it" },
                       { value: "some", label: "Only some people" },
                     ]}
-                    error={
-                      signSome && signIds.length
-                        ? undefined
-                        : errors.whoCanSignUp
-                    }
+                    error={outsideFirst ? undefined : errors.whoCanSignUp}
                   />
                 )}
               </Field>
@@ -2635,17 +2649,17 @@ function PartLinks({
 /** Each problem as a link to its field. */
 function ProblemList({
   problems,
-  typos,
+  fieldFor,
 }: {
   problems: [string, string][];
-  typos: Set<string>;
+  fieldFor: FieldFor;
 }) {
   return (
     <ul className="mt-1 list-disc pl-5">
       {problems.map(([key, message]) => (
         <li key={key}>
           <a
-            href={`#${fieldFor(key, message, typos)}`}
+            href={`#${fieldFor(key, message)}`}
             className="inline-block py-3 underline md:py-0.5"
           >
             {message}

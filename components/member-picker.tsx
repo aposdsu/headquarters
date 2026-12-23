@@ -581,6 +581,9 @@ export function PickerFooter({
   );
 }
 
+/** The x of a chosen one that's a problem, to move the focus to. */
+export const wrongChoiceId = (id: string) => `wrong-choice-${id}`;
+
 /** What a picker has picked: a row each with an x, ten at a time. */
 export function ChosenList({
   members,
@@ -597,7 +600,10 @@ export function ChosenList({
   const [all, setAll] = useState(false);
   const lineId = useId();
   if (!members.length) return null;
-  const shown = all ? members : members.slice(0, CHOSEN_SHOWN);
+  const shown = all
+    ? members
+    : members.filter((m, i) => i < CHOSEN_SHOWN || errors?.[m.id]);
+  const more = members.length - shown.length;
   return (
     <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
       {shown.map((m) => (
@@ -619,7 +625,10 @@ export function ChosenList({
               {m.name}
             </span>
             {errors?.[m.id] ? (
-              <span className={cn("block text-danger-fg", TYPE.small)}>
+              <span
+                id={`${lineId}-${m.id}-error`}
+                className={cn("block text-danger-fg", TYPE.small)}
+              >
                 {errors[m.id]}
               </span>
             ) : (
@@ -640,11 +649,14 @@ export function ChosenList({
             variant="invisible"
             size="icon"
             aria-label={`Remove ${m.name}`}
+            id={errors?.[m.id] && wrongChoiceId(m.id)}
             // Two positions can share a name; the line says whose each is.
             aria-describedby={
-              m.kind === "position" && !errors?.[m.id]
-                ? `${lineId}-${m.id}`
-                : undefined
+              errors?.[m.id]
+                ? `${lineId}-${m.id}-error`
+                : m.kind === "position"
+                  ? `${lineId}-${m.id}`
+                  : undefined
             }
             onClick={() => onRemove(m.id)}
             className="-mr-2"
@@ -653,14 +665,14 @@ export function ChosenList({
           </Button>
         </li>
       ))}
-      {!all && members.length > CHOSEN_SHOWN && (
+      {more > 0 && (
         <li className="border-t border-border-muted">
           <button
             type="button"
             onClick={() => setAll(true)}
             className="flex min-h-11 w-full items-center px-4 text-link focus-inside"
           >
-            Show {members.length - CHOSEN_SHOWN} more
+            Show {more} more
           </button>
         </li>
       )}

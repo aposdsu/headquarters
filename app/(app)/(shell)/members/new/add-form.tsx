@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Field, fieldClass } from "@/components/ui/field";
+import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
 import { add } from "../actions";
@@ -46,6 +47,7 @@ export function AddMemberForm({
   });
   const [errors, setErrors] = useState<Errors>({});
   const [refused, setRefused] = useState<string | null>(null);
+  const focusRefused = useRefusedField();
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   // One id for this form, so a double submit or a retry adds one member.
@@ -89,6 +91,10 @@ export function AddMemberForm({
         });
         setRefused(refusalOf(result));
         if (refusalOf(result)) window.scrollTo({ top: 0 });
+        const wrong = (
+          ["firstName", "lastName", "email", "accountTypeId"] as const
+        ).filter((k) => f[k]);
+        focusRefused(...(wrong.length ? wrong : ["refused"]));
       } else {
         throw new Error(result.error);
       }
@@ -109,7 +115,9 @@ export function AddMemberForm({
           them.
         </p>
       </noscript>
-      <RefusalFlash className="mb-4">{refused}</RefusalFlash>
+      <RefusalFlash id="refused" className="mb-4">
+        {refused}
+      </RefusalFlash>
       <div className="flex flex-col gap-4">
         <Field id="firstName" label="First name" error={errors.firstName}>
           {(props) => (
