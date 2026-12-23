@@ -1,11 +1,17 @@
 // Messages between real signed-in members, against the messages service running
 // beside HQ. Each member has a browser of their own.
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { chatMembers, sessions } from "../../server/db/schema.ts";
-import { expect, test } from "../support/test";
+import {
+  chatMembers,
+  events as eventTable,
+  eventSignUps,
+  sessions,
+} from "../../server/db/schema.ts";
+import { checkAccessibility, expect, test } from "../support/test";
+import { makeAudienceEvent } from "./events-helpers";
 import {
   anyBox,
   box,
@@ -1007,4 +1013,133 @@ test("Confirm Message on a profile does the same thing each time it's pressed", 
     "the page wasn't loaded again",
   ).toBe(true);
   await shot(page, testInfo, "messages-profile-button-again");
+});
+
+// ---- An event shared in a chat ----
+
+/** How many sign-ups this member holds for the event. */
+const signedUp = async (eventId: string, memberId: string) =>
+  (
+    await getDb()
+      .select()
+      .from(eventSignUps)
+      .where(
+        and(
+          eq(eventSignUps.eventId, eventId),
+          eq(eventSignUps.memberId, memberId),
+          isNull(eventSignUps.cancelledAt),
+        ),
+      )
+  ).length;
+
+/** A button by its whole name, or by a pattern. */
+const button = (scope: Page | Locator, name: string | RegExp) =>
+  scope.getByRole("button", { name, exact: typeof name === "string" });
+
+/** Two members, a chat between them, and the first one's browser open on it. */
+async function inAChat(browser: Browser, testInfo: TestInfo) {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const { page } = await browserFor(browser, testInfo, alice);
+  await openChat(page, chat.id, bob.name);
+  return { alice, bob, chat, page };
+}
+
+test("Confirm an event chosen in a chat is sent as a card, signing up from it can be undone, and the event's page says the same", async ({
+  browser,
+}, testInfo) => {
+  const title = `Shared cleanup ${randomUUID().slice(0, 8)}`;
+  const id = await makeAudienceEvent({ title });
+  const { alice, bob, chat, page } = await inAChat(browser, testInfo);
+  const theirs = (await browserFor(browser, testInfo, bob)).page;
+  await openChat(theirs, chat.id, alice.name);
+  const dialog = page.getByRole("dialog");
+
+  await click(button(page, "Add photos, a file, an event or a poll"));
+  await click(button(dialog, "Event"));
+  await expect(
+    page.getByRole("heading", { name: "Share an event" }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("searchbox", { name: "Search upcoming events" })
+    .fill(title);
+  await shot(page, testInfo, "share-an-event");
+  await checkAccessibility(page);
+  await click(button(dialog, new RegExp(title)));
+  await expect(dialog).toHaveCount(0);
+  await expect(button(page, `Remove ${title}`)).toBeVisible();
+  await shot(page, testInfo, "event-above-the-box");
+  await click(button(page, "Send"));
+
+  const card = page.getByRole("log");
+  await expect(card.getByRole("link", { name: title })).toHaveAttribute(
+    "href",
+    `/events/${id}`,
+  );
+  await expect(card.getByText("0 signed up")).toBeVisible();
+  await expect(button(page, `Remove ${title}`)).toHaveCount(0);
+
+  // It arrives on the other member's screen as a card too, with no reload.
+  const arrived = theirs.getByRole("log");
+  await expect(arrived.getByRole("link", { name: title })).toHaveAttribute(
+    "href",
+    `/events/${id}`,
+  );
+  await expect(arrived.getByText("0 signed up")).toBeVisible();
+  await expect(button(arrived, "Sign up")).toBeVisible();
+  await shot(theirs, testInfo, "event-card-arrives");
+
+  await click(button(card, "Sign up"));
+  await expect(page.getByText("Signed up.", { exact: true })).toBeVisible();
+  await expect(card.getByText("You're signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, alice.id)).toBe(1);
+  await expect(card.getByText("1 signed up")).toBeVisible();
+  await shot(page, testInfo, "event-card-signed-up");
+  await click(button(page, "Undo"));
+  await expect(button(card, "Sign up")).toBeVisible();
+  await expect(card.getByText("0 signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, alice.id)).toBe(0);
+
+  await click(button(card, "Sign up"));
+  await expect(card.getByText("You're signed up")).toBeVisible();
+  await click(card.getByRole("link", { name: title }));
+  await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+  await expect(
+    page
+      .getByRole("main")
+      .getByText("You're signed up")
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+});
+
+test("Confirm signing up from a card after the last spot has gone says the event is full, and the card shows it", async ({
+  browser,
+}, testInfo) => {
+  const title = `Last spot ${randomUUID().slice(0, 8)}`;
+  const id = await makeAudienceEvent({ title });
+  await getDb()
+    .update(eventTable)
+    .set({ attendanceLimit: 1 })
+    .where(eq(eventTable.id, id));
+  const { alice, bob, page } = await inAChat(browser, testInfo);
+  await box(page, bob.name).fill(`${new URL(page.url()).origin}/events/${id}`);
+  await expect(button(page, `Remove ${title}`)).toBeVisible();
+  await click(button(page, "Send"));
+  const card = page.getByRole("log");
+  await expect(card.getByText("0 of 1 spots")).toBeVisible();
+  await expect(button(card, "Sign up")).toBeVisible();
+
+  await getDb().insert(eventSignUps).values({ eventId: id, memberId: bob.id });
+  await click(button(card, "Sign up"));
+
+  await expect(
+    page.getByText("This event is full.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    card.getByText("This event is full", { exact: true }),
+  ).toBeVisible();
+  await expect(card.getByText("1 of 1 spots")).toBeVisible();
+  await expect(button(card, "Sign up")).toHaveCount(0);
+  expect(await signedUp(id, alice.id)).toBe(0);
 });
