@@ -72,19 +72,14 @@ const sendTime = (kind: string, dueOn: string, timeZone: string) =>
 /** Moves the reminders already waiting, after the chapter's time zone changed. */
 export async function moveTaskReminders(tx: Database): Promise<void> {
   const { timeZone } = await getChapterSettings(tx);
-  await moveWaitingJobs(
-    tx,
-    getQStash(),
-    [DUE_KIND, OVERDUE_KIND],
-    async (job) => {
-      const { taskId } = payload.parse(job.payload);
-      const [task] = await tx
-        .select({ dueOn: tasks.dueOn })
-        .from(tasks)
-        .where(eq(tasks.id, taskId));
-      return task ? { due: sendTime(job.kind, task.dueOn, timeZone) } : null;
-    },
-  );
+  await moveWaitingJobs(tx, [DUE_KIND, OVERDUE_KIND], async (job) => {
+    const { taskId } = payload.parse(job.payload);
+    const [task] = await tx
+      .select({ dueOn: tasks.dueOn })
+      .from(tasks)
+      .where(eq(tasks.id, taskId));
+    return task ? { due: sendTime(job.kind, task.dueOn, timeZone) } : null;
+  });
 }
 
 /**
