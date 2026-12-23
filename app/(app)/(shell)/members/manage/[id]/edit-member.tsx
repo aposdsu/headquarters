@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { Button } from "@/components/ui/button";
@@ -40,16 +41,17 @@ export function EditMember({
         (a, b) => Number(b.id === "email") - Number(a.id === "email"),
       )
     : columns;
-  const back = () => router.push("/members/manage");
+  const changed = changedCells({ [member.id]: draft }, [member], columns)[
+    member.id
+  ];
+  const leaving = useAskBeforeLeaving({ changed: !!changed, saving });
+  const back = () => leaving.go("/members/manage");
 
   const { ask, question } = useAddressCheck();
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const changed = changedCells({ [member.id]: draft }, [member], columns)[
-      member.id
-    ];
     if (!changed) return back();
     setSaving(true);
     try {
@@ -71,7 +73,8 @@ export function EditMember({
       if (Object.keys(changed).length > result.linked.length) {
         toast.success("Saved.");
       }
-      back();
+      setDraft({});
+      router.push("/members/manage");
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save. Your changes are still here. Try again.");
@@ -84,6 +87,7 @@ export function EditMember({
     <Page title={`Edit ${member.name}`} width="form">
       <form onSubmit={(e) => void save(e)} noValidate className="pb-24">
         {question}
+        {leaving.question}
         {failure && (
           <Flash variant="danger" className="mb-4">
             {failure.message}

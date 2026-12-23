@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
-import { useLeaving } from "@/lib/use-leaving";
 import { cn, within15s } from "@/lib/utils";
 import type { GroupRow } from "@/server/groups";
 import { FormButtons } from "../../members/form-buttons";
@@ -47,7 +46,6 @@ export function AssignForm({
   groups: GroupRow[];
   members: PickableMember[];
 }) {
-  const router = useRouter();
   const initial = Object.fromEntries(
     groups.flatMap((g) => g.positions.map((p) => [p.id, p.holderIds])),
   );
@@ -55,8 +53,6 @@ export function AssignForm({
   const [holders, setHolders] = useState<Record<string, string[]>>(initial);
   const [saving, setSaving] = useState(false);
   const { withCheck, question } = useAddressCheck();
-  // Where they were going, while the page asks about unsaved choices.
-  const [leaving, setLeaving] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -65,25 +61,12 @@ export function AssignForm({
   const changed = Object.entries(holders)
     .filter(([id, ids]) => !same(ids, saved[id] ?? []))
     .map(([positionId, memberIds]) => ({ positionId, memberIds }));
-  const unsaved = changed.length > 0;
-
-  // Closing the tab asks too, in the browser's own words.
-  useEffect(() => {
-    if (!unsaved || saving) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [unsaved, saving]);
-
-  useLeaving((link, click) => {
-    // Another site's link leaves the app, which the browser asks about.
-    if (!unsaved || saving || link.origin !== window.location.origin) return;
-    click.preventDefault();
-    setLeaving(link.pathname + link.search + link.hash);
+  const { go, question: leave } = useAskBeforeLeaving({
+    changed: changed.length > 0,
+    saving,
+    // The page can be kept for going back to, so it lets go of the choices too.
+    onLeave: () => setHolders(saved),
   });
-
-  /** Goes there, asking first when it would drop unsaved choices. */
-  const go = (href: string) => (unsaved ? setLeaving(href) : router.push(href));
 
   // A term that hasn't begun is nobody's record yet, so it asks only about
   // someone a finished hand-over has already given the position to.
@@ -269,34 +252,7 @@ export function AssignForm({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={leaving !== null}
-        onOpenChange={(open) => !open && setLeaving(null)}
-      >
-        <DialogContent
-          title="Leave without saving?"
-          description="Your changes won't be saved."
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Keep editing</Button>
-              </DialogClose>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  // The page can be kept for going back to, so it lets go
-                  // of the choices too.
-                  setHolders(saved);
-                  setLeaving(null);
-                  if (leaving) router.push(leaving);
-                }}
-              >
-                Leave
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
+      {leave}
     </form>
   );
 }

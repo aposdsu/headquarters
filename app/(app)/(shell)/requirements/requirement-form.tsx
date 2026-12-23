@@ -6,6 +6,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { RequirementLabel } from "@/components/requirement-label";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
@@ -175,7 +176,6 @@ function Form({
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const { keep, showLatest, refused: notSaved } = useKeptPage();
-  const [leaving, setLeaving] = useState(false);
   const focusRefused = useRefusedField();
   const partToFocus = useRef<string | null>(null);
 
@@ -199,13 +199,7 @@ function Form({
       }
     : refused;
 
-  // Leaving the page with changes asks first.
-  useEffect(() => {
-    if (!changed || saving) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [changed, saving]);
+  const { go, question } = useAskBeforeLeaving({ changed, saving });
 
   useEffect(() => {
     if (!partToFocus.current) return;
@@ -349,10 +343,7 @@ function Form({
     setSaving(false);
   }
 
-  function cancel() {
-    if (changed) setLeaving(true);
-    else router.push(back);
-  }
+  const cancel = () => go(back);
 
   const typeErrors = types.flatMap((t) =>
     errors.byType?.[t.id] ? [{ id: t.id, message: errors.byType[t.id]! }] : [],
@@ -631,22 +622,7 @@ function Form({
         onCancel={() => setAffects(null)}
       />
 
-      <Dialog open={leaving} onOpenChange={setLeaving}>
-        <DialogContent
-          title="Leave without saving?"
-          description="Your changes won't be saved."
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Keep editing</Button>
-              </DialogClose>
-              <Button variant="danger" onClick={() => router.push(back)}>
-                Leave
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
+      {question}
     </form>
   );
 }

@@ -4,6 +4,7 @@ import { Check, ChevronDown, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
 import {
@@ -122,6 +123,10 @@ export function EditProfileForm({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const focusWrong = useRefusedField();
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [preferred.trim(), values, choices, pronounChoice, month, day],
+    saving,
+  });
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave({ record: true });
 
@@ -187,6 +192,7 @@ export function EditProfileForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        leaving.saved();
         showLatest();
         router.push(`/members/${memberId}`);
         return;
@@ -298,6 +304,7 @@ export function EditProfileForm({
 
   return (
     <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {/* Placeholder copy. Saving needs JavaScript, so say so instead of
           letting the button do nothing. */}
       <noscript>

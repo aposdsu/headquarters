@@ -3,6 +3,7 @@
 import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { LogoMark } from "@/components/logo-mark";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
@@ -107,6 +108,17 @@ export function GeneralForm({
   const fileInput = useRef<HTMLInputElement>(null);
   const [confirmDomain, setConfirmDomain] = useState(false);
   const domain = normalizeDomain(fields.workspaceDomain);
+  const typed = {
+    name: fields.name.trim(),
+    contactEmail: fields.contactEmail.trim(),
+    timeZone: fields.timeZone,
+    color: fields.color.trim(),
+    domain,
+    progressSoFar: fields.progressSoFar,
+    logo:
+      logo.kind === "new" ? logo.fileId : logo.kind === "removed" ? "" : null,
+  };
+  const leaving = useAskBeforeLeaving({ typed, saving });
 
   // A link to this field (from a position with no domain to use) focuses it.
   useEffect(() => {
@@ -232,6 +244,7 @@ export function GeneralForm({
         }),
       );
       if (result.ok) {
+        leaving.saved({ ...typed, logo: null });
         showLatest();
         setFields((current) => ({
           ...current,
@@ -306,6 +319,7 @@ export function GeneralForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       <KeptNotice busy={saving} />
       {why}
       <div className="flex flex-col gap-4">

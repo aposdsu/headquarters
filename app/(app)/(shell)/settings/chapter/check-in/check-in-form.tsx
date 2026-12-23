@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,10 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
   const [fields, setFields] = useState(saved);
   const [kept, setKept] = useState(saved);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: fields,
+    saving,
+  });
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave();
   const set = <K extends keyof CheckInSettings>(
@@ -55,6 +60,7 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
         throw new Error(result.error);
       }
       setKept(fields);
+      leaving.saved();
       showLatest();
       toast.success("Saved.");
     } catch {
@@ -93,6 +99,7 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       <KeptNotice busy={saving} />
       {why}
       <div className="flex flex-col gap-6">

@@ -27,6 +27,10 @@ type Kept = {
   keep: () => void;
   /** Call once it worked, or when they ask for the latest. */
   showLatest: () => void;
+  /** Shows the latest because they asked for it, in place of what they chose. */
+  loadLatest: () => void;
+  /** How many times they did, for a form that otherwise keeps their choice. */
+  loads: number;
   /** Call once they've deleted it themselves, on the way to another page. */
   leave: () => void;
   /** Whether the notice says why this error refused it. */
@@ -39,6 +43,8 @@ type Kept = {
 const Context = createContext<Kept>({
   keep: () => {},
   showLatest: () => {},
+  loadLatest: () => {},
+  loads: 0,
   leave: () => {},
   refused: () => false,
   refusals: 0,
@@ -72,6 +78,7 @@ export function KeptPage({
     leaving?: true;
   } | null>(null);
   const [refusals, setRefusals] = useState(0);
+  const [loads, setLoads] = useState(0);
   // Left and come back to, it's the latest again.
   useEffect(() => () => setKept(null), []);
   const value = useMemo(
@@ -83,6 +90,11 @@ export function KeptPage({
           why: undefined,
         })),
       showLatest: () => setKept(null),
+      loadLatest: () => {
+        setKept(null);
+        setLoads((n) => n + 1);
+      },
+      loads,
       leave: () => setKept((before) => before && { ...before, leaving: true }),
       refused: (error) => {
         const why = WHY[error];
@@ -97,7 +109,7 @@ export function KeptPage({
           ? (lost ?? kept.why ?? (version === kept.version ? null : "changed"))
           : null,
     }),
-    [children, version, lost, kept, refusals],
+    [children, version, lost, kept, refusals, loads],
   );
   if (!kept && lost === "deleted") notFound();
   return <Context value={value}>{kept ? kept.page : children}</Context>;
@@ -146,7 +158,7 @@ export function KeptNotice({
   reload?: boolean;
   className?: string;
 }) {
-  const { notice: found, showLatest, refusals } = useKeptPage();
+  const { notice: found, loadLatest, refusals } = useKeptPage();
   const notice = reload && found === "changed" ? null : found;
   const flash = useRef<HTMLDivElement>(null);
   const saved = useRef(false);
@@ -191,7 +203,7 @@ export function KeptNotice({
       className={className}
       action={
         notice === "changed" && (
-          <Button size="small" onClick={showLatest}>
+          <Button size="small" onClick={loadLatest}>
             Load the latest
           </Button>
         )

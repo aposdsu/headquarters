@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -63,6 +64,10 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [name.trim(), [...chosen].sort()],
+    saving,
+  });
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   // One id for this form, so a double submit or a retry makes one role.
@@ -111,6 +116,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
         setConfirming(false);
         // Placeholder copy, not yet worded by the designer.
         toast.success(role ? "Saved." : "Role created.");
+        leaving.saved();
         router.push("/permissions");
         return;
       }
@@ -143,6 +149,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Saving a role needs JavaScript. Turn it on in your browser to save it.
@@ -226,7 +233,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
         submit={role ? "Save changes" : "Create role"}
         busy={saving && !confirming}
         busyLabel={role ? "Saving…" : "Creating…"}
-        onCancel={() => router.push("/permissions")}
+        onCancel={() => leaving.go("/permissions")}
       />
       {role && (
         <Dialog

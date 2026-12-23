@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -29,6 +30,11 @@ export function ChangeEmailForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The password alone isn't worth keeping.
+  const leaving = useAskBeforeLeaving({
+    typed: fields.email.trim(),
+    saving: busy,
+  });
   const focusRefused = useRefusedField();
 
   const set = (key: keyof Fields) => (value: string) =>
@@ -43,6 +49,7 @@ export function ChangeEmailForm() {
       const result = await within15s(requestNewEmail(fields));
       if (result.ok) {
         toast.success(result.data.waiting ? "Link sent." : "Saved.");
+        leaving.saved();
         router.push(BACK);
         return;
       }
@@ -87,6 +94,7 @@ export function ChangeEmailForm() {
 
   return (
     <EarlyForm onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         You sign in with this address. It changes once you open the link we send
         to the new one.

@@ -3,6 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { DurationField } from "@/components/duration-field";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -122,6 +123,10 @@ export function EventsForm({
   const [errors, setErrors] = useState<Errors>({});
   const [typos, setTypos] = useState({ start: false, end: false });
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: fields,
+    saving,
+  });
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave();
   const [asks, setAsks] = useState<Ask[]>([]);
@@ -162,6 +167,7 @@ export function EventsForm({
       }
       if (!result.ok) throw new Error(result.error);
       setKept(fields);
+      leaving.saved();
       showLatest();
       toast.success("Saved.");
     } catch {
@@ -219,6 +225,7 @@ export function EventsForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       <KeptNotice busy={saving} />
       {why}
       {/* Sections sit 32px apart, as in every settings form. */}

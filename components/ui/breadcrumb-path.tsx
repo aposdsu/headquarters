@@ -4,6 +4,7 @@ import { Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { MouseEvent } from "react";
+import { openPage } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import {
@@ -67,7 +68,9 @@ export function BreadcrumbPath({
                   {hidden.map((h) => (
                     <DropdownMenuItem
                       key={h.href}
-                      onSelect={() => (h.onGo ? h.onGo() : router.push(h.href))}
+                      onSelect={() =>
+                        h.onGo ? h.onGo() : openPage(() => router.push(h.href))
+                      }
                     >
                       {h.label}
                     </DropdownMenuItem>

@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
@@ -22,21 +23,36 @@ import { saveGraduationOrder } from "../../actions";
 // The order "Graduate members" moves people along. Nothing is saved until
 // "Save changes".
 
+const same = (a: string[], b: string[]) => a.join() === b.join();
 const rowsOf = (ids: string[]) => ids.map((id) => ({ key: id }));
 
-export function GraduationOrderSection({
-  types,
-  saved,
-}: {
-  types: AccountTypeRow[];
-  saved: GraduationOrder;
-}) {
-  const [order, setOrder] = useState(saved.accountTypeIds);
+type Props = { types: AccountTypeRow[]; saved: GraduationOrder };
+
+/** Starts again from what's saved only when they ask for the latest. */
+export function GraduationOrderSection(props: Props) {
+  return <OrderForm key={useKeptPage().loads} {...props} />;
+}
+
+function OrderForm({ types, saved }: Props) {
+  const [picked, setOrder] = useState(saved.accountTypeIds);
+  // What it was picked from. When the saved order changes, it shows that one,
+  // unless something is picked and not saved yet.
+  const [from, setFrom] = useState(saved.accountTypeIds);
+  if (!same(from, saved.accountTypeIds)) {
+    setFrom(saved.accountTypeIds);
+    if (same(picked, from)) setOrder(saved.accountTypeIds);
+  }
   const [saving, setSaving] = useState(false);
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why, reload } = useRefusedSave({ className: "mt-4" });
 
   const byId = new Map(types.map((t) => [t.id, t]));
+  // A type deleted from the list above leaves the order too.
+  const order = picked.filter((id) => byId.has(id));
+  const leaving = useAskBeforeLeaving({
+    changed: !same(order, saved.accountTypeIds),
+    saving,
+  });
   const rest = types.filter((t) => !order.includes(t.id));
 
   const box = useRef<HTMLElement>(null);
@@ -82,6 +98,7 @@ export function GraduationOrderSection({
 
   return (
     <form onSubmit={save} className="mt-8">
+      {leaving.question}
       <h2 className={TYPE.sectionTitle}>Graduation order</h2>
       <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
         The order Graduate members moves people along, like Potential New Member

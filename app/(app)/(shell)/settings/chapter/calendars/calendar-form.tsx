@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { ColorField } from "@/components/color-field";
 import { MemberPicker } from "@/components/member-picker";
 import { Button } from "@/components/ui/button";
@@ -162,6 +163,10 @@ export function CalendarForm({
   const [errors, setErrors] = useState<Errors>({});
   const focusRefused = useRefusedField();
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [name.trim(), color, kind, [...typeIds].sort(), [...chosen].sort()],
+    saving,
+  });
   const [change, setChange] = useState<Change | null>(null);
   const [allLosing, setAllLosing] = useState(false);
   /** What the confirmation said wasn't true anymore, so it says it again. */
@@ -281,6 +286,7 @@ export function CalendarForm({
             : addCalendar({ id, ...fields }),
       );
       if (result.ok) {
+        leaving.saved();
         if (create) {
           toast.success(
             subscribed
@@ -433,6 +439,7 @@ export function CalendarForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {!subscribed && (
         <h3 className="mb-4 text-base leading-6 font-semibold">
           {calendar ? calendar.name : "New calendar"}
@@ -788,7 +795,7 @@ export function CalendarForm({
         <Button
           variant={bar ? "invisible" : "default"}
           size={bar ? "bar" : "control"}
-          onClick={() => router.push(LIST)}
+          onClick={() => leaving.go(LIST)}
           disabled={saving}
         >
           Cancel
