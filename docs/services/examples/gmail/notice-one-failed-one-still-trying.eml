@@ -1,0 +1,38 @@
+From: Mail Delivery Subsystem <MAILER-DAEMON@mail.example.com>
+To: sending@example.org
+Subject: Returned mail: User unknown
+Date: Fri, 1 Jan 2027 10:05:00 -0800
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status; boundary="made-up-boundary"
+
+--made-up-boundary
+Content-Type: text/plain; charset="UTF-8"
+
+Two people had delivery problems.
+
+--made-up-boundary
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mail.example.com
+
+Original-Recipient: rfc822;morgan.diaz@example.test
+Final-Recipient: rfc822;morgan.diaz@example.test
+Action: failed
+Status: 5.1.1
+Diagnostic-Code: smtp; 550 user unknown
+
+Original-Recipient: rfc822;casey.patel@example.test
+Final-Recipient: rfc822;casey.patel@example.test
+Action: delayed
+Status: 4.0.0
+
+--made-up-boundary
+Content-Type: message/rfc822
+
+From: sending@example.org
+To: morgan.diaz@example.test, casey.patel@example.test
+Subject: A made-up email
+
+The email that didn't arrive.
+
+--made-up-boundary--

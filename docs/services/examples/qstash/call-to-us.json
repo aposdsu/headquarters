@@ -1,0 +1,19 @@
+{
+  "headers": {
+    "User-Agent": "Upstash-QStash",
+    "Content-Type": "application/json",
+    "Upstash-Signature": "<signed with the test key>",
+    "Upstash-Retried": "0",
+    "Upstash-Message-Id": "msg_made_up_1"
+  },
+  "signed": {
+    "iss": "Upstash",
+    "sub": "https://dev.example.test/api/jobs/deliver",
+    "iat": 1798800000,
+    "nbf": 1798800000,
+    "exp": 1798800300,
+    "jti": "jwt_made_up_1",
+    "body": "<SHA-256 of the body, base64url>"
+  },
+  "body": "{}"
+}
