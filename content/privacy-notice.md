@@ -60,7 +60,8 @@ HQ stores your password in scrambled form, so nobody can read it, including admi
 
 You can connect Sign in with Google from your account page. When you do, Google gives HQ your name, email address and Google profile picture, and HQ uses them only to sign you in. Connecting Google never creates an HQ account by itself.
 
-HQ uses cookies only to keep you signed in.
+<!-- Placeholder copy, not yet worded by the designer. -->
+HQ uses cookies to keep you signed in, to connect a Google account if you ask, and to remember how you've set up a page, like whether the menu is folded. PostHog, which [records visits](#recordings-of-visits-and-error-reports), uses one to group the pages of a visit. None of them follow you to other sites.
 
 ### Files and photos you upload
 

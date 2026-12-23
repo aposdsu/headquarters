@@ -38,6 +38,8 @@ export function posthogBrowserConfig(
       ip: false,
       // Members are never identified, so PostHog makes no person profiles.
       person_profiles: "identified_only",
+      // Its cookie stays with HQ, not every site on the chapter's domain.
+      cross_subdomain_cookie: false,
       capture_exceptions: true,
       // Clicks never carry an element's text or attributes (names, emails).
       mask_all_text: true,
