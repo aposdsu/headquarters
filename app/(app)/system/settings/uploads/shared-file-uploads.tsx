@@ -90,6 +90,13 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
           folder.
         </p>
       );
+    case "not-working":
+      return (
+        <p className={cn("font-semibold text-danger-fg", TYPE.small)}>
+          HQ can&apos;t use any of its Google accounts right now, so uploads to
+          shared files are off. The System page tells you how to fix it.
+        </p>
+      );
     case "not-connected":
       return (
         <p className={cn("text-attention-fg", TYPE.small)}>

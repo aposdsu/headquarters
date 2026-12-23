@@ -10,6 +10,22 @@ const eslintConfig = defineConfig([
     files: ["tests/acceptance/**", "tests/support/**"],
     rules: { "react-hooks/rules-of-hooks": "off" },
   },
+  {
+    // An error printed whole can hold what a failed query was given.
+    files: ["app/**", "components/**", "lib/**", "server/**", "*.ts"],
+    // The test runner's own settings never run in the app.
+    ignores: ["server/log.ts", "playwright*.config.ts"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "console",
+          message:
+            "Use logError from server/log.ts, which leaves out the values a failed query was given.",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

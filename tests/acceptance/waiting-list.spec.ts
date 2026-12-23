@@ -777,7 +777,7 @@ test("Confirm Accept spot on a popover whose hold has since run out says the spo
 });
 
 const ALREADY_IN =
-  "You already have a spot. Cancel your sign-up if you can't come.";
+  "You're signed up now, because a spot opened. Cancel your sign-up if you can't come.";
 
 /** What happens when a spot opens: the member is signed up and off the list. */
 async function moveIn(eventId: string, holderId: string, memberId: string) {

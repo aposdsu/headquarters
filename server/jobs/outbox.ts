@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
+import { logError, logLine } from "../log.ts";
 import { inOrder } from "./priority.ts";
 import { appUrl, getQStash, type QStashClient } from "./qstash.ts";
 
@@ -111,13 +112,22 @@ export async function queueSideEffect(
   tx: Database,
   work: { key: string; kind: string; payload: unknown },
 ): Promise<boolean> {
+  return (await queueSideEffects(tx, [work])) > 0;
+}
+
+/** `queueSideEffect` for many at once, in one statement: how many it queued. */
+export async function queueSideEffects(
+  tx: Database,
+  work: { key: string; kind: string; payload: unknown }[],
+): Promise<number> {
+  if (work.length === 0) return 0;
   const queued = await tx
     .insert(outbox)
     .values(work)
     .onConflictDoNothing()
     .returning({ id: outbox.id });
   queuedIn.add(tx);
-  return queued.length > 0;
+  return queued.length;
 }
 
 /**
@@ -132,7 +142,7 @@ export async function deliverSoon(
   try {
     await qstash.publish({ url: appUrl(DELIVER_PATH), body: {} });
   } catch (error) {
-    console.error("Couldn't ask QStash for a delivery", error);
+    logError("Couldn't ask QStash for a delivery", error);
   }
 }
 
@@ -285,7 +295,7 @@ export async function processOutbox(
       if (delivery.ranOut) stoppedAt ??= i;
       // Errors from outside services can quote an address, so the log names
       // the row and the details stay in the database.
-      console.error(`Outbox row ${id} (${row.kind}) failed; see last_error.`);
+      logLine(`Outbox row ${id} (${row.kind}) failed; see last_error.`);
       await db
         .update(outbox)
         .set({

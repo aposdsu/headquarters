@@ -26,7 +26,7 @@ export type UploadState =
   /** The connection dropped: it can go on from there. */
   | { state: "stopped"; file: File }
   | { state: "unavailable"; file: File }
-  | { state: "not-set-up"; file: File }
+  | { state: "not-set-up" | "not-working"; file: File }
   /** The member can't upload anymore, or what it was for is gone. */
   | { state: "cant"; gone: boolean };
 
@@ -37,7 +37,7 @@ type Start = (file: {
 }) => Promise<
   ActionResult<
     | { status: "ready"; sessionUrl: string }
-    | { status: "not-set-up" | "google-unavailable" }
+    | { status: "not-set-up" | "not-working" | "google-unavailable" }
   >
 >;
 
@@ -160,11 +160,11 @@ export function useDriveUpload(
   }
 
   /** HQ found the chapter's Drive out of reach. */
-  function fail(status: "not-set-up" | "google-unavailable") {
+  function fail(status: "not-set-up" | "not-working" | "google-unavailable") {
     const run = current.current;
     if (!run) return;
     setUpload({
-      state: status === "not-set-up" ? status : "unavailable",
+      state: status === "google-unavailable" ? "unavailable" : status,
       file: run.file,
     });
   }

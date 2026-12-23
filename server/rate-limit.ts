@@ -1,20 +1,26 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, lt, sql } from "drizzle-orm";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { rateLimits } from "./db/schema.ts";
+import type { DailyTask } from "./jobs/handlers.ts";
 
-// A limit on tries for HQ's own actions, counted in the table Better Auth
-// keeps its limits in, so every server shares the counts.
+// Limits on tries, counted in one table, so every server shares the counts.
+
+/** The tries `key` allows in the time given, which runs from the first of them. */
+export type Limit = { key: string; max: number; seconds: number };
+
+/** No limit's time is longer, so a count this old is over. */
+export const LONGEST_SECONDS = 24 * 60 * 60;
 
 /** Takes one of the tries allowed in the time given; false when none are left. */
 export async function takeTry(
   db: Database,
   key: string,
-  { max, seconds }: { max: number; seconds: number },
+  { max, seconds }: Omit<Limit, "key">,
 ): Promise<boolean> {
   const at = now().getTime();
   const over = sql`${rateLimits.lastRequest} <= ${at - seconds * 1000}`;
-  const [row] = await db
+  const taken = await db
     .insert(rateLimits)
     .values({ id: crypto.randomUUID(), key, count: 1, lastRequest: at })
     .onConflictDoUpdate({
@@ -22,12 +28,15 @@ export async function takeTry(
       // One statement, so tries sent at once are each counted.
       set: {
         count: sql`case when ${over} then 1 else ${rateLimits.count} + 1 end`,
-        // Past the limit, trying again doesn't make the wait longer.
-        lastRequest: sql`case when ${over} or ${rateLimits.count} < ${max} then ${at}::bigint else ${rateLimits.lastRequest} end`,
+        // When the first one was. Were it the last, an address many people
+        // share would never stop adding up.
+        lastRequest: sql`case when ${over} then ${at}::bigint else ${rateLimits.lastRequest} end`,
       },
+      // A refused try isn't counted, so it never makes the wait longer.
+      setWhere: sql`${over} or ${rateLimits.count} < ${max}`,
     })
-    .returning({ count: rateLimits.count });
-  return row!.count <= max;
+    .returning({ id: rateLimits.id });
+  return taken.length > 0;
 }
 
 /** Gives back a try that turned out not to count. */
@@ -37,3 +46,35 @@ export async function giveTryBack(db: Database, key: string): Promise<void> {
     .set({ count: sql`greatest(${rateLimits.count} - 1, 0)` })
     .where(eq(rateLimits.key, key));
 }
+
+/** Takes a try from every limit or from none; the first with none left, if any. */
+export async function takeTries(
+  db: Database,
+  limits: readonly Limit[],
+): Promise<Limit | undefined> {
+  const taken: Limit[] = [];
+  for (const limit of limits) {
+    if (!(await takeTry(db, limit.key, limit))) {
+      await giveTriesBack(db, taken);
+      return limit;
+    }
+    taken.push(limit);
+  }
+  return undefined;
+}
+
+export async function giveTriesBack(
+  db: Database,
+  limits: readonly Limit[],
+): Promise<void> {
+  for (const { key } of limits) await giveTryBack(db, key);
+}
+
+/** Daily: drops the counts whose time is over. */
+export const dropOldTries: DailyTask = async ({ db }) => {
+  await db
+    .delete(rateLimits)
+    .where(
+      lt(rateLimits.lastRequest, now().getTime() - LONGEST_SECONDS * 1000),
+    );
+};

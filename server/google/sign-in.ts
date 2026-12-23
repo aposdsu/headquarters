@@ -18,7 +18,8 @@ export const SIGN_IN_PROVIDER = "google";
 /** Everything HQ asks Google for: who the person is, and nothing else. */
 export const SIGN_IN_SCOPES = ["openid", "email", "profile"];
 
-export const USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo";
+/** Google's published address for it, in its OpenID configuration. */
+export const USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
 const TIMEOUT_MS = 5_000;
 
 /** Better Auth's error code for a Google account with another address. */
@@ -27,7 +28,9 @@ export const WRONG_ADDRESS = "email_does_not_match";
 const UserInfo = z.object({
   sub: z.string().min(1),
   email: z.string().min(1),
-  email_verified: z.boolean().optional(),
+  // Google vouches for the address with true, or with the text "true", as in
+  // its own example. Anything else, or nothing, refuses the person.
+  email_verified: z.literal([true, "true"]),
   name: z.string().optional(),
   picture: z.string().optional(),
 });
@@ -54,7 +57,7 @@ export async function googleSignInUser(
   );
   if (!response.ok) return null;
   const info = UserInfo.safeParse(await response.json());
-  if (!info.success || info.data.email_verified !== true) return null;
+  if (!info.success) return null;
   const { sub, email, name, picture } = info.data;
 
   const state = await getOAuthState();

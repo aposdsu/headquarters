@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -8,8 +9,12 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
-import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
-import { isGoogleAccount } from "@/server/google/tokens";
+import {
+  askForHeldWork,
+  loadGoogleStatus,
+  type AccountStatus,
+} from "@/server/google/status";
+import { googleKeyWorks, isGoogleAccount } from "@/server/google/tokens";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
@@ -41,6 +46,7 @@ export default async function GooglePage({ searchParams }: Props) {
     getChapterSettings(db),
     searchParams,
   ]);
+  after(() => askForHeldWork(db, status));
   const day = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const rows: AccountRow[] = [
     status.sending,
@@ -71,6 +77,7 @@ export default async function GooglePage({ searchParams }: Props) {
     <>
       <GoogleConnection
         rows={rows}
+        noneWorks={!googleKeyWorks()}
         canAddAddress={canAddAddress}
         cameBack={
           query.result === "connected" && account

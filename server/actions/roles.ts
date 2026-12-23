@@ -13,6 +13,7 @@ import {
 } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
 import { isPermission } from "../permissions/list.ts";
+import { hiddenPermissions } from "../permissions/offered.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { refuseDeleted } from "./not-deleted.ts";
@@ -90,7 +91,21 @@ export const createRole = defineAction({
     role.created ? roleAudit("Added a role", role) : null,
 });
 
-/** Renames a role and makes its permissions exactly the ones listed. */
+/**
+ * The role's permissions that no form shows, because their feature is off for
+ * everyone. A form left open since before one existed doesn't send it, and
+ * nobody could see that saving took it away.
+ */
+async function keptWhileHidden(tx: Database, roleId: string) {
+  const hidden: ReadonlySet<string> = await hiddenPermissions(tx);
+  const held = await tx
+    .select({ permission: rolePermissions.permission })
+    .from(rolePermissions)
+    .where(eq(rolePermissions.roleId, roleId));
+  return held.map((h) => h.permission).filter((p) => hidden.has(p));
+}
+
+/** Renames a role and makes its permissions the ones listed, and any it has that are hidden. */
 export const updateRole = defineAction({
   name: "roles.update",
   input: z.object({ roleId: z.uuid(), ...roleFields }).strict(),
@@ -106,7 +121,10 @@ export const updateRole = defineAction({
       .where(eq(roles.id, input.roleId))
       .returning({ id: roles.id, name: roles.name });
     if (!role) throw new NotFound("That role");
-    await setPermissions(tx, role.id, input.permissions);
+    await setPermissions(tx, role.id, [
+      ...input.permissions,
+      ...(await keptWhileHidden(tx, role.id)),
+    ]);
     return role;
   },
   audit: (_input, role) => roleAudit("Changed a role", role),

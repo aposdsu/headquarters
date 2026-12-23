@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { Field, fieldClass } from "@/components/ui/field";
 import { useRefusedField } from "@/components/use-refused-field";
 import { within15s } from "@/lib/utils";
@@ -16,13 +19,21 @@ export function MoneyForm({ saved }: { saved: string }) {
   const [kept, setKept] = useState(saved);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: account.trim(),
+    saving,
+  });
   const focusRefused = useRefusedField();
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave();
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
     setError(undefined);
+    clear();
+    keep();
     const typed = account.trim();
     try {
       const result = await within15s(
@@ -31,7 +42,11 @@ export function MoneyForm({ saved }: { saved: string }) {
       if (result.ok) {
         setAccount(typed);
         setKept(typed);
+        leaving.saved();
+        showLatest();
         toast.success("Saved.");
+      } else if (refuse(result)) {
+        // Said at the top.
       } else if (result.error === "invalid-input") {
         setError(result.fieldErrors.venmoAccount?.[0]);
         focusRefused("venmo-account");
@@ -48,6 +63,9 @@ export function MoneyForm({ saved }: { saved: string }) {
 
   return (
     <form onSubmit={submit} noValidate>
+      {leaving.question}
+      <KeptNotice busy={saving} />
+      {why}
       <Field
         id="venmo-account"
         label="Venmo account"
@@ -75,6 +93,8 @@ export function MoneyForm({ saved }: { saved: string }) {
         onCancel={() => {
           setAccount(kept);
           setError(undefined);
+          clear();
+          showLatest();
         }}
       />
     </form>

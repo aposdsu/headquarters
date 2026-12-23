@@ -11,10 +11,33 @@ export const CHANGED = "This has changed since you opened it.";
 // For a form whose save sends everything on it.
 export const REPLACES = "If you save, your version replaces theirs.";
 
+export const NO_PERMISSION = "You don't have permission to do that.";
+/** The toast for a save that failed for no reason HQ can name. */
+export const FAILED = "Couldn't save your changes. Try again.";
+
 export const changedFlash = (page: Page) => page.getByText(CHANGED);
 /** The whole flash that says this, which is what takes focus. */
 export const flash = (page: Page, words: string) =>
   page.getByRole("alert").filter({ hasText: words });
+/**
+ * Why a save was refused, said above the form with focus on it, and not as a
+ * failure that trying again could fix.
+ */
+export async function expectWhyAtTop(
+  page: Page,
+  words: string,
+  firstField: Locator,
+) {
+  const why = flash(page, words);
+  await expect(why).toBeFocused();
+  await expect(why).toBeInViewport();
+  const [whyBox, fieldBox] = await Promise.all([
+    why.boundingBox(),
+    firstField.boundingBox(),
+  ]);
+  expect(whyBox!.y).toBeLessThan(fieldBox!.y);
+  await expect(page.getByText(FAILED)).toHaveCount(0);
+}
 export const replacesWarning = (page: Page) => page.getByText(REPLACES);
 export const loadLatest = (page: Page) => control(page, "Load the latest");
 

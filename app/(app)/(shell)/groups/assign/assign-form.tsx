@@ -1,28 +1,41 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
-import { useLeaving } from "@/lib/use-leaving";
+import { changedPositionKey } from "@/lib/position-changes";
 import { cn, within15s } from "@/lib/utils";
 import type { GroupRow } from "@/server/groups";
 import { FormButtons } from "../../members/form-buttons";
 import { assignPositions } from "../actions";
 import { Affected } from "../parts";
 import { carriesOnLine } from "../carries-on";
+import { heldNow, whatToCheck } from "./held-now";
 import { takenOff } from "./taken-off";
 
 // Assign positions: a box per group and a picker per position, all saved
 // with one "Save positions". Only the positions that changed are sent, so
-// someone else's changes to the others stay. Taking someone off a term that
-// has begun asks first, since it changes their record.
+// someone else's changes to the others stay. When someone else changed one of
+// those too, nothing is saved: the choices stay, with who holds it now, and
+// saving again replaces them knowingly. Taking someone off a term that has
+// begun asks first, since it changes their record.
+
+const CLASH = "positions-changed";
+
+const pickerId = (positionId: string) => `holders-${positionId}`;
+
+const same = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((x) => b.includes(x));
 
 export function AssignForm({
   term,
@@ -47,43 +60,58 @@ export function AssignForm({
   groups: GroupRow[];
   members: PickableMember[];
 }) {
-  const router = useRouter();
   const initial = Object.fromEntries(
     groups.flatMap((g) => g.positions.map((p) => [p.id, p.holderIds])),
   );
   const [saved, setSaved] = useState<Record<string, string[]>>(initial);
   const [holders, setHolders] = useState<Record<string, string[]>>(initial);
   const [saving, setSaving] = useState(false);
+  const router = useRouter();
   const { withCheck, question } = useAddressCheck();
-  // Where they were going, while the page asks about unsaved choices.
-  const [leaving, setLeaving] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  // Set when someone else changed positions chosen here: why nothing was
+  // saved, and which.
+  const [clash, setClash] = useState<{ why: string; ids: string[] } | null>(
+    null,
+  );
+  const clashed = useRef(false);
+  useEffect(() => {
+    if (!clashed.current) return;
+    clashed.current = false;
+    document.getElementById(CLASH)?.focus();
+  }, [clash]);
 
-  const same = (a: string[], b: string[]) =>
-    a.length === b.length && a.every((x) => b.includes(x));
+  // The page reads the positions again after each save. One left alone here
+  // shows the latest; one being changed keeps what it was chosen from, so the
+  // next save is still checked against it.
+  const [seen, setSeen] = useState(initial);
+  if (JSON.stringify(seen) !== JSON.stringify(initial)) {
+    setSeen(initial);
+    const latest = (from: Record<string, string[]>) =>
+      Object.fromEntries(
+        Object.entries(initial).map(([id, ids]) => [
+          id,
+          same(holders[id] ?? [], saved[id] ?? []) ? ids : (from[id] ?? ids),
+        ]),
+      );
+    setSaved(latest(saved));
+    setHolders(latest(holders));
+  }
+
   const changed = Object.entries(holders)
     .filter(([id, ids]) => !same(ids, saved[id] ?? []))
-    .map(([positionId, memberIds]) => ({ positionId, memberIds }));
-  const unsaved = changed.length > 0;
-
-  // Closing the tab asks too, in the browser's own words.
-  useEffect(() => {
-    if (!unsaved || saving) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [unsaved, saving]);
-
-  useLeaving((link, click) => {
-    // Another site's link leaves the app, which the browser asks about.
-    if (!unsaved || saving || link.origin !== window.location.origin) return;
-    click.preventDefault();
-    setLeaving(link.pathname + link.search + link.hash);
+    .map(([positionId, memberIds]) => ({
+      positionId,
+      memberIds,
+      loaded: saved[positionId] ?? [],
+    }));
+  const { go, question: leave } = useAskBeforeLeaving({
+    changed: changed.length > 0,
+    saving,
+    // The page can be kept for going back to, so it lets go of the choices too.
+    onLeave: () => setHolders(saved),
   });
-
-  /** Goes there, asking first when it would drop unsaved choices. */
-  const go = (href: string) => (unsaved ? setLeaving(href) : router.push(href));
 
   // A term that hasn't begun is nobody's record yet, so it asks only about
   // someone a finished hand-over has already given the position to.
@@ -99,6 +127,7 @@ export function AssignForm({
     e.preventDefault();
     if (saving) return;
     if (!changed.length) {
+      setClash(null);
       toast.success("Saved.");
       return;
     }
@@ -106,6 +135,27 @@ export function AssignForm({
       setRefused(null);
       setConfirming(true);
     } else void save();
+  }
+
+  /** Takes in who holds the positions someone else changed; false for any other refusal. */
+  function showClash(result: {
+    ok: boolean;
+    fieldErrors?: Record<string, string[]>;
+  }) {
+    const errors = result.fieldErrors ?? {};
+    const theirs = Object.fromEntries(
+      changed.flatMap(({ positionId }) => {
+        const now = errors[changedPositionKey(positionId)];
+        return now ? [[positionId, now]] : [];
+      }),
+    );
+    if (!Object.keys(theirs).length) return false;
+    setSaved((s) => ({ ...s, ...theirs }));
+    setClash({ why: refusalOf(result) ?? "", ids: Object.keys(theirs) });
+    clashed.current = true;
+    // For the names of anyone new to the page.
+    router.refresh();
+    return true;
   }
 
   async function save() {
@@ -122,8 +172,12 @@ export function AssignForm({
       if (!result) return;
       if (result.ok) {
         setSaved(holders);
+        setClash(null);
         setConfirming(false);
         toast.success("Saved.");
+      } else if (showClash(result)) {
+        // Who comes off isn't what the question said any more.
+        setConfirming(false);
       } else if (confirming && refusalOf(result)) {
         setRefused(refusalOf(result));
       } else toastRefusal(result, failed);
@@ -141,6 +195,34 @@ export function AssignForm({
       className="flex flex-col gap-6 pb-24 lg:pb-0"
     >
       {question}
+      {clash && (
+        <Flash id={CLASH} tabIndex={-1} variant="danger">
+          <strong className="block font-semibold">{clash.why}</strong>
+          {whatToCheck(
+            groups.flatMap((g) =>
+              g.positions
+                .filter((p) => clash.ids.includes(p.id))
+                .map((p) => ({ positionId: p.id, name: p.called })),
+            ),
+          ).map((part) =>
+            typeof part === "string" ? (
+              part
+            ) : (
+              <a
+                key={part.positionId}
+                href={`#${pickerId(part.positionId)}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById(pickerId(part.positionId))?.focus();
+                }}
+                className="text-link underline"
+              >
+                {part.name}
+              </a>
+            ),
+          )}
+        </Flash>
+      )}
       <div>
         <label htmlFor="assign-term" className="block font-semibold">
           Term
@@ -184,6 +266,7 @@ export function AssignForm({
               >
                 <p className={cn(TYPE.itemTitle, "mb-2")}>{p.name}</p>
                 <MemberPicker
+                  id={pickerId(p.id)}
                   // Whoever holds it shows, though they can't be picked for
                   // another position.
                   members={[
@@ -196,6 +279,24 @@ export function AssignForm({
                   title={`${p.called} holders for ${term.name}`}
                   noMatchHint="Someone new joins through Membership first."
                 />
+                {clash?.ids.includes(p.id) && (
+                  <p
+                    className={cn(
+                      "mt-2 flex items-start gap-1 text-attention-fg",
+                      TYPE.small,
+                    )}
+                  >
+                    <CircleAlert
+                      aria-hidden
+                      className="mt-[calc((1lh-0.75rem)/2)] size-3 shrink-0"
+                    />
+                    <span>
+                      {heldNow(
+                        (saved[p.id] ?? []).flatMap((id) => nameOf(id) ?? []),
+                      )}
+                    </span>
+                  </p>
+                )}
                 {!holders[p.id]?.length && carriesOn[p.id] && (
                   <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                     {carriesOnLine(carriesOn[p.id]!)}
@@ -269,34 +370,7 @@ export function AssignForm({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={leaving !== null}
-        onOpenChange={(open) => !open && setLeaving(null)}
-      >
-        <DialogContent
-          title="Leave without saving?"
-          description="Your changes won't be saved."
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Keep editing</Button>
-              </DialogClose>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  // The page can be kept for going back to, so it lets go
-                  // of the choices too.
-                  setHolders(saved);
-                  setLeaving(null);
-                  if (leaving) router.push(leaving);
-                }}
-              >
-                Leave
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
+      {leave}
     </form>
   );
 }

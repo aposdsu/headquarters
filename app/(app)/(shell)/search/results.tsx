@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Flash } from "@/components/ui/flash";
 import { useLeaving } from "@/lib/use-leaving";
+import { DESKTOP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchType, Sort } from "@/server/search";
 import {
@@ -33,6 +34,7 @@ import {
   useMedia,
   useSearchTypes,
 } from "../../_shell/search";
+import { useSearchFilters } from "../../_shell/side-column-room";
 
 // The Search results page's controls and results. Every change goes into the
 // address and the server searches again (page.tsx).
@@ -87,7 +89,10 @@ export function SearchResults({
   const offered = useSearchTypes();
   const [pending, startTransition] = useTransition();
   const slow = useAfter(pending, 300);
-  const desktop = useMedia("(min-width: 64rem)");
+  // The filters beside the results, or in a popover beside Sort.
+  const desktop = useMedia(DESKTOP);
+  const room = useSearchFilters();
+  const beside = desktop && room;
 
   // The choices asked for so far, shown and built on at once while the results
   // load, so one made before the last has arrived keeps it.
@@ -257,7 +262,7 @@ export function SearchResults({
       </div>
       <div className="flex items-center gap-2">
         <SortMenu sort={asked.sort} onChange={(s) => go({ sort: s })} />
-        {fields.length > 0 && !desktop && (
+        {fields.length > 0 && !beside && (
           <Popover.Root>
             <Popover.Trigger className={CONTROL}>
               Filter
@@ -309,7 +314,7 @@ export function SearchResults({
         </div>
       )}
       <div className="mt-1 flex gap-6">
-        {fields.length > 0 && desktop && (
+        {fields.length > 0 && beside && (
           <aside className="w-60 shrink-0">
             <h2 className="mb-2 text-base leading-6 font-semibold">Filter</h2>
             {filterPanel}

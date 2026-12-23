@@ -1,8 +1,5 @@
 "use client";
 
-import { PageFailed } from "../members/states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// Leaderboards failed to load. The shell around it still works.
-export default function LeaderboardsFailed({ retry }: { retry: () => void }) {
-  return <PageFailed title="Leaderboards" retry={retry} />;
-}
+export default pageFailed("Leaderboards");

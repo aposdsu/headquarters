@@ -4,6 +4,7 @@ import { getDb } from "../../server/db/index.ts";
 import { seedTerms } from "../../server/db/seed.ts";
 import { PERMISSIONS } from "../../server/permissions/list.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import {
   LAST_TERM,
@@ -240,7 +241,12 @@ test("Confirm every permission an admin has is listed as coming from the admin r
   await page.goto(`/members/${rows[0].id}/permissions`);
   await expect(title(page, "Your permissions")).toBeVisible();
   await expect(main(page).getByText("Admin", { exact: true })).toBeVisible();
-  for (const { label } of PERMISSIONS) {
+  for (const { name, label } of PERMISSIONS) {
+    // Not listed while private messages are off, when it would do nothing.
+    if (name === "manage-chapter-chats" && !switchOn("messages")) {
+      await expect(row(page, label)).toHaveCount(0);
+      continue;
+    }
     await expect(line(page, label, "Admin role · no term")).toBeVisible();
   }
   await shot(page, testInfo, "permission-sources-admin");

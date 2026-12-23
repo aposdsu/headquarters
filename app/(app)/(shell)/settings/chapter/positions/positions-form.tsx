@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave, type Refusal } from "@/components/refused-save";
 import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
@@ -25,7 +27,12 @@ export function PositionsForm({
   const [chosen, setChosen] = useState(saved);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: chosen,
+    saving,
+  });
   const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why, reload } = useRefusedSave();
 
   function failed() {
     // Placeholder copy, not yet worded by the designer.
@@ -40,16 +47,20 @@ export function PositionsForm({
           presidentPositionId: chosen.president || null,
         }),
       );
-      if (!result.ok && result.error === "forbidden") return result.error;
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) return result;
       toast.success("Saved.");
+      leaving.saved();
       showLatest();
     } catch {
       failed();
     }
   }
 
-  const access = useBudgetAccessConfirm(write);
+  function refused(refusal: Refusal) {
+    if (!refuse(refusal)) failed();
+  }
+
+  const access = useBudgetAccessConfirm(write, refused);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -60,6 +71,7 @@ export function PositionsForm({
       return;
     }
     setSaving(true);
+    clear();
     keep();
     try {
       await access.ask(chosen, saved);
@@ -71,7 +83,9 @@ export function PositionsForm({
 
   return (
     <form noValidate onSubmit={submit}>
-      <KeptNotice busy={saving} toasts />
+      {leaving.question}
+      <KeptNotice busy={saving} toasts reload={reload} />
+      {why}
       <div className="flex flex-col gap-4">
         <PositionFields
           groups={groups}
@@ -97,6 +111,7 @@ export function PositionsForm({
         onCancel={() => {
           setChosen(saved);
           setError(undefined);
+          clear();
           showLatest();
         }}
       />

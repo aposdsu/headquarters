@@ -1003,3 +1003,271 @@ test("Confirm Membership's table scrolls inside its box, never the whole page, o
     await shot(page, testInfo, `membership-table-${width}`);
   }
 });
+
+test("Confirm a row whose positions someone else changed meanwhile says what they hold now while the other rows save, and saving again saves the officer's choice over it", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const [mine, theirs] = await getDb()
+    .insert(positions)
+    .values(
+      [`Picked ${t}`, `Given ${t}`].map((name) => ({
+        groupId: seedGroups.service.id,
+        name,
+      })),
+    )
+    .returning({ id: positions.id });
+  const clashed = await makeMember({ lastName: `Cla${t}` });
+  const other = await makeMember({ lastName: `Oth${t}` });
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  await pick(
+    (await cell(page, full(`Cla${t}`), "Position")).getByRole("combobox"),
+    `Picked ${t}`,
+  );
+  await page.keyboard.press("Escape");
+  await (
+    await cell(page, full(`Oth${t}`), "Phone")
+  )
+    .getByRole("textbox")
+    .fill("619-555-0199");
+
+  // Another officer gives them a position while the table is open.
+  await query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+    [theirs!.id, clashed.id, THIS_TERM],
+  );
+  await click(saveButton(page));
+
+  await expect(
+    page.getByText("1 row wasn't saved. Everything else was."),
+  ).toBeVisible();
+  const now = `They hold Given ${t} now.`;
+  await expect(
+    row(page, full(`Cla${t}`)).getByText(
+      `Their positions changed meanwhile. ${now}`,
+    ),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("link", {
+      name: `${full(`Cla${t}`)}: their positions changed meanwhile. ${now}`,
+    }),
+  ).toBeVisible();
+  await expect(
+    row(page, full(`Cla${t}`)).locator('[aria-invalid="true"]'),
+  ).not.toHaveCount(0);
+  await expect(
+    row(page, full(`Oth${t}`)).locator('[aria-invalid="true"]'),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "row-positions-changed");
+  await expect
+    .poll(async () => (await memberNow(other.id)).phone)
+    .toBe("619-555-0199");
+  const held = () =>
+    query(
+      "select position_id from position_holders where member_id = $1 and position_id = any($2)",
+      [clashed.id, [mine!.id, theirs!.id]],
+    );
+  expect(await held()).toEqual([{ position_id: theirs!.id }]);
+
+  // The officer's choice is still in the cell.
+  await expect(
+    (await cell(page, full(`Cla${t}`), "Position")).getByRole("button", {
+      name: `Remove Picked ${t}`,
+    }),
+  ).toBeVisible();
+  await click(saveButton(page));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit table" })).toBeVisible();
+  expect(await held()).toEqual([{ position_id: mine!.id }]);
+});
+
+/**
+ * A member with no position, another whose address is taken, and two positions:
+ * the one the officer picks and the one someone else gives them meanwhile.
+ */
+async function positionsAndTakenAddress() {
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const [mine, theirs] = await getDb()
+    .insert(positions)
+    .values(
+      [`Picked ${t}`, `Given ${t}`].map((name) => ({
+        groupId: seedGroups.service.id,
+        name,
+      })),
+    )
+    .returning({ id: positions.id });
+  const member = await makeMember({ lastName: `Two${t}` });
+  const other = await makeMember({ lastName: `Has${t}` });
+  return {
+    t,
+    officer,
+    member,
+    name: full(`Two${t}`),
+    picked: `Picked ${t}`,
+    mine: mine!.id,
+    theirs: theirs!.id,
+    taken: other.email,
+    free: `free-${t}@example.test`,
+    refusal: `Their positions changed meanwhile. They hold Given ${t} now.`,
+    giveMeanwhile: () =>
+      query(
+        "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+        [theirs!.id, member.id, THIS_TERM],
+      ),
+    held: async () =>
+      (
+        await query(
+          "select position_id from position_holders where member_id = $1 and position_id = any($2)",
+          [member.id, [mine!.id, theirs!.id]],
+        )
+      ).map((r) => r.position_id),
+  };
+}
+
+test("Confirm in the table, after a save refused for a taken email, positions someone else changed meanwhile are still refused, and saving once more saves the officer's choice", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const w = await positionsAndTakenAddress();
+  await signInAndOpen(page, w.officer, w.t);
+  await startEditing(page);
+  const position = () => cell(page, w.name, "Position");
+  const email = async () =>
+    (await cell(page, w.name, "Email")).getByRole("textbox");
+  await pick((await position()).getByRole("combobox"), w.picked);
+  await page.keyboard.press("Escape");
+  await (await email()).fill(w.taken);
+
+  await w.giveMeanwhile();
+  await click(saveButton(page));
+  await expect(await email()).toHaveAttribute("aria-invalid", "true");
+  expect(await w.held()).toEqual([w.theirs]);
+
+  await (await email()).fill(w.free);
+  await click(saveButton(page));
+  await expect(row(page, w.name).getByText(w.refusal)).toBeVisible();
+  await shot(page, testInfo, "row-refused-again");
+  expect(await w.held()).toEqual([w.theirs]);
+  await expect(
+    (await position()).getByRole("button", { name: `Remove ${w.picked}` }),
+  ).toBeVisible();
+
+  await click(saveButton(page));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  expect(await w.held()).toEqual([w.mine]);
+  expect((await memberNow(w.member.id)).email).toBe(w.free);
+});
+
+test("Confirm on a member's edit page, after a save refused for a taken email, positions someone else changed meanwhile are still refused, and saving once more saves the officer's choice", async ({
+  page,
+}, testInfo) => {
+  const w = await positionsAndTakenAddress();
+  await signIn(page.context(), w.officer.email);
+  await page.goto(`${TABLE}/${w.member.id}`);
+  await expect(
+    page.getByRole("heading", { name: `Edit ${w.name}`, level: 1 }),
+  ).toBeVisible();
+  const email = page.getByRole("textbox", { name: "Email" });
+  const save = page.getByRole("button", { name: "Save changes" });
+  await pick(page.getByRole("combobox", { name: "Position" }), w.picked);
+  await page.keyboard.press("Escape");
+  await email.fill(w.taken);
+
+  await w.giveMeanwhile();
+  await click(save);
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  expect(await w.held()).toEqual([w.theirs]);
+
+  await email.fill(w.free);
+  await click(save);
+  await expect(main(page).getByText(w.refusal).first()).toBeVisible();
+  await shot(page, testInfo, "edit-page-refused-again");
+  expect(await w.held()).toEqual([w.theirs]);
+  await expect(
+    page.getByRole("button", { name: `Remove ${w.picked}` }),
+  ).toBeVisible();
+
+  await click(save);
+  await expect(page).toHaveURL(new RegExp(`${TABLE}([?].*)?$`));
+  expect(await w.held()).toEqual([w.mine]);
+  expect((await memberNow(w.member.id)).email).toBe(w.free);
+
+  // Going back to the saved form, neither refusal is still on it.
+  await expect(
+    page.getByRole("heading", { name: "Membership", level: 1 }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: `Edit ${w.name}`, level: 1 }),
+  ).toBeVisible();
+  await expect(email).toHaveValue(w.free);
+  await expect(main(page).getByText(w.refusal)).toHaveCount(0);
+  await expect(main(page).locator('[aria-invalid="true"]')).toHaveCount(0);
+});
+
+test("Confirm going Back to a member's edit page after saving a new position shows it, and changing the position again saves", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only a phone's row menu opens the edit page.");
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const [first, second] = await getDb()
+    .insert(positions)
+    .values(
+      [`First ${t}`, `Second ${t}`].map((name) => ({
+        groupId: seedGroups.service.id,
+        name,
+      })),
+    )
+    .returning({ id: positions.id });
+  const member = await makeMember({ lastName: `Back${t}` });
+  const name = full(`Back${t}`);
+  const held = async () =>
+    (
+      await query(
+        "select position_id from position_holders where member_id = $1 and term_id = $2",
+        [member.id, THIS_TERM],
+      )
+    ).map((r) => r.position_id);
+  const heading = page.getByRole("heading", {
+    name: `Edit ${name}`,
+    level: 1,
+  });
+  const position = page.getByRole("combobox", { name: "Position" });
+  const chosen = (which: string) =>
+    page.getByRole("button", { name: `Remove ${which} ${t}` });
+  const save = page.getByRole("button", { name: "Save changes" });
+  const saved = page.getByText("Saved.", { exact: true });
+  const table = new RegExp(`${TABLE}([?].*)?$`);
+
+  await signInAndOpen(page, officer, t);
+  await click(row(page, name).getByRole("button"));
+  await click(page.getByRole("menuitem", { name: "Edit details" }));
+  await expect(heading).toBeVisible();
+  await pick(position, `First ${t}`);
+  await click(save);
+  await expect(saved).toBeVisible();
+  await expect(page).toHaveURL(table);
+  expect(await held()).toEqual([first!.id]);
+  // So the next "Saved." can only be the second save's.
+  await expect(saved).toHaveCount(0, { timeout: 15_000 });
+
+  await page.goBack();
+  await expect(heading).toBeVisible();
+  await expect(chosen("First")).toBeVisible();
+  await click(chosen("First"));
+  await pick(position, `Second ${t}`);
+  await expect(chosen("Second")).toBeVisible();
+  await click(save);
+  await expect(saved).toBeVisible();
+  await expect(page).toHaveURL(table);
+  await expect(page.getByText("Their positions changed meanwhile")).toHaveCount(
+    0,
+  );
+  await shot(page, testInfo, "saved-again-after-going-back");
+  expect(await held()).toEqual([second!.id]);
+});

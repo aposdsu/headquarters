@@ -1,5 +1,6 @@
 import { runDailyStorageCheck } from "../../storage/check.ts";
 import { DELETE_OBJECT_KIND, deleteStoredObject } from "../../storage/files.ts";
+import { sweepLinkPictures } from "../../links/pictures.ts";
 import { sweepUnconfirmedUploads } from "../../storage/sweep.ts";
 import { sweepTaskUploads } from "../../task-uploads.ts";
 import type { Work } from "../handlers.ts";
@@ -20,6 +21,11 @@ export default {
     {
       order: 15,
       task: async ({ db }) => void (await sweepTaskUploads(db)),
+    },
+    // Copies of link previews' pictures that nobody has opened lately.
+    {
+      order: 16,
+      task: async ({ db }) => void (await sweepLinkPictures(db)),
     },
     {
       order: 20,

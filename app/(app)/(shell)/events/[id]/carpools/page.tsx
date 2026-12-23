@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatTime } from "@/lib/times";
 import {
+  carpoolsOver,
   droppedBy,
   listCars,
   standingOf,
@@ -73,8 +74,11 @@ export default async function CarpoolsPage({
       leaving: leavingLine(c.leavingFrom, c.leavingAt),
       riders: c.riderIds.map(person),
     }));
+  const over = carpoolsOver(event);
   const canOffer =
-    signedUp && (standing.kind === "none" || standing.kind === "dropped");
+    !over &&
+    signedUp &&
+    (standing.kind === "none" || standing.kind === "dropped");
   return (
     <Page
       title="Carpools"
@@ -94,6 +98,7 @@ export default async function CarpoolsPage({
         viewer={viewer}
         signedUp={signedUp}
         canOffer={canOffer}
+        over={over}
         droppedBy={
           standing.kind === "dropped" && dropper
             ? await stoppedDriverName(db, dropper)

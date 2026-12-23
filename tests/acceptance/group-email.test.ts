@@ -48,11 +48,14 @@
 //       email bounces. Without email-a-group: count 0 and no names.
 //     listGroupEmails(db, access) -> { id, subject, ... }[]   every group email sent,
 //       whoever sent it, newest first, for anyone with email-a-group; nothing otherwise.
+//     listGroupEmails(db, access, { limit, offset }) answers only those, newest first, in a
+//       steady order when two were sent at the same moment.
+//     countGroupEmails(db, access) -> number   how many there are; 0 without email-a-group.
 //     getGroupEmail(db, access, id) -> null | { id, subject, body,
 //       skipped: { memberId, name, email }[] }   the members left out because their
 //       email bounces
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -70,6 +73,7 @@ beforeEach(() => {
   delete process.env.APP_SWITCHES;
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
   else process.env.APP_SWITCHES = savedSwitches;
   try {
@@ -276,6 +280,8 @@ async function world() {
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
+  // The pages read the connection with the server's own key.
+  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", env.GOOGLE_TOKEN_ENCRYPTION_KEY);
   await tokens.saveGoogleConnection(
     db,
     {
@@ -872,6 +878,86 @@ describe("who sees what was sent", SLOW, () => {
       early.data.id,
     );
     expect(seen.subject).toBe("From Priya");
+  });
+});
+
+describe("a page of what was sent", SLOW, () => {
+  /** Puts sent emails straight into the database, as they'd be after the job. */
+  async function sentAt(
+    w: Awaited<ReturnType<typeof world>>,
+    subjects: string[],
+    when: (i: number) => Date,
+  ) {
+    await w.db.insert(w.s.groupEmails).values(
+      subjects.map((subject, i) => ({
+        id: randomUUID(),
+        sentByMemberId: w.officer.id,
+        subject,
+        body: "<p>Hi {first name},</p>",
+        sentAt: when(i),
+        recipientCount: 1,
+        skippedBounced: 0,
+      })),
+    );
+  }
+  const subjects = (list: { subject: string }[]) => list.map((x) => x.subject);
+
+  it("Confirm a limit and an offset answer only those emails, newest first, and without them every one is listed", async () => {
+    const w = await world();
+    const names = Array.from({ length: 7 }, (_, i) => `Email ${i}`);
+    await sentAt(w, names, (i) => new Date(NOW.getTime() + i * 60_000));
+    const access = await w.accessOf(w.officer.id);
+    const newest = [...names].reverse();
+
+    const list = (page?: { limit: number; offset: number }) =>
+      w.reads.listGroupEmails(w.db, access, page).then(subjects);
+    expect(await list({ limit: 3, offset: 0 })).toEqual(newest.slice(0, 3));
+    expect(await list({ limit: 3, offset: 3 })).toEqual(newest.slice(3, 6));
+    expect(await list({ limit: 3, offset: 6 })).toEqual(newest.slice(6));
+    expect(await list()).toEqual(newest);
+  });
+
+  it("Confirm emails sent at the same moment never repeat or go missing between pages", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    await sentAt(
+      w,
+      Array.from({ length: 40 }, (_, i) => `Tie ${i}`),
+      () => NOW,
+    );
+    const access = await w.accessOf(w.officer.id);
+    const ids = async (page?: { limit: number; offset: number }) =>
+      (await w.reads.listGroupEmails(w.db, access, page)).map(
+        (x: { id: string }) => x.id,
+      );
+    const all = await ids();
+    expect(new Set(all).size).toBe(40);
+
+    const seen: string[] = [];
+    for (let offset = 0; offset < 40; offset += 7) {
+      const page = await ids({ limit: 7, offset });
+      seen.push(...page);
+      // A change to an email already read moves it where it's stored.
+      await w.db
+        .update(w.s.groupEmails)
+        .set({ recipientCount: 2 })
+        .where(eq(w.s.groupEmails.id, page[0]!));
+    }
+    expect(seen).toEqual(all);
+  });
+
+  it("Confirm the count is of every email sent, and someone who may not see them gets none and a count of 0", async () => {
+    const w = await world();
+    const access = await w.accessOf(w.officer.id);
+    expect(await w.reads.countGroupEmails(w.db, access)).toBe(0);
+    await sentAt(w, ["One", "Two", "Three"], () => NOW);
+    expect(await w.reads.countGroupEmails(w.db, access)).toBe(3);
+
+    const plain = await w.accessOf((await w.member()).id);
+    expect(await w.reads.countGroupEmails(w.db, plain)).toBe(0);
+    expect(
+      await w.reads.listGroupEmails(w.db, plain, { limit: 2, offset: 0 }),
+    ).toEqual([]);
   });
 });
 

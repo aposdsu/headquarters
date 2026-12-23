@@ -4,6 +4,7 @@ import { Check, ChevronDown, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +19,8 @@ import {
   type FieldControlProps,
 } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
@@ -35,8 +38,8 @@ import {
 } from "../../change-sign-in-email";
 import { PhotoField } from "./photo-field";
 
-// Edit profile: the names, the pronouns (from a short list, or typed under
-// "Something else"), the contact fields, then the chapter's details. Beside
+// Edit profile: the photo, the names, the pronouns (from a short list, or typed
+// under "Something else"), the contact fields, then the chapter's details. Beside
 // each field the member decides, a select of who sees their answer; beside one
 // the chapter decides, a line saying who does.
 
@@ -62,6 +65,14 @@ export type EditField = {
   audienceName?: string;
 };
 
+/** Their names, as the form has them: the first one refused gets focus. */
+const NAMES = [
+  "firstName",
+  "middleName",
+  "lastName",
+  "preferredFirstName",
+] as const;
+
 /** Built-ins with places of their own on the form; the rest are chapter details. */
 const CONTACT = ["phone", "email", "birthday", "birth-year", "home-address"];
 
@@ -74,7 +85,7 @@ export function EditProfileForm({
   isSelf,
   signsIn,
   changer,
-  preferredFirstName,
+  names: savedNames,
   fields,
 }: {
   memberId: string;
@@ -88,12 +99,12 @@ export function EditProfileForm({
   signsIn: boolean;
   /** For an officer who may change it: the sign-in email and any waiting change. */
   changer: SignInEmail | null;
-  preferredFirstName: string;
+  names: Record<(typeof NAMES)[number], string>;
   fields: EditField[];
 }) {
   const router = useRouter();
   const byKey = new Map(fields.map((f) => [f.key, f]));
-  const [preferred, setPreferred] = useState(preferredFirstName);
+  const [names, setNames] = useState(savedNames);
   const [changing, setChanging] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((f) => [f.id, f.value])),
@@ -120,6 +131,19 @@ export function EditProfileForm({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const focusWrong = useRefusedField();
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [
+      NAMES.map((n) => names[n].trim()),
+      values,
+      choices,
+      pronounChoice,
+      month,
+      day,
+    ],
+    saving,
+  });
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave({ record: true });
 
   const setValue = (id: string, value: string) => {
     setValues((v) => ({ ...v, [id]: value }));
@@ -131,13 +155,13 @@ export function EditProfileForm({
   function show(found: Record<string, string | undefined>) {
     setErrors(found);
     const first = fields.find((f) => found[f.id]);
-    const id = found.preferredFirstName
-      ? "preferredFirstName"
-      : first?.key === "birthday"
+    const id =
+      NAMES.find((n) => found[n]) ??
+      (first?.key === "birthday"
         ? "birthdayMonth"
         : first?.key === "pronouns" && pronounChoice === OTHER
           ? "pronouns"
-          : `field-${first?.id}`;
+          : `field-${first?.id}`);
     focusWrong(id);
   }
 
@@ -170,21 +194,34 @@ export function EditProfileForm({
         .map((f) => [f.id, choices[f.id]!]),
     );
     setSaving(true);
+    clear();
+    keep();
     try {
       const result = await within15s(
         saveProfile({
           memberId,
-          preferredFirstName: preferred,
+          // Only the ones they changed, so a page left open doesn't take back
+          // someone else's correction.
+          ...Object.fromEntries(
+            NAMES.filter((n) => names[n].trim() !== savedNames[n]).map((n) => [
+              n,
+              names[n],
+            ]),
+          ),
           answers,
           visibility,
         }),
       );
       if (result.ok) {
         toast.success("Saved.");
+        leaving.saved();
+        showLatest();
         router.push(`/members/${memberId}`);
         return;
       }
-      if (result.error === "invalid-input") {
+      if (refuse(result)) {
+        setErrors({});
+      } else if (result.error === "invalid-input") {
         const next = Object.fromEntries(
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]]),
         );
@@ -264,6 +301,46 @@ export function EditProfileForm({
     );
   };
 
+  /** One of their names, and who sees it when that isn't everyone. */
+  const nameField = (
+    key: (typeof NAMES)[number],
+    label: string,
+    autoComplete: string,
+    extra: { optional?: boolean; hint?: string; isPrivate?: boolean } = {},
+  ) => (
+    <Field
+      id={key}
+      label={label}
+      optional={extra.optional}
+      hint={extra.hint}
+      error={errors[key]}
+    >
+      {(props) => (
+        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+          <div className="min-w-0 flex-1 md:min-w-40">
+            <input
+              {...props}
+              value={names[key]}
+              onChange={(e) => {
+                setNames((n) => ({ ...n, [key]: e.target.value }));
+                setErrors((x) => ({ ...x, [key]: undefined }));
+              }}
+              // Someone else's name isn't the one this browser knows.
+              autoComplete={isSelf ? autoComplete : "off"}
+              className={fieldClass(errors[key])}
+            />
+          </div>
+          {extra.isPrivate && (
+            <SeenBy className="shrink-0 md:w-56">
+              Only {isSelf ? "you" : firstName} and officers who manage members
+              see this.
+            </SeenBy>
+          )}
+        </div>
+      )}
+    </Field>
+  );
+
   /** The control for a field by its kind, for field(). */
   const text = (f: EditField) =>
     function control(props: FieldControlProps, disabled: boolean) {
@@ -289,6 +366,7 @@ export function EditProfileForm({
 
   return (
     <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {/* Placeholder copy. Saving needs JavaScript, so say so instead of
           letting the button do nothing. */}
       <noscript>
@@ -297,35 +375,29 @@ export function EditProfileForm({
           your changes.
         </p>
       </noscript>
-      <div className="flex flex-col gap-4">
-        <PhotoField
-          memberId={memberId}
-          initials={initials}
-          name={name}
-          isSelf={isSelf}
-          photoUrl={photoUrl}
-        />
-        <Field
-          id="preferredFirstName"
-          label="Preferred first name"
-          optional
-          // Placeholder copy, not yet worded by the designer.
-          hint="HQ shows it everywhere in place of your first name."
-          error={errors.preferredFirstName}
-        >
-          {(props) => (
-            <input
-              {...props}
-              value={preferred}
-              onChange={(e) => {
-                setPreferred(e.target.value);
-                setErrors((x) => ({ ...x, preferredFirstName: undefined }));
-              }}
-              autoComplete="nickname"
-              className={fieldClass(errors.preferredFirstName)}
-            />
-          )}
-        </Field>
+      <KeptNotice thing="member" busy={saving} />
+      {why}
+      <PhotoField
+        memberId={memberId}
+        initials={initials}
+        name={name}
+        isSelf={isSelf}
+        photoUrl={photoUrl}
+      />
+      <Section title="Name">
+        {nameField("firstName", "First name", "given-name", {
+          // Everyone sees it until a preferred one takes its place.
+          isPrivate: names.preferredFirstName.trim() !== "",
+        })}
+        {nameField("middleName", "Middle name", "additional-name", {
+          optional: true,
+          isPrivate: true,
+        })}
+        {nameField("lastName", "Last name", "family-name")}
+        {nameField("preferredFirstName", "Preferred first name", "nickname", {
+          optional: true,
+          hint: "Shown everywhere in HQ.",
+        })}
 
         {field(
           pronounsField,
@@ -376,7 +448,7 @@ export function EditProfileForm({
             )}
           </Field>
         )}
-      </div>
+      </Section>
 
       <Section title="Contact">
         {field(
@@ -537,7 +609,7 @@ export function EditProfileForm({
         submit="Save changes"
         busy={saving}
         busyLabel="Saving…"
-        onCancel={() => router.push(`/members/${memberId}`)}
+        onCancel={() => leaving.go(`/members/${memberId}`)}
       />
     </form>
   );
@@ -638,10 +710,27 @@ function ChapterDecides({ field }: { field: EditField }) {
     "only-me": "Only you and roster officers see this.",
     some: `${field.audienceName ?? "Some people"} see this.`,
   }[field.visibility];
+  return <SeenBy>{who} Set by the chapter.</SeenBy>;
+}
+
+/** The line that says who sees a field nobody chooses that for. */
+function SeenBy({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <p className={cn("flex items-center gap-1.5 text-fg-muted", TYPE.small)}>
+    <p
+      className={cn(
+        "flex items-center gap-1.5 text-fg-muted",
+        TYPE.small,
+        className,
+      )}
+    >
       <Eye aria-hidden className="size-3 shrink-0" />
-      {who} Set by the chapter.
+      <span className="min-w-0">{children}</span>
     </p>
   );
 }

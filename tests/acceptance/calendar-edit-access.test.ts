@@ -273,6 +273,8 @@ async function world() {
     turnOn,
     host,
     eventOn,
+    actions,
+    reqActions,
     calActions,
     settingsActions,
     accessOf,
@@ -927,6 +929,61 @@ describe("Cancelling an event that has started", () => {
       [hand.id, otherEvents.id].sort(),
     );
     for (const c of given) expect(left.map((x) => x.id)).not.toContain(c.id);
+  });
+
+  it("Confirm asking what cancelling would do says which credit a started event gives back, and says nothing of credit when it gave none", async () => {
+    const w = await world();
+    await w.turnOn("cancelAfterStart");
+    const id = await w.eventOn(w.meetings.id);
+    const { data: fellowship } = await w.reqActions.createRequirement(
+      w.db,
+      { memberId: w.setter.id },
+      { name: "Fellowship", kind: "count" },
+    );
+    const [a, b] = [await w.member(), await w.member()];
+    const credit = (over: Record<string, unknown>) =>
+      w.insert(w.s.credits, {
+        requirementId: w.service,
+        termId: w.term.id,
+        memberId: a.id,
+        eventId: id,
+        amount: 120,
+        source: "event",
+        ...over,
+      });
+    const taken = async () => {
+      const r = await w.actions.describeEventCancel(
+        w.db,
+        { memberId: w.host.id },
+        { id, applyTo: "this" },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data.creditTaken;
+    };
+    w.clock.pinClock(AFTER_START);
+    expect(await taken()).toBeNull();
+
+    // Attending and chairing, 3 hours in all, and an event toward Fellowship.
+    await credit({});
+    await credit({ amount: 60 });
+    await credit({ requirementId: fellowship.id, amount: 1 });
+    // Counted without giving credit, so there's nothing to lose.
+    await credit({ memberId: b.id, amount: 0 });
+    const start =
+      "It has already started, so the credit it gave is taken back: ";
+    expect(await taken()).toBe(
+      `${start}1 member loses Service 3h and Fellowship 1.`,
+    );
+    await credit({ memberId: b.id, amount: 180, source: "linked" });
+    await credit({ memberId: b.id, requirementId: fellowship.id, amount: 1 });
+    expect(await taken()).toBe(
+      `${start}2 members lose Service 3h and Fellowship 1.`,
+    );
+    // Different amounts: no one amount is true of everyone.
+    await credit({ memberId: b.id, amount: 30 });
+    expect(await taken()).toBe(
+      `${start}2 members lose Service and Fellowship credit.`,
+    );
   });
 
   it("Confirm someone who can't edit the calendar is still refused after the event has started, with the setting on", async () => {

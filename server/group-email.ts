@@ -28,6 +28,7 @@ import {
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import { loadGoogleStatus } from "./google/status.ts";
+import { cannotBeUsed } from "./google/warning.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
@@ -360,16 +361,28 @@ export type SentEmail = {
   skippedCount: number;
 };
 
-/** Every group email the chapter has sent, whoever sent it, newest first. */
+/** The group emails the chapter has sent, whoever sent them, newest first: all of them, or a part. */
 export async function listGroupEmails(
   db: Database,
   access: Access,
+  part?: { limit: number; offset: number },
 ): Promise<SentEmail[]> {
-  return (await allowed(db, access)) ? sentEmails(db) : [];
+  return (await allowed(db, access)) ? sentEmails(db, part) : [];
 }
 
-/** The emails sent, or the one with this id. */
-async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
+/** How many group emails the chapter has sent. */
+export async function countGroupEmails(
+  db: Database,
+  access: Access,
+): Promise<number> {
+  return (await allowed(db, access)) ? db.$count(groupEmails) : 0;
+}
+
+/** The emails sent, a part of them, or the one with this id. */
+async function sentEmails(
+  db: Database,
+  { id, limit, offset }: { id?: string; limit?: number; offset?: number } = {},
+): Promise<SentEmail[]> {
   const rows = await db
     .select({
       id: groupEmails.id,
@@ -390,7 +403,9 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
     .from(groupEmails)
     .leftJoin(members, eq(members.id, groupEmails.sentByMemberId))
     .where(id ? eq(groupEmails.id, id) : undefined)
-    .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
+    .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id))
+    .limit(limit ?? Number.MAX_SAFE_INTEGER)
+    .offset(offset ?? 0);
   const emailIds = rows.map((r) => r.id);
   const [to, sent] = await Promise.all([
     audienceLines(db, emailIds),
@@ -431,7 +446,7 @@ export type GroupEmailPage = SentEmail & {
   replyTo: string | null;
   /** Gmail's daily limit held the rest until then. */
   heldUntil: Date | null;
-  /** The sending account lost its Google connection, or is connected as another address than its own. */
+  /** The sending account was connected and can't be used now. */
   cantSend: boolean;
   /**
    * Who was left out when it was sent, except anyone who has left the chapter
@@ -458,7 +473,7 @@ export async function getGroupEmail(
   id: string,
 ): Promise<GroupEmailPage | null> {
   if (!(await allowed(db, access))) return null;
-  const [email] = await sentEmails(db, id);
+  const [email] = await sentEmails(db, { id });
   if (!email) return null;
   const [row] = await db
     .select({
@@ -501,9 +516,7 @@ export async function getGroupEmail(
     body: row!.body,
     replyTo: row!.replyTo,
     heldUntil,
-    cantSend:
-      email.sent < email.recipients &&
-      (state === "broken" || state === "wrong-account"),
+    cantSend: email.sent < email.recipients && cannotBeUsed(state),
     skipped: skipped
       .map((m) => ({
         memberId: m.memberId,

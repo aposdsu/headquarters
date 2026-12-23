@@ -219,7 +219,8 @@ function AddFileDialog({
     !cant &&
     ["uploading", "ready", "stopped", "unavailable"].includes(upload.state);
   // Nothing left to do but close it.
-  const over = cant || upload.state === "not-set-up";
+  const over =
+    cant || upload.state === "not-set-up" || upload.state === "not-working";
 
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>

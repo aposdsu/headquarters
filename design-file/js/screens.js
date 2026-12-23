@@ -1545,7 +1545,9 @@ window.SCR = (function () {
       '<form class="panel" data-act="signin-submit" onsubmit="return false">' + U.field({ label: 'Email', inp: { value: st.error || st.filled ? 'alex.kim@example.edu' : '', live: !!ctx.demo, type: 'email', autocomplete: 'username', aria: 'Email', state: st.focus ? 'focus' : '' } }) +
       U.field({ label: 'Password', right: '<a href="#" data-go="forgot">Forgot password?</a>', inp: { value: st.filled ? '••••••••••' : '', live: !!ctx.demo, type: 'password', autocomplete: 'current-password', aria: 'Password' } }) +
       U.btn('Sign in', { v: 'primary', full: true, size: 'lg', act: 'signin', loading: st.loading, loadingText: 'Signing in…' }) + '</form>' +
-      '<div class="or">or</div>' + '<button type="button" class="btn full lg" data-act="signin">' + window.GOOGLE_G + '<span>Sign in with Google</span></button>' + authFoot());
+      '<div class="or">or</div>' +
+      // st.inapp: opened inside another app, where Google may refuse (DESIGN.md › Sign-in page)
+      (st.inapp ? '<p class="t-small muted" style="margin:0 0 8px;text-align:center">Google may not work inside this app. Open HQ in Safari or Chrome, or use your password.</p>' : '') + '<button type="button" class="btn full lg" data-act="signin">' + window.GOOGLE_G + '<span>Sign in with Google</span></button>' + authFoot());
   };
   S.twostep = function (ctx, st) {
     st = st || {};
@@ -1590,7 +1592,7 @@ window.SCR = (function () {
   S.invite = function (ctx, st) {
     st = st || {};
     if (st.expired || st.used) {
-      return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'You already have an account' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:4px">' + (st.used ? 'Sign in with the email your invitation went to.' : 'Open the newest invitation in your email. If that one doesn’t work either, ask an officer to send another.') + '</div>' +
+      return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'You already have an account' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:4px">' + (st.used ? 'Sign in with your email. It’s the one your invitation went to, unless you’ve changed it since.' : 'Open the newest invitation in your email. If that one doesn’t work either, ask an officer to send another.') + '</div>' +
         (st.used ? '<div style="width:100%;margin-top:16px">' + U.btn('Sign in', { full: true, size: 'lg', go: 'signin' }) + '</div><div class="auth-foot" style="margin-top:16px"><a href="#" data-go="forgot">Forgot password?</a></div>' : '') + authFoot());
     }
     return auth(ctx, U.mark(48) + '<h1>Join ' + esc(D.chapter.app) + '</h1><div class="sub">liam.patel@example.edu</div><div class="panel">' +

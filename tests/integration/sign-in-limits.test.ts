@@ -1,0 +1,443 @@
+import { randomUUID } from "node:crypto";
+import { asc, eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "@/lib/sign-in.ts";
+import { createAccount } from "@/server/accounts.ts";
+import { requestEmailChange } from "@/server/actions/email-change.ts";
+import { forcePasswordReset } from "@/server/actions/members.ts";
+import { createAuth } from "@/server/auth.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
+import {
+  accounts,
+  admins,
+  featureSwitches,
+  members,
+  outbox,
+  rateLimits,
+  signInMethods,
+  twoFactors,
+  verifications,
+} from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { dropOldTries } from "@/server/rate-limit.ts";
+import { recoverSystemAdmin } from "@/server/recovery.ts";
+import { saveTwoStepSettings } from "@/server/two-step.ts";
+import { createTestDb } from "../support/db.ts";
+
+// Limits on signing in, through the endpoints the browser calls: a room full of
+// people behind one network address gets in, and guessing doesn't.
+
+const BASE = "http://localhost:3000";
+const PASSWORD = "a-member-password";
+const ROOM = "203.0.113.7";
+const MINUTE = 60_000;
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let auth: ReturnType<typeof createAuth>;
+let start: number;
+
+beforeEach(async () => {
+  vi.stubEnv("BETTER_AUTH_SECRET", "integration-test-secret-0123456789abcdef");
+  vi.stubEnv("BETTER_AUTH_URL", BASE);
+  t = await createTestDb();
+  auth = createAuth(t.db);
+  start = Date.now();
+  pinClock(new Date(start));
+});
+afterEach(async () => {
+  unpinClock();
+  clearSwitchCache();
+  vi.unstubAllEnvs();
+  await t.close();
+});
+
+const wait = (ms: number) => pinClock(new Date(now().getTime() + ms));
+
+const post = (path: string, body: unknown, from = ROOM, cookie = "") =>
+  auth.handler(
+    new Request(`${BASE}/api/auth${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: BASE,
+        "x-forwarded-for": from,
+        cookie,
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+const signIn = async (email: string, password = PASSWORD, from = ROOM) =>
+  (await post("/sign-in/email", { email, password }, from)).status;
+const ask = async (email: string, from = ROOM) =>
+  (await post("/request-password-reset", { email }, from)).status;
+
+const cookiesFrom = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .filter((c) => !c!.endsWith("="))
+    .join("; ");
+
+/** Members with accounts, all with the one password. */
+async function people(count: number): Promise<string[]> {
+  const emails = Array.from(
+    { length: count },
+    (_, i) => `person-${i}@example.test`,
+  );
+  const { id } = await createAccount(t.db, {
+    email: emails[0]!,
+    password: PASSWORD,
+    name: "Person 0",
+  });
+  const [method] = await t.db
+    .select()
+    .from(signInMethods)
+    .where(eq(signInMethods.userId, id));
+  const rest = emails.slice(1).map((email) => ({ email, id: randomUUID() }));
+  if (rest.length) {
+    await t.db
+      .insert(accounts)
+      .values(rest.map((r) => ({ ...r, name: "Person", emailVerified: true })));
+    await t.db.insert(signInMethods).values(
+      rest.map((r) => ({
+        ...method!,
+        id: randomUUID(),
+        accountId: r.id,
+        userId: r.id,
+      })),
+    );
+  }
+  await t.db.insert(members).values(
+    [id, ...rest.map((r) => r.id)].map((accountId, i) => ({
+      firstName: "Person",
+      lastName: String(i),
+      email: emails[i]!,
+      accountId,
+    })),
+  );
+  return emails;
+}
+
+describe("A meeting on one network", () => {
+  it("lets 150 people in within five minutes, a third of them after a wrong password", async () => {
+    const emails = await people(150);
+    const got: number[] = [];
+    for (const [i, email] of emails.entries()) {
+      if (i % 3 === 0) expect(await signIn(email, "mistyped")).toBe(401);
+      got.push(await signIn(email));
+      wait(1_900);
+    }
+    expect(now().getTime() - start).toBeLessThan(5 * MINUTE);
+    expect(got.filter((status) => status !== 200)).toEqual([]);
+  }, 120_000);
+
+  it("lets them in at once, too", async () => {
+    const emails = await people(40);
+    const got = await Promise.all(emails.map((email) => signIn(email)));
+    expect(got.filter((status) => status !== 200)).toEqual([]);
+  }, 60_000);
+
+  it("counts a network's requests together, so made-up paths and addresses don't pile up", async () => {
+    for (let i = 0; i < 20; i++) await post(`/made-up-${i}`, {});
+    const keys = async () =>
+      (await t.db.select().from(rateLimits)).map((r) => r.key).sort();
+    expect(await keys()).toEqual([`flood|${ROOM}`]);
+    const full = (key: string, count: number) => ({
+      id: key,
+      key: `${key}|${ROOM}`,
+      count,
+      lastRequest: now().getTime(),
+    });
+    await t.db
+      .insert(rateLimits)
+      .values([full("password-network", 300), full("reset-network", 200)]);
+    for (let i = 0; i < 5; i++) {
+      expect(await signIn(`made-up-${i}@example.test`)).toBe(429);
+      expect(await ask(`made-up-${i}@example.test`)).toBe(429);
+    }
+    expect(await keys()).toHaveLength(3);
+  });
+
+  it("opens Google and answers reset links for all of them", async () => {
+    const got: number[] = [];
+    for (let i = 0; i < 150; i++) {
+      got.push(await ask(`person-${i}@example.test`));
+      // Switched off here, so not found: what matters is that it isn't refused.
+      got.push(
+        (await post("/sign-in/social", { provider: "google-sign-in" })).status,
+      );
+    }
+    expect(got).not.toContain(429);
+  }, 60_000);
+});
+
+describe("Guessing a password", () => {
+  const guess = async (email: string, tries: number, from?: string) => {
+    const got: number[] = [];
+    for (let i = 0; i < tries; i++) {
+      got.push(await signIn(email, `guess-${i}`, from));
+    }
+    return got;
+  };
+
+  it("stops at one account from one network, and the right password waits too, but not elsewhere", async () => {
+    const [email, neighbour] = await people(2);
+    expect(await guess(email!, 11)).toEqual([...Array(10).fill(401), 429]);
+    expect(await signIn(email!)).toBe(429);
+    // However it's typed.
+    expect(await signIn(email!.toUpperCase())).toBe(429);
+    expect(await signIn(email!, PASSWORD, "198.51.100.1")).toBe(200);
+    expect(await signIn(neighbour!)).toBe(200);
+    // Trying again doesn't make the wait longer.
+    wait(9 * MINUTE);
+    expect(await signIn(email!)).toBe(429);
+    wait(MINUTE);
+    expect(await signIn(email!)).toBe(200);
+  });
+
+  it("stops at one account from many networks", async () => {
+    const [email] = await people(1);
+    for (const n of [1, 2, 3]) {
+      expect(await guess(email!, 10, `198.51.100.${n}`)).not.toContain(429);
+    }
+    expect(await signIn(email!, "guess", "198.51.100.4")).toBe(429);
+  });
+
+  it("answers the same for an address with no account", async () => {
+    expect(await guess("nobody@example.test", 11)).toEqual([
+      ...Array(10).fill(401),
+      429,
+    ]);
+  });
+
+  it("stops one network trying a password on many accounts", async () => {
+    const [email] = await people(1);
+    await t.db.insert(rateLimits).values({
+      id: "network",
+      key: `password-network|${ROOM}`,
+      count: 299,
+      lastRequest: now().getTime(),
+    });
+    expect(await signIn("one@example.test", "guess")).toBe(401);
+    expect(await signIn("two@example.test", "guess")).toBe(429);
+    // A refusal uses up none of an account's own tries.
+    expect(await guess(email!, 12)).toEqual(Array(12).fill(429));
+    wait(10 * MINUTE);
+    expect(await signIn(email!)).toBe(200);
+  });
+
+  it("starts again once a new password is set", async () => {
+    const [email] = await people(1);
+    await guess(email!, 10);
+    expect(await signIn(email!)).toBe(429);
+    expect(await ask(email!, "198.51.100.9")).toBe(200);
+    const [link] = await t.db.select().from(verifications);
+    const token = link!.identifier.replace("reset-password:", "");
+    const newPassword = "another-password";
+    expect((await post("/reset-password", { newPassword, token })).status).toBe(
+      200,
+    );
+    expect(await signIn(email!, newPassword)).toBe(200);
+  });
+
+  it("counts it with every other screen that asks for it", async () => {
+    const [email] = await people(1);
+    const cookie = cookiesFrom(
+      await post("/sign-in/email", { email, password: PASSWORD }),
+    );
+    for (let i = 0; i < 10; i++) {
+      const res = await post(
+        "/change-password",
+        { currentPassword: "guess", newPassword: "another-password" },
+        ROOM,
+        cookie,
+      );
+      expect(res.status).toBe(400);
+    }
+    const [member] = await t.db.select().from(members);
+    expect(
+      await requestEmailChange(
+        t.db,
+        { memberId: member!.id },
+        { email: "new@example.test", password: PASSWORD },
+      ),
+    ).toMatchObject({
+      fieldErrors: {
+        password: ["Too many tries. Try again in a few minutes."],
+      },
+    });
+  });
+
+  it("starts again for the system admin login the recovery command resets", async () => {
+    const made = await recoverSystemAdmin(t.db, {
+      email: "admin@example.test",
+    });
+    const enter = async (password: string) =>
+      (
+        await auth.handler(
+          new Request(`${BASE}/api/auth/sign-in/email`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin: BASE,
+              "x-forwarded-for": ROOM,
+              [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN,
+            },
+            body: JSON.stringify({ email: made.email, password }),
+          }),
+        )
+      ).status;
+    for (let i = 0; i < 10; i++) await enter("guess");
+    expect(await enter(made.password)).toBe(429);
+    const { password } = await recoverSystemAdmin(t.db, { reset: true });
+    expect(await enter(password)).toBe(200);
+  });
+
+  it("stops where someone signed in is asked for their password", async () => {
+    const [email] = await people(1);
+    const cookie = cookiesFrom(
+      await post("/sign-in/email", { email, password: PASSWORD }),
+    );
+    const change = async (currentPassword: string, from: string) =>
+      (
+        await post(
+          "/change-password",
+          { currentPassword, newPassword: "another-password" },
+          from,
+          cookie,
+        )
+      ).status;
+    for (let i = 0; i < 10; i++) {
+      expect(await change("guess", `198.51.100.${i}`)).toBe(400);
+    }
+    expect(await change(PASSWORD, "198.51.100.50")).toBe(429);
+    wait(10 * MINUTE);
+    expect(await change(PASSWORD, "198.51.100.50")).toBe(200);
+  });
+});
+
+describe("Asking for a reset link", () => {
+  it("sends one account only so many a day, and says so", async () => {
+    const [email] = await people(1);
+    for (let i = 0; i < 20; i++) {
+      expect(await ask(email!)).toBe(200);
+      if (i % 5 === 4) wait(15 * MINUTE);
+    }
+    const refused = await post("/request-password-reset", { email });
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ code: "TOO_MANY_TODAY" });
+    expect(await t.db.select().from(outbox)).toHaveLength(20);
+    wait(24 * 60 * MINUTE);
+    expect(await ask(email!)).toBe(200);
+  });
+});
+
+describe("An officer's reset", () => {
+  it("goes out however many links were asked for, and starts the count again", async () => {
+    await t.db
+      .insert(featureSwitches)
+      .values({ name: "force-password-reset", state: "everyone" });
+    clearSwitchCache();
+    const [, email] = await people(2);
+    const [officer, member] = await t.db
+      .select()
+      .from(members)
+      .orderBy(asc(members.lastName));
+    await t.db.insert(admins).values({ memberId: officer!.id });
+    for (let i = 0; i < 20; i++) {
+      expect(await ask(email!)).toBe(200);
+      if (i % 5 === 4) wait(15 * MINUTE);
+    }
+    expect(await ask(email!)).toBe(429);
+    for (let i = 0; i < 10; i++) await signIn(email!, "guess");
+    expect(await signIn(email!)).toBe(429);
+
+    expect(
+      await forcePasswordReset(
+        t.db,
+        { memberId: officer!.id },
+        { memberId: member!.id },
+      ),
+    ).toMatchObject({ ok: true });
+    expect(await t.db.select().from(outbox)).toHaveLength(21);
+    // The old password is told it was reset, not to wait.
+    expect(await signIn(email!)).not.toBe(429);
+  });
+});
+
+describe("Two-step codes", () => {
+  /** Someone at the code step, with emailed codes and an authenticator app. */
+  async function atCodeStep() {
+    const [email] = await people(1);
+    const [account] = await t.db.select().from(accounts);
+    await t.db.insert(twoFactors).values({
+      id: "app",
+      userId: account!.id,
+      secret: "made-up",
+      backupCodes: "made-up",
+    });
+    await t.db.update(accounts).set({ twoFactorEnabled: true });
+    await saveTwoStepSettings(t.db, {
+      everyone: "required",
+      admins: "required",
+      app: true,
+      email: true,
+    });
+    const cookie = async () =>
+      cookiesFrom(await post("/sign-in/email", { email, password: PASSWORD }));
+    return { cookie, id: account!.id };
+  }
+
+  it("emails only so many, whoever's browser asks, and leaves the other ways in", async () => {
+    const { cookie } = await atCodeStep();
+    const got: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      // A new sign-in each time, from somewhere else.
+      const from = `198.51.100.${i}`;
+      got.push(
+        (await post("/two-factor/send-otp", {}, from, await cookie())).status,
+      );
+    }
+    expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+    const backup = await post(
+      "/two-factor/verify-backup-code",
+      { code: "wrong" },
+      ROOM,
+      await cookie(),
+    );
+    expect(backup.status).not.toBe(429);
+    wait(10 * MINUTE);
+    expect(
+      (await post("/two-factor/send-otp", {}, ROOM, await cookie())).status,
+    ).toBe(200);
+  });
+
+  it("checks only so many wrong ones for someone with only emailed codes", async () => {
+    const { cookie, id } = await atCodeStep();
+    await t.db.delete(twoFactors).where(eq(twoFactors.userId, id));
+    const got: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const res = await post(
+        "/two-factor/verify-otp",
+        { code: "000000" },
+        `198.51.100.${i}`,
+        await cookie(),
+      );
+      got.push(res.status);
+    }
+    expect(got.slice(0, 10)).not.toContain(429);
+    expect(got[10]).toBe(429);
+  });
+});
+
+it("drops the counts whose time is over in the daily sweep, and keeps the rest", async () => {
+  const at = now().getTime();
+  await t.db.insert(rateLimits).values([
+    { id: "old", key: "old", count: 1, lastRequest: at - 24 * 60 * MINUTE - 1 },
+    { id: "today", key: "today", count: 1, lastRequest: at - MINUTE },
+  ]);
+  await dropOldTries({ db: t.db, qstash: null });
+  expect((await t.db.select().from(rateLimits)).map((r) => r.id)).toEqual([
+    "today",
+  ]);
+});

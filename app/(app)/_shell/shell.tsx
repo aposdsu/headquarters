@@ -592,9 +592,11 @@ function GoogleWarningBanner() {
   return (
     <Banner
       action={
-        <Link href={GOOGLE_PAGE} className="font-medium text-link">
-          Reconnect
-        </Link>
+        !warning.noLink && (
+          <Link href={GOOGLE_PAGE} className="font-medium text-link">
+            Reconnect
+          </Link>
+        )
       }
     >
       <strong>{warning.lead}</strong> {warning.text}
@@ -697,7 +699,9 @@ function AppBar() {
           className="flex min-h-11 min-w-0 items-center gap-1 text-link"
         >
           <ChevronLeft aria-hidden className="size-5 shrink-0" />
-          <span className="min-w-0 wrap-anywhere">
+          {/* Two lines, so a long name never takes the screen from the page. The
+              link is still announced by all of it. */}
+          <span className="line-clamp-2 min-w-0 wrap-anywhere">
             {back?.label ?? parent.label}
           </span>
         </Link>
@@ -919,7 +923,7 @@ function Rail() {
   return (
     <nav
       aria-label="Main pages"
-      className="fixed top-14 bottom-0 left-0 z-20 hidden w-24 flex-col gap-1 border-r border-border-default bg-canvas py-1 md:flex lg:hidden"
+      className="fixed top-[max(3.5rem,var(--app-bar))] bottom-0 left-0 z-20 hidden w-24 flex-col gap-1 border-r border-border-default bg-canvas py-1 md:flex lg:hidden"
     >
       {top.map((item) => {
         const Icon = ICONS[item.icon];

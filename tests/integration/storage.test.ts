@@ -14,6 +14,7 @@ import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { sweepUnconfirmedUploads } from "@/server/storage/sweep.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
+import { deleteQueuedObjects, failSaves } from "../support/stored-objects.ts";
 
 // The rules around stored files that the acceptance tests don't
 // cover: who may delete or open a file, confirming only a finished upload,
@@ -80,7 +81,21 @@ it("lets any member upload, but only the uploader or an admin delete", async () 
   expect(await del(other)).toEqual({ ok: false, error: "not-found" });
   expect(w.fake.keys()).toHaveLength(1);
   expect((await del(admin)).ok).toBe(true);
+  await deleteQueuedObjects(w.db);
   expect(w.fake.keys()).toHaveLength(0);
+});
+
+it("keeps a file's object when its deletion couldn't be saved", async () => {
+  const w = await world();
+  const me = await w.member();
+  const fileId = await w.upload(me);
+  await failSaves(w.db);
+  await expect(
+    deleteFile(w.db, me, { fileId, reason: "Not needed" }),
+  ).rejects.toThrow();
+  await deleteQueuedObjects(w.db);
+  expect(w.fake.keys()).toHaveLength(1);
+  expect((await getDownloadLink(w.db, me, { fileId })).ok).toBe(true);
 });
 
 it("keeps task uploads to the uploader and admins", async () => {
