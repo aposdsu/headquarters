@@ -3,11 +3,16 @@ import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { accounts, admins, members } from "../db/schema.ts";
-import { isOnForAnyone, whoHas } from "../features/check.ts";
+import { accounts, admins, chatMembers, members } from "../db/schema.ts";
+import { isOnForAnyoneNow, whoHas } from "../features/check.ts";
 import { transactionThenDeliver } from "../jobs/outbox.ts";
 import { getTwoStepSettings } from "../two-step.ts";
-import { queueAccessEnded, queueMembers, queueResend } from "./queue.ts";
+import {
+  queueAccessEnded,
+  queueMembers,
+  queueResend,
+  queueSettings,
+} from "./queue.ts";
 import { messagesService } from "./service.ts";
 
 // Who can use Messages, and telling the service when that changes. Losing it
@@ -68,24 +73,31 @@ export async function keepingAccessInStep<T>(
   if (!messagesService()) return work();
   const before = await whoMayUse(tx);
   const result = await work();
-  await tell(tx, compare(before, await whoMayUse(tx)));
+  await tell(tx, before, await whoMayUse(tx));
   return result;
 }
 
 /**
  * A switch was changed from the command line, which leaves it to the app to
- * tell the service. What it was before isn't known, so it's told about everyone.
+ * tell the service. Who had Messages before isn't known, so it's told about
+ * everyone, unless it's off and was already (`ended` is false).
  */
-export async function followSwitch(db: Database): Promise<void> {
+export async function followSwitch(
+  db: Database,
+  { ended }: { ended: boolean },
+): Promise<void> {
   if (!messagesService()) return;
   await transactionThenDeliver(db, async (tx) => {
+    const on = await isOnForAnyoneNow(tx, "messages");
+    if (!on && !ended) return;
     const may = await whoMayUse(tx);
     const everyone = await tx
       .select({ id: members.id })
       .from(members)
       .where(isNotNull(members.accountId));
     const cannot = everyone.flatMap(({ id }) => (may.has(id) ? [] : [id]));
-    await tell(tx, { lost: cannot, gained: [...may] });
+    if (on) await catchUp(tx, may);
+    await accessEnds(tx, cannot);
   });
 }
 
@@ -104,38 +116,85 @@ export async function followNewDay(tx: Database): Promise<void> {
   );
   await tell(
     tx,
-    compare(
-      await whoMayUse(tx, { day: yesterday }),
-      await whoMayUse(tx, { day: today }),
-    ),
+    await whoMayUse(tx, { day: yesterday }),
+    await whoMayUse(tx, { day: today }),
     today,
   );
 }
 
 /**
- * Sends everyone's state once a day. The service lets in only the members it
- * has heard of, so this is what repairs one it missed: the switch was on
- * before HQ had a service, say.
+ * Sends the app's settings and the state of everyone who has Messages, once a
+ * day. The service lets in only the members it has heard of, so this is what
+ * repairs one it missed: the switch was on before HQ had a service, say.
  */
 export async function tellEveryone(tx: Database): Promise<void> {
   if (!messagesService()) return;
   const today = chapterToday((await getChapterSettings(tx)).timeZone);
   // One job for all of them, and one a day however often the sweep runs.
-  await queueMembers(tx, [...(await whoMayUse(tx))], `everyone:${today}`);
+  const may = await whoMayUse(tx);
+  if (may.size === 0) return;
+  // The app's address is set where it's hosted, so nothing in HQ says when it
+  // changed.
+  await queueSettings(tx);
+  await queueMembers(tx, [...may], { key: `everyone:${today}` });
 }
 
-const compare = (before: ReadonlySet<string>, after: ReadonlySet<string>) => ({
-  lost: [...before].filter((id) => !after.has(id)),
-  gained: [...after].filter((id) => !before.has(id)),
-});
-
+/** Tells the service about everyone who gained Messages or lost it. */
 async function tell(
   tx: Database,
-  { lost, gained }: { lost: string[]; gained: string[] },
+  before: ReadonlySet<string>,
+  after: ReadonlySet<string>,
   key?: string,
 ) {
-  await queueAccessEnded(tx, lost, key);
-  await accessChanged(tx, [...lost, ...gained], key);
+  const lost = [...before].filter((id) => !after.has(id));
+  const gained = [...after].filter((id) => !before.has(id));
+  if (before.size === 0 && after.size > 0) await catchUp(tx, after);
+  else await accessChanged(tx, gained, { key });
+  // A key of its own, or it would be the same job as the one for who gained.
+  await accessEnds(tx, lost, key && `${key}:lost`);
+}
+
+/**
+ * The first people have Messages, after nobody had: the app's settings and
+ * their state, then every chat there is and whoever else is in one, because
+ * nothing that changed while it was off was sent.
+ */
+async function catchUp(tx: Database, may: ReadonlySet<string>) {
+  await queueSettings(tx);
+  await queueMembers(tx, [...may]);
+  const inChats = (
+    await tx
+      .selectDistinct({ id: chatMembers.memberId })
+      .from(chatMembers)
+      .orderBy(chatMembers.memberId)
+  ).map((m) => m.id);
+  await queueMembers(
+    tx,
+    inChats.filter((id) => !may.has(id)),
+  );
+  await queueResend(tx, inChats, { every: true });
+}
+
+/** Closes these members' connections, although nobody may have Messages now. */
+async function accessEnds(
+  tx: Database,
+  memberIds: readonly string[],
+  key?: string,
+) {
+  await queueAccessEnded(tx, memberIds, { key, whileOff: true });
+  await accessChanged(tx, memberIds, { key, whileOff: true });
+}
+
+/**
+ * A member's account was deleted: every chat they are or were in is sent again
+ * without their name. Also while Messages is off, if they were ever in one, so
+ * the service doesn't keep it.
+ */
+export async function accountDeleted(tx: Database, memberId: string) {
+  const whileOff =
+    (await tx.$count(chatMembers, eq(chatMembers.memberId, memberId))) > 0;
+  await queueMembers(tx, [memberId], { whileOff });
+  await queueResend(tx, [memberId], { every: true, whileOff });
 }
 
 /**
@@ -147,8 +206,7 @@ export async function membersChanged(
   tx: Database,
   memberIds: readonly string[],
 ) {
-  if (memberIds.length === 0 || !messagesService()) return;
-  if (await isOnForAnyone(tx, "messages")) await queueMembers(tx, memberIds);
+  await queueMembers(tx, memberIds);
 }
 
 /**
@@ -161,7 +219,7 @@ export async function sessionsEnded(tx: Database, accountId: string) {
     .select({ id: members.id })
     .from(members)
     .where(eq(members.accountId, accountId));
-  if (!member || !(await isOnForAnyone(tx, "messages"))) return;
+  if (!member) return;
   await queueAccessEnded(tx, [member.id]);
   await accessChanged(tx, [member.id]);
 }
@@ -170,8 +228,8 @@ export async function sessionsEnded(tx: Database, accountId: string) {
 export async function accessChanged(
   tx: Database,
   memberIds: readonly string[],
-  key?: string,
+  how: { key?: string; whileOff?: boolean } = {},
 ) {
-  await queueMembers(tx, memberIds, key);
-  await queueResend(tx, memberIds, { key });
+  await queueMembers(tx, memberIds, how);
+  await queueResend(tx, memberIds, how);
 }

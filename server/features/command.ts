@@ -230,6 +230,10 @@ export async function changeSwitch(
     const targets: Found[] = [];
     for (const text of who) targets.push(await resolve(tx, text));
     const at = now();
+    const [before] = await tx
+      .select({ state: featureSwitches.state })
+      .from(featureSwitches)
+      .where(eq(featureSwitches.name, name));
     await storeSwitch(tx, {
       name,
       state: state as State,
@@ -240,7 +244,10 @@ export async function changeSwitch(
       at,
       memberId: null,
     });
-    if (follows) await queueFollow(tx);
+    if (follows) {
+      const wasOn = before !== undefined && before.state !== "off";
+      await queueFollow(tx, name === "messages" && state === "off" && wasOn);
+    }
     const result =
       state === "everyone"
         ? "on for everyone"

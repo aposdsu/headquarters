@@ -1,15 +1,26 @@
+import { and, inArray, isNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Line } from "../../lib/messages/contract.ts";
 import { id, line } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
+import { outbox } from "../db/schema.ts";
+import { isOnForAnyoneNow } from "../features/check.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { resendChats } from "./chats.ts";
-import { closeConnections, sendChat, sendMembers } from "./jobs.ts";
+import {
+  closeConnections,
+  sendChat,
+  sendMembers,
+  sendSettings,
+} from "./jobs.ts";
 import { messagesService } from "./service.ts";
 
 // What HQ has to tell the messages service, queued with the change itself.
-// A copy of HQ with no service queues nothing. Each job reads the state as it
+// A copy of HQ with no service queues nothing, and neither does any while
+// Messages is off for everyone: a service that isn't online yet would refuse
+// each of them, every day. Turning it on tells the service what it missed.
+// Each job reads the state as it
 // is when it's sent, so nothing here holds a name or a device. Each is also
 // tried once as soon as the change commits.
 
@@ -19,6 +30,14 @@ export const MESSAGES_ACCESS = "messages-access";
 export const MESSAGES_SETTINGS = "messages-settings";
 export const MESSAGES_RESEND = "messages-resend";
 export const MESSAGES_FOLLOW = "messages-follow";
+const KINDS = [
+  MESSAGES_CHAT,
+  MESSAGES_MEMBER,
+  MESSAGES_ACCESS,
+  MESSAGES_SETTINGS,
+  MESSAGES_RESEND,
+  MESSAGES_FOLLOW,
+];
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
@@ -27,17 +46,33 @@ export const accessPayload = memberPayload.extend({
 });
 
 export const resendPayload = memberPayload.extend({ every: z.boolean() });
+export const followPayload = z.object({ ended: z.boolean().default(true) });
 
-const queue = async (
+type Queued = {
+  key?: string;
+  /**
+   * Queued although Messages is off for everyone: for people who had it, whose
+   * access has to end, and for a deleted member's name.
+   */
+  whileOff?: boolean;
+};
+
+async function queue(
   tx: Database,
   kind: string,
   payload: unknown,
-  key: string = crypto.randomUUID(),
+  { key, whileOff, once }: Queued & { once?: boolean },
   tryNow?: (db: Database) => Promise<void>,
-) => {
+) {
   if (!messagesService()) return;
-  await queueSideEffect(tx, { key: `${kind}:${key}`, kind, payload }, tryNow);
-};
+  if (!whileOff && !(await isOnForAnyoneNow(tx, "messages"))) return;
+  if (once && !key && !firstAsk(tx, kind, payload)) return;
+  await queueSideEffect(
+    tx,
+    { key: `${kind}:${key ?? crypto.randomUUID()}`, kind, payload },
+    tryNow,
+  );
+}
 
 // What a transaction has already queued of the jobs that read the state when
 // they run: once is enough, however many of its changes ask for it.
@@ -49,6 +84,29 @@ function firstAsk(tx: Database, kind: string, payload: unknown): boolean {
   if (asked.has(what)) return false;
   asked.add(what);
   return true;
+}
+
+/** A connection, and the pass that reopens it, last this long at most. */
+const LONGEST_MS = 12 * 60 * 60_000;
+
+/**
+ * Takes away the jobs still waiting while Messages is off for everyone. Those
+ * from the last 12 hours stay, since one may be ending the access of someone
+ * who's still connected; after that nobody can be.
+ */
+export async function dropWaiting(tx: Database): Promise<void> {
+  if (await isOnForAnyoneNow(tx, "messages")) return;
+  const at = now();
+  await tx
+    .delete(outbox)
+    .where(
+      and(
+        inArray(outbox.kind, KINDS),
+        isNull(outbox.doneAt),
+        lt(outbox.createdAt, new Date(at.getTime() - LONGEST_MS)),
+        or(isNull(outbox.claimedUntil), lt(outbox.claimedUntil, at)),
+      ),
+    );
 }
 
 /** How long a try waits for the service before it's left to a delivery. */
@@ -71,7 +129,7 @@ export const queueChat = (
     tx,
     MESSAGES_CHAT,
     payload,
-    chatKey(chat),
+    { key: chatKey(chat) },
     tryNow ? (db) => sendChat(db, payload, { timeoutMs: TRY_MS }) : undefined,
   );
 };
@@ -87,14 +145,13 @@ export const chatJobKey = (chat: { id: string; version: number }) =>
 export async function queueMembers(
   tx: Database,
   memberIds: readonly string[],
-  key?: string,
+  how: Queued = {},
 ) {
   if (memberIds.length === 0) return;
   const payload = { memberIds: [...memberIds] } satisfies z.input<
     typeof memberPayload
   >;
-  if (!key && !firstAsk(tx, MESSAGES_MEMBER, payload)) return;
-  await queue(tx, MESSAGES_MEMBER, payload, key, (db) =>
+  await queue(tx, MESSAGES_MEMBER, payload, { ...how, once: true }, (db) =>
     sendMembers(db, memberIds, { timeoutMs: TRY_MS }),
   );
 }
@@ -103,7 +160,7 @@ export async function queueMembers(
 export async function queueAccessEnded(
   tx: Database,
   memberIds: readonly string[],
-  key?: string,
+  how: Queued = {},
 ) {
   if (memberIds.length === 0) return;
   const endedAt = now().getTime();
@@ -113,7 +170,7 @@ export async function queueAccessEnded(
     { memberIds: [...memberIds], endedAt } satisfies z.input<
       typeof accessPayload
     >,
-    key,
+    how,
     () => closeConnections(memberIds, endedAt, { timeoutMs: TRY_MS }),
   );
 }
@@ -125,14 +182,13 @@ export async function queueAccessEnded(
 export async function queueResend(
   tx: Database,
   memberIds: readonly string[],
-  { every = false, key }: { every?: boolean; key?: string } = {},
+  { every = false, ...how }: Queued & { every?: boolean } = {},
 ) {
   if (memberIds.length === 0) return;
   const payload = { memberIds: [...memberIds], every } satisfies z.input<
     typeof resendPayload
   >;
-  if (!key && !firstAsk(tx, MESSAGES_RESEND, payload)) return;
-  await queue(tx, MESSAGES_RESEND, payload, key, (db) =>
+  await queue(tx, MESSAGES_RESEND, payload, { ...how, once: true }, (db) =>
     resendChats(db, payload, { timeoutMs: TRY_MS }),
   );
 }
@@ -140,17 +196,20 @@ export async function queueResend(
 /**
  * A switch was changed from someone's computer, which knows neither whether the
  * app has a messages service nor what a switch nobody set means there. So it's
- * queued whatever this copy has, and the app works out who it's on for.
+ * queued whatever this copy has, and the app works out who it's on for. `ended`
+ * says that Messages was on and this turned it off for everyone.
  */
-export const queueFollow = (tx: Database) =>
+export const queueFollow = (tx: Database, ended: boolean) =>
   queueSideEffect(tx, {
     key: `${MESSAGES_FOLLOW}:${crypto.randomUUID()}`,
     kind: MESSAGES_FOLLOW,
-    payload: {},
+    payload: { ended } satisfies z.input<typeof followPayload>,
   });
 
 /** Only the live app says its name and address, so a preview's copy sends no push. */
-export async function queueSettings(tx: Database, key?: string) {
+export async function queueSettings(tx: Database) {
   if (process.env.VERCEL_ENV !== "production") return;
-  await queue(tx, MESSAGES_SETTINGS, {}, key);
+  await queue(tx, MESSAGES_SETTINGS, {}, { once: true }, (db) =>
+    sendSettings(db, { timeoutMs: TRY_MS }),
+  );
 }
