@@ -19,7 +19,7 @@ export default async function NotificationSettingsExamplePage() {
   return (
     <main
       data-testid="notification-choices"
-      className="mx-auto max-w-[640px] p-4"
+      className="mx-auto w-full max-w-[640px] p-4"
     >
       <NotificationChoices
         choices={CHOICES}

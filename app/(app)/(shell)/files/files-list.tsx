@@ -394,7 +394,7 @@ export function FilesList({
       )}
       <div className="flex flex-wrap items-center gap-2">
         {searchBox}
-        <div className="flex max-w-full flex-wrap gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {desktop ? (
             <>
               <DesktopFilters

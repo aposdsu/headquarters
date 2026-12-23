@@ -279,7 +279,7 @@ export function MembersDirectory({
                 />
               </label>
             </form>
-            <div className="flex max-w-full flex-wrap gap-2">
+            <div className="flex max-w-full flex-wrap items-center gap-2">
               {choices && (
                 <DirectoryFilterButton
                   wide={tablet}
