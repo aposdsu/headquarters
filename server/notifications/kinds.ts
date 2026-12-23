@@ -318,6 +318,18 @@ const ROWS = [
     permission: "manage-calendars",
   },
   {
+    id: "google-calendars-missing",
+    group: "officers",
+    // Placeholder copy, not yet worded by the designer.
+    label: "Google can't find a chapter calendar",
+    push: true,
+    email: false,
+    happenings: ["google-calendars-missing"],
+    about: "chapter calendars Google can't find",
+    feature: "google-calendars",
+    permission: "manage-calendars",
+  },
+  {
     id: "event-suggested",
     group: "officers",
     label: "An event is suggested",

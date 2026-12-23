@@ -1990,6 +1990,15 @@ export const googleCopyWrites = pgTable(
 );
 
 /**
+ * The Google calendars HQ made that Google can't find: since when, until the
+ * daily check finds it again or it's made again.
+ */
+export const googleCalendarsMissing = pgTable("google_calendars_missing", {
+  googleCalendarId: text("google_calendar_id").primaryKey(),
+  since: timestamp("since", { withTimezone: true }).notNull(),
+});
+
+/**
  * What an event gives: for attending, extra for running it (the organiser
  * and chairs), and for driving. The first attending row is the main
  * requirement. Amounts are in the requirement's unit (see requirements.kind).

@@ -43,6 +43,7 @@ import {
   chapterSettings,
   eventGuests,
   events,
+  googleCalendarsMissing,
   googleCopyWrites,
   googleEventCopies,
   outbox,
@@ -52,6 +53,7 @@ import type { QStashClient } from "../jobs/qstash.ts";
 import {
   deliverSoon,
   OutOfTime,
+  queuedWorkIn,
   queueSideEffect,
   stopIfOutOfTime,
   Waiting,
@@ -59,6 +61,9 @@ import {
   type Handlers,
   type Step,
 } from "../jobs/outbox.ts";
+import type { TextPart } from "../notifications/model.ts";
+import { sendNotificationToMembers } from "../notifications/send.ts";
+import { holdersOf } from "../permissions/last-admin.ts";
 import {
   GoogleBadResponse,
   GoogleConnectionBroken,
@@ -120,6 +125,10 @@ function eventUrl(googleCalendarId: string, googleId: string, rest = "") {
   return calendarUrl(googleCalendarId, `/events/${googleId}${rest}`);
 }
 
+/** Google answered that it was deleted, not only that it can't be found. */
+const wasDeleted = (error: unknown) =>
+  error instanceof GoogleRequestFailed && error.status === 410;
+
 /** Google answered that the calendar or event isn't there. */
 function isGone(error: unknown): boolean {
   return (
@@ -144,6 +153,9 @@ function request<T>(
     deps,
   );
 }
+
+/** For a call that isn't safe to repeat while its answer is unknown. */
+const onceOnly = (deps: Deps): Deps => ({ ...deps, retries: 0 });
 
 /** Deletes something at Google that may already be gone. */
 async function remove(db: Database, deps: Deps, url: string) {
@@ -474,8 +486,13 @@ async function makeLimited<T>(
 
 /**
  * Makes the calendar in Google, public when it's for everyone in the
- * chapter, and records Google's id. Only this kind of row makes calendars,
- * one row per calendar, so a calendar is never made twice.
+ * chapter, and records Google's id. Only this kind of row makes calendars, one
+ * row per calendar, so two deliveries never make it twice.
+ *
+ * Google gives a new calendar no id we could choose, so when its answer is
+ * lost, the next try makes another and the first is left in the account, empty
+ * and unshared. HQ can't look for it either: listing the account's calendars
+ * needs a permission it doesn't ask for. So each try asks only once.
  */
 function createCalendar(deps: Deps): Handler {
   return async ({ payload, step, db }) => {
@@ -487,7 +504,7 @@ function createCalendar(deps: Deps): Handler {
       const { timeZone } = await getChapterSettings(db);
       await step("create", async () => {
         const make = () =>
-          request(db, deps, `${API}/calendars`, Made, {
+          request(db, onceOnly(deps), `${API}/calendars`, Made, {
             method: "POST",
             body: { summary: calendar.name, timeZone },
           });
@@ -552,7 +569,7 @@ function createPrivateCalendar(deps: Deps): Handler {
           db,
           deps,
           () =>
-            request(db, deps, `${API}/calendars`, Made, {
+            request(db, onceOnly(deps), `${API}/calendars`, Made, {
               method: "POST",
               body: { summary: appName(settings), timeZone: settings.timeZone },
             }),
@@ -1638,6 +1655,50 @@ const isQueued = async (db: Database, eventId: string) =>
     ),
   )) > 0;
 
+// How long Google has to go on not finding a calendar before it counts as
+// deleted. The daily check runs a little under a day apart at times.
+const MISSING_MS = 3 * DAY_MS - 2 * 60 * 60 * 1000;
+
+/** Since when the daily checks haven't found this calendar in Google. */
+async function missingSince(db: Database, googleCalendarId: string) {
+  await db
+    .insert(googleCalendarsMissing)
+    .values({ googleCalendarId, since: now() })
+    .onConflictDoNothing();
+  const [row] = await db
+    .select({ since: googleCalendarsMissing.since })
+    .from(googleCalendarsMissing)
+    .where(eq(googleCalendarsMissing.googleCalendarId, googleCalendarId));
+  return row!.since;
+}
+
+/** Tells the members who manage calendars, once for each `key`. */
+async function tellCalendarManagers(
+  db: Database,
+  {
+    key,
+    text,
+    subject,
+    href,
+  }: Record<"key" | "subject" | "href", string> & {
+    text: TextPart[];
+  },
+) {
+  await sendNotificationToMembers(
+    db,
+    [...(await holdersOf(db, "manage-calendars"))],
+    {
+      key: `google-calendars-missing:${key}`,
+      category: "system",
+      kind: "google-calendars-missing",
+      icon: "calendar-x",
+      text,
+      href,
+      email: { subject },
+    },
+  );
+}
+
 /** Runs a step at once, for the repairs the daily check makes itself. */
 const atOnce: Step = (_name, fn) => fn();
 
@@ -1645,9 +1706,15 @@ const atOnce: Step = (_name, fn) => fn();
  * Compares each chapter calendar's recent and upcoming events in Google with
  * HQ's, and puts back whatever differs: a copy changed or deleted in Google,
  * one on the wrong calendar, and events HQ doesn't have. A calendar only some
- * people can see is made private again if Google lets anyone read it. A
- * calendar missing from Google is queued to be made, and a repair that fails is
- * left to the outbox, which retries it.
+ * people can see is made private again if Google lets anyone read it. A repair
+ * that fails is left to the outbox, which retries it.
+ *
+ * A calendar deleted in Google is queued to be made again, and the members who
+ * manage calendars are told, since everyone who added it has the old one. "Not
+ * found" also means that the account can't see it, and Google says to ask
+ * again, so that counts as deleted only after three days of it, while the
+ * account sees another of its calendars. When it sees none, the account is the
+ * likelier trouble, and nothing is made.
  */
 export async function checkGoogleCalendars(
   db: Database,
@@ -1741,6 +1808,42 @@ export async function checkGoogleCalendars(
   const repair = new Set<string>();
   const guestsToHide: EventRow[] = [];
   const strays: { googleCalendarId: string; googleId: string }[] = [];
+  /** Queues a deleted one to be made again, with its events written into it. */
+  const makeAgain = async (calendar: (typeof made)[number]) => {
+    const googleCalendarId = calendar.googleCalendarId!;
+    await forgetCalendar(db, googleCalendarId);
+    if (calendar.id) {
+      await db
+        .update(calendars)
+        .set({ googleCalendarId: null })
+        .where(eq(calendars.id, calendar.id));
+      await queueCalendarCreate(db, calendar.id, today);
+    } else {
+      await db
+        .delete(chapterSettings)
+        .where(eq(chapterSettings.name, PRIVATE_CALENDAR_ROW));
+      await queuePrivateCalendarCreate(db, today);
+    }
+    result.queued++;
+    // Placeholder copy, not yet worded by the designer.
+    await tellCalendarManagers(db, {
+      key: googleCalendarId,
+      text: [
+        { text: calendar.name, bold: true },
+        {
+          text: calendar.id
+            ? " was deleted in Google, so HQ made it again. Anyone who added it to their own calendar has to add the new one."
+            : ", the calendar only HQ uses, was deleted in Google, so HQ made it again.",
+        },
+      ],
+      subject: `${calendar.name} was deleted in Google`,
+      href: calendar.id
+        ? `/settings/chapter/calendars/${calendar.id}`
+        : "/settings/chapter/calendars",
+    });
+  };
+  const missing: ((typeof made)[number] & { since: Date })[] = [];
+  let visible = 0;
   for (const calendar of made) {
     const googleCalendarId = calendar.googleCalendarId!;
     let found: GoogleEvent[];
@@ -1775,23 +1878,18 @@ export async function checkGoogleCalendars(
       // Everything waits for the account to be connected again.
       if (error instanceof GoogleConnectionBroken) return result;
       if (!isGone(error)) throw error;
-      // Deleted in Google: it's made again, and its events written into it.
-      await forgetCalendar(db, googleCalendarId);
-      if (calendar.id) {
-        await db
-          .update(calendars)
-          .set({ googleCalendarId: null })
-          .where(eq(calendars.id, calendar.id));
-        await queueCalendarCreate(db, calendar.id, today);
+      if (wasDeleted(error)) {
+        await makeAgain(calendar);
       } else {
-        await db
-          .delete(chapterSettings)
-          .where(eq(chapterSettings.name, PRIVATE_CALENDAR_ROW));
-        await queuePrivateCalendarCreate(db, today);
+        const since = await missingSince(db, googleCalendarId);
+        missing.push({ ...calendar, since });
       }
-      result.queued++;
       continue;
     }
+    visible++;
+    await db
+      .delete(googleCalendarsMissing)
+      .where(eq(googleCalendarsMissing.googleCalendarId, googleCalendarId));
     for (const copy of found) {
       if (copy.status === "cancelled") continue;
       const hq = belongs.get(copy.id);
@@ -1815,8 +1913,30 @@ export async function checkGoogleCalendars(
       }
     }
   }
-  // Copies missing from their calendar, or left behind on another one.
+  const longMissing = missing.filter(
+    ({ since }) => now().getTime() - since.getTime() >= MISSING_MS,
+  );
+  if (visible > 0) {
+    for (const calendar of longMissing) await makeAgain(calendar);
+  } else if (longMissing.length > 0) {
+    const first = longMissing.reduce((a, b) => (b.since < a.since ? b : a));
+    // Placeholder copy, not yet worded by the designer.
+    await tellCalendarManagers(db, {
+      key: `all:${first.since.toISOString()}`,
+      text: [
+        {
+          text: "HQ can't find its calendars in Google, so changes to events don't reach them. Check that the right calendar account is connected.",
+        },
+      ],
+      subject: "HQ can't find its calendars in Google",
+      href: "/settings/chapter/google",
+    });
+  }
+  const notFound = new Set(missing.map((c) => c.googleCalendarId));
+  // Copies missing from their calendar, or left behind on another one. Nothing
+  // can be said of the copies on a calendar Google can't find.
   for (const [googleId, { event, on }] of belongs) {
+    if (on && notFound.has(on)) continue;
     if (!seen.has(googleId) && (on || copied.has(event.id))) {
       repair.add(event.id);
     }
@@ -1876,6 +1996,7 @@ export async function checkGoogleCalendars(
 export function checkGoogleCalendarsDaily(deps: Deps = {}): DailyTask {
   return async ({ db, qstash }) => {
     const { queued } = await checkGoogleCalendars(db, deps);
-    if (queued > 0) await deliverSoon(qstash);
+    // Telling the managers can queue a push or an email of its own.
+    if (queued > 0 || queuedWorkIn(db)) await deliverSoon(qstash);
   };
 }

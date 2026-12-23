@@ -28,6 +28,8 @@ erDiagram
 
 **`google_copy_writes`**: other Google calendars a copy of an event may be on. Written before HQ sends a copy and deleted once Google confirms it, so a copy whose answer was lost is still found and removed. Primary key (`event_id`, `google_calendar_id`), no foreign key. While `sending_until` hasn't passed, Google may still be carrying the write out, and a calendar doesn't open to everyone.
 
+**`google_calendars_missing`**: the calendars HQ made that Google can't find: `google_calendar_id` (primary key) and `since`. The daily check adds one on a 404 and takes it away once Google finds the calendar again. After three days of it, while the account sees another of its calendars, or on a 410 at once, the calendar counts as deleted: it's made again and the members who manage calendars are told. When the account sees none of them, nothing is made, and they're asked to check the account.
+
 **`hidden_calendars`** (code: `hiddenGoogleCalendars`): a member's own Google calendars they hid in HQ. Only Google's calendar id, never a name or event. Disconnecting deletes them.
 
 **`member_calendar_adding`**: a member's choice to add the events they sign up for to their Google Calendar, and which calendar. No row: on, to their main one. `stopped_at` when their access ended.
