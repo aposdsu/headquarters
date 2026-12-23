@@ -263,6 +263,50 @@ test("Confirm Add fee's Members results keep focus in the field when pressed any
   await expect(chosen).toHaveCount(0);
 });
 
+test("Confirm on a phone Add fee's Choose members sheet keeps the row the arrow keys highlight in view, starts again at the top on a new search, and Enter chooses that row", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones choose members in a sheet.");
+  const t = tag();
+  const type = await makeAccountType(`Fee type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  // More than the sheet shows at once.
+  await makeMany(`Many${t}`, 30, type.id);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money?tab=dues-and-fees");
+  await click(page.getByRole("button", { name: "Add fee" }).first());
+  const dialog = page.getByRole("dialog", { name: "Add fee" });
+  await click(dialog.getByRole("combobox", { name: "Members" }));
+
+  const sheet = page.getByRole("dialog", { name: "Choose members" });
+  const search = sheet.getByRole("combobox", { name: "Members" });
+  const options = sheet.getByRole("option", { name: new RegExp(`Many${t}`) });
+  await expect(search).toBeFocused();
+  await page.keyboard.type(`Many${t}`);
+  await expect(options.first()).toBeVisible();
+  await expectHighlighted(page, search, 0);
+  await arrowTo(page, search, 0, 15);
+  await arrowTo(page, search, 15, 0);
+  await arrowTo(page, search, 0, 15);
+  // Another search starts again at the top.
+  await page.keyboard.type("0");
+  await expectHighlighted(page, search, 0);
+  await expect(options.first()).toBeInViewport({ ratio: 0.99 });
+  await arrowTo(page, search, 0, 15);
+  const highlighted = await expectHighlighted(page, search, 15);
+  const picked = (await highlighted.innerText()).match(
+    new RegExp(`Pat Many${t}\\d{3}`),
+  )![0];
+  await page.keyboard.press("Enter");
+  await shot(page, testInfo, "choose-members-sheet");
+  await click(sheet.getByRole("button", { name: "Done" }));
+  await expect(
+    dialog.getByRole("button", { name: `Remove ${picked}` }),
+  ).toBeVisible();
+});
+
 test("Confirm Who owes what lists every member with a balance and the amount, and not a member who is paid up", async ({
   context,
   page,

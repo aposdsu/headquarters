@@ -8,8 +8,7 @@ import {
   tag,
 } from "./budgets-helpers";
 import { makeLedgerKeeper, makeMember } from "./ledger-helpers";
-import { arrowTo, expectHighlighted } from "./picker-helpers";
-import { choose, makeAccountType, makeMany } from "./roster-helpers";
+import { choose } from "./roster-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
@@ -104,16 +103,12 @@ test("Confirm the Treasurer creates a budget for a group with an amount, startin
   await shot(page, testInfo, "budget listed");
 });
 
-test("Confirm on a phone New budget's People and groups opens its sheet with focus in the search, the arrow keys keep the highlighted person in view, and Enter chooses them", async ({
+test("Confirm on a phone New budget's People and groups opens its sheet with focus in the search, so typing a name and pressing Enter chooses them", async ({
   context,
   page,
 }, testInfo) => {
   test.skip(!isPhone(page), "Only phones open a second sheet.");
-  const t = tag();
-  const keeper = await makeLedgerKeeper(`Keeper${t}`);
-  // More people than the sheet shows at once.
-  const type = await makeAccountType(`Sheet ${t}`);
-  await makeMany(`Many${t}`, 30, type.id);
+  const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
   await signIn(context, keeper.email);
   await page.goto(BUDGETS);
   await click(
@@ -123,29 +118,20 @@ test("Confirm on a phone New budget's People and groups opens its sheet with foc
   await click(dialog.getByRole("combobox", { name: "People and groups" }));
 
   const sheet = page.getByRole("dialog", { name: "People and groups" });
-  const search = sheet.getByRole("combobox", { name: "People and groups" });
-  const options = sheet.getByRole("option", { name: new RegExp(`Many${t}`) });
-  await expect(search).toBeFocused();
-  await page.keyboard.type(`Many${t}`);
-  await expect(options.first()).toBeVisible();
-  await expectHighlighted(page, search, 0);
-  await arrowTo(page, search, 0, 15);
-  await arrowTo(page, search, 15, 0);
-  await arrowTo(page, search, 0, 15);
-  // Another search starts again at the top.
-  await page.keyboard.type("0");
-  await expectHighlighted(page, search, 0);
-  await expect(options.first()).toBeInViewport({ ratio: 0.99 });
-  await arrowTo(page, search, 0, 15);
-  const highlighted = await expectHighlighted(page, search, 15);
-  const picked = (await highlighted.innerText()).match(
-    new RegExp(`Pat Many${t}\\d{3}`),
-  )![0];
+  await expect(
+    sheet.getByRole("combobox", { name: "People and groups" }),
+  ).toBeFocused();
+  await page.keyboard.type(keeper.lastName);
+  await expect(
+    sheet.getByRole("option", { name: new RegExp(keeper.lastName) }),
+  ).toBeVisible();
   await page.keyboard.press("Enter");
   await shot(page, testInfo, "people-and-groups-sheet");
   await click(sheet.getByRole("button", { name: "Done" }));
   await expect(
-    dialog.getByRole("button", { name: `Remove ${picked}` }),
+    dialog.getByRole("button", {
+      name: new RegExp(`^Remove .*${keeper.lastName}`),
+    }),
   ).toBeVisible();
 });
 
