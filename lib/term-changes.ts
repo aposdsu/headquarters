@@ -50,12 +50,11 @@ export const outsideToday = (name: string): TermQuestion => ({
 function makeCurrent(
   name: string,
   next: Dates,
-  current: { id: string; name: string },
-  others: NamedDates[],
+  current: { id: string; name: string } | undefined,
+  dated: NamedDates | undefined,
   today: string,
   carries: Carries,
 ): TermQuestion {
-  const dated = others.find((t) => includesDay(t, today));
   const ahead = next.startsOn > today;
   const day = monthDay(next.startsOn);
   const over = next.endsOn < today;
@@ -80,10 +79,11 @@ function makeCurrent(
   }
   return {
     title: `Make ${name} the current term?`,
-    description: `${ended}${current.name} stops being current. ${rest}`,
+    description: `${ended}${current ? `${current.name} stops being current. ` : ""}${rest}`,
     button: "Make current",
     takesAway: false,
-    replaces: current.id,
+    ...(current && { replaces: current.id }),
+    ...(carried && !dated && { starts: true }),
     ...(carried && isUnreviewed(carries) && { unreviewed: true }),
   };
 }
@@ -174,10 +174,21 @@ export function termQuestions({
   // A new term is carried over only from one before it.
   const over = next.endsOn < today;
   const first = !others.some((t) => t.startsOn < next.startsOn);
-  const comes = over || first ? null : carries;
+  // HQ knows better than a page opened before it began starting terms.
+  const comes = startsNow
+    ? (carries ?? (saved ? { reviewed: true } : "new"))
+    : over || first
+      ? null
+      : carries;
+  // And than one opened while the last term still ran.
+  const dated = startsNow
+    ? undefined
+    : others.find((t) => includesDay(t, today));
   const current = others.find((t) => t.isCurrent);
-  if (next.isCurrent && !saved?.isCurrent && current) {
-    asks.push(makeCurrent(next.name, next, current, others, today, comes));
+  // With none to replace, it's asked only when it would start the term.
+  const starting = comes && !dated && next.startsOn > today;
+  if (next.isCurrent && !saved?.isCurrent && (current || starting)) {
+    asks.push(makeCurrent(next.name, next, current, dated, today, comes));
   }
   if (saved && leavesToday(saved, next, today)) {
     asks.push(outsideToday(saved.name));
@@ -188,12 +199,8 @@ export function termQuestions({
   ) {
     asks.push(changeLastDay(saved, next.endsOn, others));
   }
-  if (startsNow) {
-    // HQ knows better than a page opened before it began starting terms.
-    asks.push(
-      startNow(next, today, comes ?? (saved ? { reviewed: true } : "new")),
-    );
-  } else if (comes && includesDay(next, today)) {
+  const asked = asks.some((q) => q.starts);
+  if (comes && !asked && (startsNow || includesDay(next, today))) {
     asks.push(startNow(next, today, comes));
   }
   return asks;

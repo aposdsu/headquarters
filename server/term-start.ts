@@ -297,12 +297,13 @@ export async function afterTermChange(
   if (because === "made-current") {
     const running = await termIncludingToday(tx);
     // Requirements follow the mark. The rest follows the dates, so it waits.
-    return running && running.id !== termId
-      ? carryRequirementsEarly(tx, term, byMemberId)
-      : startTerm(tx, termId, because, byMemberId);
+    if (running && running.id !== termId) {
+      return carryRequirementsEarly(tx, term, byMemberId);
+    }
+  } else {
+    await timeStart(tx, termId, nightBefore(term, timeZone));
+    if (!(await isDue(tx, term))) return;
   }
-  await timeStart(tx, termId, nightBefore(term, timeZone));
-  if (!(await isDue(tx, term))) return;
   // It can't be undone, so a page that didn't ask is refused.
   if (!agreed && canCopy(termId, await termToCopy(tx))) {
     throw new InvalidInput(

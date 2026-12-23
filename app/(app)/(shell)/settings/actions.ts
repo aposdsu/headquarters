@@ -196,6 +196,7 @@ export async function saveTerm(input: unknown) {
             name: rest.name,
             isCurrent: rest.isCurrent,
             replaces: rest.replaces,
+            starts: rest.starts,
           }),
         );
       }

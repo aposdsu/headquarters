@@ -44,7 +44,10 @@ async function officers(tx: Database): Promise<string[]> {
   return withNotificationsOn(tx, [...(await holdersOf(tx, NEEDS))]);
 }
 
-/** Those, and whoever can once the term's first day comes. */
+/**
+ * Whoever can in the term that's starting. The night before, that leaves out
+ * someone who can today and loses it at midnight.
+ */
 async function officersFrom(tx: Database, termId: string): Promise<string[]> {
   const everyone = await tx
     .select({ id: members.id })
@@ -52,10 +55,10 @@ async function officersFrom(tx: Database, termId: string): Promise<string[]> {
     .where(isNull(members.removedAt));
   const ids = everyone.map((m) => m.id);
   const access = await loadTermAccess(tx, [termId], ids);
-  const theirs = ids.filter((id) => can(access(termId, id), NEEDS));
-  return withNotificationsOn(tx, [
-    ...new Set([...(await holdersOf(tx, NEEDS)), ...theirs]),
-  ]);
+  return withNotificationsOn(
+    tx,
+    ids.filter((id) => can(access(termId, id), NEEDS)),
+  );
 }
 
 /** `until` is when the days in the subject stop being right. */

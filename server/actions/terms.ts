@@ -170,7 +170,13 @@ export const createTerm = defineAction({
     if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
     await afterTermChange(tx, term.id, "created", actor.memberId, input.starts);
     if (input.isCurrent) {
-      await afterTermChange(tx, term.id, "made-current", actor.memberId);
+      await afterTermChange(
+        tx,
+        term.id,
+        "made-current",
+        actor.memberId,
+        input.starts,
+      );
     }
     return term;
   },
@@ -184,6 +190,7 @@ export const updateTerm = defineAction({
     name: termName.optional(),
     isCurrent: z.boolean().optional(),
     replaces,
+    starts,
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
@@ -215,7 +222,13 @@ export const updateTerm = defineAction({
       await rememberTerm(tx);
       await makeCurrent(tx, term.id, input.replaces);
       if (!term.isCurrent) {
-        await afterTermChange(tx, term.id, "made-current", actor.memberId);
+        await afterTermChange(
+          tx,
+          term.id,
+          "made-current",
+          actor.memberId,
+          input.starts,
+        );
       }
     }
     if (input.isCurrent === false && term.isCurrent) {
