@@ -272,7 +272,7 @@ test("Confirm an admin can connect the calendar account too, asking Google only 
   expect(await savedConnection("sending")).toBeNull();
 });
 
-test("Confirm signing in as a different account is refused, with a message saying which account HQ expected, and nothing is saved", async ({
+test("Confirm signing in as a different account, or with one of Google's boxes left unticked, is refused, saying which account HQ expected or which permission is missing, and nothing is saved", async ({
   context,
   page,
 }, testInfo) => {
@@ -299,6 +299,41 @@ test("Confirm signing in as a different account is refused, with a message sayin
   expect(await savedConnection("sending")).toBeNull();
   // Not one of the app's accounts, so the access it just gave is handed back.
   expect((await revokedFor(other)).length).toBe(revokedBefore + 1);
+
+  // The right account this time, but with one permission's box unticked:
+  // Google sends the admin back as if all were well.
+  const tryAgain = page
+    .getByRole("main")
+    .getByRole("button", { name: "Try again" });
+  await click(tryAgain);
+  await page.waitForURL(new RegExp(`localhost:\\d+/o/oauth2/v2/auth`));
+  await page.getByLabel("Google account").fill(ADDRESS.sending);
+  await page
+    .getByRole("checkbox", { name: "View your email messages and settings" })
+    .uncheck();
+  await click(page.getByRole("button", { name: "Allow" }));
+
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  const main = page.getByRole("main");
+  const missing = main
+    .getByRole("alert")
+    .or(main.getByRole("status"))
+    .filter({ hasText: "View your email messages and settings" });
+  await expect(missing).toBeVisible();
+  await expect(missing).not.toContainText("Send email on your behalf");
+  await expect(tryAgain).toBeVisible();
+  await expect(box(page).getByText("Not connected")).toHaveCount(2);
+  await shot(page, testInfo, "missing-permission-refused");
+  expect(await savedConnection("sending")).toBeNull();
+
+  // Trying again with every box ticked connects the account.
+  await click(tryAgain);
+  await signInOnGoogle(page, ADDRESS.sending);
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  expect(
+    [...((await savedConnection("sending"))?.scopes ?? [])].sort(),
+  ).toEqual([...SENDING_SCOPES].sort());
 });
 
 test("Confirm signing in as the sending account for the calendar account is refused without taking back the sending account's access", async ({

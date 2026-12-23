@@ -475,6 +475,40 @@ test("Confirm when Google doesn't answer, the dialog says to try again in a minu
   await expect(addButton(dialog)).toBeEnabled();
 });
 
+test("Confirm when Google won't share an uploaded file just yet, Try again adds that same file", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  await setUpUploads(t);
+  const officer = await makeOfficer(`Uploader${t}`);
+  await signIn(context, officer.email);
+  const name = `Spring formal flyer ${t}`;
+  const dialog = await openAddFile(page);
+  const tryAgain = dialog.getByRole("button", { name: "Try again" });
+  await drive.mode(t, "sharing-too-fast");
+  try {
+    await fileInput(dialog).setInputFiles(pdfFile(`${name}.pdf`, pdfOf(2000)));
+    await expect(uploadDone(dialog)).toBeVisible();
+    await click(addButton(dialog));
+    await expect(tryAgain).toBeVisible();
+    expect(await rowNamed(name), "nothing is added yet").toBeNull();
+    await shot(page, testInfo, "sharing-too-fast");
+  } finally {
+    await drive.mode(t, "ok");
+  }
+
+  await click(tryAgain);
+  await expect(
+    page.getByText(`Added ${name}. Members were notified.`),
+  ).toBeVisible();
+  await expect(rowFor(page, name)).toBeVisible();
+  // The file already in Drive was used, not sent a second time.
+  const sessions = await drive.uploads(t);
+  expect(sessions).toHaveLength(1);
+  expect((await rowNamed(name))?.driveFileId).toBe(sessions[0]!.fileId);
+});
+
 test("Confirm with no upload folder an officer is told uploads aren't set up and can attach a link instead, and once the system admin chooses the folder in Settings, uploads work", async ({
   context,
   page,

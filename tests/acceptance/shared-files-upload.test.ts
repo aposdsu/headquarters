@@ -14,9 +14,11 @@
 //   chapter setting `sharedFileUploadFolderId` (string or null): the folder uploads go in
 //   server/actions/shared-files.ts   (permission "manage-shared-files", feature "shared-files")
 //     startSharedFileUpload(db, actor, { name, size, contentType })
-//       data: { status: "ready", sessionUrl } | { status: "not-set-up" } | { status: "google-unavailable" }
+//       data: { status: "ready", sessionUrl } | { status: "not-set-up" } | { status: "not-working" }
+//       | { status: "google-unavailable" } | { status: "drive-full" } | { status: "shared-drive-full" }
+//       | { status: "sharing-too-fast" }
 //     finishSharedFileUpload(db, actor, { driveFileId, name, folderId? })
-//       data: { status: "added", id, name } | { status: "not-set-up" } | { status: "google-unavailable" };
+//       data: { status: "added", id, name }, or any status of startSharedFileUpload's but "ready";
 //       a Drive file HQ's files account didn't put in the upload folder is error "not-found"
 //     cancelSharedFileUpload(db, actor, { sessionUrl, driveFileId? })
 //       gives the session up, and moves the file it made, if it was finished, to Drive's trash. A
@@ -28,8 +30,10 @@
 //       `name` is the chosen file's, for its kind. Data as startSharedFileUpload's. A file that's gone from
 //       Drive, or in its trash, is error "not-found" before any session starts; one in another folder is fine
 //     finishSharedFileVersion(db, actor, { fileId })     reads the file's new date once the bytes are in
-//       data: { status: "updated", id, name } | { status: "not-set-up" } | { status: "google-unavailable" }
+//       data: { status: "updated", id, name }, or any status of startSharedFileUpload's but "ready"
 //     "not-set-up": no folder, or the files account isn't connected, lost access or is the wrong account.
+//     "drive-full", "shared-drive-full", "sharing-too-fast": Google's 403 for a full Drive, a full shared
+//     drive, or sharing the file too often just now. Any other 403 is "not-set-up".
 //     "google-unavailable": Google answered 5xx or not at all. A kind or size HQ doesn't take is
 //     "invalid-input", under `contentType` or `size`.
 //   server/actions/upload-settings.ts
@@ -650,7 +654,7 @@ describe("Finishing an upload", () => {
     expect(await w.notices()).toEqual([]);
   });
 
-  it("Confirm a file Google won't let anyone open isn't added and nobody is notified", async () => {
+  it("Confirm a file Google won't let anyone open isn't added and nobody is notified, and one it won't share just yet is added once when finished again", async () => {
     const w = await world();
     const driveId = (await drive.file(w.folder))!.driveId;
     const driveFileId = await drive.put({
@@ -667,6 +671,33 @@ describe("Finishing an upload", () => {
     expect(r.ok && r.data.status === "added", JSON.stringify(r)).toBe(false);
     expect(await w.files()).toEqual([]);
     expect(await w.notices()).toEqual([]);
+
+    // Google refuses to share another one because too many were shared just now.
+    const later = await w.uploaded();
+    const finish = () =>
+      w.call("finishSharedFileUpload", {
+        driveFileId: later.driveFileId,
+        name: "Flyer",
+      });
+    await drive.mode(later.driveFileId, "sharing-too-fast");
+    expect(await finish()).toMatchObject({
+      ok: true,
+      data: { status: "sharing-too-fast" },
+    });
+    expect(await w.files()).toEqual([]);
+    expect(await w.notices()).toEqual([]);
+
+    await drive.mode(later.driveFileId, "ok");
+    expect(await finish()).toMatchObject({
+      ok: true,
+      data: { status: "added" },
+    });
+    expect((await w.files()).map((f) => f.driveFileId)).toEqual([
+      later.driveFileId,
+    ]);
+    const told = (await w.notices()).map((n) => n.memberId);
+    expect(told.length).toBeGreaterThan(0);
+    expect(new Set(told).size).toBe(told.length);
   });
 });
 

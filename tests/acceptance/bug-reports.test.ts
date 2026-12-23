@@ -85,6 +85,7 @@ beforeEach(() => {
   });
   github.down = false;
   github.loseAnswer = false;
+  github.dropLabels = false;
   github.issues.length = 0;
 });
 afterEach(async () => {
@@ -294,11 +295,13 @@ describe("GitHub down", () => {
     expect(github.issues).toHaveLength(1);
   });
 
-  it("Confirm sending a report again after GitHub filed it but its answer was lost files no second issue, even one closed since, and links to the first", async () => {
+  it("Confirm sending a report again after GitHub filed it but its answer was lost files no second issue, even one closed since or filed without its label, and links to the first", async () => {
     const w = await world();
     const me = await w.member();
     const key = randomUUID();
 
+    // GitHub leaves off a label the app may not set, without saying so.
+    github.dropLabels = true;
     github.loseAnswer = true;
     expect(await w.report(me.actor, { key })).toEqual(refusal(FAILED));
     expect(github.issues).toHaveLength(1);
