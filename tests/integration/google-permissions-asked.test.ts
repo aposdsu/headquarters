@@ -1,7 +1,13 @@
+import { symmetricEncrypt } from "better-auth/crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import { createAuth } from "@/server/auth.ts";
-import { accounts, featureSwitches, members } from "@/server/db/schema.ts";
+import {
+  accounts,
+  featureSwitches,
+  members,
+  signInMethods,
+} from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
   CALENDAR_PROVIDER,
@@ -245,6 +251,33 @@ it("makes no account for someone the chapter hasn't invited", async () => {
     EMAIL,
   ]);
   expect(await t.db.select().from(members)).toHaveLength(1);
+});
+
+it("answers only the requests the app's own pages make about a connection", async () => {
+  const [member] = await t.db.select().from(accounts);
+  const secret = await symmetricEncrypt({
+    key: process.env.BETTER_AUTH_SECRET!,
+    data: "kept-by-the-app",
+  });
+  await t.db.insert(signInMethods).values({
+    id: "connection",
+    accountId: "pat.calendar@example.org",
+    providerId: CALENDAR_PROVIDER,
+    userId: member!.id,
+    accessToken: secret,
+    refreshToken: secret,
+    accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  for (const who of [cookie, ""]) {
+    cookie = who;
+    for (const path of ["/get-access-token", "/refresh-token"]) {
+      const response = await post(path, { accountId: "connection" });
+      expect(response.status, path).toBe(404);
+      expect(await response.text()).not.toContain("kept-by-the-app");
+    }
+  }
 });
 
 it("never signs in with a calendar connection", async () => {

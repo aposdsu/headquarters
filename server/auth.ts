@@ -135,7 +135,14 @@ export function authOptions(db: Database) {
     // Names live on the member record and email changes need a confirmation
     // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
     // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
-    disabledPaths: ["/update-user", "/change-email", "/unlink-account"],
+    // Google's tokens are used only on the server, so no browser gets one.
+    disabledPaths: [
+      "/update-user",
+      "/change-email",
+      "/unlink-account",
+      "/get-access-token",
+      "/refresh-token",
+    ],
     session: {
       // The session is read from the signed cookie for 5 minutes, so reading
       // it needs no query. Finding the member also looks the session's row up,
