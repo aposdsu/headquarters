@@ -90,13 +90,13 @@ This is the first ticket once the service can send, list and catch up. It brings
 | | Asked for | Found |
 |---|---|---|
 | Messages lost or doubled | None | None of 231,900 deliveries |
-| Time to arrive, 95% | 300 ms | 121 ms and 258 ms in two full runs, 58 ms in a 45-second one between other work. Half within 23 ms |
-| Rows written | Within a fifth of the plan | 25,021, the plan exactly: 2 for a message, 1 for reading up to one, 3 for each check for lost connections |
+| Time to arrive, 95% | 300 ms | 43 ms. Half within 22 ms, 99% within 125 ms |
+| Rows written | Within a fifth of the plan | 26,431 against 25,182 planned: 2 for a message, 1 for reading up to one, 3 for each check for lost connections. The rest is messages that also marked a chat read |
 | Lists and searches of 20,000 messages during it | 20 and 20 | All answered |
 
-- It read 1,622,184 rows. Each message looks up everyone who has a tab open, 2 rows each, so rows read grow with the people connected and not with how long a chat is.
+- It read 1,649,181 rows. Each message looks up everyone who has a tab open, 2 rows each, so rows read grow with the people connected and not with how long a chat is.
 - A list used to read every message sent since someone went, or before they came: 20,009 and 10,013 rows with 5,000 messages. Each person's place now keeps the first and last numbers they can read, and a list reads fewer than 60 rows for such a chat.
-- The two full runs differ because other builds and tests were running on that computer: the same code's slowest delivery took 3.1 seconds in one run and 0.2 in the short one a few minutes later.
+- Two earlier full runs, with more builds and tests running on that computer, passed with 121 ms and 258 ms.
 - This computer enforces none of Cloudflare's limits on processor time or memory. The run on Cloudflare is still to come, and with it the two facts above.
 
 **If it fails:** one hub object for lists, connections and who's online, and one object for each chat's messages. That's about 12,000 requests on a busy day. HQ, the contract and the screens don't change, only the inside of the Worker. That's why everything outside the Worker can be built before the test has passed.
