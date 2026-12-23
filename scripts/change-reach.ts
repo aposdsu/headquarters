@@ -10,6 +10,7 @@
 
 import { posix } from "node:path";
 import ts from "typescript";
+import { addressReader, ANY, type Address } from "./written-addresses.ts";
 
 /** One version of the repository: its files, and what's in them. */
 export type Tree = { files: string[]; read: (file: string) => string };
@@ -63,6 +64,18 @@ const SET_UP =
 const NOT_THE_APP =
   /^(docs\/|design-file\/|\.impeccable\/|\.claude\/|\.github\/|workers\/|drizzle\/meta\/|scripts\/|tests\/(unit|integration|rules|screenshots)\/|tests\/.*\.test\.tsx?$|[^/]+\.md$|tests\/README\.md$|(vitest\.config\.mts|eslint\.config\.mjs|playwright\.screenshots\.config\.ts|drizzle\.config\.ts|vercel\.json|components\.json|\.prettierrc\.json|\.prettierignore|\.gitignore|\.worktreeinclude|\.gitattributes|\.env\.example|tests\/launch-switches\.json)$)/;
 
+/** Files no page is made of, and the features whose specs read or run them. */
+const READ_BY_A_SPEC: [RegExp, string][] = [
+  [
+    /^(scripts\/check-address\.ts|vitest\.config\.mts|eslint\.config\.mjs|\.prettierrc\.json|\.prettierignore)$/,
+    "project-setup",
+  ],
+  [
+    /^(playwright\.screenshots\.config\.ts|tests\/screenshots\/.*|tests\/README\.md|\.gitignore)$/,
+    "component-screenshots",
+  ],
+];
+
 const CODE = /\.[cm]?[jt]sx?$/;
 const PAGE =
   /^app\/(?:.*\/)?(page|layout|template|loading|error|global-error|not-found|global-not-found|default|route|manifest|sitemap|robots|icon|apple-icon|opengraph-image|twitter-image)\.(tsx?|png|svg|ico)$/;
@@ -86,19 +99,7 @@ function imports(text: string): string[] {
     .importedFiles.map((i) => i.fileName);
 }
 
-/** The addresses written in a file, as their parts: `/events/${id}` is events, *. */
-function addresses(text: string): string[][] {
-  return [
-    ...text.matchAll(/(?:["'`]|\})(\/(?:\$\{[^}]*\}|[\w\-.[\]/])*)/g),
-  ].map(([, address]) =>
-    address
-      .replace(/\$\{[^}]*\}/g, "*")
-      .split("/")
-      .filter(Boolean),
-  );
-}
-
-/** The address a page, route or layout answers, as its parts. */
+/** The address a page or route answers, as its parts. */
 const addressOf = (page: string) =>
   posix
     .dirname(page)
@@ -106,16 +107,34 @@ const addressOf = (page: string) =>
     .slice(1)
     .filter((part) => !/^\(.*\)$/.test(part));
 
-/** Whether an address opens a page. A layout is on every address under it. */
-function opens(address: string[], page: string, parts: string[]): boolean {
-  const whole = /\/(page|route)\.tsx?$/.test(page);
-  const rest = parts.findIndex((part) => /^\[\[?\.\.\./.test(part));
-  const fixed = rest < 0 ? parts : parts.slice(0, rest);
-  // The home page and the root layout are everyone's: no address says so.
-  if (fixed.length === 0) return false;
-  if (address.length < fixed.length) return false;
-  if (whole && rest < 0 && address.length !== fixed.length) return false;
-  return fixed.every((part, i) => part.startsWith("[") || part === address[i]);
+const answers = (page: string) => /\/(page|route)\.tsx?$/.test(page);
+
+/**
+ * Whether an address opens a page. A part in square brackets takes anything,
+ * except that when only an ending is known, a plain word isn't taken for an id:
+ * "…/events" isn't every member's page.
+ */
+export function opens({ parts, ending }: Address, page: string): boolean {
+  const own = addressOf(page);
+  const fits = (at: string[], given: string[]) =>
+    at.every(
+      (part, i) =>
+        given[i] === ANY ||
+        (part.startsWith("[")
+          ? !ending || /\d/.test(given[i]!)
+          : part === given[i]),
+    );
+  const rest = own.findIndex((part) => /^\[\[?\.\.\./.test(part));
+  // Every signed-in test goes through home on its way, so its address says
+  // nothing: the map does.
+  if (own.length === 0) return false;
+  if (rest >= 0) {
+    const fixed = own.slice(0, rest);
+    return parts.length >= rest && fits(fixed, parts);
+  }
+  if (ending)
+    return parts.length <= own.length && fits(own.slice(-parts.length), parts);
+  return parts.length === own.length && fits(own, parts);
 }
 
 /** The features the map lists for a file: by its path, or its longest folder. */
@@ -162,12 +181,22 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
     const found = ENDINGS.map((end) => path + end).find((f) => files.has(f));
     return found ? [found] : [];
   };
+  // Who uses each folder whose files are gathered into such a list.
+  const gatherers = new Map<string, Set<string>>();
   const texts = new Map<string, string>();
   for (const file of code) {
     const text = tree.read(file);
     texts.set(file, text);
-    for (const name of imports(text))
+    for (const name of imports(text)) {
       for (const to of find(file, name)) link(file, to);
+      if (!/(^|\/)index\.generated(\.ts)?$/.test(name)) continue;
+      const folder = posix.dirname(
+        name.startsWith("@/")
+          ? name.slice(2)
+          : posix.join(posix.dirname(file), name),
+      );
+      gatherers.set(folder, (gatherers.get(folder) ?? new Set()).add(file));
+    }
   }
   // The servers the browser tests start, and the set-up's scripts, are named in
   // commands and not imported.
@@ -188,7 +217,10 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
     while (next.length) {
       const at = next.pop()!;
       if (at !== file && stop(at)) continue;
-      for (const from of importers.get(at) ?? [])
+      // One taken out of a gathered folder leaves the list, and nothing that
+      // imports it by name changes with it.
+      const gathered = files.has(at) ? null : gatherers.get(posix.dirname(at));
+      for (const from of gathered ?? importers.get(at) ?? [])
         if (!seen.has(from)) {
           seen.add(from);
           next.push(from);
@@ -207,19 +239,24 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
     if (!isSpec(helper) && !helper.endsWith(".test.ts"))
       for (const user of back(helper, isSpec))
         if (isSpec(user)) uses.get(user)!.push(helper);
+  const addresses = addressReader((file) => texts.get(file) ?? "", find);
   const written = new Map(
-    [...new Set([...uses.values()].flat())].map((f) => [
-      f,
-      addresses(texts.get(f) ?? ""),
-    ]),
+    [...new Set([...uses.values()].flat())].map((f) => [f, addresses(f)]),
   );
+  /** Whether a file's addresses open a page, or one that a layout is around. */
+  const openedBy = (file: string, page: string) => {
+    const under = `${posix.dirname(page)}/`;
+    const at = answers(page)
+      ? [page]
+      : pages.filter((p) => answers(p) && p.startsWith(under));
+    return written.get(file)!.some((a) => at.some((p) => opens(a, p)));
+  };
 
   const byPage = new Map<string, Set<string> | null>();
   /** The specs of one page, or null when the map has nothing for its folder. */
   const specsOf = (page: string) => {
     if (byPage.has(page)) return byPage.get(page)!;
     const entry = mapEntry(page, map);
-    const parts = addressOf(page);
     const found =
       entry === null
         ? null
@@ -227,11 +264,7 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
             specs.filter(
               (spec) =>
                 map[entry].includes(featureOf(spec)) ||
-                uses
-                  .get(spec)!
-                  .some((f) =>
-                    written.get(f)!.some((a) => opens(a, page, parts)),
-                  ),
+                uses.get(spec)!.some((f) => openedBy(f, page)),
             ),
           );
     byPage.set(page, found);
@@ -255,7 +288,11 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
       return all("the browser tests are set up with it");
     if (file.startsWith("tests/support/") && from.some(isSpec))
       return all("browser specs share it");
-    const testing = from.filter(isSpec);
+    const readers = READ_BY_A_SPEC.filter(([files]) => files.test(file));
+    const testing = [
+      ...from.filter(isSpec),
+      ...specs.filter((s) => readers.some(([, name]) => featureOf(s) === name)),
+    ];
     if (NOT_THE_APP.test(file) && testing.length === 0)
       return { file, specs: [], why: "no page is made of it" };
     const layout = from.find(
@@ -290,7 +327,7 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
         why: reached.length
           ? `${reached.length} ${reached.length === 1 ? "page uses" : "pages use"} it`
           : testing.length
-            ? "browser specs import it"
+            ? "browser specs import or read it"
             : `the map lists it under ${own}`,
       };
     if (through.length)

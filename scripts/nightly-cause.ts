@@ -8,6 +8,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
 import { basename } from "node:path";
+import pg from "pg";
 import { changedFiles, reaches } from "./e2e-specs.ts";
 
 const SPECS = "tests/acceptance";
@@ -28,17 +29,18 @@ export type Cause =
  * the commit they follow, where it should pass. A landing that can't be built is
  * passed over, and named when it leaves more than one that could be the cause.
  */
-export function findCause(
+export async function findCause(
   before: string,
   landings: string[],
-  run: (commit: string) => Result,
-): Cause {
-  const last = landings.at(-1);
-  if (!last) return { kind: "can't tell" };
-  const now = run(last);
+  run: (commit: string) => Promise<Result>,
+): Promise<Cause> {
+  // Nothing may have landed since: then it's the last good night's own code.
+  const last = landings.at(-1) ?? before;
+  const now = await run(last);
   if (now === "passes") return { kind: "passes alone" };
   if (now === "can't tell") return { kind: "can't tell" };
-  if (run(before) === "fails") return { kind: "failed before" };
+  if (last === before || (await run(before)) === "fails")
+    return { kind: "failed before" };
 
   const known = new Map<string, Result>([[last, "fails"]]);
   // It passes before `low` and fails at `high`.
@@ -50,27 +52,44 @@ export function findCause(
     const order = Array.from({ length: high - low }, (_, i) => low + i).sort(
       (a, b) => Math.abs(a - middle) - Math.abs(b - middle),
     );
-    const at = order.find((i) => {
-      if (!known.has(landings[i])) known.set(landings[i], run(landings[i]));
-      return known.get(landings[i]) !== "can't tell";
-    });
+    let at: number | undefined;
+    for (const i of order) {
+      const landing = landings[i]!;
+      if (!known.has(landing)) known.set(landing, await run(landing));
+      if (known.get(landing) === "can't tell") continue;
+      at = i;
+      break;
+    }
     if (at === undefined)
       return {
         kind: "landing",
-        commit: landings[high],
+        commit: landings[high]!,
         between: landings.slice(low, high),
       };
-    if (known.get(landings[at]) === "fails") high = at;
+    if (known.get(landings[at]!) === "fails") high = at;
     else low = at + 1;
   }
-  return { kind: "landing", commit: landings[high] };
+  return { kind: "landing", commit: landings[high]! };
 }
 
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8" }).trim();
 
+let databases = 0;
+/** An empty database beside the job's own, so no try sees another's rows. */
+async function emptyDatabase(): Promise<string> {
+  const address = new URL(process.env.DATABASE_URL ?? "");
+  const name = `night_${++databases}`;
+  const client = new pg.Client({ connectionString: address.href });
+  await client.connect();
+  await client.query(`create database ${name}`);
+  await client.end();
+  address.pathname = `/${name}`;
+  return address.href;
+}
+
 /** Builds a commit and runs one spec on it, on a database of its own. */
-function runAt(commit: string, spec: string): Result {
+async function runAt(commit: string, spec: string): Promise<Result> {
   console.log(
     `::group::${spec} on ${git("log", "-1", "--format=%h %s", commit)}`,
   );
@@ -78,11 +97,23 @@ function runAt(commit: string, spec: string): Result {
     git("checkout", "--quiet", "--force", "--detach", commit);
     // It came later, so nothing here can have broken it.
     if (!existsSync(`${SPECS}/${spec}`)) return "passes";
+    const url = await emptyDatabase();
+    const env = {
+      ...process.env,
+      DATABASE_URL: url,
+      DATABASE_URL_UNPOOLED: url,
+    };
     const pnpm = (...args: string[]) =>
-      spawnSync("pnpm", args, { stdio: "inherit" }).status === 0;
-    if (!pnpm("install", "--frozen-lockfile") || !pnpm("build"))
-      return "can't tell";
-    return pnpm("e2e:local", `${SPECS}/${spec}`) ? "passes" : "fails";
+      spawnSync("pnpm", args, { stdio: "inherit", env }).status === 0;
+    // Only the spec itself failing says anything about the spec.
+    const ready =
+      pnpm("install", "--frozen-lockfile") &&
+      pnpm("db:migrate") &&
+      pnpm("db:seed") &&
+      pnpm("build");
+    if (!ready) return "can't tell";
+    const passed = pnpm("e2e", "--no-deps", "--workers=1", `${SPECS}/${spec}`);
+    return passed ? "passes" : "fails";
   } finally {
     console.log("::endgroup::");
   }
@@ -96,7 +127,7 @@ function said(spec: string, cause: Cause): string {
     case "failed before":
       return `${spec} fails on the last good night's code too, so no landing since broke it: look at what depends on the date or on something outside HQ.`;
     case "can't tell":
-      return `${spec} failed, and its cause couldn't be looked for because the code didn't build.`;
+      return `${spec} failed, and its cause couldn't be looked for: the newest code didn't build, or its database couldn't be set up. The log above says which.`;
   }
   const { commit, between } = cause;
   git("checkout", "--quiet", "--force", "--detach", commit);
@@ -106,7 +137,7 @@ function said(spec: string, cause: Cause): string {
   return [
     `${spec} broke with ${git("log", "-1", "--format=%s (%h)", commit)}.`,
     between?.length
-      ? `Or with one of ${between.length} landings just before it, which don't build.`
+      ? `Or with one of ${between.length} landings just before it, which couldn't be tried.`
       : "",
     ran
       ? "Its own checks run this spec, so it passed there and something else changed the outcome."
@@ -116,7 +147,7 @@ function said(spec: string, cause: Cause): string {
     .join(" ");
 }
 
-function main(good: string, specs: string[]) {
+async function main(good: string, specs: string[]) {
   const head = git("rev-parse", "HEAD");
   const before = good || git("rev-parse", `${head}~${LANDINGS}`);
   const landings = git(
@@ -127,28 +158,27 @@ function main(good: string, specs: string[]) {
   )
     .split("\n")
     .filter(Boolean);
-  const lines = specs.slice(0, MOST).map((spec) =>
-    said(
-      spec,
-      findCause(before, landings, (commit) => runAt(commit, spec)),
-    ),
-  );
-  if (specs.length > MOST)
-    lines.push(
-      `Also failed, and not looked into: ${specs.slice(MOST).join(", ")}.`,
+  // Said as soon as it's known: the job may run out of time before the next.
+  const tell = (line: string) => {
+    console.log(`::error::${line}`);
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+  };
+  const others = specs.slice(MOST);
+  if (others.length)
+    tell(`Also failed, and not looked into: ${others.join(", ")}.`);
+  for (const spec of specs.slice(0, MOST)) {
+    const cause = await findCause(before, landings, (commit) =>
+      runAt(commit, spec),
     );
+    tell(said(spec, cause));
+  }
   git("checkout", "--quiet", "--force", "--detach", head);
-  for (const line of lines) console.log(`::error::${line}`);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(
-      process.env.GITHUB_STEP_SUMMARY,
-      `### What broke\n\n${lines.map((line) => `- ${line}`).join("\n")}\n`,
-    );
 }
 
 if (import.meta.main) {
   const [good = "", ...specs] = process.argv.slice(2);
-  main(
+  await main(
     good,
     specs.map((spec) => basename(spec)),
   );

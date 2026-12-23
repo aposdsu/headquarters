@@ -10,6 +10,7 @@ const FILES: Record<string, string> = {
   "app/globals.css": "",
   "app/(app)/(shell)/layout.tsx": `import { Shell } from "@/app/(app)/_shell/shell";`,
   "app/(app)/_shell/shell.tsx": `import { Button } from "@/components/button";`,
+  "app/(app)/_shell/nav.tsx": `import { menu } from "@/server/menu.ts";`,
   "app/(app)/_shell/load.ts": `import { count } from "@/server/tasks.ts";`,
   "app/(app)/(shell)/events/page.tsx": `import { save } from "./actions";`,
   "app/(app)/(shell)/events/actions.ts": `"use server"; import { saveEvent } from "@/server/actions/events.ts";`,
@@ -19,6 +20,9 @@ const FILES: Record<string, string> = {
   "app/(app)/(shell)/files/page.tsx": "",
   "app/(app)/(shell)/store/page.tsx": "",
   "app/(app)/(shell)/money/page.tsx": "",
+  "app/(app)/(shell)/settings/chapter/general/page.tsx": "",
+  "app/(app)/(shell)/settings/chapter/layout.tsx": "",
+  "app/(app)/(shell)/tasks/new/page.tsx": "",
   "app/api/jobs/route.ts": `import { sweep } from "@/server/sweep.ts";`,
   "components/button.tsx": "",
   "components/map.tsx": "",
@@ -27,6 +31,8 @@ const FILES: Record<string, string> = {
   "server/auth.ts": `import { count } from "./tasks.ts"; import { hash } from "./hash.ts";`,
   "server/db/schema.ts": "",
   "server/hash.ts": "",
+  "server/menu.ts": `import entries from "./entries/index.generated";`,
+  "server/entries/one.ts": "",
   "server/sweep.ts": "",
   "server/tasks.ts": "",
   "server/unused.ts": "",
@@ -47,11 +53,22 @@ const FILES: Record<string, string> = {
   "tests/acceptance/tasks.alone.spec.ts": "",
   "tests/acceptance/tables.spec.ts": `const PAGES = ["/tasks?tab=done", "/files"];`,
   "tests/acceptance/files.spec.ts": "",
+  "tests/acceptance/places.ts": `export const CHAPTER = "/settings/chapter"; export const PLACES = { more: "/files" };`,
+  "tests/acceptance/imported.spec.ts":
+    'import { CHAPTER as IN } from "./places"; await page.goto(`${IN}/general`);',
+  "tests/acceptance/joined.spec.ts": `import { PLACES } from "./places"; const at = PLACES.more; await page.goto(at + "?tab=1");`,
+  "tests/acceptance/each.spec.ts":
+    'const AT = "/settings"; for (const name of ["general", "money"]) await page.goto(`${AT}/chapter/${name}`);',
+  "tests/acceptance/unknown.spec.ts":
+    "const open = (list) => page.goto(`${list}/new`);",
+  "tests/acceptance/clicked.spec.ts": String.raw`await expect(page).toHaveURL(/\/chapter\/general$/);`,
+  "tests/acceptance/project-setup.spec.ts": "",
 };
 const MAP = {
   "app/(app)/(shell)/events": ["events"],
   "app/(app)/(shell)/tasks": ["tasks"],
   "app/(app)/(shell)/files": ["files"],
+  "app/(app)/(shell)/settings": [],
   "app/(app)/(shell)/store": [],
   "app/(app)/(shell)/money": [],
   "app/api/jobs": [],
@@ -96,6 +113,34 @@ describe("which browser specs can notice a change", () => {
       "carpools",
       "events",
     ]);
+  });
+
+  it("fills in the constants an address is built from, and reads where a click leads", () => {
+    const general = "app/(app)/(shell)/settings/chapter/general/page.tsx";
+    // Imported under another name, from a list, and from an expected address.
+    expect(runs(general)).toEqual(["clicked", "each", "imported"]);
+    // A layout is around every page under it.
+    expect(runs("app/(app)/(shell)/settings/chapter/layout.tsx")).toEqual(
+      runs(general),
+    );
+    // A property of a constant, with more joined on.
+    expect(runs("app/(app)/(shell)/files/page.tsx")).toContain("joined");
+  });
+
+  it("takes an address it can't work out for any that ends the same way, but a word isn't an id", () => {
+    expect(runs("app/(app)/(shell)/tasks/new/page.tsx")).toContain("unknown");
+    expect(runs("app/(app)/(shell)/events/[id]/page.tsx")).not.toContain(
+      "unknown",
+    );
+  });
+
+  it("runs the specs that read or run a file no page is made of", () => {
+    expect(runs("scripts/check-address.ts")).toEqual(["project-setup"]);
+  });
+
+  it("treats one taken out of a gathered folder as if it were still there", () => {
+    expect(runs("server/entries/one.ts")).toBe("all");
+    expect(runs("server/entries/gone.ts")).toBe("all");
   });
 
   it("follows a file to every page made of it, through server actions too", () => {

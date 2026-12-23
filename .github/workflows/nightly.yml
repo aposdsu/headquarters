@@ -6,7 +6,12 @@ name: nightly
 # since the last good night to find the one that broke it, and says whether its
 # own run had left the spec out, which means the rules are too narrow.
 #
-# It takes 14 of the 20 jobs the account runs at once.
+# `pages` checks the rules from the other side: it reads which pages each spec
+# really opened, clicks included, and fails when a change to one of them
+# wouldn't have run that spec.
+#
+# It takes 18 of the 20 jobs the account runs at once, so a pull request's
+# checks have two until it's done.
 on:
   schedule:
     # 2:43 am Pacific in winter, 3:43 in summer, when the fewest changes land,
@@ -30,6 +35,31 @@ jobs:
       contents: read
       pull-requests: read
       statuses: write
+
+  pages:
+    needs: everything
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Read which pages each spec opened
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --pattern 'opened-pages-*' --dir opened-pages
+      - name: A change to a page runs every spec that opens it
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/opened-pages.ts opened-pages
 
   cause:
     needs: everything
@@ -81,7 +111,15 @@ jobs:
           # There are none when something other than a browser spec failed.
           gh run download "$GITHUB_RUN_ID" --pattern 'failed-specs-*' --dir failed-specs || true
           specs="$(find failed-specs -name failed-specs.txt -exec cat {} + | sort -u | paste -sd ' ' -)"
-          good="$(gh run list --workflow nightly.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""')"
+          # Good means the checks passed, whatever `pages` said about the rules.
+          good=""
+          for run in $(gh run list --workflow nightly.yml --branch main --status completed --limit 30 --json databaseId --jq '.[].databaseId'); do
+            passed="$(gh run view "$run" --json jobs --jq 'any(.jobs[]; .name == "everything / ci" and .conclusion == "success")')"
+            if [ "$passed" = true ]; then
+              good="$(gh run view "$run" --json headSha --jq .headSha)"
+              break
+            fi
+          done
           echo "specs=$specs" >> "$GITHUB_OUTPUT"
           echo "good=$good" >> "$GITHUB_OUTPUT"
           rm -rf failed-specs

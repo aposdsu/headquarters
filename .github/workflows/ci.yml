@@ -24,8 +24,9 @@ permissions:
 # A new push to a pull request cancels the run it replaces. Each merge queue
 # run has a branch, and so a group, of its own, so each queued merge gets checked.
 concurrency:
-  group: ci-${{ github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}
-  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+  # The nightly run has its own, so one started by hand on main doesn't stop it.
+  group: ci-${{ inputs.everything && 'nightly' || github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' && !inputs.everything }}
 
 # The jobs below run side by side. Branch protection requires only the last
 # one, `ci`, which passes when every other job passed.
@@ -429,6 +430,9 @@ jobs:
           next-cache: true
       # e2e runs last: its web server serves the build made by the build command.
       - name: Run agency.json commands
+        env:
+          # The nightly run writes down which pages each spec opens.
+          OPENED_PAGES: ${{ inputs.everything && 'opened-pages' || '' }}
         run: |
           set -euo pipefail
           for key in install build e2e; do
@@ -447,6 +451,13 @@ jobs:
         with:
           name: playwright-traces-e2e-${{ matrix.project }}-${{ matrix.shard }}
           path: test-results/
+      - name: Keep which pages each spec opened
+        if: ${{ !cancelled() && inputs.everything }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: opened-pages-${{ matrix.project }}-${{ matrix.shard }}
+          path: opened-pages/
+          if-no-files-found: ignore
       # Apart from the traces, which are large: nightly.yml reads all of these.
       - name: Keep the names of the specs that failed
         if: failure() && inputs.everything

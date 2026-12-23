@@ -10,7 +10,7 @@ const LANDINGS = ["a", "b", "c", "d", "e", "f", "g", "h"];
 /** A spec that fails from `broken` on, and landings that don't build. */
 function history(broken: string, unbuilt: string[] = []) {
   const tried: string[] = [];
-  const run = (commit: string): Result => {
+  const run = async (commit: string): Promise<Result> => {
     tried.push(commit);
     if (unbuilt.includes(commit)) return "can't tell";
     return commit !== NIGHT && commit >= broken ? "fails" : "passes";
@@ -18,9 +18,9 @@ function history(broken: string, unbuilt: string[] = []) {
   return { tried, run };
 }
 
-it.each(LANDINGS)("finds the landing that broke it: %s", (broken) => {
+it.each(LANDINGS)("finds the landing that broke it: %s", async (broken) => {
   const { tried, run } = history(broken);
-  expect(findCause(NIGHT, LANDINGS, run)).toEqual({
+  expect(await findCause(NIGHT, LANDINGS, run)).toEqual({
     kind: "landing",
     commit: broken,
   });
@@ -29,27 +29,40 @@ it.each(LANDINGS)("finds the landing that broke it: %s", (broken) => {
   expect(new Set(tried).size).toBe(tried.length);
 });
 
-it("passes over a landing that doesn't build, and names it when it may be the cause", () => {
-  expect(findCause(NIGHT, LANDINGS, history("f", ["d"]).run)).toEqual({
+it("passes over a landing that doesn't build, and names it when it may be the cause", async () => {
+  expect(await findCause(NIGHT, LANDINGS, history("f", ["d"]).run)).toEqual({
     kind: "landing",
     commit: "f",
   });
-  expect(findCause(NIGHT, LANDINGS, history("f", ["e", "d"]).run)).toEqual({
+  expect(
+    await findCause(NIGHT, LANDINGS, history("f", ["e", "d"]).run),
+  ).toEqual({
     kind: "landing",
     commit: "f",
     between: ["d", "e"],
   });
 });
 
-it("blames no landing when the spec passes by itself, or failed before them", () => {
-  expect(findCause(NIGHT, LANDINGS, () => "passes")).toEqual({
+it("blames no landing when the spec passes by itself, or failed before them", async () => {
+  const always = (result: Result) => async () => result;
+  expect(await findCause(NIGHT, LANDINGS, always("passes"))).toEqual({
     kind: "passes alone",
   });
-  expect(findCause(NIGHT, LANDINGS, () => "fails")).toEqual({
+  expect(await findCause(NIGHT, LANDINGS, always("fails"))).toEqual({
     kind: "failed before",
   });
-  expect(findCause(NIGHT, LANDINGS, () => "can't tell")).toEqual({
+  expect(await findCause(NIGHT, LANDINGS, always("can't tell"))).toEqual({
     kind: "can't tell",
   });
-  expect(findCause(NIGHT, [], () => "fails")).toEqual({ kind: "can't tell" });
+});
+
+it("tries the last good night's own code when nothing has landed since", async () => {
+  const tried: string[] = [];
+  const run = async (commit: string): Promise<Result> => {
+    tried.push(commit);
+    return "fails";
+  };
+  // The same code passed then, so the date or something outside changed.
+  expect(await findCause(NIGHT, [], run)).toEqual({ kind: "failed before" });
+  expect(tried).toEqual([NIGHT]);
 });
