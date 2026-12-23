@@ -43,6 +43,11 @@ import { AccountMenu, useSignInPage } from "./account-menu";
 import { AnnouncementBanners } from "./announcement-banners";
 import { AnnouncementPopups } from "./announcement-popups";
 import { BellBadge, BellProvider, bellLabel, useBellCount } from "./bell";
+import {
+  MessagesCountProvider,
+  useMessagesCount,
+  withCount,
+} from "./messages-count";
 import { SignOutForm } from "./sign-out";
 import type { Shell } from "./load";
 import {
@@ -80,42 +85,44 @@ export function AppShell({
   return (
     <ShellProvider shell={shell}>
       <BellProvider initial={shell.notifications?.count ?? 0}>
-        <MaybeSearch on={!shell.systemAdmin}>
-          <TooltipProvider>
-            <ReportBugProvider>
-              {/* On :root, so menus and drawers portaled to the end of <body> get
+        <MessagesCountProvider me={shell.messagesFor ?? null}>
+          <MaybeSearch on={!shell.systemAdmin}>
+            <TooltipProvider>
+              <ReportBugProvider>
+                {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
-              <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
-              <TabTitle />
-              <SkipLink />
-              <FocusTitleOnNavigate />
-              <SideColumnRoom />
-              <AppBar />
-              <Rail />
-              {collapsed ? (
-                <Strip onExpand={toggle} />
-              ) : (
-                <Sidebar onCollapse={toggle} />
-              )}
-              <main
-                data-collapsed={collapsed || undefined}
-                className={cn(
-                  "flex-1 px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] text-[0.9375rem] leading-5.5 min-[30rem]:pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
-                  collapsed
-                    ? "lg:pl-18"
-                    : "lg:pl-[calc(var(--sidebar-width)+1rem)]",
+                <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+                <TabTitle />
+                <SkipLink />
+                <FocusTitleOnNavigate />
+                <SideColumnRoom />
+                <AppBar />
+                <Rail />
+                {collapsed ? (
+                  <Strip onExpand={toggle} />
+                ) : (
+                  <Sidebar onCollapse={toggle} />
                 )}
-              >
-                <AnnouncementBanners />
-                <GoogleWarningBanner />
-                {children}
-              </main>
-              <AnnouncementPopups />
-              <TabBar />
-              <Toaster />
-            </ReportBugProvider>
-          </TooltipProvider>
-        </MaybeSearch>
+                <main
+                  data-collapsed={collapsed || undefined}
+                  className={cn(
+                    "flex-1 px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] text-[0.9375rem] leading-5.5 min-[30rem]:pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                    collapsed
+                      ? "lg:pl-18"
+                      : "lg:pl-[calc(var(--sidebar-width)+1rem)]",
+                  )}
+                >
+                  <AnnouncementBanners />
+                  <GoogleWarningBanner />
+                  {children}
+                </main>
+                <AnnouncementPopups />
+                <TabBar />
+                <Toaster />
+              </ReportBugProvider>
+            </TooltipProvider>
+          </MaybeSearch>
+        </MessagesCountProvider>
       </BellProvider>
     </ShellProvider>
   );
@@ -906,6 +913,7 @@ const railItem =
 /** Tablets: the 96px rail with the top group and More. */
 function Rail() {
   const { menu, systemAdmin } = useShell();
+  const unread = useMessagesCount();
   const current = useCurrentHref();
   const top = menu.find((g) => g.heading === null)?.items ?? [];
   const rest = menu.filter((g) => g.heading !== null);
@@ -928,13 +936,21 @@ function Rail() {
           <Link
             key={item.href}
             href={item.href}
+            aria-label={
+              item.href === "/messages" && unread
+                ? withCount(item.label, unread)
+                : undefined
+            }
             aria-current={isCurrent ? "page" : undefined}
             className={cn(
               railItem,
               isCurrent && "bg-control-hover font-semibold text-fg-default",
             )}
           >
-            <Icon aria-hidden className="size-6" />
+            <span className="relative">
+              <Icon aria-hidden className="size-6" />
+              <MessagesBadge href={item.href} />
+            </span>
             {item.label}
           </Link>
         );
@@ -980,9 +996,21 @@ function Rail() {
   );
 }
 
+/** How many chats have something new, at the icon's top right as the bell's is. */
+function MessagesBadge({ href }: { href: string }) {
+  const count = useMessagesCount();
+  if (href !== "/messages" || !count) return null;
+  return (
+    <span className="absolute -top-1.5 -right-2.5 size-4">
+      <BellBadge count={count} ring="canvas" />
+    </span>
+  );
+}
+
 /** Phones: the bottom tab bar, the menu's top group. */
 function TabBar() {
   const { menu } = useShell();
+  const unread = useMessagesCount();
   const current = useCurrentHref();
   const top = menu.find((g) => g.heading === null)?.items ?? [];
   return (
@@ -998,7 +1026,11 @@ function TabBar() {
           <Link
             key={item.href}
             href={item.href}
-            aria-label={item.label}
+            aria-label={
+              item.href === "/messages"
+                ? withCount(item.label, unread)
+                : item.label
+            }
             aria-current={isCurrent ? "page" : undefined}
             className={cn(
               "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] text-fg-muted min-[30rem]:min-h-14",
@@ -1009,7 +1041,10 @@ function TabBar() {
                 "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
             )}
           >
-            <Icon aria-hidden className="size-6 min-[30rem]:size-5" />
+            <span className="relative">
+              <Icon aria-hidden className="size-6 min-[30rem]:size-5" />
+              <MessagesBadge href={item.href} />
+            </span>
             <span
               className={cn(
                 "hidden text-xs leading-4.5 font-medium min-[30rem]:block",

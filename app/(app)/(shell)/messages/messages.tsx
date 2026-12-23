@@ -50,6 +50,8 @@ export function MessagesPage({
   const [people, setPeople] = useState<ReadonlyMap<string, Person> | null>(
     null,
   );
+  /** How their being signed in ended while the page was open. */
+  const [ended, setEnded] = useState<"signed-out" | "gone" | null>(null);
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [extra, setExtra] = useState<PartSheet | null>(null);
   const nav = useView(addresses);
@@ -69,7 +71,12 @@ export function MessagesPage({
       .then((found) => {
         if (!here) return;
         setService(found);
-        model.start(found?.connect() ?? null);
+        if (found?.typed) model.keepTyped(found.typed);
+        const connection = found?.connect({
+          signedOut: () => setEnded("signed-out"),
+          gone: () => setEnded("gone"),
+        });
+        model.start(connection ?? null);
         void readPeople(found);
       });
     const stops = parts.flatMap((part) => part.start?.(model) ?? []);
@@ -123,7 +130,11 @@ export function MessagesPage({
         : "Former member";
     },
     says,
+    signedOut: ended === "signed-out",
   };
+  // The app is on its way to the sign-in screen. Until it's there, nobody else
+  // at this computer sees any of it.
+  if (ended === "gone") return null;
 
   return (
     <MessagesProvider value={messages}>

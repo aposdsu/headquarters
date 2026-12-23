@@ -283,6 +283,8 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         <span className="flex min-h-11 min-w-0 flex-1 items-end rounded-[1.375rem] bg-control-hover focus-within:outline-2 focus-within:outline-(--focus-ring)">
           <textarea
             ref={field}
+            // Kept with the chat it's for, not with the page's forms.
+            data-never-kept=""
             rows={1}
             aria-label={`Message ${name}`}
             aria-describedby={problem ? problemId : undefined}

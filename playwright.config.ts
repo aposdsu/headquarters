@@ -21,6 +21,11 @@ import {
   offURL,
   r2URL,
 } from "./tests/support/ports";
+import {
+  MESSAGES_PORT,
+  MESSAGES_SECRET,
+  messagesURL,
+} from "./tests/support/messages-service";
 
 // The end-to-end suite: every acceptance test in tests/acceptance/, run against
 // the production build at phone width and at desktop width, so layout bugs show
@@ -42,6 +47,11 @@ import {
 //   (tests/acceptance/fake-link-server.ts): with APP_TEST_PAGES=1 the app
 //   connects every host ending in .test to LINK_TEST_ADDRESS.
 //
+// - the messages service on MESSAGES_PORT, run by wrangler with no Cloudflare
+//   account, only with E2E_MESSAGES=1: starting it is slow, and only the
+//   messages-live specs need it. Without it those specs are left out and
+//   Messages shows made-up chats.
+//
 // Two settings for a run with the switches set as they'll be at launch, both
 // worked out by scripts/launch-switches.ts:
 // - E2E_SWITCHES: the main app's APP_SWITCHES, such as "on except store";
@@ -49,10 +59,11 @@ import {
 requireLocalDatabase();
 
 const ci = Boolean(process.env.CI);
-const ignored = (process.env.E2E_IGNORE ?? "")
-  .split(",")
-  .filter(Boolean)
-  .map((file) => `**/${file}`);
+const withMessages = process.env.E2E_MESSAGES === "1";
+const ignored = [
+  ...(process.env.E2E_IGNORE ?? "").split(",").filter(Boolean),
+  ...(withMessages ? [] : ["messages-live*.spec.ts"]),
+].map((file) => `**/${file}`);
 
 // Made-up values for the e2e server only; the sign-in helper in
 // tests/support/auth.ts signs cookies with the same secret. The database comes
@@ -108,6 +119,9 @@ const SERVER_ENV = {
   // A pair made for this run, so Notification settings offers push.
   VAPID_PUBLIC_KEY: vapid.publicKey,
   VAPID_PRIVATE_KEY: vapid.privateKey,
+  // Empty when it isn't running, or Next would take .env.local's.
+  MESSAGES_URL: withMessages ? messagesURL : "",
+  MESSAGES_SECRET: withMessages ? MESSAGES_SECRET : "",
 };
 // Set here so the web server and the test workers both inherit them.
 Object.assign(process.env, E2E_ENV);
@@ -210,6 +224,15 @@ export default defineConfig({
       env: { PORT: String(LINK_PORT) },
       reuseExistingServer: !ci,
     },
+    ...(withMessages
+      ? [
+          {
+            command: `pnpm --dir workers/messages run dev --port ${MESSAGES_PORT} --inspector-port 0`,
+            url: `${messagesURL}/v1/status`,
+            reuseExistingServer: false,
+          },
+        ]
+      : []),
     {
       // CI runs the build command before e2e, so it only starts the server.
       command: ci

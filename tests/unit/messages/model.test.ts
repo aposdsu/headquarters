@@ -104,6 +104,70 @@ it("loads a chat again when its member is back in it", async () => {
   expect(sent).toEqual(["open", "list"]);
 });
 
+describe("the count on the menu", () => {
+  it("is of chats, and follows what's written and read", async () => {
+    const { service, model } = await begin();
+    const before = model.state.unread!;
+    model.open(CHATS.beach);
+    await settle();
+    const last = model.state.rooms[CHATS.beach]!.items.at(-1)!;
+    model.read(CHATS.beach, last.id);
+    await settle();
+    expect(model.state.unread).toBe(before - 1);
+    for (const text of ["One", "Two"])
+      service.write({ chatId: CHATS.beach, from: MEMBERS.noah, text });
+    await settle();
+    expect(model.state.unread).toBe(before);
+  });
+
+  it("leaves out muted and archived chats", async () => {
+    const { service, model } = await begin();
+    const before = model.state.unread!;
+    const chat = model.state.chats[CHATS.beach]!;
+    service.tell(MEMBERS.maya, {
+      type: "changed",
+      chatId: CHATS.beach,
+      messages: [],
+      chat: { ...chat, you: { ...chat.you, mutedUntil: "for-good" } },
+      people: null,
+    });
+    await settle();
+    expect(model.state.unread).toBe(before - 1);
+  });
+});
+
+it("brings back what was typed, and sends what was waiting once", async () => {
+  const service = createStandIn();
+  const model = createModel();
+  const kept: unknown[] = [];
+  const id = crypto.randomUUID();
+  model.keepTyped({
+    read: () => ({
+      drafts: { [CHATS.formal]: "Half a thought" },
+      unsent: [
+        {
+          id,
+          chatId: CHATS.jordan,
+          text: "From before",
+          extras: {},
+          at: Date.now(),
+          state: "waiting",
+        },
+      ],
+    }),
+    keep: (typed) => kept.push(typed),
+  });
+  model.start(service.connect(MEMBERS.maya));
+  model.open(CHATS.jordan);
+  await settle();
+  expect(model.state.drafts[CHATS.formal]).toBe("Half a thought");
+  expect(texts(model, CHATS.jordan).at(-1)).toBe("From before");
+  expect(kept.at(-1)).toEqual({
+    drafts: { [CHATS.formal]: "Half a thought" },
+    unsent: [],
+  });
+});
+
 describe("sending", () => {
   it("shows at once, and is there once when it's answered", async () => {
     const { model } = await begin();
