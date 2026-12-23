@@ -205,7 +205,16 @@ function FocusTitleOnNavigate() {
     document.addEventListener("focusin", moved);
     document.addEventListener("keydown", tabbed);
     document.addEventListener("pointerdown", stop);
-    return stop;
+    return () => {
+      stop();
+      // A record that's gone takes the whole shell with it, and the focus. The
+      // page that says so is there a moment later.
+      setTimeout(() => {
+        const at = document.activeElement;
+        if (!at || at === document.body)
+          pageTitle()?.focus({ preventScroll: true });
+      });
+    };
   }, [pathname]);
   return null;
 }
