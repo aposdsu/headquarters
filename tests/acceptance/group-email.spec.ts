@@ -21,6 +21,7 @@ import {
   expectNewMessageEachFailure,
   holdAndFail,
 } from "./failed-tries-helpers";
+import { escapeRegExp } from "./shared-files-helpers";
 
 // The Group email screens: the list of sent emails, writing a new one, the
 // preview, the confirmation, and the email's own page. What is sent, to whom,
@@ -1108,9 +1109,8 @@ test("Confirm two positions with one name are told apart by their group in the p
   await page.keyboard.type("Hello");
   // Where the email says who it went to, each is written with its group.
   const [east, west] = houses.map((h) => `${position} (${h.group})`);
-  const escaped = (s: string) => s.replace(/[()]/g, "\\$&");
   // The server keeps no order for the two.
-  const both = `(${escaped(`${east}, ${west}`)}|${escaped(`${west}, ${east}`)})`;
+  const both = `(${escapeRegExp(`${east}, ${west}`)}|${escapeRegExp(`${west}, ${east}`)})`;
   const dialog = page.getByRole("dialog");
   await click(page.getByRole("button", { name: "Preview", exact: true }));
   await expect(dialog).toContainText(

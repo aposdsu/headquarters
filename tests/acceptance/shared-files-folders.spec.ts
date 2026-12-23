@@ -15,6 +15,7 @@
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import {
   MAIN,
   addButton,
@@ -354,7 +355,7 @@ test("Confirm New folder makes a folder at the top level or inside another, show
   await expect(entries(page, t)).toHaveCount(1);
 });
 
-test("Confirm Move to… moves a file and a folder into another folder or back to the top, never offering the folder itself or one inside it", async ({
+test("Confirm Move to… moves a file and a folder into another folder or back to the top, never offering the folder itself or one inside it, and closing it over a picked folder asks first", async ({
   context,
   page,
 }, testInfo) => {
@@ -380,6 +381,20 @@ test("Confirm Move to… moves a file and a folder into another folder or back t
   await expect(dialog.getByRole("radiogroup")).toBeVisible();
   await expect(place(dialog, "Shared files")).toBeDisabled();
   await expect(dialog.getByText("Here now")).toBeVisible();
+  await expect(moveHere(dialog)).toBeDisabled();
+  // With no folder picked there's nothing to ask about.
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+  await fromMenu(page, doc.name, `Move to${ELLIPSIS}`);
+  await click(place(dialog, books.name));
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(place(dialog, books.name)).toBeChecked();
+  await expect(place(dialog, books.name)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await fromMenu(page, doc.name, `Move to${ELLIPSIS}`);
   await expect(moveHere(dialog)).toBeDisabled();
   await click(place(dialog, books.name));
   await checkAccessibility(page);

@@ -23,7 +23,11 @@ import {
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  ESCAPE_CLOSES_LIST,
+} from "@/components/ui/dialog";
 import {
   Popover,
   PopoverContent,
@@ -32,6 +36,7 @@ import {
 import { fieldClass } from "@/components/ui/field";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { TYPE } from "@/components/ui/type";
+import { showOption } from "@/lib/show-option";
 import { cn } from "@/lib/utils";
 
 // Picker (choosing several members) and its Chosen list. A combobox field: on
@@ -118,6 +123,15 @@ const MAX_SHOWN = 50;
 const CHOSEN_SHOWN = 10;
 const PHONE = "(max-width: 767px)";
 
+/**
+ * Opens a picker's phone sheet with focus in its search. autoFocus alone isn't
+ * enough over another dialog, which takes focus back until this one is open.
+ */
+function focusSearch(e: Event) {
+  e.preventDefault();
+  (e.currentTarget as HTMLElement).querySelector("input")?.focus();
+}
+
 /** The search field and its results, for the picker's popover, its phone sheet, or a dialog. */
 export function MemberSearch({
   members,
@@ -160,8 +174,11 @@ export function MemberSearch({
   autoFocus?: boolean;
   /** Whether the results show (always, outside the popover). */
   open?: boolean;
-  /** Asked for on typing and arrow keys, with what's typed. */
-  onOpen?: (search: string) => void;
+  /**
+   * Asked for on typing and arrow keys, with what's typed. Answers true when a
+   * sheet carries the search on, which leaves this field empty.
+   */
+  onOpen?: (search: string) => boolean | void;
   /** What the search starts with, as when typing in the field opened a sheet. */
   initialSearch?: string;
   onClose?: () => void;
@@ -173,6 +190,8 @@ export function MemberSearch({
   const [search, setSearch] = useState(initialSearch);
   const [active, setActive] = useState(0);
   const listId = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const needle = search.trim().toLocaleLowerCase();
   const found = needle
     ? members.filter(
@@ -195,6 +214,14 @@ export function MemberSearch({
   const shown = matches.slice(0, MAX_SHOWN);
   const optionId = (i: number) => `${listId}-${i}`;
 
+  // In a dialog the results can open below what's in sight. The field comes
+  // last, so it stays in sight when there isn't room for both.
+  useEffect(() => {
+    if (!floating || !open) return;
+    list.current?.scrollIntoView({ block: "nearest" });
+    field.current?.scrollIntoView({ block: "nearest" });
+  }, [floating, open, search]);
+
   // Closing clears the search, so the next search starts afresh.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -215,9 +242,13 @@ export function MemberSearch({
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      onOpen?.(search);
+      if (onOpen?.(search)) return setSearch("");
       const step = e.key === "ArrowDown" ? 1 : -1;
-      setActive((a) => Math.min(Math.max(a + step, 0), shown.length - 1));
+      const next = Math.min(Math.max(active + step, 0), shown.length - 1);
+      setActive(next);
+      // The first row's heading comes into view with it.
+      if (next <= 0) list.current?.scrollTo({ top: 0 });
+      showOption(optionId(next));
     } else if (e.key === "Enter" && open && shown[active]) {
       e.preventDefault();
       if (!locked(shown[active])) onToggle(shown[active].id);
@@ -226,6 +257,11 @@ export function MemberSearch({
 
   const results = open && (
     <div
+      ref={list}
+      // The field keeps focus through a press anywhere in here, and Tab goes
+      // past the list rather than stopping on it to scroll.
+      onMouseDown={(e) => e.preventDefault()}
+      tabIndex={floating ? -1 : undefined}
       className={cn(
         "overflow-y-auto bg-canvas",
         floating
@@ -270,11 +306,11 @@ export function MemberSearch({
               role="option"
               aria-selected={picked}
               aria-disabled={locked(m) || undefined}
-              // Keeps focus in the field, so typing carries on after a click.
-              onMouseDown={(e) => e.preventDefault()}
               onClick={() => !locked(m) && onToggle(m.id)}
               className={cn(
                 "flex min-h-14 cursor-pointer items-center gap-3 px-4 lg:min-h-10 lg:gap-2",
+                // Clear of the line pinned under the results.
+                floating && summary && "scroll-mb-12",
                 i === active && "bg-control-hover",
                 locked(m) && "cursor-not-allowed opacity-50",
               )}
@@ -347,6 +383,7 @@ export function MemberSearch({
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
         />
         <input
+          ref={field}
           type="text"
           role="combobox"
           aria-label={label}
@@ -361,11 +398,16 @@ export function MemberSearch({
           placeholder={placeholder}
           value={search}
           onChange={(e) => {
-            setSearch(e.target.value);
+            const typed = e.target.value;
+            setSearch(onOpen?.(typed) ? "" : typed);
             setActive(0);
-            onOpen?.(e.target.value);
+            list.current?.scrollTo({ top: 0 });
           }}
           onKeyDown={key}
+          // Only when focus goes to something else here: another window, or a
+          // phone's keyboard being hidden, takes it from the field too.
+          onBlur={(e) => floating && e.relatedTarget && onClose?.()}
+          {...(floating && open && ESCAPE_CLOSES_LIST)}
           className={cn(fieldClass(), "pl-9")}
         />
       </div>
@@ -440,10 +482,15 @@ export function MemberPicker({
     <div>
       <div
         ref={box}
+        tabIndex={-1}
+        className="rounded-md"
         // On phones the field opens the sheet instead of a popover.
         onPointerDownCapture={(e) => {
           if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
+            // Where focus goes back to as the sheet closes. Not the field, which
+            // would bring the phone's keyboard up again.
+            box.current?.focus({ preventScroll: true });
             setTyped("");
             setSheet(true);
           }
@@ -463,18 +510,19 @@ export function MemberPicker({
             // Typing in the field (a keyboard on a phone) carries on in the sheet.
             setTyped(typed);
             setSheet(true);
+            return true;
           }}
           onClose={() => setOpen(false)}
           floating
           summary={summary}
           headingNotes={headingNotes}
-          key={sheet ? "away" : "here"}
         />
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>
         <DialogContent
           title={title}
           className="h-[90dvh] md:h-auto"
+          onOpenAutoFocus={focusSearch}
           footer={
             <PickerFooter count={chosen.length} summary={summary}>
               <Button variant="primary" onClick={() => setSheet(false)}>
@@ -655,6 +703,7 @@ export function PickOne({
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [typed, setTyped] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useKeptControl(box, {
     label,
@@ -682,33 +731,6 @@ export function PickOne({
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  if (chosen) {
-    return (
-      <div
-        ref={box}
-        id={id}
-        // Still the field, now showing its choice.
-        role="combobox"
-        aria-label={label}
-        aria-expanded={false}
-        aria-describedby={describedBy}
-        className={cn(fieldClass(error), "flex items-center gap-2 pr-1")}
-      >
-        <PickAvatar m={chosen} small />
-        <span className="min-w-0 flex-1 truncate">{chosen.name}</span>
-        <Button
-          variant="invisible"
-          size="icon"
-          aria-label={`Clear ${chosen.name}`}
-          onClick={() => onChange(null)}
-          className="size-8 lg:size-6"
-        >
-          <X aria-hidden className="text-fg-muted" />
-        </Button>
-      </div>
-    );
-  }
-
   const search = (inSheet: boolean) => (
     <MemberSearch
       members={items}
@@ -719,11 +741,16 @@ export function PickOne({
       placeholder={placeholder}
       noMatch={noMatch}
       {...(inSheet
-        ? { autoFocus: true }
+        ? { autoFocus: true, initialSearch: typed }
         : {
             open,
-            onOpen: () =>
-              (inDialog || !window.matchMedia(PHONE).matches) && setOpen(true),
+            onOpen: (search: string) => {
+              if (inDialog || !window.matchMedia(PHONE).matches)
+                return setOpen(true);
+              setTyped(search);
+              setSheet(true);
+              return true;
+            },
             onClose: () => setOpen(false),
             floating: true,
           })}
@@ -732,23 +759,62 @@ export function PickOne({
 
   return (
     <div>
+      {/* One box for both, so focus can go back to it once someone's chosen. */}
       <div
         ref={box}
         id={id}
+        tabIndex={-1}
         aria-describedby={describedBy}
-        onPointerDownCapture={(e) => {
-          if (!inDialog && window.matchMedia(PHONE).matches) {
-            e.preventDefault();
-            setSheet(true);
-          }
-        }}
+        {...(chosen
+          ? {
+              // Still the field, now showing its choice.
+              role: "combobox",
+              "aria-label": label,
+              "aria-expanded": false,
+              className: cn(fieldClass(error), "flex items-center gap-2 pr-1"),
+            }
+          : {
+              className: "rounded-md",
+              onPointerDownCapture: (e: React.PointerEvent) => {
+                if (inDialog || !window.matchMedia(PHONE).matches) return;
+                e.preventDefault();
+                // Where focus goes back to as the sheet closes. Not the field,
+                // which would bring the phone's keyboard up again.
+                box.current?.focus({ preventScroll: true });
+                setTyped("");
+                setSheet(true);
+              },
+            })}
       >
-        {search(false)}
+        {chosen ? (
+          <>
+            <PickAvatar m={chosen} small />
+            <span className="min-w-0 flex-1 truncate">{chosen.name}</span>
+            <Button
+              variant="invisible"
+              size="icon"
+              aria-label={`Clear ${chosen.name}`}
+              onClick={() => onChange(null)}
+              className="size-8 lg:size-6"
+            >
+              <X aria-hidden className="text-fg-muted" />
+            </Button>
+          </>
+        ) : (
+          search(false)
+        )}
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>
         <DialogContent
           title={title}
           className="h-[90dvh] md:h-auto"
+          onOpenAutoFocus={focusSearch}
+          // The field someone typed in is gone once it shows their choice.
+          onCloseAutoFocus={(e) => {
+            if (box.current?.querySelector("input")) return;
+            e.preventDefault();
+            box.current?.focus({ preventScroll: true });
+          }}
           footer={
             <Button variant="default" onClick={() => setSheet(false)}>
               Cancel
