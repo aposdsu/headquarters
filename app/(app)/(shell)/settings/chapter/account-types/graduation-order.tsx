@@ -41,6 +41,8 @@ function OrderForm({ types, saved }: Props) {
   // What it was picked from. When the saved order changes, it shows that one,
   // unless something is picked and not saved yet.
   const [from, setFrom] = useState(saved.accountTypeIds);
+  /** What this form last sent, until the page shows what's saved since. */
+  const [sent, setSent] = useState<string[] | null>(null);
   /** Someone else saved another order under what's picked. */
   const [behind, setBehind] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -53,7 +55,11 @@ function OrderForm({ types, saved }: Props) {
   const order = listed(picked);
   if (!same(from, saved.accountTypeIds)) {
     setFrom(saved.accountTypeIds);
-    if (same(picked, from)) setOrder(saved.accountTypeIds);
+    setSent(null);
+    // Their own save, which the list can be changed again before: what's
+    // picked now stays.
+    if (sent && same(sent, saved.accountTypeIds)) setBehind(false);
+    else if (same(picked, from)) setOrder(saved.accountTypeIds);
     // Not when it only lost a type that was deleted, or is what they saved.
     else if (!same(listed(from), saved.accountTypeIds)) {
       setBehind(!same(order, saved.accountTypeIds));
@@ -86,6 +92,7 @@ function OrderForm({ types, saved }: Props) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
+    setSent(order);
     clear();
     keep();
     try {
