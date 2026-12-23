@@ -171,6 +171,7 @@ export const changeInvitationEmail = defineAction({
         bouncedAt: members.emailBouncedAt,
         invitationId: invitations.id,
         sentAt: invitations.sentAt,
+        expiresAt: invitations.expiresAt,
         acceptedAt: invitations.acceptedAt,
       })
       .from(members)

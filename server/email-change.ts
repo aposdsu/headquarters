@@ -458,7 +458,12 @@ export async function queueInvitationMoved(
     memberId: string;
     byMemberId: string;
     invitationId: string;
-    from: { email: string | null; bouncedAt: Date | null; sentAt: Date };
+    from: {
+      email: string | null;
+      bouncedAt: Date | null;
+      sentAt: Date;
+      expiresAt: Date;
+    };
     newEmail: string;
   },
 ) {
@@ -469,7 +474,7 @@ export async function queueInvitationMoved(
     from.email.toLowerCase() === newEmail.toLowerCase() ||
     !(await invitationMayHaveReached(
       tx,
-      { id: move.invitationId, sentAt: from.sentAt },
+      { ...from, id: move.invitationId },
       from.email,
     ))
   ) {

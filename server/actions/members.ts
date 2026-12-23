@@ -424,6 +424,7 @@ export const changeMemberEmail = defineAction({
       .select({
         id: invitations.id,
         sentAt: invitations.sentAt,
+        expiresAt: invitations.expiresAt,
         tokenHash: invitations.tokenHash,
       })
       .from(invitations)
@@ -447,12 +448,20 @@ export const changeMemberEmail = defineAction({
           email: target.recordEmail,
           bouncedAt: target.bouncedAt,
           sentAt: pending.sentAt,
+          expiresAt: pending.expiresAt,
         },
         newEmail: input.email,
       });
       if (invited) await sendAgain(tx, pending.id, actor.memberId);
       else if (changed || target.bouncedAt) {
-        await keepOrReplaceLink(tx, pending, reached);
+        await keepOrReplaceLink(tx, pending, {
+          reached,
+          reason: !target.recordEmail
+            ? "no-email"
+            : changed
+              ? "email-changed"
+              : "bouncing",
+        });
       }
     }
     return {

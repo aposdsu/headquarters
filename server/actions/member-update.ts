@@ -78,7 +78,10 @@ async function invite(
     let { invitationId } = w.invite;
     if (invitationId) {
       const [before] = await tx
-        .select({ sentAt: invitations.sentAt })
+        .select({
+          sentAt: invitations.sentAt,
+          expiresAt: invitations.expiresAt,
+        })
         .from(invitations)
         .where(eq(invitations.id, invitationId));
       if (w.oldEmail && before) {
@@ -86,7 +89,7 @@ async function invite(
           memberId: w.memberId,
           byMemberId: actorId,
           invitationId,
-          from: { ...w.oldEmail, sentAt: before.sentAt },
+          from: { ...w.oldEmail, ...before },
           newEmail: w.columns.email!,
         });
       }

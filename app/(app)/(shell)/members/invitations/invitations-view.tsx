@@ -35,6 +35,8 @@ export type InvitationItem = {
   state: InvitationState;
   /** "Bounced Mar 13", or null. */
   bounced: string | null;
+  /** "Not sent Jan 1. Their link had run out.", or null. */
+  notSent: string | null;
   /** "Mar 12". */
   sent: string;
   /** "Mar 19", "Expired Mar 11" or "Accepted Mar 9". */
@@ -57,7 +59,6 @@ const LABEL: Record<
 > = {
   bouncing: { text: "Email bounces", variant: "danger" },
   expired: { text: "Expired", variant: "attention" },
-  // Placeholder copy, not yet worded by the designer.
   "not-sent": { text: "Not sent", variant: "attention" },
   "no-email": { text: "No email", variant: "default" },
   waiting: { text: "Waiting", variant: "default" },
@@ -67,7 +68,6 @@ const LABEL: Record<
 const NONE: Record<Exclude<Show, "all">, string> = {
   "not-accepted": "No one is waiting to accept.",
   bouncing: "No invitations are bouncing.",
-  // Placeholder copy, not yet worded by the designer.
   "not-sent": "Every invitation went out.",
   expired: "No invitations have expired.",
   "no-email": "Everyone has an email.",
@@ -116,7 +116,6 @@ export function InvitationsView({
     [
       ["not-accepted", "Not accepted"],
       ["bouncing", "Email bounces"],
-      // Placeholder copy, as its label.
       ["not-sent", "Not sent"],
       ["expired", "Expired"],
       ["no-email", "No email"],
@@ -131,7 +130,11 @@ export function InvitationsView({
     try {
       const result = await within15s(resend({ invitationId: item.id }));
       if (result.ok) {
-        toast.success("Sent a new invitation. The old link no longer works.");
+        toast.success(
+          item.state === "not-sent"
+            ? `Invitation sent to ${item.email}.`
+            : "Sent a new invitation. The old link no longer works.",
+        );
       } else if (result.error === "invalid-input") {
         toast.error(
           result.fieldErrors.invitationId?.[0] ?? "Couldn't resend it.",
@@ -158,6 +161,31 @@ export function InvitationsView({
     });
   }
 
+  const more = (item: InvitationItem) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={busy === item.id}>
+        <Button
+          variant="invisible"
+          size="icon"
+          aria-label={`More for ${item.name}`}
+          className="-mr-2"
+        >
+          <Ellipsis aria-hidden className="text-fg-muted" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuItem onSelect={() => void resendTo(item)}>
+          Resend invitation
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setEditing(item)}>
+          Change email
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const hasMore = (item: InvitationItem) =>
+    item.state === "waiting" || item.state === "not-sent";
+
   const action = (item: InvitationItem): ReactNode => {
     if (item.state === "bouncing") {
       return (
@@ -182,30 +210,6 @@ export function InvitationsView({
         <Button size="small" onClick={() => setEditing(item)}>
           Add email
         </Button>
-      );
-    }
-    if (item.state === "waiting") {
-      return (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild disabled={busy === item.id}>
-            <Button
-              variant="invisible"
-              size="icon"
-              aria-label={`More for ${item.name}`}
-              className="-mr-2"
-            >
-              <Ellipsis aria-hidden className="text-fg-muted" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuItem onSelect={() => void resendTo(item)}>
-              Resend invitation
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setEditing(item)}>
-              Change email
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       );
     }
     return null;
@@ -335,7 +339,7 @@ export function InvitationsView({
                           item.bounced ? "text-danger-fg" : "text-fg-muted",
                         )}
                       >
-                        {item.bounced ?? when(item)}
+                        {item.bounced ?? item.notSent ?? when(item)}
                       </p>
                       {(item.state === "bouncing" ||
                         item.state === "expired" ||
@@ -344,7 +348,7 @@ export function InvitationsView({
                         <div className="mt-2">{action(item)}</div>
                       )}
                     </div>
-                    {item.state === "waiting" && action(item)}
+                    {hasMore(item) && more(item)}
                   </li>
                 ))}
               </ul>
@@ -385,6 +389,13 @@ export function InvitationsView({
                               {item.bounced}
                             </span>
                           )}
+                          {item.notSent && (
+                            <span
+                              className={cn("block text-fg-muted", TYPE.small)}
+                            >
+                              {item.notSent}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-2">
                           <StatusLabel variant={LABEL[item.state].variant}>
@@ -397,7 +408,12 @@ export function InvitationsView({
                         <td className="px-4 py-2 whitespace-nowrap">
                           {item.ends}
                         </td>
-                        <td className="px-4 py-2 text-right">{action(item)}</td>
+                        <td className="px-4 py-2">
+                          <div className="flex items-center justify-end gap-1">
+                            {action(item)}
+                            {hasMore(item) && more(item)}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

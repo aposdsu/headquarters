@@ -1,11 +1,12 @@
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getChapterSettings } from "@/server/chapter-settings";
+import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import { countMembers } from "@/server/members/removal";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
-import { listInvitations } from "@/server/invitations";
+import { listInvitations, type NotSentReason } from "@/server/invitations";
 import { loadStatuses } from "@/server/members/roster";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -17,6 +18,15 @@ import { InvitationsView, type InvitationItem } from "./invitations-view";
 // Membership's Invitations tab: who has been invited, and the way to invite
 // someone.
 export const instant = false;
+/** Why one wasn't sent, so an officer knows whether sending it again will work. */
+const NOT_SENT: Record<NotSentReason, string> = {
+  removed: "They weren't in the chapter that day.",
+  bouncing: "Their email was bouncing.",
+  "no-email": "They had no email that day.",
+  expired: "Their link had run out.",
+  "email-changed": "Their email was changed, so the old invitation stopped.",
+};
+
 export default async function InvitationsPage() {
   await requireFeature("invitations");
   const access = await getRequestAccess();
@@ -46,20 +56,34 @@ export default async function InvitationsPage() {
     email: r.email,
     state: r.state,
     bounced: r.bouncedAt ? `Bounced ${day(r.bouncedAt)}` : null,
+    notSent:
+      r.state !== "not-sent"
+        ? null
+        : r.notSentReason === "email-changed"
+          ? NOT_SENT[r.notSentReason]
+          : [
+              // Before the day it was due, it's the day they were imported.
+              `Not sent ${day(r.sentAt > now() ? r.createdAt : r.sentAt)}.`,
+              r.notSentReason && NOT_SENT[r.notSentReason],
+            ]
+              .filter(Boolean)
+              .join(" "),
     sent:
       r.state === "no-email"
         ? `Imported ${day(r.createdAt)}`
         : r.state === "not-sent"
-          ? "—"
+          ? "–"
           : day(r.sentAt),
     ends:
       r.state === "accepted" && r.acceptedAt
         ? `Accepted ${day(r.acceptedAt)}`
         : r.state === "expired"
           ? `Expired ${day(r.expiresAt)}`
-          : r.state === "no-email" || r.state === "not-sent"
+          : r.state === "no-email"
             ? "—"
-            : day(r.expiresAt),
+            : r.state === "not-sent"
+              ? "–"
+              : day(r.expiresAt),
   }));
   return (
     <InvitationsView
