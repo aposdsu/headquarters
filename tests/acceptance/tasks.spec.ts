@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { back } from "./discard-helpers";
 import { pick } from "./feature-switches-page-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -65,6 +66,15 @@ async function createTask(
   await expect(
     page.getByRole("heading", { name: "New task", level: 1 }),
   ).toBeVisible();
+  await fillAndCreate(page, title, typeName, dueOn);
+}
+
+async function fillAndCreate(
+  page: Page,
+  title: string,
+  typeName: string,
+  dueOn = inDays(3),
+) {
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Due date", { exact: true }).fill(dueOn);
   const picker = page.getByRole("combobox", {
@@ -196,6 +206,19 @@ test("Confirm an officer follows a task on Manage requirements and sees who has 
   const a = await newAudience();
   await signIn(context, SEEDED.exec);
   await createTask(page, a.title, a.type.name);
+  // Back finds the form empty, and saving it makes a second task.
+  if (!isPhone(page)) {
+    const second = `Second waiver ${a.t}`;
+    await back(page);
+    await expect(page).toHaveURL(/\/tasks\/new$/);
+    await expect(page.getByLabel("Title")).toHaveValue("");
+    await fillAndCreate(page, second, a.type.name);
+    const saved = await getDb().$client.query(
+      "select title from tasks where title in ($1, $2)",
+      [a.title, second],
+    );
+    expect(saved.rows).toHaveLength(2);
+  }
 
   const memberContext = await browser.newContext(testInfo.project.use);
   try {

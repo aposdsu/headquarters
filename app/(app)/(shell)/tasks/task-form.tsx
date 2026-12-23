@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { startsAfresh } from "@/components/starts-afresh";
+import { startsAfresh, useStartOver } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   MemberPicker,
@@ -89,6 +89,7 @@ function OpenTaskForm({
   initial: Values;
 }) {
   const router = useRouter();
+  const startOver = useStartOver();
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
@@ -230,6 +231,7 @@ function OpenTaskForm({
         const id = task?.id ?? key;
         // The page is kept for when the officer comes back, ready to save again.
         startTransition(() => {
+          if (!task) startOver();
           setSaving(false);
           setAsking(null);
           router.push(

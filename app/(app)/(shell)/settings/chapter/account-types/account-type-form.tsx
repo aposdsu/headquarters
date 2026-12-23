@@ -3,9 +3,9 @@
 import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { startTransition, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { startsAfresh } from "@/components/starts-afresh";
+import { startsAfresh, useStartOver } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -57,6 +57,7 @@ function OpenAccountTypeForm({
   rosterOn?: boolean;
 }) {
   const router = useRouter();
+  const startOver = useStartOver();
   const [name, setName] = useState(editing?.name ?? "");
   const [pluralName, setPluralName] = useState(editing?.pluralName ?? "");
   const [buildsOnId, setBuildsOnId] = useState(editing?.buildsOnId ?? "");
@@ -151,7 +152,10 @@ function OpenAccountTypeForm({
       if (!result.ok) return refused(result);
       toast.success("Saved.");
       leaving.saved();
-      router.push(LIST);
+      startTransition(() => {
+        if (!editing) startOver();
+        router.push(LIST);
+      });
     } catch {
       failed();
     } finally {

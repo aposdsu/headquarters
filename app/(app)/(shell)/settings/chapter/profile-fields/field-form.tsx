@@ -3,9 +3,9 @@
 import { CircleAlert, Plus, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { startTransition, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { startsAfresh } from "@/components/starts-afresh";
+import { startsAfresh, useStartOver } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
@@ -52,6 +52,7 @@ function OpenFieldForm({
   choices: Choices;
 }) {
   const router = useRouter();
+  const startOver = useStartOver();
   const builtIn = !!editing?.builtIn;
   const locked = editing?.key === "name";
   const importOnly = editing?.whoEdits === "nobody";
@@ -134,8 +135,11 @@ function OpenFieldForm({
       if (result.ok) {
         toast.success("Saved.");
         leaving.saved();
-        showLatest();
-        router.push(LIST);
+        startTransition(() => {
+          if (!editing) startOver();
+          showLatest();
+          router.push(LIST);
+        });
         return;
       }
       if (refuse(result)) {
