@@ -562,6 +562,7 @@ window.CATALOG = (function () {
         sr('Failed to load', 'msg-reports', { failed: true }, { viewport: true }),
         sr('A report', 'msg-report', {}, {}),
         sr('A report with a photo: hidden until asked for', 'msg-report', { photo: '1' }), sr('A report with its photo shown', 'msg-report', { photo: 'show' }),
+        sr('A report about a group', 'msg-report', { group: true }, {}),
         sr('Turn off sending?', 'msg-report', { overlay: 'off' }, { viewport: true }),
         sr('Sending is off', 'msg-report', { off: true }, {}),
         sr('Turn on sending?', 'msg-report', { off: true, overlay: 'on' }, { viewport: true }),
