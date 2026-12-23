@@ -836,6 +836,9 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
   await hold(chapter!.position.id);
   await page.reload();
   await expect(shown(page, "Setup is finished.")).toBeVisible();
-  await expect(main(page).getByText(name)).toHaveCount(0);
+  // The Terms step still names the term, so only the notices are looked at.
+  await expect(
+    main(page).getByRole("status").filter({ hasText: name }),
+  ).toHaveCount(0);
   await expect(assignLink(page, term)).toHaveCount(0);
 });
