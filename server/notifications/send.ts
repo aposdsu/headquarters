@@ -43,7 +43,13 @@ export type NewNotification = {
    * Its email's subject, sent if the member has this kind's email on, and the
    * lines of small type under the sentence, such as an event's time and place.
    */
-  email?: { subject: string; details?: string[] };
+  email?: { subject: string; details?: string[]; trueUntil?: Date };
+  /**
+   * When its words stop being true, such as midnight for "tomorrow". Emailed
+   * or pushed later than that, its kind says it again, or it isn't sent. An
+   * email whose subject alone goes out of date has its own.
+   */
+  trueUntil?: Date;
   /** Not pushed before this time, such as when the chapter's waking hours next start. */
   pushFrom?: Date;
   /** When it happened; now unless a test or a backfill says otherwise. */
@@ -96,6 +102,7 @@ export async function sendNotification(
         notificationId: row.id,
         subject: n.email.subject,
         details: n.email.details,
+        trueUntil: n.email.trueUntil ?? n.trueUntil,
       },
     });
   }
@@ -153,6 +160,7 @@ export async function sendNotificationToMembers(
         notificationId: row.id,
         subject: email.subject,
         details: email.details,
+        trueUntil: email.trueUntil ?? n.trueUntil,
       },
     });
   }
@@ -166,7 +174,7 @@ export async function sendNotificationToMembers(
 async function queuePushes(
   tx: Database,
   rows: { id: string; memberId: string }[],
-  n: Pick<NewNotification, "kind" | "announcement" | "pushFrom">,
+  n: Pick<NewNotification, "kind" | "announcement" | "pushFrom" | "trueUntil">,
 ): Promise<void> {
   const subscribed = await tx
     .selectDistinct({ memberId: pushSubscriptions.memberId })
@@ -188,7 +196,7 @@ async function queuePushes(
     const work = {
       key: `push:${id}`,
       kind: "push",
-      payload: { notificationId: id },
+      payload: { notificationId: id, trueUntil: n.trueUntil },
     };
     if (n.pushFrom && n.pushFrom > now()) {
       await scheduleJob(tx, getQStash(), {

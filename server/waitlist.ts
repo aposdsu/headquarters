@@ -391,6 +391,8 @@ async function hold(
     href: `/events/${event.id}`,
     actions: ["accept-spot", "decline-spot"],
     email: { subject: `A spot opened for you at ${event.title}` },
+    // "Accept it by 5:00 PM" is no use after that.
+    trueUntil: holdUntil,
     // The hold counts only waking hours, so nobody's phone wakes them for it.
     pushFrom: nextWaking(at, waking, timeZone),
   });

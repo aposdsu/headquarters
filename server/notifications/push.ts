@@ -9,13 +9,20 @@ import { isOn } from "../features/check.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { offerStands } from "../waitlist.ts";
+import { wordsNow } from "./late.ts";
 import { plainText, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
 
 // The push for a notification, queued by sendNotification as a "push" outbox
 // row, sent to every device the member turned push on for.
 
-const Payload = z.object({ notificationId: z.uuid() });
+const Payload = z.object({
+  notificationId: z.uuid(),
+  trueUntil: z.iso.datetime().optional(),
+});
+
+// A phone that's off for longer than a day finds it in HQ instead.
+const DAY_S = 24 * 60 * 60;
 
 // Old news isn't worth a buzz. Long enough for a push to wait for waking
 // hours and then be retried for a day.
@@ -27,10 +34,15 @@ const BODY_MAX = 500;
 export type SendPush = (
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
   payload: string,
-  options: { urgency: "high" | "normal" },
+  /** `ttl`: how many seconds the push service may keep it for a phone that's off. */
+  options: { urgency: "high" | "normal"; ttl: number },
 ) => Promise<unknown>;
 
-const sendWebPush: SendPush = async (subscription, payload, { urgency }) => {
+const sendWebPush: SendPush = async (
+  subscription,
+  payload,
+  { urgency, ttl },
+) => {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   const contact = process.env.CHAPTER_CONTACT_EMAIL;
@@ -42,8 +54,7 @@ const sendWebPush: SendPush = async (subscription, payload, { urgency }) => {
   await sendWebPushMessage(subscription, payload, {
     vapidDetails: { subject: `mailto:${contact}`, publicKey, privateKey },
     urgency,
-    // A phone that's off for longer than a day finds it in HQ instead.
-    TTL: 24 * 60 * 60,
+    TTL: ttl,
     timeout: 10_000,
   });
 };
@@ -51,7 +62,7 @@ const sendWebPush: SendPush = async (subscription, payload, { urgency }) => {
 /** The handler for "push" rows; tests pass their own `send`. */
 export function createPushHandler(send: SendPush = sendWebPush): Handler {
   return async ({ payload, step, db }) => {
-    const { notificationId } = Payload.parse(payload);
+    const { notificationId, trueUntil } = Payload.parse(payload);
     const [row] = await db
       .select()
       .from(notifications)
@@ -75,7 +86,26 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
       .from(pushSubscriptions)
       .where(eq(pushSubscriptions.memberId, row.memberId));
     if (devices.length === 0) return;
-    const text = plainText(row.parts as TextPart[]);
+    const made = row.parts as TextPart[];
+    const words = await wordsNow(
+      db,
+      row.kind,
+      { memberId: row.memberId, href: row.href, text: made },
+      {
+        text: made,
+        subject: "",
+        trueUntil: trueUntil ? new Date(trueUntil) : undefined,
+      },
+    );
+    if (!words) return;
+    const text = plainText(words.text);
+    // Not kept past the time its words are true.
+    const ttl = words.trueUntil
+      ? Math.min(
+          DAY_S,
+          Math.ceil((words.trueUntil.getTime() - now().getTime()) / 1000),
+        )
+      : DAY_S;
     const message = JSON.stringify({
       title: appName(await getChapterSettings(db)),
       body: text.length > BODY_MAX ? `${text.slice(0, BODY_MAX - 1)}…` : text,
@@ -91,6 +121,7 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
           try {
             await send({ endpoint, keys: { p256dh, auth } }, message, {
               urgency: urgent ? "high" : "normal",
+              ttl,
             });
           } catch (error) {
             if (!expired(error)) throw error;

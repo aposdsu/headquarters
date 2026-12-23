@@ -5,7 +5,11 @@ import { linkKind } from "../lib/locations.ts";
 import { daysBetween } from "../lib/repeat.ts";
 import { dayDate } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterToday, formatChapterTime } from "./chapter-time.ts";
+import {
+  chapterDayStart,
+  chapterToday,
+  formatChapterTime,
+} from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { eventSignUps, events, members } from "./db/schema.ts";
@@ -13,6 +17,7 @@ import { notSuggested } from "./events.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
+import type { About, Words } from "./notifications/late.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
 
@@ -72,22 +77,8 @@ export function eventReminderHandlers(): Handlers {
     [EVENT_REMINDER_KIND]: async ({ payload: raw, db }) => {
       const { eventId } = payload.parse(raw);
       const queued = await db.transaction(async (tx) => {
-        const [event] = await tx
-          .select()
-          .from(events)
-          .where(eq(events.id, eventId));
-        // Cancelled, deleted or started since, or changed to no reminder:
-        // nothing to say.
-        if (
-          !event ||
-          event.cancelledAt ||
-          // Delivered so late that the event has started.
-          event.startsAt <= now() ||
-          !isEventReminder(event.reminder) ||
-          event.reminder === "none"
-        ) {
-          return false;
-        }
+        const words = await reminderWords(tx, eventId);
+        if (!words) return false;
         const signedUp = await tx
           .select({ id: members.id })
           .from(eventSignUps)
@@ -105,22 +96,51 @@ export function eventReminderHandlers(): Handlers {
         );
         if (memberIds.length === 0) return false;
 
-        const { timeZone } = await getChapterSettings(tx);
-        const wording = reminderWording(event, timeZone);
         await sendNotificationToMembers(tx, memberIds, {
           key: jobKey(eventId),
           category: "events",
           kind: "event-reminder",
           icon: "bell",
-          text: wording.text,
+          text: words.text,
+          trueUntil: words.trueUntil,
           href: `/events/${eventId}`,
-          email: { subject: wording.subject, details: wording.details },
+          email: { subject: words.subject, details: words.details },
         });
         return queuedWorkIn(tx);
       });
       if (queued) await deliverSoon();
     },
   };
+}
+
+/** What a reminder made earlier says now, when it's only sent now. */
+export async function eventReminderNow(
+  db: Database,
+  { href }: About,
+): Promise<Words | null> {
+  const eventId = /^\/events\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1];
+  return eventId ? reminderWords(db, eventId) : null;
+}
+
+/**
+ * What the event's reminder says now, or null when there's nothing to say: it
+ * was cancelled, deleted or changed to no reminder, or it has started.
+ */
+async function reminderWords(
+  db: Database,
+  eventId: string,
+): Promise<Words | null> {
+  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  if (
+    !event ||
+    event.cancelledAt ||
+    event.startsAt <= now() ||
+    !isEventReminder(event.reminder) ||
+    event.reminder === "none"
+  ) {
+    return null;
+  }
+  return reminderWording(event, (await getChapterSettings(db)).timeZone);
 }
 
 type EventRow = typeof events.$inferSelect;
@@ -130,7 +150,7 @@ type EventRow = typeof events.$inferSelect;
  * lines of small type. It counts from now rather than from when it was due,
  * since a job can be delivered late.
  */
-function reminderWording(event: EventRow, timeZone: string) {
+function reminderWording(event: EventRow, timeZone: string): Words {
   // A job runs at the quarter hour before it's due.
   const left = event.startsAt.getTime() - now().getTime();
   const twoHours = !event.allDay && Math.abs(left - 2 * HOUR) < QUARTER_HOUR;
@@ -171,5 +191,11 @@ function reminderWording(event: EventRow, timeZone: string) {
     text: [{ text: title, bold: true }, { text: sentence }],
     subject: subject.slice(0, SUBJECT_MAX),
     details: place ? [when, place] : [when],
+    // "Tomorrow" ends at midnight; "today" and a date hold until it starts.
+    trueUntil: twoHours
+      ? new Date(event.startsAt.getTime() - 2 * HOUR + QUARTER_HOUR)
+      : days === 1
+        ? chapterDayStart(date, timeZone)
+        : event.startsAt,
   };
 }

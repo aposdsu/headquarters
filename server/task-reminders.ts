@@ -1,14 +1,20 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { daysBetween } from "../lib/repeat.ts";
 import { dayDate } from "../lib/term-dates.ts";
 import { reachedMembers } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterTimeOnDay } from "./chapter-time.ts";
+import {
+  chapterDayStart,
+  chapterTimeOnDay,
+  chapterToday,
+} from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { taskCompletions, tasks } from "./db/schema.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
+import type { About, Words } from "./notifications/late.ts";
 import type { NotificationAction } from "./notifications/model.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
@@ -57,6 +63,57 @@ export async function timeTaskReminders(
   );
 }
 
+/**
+ * What the reminder before a task is due says today, or null once that day
+ * has passed.
+ */
+function dueWords(
+  task: { title: string; dueOn: string },
+  timeZone: string,
+): Words | null {
+  const today = chapterToday(timeZone);
+  const days = daysBetween(today, task.dueOn);
+  if (days < 0) return null;
+  const day = dayDate(task.dueOn);
+  // Placeholder copy, not yet worded by the designer, except "in 3 days".
+  const when =
+    days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  return {
+    text: [
+      { text: task.title, bold: true },
+      { text: ` is due ${when} (${day}).` },
+    ],
+    subject: `${task.title} is due ${day}`.slice(0, SUBJECT_MAX),
+    trueUntil: chapterDayStart(today, timeZone, 1),
+  };
+}
+
+/** What a reminder made earlier says now, or null once they've done the task. */
+export async function taskReminderNow(
+  db: Database,
+  { memberId, href }: About,
+): Promise<Words | null> {
+  const taskId = /^\/tasks\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1];
+  if (!taskId) return null;
+  const [task] = await db
+    .select({
+      title: tasks.title,
+      dueOn: tasks.dueOn,
+      doneBy: taskCompletions.memberId,
+    })
+    .from(tasks)
+    .leftJoin(
+      taskCompletions,
+      and(
+        eq(taskCompletions.taskId, tasks.id),
+        eq(taskCompletions.memberId, memberId),
+      ),
+    )
+    .where(eq(tasks.id, taskId));
+  if (!task || task.doneBy) return null;
+  return dueWords(task, (await getChapterSettings(db)).timeZone);
+}
+
 /** The handlers for "task-due" and "task-overdue" jobs. */
 export function taskReminderHandlers(): Handlers {
   const handler =
@@ -70,6 +127,10 @@ export function taskReminderHandlers(): Handlers {
           .where(eq(tasks.id, taskId));
         // Deleted since; the dues task has no reminder before it's due.
         if (!task || (kind === DUE_KIND && task.how === "dues")) return false;
+        const { timeZone } = await getChapterSettings(tx);
+        const due = kind === DUE_KIND ? dueWords(task, timeZone) : null;
+        // So late that it's overdue, which has its own reminder.
+        if (kind === DUE_KIND && !due) return false;
         const [forThem, done] = await Promise.all([
           reachedMembers(tx, await loadAudience(tx, taskId), task.termId),
           tx
@@ -91,23 +152,16 @@ export function taskReminderHandlers(): Handlers {
           category: "tasks",
           kind,
           icon: kind === DUE_KIND ? "clock" : "circle-alert",
-          text:
-            kind === DUE_KIND
-              ? [
-                  { text: task.title, bold: true },
-                  { text: ` is due in ${DAYS_BEFORE} days (${day}).` },
-                ]
-              : [
-                  { text: task.title, bold: true },
-                  { text: ` was due ${day}.` },
-                ],
+          text: due?.text ?? [
+            { text: task.title, bold: true },
+            { text: ` was due ${day}.` },
+          ],
+          trueUntil: due?.trueUntil,
           href: `/tasks/${taskId}`,
           actions,
           email: {
-            subject: (kind === DUE_KIND
-              ? `${task.title} is due ${day}`
-              : `Overdue: ${task.title}`
-            ).slice(0, SUBJECT_MAX),
+            subject:
+              due?.subject ?? `Overdue: ${task.title}`.slice(0, SUBJECT_MAX),
           },
         });
         return queuedWorkIn(tx);
