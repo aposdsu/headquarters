@@ -583,7 +583,13 @@ describe(
 
     it("Confirm only events the member can see and sign up for are listed, and full events still are", async () => {
       const { w, full } = await standardWeek();
-      // Waiting lists are off here, so a place left on one isn't counted out.
+      // With waiting lists off, a place left on one isn't counted out. A switch
+      // with no row counts as on here, so it needs one that says off.
+      await w.insert(w.s.featureSwitches, {
+        name: "waiting-list",
+        state: "off",
+      });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
       await w.insert(w.s.eventWaitlist, {
         eventId: full.id,
         memberId: (await w.member(null, null)).id,
