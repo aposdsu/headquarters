@@ -42,7 +42,7 @@ export const setGraduationOrder = defineAction({
       .for("update");
     const live = new Set(types.map((t) => t.id));
     if (!input.accountTypeIds.every((id) => live.has(id))) {
-      throw new NotFound("That account type");
+      throw new InvalidInput("", "This account type isn't in HQ anymore.");
     }
     for (const { id } of types) {
       const at = input.accountTypeIds.indexOf(id);

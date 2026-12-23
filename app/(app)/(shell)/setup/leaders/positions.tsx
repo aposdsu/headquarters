@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { KeptNotice } from "@/components/kept-page";
+import type { Refusal } from "@/components/refused-save";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -95,12 +96,14 @@ type Asked = { title: string; lose: Changes[]; gain: Changes[] };
 /**
  * `ask` runs `save` at once when nobody starts or stops seeing every budget,
  * and otherwise opens `dialog`, which saves once confirmed. `save` handles its
- * own failures, and answers with the error when they aren't allowed to anymore.
+ * own failures, and answers with a refusal, which `refused` shows on the form.
  */
-export function useBudgetAccessConfirm(save: () => Promise<string | void>) {
+export function useBudgetAccessConfirm(
+  save: () => Promise<Refusal | void>,
+  refused: (refusal: Refusal) => void,
+) {
   const [asked, setAsked] = useState<Asked>();
   const [busy, setBusy] = useState(false);
-  const { refused } = useKeptPage();
 
   async function ask(next: Positions, saved: Positions) {
     const result = await within15s(
@@ -110,14 +113,11 @@ export function useBudgetAccessConfirm(save: () => Promise<string | void>) {
       }),
       { read: true },
     );
-    if (!result.ok && result.error === "forbidden" && refused(result.error)) {
-      return;
-    }
-    if (!result.ok) throw new Error(result.error);
+    if (!result.ok) return refused(result);
     const { lose, gain } = result.data;
     if (lose.length === 0 && gain.length === 0) {
-      const error = await save();
-      if (error) refused(error);
+      const refusal = await save();
+      if (refusal) refused(refusal);
       return;
     }
     const changed = [
@@ -132,11 +132,11 @@ export function useBudgetAccessConfirm(save: () => Promise<string | void>) {
   async function confirm() {
     if (busy) return;
     setBusy(true);
-    const error = await save();
+    const refusal = await save();
     setBusy(false);
     // Closed with it, so focus can go to the reason.
     setAsked(undefined);
-    if (error) refused(error);
+    if (refusal) refused(refusal);
   }
 
   const row = (person: Changes, verb: "stops" | "starts") => ({

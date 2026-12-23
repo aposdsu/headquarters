@@ -53,7 +53,7 @@ const SAVED_BY_EVENTS = [
 ];
 
 /** Remembers these rows; returns how to put them back. */
-async function keepRows(names: string[]) {
+export async function keepRows(names: string[]) {
   const { $client } = getDb();
   const { rows } = await $client.query(
     "select name, value from chapter_settings where name = any($1)",

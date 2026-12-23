@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { addChairRoleAsSystemAdmin } from "../server/actions/setup.ts";
+import { verifiedAddress } from "../server/db/address.ts";
 import * as schema from "../server/db/schema.ts";
 import { applyMigrations } from "./migrations.ts";
 
@@ -39,7 +40,7 @@ if (reset && process.env.VERCEL_ENV !== "preview") {
   process.exit(1);
 }
 
-const client = new pg.Client({ connectionString: url });
+const client = new pg.Client({ connectionString: verifiedAddress(url) });
 await client.connect();
 try {
   if (reset) {

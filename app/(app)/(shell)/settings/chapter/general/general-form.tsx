@@ -4,7 +4,8 @@ import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
-import { RefusalFlash, refusalOf } from "@/components/refusal";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { Button, wrapsLabel } from "@/components/ui/button";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
@@ -95,7 +96,8 @@ export function GeneralForm({
   const [logo, setLogo] = useState<Logo>({ kind: "saved" });
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const [saving, setSaving] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave();
   const focusRefused = useRefusedField();
   // The address for replies as last saved, to tell when it changes.
   const [replies, setReplies] = useState(saved.contactEmail);
@@ -184,6 +186,8 @@ export function GeneralForm({
     setChecked(false);
     setLogo({ kind: "saved" });
     setUpload({ state: "idle" });
+    clear();
+    showLatest();
   }
 
   function submit(event: React.FormEvent) {
@@ -210,7 +214,8 @@ export function GeneralForm({
 
   async function save() {
     setSaving(true);
-    setRefused(null);
+    clear();
+    keep();
     const contactEmail = fields.contactEmail.trim();
     try {
       const result = await within15s(
@@ -227,6 +232,7 @@ export function GeneralForm({
         }),
       );
       if (result.ok) {
+        showLatest();
         setFields((current) => ({
           ...current,
           contactEmail,
@@ -243,10 +249,10 @@ export function GeneralForm({
         );
         setReplies(contactEmail);
         setTimeZone(fields.timeZone);
+      } else if (refuse(result)) {
+        // Said at the top.
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
-        setRefused(refusalOf(result));
-        if (refusalOf(result)) window.scrollTo({ top: 0 });
         setErrors({
           name: f.name?.[0],
           contactEmail: f.contactEmail?.[0],
@@ -263,7 +269,7 @@ export function GeneralForm({
           f.color && "color",
           f.workspaceDomain && "workspace-domain",
         ].filter((id) => id !== undefined);
-        focusRefused(...(wrong.length ? wrong : ["refused"]));
+        focusRefused(...wrong);
       } else {
         throw new Error(result.error);
       }
@@ -300,9 +306,8 @@ export function GeneralForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
-      <RefusalFlash id="refused" className="mb-4">
-        {refused}
-      </RefusalFlash>
+      <KeptNotice busy={saving} />
+      {why}
       <div className="flex flex-col gap-4">
         <Field
           id="name"

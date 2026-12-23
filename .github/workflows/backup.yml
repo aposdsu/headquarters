@@ -83,6 +83,7 @@ jobs:
           aws s3 cp "$RUNNER_TEMP/backup.gpg" "s3://$BACKUP_R2_BUCKET/$key" \
             --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
             --only-show-errors
+          source scripts/backup/address.sh
           # On standard input, because psql doesn't fill in :'key' in a -c command.
           echo "insert into backups (object_key) values (:'key');" |
             psql "$DATABASE_URL" -XAtq -v ON_ERROR_STOP=1 -v key="$key" 2>/dev/null ||
