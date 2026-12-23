@@ -88,26 +88,30 @@ export type FirstStanding =
   | { is: "cancelled" | "over" | "not-for-you" | "signed-up" | "locked" }
   | { is: "not-open"; opensAt: Date }
   | { is: "held" }
-  /** `room` is there when they could sign up now. */
-  | { is: "waiting"; place: number; room?: true }
+  /** `room` is there when they could sign up now, and `opensAt` before anyone can. */
+  | { is: "waiting"; place: number; room?: true; opensAt?: Date }
   | { is: "full"; hasWaitlist: boolean }
   | { is: "can-sign-up" };
 
-/** The one thing to say where there's room for one: the first that's true. */
+/**
+ * The one thing to say where there's room for one: the first that's true. Where
+ * they stand comes before when sign-ups open, since an organiser can add them
+ * early, and a spot held for them runs out whether or not sign-ups are open.
+ */
 export function firstStanding(standing: MemberStanding): FirstStanding {
   const { window, waiting } = standing;
   if (standing.cancelled) return { is: "cancelled" };
   if (standing.over) return { is: "over" };
   if (!standing.mayJoin && !standing.signedUp) return { is: "not-for-you" };
-  if (window.state === "not-open")
-    return { is: "not-open", opensAt: window.opensAt };
   if (standing.signedUp) return { is: "signed-up" };
-  if (window.state === "locked") return { is: "locked" };
   if (waiting?.kind === "held") return { is: "held" };
+  const opensAt = window.state === "not-open" ? window.opensAt : undefined;
   if (waiting) {
     const room = standing.roomNow || undefined;
-    return { is: "waiting", place: waiting.place, room };
+    return { is: "waiting", place: waiting.place, room, opensAt };
   }
+  if (opensAt) return { is: "not-open", opensAt };
+  if (window.state === "locked") return { is: "locked" };
   if (standing.full) return { is: "full", hasWaitlist: standing.hasWaitlist };
   return { is: "can-sign-up" };
 }

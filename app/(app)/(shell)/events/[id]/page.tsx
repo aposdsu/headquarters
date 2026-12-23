@@ -77,6 +77,7 @@ import {
 import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
 import {
+  FORMER_MEMBER,
   loadMemberNames,
   loadNamesOrFormer,
   organiserOf,
@@ -297,6 +298,15 @@ export default async function EventPage({
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
+  const early = [
+    "Sign-ups aren't open yet.",
+    organiser &&
+      organiser.name !== FORMER_MEMBER &&
+      event.organiserId !== access.memberId &&
+      `If you can't come, tell ${organiser.name}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const closedBy = event.closedById ? names.get(event.closedById) : null;
   const state: SignUpState = event.closedAt
     ? {
@@ -312,7 +322,7 @@ export default async function EventPage({
     : !mayJoin && !signedUp
       ? { window: "not-allowed" }
       : window.state === "not-open"
-        ? { window: "not-open", opens }
+        ? { window: "not-open", signedUp, opens, early }
         : { window: window.state, signedUp, full: standing.full };
   const waiting =
     waitlist &&
@@ -606,6 +616,11 @@ export default async function EventPage({
             inGoogle={inGoogle?.calendarName ?? null}
             window={window}
             opens={opens}
+            early={
+              state.window === "not-open" && signedUp && !event.cancelled
+                ? early
+                : null
+            }
             locks={at}
             repeats={repeats}
             carpools={carpools?.line ?? null}
@@ -613,7 +628,7 @@ export default async function EventPage({
             waiting={waiting?.count ?? 0}
             heldUntil={waiting?.heldUntil ?? null}
             inLine={
-              state.window === "open" &&
+              (state.window === "open" || state.window === "not-open") &&
               !signedUp &&
               waiting?.view?.standing.kind === "waiting"
                 ? waiting.view.standing
@@ -839,6 +854,7 @@ function Facts({
   inGoogle,
   window,
   opens,
+  early,
   locks,
   repeats,
   carpools,
@@ -868,6 +884,8 @@ function Facts({
   inGoogle: string | null;
   window: SignUpWindow;
   opens: string;
+  /** For someone signed up before sign-ups open, in place of when they do. */
+  early: string | null;
   locks: (at: Date) => string;
 }) {
   const count = event.spotsTaken;
@@ -876,11 +894,13 @@ function Facts({
       ? `${count} signed up`
       : `${count} of ${event.attendanceLimit} signed up`) +
     (waiting > 0 ? ` · ${waiting} waiting` : "");
+  const notOpen = window.state === "not-open";
   const when2 =
     window.state === "locked"
       ? "Sign-ups are locked"
-      : window.state === "not-open"
-        ? opens
+      : notOpen
+        ? // A held spot can be accepted all the same, so nothing says otherwise.
+          (early ?? (heldUntil ? null : opens))
         : event.signUpsLockAt && `Sign-ups lock ${locks(event.signUpsLockAt)}`;
   return (
     <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4 lg:order-2">
@@ -922,12 +942,14 @@ function Facts({
             )}
           </span>
         )}
-        {when2 && (
+        {when2 && !(notOpen && inLine) && (
           <span
             className={cn(
               "block text-fg-muted",
               TYPE.small,
               inLine && "max-lg:hidden",
+              // On desktop the action box says it.
+              early && "lg:hidden",
             )}
           >
             {when2}

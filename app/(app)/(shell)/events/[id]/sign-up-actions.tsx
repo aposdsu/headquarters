@@ -45,7 +45,8 @@ import { Status } from "./status-line";
 export type SignUpState =
   | { window: "open"; signedUp: boolean; full: boolean }
   | { window: "locked"; signedUp: boolean; full: boolean }
-  | { window: "not-open"; opens: string }
+  /** `early` is for someone signed up already, who can't cancel yet. */
+  | { window: "not-open"; signedUp: boolean; opens: string; early: string }
   /** They can see the event, but it's for others to sign up for. */
   | { window: "not-allowed" }
   /**
@@ -311,17 +312,18 @@ export function SignUpActions({
         {sent ? "Edit attendance" : "Submit attendance"}
       </Button>
     );
-  } else if (state.window === "not-open") {
-    status = (
-      <Status icon={<Clock aria-hidden className="text-fg-muted" />}>
-        {state.opens}
-      </Status>
-    );
   } else if (signedUp) {
     status = (
       <Status
         icon={<CircleCheck aria-hidden className="text-success-fg" />}
-        under={state.window === "locked" ? "Sign-ups are locked" : undefined}
+        under={
+          state.window === "locked" ? (
+            "Sign-ups are locked"
+          ) : state.window === "not-open" ? (
+            // On phones and tablets the spots fact says it.
+            <span className="hidden lg:inline">{state.early}</span>
+          ) : undefined
+        }
       >
         {"You're signed up"}
       </Status>
@@ -339,12 +341,6 @@ export function SignUpActions({
         </Button>
       );
     }
-  } else if (state.window === "locked") {
-    status = (
-      <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
-        Sign-ups are locked
-      </Status>
-    );
   } else if (waitlist?.standing.kind === "held") {
     status = (
       // On phones and tablets the flash at the top of the page says it.
@@ -383,7 +379,12 @@ export function SignUpActions({
     status = (
       <Status
         icon={<Clock aria-hidden className="text-attention-fg" />}
-        under={<span className="hidden lg:inline">{how}</span>}
+        under={
+          <span className="hidden lg:inline">
+            {state.window === "not-open" && `${state.opens}. `}
+            {how}
+          </span>
+        }
       >
         <span className="lg:hidden">{`You're ${ordinal(place)} in line`}</span>
         <span className="hidden lg:inline">
@@ -420,6 +421,18 @@ export function SignUpActions({
         </Button>
         {leave}
       </div>
+    );
+  } else if (state.window === "not-open") {
+    status = (
+      <Status icon={<Clock aria-hidden className="text-fg-muted" />}>
+        {state.opens}
+      </Status>
+    );
+  } else if (state.window === "locked") {
+    status = (
+      <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
+        Sign-ups are locked
+      </Status>
     );
   } else if (state.full && waitlist?.standing.kind === "none") {
     const { nextPlace } = waitlist.standing;

@@ -110,7 +110,8 @@ export type ChapterEntry = {
   window: "open" | "not-open" | "locked";
   /**
    * When sign-ups open, while they haven't, for an event they could sign up
-   * for then: not cancelled, not theirs already, and one they may join.
+   * for then: not cancelled, one they may join, and not one they're signed up
+   * for or have a spot held at. Someone waiting can still sign up then.
    */
   opensAt: Date | null;
 };
@@ -900,7 +901,7 @@ export async function loadCalendarView(
       opensAt:
         signUps.state === "not-open" &&
         !signedUp &&
-        !waiting &&
+        waiting?.kind !== "held" &&
         !e.cancelledAt &&
         !e.suggestionState &&
         mayJoinEvent(access, audienceOf(e))
