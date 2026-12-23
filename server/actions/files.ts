@@ -68,7 +68,12 @@ function uploadLink(
     permission: "any-member",
     run: async ({ tx, actor, input }) => {
       // It would only be left in storage: a deleted account shows no photo.
-      if (input.kind === "profile-photo") {
+      // Checked for the people who can set it: the member and roster managers.
+      if (
+        input.kind === "profile-photo" &&
+        (input.belongsToId === actor.memberId ||
+          can(await loadAccess(tx, actor.memberId), "manage-the-roster"))
+      ) {
         await refuseDeleted(tx, [input.belongsToId]);
       }
       const id = randomUUID();
