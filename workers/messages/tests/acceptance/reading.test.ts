@@ -67,8 +67,14 @@ async function rowsWrittenBy(run: () => Promise<unknown>): Promise<number> {
 async function twoUnread() {
   startClock();
   const [me, b] = [person("Made Up Replier"), person("Made Up B")];
-  const chatId = await newChat([me, b]);
-  const otherChat = await newChat([me, b], { name: "Made Up Other Group" });
+  // Theirs from the start, so the other's first message there tells their tabs
+  // of no new chat, and a "changed" afterwards could only be something read.
+  const startedBy = me.memberId;
+  const chatId = await newChat([me, b], { startedBy });
+  const otherChat = await newChat([me, b], {
+    name: "Made Up Other Group",
+    startedBy,
+  });
   const writer = await connect(b);
   const phone = await connect(me);
   const laptop = await connect(me);
