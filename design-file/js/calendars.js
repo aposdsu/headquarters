@@ -195,7 +195,7 @@
       var picked = st.overlay === 'delete-pick', missed = st.err === 'move'; // missed: Delete calendar pressed with nothing chosen
       var sel = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Move its events to</span></div>' + U.input({ value: picked ? 'Chapter meetings' : '', ph: 'Choose a calendar', select: true, state: missed ? 'error' : '' }) +
         (!missed ? '' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose where its events go.</span></div>') + '</div>' +
-        '<p class="t-small muted" style="margin-top:8px">Each event keeps who could see it, so moving them shows them to nobody new.</p>';
+        '<p class="t-small muted" style="margin-top:8px">The same people can see each event in HQ, and people outside the chapter still can’t see any of them.</p>';
       overlay = confirmIt(ctx, { title: 'Delete ' + c[1] + '?', go: 'Delete calendar', act: picked ? 'rsm:ch-calendars:gone=exec|toast=Calendar deleted. Its events moved to Chapter meetings.' : missed ? 'rsm:' + R + ':err=|overlay=delete-pick' : 'rs:' + R + ':err:move', cancel: close,
         text: 'Its ' + c[4] + ' events move to another calendar. Nothing is deleted, and nobody is notified.',
         extra: '<div style="margin-top:16px">' + U.box({ body: evs.map(function (e) { return U.row({ title: esc(e[0]), meta: e[1] }); }).join('') }) + '</div>' + sel });
