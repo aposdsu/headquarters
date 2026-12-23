@@ -281,7 +281,7 @@ describe("Delivering a queued email", () => {
     expect(send.headers.authorization).toMatch(/^Bearer fake-access-token/);
 
     expect(message.h.from).toMatch(
-      /^"?Delta Chapter HQ"? <notifications@example\.test>$/,
+      /^"?Delta Chapter App"? <notifications@example\.test>$/,
     );
     expect(addrs(message.h.to)).toEqual(["pat@example.test"]);
     expect(message.h.subject).toBe("Hello pat@example.test");

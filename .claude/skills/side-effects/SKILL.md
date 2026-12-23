@@ -60,7 +60,7 @@ The code is in `server/jobs/`:
 
 4. **One row per message, not per person.** "Remind everyone signed up for Saturday" is one row. Loop over the people inside the handler with one step per person, named after them (`email:<member id>`), so a retry skips the people already done. QStash's free plan is 1,000 messages a day, retries included.
 
-5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it.
+5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it. When the service refuses for good but another day may help, report it once in a step of its own and throw `UntilSweep` (`server/jobs/outbox.ts`): the row goes to the daily sweep at once, and isn't a failure each time.
 
 ## Calling Google as HQ's own accounts
 

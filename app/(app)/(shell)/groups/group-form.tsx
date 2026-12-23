@@ -94,6 +94,8 @@ export function GroupForm({
       {confirming ? (
         <DialogContent
           title={`Make ${shown} the executive board?`}
+          // Closing here loses the form behind it.
+          changed
           description="Officers are whoever holds an executive board position this term."
           onInteractOutside={busy}
           onEscapeKeyDown={busy}
@@ -128,6 +130,10 @@ export function GroupForm({
       ) : (
         <DialogContent
           title={group ? "Edit group" : "New group"}
+          changed={
+            name !== (group?.name ?? "") ||
+            board !== (group?.isExecutiveBoard ?? false)
+          }
           onInteractOutside={busy}
           onEscapeKeyDown={busy}
           footer={

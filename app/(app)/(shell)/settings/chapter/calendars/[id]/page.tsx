@@ -160,7 +160,7 @@ export default async function CalendarPage({
         id: calendar.id,
         name: calendar.name,
         color,
-        audience: choiceOf(calendar.audience, data.boardId),
+        audience: await choiceOf(db, calendar.audience, data.boardId),
       }}
       data={data}
       others={(await listCalendars(db)).filter(

@@ -404,6 +404,65 @@ describe("Joining the waiting list", () => {
   });
 });
 
+describe("Leaving a list the member isn't on the way they think", () => {
+  it("Confirm leaving after being moved in is refused and keeps the sign-up, while leaving a list already left succeeds quietly", async () => {
+    const w = await world();
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    const [holder] = await w.fill(id, 1);
+    const r = await w.actions.leaveWaitlist(w.db, holder!.actor, {
+      eventId: id,
+    });
+    expect(r, text(r)).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": ["You already have a spot. Cancel your sign-up if you can't come."],
+      },
+    });
+    expect(await w.signedUp(id)).toEqual([holder!.id]);
+
+    const [waiter] = await w.join(id, [false]);
+    for (let i = 0; i < 2; i++) {
+      const left = await w.actions.leaveWaitlist(w.db, waiter!.actor, {
+        eventId: id,
+      });
+      expect(left.ok, text(left)).toBe(true);
+    }
+  });
+
+  it("Confirm leaving answers not found for an event the member can't see and isn't waiting for, and never carries its title", async () => {
+    const w = await world();
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    await w.fill(id, 1);
+    const [waiter] = await w.join(id, [false]);
+    const stranger = await w.person();
+    const [type] = await w.db
+      .insert(w.s.accountTypes)
+      .values({ name: "Officer", pluralName: "Officers", sortOrder: 9 })
+      .returning();
+    w.at(NOON.toISOString());
+    const changed = await w.actions.updateEvent(w.db, w.actor, {
+      id,
+      ...w.base({
+        attendanceLimit: 1,
+        whoCanSee: { accountTypeIds: [type!.id] },
+      }),
+    });
+    expect(changed.ok, text(changed)).toBe(true);
+    expect(await w.waitingIds(id)).toEqual([waiter!.id]);
+
+    expect(
+      await w.actions.leaveWaitlist(w.db, stranger.actor, { eventId: id }),
+    ).toEqual({ ok: false, error: "not-found" });
+
+    const left = await w.actions.leaveWaitlist(w.db, waiter!.actor, {
+      eventId: id,
+    });
+    expect(left.ok, text(left)).toBe(true);
+    expect(JSON.stringify(left)).not.toContain("Beach cleanup");
+    expect(await w.waitingIds(id)).toEqual([]);
+  });
+});
+
 describe("A spot opens", () => {
   it("Confirm a spot that opens goes straight to the next member waiting, who leaves the list and is told at once, and the event stays at its limit", async () => {
     const w = await world();
@@ -898,6 +957,46 @@ describe("The waiting-list chapter settings", () => {
     expect((await w.job(id, asker!.id))!.runAt).toEqual(
       new Date("2027-02-10T19:30:00Z"),
     );
+  });
+
+  it("Confirm a setting nobody touched keeps the other person's value, and one someone else changed since the page showed it is refused", async () => {
+    const w = await world();
+    const officer = async () => ({
+      memberId: (await w.grantedOnly("change-chapter-settings")).id as string,
+    });
+    const [first, second] = [await officer(), await officer()];
+    const ok = async (who: { memberId: string }, input: object) => {
+      const r = await save(w, who, input as Record<string, unknown>);
+      expect(r.ok, text(r)).toBe(true);
+    };
+    const nine = { start: "09:00", end: "21:00" };
+    await ok(first, { askFirst: false, holdHours: 2, waking: nine });
+
+    await ok(first, { holdHours: 4, loaded: { holdHours: 2 } });
+    await ok(second, { askFirst: true, loaded: { askFirst: false } });
+    expect(await settingRows(w)).toMatchObject({
+      waitlistAskFirst: "true",
+      waitlistHoldHours: "4",
+      wakingHoursStart: "09:00",
+      wakingHoursEnd: "21:00",
+    });
+
+    const before = await settingRows(w);
+    expect(
+      await save(w, second, {
+        holdHours: 6,
+        waking: { start: "08:00", end: "20:00" },
+        loaded: { holdHours: 2, waking: nine },
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": [
+          "This has changed since you opened it. Reload the page to see it.",
+        ],
+      },
+    });
+    expect(await settingRows(w)).toEqual(before);
   });
 
   it("Confirm a hold under 1 hour or over 48, and an end time at or before the start, are refused with the field's message and nothing is saved", async () => {

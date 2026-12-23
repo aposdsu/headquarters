@@ -1,19 +1,22 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { accountTypes, memberAccountTypes, members } from "../db/schema.ts";
+import { accountTypes, members } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
-import { getGraduationOrder } from "../graduation.ts";
+import { getGraduationOrder, loadOpenStatuses } from "../graduation.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
-import { termForToday, termsFrom } from "../terms.ts";
+import { loadStatuses } from "../members/roster.ts";
+import { graduationStep, type GraduationSkips } from "../members/table-view.ts";
+import { termForToday } from "../terms.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import { recordStatuses } from "./officer-table.ts";
 
 // The graduation order (Chapter settings › Account types) and "Graduate
 // members" (Membership's Members tab).
 
 const FEATURE = "graduation-order";
 
-/** Replaces the whole order and what graduating makes members. */
+/** Replaces the whole order. */
 export const setGraduationOrder = defineAction({
   name: "graduation.set-order",
   input: z.object({
@@ -23,7 +26,6 @@ export const setGraduationOrder = defineAction({
       .refine((ids) => new Set(ids).size === ids.length, {
         error: "An account type is listed twice. Reload the page.",
       }),
-    graduatingTypeId: z.uuid().nullable(),
   }),
   permission: "change-chapter-settings",
   feature: FEATURE,
@@ -34,18 +36,14 @@ export const setGraduationOrder = defineAction({
       .where(isNull(accountTypes.deletedAt))
       .for("update");
     const live = new Set(types.map((t) => t.id));
-    const named = [...input.accountTypeIds, input.graduatingTypeId];
-    if (!named.every((id) => id === null || live.has(id))) {
+    if (!input.accountTypeIds.every((id) => live.has(id))) {
       throw new NotFound("That account type");
     }
     for (const { id } of types) {
       const at = input.accountTypeIds.indexOf(id);
       await tx
         .update(accountTypes)
-        .set({
-          graduationPlace: at < 0 ? null : at + 1,
-          graduatesTo: id === input.graduatingTypeId,
-        })
+        .set({ graduationPlace: at < 0 ? null : at + 1 })
         .where(eq(accountTypes.id, id));
     }
   },
@@ -58,84 +56,84 @@ export const setGraduationOrder = defineAction({
 });
 
 /**
- * Gives each member the "Graduating makes members" status for this term or a
- * later one. Earlier terms never change, and a member who already has the
- * status is left alone.
+ * Moves each member one step along the graduation order, for this term or a
+ * later one. Earlier terms never change. The officer sends the step they were
+ * shown for each member, and only someone still about to take that step moves:
+ * two officers graduating the same people, or one request sent twice, can't
+ * move anyone two steps.
  */
 export const graduateMembers = defineAction({
   name: "members.graduate",
   input: z.object({
-    memberIds: z.array(z.uuid()).min(1).max(2000),
     termId: z.uuid(),
+    members: z
+      .array(z.object({ id: z.uuid(), from: z.uuid(), to: z.uuid() }))
+      .min(1)
+      .max(2000),
   }),
   permission: "change-a-members-status",
   feature: FEATURE,
   lastAdminCheck: true,
   run: async ({ tx, input }) => {
+    const shown = new Map(input.members.map((m) => [m.id, m]));
+    const ids = [...shown.keys()];
+    // Before their statuses are read, so a change made meanwhile is seen.
+    await lockMembers(tx, ids);
+
     const current = await termForToday(tx);
-    const open = current ? await termsFrom(tx, current.id) : [];
+    const { terms, statuses } = current
+      ? await loadOpenStatuses(tx, current.id, ids)
+      : { terms: [], statuses: {} };
     // Placeholder copy, not yet worded by the designer.
-    if (!open.some((t) => t.id === input.termId)) {
+    if (!terms.some((t) => t.id === input.termId)) {
       throw new InvalidInput("termId", "Choose this term or a later one.");
     }
-    const { graduatingTypeId } = await getGraduationOrder(tx);
-    if (!graduatingTypeId) {
-      throw new InvalidInput("", "Set what graduating makes members first.");
-    }
-
-    const ids = [...new Set(input.memberIds)];
-    await lockMembers(tx, ids);
     const found = await tx
       .select({ ...memberNameColumns, id: members.id })
       .from(members)
       .where(inArray(members.id, ids));
     if (found.length !== ids.length) throw new NotFound("That member");
 
-    // A term with no status recorded yet starts from this term's.
-    const rows = await tx
-      .select()
-      .from(memberAccountTypes)
-      .where(
-        and(
-          inArray(memberAccountTypes.memberId, ids),
-          inArray(memberAccountTypes.termId, [current!.id, input.termId]),
-        ),
+    const { accountTypeIds: order } = await getGraduationOrder(tx);
+    const typeNames = new Map(
+      (await loadStatuses(tx)).map((t) => [t.id, t.name]),
+    );
+    const skipped: GraduationSkips = { statusChanged: 0, orderChanged: 0 };
+    const moves = found.flatMap((m) => {
+      const step = graduationStep(
+        { order, terms, statuses },
+        m.id,
+        input.termId,
       );
-    const statusIn = new Map(
-      rows.map((r) => [`${r.termId}/${r.memberId}`, r.accountTypeId]),
-    );
-    const changing = found.filter(
-      (m) =>
-        (statusIn.get(`${input.termId}/${m.id}`) ??
-          statusIn.get(`${current!.id}/${m.id}`)) !== graduatingTypeId,
-    );
-    if (changing.length) {
-      await tx
-        .insert(memberAccountTypes)
-        .values(
-          changing.map((m) => ({
-            memberId: m.id,
-            termId: input.termId,
-            accountTypeId: graduatingTypeId,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [memberAccountTypes.memberId, memberAccountTypes.termId],
-          set: { accountTypeId: graduatingTypeId },
-        });
-      await followAccountTypes(
+      const { from, to } = shown.get(m.id)!;
+      if (step.from !== from) {
+        skipped.statusChanged++;
+        return [];
+      }
+      if (step.to !== to) {
+        skipped.orderChanged++;
+        return [];
+      }
+      return {
+        id: m.id,
+        name: memberName(m),
+        to,
+        summary: `Graduated a member from ${typeNames.get(from)} to ${typeNames.get(to)}`,
+      };
+    });
+    if (moves.length) {
+      const changed = await recordStatuses(
         tx,
-        changing.map((m) => m.id),
+        input.termId,
+        moves.map((m) => ({ memberId: m.id, accountTypeId: m.to })),
       );
+      await followAccountTypes(tx, changed);
     }
-    return {
-      graduated: changing.map((m) => m.id),
-      names: changing.map((m) => ({ id: m.id, name: memberName(m) })),
-    };
+    return { graduated: moves.map((m) => m.id), skipped, moves };
   },
-  audit: (_input, result) =>
-    result.names.map((m) => ({
-      summary: "Graduated a member",
+  audit: (_input, { moves }) =>
+    moves.map((m) => ({
+      summary: m.summary,
       recordType: "member",
       recordId: m.id,
       recordName: m.name,

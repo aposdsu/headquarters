@@ -196,7 +196,11 @@ async function world() {
   /** Saves the form again as it stands, keeping every question's id. */
   const resave = async (
     task: Task,
-    over: { deleteUploads?: string; questions?: unknown[] } = {},
+    over: {
+      deleteUploads?: string;
+      questions?: unknown[];
+      removesAnswers?: string[];
+    } = {},
   ) => {
     const questions = (await questionsOf(task.taskId)).map(
       ({ id, kind, label, required }) => ({ id, kind, label, required }),
@@ -943,7 +947,10 @@ describe("Deleting files a member's answers no longer use", () => {
           label,
           required,
         }));
-      const r = await w.resave(task, { questions: kept });
+      const r = await w.resave(task, {
+        questions: kept,
+        removesAnswers: [task.ids["Photo ID"]!],
+      });
       expect(r.ok, messages(r)).toBe(true);
       expect(await w.deleted(transcript, id, elsewhere), change).toEqual([
         false,
@@ -953,6 +960,56 @@ describe("Deleting files a member's answers no longer use", () => {
       const row = await w.submission(w.ana, task);
       expect(row.answers[task.ids["Photo ID"]!]).toBeUndefined();
     }
+  });
+
+  it("Confirm describing a file question's removal counts only the files HQ still has, and saving without saying answers go keeps every file", async () => {
+    const w = await world();
+    const task = await w.formTask();
+    const anas = await w.upload(w.ana, task);
+    const anasId = await w.upload(w.ana, task);
+    const bens = await w.upload(w.ben, task);
+    await w.send(w.ana, task, {
+      Transcript: w.answer(anas),
+      "Photo ID": w.answer(anasId),
+    });
+    await w.send(w.ben, task, { Transcript: w.answer(bens) });
+    // Approving deletes Ana's two files. Her answers to both are still there.
+    await w.approve(w.ana, task);
+    expect(await w.deleted(anas, anasId, bens)).toEqual([true, true, false]);
+    const questions = (await w.questionsOf(task.taskId))
+      .filter((q) => q.label === "Full name")
+      .map(({ id, kind, label, required }) => ({ id, kind, label, required }));
+
+    const described = await w.actions.describeFormChange(w.db, w.who(w.maker), {
+      taskId: task.taskId,
+      sections: [],
+      questions,
+    });
+    expect(described.ok, messages(described)).toBe(true);
+    expect(described.data).toEqual({
+      removed: [
+        {
+          id: task.ids["Transcript"],
+          label: "Transcript",
+          change: "removed",
+          answers: 2,
+          files: 1,
+        },
+        {
+          id: task.ids["Photo ID"],
+          label: "Photo ID",
+          change: "removed",
+          answers: 1,
+          files: 0,
+        },
+      ],
+    });
+
+    const r = await w.resave(task, { questions });
+    expect(r.ok, messages(r)).toBe(false);
+    expect(Object.keys(r.fieldErrors)).toEqual(["removesAnswers"]);
+    expect(await w.deleted(bens)).toEqual([false]);
+    expect(await w.questionsOf(task.taskId)).toHaveLength(3);
   });
 
   it("Confirm deleting a task deletes its uploads and leaves another task's", async () => {

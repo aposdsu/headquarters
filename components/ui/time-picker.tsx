@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { formatTime, parseTime } from "@/lib/times";
 import { cn } from "@/lib/utils";
+import { ESCAPE_CLOSES_LIST } from "./dialog";
 import { fieldClass } from "./field";
 
 // Time picker: a text field that takes typing ("2pm", "14:30") or a choice
@@ -128,6 +129,7 @@ export function TimePicker({
           setOpen(false);
           read();
         }}
+        {...(open && ESCAPE_CLOSES_LIST)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             setOpen(false);

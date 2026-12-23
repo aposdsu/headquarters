@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  Locator,
+  Page,
+  Route,
+} from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { r2URL } from "../support/ports";
@@ -25,6 +31,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { openList, optionTexts } from "./select-helpers";
 import { makeMember } from "./roster-helpers";
 import { personRow } from "./closing-helpers";
@@ -73,10 +80,12 @@ const tag = () => randomUUID().slice(0, 6);
 const MAIN = (page: Page) => page.getByRole("main");
 const MIN = 60_000;
 
-// A spot for the organiser's phone, a member 50 m away and one 3 km away.
+// A spot for the organiser's phone, a member 50 m away, one 270 m away and one
+// 3 km away (about 1.9 miles).
 const HERE = { latitude: 37.3382, longitude: -121.8863 };
 const NEAR = { latitude: 37.3386, longitude: -121.8863 };
 const FAR = { latitude: 37.3652, longitude: -121.8863 };
+const JUST_TOO_FAR = { latitude: 37.34063, longitude: -121.8863 };
 
 async function execId() {
   const [row] = await getDb()
@@ -435,6 +444,19 @@ test("Confirm a signed-up member sees Check in on the event page while check-in 
 
 // ---- scanning ----------------------------------------------------------------
 
+/** Where a scan's page sends its check-in. */
+const CHECK_IN_API = "**/api/check-in";
+const NO_ANSWER =
+  "Check your connection and try again. If it keeps failing, ask the organiser to check you in.";
+
+const checkInCount = async (eventId: string) =>
+  (
+    await getDb()
+      .select()
+      .from(eventCheckIns)
+      .where(eq(eventCheckIns.eventId, eventId))
+  ).length;
+
 test("Confirm a member near the organiser's phone who scans the current code and shares their location is checked in, and the organiser's list shows them", async ({
   browser,
 }, testInfo) => {
@@ -465,6 +487,187 @@ test("Confirm a member near the organiser's phone who scans the current code and
     await m.page.goto(`/events/${ev.id}`);
     await expect(m.page.getByText("Checked in").first()).toBeVisible();
   } finally {
+    await m.context.close();
+    await org.context.close();
+  }
+});
+
+test("Confirm when the check-in request can't reach HQ the scan page says so instead of that the code expired, and Try again checks the member in without another scan", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  const m = await memberIn(browser, NEAR, `Offline${ev.t}`, ev);
+  try {
+    await m.page.goto(await currentPath(org.page));
+    let offline = true;
+    let dropped = 0;
+    await m.page.route(CHECK_IN_API, (route) => {
+      if (!offline) return route.continue();
+      dropped += 1;
+      return route.abort();
+    });
+    const share = m.page.getByRole("button", { name: "Share my location" });
+    await expect(share).toBeVisible();
+    // Gone if the page is loaded again, which would be another scan.
+    await m.page.evaluate(() => {
+      document.documentElement.dataset.sameScan = "yes";
+    });
+    await click(share);
+
+    await expect(
+      m.page.getByRole("heading", { name: "Couldn't check you in" }),
+    ).toBeVisible();
+    expect(dropped, "the request was dropped").toBeGreaterThan(0);
+    await expect(
+      m.page.getByText(
+        "Check your connection and try again. If it keeps failing, ask the organiser to check you in.",
+      ),
+    ).toBeVisible();
+    await expect(m.page.getByText("This code has expired")).toHaveCount(0);
+    const again = m.page.getByRole("button", { name: "Try again" });
+    await expect(again).toBeVisible();
+    await shot(m.page, testInfo, "scan-no-connection");
+    expect(await checkInCount(ev.id)).toBe(0);
+
+    offline = false;
+    await click(again);
+    await expect(
+      m.page.getByRole("heading", { name: "You're checked in" }),
+    ).toBeVisible();
+    await expect(m.page.locator("html")).toHaveAttribute(
+      "data-same-scan",
+      "yes",
+    );
+    expect(await checkInCount(ev.id)).toBe(1);
+  } finally {
+    await m.context.close();
+    await org.context.close();
+  }
+});
+
+test("Confirm a check-in request that is never answered is given up after 15 seconds, and Try again checks the member in without waiting for it", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  const m = await memberIn(browser, NEAR, `Held${ev.t}`, ev);
+  const held: Route[] = [];
+  let requests = 0;
+  try {
+    const path = await currentPath(org.page);
+    await m.page.clock.install();
+    await m.page.goto(path);
+    // The first request is left without an answer; later ones go through.
+    await m.page.route(CHECK_IN_API, async (route) => {
+      requests += 1;
+      if (requests === 1) held.push(route);
+      else await route.continue();
+    });
+    await click(m.page.getByRole("button", { name: "Share my location" }));
+    await expect.poll(() => requests).toBe(1);
+    await m.page.clock.fastForward(16_000);
+
+    await expect(
+      m.page.getByRole("heading", { name: "Couldn't check you in" }),
+    ).toBeVisible();
+    await expect(m.page.getByText(NO_ANSWER)).toBeVisible();
+    await shot(m.page, testInfo, "scan-never-answered");
+    await click(m.page.getByRole("button", { name: "Try again" }));
+    await expect.poll(() => requests).toBe(2);
+    await expect(
+      m.page.getByRole("heading", { name: "You're checked in" }),
+    ).toBeVisible();
+    expect(await checkInCount(ev.id)).toBe(1);
+  } finally {
+    for (const route of held) await route.abort().catch(() => {});
+    await m.context.close();
+    await org.context.close();
+  }
+});
+
+test("Confirm when HQ checked the member in but its answer was lost, Try again says they're already checked in and they're on the list once", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  const m = await memberIn(browser, NEAR, `Lost${ev.t}`, ev);
+  try {
+    await m.page.goto(await currentPath(org.page));
+    let lost = 0;
+    await m.page.route(CHECK_IN_API, async (route) => {
+      if (lost) return route.continue();
+      // HQ gets the request and answers it; the page never hears.
+      await route.fetch();
+      lost += 1;
+      await route.abort();
+    });
+    await click(m.page.getByRole("button", { name: "Share my location" }));
+    await expect(
+      m.page.getByRole("heading", { name: "Couldn't check you in" }),
+    ).toBeVisible();
+    expect(await checkInCount(ev.id)).toBe(1);
+
+    await click(m.page.getByRole("button", { name: "Try again" }));
+    await expect(
+      m.page.getByRole("heading", { name: "You're already checked in" }),
+    ).toBeVisible();
+    await expect(
+      m.page.getByRole("heading", { name: "Couldn't check you in" }),
+    ).toHaveCount(0);
+    expect(await checkInCount(ev.id)).toBe(1);
+    await shot(m.page, testInfo, "scan-answer-lost");
+  } finally {
+    await m.context.close();
+    await org.context.close();
+  }
+});
+
+test("Confirm the check-in request is refused from another website and answers not signed in to someone signed out, checking nobody in", async ({
+  browser,
+}) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  const m = await memberIn(browser, NEAR, `Origin${ev.t}`, ev);
+  const stranger = await browser.newContext();
+  try {
+    await m.page.goto(await currentPath(org.page));
+    // What the page itself sends, held back so it can be sent other ways.
+    let body: unknown;
+    await m.page.route(CHECK_IN_API, async (route) => {
+      body = route.request().postDataJSON();
+      await route.abort();
+    });
+    await click(m.page.getByRole("button", { name: "Share my location" }));
+    await expect.poll(() => body).toBeTruthy();
+    expect(body).toMatchObject({ eventId: ev.id, pass: expect.any(String) });
+
+    const hq = new URL(m.page.url()).origin;
+    const send = (context: BrowserContext, origin: string) =>
+      context.request.post(`${hq}/api/check-in`, {
+        data: body as object,
+        headers: { origin },
+      });
+    const foreign = await send(m.context, "https://elsewhere.example");
+    expect(foreign.status()).toBe(403);
+    expect(await checkInCount(ev.id)).toBe(0);
+
+    const signedOut = await send(stranger, hq);
+    expect(await signedOut.json()).toMatchObject({
+      ok: false,
+      error: "not-signed-in",
+    });
+    expect(await checkInCount(ev.id)).toBe(0);
+
+    // The same request from HQ's own page checks them in.
+    const own = await send(m.context, hq);
+    expect(await own.json()).toMatchObject({
+      ok: true,
+      data: { outcome: "checked-in" },
+    });
+    expect(await checkInCount(ev.id)).toBe(1);
+  } finally {
+    await stranger.close();
     await m.context.close();
     await org.context.close();
   }
@@ -505,11 +708,16 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
   const ev = await OPEN();
   const org = await organiserScreen(browser, ev);
   const m = await memberIn(browser, FAR, `Far${ev.t}`, ev);
+  const nearer = await memberIn(browser, JUST_TOO_FAR, `Block${ev.t}`, ev);
   try {
     await m.page.goto(await currentPath(org.page));
     await click(m.page.getByRole("button", { name: "Share my location" }));
     await expect(
       m.page.getByRole("heading", { name: "You seem to be too far away" }),
+    ).toBeVisible();
+    // Over 1,000 feet the distance is in miles.
+    await expect(
+      m.page.getByText(/HQ placed you 1\.9 miles from Mission Bay\./),
     ).toBeVisible();
     await expect(
       control(m.page, "Send a photo instead").or(
@@ -522,7 +730,18 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
         .getByRole("listitem")
         .filter({ hasText: `Far${ev.t}` }),
     ).toHaveCount(0);
+
+    // Up to 1,000 feet it is in feet, to the nearest 50. The server first rounds
+    // the distance to the nearest 100 m, so that trying again and again can't
+    // pin down where the organiser is: 270 m (about 890 feet) arrives as 300 m,
+    // which reads 1,000 feet, not 900.
+    await nearer.page.goto(await currentPath(org.page));
+    await click(nearer.page.getByRole("button", { name: "Share my location" }));
+    await expect(
+      nearer.page.getByText(/HQ placed you 1,000 feet from Mission Bay\./),
+    ).toBeVisible();
   } finally {
+    await nearer.context.close();
     await m.context.close();
     await org.context.close();
   }
@@ -653,7 +872,11 @@ test("Confirm scanning a code for an event whose check-in has closed says when i
     // The check-in page for any code of those events answers with the window.
     for (const [ev, heading, line] of [
       [closed, "Check-in has closed", /^It closed at \d/],
-      [later, "Check-in hasn't opened", /^It opens at \d/],
+      [
+        later,
+        "Check-in hasn't opened",
+        /^It opens at \d{1,2}:\d{2} [AP]M\. Scan the code again then\.$/,
+      ],
     ] as const) {
       const org = await browser.newContext({
         geolocation: HERE,
@@ -703,10 +926,29 @@ test("Confirm the organiser checks members in by hand after check-in has closed,
       page.getByRole("heading", { name: "Check-in has closed" }),
     ).toBeVisible();
     await expect(page.getByText(/^It closed at /)).toBeVisible();
-    await click(control(page, "Check someone in").first());
-    await page
-      .getByRole("checkbox", { name: new RegExp(`HandA${ev.t}`) })
-      .check();
+    const open = () => click(control(page, "Check someone in").first());
+    const first = page.getByRole("checkbox", {
+      name: new RegExp(`HandA${ev.t}`),
+    });
+    // With nobody chosen there's nothing to ask about.
+    await open();
+    await expect(first).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+
+    await open();
+    await first.check();
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await expect(first).toBeChecked();
+    await expect(first).toBeFocused();
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+
+    await open();
+    await expect(first).not.toBeChecked();
+    await first.check();
     await page
       .getByRole("checkbox", { name: new RegExp(`HandB${ev.t}`) })
       .check();

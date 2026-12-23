@@ -97,7 +97,7 @@ const accountBox = (page: Page) =>
     });
 
 const settingsLink = (scope: Page | Locator) =>
-  scope.getByRole("link", { name: "Go to chapter settings" });
+  scope.getByRole("link", { name: "Go to Settings" });
 
 const NEEDS_DOMAIN = "Set the chapter's Google Workspace domain first.";
 const NEEDS_ADMIN =
@@ -419,7 +419,7 @@ test("Confirm changing the domain with no position account on the old one saves 
 
 // axe runs on each page load by itself; dialogs open afterwards, so they're
 // checked by hand.
-test("Confirm a position's page passes the accessibility check in light and dark, with its chapter settings link underlined and its Delete position button readable", async ({
+test("Confirm a position's page passes the accessibility check in light and dark, with its Settings link underlined and its Delete position button readable", async ({
   context,
   page,
 }, testInfo) => {

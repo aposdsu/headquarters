@@ -22,7 +22,7 @@ needsDatabase();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const load = (specifier: string): Promise<any> => import("../../" + specifier);
 
-type Order = { accountTypeIds: string[]; graduatingTypeId: string | null };
+type Order = { accountTypeIds: string[] };
 
 async function savedOrder(): Promise<Order> {
   const { getGraduationOrder } = await load("server/graduation.ts");
@@ -84,7 +84,6 @@ test("Confirm a graduation order with a type moved down, one removed and one add
   const grad = await makeAccountType(`Grad${t}`);
   const start = {
     accountTypeIds: [pledge.id, brother.id, senior.id],
-    graduatingTypeId: senior.id,
   };
   await setOrder(start);
   const member = await makeMember("change-chapter-settings");
@@ -118,7 +117,6 @@ test("Confirm a graduation order with a type moved down, one removed and one add
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect.poll(savedOrder).toEqual({
     accountTypeIds: [brother.id, pledge.id, grad.id],
-    graduatingTypeId: grad.id,
   });
 });
 
@@ -132,7 +130,6 @@ test("Confirm a type added to the graduation order, saved, then removed is still
   const grad = await makeAccountType(`Grad${t}`);
   const start = {
     accountTypeIds: [pledge.id, brother.id],
-    graduatingTypeId: brother.id,
   };
   await setOrder(start);
   const member = await makeMember("change-chapter-settings");
@@ -153,7 +150,6 @@ test("Confirm a type added to the graduation order, saved, then removed is still
   await expect(save).toBeVisible();
   await expect.poll(savedOrder).toEqual({
     accountTypeIds: [pledge.id, brother.id, grad.id],
-    graduatingTypeId: grad.id,
   });
   await click(
     page.getByRole("button", {

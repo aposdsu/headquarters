@@ -2,10 +2,11 @@
 
 import {
   Archive,
+  Calendar,
   Newspaper,
   Trash2,
+  User,
   UserMinus,
-  type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -14,12 +15,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
-import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
-import type { RemovalImpact } from "@/server/members/removal";
+import { within15s } from "@/lib/utils";
 import type { BlogImpact } from "@/server/blog/read";
 import { deleteMemberAccount } from "./actions";
-import { LastAdminDialog } from "./remove-member";
+import { keepsCalendarsLine, removalSummary } from "./removal-words";
+import {
+  Change,
+  ChangesBox,
+  LastAdminDialog,
+  useRemovalImpact,
+} from "./remove-member";
 
 // Deleting a member's account: the confirmation with what changes, guarded by
 // typing their name because it can't be undone, and the refusal for the
@@ -27,8 +32,8 @@ import { LastAdminDialog } from "./remove-member";
 
 /** What the "…" menu needs to offer Delete account. */
 export type DeleteOffer = {
-  /** What removing them ends, or null when they're already removed. */
-  impact: RemovalImpact | null;
+  /** Already removed from the chapter, so deleting ends nothing more there. */
+  removed: boolean;
   /** What they wrote on the blog, while it's on. */
   blog?: BlogImpact;
   /** They're the only one who can change permissions: the refusal opens instead. */
@@ -56,6 +61,15 @@ export function DeleteDialog({
   const [busy, setBusy] = useState(false);
   // The last-admin refusal, when someone else's change got there first.
   const [refused, setRefused] = useState<string | null>(null);
+  const { answer, retry } = useRemovalImpact(
+    memberId,
+    open && !offer.lastAdmin,
+  );
+  const impact = typeof answer === "object" ? answer : null;
+  const keeps = impact && keepsCalendarsLine(impact.keepsCalendars, offer);
+  // For someone already removed, nothing else here is about what they lose.
+  const shown =
+    offer.removed && impact ? { ...impact, owedCents: null } : answer;
 
   if (offer.lastAdmin) {
     return (
@@ -70,7 +84,7 @@ export function DeleteDialog({
   const matches = loose(typed) === loose(name);
 
   async function remove() {
-    if (busy || !matches) return;
+    if (busy || !matches || !impact) return;
     setBusy(true);
     try {
       const result = await within15s(deleteMemberAccount({ memberId }));
@@ -90,7 +104,6 @@ export function DeleteDialog({
     setBusy(false);
   }
 
-  const positions = offer.impact?.positions.length ?? 0;
   return (
     <Dialog
       open={open}
@@ -105,7 +118,9 @@ export function DeleteDialog({
     >
       <DialogContent
         title={`Delete ${name}'s account?`}
-        description="This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history."
+        // The name typed is only a check.
+        changed={false}
+        description="This can't be undone. HQ deletes their personal details and keeps their name only in the chapter's own records."
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}
         footer={
@@ -116,7 +131,7 @@ export function DeleteDialog({
             <Button
               variant="danger"
               busy={busy}
-              disabled={!matches}
+              disabled={!matches || !impact}
               type="submit"
               form="delete-account-form"
             >
@@ -130,28 +145,13 @@ export function DeleteDialog({
             {refused}
           </Flash>
         )}
-        <section
-          aria-label="What changes"
-          className="overflow-hidden rounded-md border border-border-default"
-        >
-          <h3
-            className={cn(
-              "border-b border-border-default bg-canvas-subtle px-4 py-3",
-              TYPE.sectionTitle,
-            )}
-          >
-            What changes
-          </h3>
+        <ChangesBox answer={shown} retry={retry}>
           <ul className="divide-y divide-border-muted">
-            {offer.impact && (
+            {impact && !offer.removed && (
               <Change
                 icon={UserMinus}
                 title="Removed from the chapter"
-                detail={
-                  positions === 0
-                    ? "No positions, upcoming sign-ups or open tasks"
-                    : `Leaves ${positions} ${positions === 1 ? "position" : "positions"}`
-                }
+                detail={removalSummary(impact)}
               />
             )}
             <Change
@@ -162,11 +162,17 @@ export function DeleteDialog({
             <Change
               icon={Archive}
               title="Name kept"
-              detail="On past events, credit and payments"
+              detail="On past sign-up lists, credit, payments, positions and the record of changes"
+            />
+            <Change
+              icon={User}
+              title="Former member everywhere else"
+              detail="The family tree, their profile and reports they shared"
             />
             {offer.blog && <BlogChange {...offer.blog} />}
+            {keeps && <Change icon={Calendar} {...keeps} />}
           </ul>
-        </section>
+        </ChangesBox>
         <form
           id="delete-account-form"
           noValidate
@@ -222,25 +228,5 @@ function BlogChange({ drafts, stays }: BlogImpact) {
         .filter(Boolean)
         .join(" ")}
     />
-  );
-}
-
-function Change({
-  icon: Icon,
-  title,
-  detail,
-}: {
-  icon: LucideIcon;
-  title: string;
-  detail: string;
-}) {
-  return (
-    <li className="flex gap-3 px-4 py-3">
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-      <span className="min-w-0">
-        <span className="block">{title}</span>
-        <span className={cn("block text-fg-muted", TYPE.small)}>{detail}</span>
-      </span>
-    </li>
   );
 }

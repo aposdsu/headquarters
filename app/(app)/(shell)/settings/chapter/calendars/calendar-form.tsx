@@ -15,6 +15,7 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import type { AnnouncementAudience } from "@/lib/announcements";
 import type { RequirementColor } from "@/lib/requirement-colors";
+import { includedWith, typeLine } from "@/lib/included-types";
 import { cn, within15s } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import {
@@ -46,6 +47,36 @@ type Deleting = {
   everyEventHasRequirement: boolean;
 };
 
+/** The same people, in whatever order they were picked. */
+function sameAudience(a: AnnouncementAudience, b: AnnouncementAudience) {
+  const words = (audience: AnnouncementAudience) =>
+    JSON.stringify(
+      Object.entries(audience)
+        .map(([key, v]) => [key, Array.isArray(v) ? [...v].sort() : v])
+        .sort(([x], [y]) => String(x).localeCompare(String(y))),
+    );
+  return words(a) === words(b);
+}
+
+type Saved = {
+  name: string;
+  color: RequirementColor;
+  audience: AnnouncementAudience;
+};
+const sameCalendar = (a: Saved, b: Saved | null) =>
+  b !== null &&
+  a.name === b.name &&
+  a.color === b.color &&
+  sameAudience(a.audience, b.audience);
+
+/** Everything picked under "Something else…", of any kind. */
+const everyoneIn = (a: Extract<AnnouncementAudience, { kind: "custom" }>) => [
+  ...a.accountTypeIds,
+  ...a.groupIds,
+  ...a.positionIds,
+  ...a.memberIds,
+];
+
 const LIST = "/settings/chapter/calendars";
 const SHOWN = 10;
 
@@ -55,16 +86,6 @@ const WHO: { value: Kind; label: string }[] = [
   { value: "account-types", label: "Some account types" },
   { value: "custom", label: "Something else…" },
 ];
-
-/** "A, B and C", or "A, B, C and 2 more" past three. */
-function listed(names: string[]) {
-  if (names.length > 3) {
-    return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
-  }
-  return names.length > 1
-    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
-    : (names[0] ?? "");
-}
 
 export function CalendarForm({
   calendar,
@@ -113,15 +134,13 @@ export function CalendarForm({
         : [],
   );
   const [chosen, setChosen] = useState<string[]>(
-    start?.kind === "custom"
-      ? [
-          ...start.accountTypeIds,
-          ...start.groupIds,
-          ...start.positionIds,
-          ...start.memberIds,
-        ]
-      : [],
+    start?.kind === "custom" ? everyoneIn(start) : [],
   );
+  // What the form last had saved. Only what differs from it is sent, so a page
+  // that's out of date can't undo someone else's change to the rest.
+  const [base, setBase] = useState(calendar);
+  /** The calendar as the page last had it from HQ. */
+  const [latest, setLatest] = useState(calendar);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [change, setChange] = useState<Change | null>(null);
@@ -154,6 +173,21 @@ export function CalendarForm({
     return { kind };
   }
 
+  // A save brings back the calendar as it now is. What nobody touched here
+  // shows someone else's change; what's being typed stays.
+  if (calendar && base && !sameCalendar(calendar, latest)) {
+    setLatest(calendar);
+    setBase(calendar);
+    if (name.trim() === base.name) setName(calendar.name);
+    if (color === base.color) setColor(calendar.color);
+    if (sameAudience(audience(), base.audience)) {
+      const now = calendar.audience;
+      setKind(now.kind);
+      if (now.kind === "account-types") setTypeIds(now.accountTypeIds);
+      if (now.kind === "custom") setChosen(everyoneIn(now));
+    }
+  }
+
   const covers = (ids: string[]) => {
     const kinds = new Map(data.pickable.map((p) => [p.id, p.kind]));
     const people = new Set<string>();
@@ -167,19 +201,6 @@ export function CalendarForm({
   // Ticking a type includes, and locks, every type that builds on it.
   const types = data.accountTypes;
   const pluralOf = new Map(types.map((t) => [t.id, t.plural]));
-  const includedWith = (t: (typeof types)[number]) =>
-    types
-      .filter((o) => typeIds.includes(o.id) && t.chain.includes(o.id))
-      .map((o) => o.plural);
-  const buildersOf = (t: (typeof types)[number]) =>
-    types.filter((o) => o.chain.includes(t.id)).map((o) => o.plural);
-  const typeDetail = (t: (typeof types)[number]) => {
-    const with_ = includedWith(t);
-    if (with_.length) return `Included with ${listed(with_)}`;
-    const count = t.count ? plural(t.count, "member") : "No members";
-    const builders = buildersOf(t);
-    return builders.length ? `${count}, includes ${listed(builders)}` : count;
-  };
   const tickedWithBuilders = typeIds.some((t) =>
     types.some((o) => o.chain.includes(t)),
   );
@@ -205,9 +226,16 @@ export function CalendarForm({
     setSaving(true);
     try {
       const fields = { name: name.trim(), color, audience: audience() };
+      const changes = {
+        ...(fields.name !== base?.name && { name: fields.name }),
+        ...(color !== base?.color && { color }),
+        ...(!(base && sameAudience(fields.audience, base.audience)) && {
+          audience: fields.audience,
+        }),
+      };
       const result = await within15s(
-        !create
-          ? changeCalendar({ calendarId: id, ...fields })
+        base
+          ? changeCalendar({ calendarId: id, ...changes })
           : subscribed?.add
             ? subscribe({
                 id,
@@ -226,6 +254,7 @@ export function CalendarForm({
           );
           router.push(LIST);
         } else {
+          setBase((b) => b && { ...b, ...changes });
           toast.success("Saved.");
         }
       } else if (result.error === "invalid-input") {
@@ -253,15 +282,20 @@ export function CalendarForm({
       return;
     }
     if (found.audience) return;
-    if (create) return void save();
+    // Only a change to who can see it is asked about.
+    if (!base || sameAudience(audience(), base.audience)) return void save();
     setSaving(true);
     try {
       const said = await within15s(
         askAudienceChange({ calendarId: id, audience: audience() }),
         { read: true },
       );
-      if (!said.ok) throw new Error(said.error);
       setSaving(false);
+      if (!said.ok) {
+        if (said.error !== "invalid-input") throw new Error(said.error);
+        setErrors({ audience: said.fieldErrors.audience?.[0] });
+        return;
+      }
       // Nobody loses it and Google stays as it is: nothing to ask.
       if (said.data.lose.length || said.data.google) {
         setAllLosing(false);
@@ -413,7 +447,7 @@ export function CalendarForm({
             <div className="mt-3">
               <div className="flex flex-col gap-3 max-lg:gap-0">
                 {types.map((t) => {
-                  const locked = includedWith(t).length > 0;
+                  const locked = includedWith(types, typeIds, t).length > 0;
                   return (
                     <CheckboxRow
                       key={t.id}
@@ -425,7 +459,7 @@ export function CalendarForm({
                         );
                         setErrors((x) => ({ ...x, audience: undefined }));
                       }}
-                      detail={typeDetail(t)}
+                      detail={typeLine(types, typeIds, t)}
                     >
                       {pluralOf.get(t.id)}
                     </CheckboxRow>

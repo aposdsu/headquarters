@@ -6,6 +6,7 @@ import { expect, test } from "../support/test";
 import {
   makeAudience,
   makePoster,
+  openForm,
   seedAnnouncement,
   toAccountTypes,
 } from "./announcements-helpers";
@@ -40,6 +41,9 @@ import { makeOfficer, searchBox, seedMany, tag } from "./shared-files-helpers";
 // browser leaves one alone once a small part of it shows.
 // Only what is painted is measured, so these tests don't care how the room for
 // the bars is made.
+//
+// Focus must also stay where they put it: something that is still closing never
+// takes it back from what they opened next.
 //
 // The sizes are set here rather than taken from the two Playwright projects, so
 // each case names the one project it runs in.
@@ -564,18 +568,19 @@ test("Confirm where the app bar doesn't stick, on desktop and in a short window,
     );
   };
 
-  // Half above the window: it is scrolled to the very top.
+  // Half above the window: it is scrolled to the top, less the 4px its focus
+  // ring needs. A bar's room would leave it far lower.
   await leaveItAt(-(await target.boundingBox())!.height / 2);
   await page.keyboard.press("Shift+Tab");
   await expect(target).toBeFocused();
   await settle(page);
   expect(
-    Math.abs(await top()),
-    "the control stops at the top of the window",
+    Math.abs((await top()) - 4),
+    "the control stops at the top of the window, with room for its ring",
   ).toBeLessThanOrEqual(1);
 
   // Already in view just under the top: nothing moves.
-  await leaveItAt(4);
+  await leaveItAt(6);
   const before = await page.evaluate(() => window.scrollY);
   await page.keyboard.press("Shift+Tab");
   await expect(target).toBeFocused();
@@ -1142,4 +1147,51 @@ test("Confirm clicking a text field cut off at either edge of the members table 
     expect(await cutOff(page), `after a click on the ${side}`).toBeNull();
   }
   await shot(page, testInfo, "clicked-field-stays");
+});
+
+test("Confirm a date calendar opened while the menu that led to it is still closing stays open once the menu is gone, with focus still in it", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("desktop");
+  const poster = await makePoster();
+  await signIn(context, poster.email);
+  await openForm(page);
+  // Holds a closing menu at the start of its fade until the test ends the fade,
+  // so the calendar always opens before the menu is gone, however slow the run.
+  await page.addStyleTag({
+    content:
+      "[role=menu][data-state=closed] { animation-play-state: paused !important; }",
+  });
+
+  await click(page.getByRole("button", { name: "More ways to post" }));
+  await click(page.getByRole("menuitem", { name: "Schedule…" }));
+  const dialog = page.getByRole("dialog", {
+    name: "Schedule the announcement",
+  });
+  await expect(dialog).toBeVisible();
+  // The open dialog hides the rest of the page from role queries.
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const calendar = page.getByRole("group", { name: /^[A-Z][a-z]+ \d{4}$/ });
+  const focused = page
+    .getByRole("dialog")
+    .filter({ has: calendar })
+    .locator(":focus");
+  await click(dialog.getByLabel(/^Date\b/));
+  await expect(calendar).toBeVisible();
+  await expect(focused, "focus moves into the calendar").toHaveCount(1);
+  await expect(menu, "the menu is still closing").toHaveAttribute(
+    "data-state",
+    "closed",
+  );
+
+  // The fade ends, and the menu goes.
+  await menu.evaluate((el) => {
+    for (const fade of el.getAnimations()) fade.finish();
+  });
+  await expect(menu).toHaveCount(0);
+  await settle(page);
+  await shot(page, testInfo, "calendar-stays-open");
+  await expect(calendar, "the calendar is still open").toBeVisible();
+  await expect(focused, "focus is still in the calendar").toHaveCount(1);
 });

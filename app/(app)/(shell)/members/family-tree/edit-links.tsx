@@ -4,7 +4,6 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PickOne, type PickableMember } from "@/components/member-picker";
-import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass, FieldError } from "@/components/ui/field";
@@ -17,6 +16,7 @@ import {
 } from "@/lib/family-tree";
 import { cn, within15s } from "@/lib/utils";
 import { saveBigs, saveLittles } from "./actions";
+import { TreeAvatar } from "./person";
 
 // Edit bigs and Edit littles: one dialog, from either end of the link.
 
@@ -54,15 +54,15 @@ export function EditLinks({
   const member = index.people.get(id)!;
   const bigs = side === "bigs";
   // What the member had when the dialog opened.
-  const [chosen, setChosen] = useState<Chosen[]>(() =>
-    (bigs ? index.bigsOf(id) : index.littlesOf(id)).map((l) => ({
+  const [before] = useState<{ chosen: Chosen[]; familyId: string }>(() => ({
+    chosen: (bigs ? index.bigsOf(id) : index.littlesOf(id)).map((l) => ({
       memberId: bigs ? l.bigId : l.littleId,
       official: l.official,
     })),
-  );
-  const [familyId, setFamilyId] = useState(
-    () => index.familyIdOfLine(index.rootOf(id)) ?? "",
-  );
+    familyId: index.familyIdOfLine(index.rootOf(id)) ?? "",
+  }));
+  const [chosen, setChosen] = useState(before.chosen);
+  const [familyId, setFamilyId] = useState(before.familyId);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -74,8 +74,20 @@ export function EditLinks({
       ? `${member.name}'s bigs and family`
       : `${member.name}'s bigs`;
 
+  const changed =
+    familyId !== before.familyId ||
+    chosen.length !== before.chosen.length ||
+    chosen.some(
+      (c) =>
+        !before.chosen.some(
+          (b) => b.memberId === c.memberId && b.official === c.official,
+        ),
+    );
+
   const items = index.data.people
-    .filter((p) => p.id !== id && !chosen.some((c) => c.memberId === p.id))
+    .filter(
+      (p) => !p.gone && p.id !== id && !chosen.some((c) => c.memberId === p.id),
+    )
     .map((p) => pickable(index, p));
 
   async function save() {
@@ -125,9 +137,10 @@ export function EditLinks({
   ].join("; ");
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         title={title}
+        changed={changed}
         className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
         footer={
           <>
@@ -150,11 +163,7 @@ export function EditLinks({
                     className="rounded-md border border-border-default"
                   >
                     <div className="flex min-h-14 items-center gap-3 px-3 py-2">
-                      <MemberAvatar
-                        initials={other.initials}
-                        size={32}
-                        photoUrl={other.photoUrl}
-                      />
+                      <TreeAvatar person={other} size={32} />
                       <span className="min-w-0 flex-1">
                         <span className={cn("block", TYPE.itemTitle)}>
                           {other.name}

@@ -9,16 +9,17 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import {
   CARD_WIDTH,
+  classOrGone,
   type Drawing,
   type TreeIndex,
   type TreeNode,
 } from "@/lib/family-tree";
 import { cn } from "@/lib/utils";
+import { TreeAvatar } from "./person";
 
 // The Tree view's diagram: cards drawn as HTML over one SVG of lines, dragged
 // and zoomed. Drag or two fingers pan; pinch, Ctrl or Command + scroll and the
@@ -352,20 +353,21 @@ export function Diagram({
                   height: cardHeight,
                 }}
               >
-                <MemberAvatar
-                  initials={person.initials}
-                  size={40}
-                  photoUrl={person.photoUrl}
-                />
+                <TreeAvatar person={person} size={40} />
                 {/* No aria-label: the name is what's in the card, with what
                     it doesn't show at no size. */}
-                <span className="line-clamp-2 shrink-0 text-xs leading-4 font-semibold break-words md:max-lg:text-sm md:max-lg:leading-5">
+                <span
+                  className={cn(
+                    "line-clamp-2 shrink-0 text-xs leading-4 font-semibold break-words md:max-lg:text-sm md:max-lg:leading-5",
+                    person.gone && "text-fg-muted",
+                  )}
+                >
                   {person.name}
                   <span className="text-[0px]">,</span>
                   {isMe && <span className="ml-1 text-link">You</span>}
                 </span>
                 <span className="text-xs leading-4 text-fg-muted empty:hidden">
-                  {person.pnmClass}
+                  {classOrGone(person)}
                   <span className="text-[0px]">{unseen(index, node.id)}</span>
                 </span>
               </button>

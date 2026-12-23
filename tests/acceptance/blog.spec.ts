@@ -8,7 +8,13 @@ import { draftKey } from "../../lib/drafts.ts";
 import { createAccount } from "../../server/accounts.ts";
 import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
-import { blogPosts, members } from "../../server/db/schema.ts";
+import {
+  blogPosts,
+  grants,
+  members,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -60,6 +66,8 @@ import {
   titleField,
   titleLink,
 } from "./blog-helpers";
+import { deleteAccountByOfficer, withSwitches } from "./delete-account-helpers";
+import { THIS_TERM } from "./roster-helpers";
 
 needsDatabase();
 
@@ -774,6 +782,33 @@ test("Confirm a deleted member's post shows Former member with no link, and thei
   await page.goto(`/blog/authors/${writer.id}`);
   await expect(page.getByText("This author's page is gone")).toBeVisible();
   await expect(page.getByText(writer.name)).toHaveCount(0);
+});
+
+test("Confirm after a published post's author deletes their account, another member's notification names them as Former member", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makePublisher();
+  const reader = await makeWriter("Rae");
+  const title = `Told ${tag()}`;
+  // Publishing tells everyone who has the Blog at that moment.
+  await withSwitches(() => seedPost(writer, title, "published"));
+
+  await signIn(context, reader.email);
+  await page.goto("/notifications");
+  const notice = MAIN(page).getByRole("listitem").filter({ hasText: title });
+  await expect(notice).toContainText(
+    `New blog post: ${title} by ${writer.name}.`,
+  );
+
+  await deleteAccountByOfficer(writer.id);
+  await page.reload();
+
+  await expect(notice).toContainText(
+    `New blog post: ${title} by Former member.`,
+  );
+  await expect(page.getByText(writer.name)).toHaveCount(0);
+  await shot(page, testInfo, "former-member-notification");
 });
 
 test("Confirm Waiting for approval lists the oldest submission first", async ({
@@ -3151,4 +3186,105 @@ test.describe("signed out while writing a new post", () => {
       await expectNoneOfTheFirst();
     });
   });
+});
+
+test("Confirm the audit log calls an unpublished post A blog draft and a published one by its title", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const t = tag();
+  const unread = `Unannounced ${t}`;
+  const live = `Announced ${t}`;
+  await seedPost(publisher, unread, "draft");
+  await seedPost(publisher, live, "published");
+
+  const reader = await makeWriter("Rowan");
+  const [role] = await getDb()
+    .insert(roles)
+    .values({ name: `Audit ${t}` })
+    .returning({ id: roles.id });
+  await getDb()
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "see-the-audit-log" });
+  await getDb()
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: reader.id });
+
+  await signIn(context, reader.email);
+  await page.goto(`/admin/audit?person=${publisher.id}`);
+  await expect(MAIN(page).getByText(live).first()).toBeVisible();
+  await expect(MAIN(page).getByText("A blog draft").first()).toBeVisible();
+  await expect(page.getByText(unread)).toHaveCount(0);
+  await shot(page, testInfo, "audit-log-blog-titles");
+});
+
+test("Confirm publishing a post says members were notified, and publishing it again after unpublishing says only that it's published", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const title = `Told once ${tag()}`;
+  const id = await seedPost(publisher, title, "draft");
+  await signIn(context, publisher.email);
+
+  await page.goto(`/blog/${id}/edit`);
+  await click(button(page, "Publish"));
+  await expect(
+    page.getByText("Published. Members were notified.", { exact: true }),
+  ).toBeVisible();
+
+  await fromMore(page, "Unpublish…");
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await click(confirm.getByRole("button", { name: "Unpublish", exact: true }));
+  await expect(page.getByText(/^Unpublished\. It's in /)).toBeVisible();
+
+  // A fresh page, so the first toast can't be taken for the second.
+  await page.goto(`/blog/${id}/edit`);
+  await click(button(page, "Publish"));
+  await expect(
+    page.getByText("Published.", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/members were notified/i)).toHaveCount(0);
+  await shot(page, testInfo, "published-a-second-time");
+});
+
+test("Confirm approving a post that was published before says only its author was notified", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const publisher = await makePublisher();
+  const title = `Approved again ${tag()}`;
+  const id = await seedPost(writer, title, "submitted");
+  const shown = (text: string | RegExp) =>
+    page.getByText(text).filter({ visible: true });
+  await signIn(context, publisher.email);
+
+  await page.goto(`/blog/${id}`);
+  await click(button(page, "Approve and publish"));
+  await expect(
+    shown(`Published. ${writer.name} and members were notified.`),
+  ).toBeVisible();
+
+  await fromMore(page, "Unpublish…");
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await click(confirm.getByRole("button", { name: "Unpublish", exact: true }));
+  await expect(shown(/^Unpublished\. It's in /)).toBeVisible();
+
+  const author = await openAs(browser, writer.email, `/blog/${id}/edit`);
+  try {
+    await click(button(author.page, "Submit for approval"));
+    await expect(author.page.getByText("Sent for approval.")).toBeVisible();
+  } finally {
+    await author.context.close();
+  }
+
+  // A fresh page, so the first toast can't be taken for the second.
+  await page.goto(`/blog/${id}`);
+  await click(button(page, "Approve and publish"));
+  await expect(shown(`Published. ${writer.name} was notified.`)).toBeVisible();
+  await expect(shown(/members were notified/i)).toHaveCount(0);
+  await shot(page, testInfo, "approved-a-second-time");
 });

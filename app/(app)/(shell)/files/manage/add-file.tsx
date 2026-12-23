@@ -7,6 +7,7 @@ import {
   Plus,
   Upload,
 } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -106,6 +107,8 @@ function AddFileDialog({
   // One id for this dialog, so a double submit adds one file.
   const [id] = useState(() => crypto.randomUUID());
   const [name, setName] = useState("");
+  /** The name the file or page came with. */
+  const [ownName, setOwnName] = useState("");
   const [nameError, setNameError] = useState<string>();
   const [adding, setAdding] = useState(false);
   const field = useLinkCheck<LinkCheck>({
@@ -113,21 +116,26 @@ function AddFileDialog({
     share: turnOnSharing,
     pick: pickFromDrive,
     onFound: (found) => {
-      if (found.status === "passed") setName(found.file.title);
+      if (found.status === "passed") cameWith(found.file.title);
     },
   });
+
+  function cameWith(title: string) {
+    setName(title);
+    setOwnName(title);
+  }
 
   function switchTo(next: "upload" | "link") {
     clear();
     field.change("", false);
-    setName("");
+    cameWith("");
     setNameError(undefined);
     setSide(next);
   }
 
   function chooseUpload(file: File) {
     // Its name without the extension, as long as a name in HQ can be.
-    setName(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
+    cameWith(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
     setNameError(undefined);
     void begin(file);
   }
@@ -213,22 +221,13 @@ function AddFileDialog({
   // Nothing left to do but close it.
   const over = cant || upload.state === "not-set-up";
 
-  function showIt(fileId: string) {
-    onClose();
-    // After the dialog is gone, so the list is what scrolls.
-    setTimeout(() => {
-      const row = [
-        document.getElementById(`file-${fileId}`),
-        document.getElementById(`file-row-${fileId}`),
-      ].find((el) => el && el.getClientRects().length > 0);
-      row?.scrollIntoView({ block: "center" });
-    }, 0);
-  }
-
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
         title="Add file"
+        // Closing over an upload or a checked link adds nothing, so it doesn't
+        // ask. A name typed over the file's own does.
+        changed={!over && (sending || passed !== null) && name !== ownName}
         onInteractOutside={interrupt}
         onEscapeKeyDown={interrupt}
         onOpenAutoFocus={(e) => {
@@ -359,11 +358,7 @@ function AddFileDialog({
               <Field
                 id="file-name"
                 label="Name in HQ"
-                hint={
-                  sending
-                    ? "Its name in Drive starts the same. Renaming it later changes only its name in HQ."
-                    : "Only changes the name in HQ."
-                }
+                hint="Only changes the name in HQ."
                 error={nameError}
               >
                 {(props) => (
@@ -394,15 +389,15 @@ function AddFileDialog({
               icon={CircleAlert}
               tone="danger"
               title="It's already in shared files."
-              detail={`Added by ${result.addedBy} on ${result.addedOn}.`}
+              detail={`Added by ${result.addedBy} on ${result.addedOn}${result.folder ? `, in ${result.folder}` : ""}.`}
             >
-              <button
-                type="button"
-                onClick={() => showIt(result.id)}
-                className={cn("mt-1 text-link", TYPE.small)}
+              <Link
+                href={result.href}
+                onClick={onClose}
+                className={cn("mt-1 inline-block text-link", TYPE.small)}
               >
                 Show it
-              </button>
+              </Link>
             </CheckRow>
           )}
         </form>

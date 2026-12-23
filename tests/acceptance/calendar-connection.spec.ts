@@ -14,6 +14,13 @@ import {
   SCOPES,
   twoCalendars,
 } from "./calendar-helpers";
+import {
+  chooseShow,
+  chooseView,
+  main,
+  makeCalendarEvent,
+  open,
+} from "./events-calendar-helpers";
 
 // Connecting Google Calendar and seeing your own events, the screens. The
 // server side is in calendar-reading.test.ts. Google is the fake in
@@ -332,4 +339,89 @@ test("Confirm when Google is down the Events page says the calendar couldn't be 
       "Couldn't load your Google Calendar. Chapter events are still here.",
     ),
   ).toHaveCount(0);
+});
+
+/**
+ * For a connected member whose Google Calendar HQ can't read (Events says so
+ * with `flash`): after they choose Fits your free time, List, Month and the
+ * large screen's box each say HQ can't tell what fits, nothing offers to
+ * connect, and an event they could otherwise sign up for isn't listed.
+ */
+async function expectCantTellWhatFits(
+  page: Page,
+  info: TestInfo,
+  flash: string,
+) {
+  const cantTell =
+    "HQ can't tell what fits until it can read your Google Calendar.";
+  const event = await makeCalendarEvent();
+  // HQ may retry Google for a few seconds before giving up.
+  const slow = { timeout: 20_000 };
+  await open(page, "list");
+  await expect(page.getByText(flash)).toBeVisible(slow);
+  await expect(main(page).getByText(event.title)).toBeVisible();
+  await chooseShow(page, "Fits your free time");
+  await expect(page).toHaveURL(/show=fits/);
+
+  for (const view of ["List", "Month"]) {
+    if (view !== "List") await chooseView(page, view);
+    await expect(main(page).getByText(cantTell), view).toBeVisible(slow);
+    await expect(
+      page.getByRole("main").getByText(/Connect Google Calendar/),
+      view,
+    ).toHaveCount(0);
+    await expect(main(page).getByText(event.title), view).toHaveCount(0);
+    if (!info.project.name.startsWith("phone")) {
+      const column = page.getByRole("complementary");
+      await expect(
+        column.getByRole("heading", { name: /^Fits your free time/ }),
+      ).toBeVisible();
+      await expect(column.getByText(cantTell), view).toBeVisible();
+      await expect(
+        column.getByRole("region", { name: /^Fits your free time/ }),
+      ).toHaveCount(0);
+    }
+    await page.screenshot({ path: info.outputPath(`cant-tell-${view}.png`) });
+  }
+}
+
+test("Confirm when Google is down, Fits your free time tells a connected member HQ can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
+  page,
+  context,
+}, info) => {
+  test.slow();
+  const m = await makeMember();
+  await setGoogle(
+    m.address,
+    twoCalendars(m.address, {
+      personal: "Dentist visit",
+      classes: "CS 210 lab",
+    }),
+  );
+  await connect(m.userId, m.address);
+  await setMode(m.address, "500");
+  await signIn(context, m.email);
+
+  await expectCantTellWhatFits(
+    page,
+    info,
+    "Couldn't load your Google Calendar. Chapter events are still here.",
+  );
+});
+
+test("Confirm when Google access has ended, Fits your free time tells the member HQ can't tell what fits, in List, Month and its box, and doesn't ask them to connect", async ({
+  page,
+  context,
+}, info) => {
+  test.slow();
+  const m = await makeMember();
+  // A connection without the permissions HQ reads calendars with.
+  await connect(m.userId, m.address, []);
+  await signIn(context, m.email);
+
+  await expectCantTellWhatFits(
+    page,
+    info,
+    "Google Calendar stopped working. Reconnect it to see your own events.",
+  );
 });
