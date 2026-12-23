@@ -151,7 +151,11 @@ function SkipLink() {
   );
 }
 
-/** After a move to another page without a reload, focus goes to its title. */
+/**
+ * After a move to another page without a reload, focus goes to its title. A
+ * loading screen has no title, or one that goes when the page is ready, so focus
+ * follows on to the page's, unless the member has moved it themselves.
+ */
 function FocusTitleOnNavigate() {
   const pathname = usePathname();
   const first = useRef(true);
@@ -160,7 +164,28 @@ function FocusTitleOnNavigate() {
       first.current = false;
       return;
     }
-    document.querySelector<HTMLElement>("h1")?.focus();
+    const title = () => document.querySelector<HTMLElement>("h1");
+    let reached = title() !== null;
+    title()?.focus();
+    const replaced = new MutationObserver(() => {
+      const focused = document.activeElement;
+      if (reached && focused && focused !== document.body) return;
+      // Without a scroll: they may have started down the page by now.
+      title()?.focus({ preventScroll: true });
+      reached ||= title() !== null;
+    });
+    const stop = () => {
+      replaced.disconnect();
+      document.removeEventListener("focusin", moved);
+      document.removeEventListener("pointerdown", stop);
+    };
+    const moved = ({ target }: FocusEvent) => {
+      if (!(target instanceof HTMLHeadingElement)) stop();
+    };
+    replaced.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("focusin", moved);
+    document.addEventListener("pointerdown", stop);
+    return stop;
   }, [pathname]);
   return null;
 }

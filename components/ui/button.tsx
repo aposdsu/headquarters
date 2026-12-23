@@ -52,6 +52,9 @@ export function buttonClass(
   return cn(
     // The ::before grows the tap area to 44px without changing the look.
     "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-md whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-not-allowed aria-busy:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+    // Opacity would fade the focus ring too, so a busy button with the ring is
+    // faded by a veil of the page's color over it instead.
+    "aria-busy:focus-visible:opacity-100 aria-busy:focus-visible:after:absolute aria-busy:focus-visible:after:-inset-px aria-busy:focus-visible:after:rounded-[inherit] aria-busy:focus-visible:after:bg-canvas/50",
     "before:absolute before:top-1/2 before:left-1/2 before:size-full before:min-h-11 before:min-w-11 before:-translate-1/2 lg:before:hidden pointer-coarse:before:block",
     VARIANT[variant],
     SIZE[size],

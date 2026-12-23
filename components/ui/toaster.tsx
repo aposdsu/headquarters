@@ -55,9 +55,17 @@ const keepFocus = (event: MouseEvent) => event.preventDefault();
 // dismissed.
 export function Toaster() {
   const bars = useBottomBars();
+  // The library opens a stack for a pointer; the keyboard needs it open too.
+  const [entered, setEntered] = useState(false);
   return (
-    <div className="contents" onMouseDownCapture={keepFocus}>
+    <div
+      className="contents"
+      onMouseDownCapture={keepFocus}
+      onFocus={() => setEntered(true)}
+      onBlur={(e) => setEntered(e.currentTarget.contains(e.relatedTarget))}
+    >
       <Sonner
+        expand={entered}
         position="bottom-right"
         duration={4000}
         offset={bars ? { bottom: bars + 8, right: 24 } : 24}
@@ -73,8 +81,10 @@ export function Toaster() {
           unstyled: true,
           closeButtonAriaLabel: "Dismiss",
           classNames: {
+            // In a stack, a toast behind the front one shows only its edge, so
+            // its buttons wait until the stack opens or it comes to the front.
             toast:
-              "flex w-full items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-[15px] leading-[22px] text-fg-default shadow-overlay md:w-auto md:max-w-[400px] lg:text-sm lg:leading-5 dark:bg-canvas-subtle",
+              "[&[data-front=false][data-expanded=false]>button]:invisible flex w-full items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-[15px] leading-[22px] text-fg-default shadow-overlay md:w-auto md:max-w-[400px] lg:text-sm lg:leading-5 dark:bg-canvas-subtle",
             // Drawn first by the library, shown last.
             closeButton:
               "order-last ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover pointer-coarse:-my-3 pointer-coarse:size-11",
