@@ -103,6 +103,7 @@ export function eventReminderHandlers(): Handlers {
           icon: "bell",
           text: words.text,
           trueUntil: words.trueUntil,
+          push: words.push,
           href: `/events/${eventId}`,
           email: { subject: words.subject, details: words.details },
         });
@@ -113,13 +114,27 @@ export function eventReminderHandlers(): Handlers {
   };
 }
 
-/** What a reminder made earlier says now, when it's only sent now. */
+/**
+ * What a reminder made earlier says now, when it's only sent now, or null for
+ * someone who isn't signed up anymore.
+ */
 export async function eventReminderNow(
   db: Database,
-  { href }: About,
+  { memberId, href }: About,
 ): Promise<Words | null> {
   const eventId = /^\/events\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1];
-  return eventId ? reminderWords(db, eventId) : null;
+  if (!eventId) return null;
+  const [signedUp] = await db
+    .select({ memberId: eventSignUps.memberId })
+    .from(eventSignUps)
+    .where(
+      and(
+        eq(eventSignUps.eventId, eventId),
+        eq(eventSignUps.memberId, memberId),
+        isNull(eventSignUps.cancelledAt),
+      ),
+    );
+  return signedUp ? reminderWords(db, eventId) : null;
 }
 
 /**
@@ -170,7 +185,6 @@ function reminderWording(event: EventRow, timeZone: string): Words {
   const date = formatChapterTime(event.startsAt, timeZone, "yyyy-MM-dd");
   const day = dayDate(date);
   const days = daysBetween(chapterToday(timeZone), date);
-  // Placeholder copy, not yet worded by the designer, except "tomorrow".
   const [on, On] =
     days === 0
       ? ["today", "Today"]
@@ -197,5 +211,11 @@ function reminderWording(event: EventRow, timeZone: string): Words {
       : days === 1
         ? chapterDayStart(date, timeZone)
         : event.startsAt,
+    // The day by its date, unless it's today: it may reach a phone tomorrow.
+    push: {
+      text: `${title} is ${days === 0 ? "today" : `on ${day}`}${event.allDay ? "" : ` at ${time}`}${placeText}.`,
+      // An all-day event starts at midnight, while a phone may still be off.
+      until: event.allDay ? event.endsAt : event.startsAt,
+    },
   };
 }

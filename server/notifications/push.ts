@@ -19,6 +19,9 @@ import { wants } from "./preferences.ts";
 const Payload = z.object({
   notificationId: z.uuid(),
   trueUntil: z.iso.datetime().optional(),
+  push: z
+    .object({ text: z.string().min(1), until: z.iso.datetime() })
+    .optional(),
 });
 
 // A phone that's off for longer than a day finds it in HQ instead.
@@ -62,7 +65,7 @@ const sendWebPush: SendPush = async (
 /** The handler for "push" rows; tests pass their own `send`. */
 export function createPushHandler(send: SendPush = sendWebPush): Handler {
   return async ({ payload, step, db }) => {
-    const { notificationId, trueUntil } = Payload.parse(payload);
+    const { notificationId, trueUntil, push } = Payload.parse(payload);
     const [row] = await db
       .select()
       .from(notifications)
@@ -90,22 +93,31 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
     const words = await wordsNow(
       db,
       row.kind,
-      { memberId: row.memberId, href: row.href, text: made },
+      {
+        key: row.key,
+        via: "push",
+        memberId: row.memberId,
+        href: row.href,
+        text: made,
+      },
       {
         text: made,
         subject: "",
         trueUntil: trueUntil ? new Date(trueUntil) : undefined,
+        push: push && { text: push.text, until: new Date(push.until) },
       },
     );
     if (!words) return;
-    const text = plainText(words.text);
-    // Not kept past the time its words are true.
-    const ttl = words.trueUntil
-      ? Math.min(
-          DAY_S,
-          Math.ceil((words.trueUntil.getTime() - now().getTime()) / 1000),
-        )
-      : DAY_S;
+    const text = words.push?.text ?? plainText(words.text);
+    // Kept for a phone that's off as long as its words are true: until then
+    // for words made to last, or a day at most for any others.
+    const secondsTo = (at: Date) =>
+      Math.max(0, Math.ceil((at.getTime() - now().getTime()) / 1000));
+    const ttl = words.push
+      ? secondsTo(words.push.until)
+      : words.trueUntil
+        ? Math.min(DAY_S, secondsTo(words.trueUntil))
+        : DAY_S;
     const message = JSON.stringify({
       title: appName(await getChapterSettings(db)),
       body: text.length > BODY_MAX ? `${text.slice(0, BODY_MAX - 1)}…` : text,

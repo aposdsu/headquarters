@@ -9,6 +9,7 @@ import {
   chapterTimeOnDay,
   chapterToday,
 } from "./chapter-time.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { taskCompletions, tasks } from "./db/schema.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
@@ -31,6 +32,7 @@ const SUBJECT_MAX = 200;
 /** The hour of the day, in the chapter's time zone, the reminders go. */
 const SEND_HOUR = 9;
 const DAYS_BEFORE = 3;
+const DAY = 24 * 60 * 60 * 1000;
 
 const payload = z.object({ taskId: z.uuid() });
 
@@ -75,7 +77,6 @@ function dueWords(
   const days = daysBetween(today, task.dueOn);
   if (days < 0) return null;
   const day = dayDate(task.dueOn);
-  // Placeholder copy, not yet worded by the designer, except "in 3 days".
   const when =
     days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
   return {
@@ -85,6 +86,16 @@ function dueWords(
     ],
     subject: `${task.title} is due ${day}`.slice(0, SUBJECT_MAX),
     trueUntil: chapterDayStart(today, timeZone, 1),
+    push: {
+      text: `${task.title} is due ${day}.`,
+      // A phone that's off for longer than a day finds it in HQ instead.
+      until: new Date(
+        Math.min(
+          chapterDayStart(task.dueOn, timeZone, 1).getTime(),
+          now().getTime() + DAY,
+        ),
+      ),
+    },
   };
 }
 
@@ -157,6 +168,7 @@ export function taskReminderHandlers(): Handlers {
             { text: ` was due ${day}.` },
           ],
           trueUntil: due?.trueUntil,
+          push: due?.push,
           href: `/tasks/${taskId}`,
           actions,
           email: {

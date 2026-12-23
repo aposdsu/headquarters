@@ -3,6 +3,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { eventReminderNow } from "../event-reminders.ts";
 import { taskReminderNow } from "../task-reminders.ts";
+import { tellSpotGone } from "../waitlist.ts";
 import type { NotificationKind } from "./kinds.ts";
 import type { TextPart } from "./model.ts";
 
@@ -19,22 +20,41 @@ export type Words = {
   details?: string[];
   /** When they stop being true; left out, they always are. */
   trueUntil?: Date;
+  /**
+   * A push's own words. The push service may hold it for hours for a phone
+   * that's off, and HQ can't change it by then, so they count nothing down:
+   * they stay true `until` then, and it's held that long.
+   */
+  push?: { text: string; until: Date };
 };
 
 export type About = {
+  /** The notification's own key, which says what it was made for. */
+  key: string;
+  /** Which of the two is going late. */
+  via: "email" | "push";
   memberId: string;
   href: string | null;
   text: TextPart[];
 };
 
 /** What a kind says now, or null when there's nothing left to say. */
-type SayAgain = (db: Database, about: About) => Promise<Words | null>;
+type SayAgain = (
+  db: Database,
+  about: About,
+  made: Words & { trueUntil: Date },
+) => Promise<Words | null>;
 
 /** A kind that isn't here is not sent once its words have passed. */
 const AGAIN: Partial<Record<NotificationKind, SayAgain>> = {
   "event-reminder": (db, about) => eventReminderNow(db, about),
   "task-due": (db, about) => taskReminderNow(db, about),
   "falling-behind": (db, about) => termEndWordsNow(db, about),
+  // The offer is over, so the email says that instead, as its own notification.
+  "spot-opened": async (db, about, { trueUntil }) => {
+    if (about.via === "email") await tellSpotGone(db, about, trueUntil);
+    return null;
+  },
 };
 
 /**
@@ -47,6 +67,8 @@ export async function wordsNow(
   about: About,
   made: Words,
 ): Promise<Words | null> {
-  if (!made.trueUntil || now() < made.trueUntil) return made;
-  return (await AGAIN[kind as NotificationKind]?.(db, about)) ?? null;
+  const { trueUntil } = made;
+  if (!trueUntil || now() < trueUntil) return made;
+  const again = AGAIN[kind as NotificationKind];
+  return again ? again(db, about, { ...made, trueUntil }) : null;
 }

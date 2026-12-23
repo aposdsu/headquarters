@@ -30,6 +30,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
     const [row] = await db
       .select({
         memberId: notifications.memberId,
+        key: notifications.key,
         kind: notifications.kind,
         parts: notifications.parts,
         href: notifications.href,
@@ -54,7 +55,13 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
     const words = await wordsNow(
       db,
       row.kind,
-      { memberId: row.memberId, href: row.href, text },
+      {
+        key: row.key,
+        via: "email",
+        memberId: row.memberId,
+        href: row.href,
+        text,
+      },
       {
         text,
         subject,

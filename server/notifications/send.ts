@@ -6,6 +6,7 @@ import { queueSideEffect } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import type { NotificationKind } from "./kinds.ts";
+import type { Words } from "./late.ts";
 import type {
   AnnouncementStyle,
   NotificationAction,
@@ -50,6 +51,8 @@ export type NewNotification = {
    * email whose subject alone goes out of date has its own.
    */
   trueUntil?: Date;
+  /** The push's own words, true until then, for a phone that's off. */
+  push?: Words["push"];
   /** Not pushed before this time, such as when the chapter's waking hours next start. */
   pushFrom?: Date;
   /** When it happened; now unless a test or a backfill says otherwise. */
@@ -174,7 +177,10 @@ export async function sendNotificationToMembers(
 async function queuePushes(
   tx: Database,
   rows: { id: string; memberId: string }[],
-  n: Pick<NewNotification, "kind" | "announcement" | "pushFrom" | "trueUntil">,
+  n: Pick<
+    NewNotification,
+    "kind" | "announcement" | "pushFrom" | "trueUntil" | "push"
+  >,
 ): Promise<void> {
   const subscribed = await tx
     .selectDistinct({ memberId: pushSubscriptions.memberId })
@@ -196,7 +202,7 @@ async function queuePushes(
     const work = {
       key: `push:${id}`,
       kind: "push",
-      payload: { notificationId: id, trueUntil: n.trueUntil },
+      payload: { notificationId: id, trueUntil: n.trueUntil, push: n.push },
     };
     if (n.pushFrom && n.pushFrom > now()) {
       await scheduleJob(tx, getQStash(), {

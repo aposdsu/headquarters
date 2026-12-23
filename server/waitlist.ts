@@ -391,11 +391,73 @@ async function hold(
     href: `/events/${event.id}`,
     actions: ["accept-spot", "decline-spot"],
     email: { subject: `A spot opened for you at ${event.title}` },
-    // "Accept it by 5:00 PM" is no use after that.
+    // "Accept it by 5:00 PM" is no use after that: tellSpotGone says so.
     trueUntil: holdUntil,
     // The hold counts only waking hours, so nobody's phone wakes them for it.
     pushFrom: nextWaking(at, waking, timeZone),
   });
+}
+
+/**
+ * Tells a member their held spot is gone, when the email offering it couldn't
+ * go before the hold ended. Once for each offer, and not when they answered it
+ * in HQ, are on a list for the event again, or it's too late to come.
+ */
+export async function tellSpotGone(
+  db: Database,
+  offer: { key: string; memberId: string; href: string | null },
+  heldUntil: Date,
+): Promise<void> {
+  const eventId = eventOfOffer(offer.href);
+  if (!eventId) return;
+  const { memberId } = offer;
+  const queued = await db.transaction(async (tx) => {
+    const [made] = await tx
+      .select({ answer: notifications.actionDone })
+      .from(notifications)
+      .where(eq(notifications.key, offer.key));
+    const event = await getEvent(tx, eventId);
+    if (
+      !made ||
+      made.answer ||
+      !event ||
+      event.cancelled ||
+      event.closedAt ||
+      event.starts <= now() ||
+      event.signedUpIds.includes(memberId)
+    ) {
+      return false;
+    }
+    const waiting = await loadWaitlist(tx, eventId);
+    if (waiting.some((w) => w.memberId === memberId)) return false;
+    const { timeZone } = await getChapterSettings(tx);
+    const until = formatChapterTime(heldUntil, timeZone, "h:mm a EEE, MMM d");
+    const canJoin =
+      now() < waitlistClosesAt(event) && (await waitlistSwitchedOn(tx));
+    await sendNotification(tx, {
+      key: `spot-gone:${offer.key}`,
+      memberId,
+      category: "events",
+      kind: "spot-gone",
+      icon: "clock",
+      // Placeholder copy, not yet worded by the designer.
+      text: [
+        { text: "Sorry, we couldn't email you in time. A spot at " },
+        { text: event.title, bold: true },
+        {
+          text: ` was held for you until ${until}, and it's gone now.${
+            canJoin
+              ? " You can still join the waiting list, or sign up if there's room."
+              : ""
+          }`,
+        },
+      ],
+      href: `/events/${eventId}`,
+      email: { subject: `The spot held for you at ${event.title} is gone` },
+    });
+    return queuedWorkIn(tx);
+  });
+  if (queued) await deliverSoon();
 }
 
 /**

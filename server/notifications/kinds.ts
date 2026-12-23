@@ -94,6 +94,7 @@ const ROWS = [
     happenings: [
       "sign-up-confirmed",
       "spot-opened",
+      "spot-gone",
       "driver-stopped",
       "taken-off-list",
     ],

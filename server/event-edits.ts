@@ -444,8 +444,7 @@ async function whatChanged(
   // form still gets a row to choose from instead of a save that keeps failing.
   const out: Record<string, string[]> = Object.fromEntries(
     parts.flatMap((part) => [
-      // Placeholder copy, not yet worded by the designer.
-      [changedKey(part), ["This changed."]],
+      [changedKey(part), ["it changed after you opened this."]],
       [changedByKey(part), ["Someone else"]],
     ]),
   );

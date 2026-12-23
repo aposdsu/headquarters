@@ -114,7 +114,6 @@ function termEndSubject(term: TermEnd, timeZone: string) {
   const today = chapterToday(timeZone);
   const days = daysBetween(today, term.endsOn);
   if (days < 0) return null;
-  // Placeholder copy, not yet worded by the designer.
   const when =
     days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
   return {
@@ -132,10 +131,11 @@ function termEndSubject(term: TermEnd, timeZone: string) {
  */
 export async function termEndWordsNow(
   db: Database,
-  { text }: About,
+  { key, text }: About,
 ): Promise<Words | null> {
-  const current = await termIncludingToday(db);
-  const term = current && (await getTerm(db, current.id));
+  // The term it was made for: the next one may have started since.
+  const termId = key.split(":")[1];
+  const term = termId && (await getTerm(db, termId));
   const email =
     term && termEndSubject(term, (await getChapterSettings(db)).timeZone);
   return email ? { text, ...email } : null;
