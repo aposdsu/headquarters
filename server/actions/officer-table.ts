@@ -13,6 +13,7 @@ import {
   positions,
 } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
+import type { HeldUntil } from "../invitations.ts";
 import { deliverSoon } from "../jobs/outbox.ts";
 import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
@@ -238,6 +239,8 @@ export type SaveRowsResult = {
   failed: RowFailure[];
   /** Addresses a new invitation went to. */
   invited: string[];
+  /** When those that wait go out, by address, when any do. */
+  held?: Record<string, NonNullable<HeldUntil>>;
   /**
    * New addresses of members who sign in: a link went there, and the email
    * changes only once they open it.
@@ -288,13 +291,14 @@ async function saveRow(
     }
     throw new Refused(field, result.error === "forbidden" ? FORBIDDEN : GONE);
   }
-  const sent: { invited?: string; linked?: string } = {};
+  const sent: { invited?: string; held?: HeldUntil; linked?: string } = {};
   if (row.email !== undefined) {
     const data = check(
       "email",
       await changeMemberEmail(tx, actor, { memberId, email: row.email }),
     );
     if (data.invited) sent.invited = row.email;
+    sent.held = data.heldUntil;
     if (data.waiting) sent.linked = row.email;
   }
   if (row.status !== undefined) {
@@ -371,6 +375,9 @@ export async function saveMemberRows(
         );
         result.saved.push(row.memberId);
         if (sent.invited) result.invited.push(sent.invited);
+        if (sent.invited && sent.held) {
+          result.held = { ...result.held, [sent.invited]: sent.held };
+        }
         if (sent.linked) result.linked.push(sent.linked);
       } catch (error) {
         if (!(error instanceof Refused)) throw error;

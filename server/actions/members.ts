@@ -24,7 +24,12 @@ import {
 import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
-import { replaceSentLink, sendAgain } from "../invitations.ts";
+import {
+  invitationMayHaveReached,
+  keepOrReplaceLink,
+  sendAgain,
+  type HeldUntil,
+} from "../invitations.ts";
 import {
   removeStoredFile,
   removeStoredFileAfterCommit,
@@ -367,6 +372,7 @@ export const changeMemberEmail = defineAction({
           name: memberName(target),
           waiting: false,
           invited: false,
+          heldUntil: null,
         };
       }
       const held = await emailHeld(
@@ -385,6 +391,7 @@ export const changeMemberEmail = defineAction({
         name: memberName(target),
         waiting: true,
         invited: false,
+        heldUntil: null,
       };
     }
     if (!can(access, "edit-member-details")) throw new Forbidden();
@@ -427,6 +434,7 @@ export const changeMemberEmail = defineAction({
       .select({
         id: invitations.id,
         sentAt: invitations.sentAt,
+        expiresAt: invitations.expiresAt,
         tokenHash: invitations.tokenHash,
       })
       .from(invitations)
@@ -437,7 +445,12 @@ export const changeMemberEmail = defineAction({
         ),
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
+    let heldUntil: HeldUntil = null;
     if (pending) {
+      const reached =
+        changed &&
+        target.recordEmail !== null &&
+        (await invitationMayHaveReached(tx, pending, target.recordEmail));
       await queueInvitationMoved(tx, {
         memberId: member.id,
         byMemberId: actor.memberId,
@@ -446,17 +459,29 @@ export const changeMemberEmail = defineAction({
           email: target.recordEmail,
           bouncedAt: target.bouncedAt,
           sentAt: pending.sentAt,
+          expiresAt: pending.expiresAt,
         },
         newEmail: input.email,
       });
-      if (invited) await sendAgain(tx, pending.id, actor.memberId);
-      else if (changed) await replaceSentLink(tx, pending);
+      if (invited) {
+        heldUntil = await sendAgain(tx, pending.id, actor.memberId);
+      } else if (changed || target.bouncedAt) {
+        await keepOrReplaceLink(tx, pending, {
+          reached,
+          from: !target.recordEmail
+            ? "no-email"
+            : changed
+              ? "other-address"
+              : "same",
+        });
+      }
     }
     return {
       id: member.id,
       name: memberName(member),
       waiting: false,
       invited,
+      heldUntil,
     };
   },
   // The member's name only, never the address.

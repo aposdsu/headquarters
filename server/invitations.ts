@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { invitations, members, outbox } from "./db/schema.ts";
+import { emailSends, invitations, members, outbox } from "./db/schema.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
@@ -40,12 +40,18 @@ export type InvitationState =
   /** Its email couldn't go out, and nothing is waiting to: send it again. */
   | "not-sent";
 
+export type NotSentReason = NonNullable<
+  typeof invitations.$inferSelect.notSentReason
+>;
+
 export type InvitationRow = {
   id: string;
   memberId: string;
   name: string;
   email: string | null;
   state: InvitationState;
+  /** Why it wasn't sent, when it wasn't and HQ knows. */
+  notSentReason: NotSentReason | null;
   /** When this person was invited or imported. */
   createdAt: Date;
   /** When the email goes or went out, which an import can set ahead. */
@@ -115,6 +121,9 @@ export async function moveHeldInvitations(tx: Database, from: Date) {
     );
 }
 
+const notSent = (row: { sentAt: Date; expiresAt: Date }) =>
+  row.expiresAt <= row.sentAt;
+
 function stateOf(row: {
   acceptedAt: Date | null;
   bouncedAt: Date | null;
@@ -126,7 +135,7 @@ function stateOf(row: {
   // Imported without an email: nobody is contacted until one is added.
   if (!row.email) return "no-email";
   if (row.bouncedAt) return "bouncing";
-  if (row.expiresAt <= row.sentAt) return "not-sent";
+  if (notSent(row)) return "not-sent";
   return row.expiresAt <= now() ? "expired" : "waiting";
 }
 
@@ -154,6 +163,7 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
       sentAt: invitations.sentAt,
       expiresAt: invitations.expiresAt,
       acceptedAt: invitations.acceptedAt,
+      notSentReason: invitations.notSentReason,
     })
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
@@ -167,6 +177,7 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
       name: memberName(r),
       email: r.email,
       state: stateOf(r),
+      notSentReason: notSent(r) ? r.notSentReason : null,
       createdAt: r.createdAt,
       sentAt: r.sentAt,
       expiresAt: r.expiresAt,
@@ -207,8 +218,11 @@ export async function findInvitationByToken(
   return row ?? null;
 }
 
-/** Marks an invitation as not sent: its link never had any time to work. */
-const NOT_SENT = { expiresAt: sql`${invitations.sentAt}` };
+/** Marks an invitation as not sent: its link has no time left to work. */
+const notSentBecause = (reason: NotSentReason | null) => ({
+  expiresAt: sql`${invitations.sentAt}`,
+  notSentReason: reason,
+});
 
 /** The invitation a queued email's link belongs to, expired or not, until it's accepted. */
 export async function invitationToSend(db: Database, token: string) {
@@ -228,11 +242,15 @@ export async function invitationToSend(db: Database, token: string) {
   return row ?? null;
 }
 
-/** Its email's turn came and couldn't go out, so the list says so. */
-export async function markNotSent(db: Database, token: string) {
+/** Its email's turn came and couldn't go out, so the list says so, and why. */
+export async function markNotSent(
+  db: Database,
+  token: string,
+  reason: NotSentReason,
+) {
   await db
     .update(invitations)
-    .set(NOT_SENT)
+    .set(notSentBecause(reason))
     .where(
       and(
         eq(invitations.tokenHash, hash(token)),
@@ -241,30 +259,24 @@ export async function markNotSent(db: Database, token: string) {
     );
 }
 
-/**
- * For an address that changed with no new invitation to send. An email still
- * waiting goes to the new address with the link it has. Otherwise the link
- * went to the old one, or was never sent: it stops working, and the list says
- * the invitation wasn't sent.
- */
-export async function replaceSentLink(
-  tx: Database,
+type Link = { invitationId: string; token?: string };
+
+/** The emails still in the outbox that carry an invitation's current link. */
+async function waitingCopies(
+  db: Database,
   invitation: { id: string; tokenHash: string },
 ) {
-  // Locked, so a delivery starting now reads the new address.
-  const rows = await tx
+  // Locked, so a delivery starting now reads what the caller saves.
+  const rows = await db
     .select({
       kind: outbox.kind,
       payload: outbox.payload,
       doneSteps: outbox.doneSteps,
-      claimedUntil: outbox.claimedUntil,
     })
     .from(outbox)
     .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)))
     .for("update");
-  type Link = { invitationId: string; token?: string };
-  const waiting = rows.some((row) => {
-    if (row.claimedUntil && row.claimedUntil > now()) return false;
+  return rows.filter((row) => {
     const links =
       row.kind === INVITE_BATCH_KIND
         ? (row.payload as { invitations: Link[] }).invitations
@@ -277,11 +289,83 @@ export async function replaceSentLink(
         !row.doneSteps.includes(emailStep(l.invitationId)),
     );
   });
-  if (waiting) return;
+}
+
+/**
+ * Whether an invitation may have reached this address: a delivery has picked
+ * its email up, sending one there was tried, even without an answer, or its
+ * time has come and none is waiting in the outbox. One Gmail refused for being
+ * over its limit didn't, and neither did one marked as not sent.
+ *
+ * Its emails stay locked until the caller's transaction ends, so no delivery
+ * starts on one between this answer and what's done with it.
+ */
+export async function invitationMayHaveReached(
+  tx: Database,
+  invitation: { id: string; sentAt: Date; expiresAt: Date },
+  address: string,
+): Promise<boolean> {
+  const due = invitation.sentAt <= now();
+  const rows = await tx
+    .select({ claimedUntil: outbox.claimedUntil })
+    .from(outbox)
+    .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)))
+    .for("update");
+  if (due && rows.some((r) => r.claimedUntil)) return true;
+  const [tried] = await tx
+    .select({ id: emailSends.id })
+    .from(emailSends)
+    .where(
+      and(
+        eq(emailSends.kind, INVITE_EMAIL_KIND),
+        eq(emailSends.address, address.toLowerCase()),
+        or(isNotNull(emailSends.sentAt), isNull(emailSends.heldUntil)),
+      ),
+    )
+    .limit(1);
+  if (tried) return true;
+  return due && !notSent(invitation) && rows.length === 0;
+}
+
+/**
+ * For an address saved by an officer who can't send invitations. An email
+ * still waiting goes to it, with a new link when the old one may have reached
+ * the address before (`reached`). With none waiting, the link stops working:
+ * the list says the invitation wasn't sent, or, for the same address after a
+ * bounce, that it has expired, since it did go out.
+ */
+export async function keepOrReplaceLink(
+  tx: Database,
+  invitation: { id: string; tokenHash: string; sentAt: Date; expiresAt: Date },
+  {
+    reached,
+    from,
+  }: { reached: boolean; from: "no-email" | "same" | "other-address" },
+) {
+  if (notSent(invitation)) return;
+  const waiting = (await waitingCopies(tx, invitation)).length > 0;
+  if (waiting && !reached) return;
+  const { token, tokenHash } = newInvitationToken();
+  const due = invitation.sentAt <= now();
   await tx
     .update(invitations)
-    .set({ tokenHash: newInvitationToken().tokenHash, ...NOT_SENT })
+    .set({
+      tokenHash,
+      ...(!waiting &&
+        (from === "same" && due
+          ? { expiresAt: now() }
+          : notSentBecause(
+              from === "other-address"
+                ? "email-changed"
+                : // Only once its day has come is that why it didn't go.
+                  from === "no-email" && due
+                  ? "no-email"
+                  : null,
+            ))),
+    })
     .where(eq(invitations.id, invitation.id));
+  // The email that was waiting carries the old link, so it sends nothing now.
+  if (waiting) await queueInvitationEmail(tx, invitation.id, token);
 }
 
 /** The step of a batch's row that emails one person. */
@@ -393,19 +477,21 @@ export function newLink(actorId: string, sentAt = now()) {
       sentAt,
       expiresAt: invitationExpiry(sentAt),
       invitedByMemberId: actorId,
+      notSentReason: null,
     },
   };
 }
 
 /**
  * Replaces an invitation's link, so the old one stops working, and queues the
- * email. One that's waiting for HQ to open keeps waiting.
+ * email. One that's waiting for HQ to open keeps waiting, and the answer says
+ * until when.
  */
 export async function sendAgain(
   tx: Database,
   invitationId: string,
   actorId: string,
-) {
+): Promise<HeldUntil> {
   const [before] = await tx
     .select({ sentAt: invitations.sentAt })
     .from(invitations)
@@ -419,4 +505,7 @@ export async function sendAgain(
     .set(columns)
     .where(eq(invitations.id, invitationId));
   await queueInvitationEmail(tx, invitationId, token);
+  if (columns.sentAt <= now()) return null;
+  const { timeZone } = await getChapterSettings(tx);
+  return { at: columns.sentAt.toISOString(), timeZone };
 }

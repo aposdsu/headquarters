@@ -1360,6 +1360,11 @@ export const invitations = pgTable("invitations", {
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  // Why the current link wasn't sent, when HQ knows. Read only while
+  // expires_at is sent_at, which is what marks one as not sent.
+  notSentReason: text("not_sent_reason").$type<
+    "removed" | "bouncing" | "no-email" | "expired" | "email-changed"
+  >(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow()
