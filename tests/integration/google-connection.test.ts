@@ -223,6 +223,7 @@ function googleReplying(email: string, extra: object = {}) {
 }
 const finish = (google: { fetch: typeof globalThis.fetch }) =>
   finishConnect(
+    t.db,
     {
       code: "c",
       redirectUri: "https://app.example/api/google/callback",

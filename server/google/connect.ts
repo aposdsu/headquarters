@@ -4,6 +4,7 @@ import {
   type ChapterSettings,
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
+import { googleConnections } from "../db/schema.ts";
 import { googleConsentOrigin, googleUrl } from "./urls.ts";
 import type { GoogleAccount } from "./tokens.ts";
 export { GOOGLE_PAGE } from "./warning.ts";
@@ -158,11 +159,13 @@ const IdentityClaims = z.object({ email: z.email() });
 
 /**
  * Trades Google's code for the account's tokens and checks who signed in. A
- * different account than `address` is refused, and the token Google just gave
- * for it is revoked, so HQ keeps nothing of it. Anything unexpected is
- * `failed`, with nothing to say why: Google's answers can quote an address.
+ * different account than `address` is refused, and the access Google just gave
+ * goes back when HQ doesn't use that account (giveBackAccess). Anything
+ * unexpected is `failed`, with nothing to say why: Google's answers can quote
+ * an address.
  */
 export async function finishConnect(
+  db: Database,
   {
     code,
     redirectUri,
@@ -194,10 +197,13 @@ export async function finishConnect(
     if (!response.ok) return { kind: "failed" };
     const tokens = TokenAnswer.parse(await response.json());
     const email = signedInEmail(tokens.id_token);
+    // With no address to look up, the access is left alone.
     if (!email) return { kind: "failed" };
+    const token = tokens.refresh_token ?? tokens.access_token;
+    const giveBack = () => giveBackAccess(db, { email, token }, deps);
 
     if (!sameAddress(email, address)) {
-      await revoke(tokens.refresh_token ?? tokens.access_token, doFetch, env);
+      await giveBack();
       return { kind: "wrong-account", signedInAs: email };
     }
     const scopes = tokens.scope.split(" ").filter(Boolean);
@@ -207,7 +213,7 @@ export async function finishConnect(
     // Without a refresh token or every permission, the account would break
     // the first time HQ used it.
     if (!tokens.refresh_token || missing) {
-      await revoke(tokens.refresh_token ?? tokens.access_token, doFetch, env);
+      await giveBack();
       return { kind: "failed" };
     }
     return {
@@ -239,20 +245,39 @@ function signedInEmail(idToken: string): string | null {
   }
 }
 
-/** Best effort: a token HQ won't keep shouldn't stay valid at Google. */
-export async function revoke(
-  token: string | undefined,
-  doFetch: typeof fetch = fetch,
-  env: Env = process.env,
+/**
+ * Revokes the access Google just gave when a sign-in is refused, for an account
+ * HQ doesn't use, such as someone's own. Every refusal goes through here.
+ * Google ends all the access an account has given HQ when one token is revoked,
+ * and not at once, so an account HQ uses is left alone: one of the saved
+ * addresses, connected or not, or one a saved connection was made as. So is
+ * every account when that can't be looked up. The token was never saved.
+ */
+export async function giveBackAccess(
+  db: Database,
+  { email, token }: { email: string; token: string | undefined },
+  deps: ConnectDeps = {},
 ): Promise<void> {
   if (!token) return;
   try {
-    await doFetch(googleUrl(REVOKE_URL, env), {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ token }).toString(),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const settings = await getChapterSettings(db);
+    const connections = await db
+      .select({ email: googleConnections.email })
+      .from(googleConnections);
+    const used = [
+      ...Object.values(ADDRESS_SETTING).map((name) => settings[name]),
+      ...connections.map((c) => c.email),
+    ];
+    if (used.some((address) => address && sameAddress(address, email))) return;
+    await (deps.fetch ?? fetch)(
+      googleUrl(REVOKE_URL, deps.env ?? process.env),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token }).toString(),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
   } catch {
     // Nothing more HQ can do; the token was never saved.
   }

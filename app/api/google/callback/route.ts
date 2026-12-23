@@ -7,8 +7,8 @@ import {
   CONNECT_COOKIE,
   expectedAddress,
   finishConnect,
+  giveBackAccess,
   GOOGLE_PAGE,
-  revoke,
   WRONG_ACCOUNT_COOKIE,
 } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
 
   const address = await expectedAddress(db, account);
   if (!address) return back("failed");
-  const result = await finishConnect({
+  const result = await finishConnect(db, {
     code,
     redirectUri: appUrl(CALLBACK_PATH),
     account,
@@ -77,8 +77,11 @@ export async function GET(request: Request) {
     scopes: result.scopes,
   });
   if (!saved.ok) {
-    // Such as when the address changed meanwhile: nothing is kept.
-    await revoke(result.refreshToken);
+    // Such as when the address changed meanwhile.
+    await giveBackAccess(db, {
+      email: result.email,
+      token: result.refreshToken,
+    });
     return back("failed");
   }
   // What was waiting for this account goes out now.
