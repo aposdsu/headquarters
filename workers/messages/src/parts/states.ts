@@ -5,10 +5,11 @@ import type {
   MemberState,
   ServiceSettings,
 } from "../../../../lib/messages/contract.ts";
-import { nextNumber } from "../numbers.ts";
+import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
-import { chatFor, lookOf, peopleIn, youOf } from "../view.ts";
-import { visible, type Kept } from "../visible.ts";
+import { showChat, unseenChat } from "../unseen.ts";
+import { lookOf, peopleIn, youOf } from "../view.ts";
+import type { Kept } from "../visible.ts";
 
 const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
 const flag = (value: boolean) => (value ? 1 : 0);
@@ -24,14 +25,14 @@ function saveChat(sql: SqlStorage, id: string, state: ChatState): void {
   sql.exec(
     `INSERT INTO chats
        (id, version, kind, name, description, photo, takes_messages, everyone,
-        event, settings, read_only, size)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        event, settings, read_only, size, started_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT DO UPDATE SET version = excluded.version, kind = excluded.kind,
        name = excluded.name, description = excluded.description,
        photo = excluded.photo, takes_messages = excluded.takes_messages,
        everyone = excluded.everyone, event = excluded.event,
        settings = excluded.settings, read_only = excluded.read_only,
-       size = excluded.size`,
+       size = excluded.size, started_by = excluded.started_by`,
     id,
     state.version,
     state.kind,
@@ -44,6 +45,7 @@ function saveChat(sql: SqlStorage, id: string, state: ChatState): void {
     json(state.settings),
     json(state.readOnly),
     state.people.filter((person) => person.inChat).length,
+    state.startedBy ?? null,
   );
 }
 
@@ -71,21 +73,8 @@ function keeper(
   };
 }
 
-/** The last message sent before someone came in: none of those are new to them. */
-const readBefore = (
-  sql: SqlStorage,
-  chatId: string,
-  { periods }: ChatPerson,
-): number =>
-  sql
-    .exec<{ n: number }>(
-      `SELECT n FROM messages WHERE chat_id = ? AND sent_at < ?
-       ORDER BY n DESC LIMIT 1`,
-      chatId,
-      periods.at(-1)?.from ?? 0,
-    )
-    .toArray()
-    .at(0)?.n ?? 0;
+const firstFrom = (periods: ChatPerson["periods"]) =>
+  Math.min(...periods.map(({ from }) => from));
 
 /**
  * Writes only the places that changed: one change resends everyone's. It keeps
@@ -100,13 +89,21 @@ function savePeople(
   const before = new Map(
     sql
       .exec<
-        { member_id: string; kept: string | null } & ReturnType<typeof seatOf>
+        {
+          member_id: string;
+          kept: string | null;
+          after_n: number;
+          up_to_n: number | null;
+        } & ReturnType<typeof seatOf>
       >(
-        "SELECT member_id, here, admin, lets, left_how, gone, periods, kept FROM seats WHERE chat_id = ?",
+        "SELECT member_id, here, admin, lets, left_how, gone, periods, kept, after_n, up_to_n FROM seats WHERE chat_id = ?",
         chatId,
       )
       .toArray()
-      .map(({ member_id, kept, ...seat }) => [member_id, { kept, seat }]),
+      .map(({ member_id, kept, after_n, up_to_n, ...seat }) => [
+        member_id,
+        { kept, after_n, up_to_n, seat },
+      ]),
   );
   const were = new Set(
     [...before].filter(([, { seat }]) => seat.here === 1).map(([id]) => id),
@@ -126,18 +123,33 @@ function savePeople(
       );
     const seat = seatOf(person);
     if (was && JSON.stringify(was.seat) === JSON.stringify(seat)) continue;
+    // A state can be missed, so someone who came back and went again may never
+    // have been seen in it: their periods are what says so.
+    const sameStays = was?.seat.periods === seat.periods;
     const kept = seat.here
       ? null
-      : was?.seat.here
-        ? keep(person.memberId)
-        : (was?.kept ?? null);
+      : sameStays
+        ? was.kept
+        : was
+          ? keep(person.memberId)
+          : null;
+    const from = firstFrom(person.periods);
+    const after =
+      was && firstFrom(JSON.parse(was.seat.periods)) === from
+        ? was.after_n
+        : numberBefore(sql, chatId, from);
+    // Nothing sent later is theirs while they're out.
+    const upTo = seat.here
+      ? null
+      : ((sameStays ? was.up_to_n : null) ?? newestNumber(sql, chatId));
     sql.exec(
       `INSERT INTO seats (member_id, chat_id, here, admin, lets, left_how, gone,
-         periods, kept, read_n)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         periods, kept, read_n, after_n, up_to_n)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT DO UPDATE SET here = excluded.here, admin = excluded.admin,
          lets = excluded.lets, left_how = excluded.left_how, gone = excluded.gone,
-         periods = excluded.periods, kept = excluded.kept`,
+         periods = excluded.periods, kept = excluded.kept,
+         after_n = excluded.after_n, up_to_n = excluded.up_to_n`,
       person.memberId,
       chatId,
       seat.here,
@@ -147,7 +159,10 @@ function savePeople(
       seat.gone,
       seat.periods,
       kept,
-      was ? 0 : readBefore(sql, chatId, person),
+      // None of what came before they did is new to them.
+      was ? 0 : numberBefore(sql, chatId, person.periods.at(-1)?.from ?? 0),
+      after,
+      upTo,
     );
   }
   // HQ sends everyone who is or was in it, so anyone else has no place there.
@@ -182,30 +197,6 @@ function saveLine(chapter: Chapter, chatId: string, line: Line): void {
   }));
 }
 
-/** Shows the chat as it is now to the people in it, and to whoever just went. */
-function tellChanged(
-  chapter: Chapter,
-  chatId: string,
-  were: ReadonlySet<string>,
-): void {
-  const { sql, connections, tell } = chapter;
-  const people = peopleIn(sql, chatId);
-  const online = new Set(
-    connections.all().map((one) => connections.attached(one).memberId),
-  );
-  for (const memberId of online) {
-    const place = visible(sql, memberId, chatId);
-    if (!place || !(place.seat.inChat || were.has(memberId))) continue;
-    tell(memberId, {
-      type: "changed",
-      chatId,
-      messages: [],
-      chat: chatFor(chapter, place),
-      people: place.seat.inChat ? people : [],
-    });
-  }
-}
-
 function chat(
   chapter: Chapter,
   chatId: string,
@@ -222,7 +213,18 @@ function chat(
   }
   // Whatever its version: a line that came late still happened.
   for (const line of lines) saveLine(chapter, chatId, line);
-  if (newer) tellChanged(chapter, chatId, were);
+  if (newer) {
+    const unseen = unseenChat(sql, chatId);
+    showChat(
+      chapter,
+      chatId,
+      // The people in it, and whoever just went.
+      ({ memberId, seat }) =>
+        (seat.inChat || were.has(memberId)) &&
+        (!unseen || unseen.startedBy === memberId),
+      { withPeople: true },
+    );
+  }
   return { version: newer ? state.version : before };
 }
 

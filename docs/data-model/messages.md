@@ -84,8 +84,8 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 |---|---|---|
 | `members` | A member's state from HQ: name, version, may use, may send, Seen, online, blocked ids, push devices; today's counts | member |
 | `ended` | When a member's access last ended, so nothing from before then opens a connection. Its own table, because access can end for someone HQ has said nothing else about. A row goes after 13 hours, when no pass from before it still works | member |
-| `chats` | A chat's state from HQ: version, kind, name, description, photo, whether it's the whole chapter's, its event, until when it can only be read and why, how many people are in it now, the number of its newest message if that one was erased (so it's never used again); the pinned message; whether it's closed for a restore | chat |
-| `seats` | A person's place in a chat, now or in the past: whether they're in it, how they left, group admin, what HQ's permissions let them do, the periods they can read (all from HQ), how the chat looked when they went (all they're told of it after that), read up to, marked unread, muted until, mentions through a mute, pinned, archived at, cleared up to, last pushed and how many times. Also indexed by chat | member and chat |
+| `chats` | A chat's state from HQ: version, kind, name, description, photo, whether it's the whole chapter's, its event, until when it can only be read and why, how many people are in it now, the number of its newest message if that one was erased (so it's never used again), who started it, and whether a message there was ever erased; the pinned message; whether it's closed for a restore | chat |
+| `seats` | A person's place in a chat, now or in the past: whether they're in it, how they left, group admin, what HQ's permissions let them do, the periods they can read (all from HQ), the message numbers around those, how the chat looked when they went (all they're told of it after that), read up to, marked unread, muted until, mentions through a mute, pinned, archived at, cleared up to, last pushed and how many times. Also indexed by chat | member and chat |
 | `messages` | A message or a gray line: its id (unique), sender, text, sent, edited, deleted and removed times, the id it replies to, mentions, card, poll, silent | chat and number |
 | `reactions`, `votes` | One reaction; one option chosen | chat, message and member (and option) |
 | `earlier_wording` | An edit's earlier text | chat, message and time |
@@ -96,3 +96,5 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | `steps` | A table change that has run, by its part and name | name |
 
 Who's online and who's typing are in no table.
+
+A new one-to-one or group is known only to whoever started it until someone writes in it. The service leaves it out of the others' lists and tells them nothing. They can still open it and write there, because "Message" on a profile gives the second person the same chat. Whether anyone has written is seen from the messages themselves, so it costs no row.

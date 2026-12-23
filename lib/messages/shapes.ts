@@ -131,7 +131,9 @@ export type ChatPerson = z.infer<typeof chatPerson>;
  * whoever started it: for the others it isn't in "list", and nothing about it is
  * sent by itself. They can open it and write in it, because two people can start
  * the same chat at once. The first message brings it to everyone, for good: each
- * of the others gets "changed" with the whole chat, and then the message.
+ * of the others gets "changed" with the whole chat, and then the message. For
+ * someone who's out of one, it's listed only if they started it or there's a
+ * message in it they can read.
  */
 export const chatState = z
   .object({
