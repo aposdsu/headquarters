@@ -532,11 +532,10 @@ body {
 }
 
 /* The help page: a section reached from "On this page" or from another page's
-   link stops clear of the app bar, however tall that is. On phones "On this
-   page" is a box of 44px link rows, so neighbouring links never overlap under a
-   finger. */
+   link stops clear of the app bar, and on phones "On this page" is a box of
+   44px link rows, so neighbouring links never overlap under a finger. */
 .help-text h2 {
-  scroll-margin-top: max(12px, 72px - var(--top-room));
+  scroll-margin-top: calc(72px - var(--top-room));
 }
 @media (max-width: 47.9375rem) {
   .help-text > ul:first-of-type {

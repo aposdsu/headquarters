@@ -55,12 +55,7 @@ function useBottomBars() {
     };
     measure();
     const changes = new MutationObserver(measure);
-    // A bar's words can change in place too, as when a back link gets its name.
-    changes.observe(document.body, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
+    changes.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", measure);
     return () => {
       changes.disconnect();
