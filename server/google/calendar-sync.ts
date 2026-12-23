@@ -748,7 +748,7 @@ function shareCalendar(deps: Deps): Handler {
 
 const DeletePayload = z.object({
   // Work queued before these were kept has neither.
-  name: z.string().default("a calendar"),
+  name: z.string().optional(),
   googleMadeBy: z.string().nullable().default(null),
   googleCalendarId: z.string().nullable(),
   eventIds: z.array(z.uuid()),
@@ -777,17 +777,16 @@ function deleteCalendar(deps: Deps): Handler {
         if (days >= MISSING_DAYS && (await seesOneBy(db, deps, googleMadeBy))) {
           return;
         }
-        // Placeholder copy, not yet worded by the designer.
         await tellCalendarManagers(db, deps, {
           key: `deleted:${googleCalendarId}`,
           text: [
             { text: "HQ couldn't delete " },
-            { text: name, bold: true },
+            name ? { text: name, bold: true } : { text: "a calendar" },
             {
-              text: " from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it finds it again. Until then, ask an admin to check in Google Calendar that it's gone.",
+              text: ` from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it turns up again. Until then, ask an admin to look for ${name ?? "it"} in Google Calendar, and to delete it there if they find it.`,
             },
           ],
-          subject: `HQ couldn't delete ${name} from Google`,
+          subject: `HQ couldn't delete ${name ?? "a calendar"} from Google`,
           href: "/settings/chapter/calendars",
         });
         throw new UntilSweep("Google can't find the calendar to delete.");

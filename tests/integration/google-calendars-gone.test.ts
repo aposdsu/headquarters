@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { eq, ne } from "drizzle-orm";
+import { eq, ne, sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createCalendar, deleteCalendar } from "@/server/actions/calendars.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
@@ -390,13 +390,25 @@ it("keeps trying to delete a calendar Google can't find, tells who manages calen
   for (const n of [1, 2]) await sweep(n);
   expect(await deletesLeft()).toBe(1);
   expect(await told()).toEqual([
-    "HQ couldn't delete Rush from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it finds it again. Until then, ask an admin to check in Google Calendar that it's gone.",
+    "HQ couldn't delete Rush from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it turns up again. Until then, ask an admin to look for Rush in Google Calendar, and to delete it there if they find it.",
   ]);
   instead.clear();
   await sweep(3);
   expect(api.calendar("Rush")).toBeUndefined();
   expect(await deletesLeft()).toBe(0);
   expect(await t.db.select().from(s.googleCalendarsMissing)).toEqual([]);
+});
+
+it("tells of one deleted before HQ kept its name with the work", async () => {
+  await deletedWhileMissing();
+  await t.db
+    .update(s.outbox)
+    .set({ payload: sql`${s.outbox.payload} - 'name' - 'googleMadeBy'` })
+    .where(eq(s.outbox.kind, CALENDAR_DELETE_KIND));
+  await sweep(1);
+  expect(await told()).toEqual([
+    "HQ couldn't delete a calendar from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it turns up again. Until then, ask an admin to look for it in Google Calendar, and to delete it there if they find it.",
+  ]);
 });
 
 it("stops trying to delete it once Google has said on three days that it isn't there", async () => {
