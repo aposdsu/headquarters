@@ -26,6 +26,7 @@ import {
   tag,
 } from "./dues-helpers";
 import { grantOnly } from "./invitations-helpers";
+import { arrowTo, expectHighlighted } from "./picker-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import {
   THIS_SLUG,
@@ -173,7 +174,7 @@ test("Confirm adding a one-off fee to a member's account adds it to what they ow
   await shot(page, testInfo, "fee shows on what I owe");
 });
 
-test("Confirm Add fee's Members results keep focus in the field when pressed anywhere, and close on Escape or when focus leaves the field, each chosen member is listed once, and Escape then asks before discarding what's typed", async ({
+test("Confirm Add fee's Members results keep focus in the field when pressed anywhere, and close on Escape or when focus leaves the field, each chosen member is listed once, and Escape then asks before discarding what's typed, with the arrow keys keeping the highlighted row in view", async ({
   context,
   page,
 }, testInfo) => {
@@ -199,8 +200,24 @@ test("Confirm Add fee's Members results keep focus in the field when pressed any
 
   await field.fill(`Many${t}`);
   await expect(options.first()).toBeVisible();
+  // Past the rows that show at once and back again.
+  await expectHighlighted(page, field, 0);
+  await arrowTo(page, field, 0, 15);
+  await arrowTo(page, field, 15, 0);
+  await arrowTo(page, field, 0, 15);
+  // Another search starts again at the top.
+  await field.fill(`Many${t}0`);
+  await expectHighlighted(page, field, 0);
+  await expect(options.first()).toBeInViewport({ ratio: 0.99 });
+  await arrowTo(page, field, 0, 15);
+  await arrowTo(page, field, 15, 12);
+  const highlighted = await expectHighlighted(page, field, 12);
+  const picked = (await highlighted.innerText()).match(
+    new RegExp(`Pat Many${t}\\d{3}`),
+  )![0];
   await page.keyboard.press("Enter");
   await expect(chosen).toHaveCount(1);
+  await expect(chosen).toHaveAccessibleName(`Remove ${picked}`);
   // Still open for the next one.
   await expect(options.first()).toBeVisible();
   await click(dialog.getByText("Keep typing to narrow it down."));
