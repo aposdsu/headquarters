@@ -375,7 +375,9 @@ export const finishSharedFileUpload = defineAction({
 
 /**
  * Gives an upload up, whether it's still running or done but not added. The
- * session says which Drive file it made, so `driveFileId` isn't relied on.
+ * session says which Drive file it made, so `driveFileId` isn't relied on. A
+ * new version that had already reached Drive can't be taken back, so it's
+ * recorded as `finishSharedFileVersion` does.
  */
 export const cancelSharedFileUpload = defineRead({
   input: z.object({
@@ -384,12 +386,19 @@ export const cancelSharedFileUpload = defineRead({
   }),
   permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ db, input }) => {
+  run: async ({ db, actor, input }) => {
     const session = uploadSession(input.sessionUrl);
     if (!session) {
       throw new InvalidInput("sessionUrl", "That isn't an upload of HQ's.");
     }
-    return { status: await giveUpUpload(db, session) };
+    const given = await giveUpUpload(db, session);
+    if (typeof given === "string") return { status: given };
+    const recorded = await finishSharedFileVersion(db, actor, {
+      fileId: given.listed,
+    });
+    return {
+      status: recorded.ok ? recorded.data.status : ("cancelled" as const),
+    };
   },
 });
 
@@ -443,6 +452,13 @@ export const finishSharedFileVersion = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }) => {
+    // Held until it's recorded: leaving the page while "Update file" is at work
+    // records the same version, and it belongs in the audit log once.
+    await tx
+      .select({ id: sharedFiles.id })
+      .from(sharedFiles)
+      .where(eq(sharedFiles.id, input.fileId))
+      .for("update");
     const file = await uploadedFile(tx, input.fileId);
     // It may have been uploaded to a folder chosen before this one.
     const now = await readUpload(tx, file.driveFileId, null);

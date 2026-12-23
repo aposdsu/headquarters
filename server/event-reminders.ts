@@ -16,7 +16,7 @@ import { eventSignUps, events, members } from "./db/schema.ts";
 import { notSuggested } from "./events.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
-import { timeJob } from "./jobs/schedule.ts";
+import { moveWaitingJobs, timeJob } from "./jobs/schedule.ts";
 import type { About, Words } from "./notifications/late.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
@@ -46,12 +46,7 @@ export async function timeEventReminders(
   if (eventIds.length === 0) return;
   const { timeZone } = await getChapterSettings(tx);
   const rows = await tx
-    .select({
-      id: events.id,
-      startsAt: events.startsAt,
-      createdAt: events.createdAt,
-      reminder: events.reminder,
-    })
+    .select(timing)
     .from(events)
     .where(and(inArray(events.id, eventIds), notSuggested));
   for (const row of rows) {
@@ -60,15 +55,44 @@ export async function timeEventReminders(
       kind: EVENT_REMINDER_KIND,
       payload: { eventId: row.id },
       timing: "reminder",
-      due: isEventReminder(row.reminder)
-        ? reminderTime(
-            row.reminder,
-            { starts: row.startsAt, madeAt: row.createdAt },
-            timeZone,
-          )
-        : null,
+      due: dueOf(row, timeZone),
     });
   }
+}
+
+/** What an event's reminder time is worked out from. */
+const timing = {
+  id: events.id,
+  startsAt: events.startsAt,
+  createdAt: events.createdAt,
+  reminder: events.reminder,
+};
+
+const dueOf = (
+  row: Pick<typeof events.$inferSelect, "startsAt" | "createdAt" | "reminder">,
+  timeZone: string,
+) =>
+  isEventReminder(row.reminder)
+    ? reminderTime(
+        row.reminder,
+        { starts: row.startsAt, madeAt: row.createdAt },
+        timeZone,
+      )
+    : null;
+
+/** Moves the reminders already waiting, after the chapter's time zone changed. */
+export async function moveEventReminders(tx: Database): Promise<void> {
+  const { timeZone } = await getChapterSettings(tx);
+  await moveWaitingJobs(tx, [EVENT_REMINDER_KIND], async (job) => {
+    const { eventId } = payload.parse(job.payload);
+    const [row] = await tx
+      .select(timing)
+      .from(events)
+      .where(eq(events.id, eventId));
+    const due = row && dueOf(row, timeZone);
+    // An all-day event's start moves too, so its old reminder can be after it.
+    return due ? { due, before: row.startsAt } : null;
+  });
 }
 
 /** The handler for "event-reminder" jobs. */
@@ -97,7 +121,9 @@ export function eventReminderHandlers(): Handlers {
         if (memberIds.length === 0) return false;
 
         await sendNotificationToMembers(tx, memberIds, {
-          key: jobKey(eventId),
+          // One reminder a member for each day the event is on: moved to
+          // another day it reminds again, at another time that day it doesn't.
+          key: `${jobKey(eventId)}:${words.day}`,
           category: "events",
           kind: "event-reminder",
           icon: "bell",
@@ -144,7 +170,7 @@ export async function eventReminderNow(
 async function reminderWords(
   db: Database,
   eventId: string,
-): Promise<Words | null> {
+): Promise<EventWords | null> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (
     !event ||
@@ -160,12 +186,15 @@ async function reminderWords(
 
 type EventRow = typeof events.$inferSelect;
 
+/** With the day the event starts on in the chapter's time zone, as yyyy-mm-dd. */
+type EventWords = Words & { day: string };
+
 /**
  * What the reminder says: the sentence, its email's subject, and the email's
  * lines of small type. It counts from now rather than from when it was due,
  * since a job can be delivered late.
  */
-function reminderWording(event: EventRow, timeZone: string): Words {
+function reminderWording(event: EventRow, timeZone: string): EventWords {
   // A job runs at the quarter hour before it's due.
   const left = event.startsAt.getTime() - now().getTime();
   const twoHours = !event.allDay && Math.abs(left - 2 * HOUR) < QUARTER_HOUR;
@@ -202,6 +231,7 @@ function reminderWording(event: EventRow, timeZone: string): Words {
     ? `${day}, all day`
     : `${day}, ${time}–${formatChapterTime(event.endsAt, timeZone, "h:mm a")}`;
   return {
+    day: date,
     text: [{ text: title, bold: true }, { text: sentence }],
     subject: subject.slice(0, SUBJECT_MAX),
     details: place ? [when, place] : [when],

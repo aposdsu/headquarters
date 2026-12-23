@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { FeedBatch } from "@/server/blog/feed";
+import { plural } from "@/lib/family-tree";
 
 async function fetchBatch(query: string, after?: string): Promise<FeedBatch> {
   const params = new URLSearchParams(query);
@@ -62,7 +63,7 @@ export function useEndlessPosts(
         const fresh = batch.posts.filter((p) => !known.has(p.id));
         return { ...batch, query, posts: [...now.posts, ...fresh] };
       });
-      setAnnouncement(`Loaded ${batch.posts.length} more posts.`);
+      setAnnouncement(`Loaded ${plural(batch.posts.length, "more post")}.`);
     } catch {
       setFailed({ query, more: true });
     } finally {

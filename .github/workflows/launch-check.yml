@@ -84,7 +84,10 @@ jobs:
           POSTGRES_DB: app
         ports:
           - 5432:5432
+        # In memory, as in ci.yml: a runner whose disk pauses for a few seconds
+        # would fail whichever test is saving.
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -U app"
           --health-interval 5s
           --health-timeout 5s

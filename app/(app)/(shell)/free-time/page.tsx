@@ -136,7 +136,7 @@ async function FreeTimeBody({ searchParams }: Props) {
                     <b className="font-semibold text-fg-default">
                       {data.connected} of {data.total}
                     </b>{" "}
-                    {data.total === 1 ? "has" : "have"} connected Google
+                    {data.connected === 1 ? "has" : "have"} connected Google
                     Calendar. You see how many are free, never who.
                   </span>
                 </p>
@@ -153,7 +153,7 @@ async function FreeTimeBody({ searchParams }: Props) {
             <ul className="divide-y divide-border-muted">
               <Fact
                 icon={<Users aria-hidden />}
-                title={`${data.connected} of ${data.total} have connected Google Calendar`}
+                title={`${data.connected} of ${data.total} ${data.connected === 1 ? "has" : "have"} connected Google Calendar`}
               >
                 Counts come only from them.
               </Fact>

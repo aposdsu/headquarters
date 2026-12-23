@@ -65,7 +65,7 @@ async function treeFor(...permissions: Permission[]) {
     await t.db.insert(grants).values({ roleId: role.id, termId, memberId: id });
   }
   const viewer = await profileViewer(t.db, await loadAccess(t.db, id));
-  return indexTree(await loadTree(t.db, viewer));
+  return indexTree((await loadTree(t.db, viewer))!);
 }
 
 const removed = (id: string) =>
@@ -182,7 +182,7 @@ it("leaves out a removed member who is nobody's big or little", async () => {
 
 it("still finds a member's family for the Members filter when a big above them is removed", async () => {
   await removed(ben);
-  const { of } = await loadMemberFamilies(t.db, [priya, alex]);
+  const { of } = (await loadMemberFamilies(t.db, [priya, alex], alex))!;
   expect(of).toEqual({ [priya]: phoenix, [alex]: phoenix });
 });
 
@@ -238,7 +238,7 @@ it("keeps a deleted account's place among its brothers and sisters", async () =>
 
 it("doesn't name a deleted account on their little's profile or in a refusal", async () => {
   await deleted(ben);
-  expect(await profileFamily(t.db, priya)).toEqual({
+  expect(await profileFamily(t.db, priya, alex)).toEqual({
     line: "Phoenix family · Former member's line",
     bigs: ["Former member"],
   });

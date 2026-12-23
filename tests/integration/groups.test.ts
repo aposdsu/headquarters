@@ -13,11 +13,14 @@ import {
   grants,
   members,
   positionHolders,
+  positionOverrides,
+  rolePermissions,
   roles,
   terms,
   TESTERS_GROUP_ID,
 } from "@/server/db/schema.ts";
 import { listGroups } from "@/server/groups.ts";
+import { can, loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 
 // The groups actions the acceptance tests don't reach: deleting a group,
@@ -127,6 +130,47 @@ it("adds holders without dropping the others, and removes one", async () => {
   });
   expect(r.ok).toBe(true);
   expect(await holders()).toEqual([actor.memberId]);
+});
+
+it("takes a permission away from a position's holders whatever else gives it, except from admins", async () => {
+  const { positionId } = await groupWithPosition();
+  const [holder] = await t.db
+    .insert(members)
+    .values({ firstName: "Sam", lastName: "Ortiz" })
+    .returning();
+  // Sam has it by name too; Riley, who's an admin, holds the position with him.
+  const [role] = await t.db
+    .insert(roles)
+    .values({ name: "Closer" })
+    .returning();
+  await t.db
+    .insert(rolePermissions)
+    .values({ roleId: role.id, permission: "close-events" });
+  await t.db
+    .insert(grants)
+    .values({ roleId: role.id, termId, memberId: holder.id });
+  await addHolders(t.db, actor, {
+    positionId,
+    termId,
+    memberIds: [holder.id, actor.memberId],
+  });
+  await t.db
+    .update(terms)
+    .set({ startsOn: "2000-01-01", endsOn: "2100-01-01" });
+  const closes = async (memberId: string) =>
+    can(await loadAccess(t.db, memberId), "close-events");
+  expect([await closes(holder.id), await closes(actor.memberId)]).toEqual([
+    true,
+    true,
+  ]);
+
+  await t.db
+    .insert(positionOverrides)
+    .values({ positionId, permission: "close-events", effect: "take-away" });
+  expect([await closes(holder.id), await closes(actor.memberId)]).toEqual([
+    false,
+    true,
+  ]);
 });
 
 it("refuses a position name already in the group", async () => {

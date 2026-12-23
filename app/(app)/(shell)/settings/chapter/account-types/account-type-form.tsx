@@ -11,7 +11,11 @@ import { refusalOf } from "@/components/refusal";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
-import { builtOnChain, type AccountTypeRow } from "@/server/account-types";
+import {
+  builtOnChain,
+  type AccountTypeRow,
+  type GivenToType,
+} from "@/server/account-types";
 import type { ActionResult } from "@/server/actions/define";
 import {
   addAccountType,
@@ -38,10 +42,13 @@ const joinNames = (names: string[]) =>
 export function AccountTypeForm({
   editing,
   types,
+  given = {},
   rosterOn = false,
 }: {
   editing: AccountTypeRow | null;
   types: AccountTypeRow[];
+  /** What each type was given, which deleting it takes away. */
+  given?: Record<string, GivenToType>;
   /** The Members page is on, so a refused delete can link to its tab. */
   rosterOn?: boolean;
 }) {
@@ -299,6 +306,7 @@ export function AccountTypeForm({
           <DeleteAccountTypeDialog
             type={deleting ? editing : null}
             types={types}
+            given={given}
             rosterOn={rosterOn}
             onClose={() => setDeleting(false)}
             onDeleted={() => router.push(LIST)}

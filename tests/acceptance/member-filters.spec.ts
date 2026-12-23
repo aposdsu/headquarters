@@ -484,9 +484,29 @@ async function audienceOf(memberId: string, filter: unknown) {
   const members = "../../server/members/filter-members.ts";
   const { loadAccess } = await import(/* @vite-ignore */ access);
   const { filterMembers } = await import(/* @vite-ignore */ members);
-  return (await filterMembers(
-    getDb(),
-    await loadAccess(getDb(), memberId),
-    filter,
-  )) as string[];
+  // Listing members signs a link for each profile photo, and other tests leave
+  // photos in the shared database. The test workers don't get the app servers'
+  // storage settings, so these are made-up ones; nothing is sent anywhere.
+  const storage = {
+    R2_ACCOUNT_ID: "e2e-account",
+    R2_BUCKET: "hq-e2e-private",
+    R2_ACCESS_KEY_ID: "FAKEACCESSKEY",
+    R2_SECRET_ACCESS_KEY: "fake-secret-key",
+  };
+  const before = Object.keys(storage).map(
+    (name) => [name, process.env[name]] as const,
+  );
+  Object.assign(process.env, storage);
+  try {
+    return (await filterMembers(
+      getDb(),
+      await loadAccess(getDb(), memberId),
+      filter,
+    )) as string[];
+  } finally {
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 }

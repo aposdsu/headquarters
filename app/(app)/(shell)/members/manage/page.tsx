@@ -1,5 +1,6 @@
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { getDb } from "@/server/db";
+import { pnmSightFor } from "@/server/family-sight";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { listInvitations } from "@/server/invitations";
@@ -35,11 +36,12 @@ export default async function ManageMembersPage({ searchParams }: Props) {
   const db = getDb();
   const importing = await isOn(db, "invitations", access);
   const invites = importing && can(access, "invite-and-import-members");
-  const [[invitations, statuses], removed] = await Promise.all([
+  const [[invitations, statuses], removed, pnmsSee] = await Promise.all([
     invites
       ? Promise.all([listInvitations(db), loadStatuses(db)])
       : ([null, []] as const),
     removedTabCount(db, access),
+    pnmSightFor(db, access),
   ]);
   // A field nobody is asked for any more would list no one.
   const known =
@@ -73,6 +75,7 @@ export default async function ManageMembersPage({ searchParams }: Props) {
       }
       removed={removed}
       canUpdate={importing && can(access, "manage-the-roster")}
+      pnmsSee={pnmsSee}
       canDownload={can(access, "download-csvs")}
       now={now().getTime()}
     />

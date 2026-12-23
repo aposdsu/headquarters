@@ -22,6 +22,7 @@ import type { Database } from "./db/index.ts";
 import { accounts, twoFactors } from "./db/schema.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
 import { apartSince } from "./members/sign-in-guard.ts";
+import { checksCode, takeCodeTry, takeEmailedCode } from "./sign-in-limits.ts";
 import { checkTotp, totpUri } from "./totp.ts";
 import {
   hasAuthenticatorApp,
@@ -63,6 +64,16 @@ async function askingAccount(ctx: HookContext): Promise<string | null> {
 
 /** Better Auth's before hook: who may use its two-step endpoints. */
 export async function twoStepRules(db: Database, ctx: HookContext) {
+  await mayUseTwoStep(db, ctx);
+  const sends = ctx.path === "/two-factor/send-otp";
+  if (!sends && !checksCode(ctx.path)) return;
+  // Counted once it's known they may, so a refusal says nothing new.
+  const id = await askingAccount(ctx);
+  if (!id) return;
+  await (sends ? takeEmailedCode(db, id) : takeCodeTry(db, ctx.path, id));
+}
+
+async function mayUseTwoStep(db: Database, ctx: HookContext) {
   switch (ctx.path) {
     // Turning it off is only for members it's optional for. The system
     // admin's is always on.
@@ -418,14 +429,5 @@ export function hqTwoStep(db: Database) {
         },
       ],
     },
-    rateLimit: [
-      {
-        // As Better Auth's own two-step endpoints: 3 tries in 10 seconds.
-        pathMatcher: (path) =>
-          path.startsWith("/two-step/") && path !== "/two-step/challenge",
-        window: 10,
-        max: 3,
-      },
-    ],
   } satisfies BetterAuthPlugin;
 }

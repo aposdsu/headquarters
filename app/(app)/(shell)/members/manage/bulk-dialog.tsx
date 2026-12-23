@@ -59,6 +59,7 @@ export function BulkDialog({
                 : value,
           },
           columns,
+          m.positionIds,
         ),
       ),
     );

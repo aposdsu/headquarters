@@ -140,7 +140,8 @@ export async function moveHeldInvitations(tx: Database, from: Date) {
         gt(invitations.expiresAt, invitations.sentAt),
       ),
     );
-  await bookHeldInvitations(tx);
+  // Handed over once the change is committed (sweep-schedule.ts).
+  await bookHeldInvitations(tx, null);
 }
 
 /**

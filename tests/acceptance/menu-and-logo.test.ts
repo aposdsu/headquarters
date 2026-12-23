@@ -29,6 +29,7 @@
 //     (the e2e server has no R2).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deflateSync } from "node:zlib";
+import { deleteQueuedObjects, failSaves } from "../support/stored-objects.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -752,6 +753,7 @@ describe("The chapter logo", () => {
     });
     expect(r.ok).toBe(true);
     expect((await w.getChapterSettings(w.db)).logoFileKey).toBe(second.key);
+    await deleteQueuedObjects(w.db);
     expect(w.fake.keys()).not.toContain(first.key);
     expect(w.fake.keys()).toContain(second.key);
     const old = (await w.db.select().from(w.s.storedFiles)).find(
@@ -767,7 +769,24 @@ describe("The chapter logo", () => {
     const r = await w.chapter.setChapterLogo(w.db, w.actor, { fileId: null });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect((await w.getChapterSettings(w.db)).logoFileKey).toBeNull();
+    await deleteQueuedObjects(w.db);
     expect(w.fake.keys()).not.toContain(key);
+  });
+
+  it("Confirm when a new logo, or removing it, couldn't be saved, the logo the chapter had is still stored", async () => {
+    const w = await logoWorld();
+    const first = await w.confirmed(w.actor, png(512, 512));
+    await w.chapter.setChapterLogo(w.db, w.actor, { fileId: first.fileId });
+    const second = await w.confirmed(w.actor, png(512, 512));
+
+    await failSaves(w.db);
+    for (const fileId of [second.fileId, null])
+      await expect(
+        w.chapter.setChapterLogo(w.db, w.actor, { fileId }),
+      ).rejects.toThrow();
+    await deleteQueuedObjects(w.db);
+    expect((await w.getChapterSettings(w.db)).logoFileKey).toBe(first.key);
+    expect(w.fake.keys()).toContain(first.key);
   });
 
   it("Confirm a logo that isn't exactly 512 x 512, isn't a PNG, isn't a logo upload, isn't confirmed or isn't the member's own is refused and the logo is unchanged", async () => {

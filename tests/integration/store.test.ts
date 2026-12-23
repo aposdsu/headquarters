@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   cancelOrder,
@@ -13,7 +13,7 @@ import {
   setVenmoAccount,
   updateStoreItem,
 } from "@/server/actions/store.ts";
-import { pinClock, unpinClock } from "@/server/clock.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   auditLog,
   featureSwitches,
@@ -39,11 +39,13 @@ import {
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
+import { deleteQueuedObjects, failSaves } from "../support/stored-objects.ts";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let treasurer: { memberId: string };
 let jordan: { memberId: string };
 let avery: { memberId: string };
+let r2: ReturnType<typeof createFakeR2>;
 
 beforeEach(async () => {
   t = await createTestDb();
@@ -77,7 +79,8 @@ beforeEach(async () => {
     .values({ name: "store", state: "everyone" });
   clearSwitchCache();
   // Items with photos read a signed link for each.
-  setStorage(createFakeR2({ now: () => new Date() }).storage);
+  r2 = createFakeR2({ now });
+  setStorage(r2.storage);
   treasurer = { memberId: maya.id };
   jordan = { memberId: j.id };
   avery = { memberId: a.id };
@@ -231,6 +234,47 @@ it("takes only a finished store photo the Treasurer uploaded", async () => {
   expect(made.ok).toBe(true);
   const item = made.ok && (await getStoreItem(t.db, treasurer, made.data.id));
   expect(item && item.photoFileId).toBe(mine.id);
+});
+
+it("deletes a replaced photo's object only once the change is saved", async () => {
+  const key = "store-photo/hoodie";
+  r2.put(key, "jpeg");
+  const [photo] = await t.db
+    .insert(storedFiles)
+    .values({
+      key,
+      bucket: r2.storage.bucket,
+      kind: "store-photo",
+      size: 4,
+      contentType: "image/jpeg",
+      uploadedBy: treasurer.memberId,
+      belongsToType: "store-item",
+      belongsToId: crypto.randomUUID(),
+      confirmedAt: new Date(),
+    })
+    .returning();
+  const item = { name: "Pin", sizes: [{ size: "", price: "3" }] };
+  const made = await createStoreItem(t.db, treasurer, {
+    ...item,
+    photoFileId: photo!.id,
+  });
+  if (!made.ok) throw new Error(made.error);
+  const itemId = made.data.id;
+
+  await failSaves(t.db);
+  await expect(
+    updateStoreItem(t.db, treasurer, { ...item, itemId }),
+  ).rejects.toThrow();
+  await expect(deleteStoreItem(t.db, treasurer, { itemId })).rejects.toThrow();
+  await deleteQueuedObjects(t.db);
+  expect(r2.keys()).toEqual([key]);
+
+  await t.db.execute(sql`drop trigger fail_saves on audit_log`);
+  expect((await updateStoreItem(t.db, treasurer, { ...item, itemId })).ok).toBe(
+    true,
+  );
+  await deleteQueuedObjects(t.db);
+  expect(r2.keys()).toEqual([]);
 });
 
 it("marks several orders paid, notifying each member, and undoes it", async () => {

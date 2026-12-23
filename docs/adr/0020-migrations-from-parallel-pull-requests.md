@@ -52,7 +52,7 @@ Dropping an enum that the other migration uses isn't checked, because the schema
 
 - Migration pull requests aren't stacked or renumbered and land in the same queue run. The agency's landing script lined them up one at a time because `agency.json` had a `migrations` section; that section is gone. `server/db/schema.ts` is still one file: two pull requests that change the same lines of it conflict in git as any file does.
 - Open pull requests that add a numbered migration regenerate them once with `pnpm db:generate` after this lands; the check tells them to.
-- The development database runs every preview's migrations. Previously a preview of a migration dated before one already run was skipped silently. Now it's applied, so a preview of a closed or regenerated pull request can still leave it out of step ("already exists"); the fix is unchanged: run the preview workflow with "Wipe the preview database first".
+- Each pull request's preview has a database of its own, wiped and seeded by each build (since 2026-12-23). Before that every preview ran its migrations on the one development database, so a closed or regenerated pull request could leave it out of step ("already exists") and stop every other preview from building.
 - `drizzle-kit generate` run directly would add a journal entry and diff against the wrong snapshot; the check fails a changed journal. Always use `pnpm db:generate`.
 - When drizzle-kit 1.0 is stable, moving to its own format replaces our runner and generate wrapper; the ids stay the same idea.
 

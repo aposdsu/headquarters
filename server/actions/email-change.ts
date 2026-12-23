@@ -33,6 +33,7 @@ import {
 import { can, loadAccess } from "../permissions/check.ts";
 import { giveTryBack, takeTry } from "../rate-limit.ts";
 import { endSessions } from "../sessions.ts";
+import { ownPassword } from "../sign-in-limits.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // A member changing the email they sign in with, from Settings › Account.
@@ -139,22 +140,24 @@ const request = defineAction({
   }),
 });
 
-/** As many as signing in allows: Better Auth's 3 in 10 seconds. */
-const PASSWORD_TRIES = { max: 3, seconds: 10 };
-
-/** `request`, with a limit on wrong passwords. */
+/** `request`, with the limit on wrong passwords every screen asking shares. */
 export const requestEmailChange: typeof request = async (db, actor, input) => {
-  if (!actor) return request(db, actor, input);
+  const [member] = actor
+    ? await db
+        .select({ accountId: members.accountId })
+        .from(members)
+        .where(eq(members.id, actor.memberId))
+    : [];
+  if (!member?.accountId) return request(db, actor, input);
   // Counted before the password is checked, and outside the action's
   // transaction, which a refusal undoes. Given back when it wasn't wrong.
-  const key = `email-change-password:${actor.memberId}`;
-  if (!(await takeTry(db, key, PASSWORD_TRIES))) {
+  const limit = ownPassword(member.accountId);
+  if (!(await takeTry(db, limit.key, limit))) {
     return {
       ok: false,
       error: "invalid-input",
       fieldErrors: {
-        // Placeholder copy, not yet worded by the designer.
-        password: ["Too many tries. Wait a few seconds and try again."],
+        password: ["Too many tries. Try again in a few minutes."],
       },
     };
   }
@@ -163,7 +166,7 @@ export const requestEmailChange: typeof request = async (db, actor, input) => {
     !result.ok &&
     result.error === "invalid-input" &&
     result.fieldErrors.password;
-  if (!wrong) await giveTryBack(db, key);
+  if (!wrong) await giveTryBack(db, limit.key);
   return result;
 };
 

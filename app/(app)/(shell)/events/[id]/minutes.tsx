@@ -542,7 +542,7 @@ export function LinkMinutesDialog({
                 <CheckRow
                   icon={Check}
                   tone="success"
-                  title="In the chapter's Drive"
+                  title="In the chapter's Drive or a shared drive"
                 />
                 <CheckRow
                   icon={Check}

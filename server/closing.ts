@@ -35,6 +35,7 @@ import {
 import { countsTowardProgress, requirementsById } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import { PAGE_WAIT, readGuestAnswers } from "./guest-answers.ts";
+import { logError } from "./log.ts";
 import { deletedAmong, loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
 import { can, type Access } from "./permissions/check.ts";
@@ -432,7 +433,7 @@ export async function getClosingList(
       await readGuestAnswers(db, eventId, PAGE_WAIT);
     } catch (error) {
       // Closing goes on with the last ones read.
-      console.error("Couldn't read guests' answers from Google", error);
+      logError("Couldn't read guests' answers from Google", error);
     }
   }
 

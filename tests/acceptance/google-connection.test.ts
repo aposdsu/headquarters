@@ -20,6 +20,7 @@ async function load(specifier: string): Promise<any> {
 
 const open: { close: () => Promise<void> }[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   while (open.length) await open.pop()!.close();
 });
 
@@ -40,6 +41,8 @@ it("Confirm when HQ notices Google ended an account's access, an error reaches e
     GOOGLE_INTERNAL_CLIENT_ID: "e2e-internal-client",
     GOOGLE_INTERNAL_CLIENT_SECRET: "e2e-internal-secret",
   };
+  // Reading a connection's state takes the key the token was saved with.
+  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", env.GOOGLE_TOKEN_ENCRYPTION_KEY);
   const google = createFakeGoogle();
   const captured: unknown[] = [];
   const deps = {
