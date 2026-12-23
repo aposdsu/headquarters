@@ -2,11 +2,16 @@ import { callPath, type CallBody } from "@/lib/messages/contract";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
 import type { ChatPerson } from "@/lib/messages/shapes";
 import { signCall } from "@/lib/messages/sign";
-import type { StandIn } from "@/lib/messages/stand-in";
 import type { MessagesService, Person } from "./service";
 
 // The screens on the stand-in service, which has made-up members and chats. It
 // only exists where the stand-in does, so never on the live site.
+
+// Its types come from its one loader too, so nothing else imports it.
+type Module = NonNullable<Awaited<ReturnType<typeof loadStandIn>>>;
+type Options = NonNullable<Parameters<Module["createStandIn"]>[0]>;
+export type StandIn = ReturnType<Module["createStandIn"]>;
+export type MadeUp = NonNullable<Options["start"]>;
 
 const ADDRESS = "https://messages.invalid";
 
@@ -109,15 +114,15 @@ export function standInService(
 
 /** Messages with the stand-in's own made-up chats, or null on the live site. */
 export async function loadMadeUp(): Promise<MessagesService | null> {
-  const module = await loadStandIn();
-  if (!module) return null;
-  const standIn = module.createStandIn();
-  const [me, ...people] = Object.values(module.MEMBERS).map((id) =>
+  const made = await loadStandIn();
+  if (!made) return null;
+  const standIn = made.createStandIn();
+  const [me, ...people] = Object.values(made.MEMBERS).map((id) =>
     madeUpPerson(id, standIn.held.member(id)!.name, "Active"),
   );
-  return standInService(standIn, module.STAND_IN_SECRETS, {
+  return standInService(standIn, made.STAND_IN_SECRETS, {
     me: me!,
     people,
-    chatIds: Object.values(module.CHATS),
+    chatIds: Object.values(made.CHATS),
   });
 }
