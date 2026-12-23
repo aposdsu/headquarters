@@ -132,6 +132,96 @@ describe("Picking the specs for the app folders a change touches", () => {
     ).toEqual({ specs: [], unmapped: ["app", "app/store"] });
   });
 
+  // So what's closest to the change still runs when the rest doesn't fit.
+  describe("in order of how close they are to the change", () => {
+    const near: SpecMap = {
+      "app/events": ["alpha", "beta", "gamma", "delta"],
+      "app/dues": ["omega", "alpha"],
+      "app/store": ["store"],
+      "app/animals": ["aardvark", "zebra"],
+      "components/sheet.tsx": ["gamma"],
+    };
+    const files = [
+      "aardvark",
+      "alpha",
+      "beta.alone",
+      "beta",
+      "delta",
+      "gamma",
+      "gamma.switches-off",
+      "omega",
+      "store",
+      "zebra",
+    ].map(spec);
+    const order = async (...changed: string[]) =>
+      (await planner()).mappedSpecs(changed, near, files).specs;
+
+    it("Confirm the specs of an entry with few features come before those of one with many", async () => {
+      expect(await order("app/events/a.tsx", "app/store/a.tsx")).toEqual(
+        [
+          "store",
+          "alpha",
+          "beta.alone",
+          "beta",
+          "delta",
+          "gamma",
+          "gamma.switches-off",
+        ].map(spec),
+      );
+    });
+
+    it("Confirm a feature that several entries name adds up what each gives it", async () => {
+      // alpha: a quarter and a half. omega: a half. The others: a quarter.
+      expect(await order("app/events/a.tsx", "app/dues/a.tsx")).toEqual(
+        [
+          "alpha",
+          "omega",
+          "beta.alone",
+          "beta",
+          "delta",
+          "gamma",
+          "gamma.switches-off",
+        ].map(spec),
+      );
+    });
+
+    it("Confirm every changed file counts, whatever order they come in", async () => {
+      // Three files give each of events' four features three quarters, and one
+      // file gives each of the animals a half.
+      const changed = [
+        "app/animals/a.tsx",
+        "app/events/a.tsx",
+        "app/events/b.tsx",
+        "app/events/deep/c.tsx",
+      ];
+      const expected = [
+        "alpha",
+        "beta.alone",
+        "beta",
+        "delta",
+        "gamma",
+        "gamma.switches-off",
+        "aardvark",
+        "zebra",
+      ].map(spec);
+      expect(await order(...changed)).toEqual(expected);
+      expect(await order(...changed.toReversed())).toEqual(expected);
+    });
+
+    it("Confirm a file the map names by its path counts like a folder", async () => {
+      expect(await order("app/events/a.tsx", "components/sheet.tsx")).toEqual(
+        [
+          "gamma",
+          "gamma.switches-off",
+          "alpha",
+          "beta.alone",
+          "beta",
+          "delta",
+        ].map(spec),
+      );
+    });
+  });
+
   it("Confirm loading the planning script prints and writes nothing", () => {
     expect(existsSync(at(SCRIPT)), `${SCRIPT} exists`).toBe(true);
     const dir = tempDir();
@@ -231,11 +321,57 @@ describe("Planning the runners for a pull request's specs", () => {
     });
   });
 
-  it("Confirm specs still too many run only the ones the change adds or changes", async () => {
+  it("Confirm specs still too many run the ones the change adds or changes and as many mapped ones as fit", async () => {
     expect(await plan({ own: 100 }, { n: 700, m: 500 }, { z: 5 })).toEqual({
-      specs: [spec("own")],
-      shards: 1,
-      left: ["m", "n", "z"].map(spec),
+      specs: ["n", "own"].map(spec),
+      shards: 3,
+      left: ["m", "z"].map(spec),
+    });
+  });
+
+  it("Confirm the mapped specs are taken in the order given, and one that doesn't fit is skipped for a later one that does", async () => {
+    // The two from above, the other way round.
+    expect(await plan({ own: 100 }, { m: 500, n: 700 })).toEqual({
+      specs: ["m", "own"].map(spec),
+      shards: 2,
+      left: [spec("n")],
+    });
+    expect(await plan({ own: 100 }, { z: 700, a: 500, k: 400, b: 1 })).toEqual({
+      specs: ["k", "own", "z"].map(spec),
+      shards: 4,
+      left: ["a", "b"].map(spec),
+    });
+  });
+
+  it("Confirm a mapped spec that runs alone needs room for twice its tests", async () => {
+    expect(
+      await plan({ own: 100 }, { "a.alone": 551, b: 10, "c.alone": 545, d: 1 }),
+    ).toEqual({
+      specs: ["b", "c.alone", "own"].map(spec),
+      shards: 4,
+      left: ["a.alone", "d"].map(spec),
+    });
+  });
+
+  it("Confirm too many mapped specs fill the runners when the change adds or changes none", async () => {
+    expect(await plan({}, { a: 700, b: 600, c: 500 }, { z: 1 })).toEqual({
+      specs: ["a", "c"].map(spec),
+      shards: 4,
+      left: ["b", "z"].map(spec),
+    });
+    // Alone, a single one can be too many.
+    expect(await plan({}, { a: 1201 })).toEqual({
+      specs: [],
+      shards: 0,
+      left: [spec("a")],
+    });
+  });
+
+  it("Confirm a changed spec that the map picks too is counted once", async () => {
+    expect(await plan({ own: 700 }, { own: 700, a: 500, b: 1 })).toEqual({
+      specs: ["a", "own"].map(spec),
+      shards: 4,
+      left: [spec("b")],
     });
   });
 
@@ -1085,6 +1221,54 @@ describe("The ci workflow", () => {
     }
   });
 
+  it("Confirm the changed specs' job says in its name how many spec files were left to the merge queue, and nothing extra when none were", () => {
+    const { jobs } = workflow("ci.yml");
+    const changed = [...jobs.values()].find((job) =>
+      job.includes("needs.e2e-plan.outputs.specs"),
+    )!;
+    const { browser_checks: checks } = JSON.parse(read("agency.json"));
+    // The name as GitHub works it out.
+    const shown = (left: string) =>
+      (jobName(changed) ?? "").replace(
+        /\$\{\{([\s\S]*?)\}\}/g,
+        (_, expression: string) =>
+          String(
+            new Function(
+              "plan",
+              "matrix",
+              "total",
+              "format",
+              `return (${expression
+                .replaceAll("needs.e2e-plan", "plan")
+                .replaceAll("strategy.job-total", "total")
+                // Two in a row are one, in YAML's own single quotes.
+                .replace(
+                  /(?<=[\w ])''(?=[\w,{])|(?<=[\w}])''(?=[\w ,)])/g,
+                  "'",
+                )});`,
+            )(
+              { outputs: { left, shards: "[1,2,3]" } },
+              { shard: 1 },
+              3,
+              (text: string, ...values: unknown[]) =>
+                text.replace(/\{(\d+)\}/g, (__, n) =>
+                  String(values[Number(n)]),
+                ),
+            ),
+          ),
+      );
+    expect(shown("0")).toBe("e2e (changed specs 1/3)");
+    for (const left of ["1", "190"]) {
+      const name = shown(left);
+      expect(name).toMatch(/^e2e \(changed specs 1\/3\b.*\)$/);
+      expect(name).toMatch(new RegExp(`\\b${left}\\b.*merge queue`));
+      expect(name, "agency.json knows it as a browser job").toMatch(
+        new RegExp(checks.ran),
+      );
+      expect([NONE_RAN, NONE_PICKED]).not.toContain(name);
+    }
+  });
+
   it("Confirm agency.json tells the browser jobs that ran, the specs left out and the spec files apart", () => {
     const { browser_checks: checks } = JSON.parse(read("agency.json")) as {
       browser_checks?: Record<"ran" | "left_out" | "specs", string>;
@@ -1355,6 +1539,29 @@ describe("The map from app folders and shared files to specs", () => {
     expect(got.specs).toContain(spec("events"));
     expect(got.unmapped).toEqual([]);
   });
+
+  it.each([
+    [
+      "the sheet that shares a calendar",
+      "app/(app)/(shell)/events/share-calendar.tsx",
+      ["calendar-sharing", "calendar-settings", "calendar-edit-access"],
+    ],
+    // Hundreds of specs import it, far more than the runners can take.
+    [
+      "the calendars on the server",
+      "server/calendars.ts",
+      ["calendar-sharing"],
+    ],
+  ])(
+    "Confirm a change to %s picks the specs that open it",
+    async (_, file, features) => {
+      expect(existsSync(at(file)), `${file} exists`).toBe(true);
+      const { mappedSpecs } = await planner();
+      const got = mappedSpecs([file], load(), specFiles());
+      expect(got.specs).toEqual(expect.arrayContaining(features.map(spec)));
+      expect(got.unmapped).toEqual([]);
+    },
+  );
 
   it("Confirm a changed shared file named in the map picks its features' specs, and one beside it that isn't named picks nothing and isn't reported", async () => {
     const { mappedSpecs } = await planner();
