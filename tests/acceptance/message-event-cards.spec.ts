@@ -244,10 +244,15 @@ test("Confirm a card for someone in line says there's room and offers Sign up, n
     spots: { taken: 20, limit: 20 },
     standing: { is: "waiting", place: 4 },
   });
-  await answerWith(page, [withRoom, full]);
+  const opens = "Tue, Mar 16 at 5:00 PM";
+  const early = madeUp(3, {
+    standing: { is: "waiting", place: 4, opens },
+  });
+  await answerWith(page, [withRoom, full, early]);
   await page.goto(PAGE);
   await share(page, withRoom);
   await share(page, full);
+  await share(page, early);
   const cardOf = (event: SharedEvent) =>
     log(page)
       .locator("[data-row]")
@@ -285,6 +290,19 @@ test("Confirm a card for someone in line says there's room and offers Sign up, n
   ).toBeVisible();
   await expect(cardOf(full).getByText(ROOM)).toHaveCount(0);
   await expect(button(cardOf(full), "Sign up")).toHaveCount(0);
+
+  // In line before sign-ups open: their place, then when they open.
+  const inLine = cardOf(early).getByText("You're 4th in line", { exact: true });
+  const when = cardOf(early).getByText(`Sign-ups open ${opens}.`, {
+    exact: true,
+  });
+  await expect(inLine).toBeVisible();
+  await expect(when).toBeVisible();
+  expect((await when.boundingBox())!.y).toBeGreaterThan(
+    (await inLine.boundingBox())!.y,
+  );
+  await expect(cardOf(early).getByText(ROOM)).toHaveCount(0);
+  await expect(button(cardOf(early), "Sign up")).toHaveCount(0);
   await checkAccessibility(page);
   await shot(page, testInfo, "event-card-waiting-with-room");
 });

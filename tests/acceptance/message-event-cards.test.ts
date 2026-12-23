@@ -426,7 +426,35 @@ describe("where the member stands", () => {
       is: "not-for-you",
     });
     expect(await standing({ ...some }, mine)).toEqual({ is: "signed-up" });
-    expect(await standing({ ...later }, mine)).toEqual({
+    // A place comes before when sign-ups open: someone can be added early, or
+    // the opening moved later.
+    expect(await standing({ ...later }, mine)).toEqual({ is: "signed-up" });
+    expect(
+      await standing({ ...later, attendanceLimit: 2 }, async (id) => {
+        await taken(id);
+        await w.wait(
+          id,
+          me.id,
+          "2027-03-09T20:00:00Z",
+          new Date("2027-03-11T00:00:00Z"),
+        );
+      }),
+    ).toEqual({ is: "held" });
+    // In line before then they're told when it opens, and nothing about room,
+    // though a spot is free.
+    expect(
+      await standing({ ...later, attendanceLimit: 2 }, (id) =>
+        w.wait(id, me.id, "2027-03-09T20:00:00Z"),
+      ),
+    ).toEqual({ is: "waiting", place: 1, opens: "Tue, Mar 16 at 5:00 PM" });
+    expect(
+      await standing({ ...later, attendanceLimit: 1 }, async (id) => {
+        await taken(id);
+        await w.wait(id, others[1]!.id, "2027-03-08T20:00:00Z");
+        await w.wait(id, me.id, "2027-03-09T20:00:00Z");
+      }),
+    ).toEqual({ is: "waiting", place: 2, opens: "Tue, Mar 16 at 5:00 PM" });
+    expect(await standing({ ...later })).toEqual({
       is: "not-open",
       opens: "Tue, Mar 16 at 5:00 PM",
     });
