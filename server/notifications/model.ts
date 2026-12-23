@@ -155,3 +155,9 @@ export const KEEP_MONTHS = 12;
 
 /** Where a notification that is unknown, or isn't the member's, sends them: the proxy answers it with HQ's not found page. */
 export const NOTIFICATION_GONE = "/notifications/gone";
+
+/**
+ * The step that records that a push with devices still to try has reached one.
+ * A device's own step is done too when the push service refused it for good.
+ */
+export const PUSH_REACHED = "reached";
