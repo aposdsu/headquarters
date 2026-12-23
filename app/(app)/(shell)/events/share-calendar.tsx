@@ -319,9 +319,10 @@ function Subscribe({
       <h3 className={TYPE.sectionTitle}>Subscribe</h3>
       {!addresses ? (
         <p className={cn("text-fg-muted", TYPE.small)}>
-          {/* Placeholder copy, not yet worded by the designer. */}
-          HQ is still making this calendar in Google. Its addresses show here
-          once it&apos;s there.
+          {sharing.opening
+            ? "HQ is still opening this calendar in Google. Its links show here when it's ready."
+            : // Placeholder copy, not yet worded by the designer.
+              "HQ is still making this calendar in Google. Its addresses show here once it's there."}
         </p>
       ) : (
         <>

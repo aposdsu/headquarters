@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { draftKey } from "@/lib/drafts";
 import { forgetMember } from "@/lib/leave";
+import { startBrowserPostHog } from "@/lib/posthog";
 
 const DRAFT = draftKey("group-email-draft", "member-1");
 
@@ -86,4 +87,17 @@ test("drops a draft stored while push was ending", async () => {
   });
   await forgetMember();
   expect(localStorage.length).toBe(0);
+});
+
+test("has PostHog take the next visit for someone new, its device ID too", async () => {
+  const posthog = { init: vi.fn(), reset: vi.fn() };
+  await startBrowserPostHog({
+    config: { apiKey: "key", apiHost: "https://posthog.test", options: {} },
+    ready: Promise.resolve(),
+    load: async () => posthog,
+  });
+  vi.stubGlobal("document", { cookie: "" });
+  pushOn(async () => true);
+  await forgetMember();
+  expect(posthog.reset).toHaveBeenCalledWith(true);
 });

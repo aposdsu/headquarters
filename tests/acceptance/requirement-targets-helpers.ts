@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { accountTypes } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
@@ -88,3 +88,11 @@ export async function makeRequirement(
 
 export const requiredAmountsTab = (page: Page) =>
   click(page.getByRole("tab", { name: /^Required amounts/ }));
+
+/**
+ * A row of the "Save new required amounts?" dialog, by the words it starts
+ * with: a type's row and the row for the types that build on it hold the same
+ * type name, so the row is matched from its beginning.
+ */
+export const amountRow = (dialog: Locator, start: string) =>
+  dialog.getByRole("listitem").filter({ hasText: new RegExp(`^${start}`) });

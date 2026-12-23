@@ -1,6 +1,6 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
@@ -11,18 +11,21 @@ import { TYPE } from "@/components/ui/type";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { fullAppName } from "@/lib/app-name";
 import { prepareLogo } from "@/lib/prepare-logo";
+import { looksLikeEmail } from "@/lib/sign-in";
 import { US_TIME_ZONES } from "@/lib/time-zones";
 import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
 import { saveGeneral, startLogoUpload } from "../../actions";
 
-// Settings › Chapter › General: name, time zone, logo, color and Google
-// Workspace domain. The logo uploads as soon as it's chosen and is kept only
+// Settings › Chapter › General: name, address for replies, time zone, logo,
+// color and Google Workspace domain. The logo uploads as soon as it's chosen and is kept only
 // when the form is saved, so Cancel keeps the old one.
 
 type Fields = {
   name: string;
+  /** Where replies to HQ's emails go; empty for the sending account. */
+  contactEmail: string;
   timeZone: string;
   color: string;
   workspaceDomain: string;
@@ -47,12 +50,15 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 // their own, so the logo belongs to the nil id.
 const CHAPTER = "00000000-0000-0000-0000-000000000000";
 
-function check({ name, color, workspaceDomain }: Fields): Errors {
+function check({ name, contactEmail, color, workspaceDomain }: Fields): Errors {
   const errors: Errors = {};
   const trimmed = name.trim();
   if (!trimmed) errors.name = "Enter the chapter's name.";
   else if (trimmed.length > 24) {
     errors.name = "Keep the name to 24 characters or fewer.";
+  }
+  if (contactEmail.trim() && !looksLikeEmail(contactEmail.trim())) {
+    errors.contactEmail = "Enter an email address, like name@example.com.";
   }
   if (!COLOR.test(color.trim())) errors.color = "Enter a color like #003087.";
   const domain = normalizeDomain(workspaceDomain);
@@ -65,6 +71,7 @@ function check({ name, color, workspaceDomain }: Fields): Errors {
 export function GeneralForm({
   requirements,
   saved,
+  sendingEmail,
   logoUrl,
   otherZones,
   accountsOnDomain,
@@ -72,6 +79,8 @@ export function GeneralForm({
   /** The requirements switch is on, so its section shows and is saved. */
   requirements: boolean;
   saved: Fields;
+  /** The account HQ sends from, where replies go while the field is empty. */
+  sendingEmail: string | null;
   /** How many position accounts are on the saved Workspace domain. */
   accountsOnDomain: number;
   logoUrl: string | null;
@@ -83,6 +92,8 @@ export function GeneralForm({
   const [logo, setLogo] = useState<Logo>({ kind: "saved" });
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const [saving, setSaving] = useState(false);
+  // The address for replies as last saved, to tell when it changes.
+  const [replies, setReplies] = useState(saved.contactEmail);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [confirmDomain, setConfirmDomain] = useState(false);
@@ -174,9 +185,9 @@ export function GeneralForm({
     const found = check(fields);
     setChecked(true);
     setErrors(found);
-    const first = (["name", "color", "workspaceDomain"] as const).find(
-      (k) => found[k],
-    );
+    const first = (
+      ["name", "contactEmail", "color", "workspaceDomain"] as const
+    ).find((k) => found[k]);
     if (first) {
       const id = first === "workspaceDomain" ? "workspace-domain" : first;
       document.getElementById(id)?.focus();
@@ -192,10 +203,12 @@ export function GeneralForm({
 
   async function save() {
     setSaving(true);
+    const contactEmail = fields.contactEmail.trim();
     try {
       const result = await within15s(
         saveGeneral({
           name: fields.name.trim(),
+          contactEmail: contactEmail || null,
           timeZone: fields.timeZone,
           color: fields.color.trim(),
           workspaceDomain: domain || null,
@@ -205,14 +218,26 @@ export function GeneralForm({
         }),
       );
       if (result.ok) {
-        setFields((current) => ({ ...current, workspaceDomain: domain }));
+        setFields((current) => ({
+          ...current,
+          contactEmail,
+          workspaceDomain: domain,
+        }));
         setLogo({ kind: "saved" });
         setChecked(false);
-        toast.success("Saved.");
+        // Named, so a slip in the address shows.
+        const goTo = contactEmail || sendingEmail;
+        toast.success(
+          contactEmail !== replies && goTo
+            ? `Saved. Replies go to ${goTo}.`
+            : "Saved.",
+        );
+        setReplies(contactEmail);
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
         setErrors({
           name: f.name?.[0],
+          contactEmail: f.contactEmail?.[0],
           timeZone: f.timeZone?.[0],
           color: f.color?.[0],
           workspaceDomain: f.workspaceDomain?.[0],
@@ -268,6 +293,37 @@ export function GeneralForm({
               onChange={(e) => set("name")(e.target.value)}
               autoComplete="off"
               className={fieldClass(errors.name)}
+            />
+          )}
+        </Field>
+
+        <Field
+          id="contactEmail"
+          label="Address for replies"
+          optional
+          hint="When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn't change with each term."
+          error={errors.contactEmail}
+          below={
+            !fields.contactEmail.trim() &&
+            sendingEmail && (
+              <span className="flex gap-2 text-attention-fg">
+                <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
+                <span className="min-w-0 break-words">
+                  Replies go to {sendingEmail}, where nobody may read them.
+                </span>
+              </span>
+            )
+          }
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="email"
+              value={fields.contactEmail}
+              onChange={(e) => set("contactEmail")(e.target.value)}
+              placeholder="officers@yourchapter.org"
+              autoComplete="off"
+              className={fieldClass(errors.contactEmail)}
             />
           )}
         </Field>

@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import type { Action } from "@/server/actions/define";
+import type { Action, ActionOptions } from "@/server/actions/define";
 import {
   addHolders,
   addPositionOverride,
@@ -18,13 +18,19 @@ import {
   updateGroup,
 } from "@/server/actions/groups";
 import { getDb } from "@/server/db";
+import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getRequestActor } from "@/server/request";
 
 // Groups and positions' Server Actions: each calls its action for whoever is
-// signed in (the actions hold every rule), then refreshes the page.
+// signed in (the actions hold every rule), then refreshes the page. The ones
+// that can ask to check an address say which are `checked`.
 
-async function run<T>(action: Action<T>, input: unknown) {
-  const result = await action(getDb(), await getRequestActor(), input);
+async function run<T>(
+  action: Action<T>,
+  input: unknown,
+  options?: ActionOptions,
+) {
+  const result = await action(getDb(), await getRequestActor(), input, options);
   if (result.ok) refresh();
   return result;
 }
@@ -37,10 +43,14 @@ export const renameOnePosition = async (input: unknown) =>
   run(renamePosition, input);
 export const removePosition = async (input: unknown) =>
   run(deletePosition, input);
-export const assignPositions = async (input: unknown) =>
-  run(setPositionHolders, input);
-export const addPositionHolders = async (input: unknown) =>
-  run(addHolders, input);
+export const assignPositions = async (
+  input: unknown,
+  checked: CheckedAddress[] = [],
+) => run(setPositionHolders, input, askAbout(checked));
+export const addPositionHolders = async (
+  input: unknown,
+  checked: CheckedAddress[] = [],
+) => run(addHolders, input, askAbout(checked));
 export const removePositionHolder = async (input: unknown) =>
   run(removeHolder, input);
 export const saveAccount = async (input: unknown) =>
