@@ -83,7 +83,11 @@ function OpenEditMember({
       if (Object.keys(changed).length > result.linked.length) {
         toast.success("Saved.");
       }
+      // Going Back shows this form as it was left, so the next change starts
+      // from what's saved now.
       setDraft({});
+      setMadeFrom({});
+      setFailure(null);
       router.push("/members/manage");
     } catch {
       // Placeholder copy, not yet worded by the designer.

@@ -1,8 +1,9 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { asSent, EventForm } from "@/app/(app)/(shell)/events/event-form.tsx";
 import { loadFormData } from "@/app/(app)/(shell)/events/form-data.ts";
+import { TooltipProvider } from "@/components/ui/tooltip.tsx";
 import { createEvent } from "@/server/actions/events.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
@@ -23,7 +24,21 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/(app)/_shell/page-frame", () => ({
   Page: ({ children }: { children: unknown }) => children,
 }));
-vi.mock("@/app/(app)/(shell)/events/actions", () => ({}));
+// Everything the form and what it draws import: a name left out throws.
+vi.mock("@/app/(app)/(shell)/events/actions", () => ({
+  create: vi.fn(),
+  update: vi.fn(),
+  link: vi.fn(),
+  unlink: vi.fn(),
+  linkPreview: vi.fn(),
+  startImageUpload: vi.fn(),
+  finishImageUpload: vi.fn(),
+  cancel: vi.fn(),
+  describeCancel: vi.fn(),
+  describeDelete: vi.fn(),
+  remove: vi.fn(),
+  freeTime: vi.fn(),
+}));
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let memberId: string;
@@ -67,7 +82,15 @@ const LABEL = "Credit for drivers";
 it("asks for drivers' credit while carpools are on, and not while they're off", async () => {
   const draw = async () =>
     renderToStaticMarkup(
-      createElement(EventForm, await loadFormData(t.db, await access(), null)),
+      // The app's shell gives every page this.
+      createElement(
+        TooltipProvider,
+        {} as ComponentProps<typeof TooltipProvider>,
+        createElement(
+          EventForm,
+          await loadFormData(t.db, await access(), null),
+        ),
+      ),
     );
   await carpools("everyone");
   expect(await draw()).toContain(LABEL);

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
+import { errorPage } from "../../../_shell/failed";
 import { Page } from "../../../_shell/page-frame";
 
-export default function PageThrew() {
+export default errorPage(function PageThrew() {
   return (
     <Page title="Error check" width="reading">
       <Flash
@@ -20,4 +21,4 @@ export default function PageThrew() {
       </Flash>
     </Page>
   );
-}
+});

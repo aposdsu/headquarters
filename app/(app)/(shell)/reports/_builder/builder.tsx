@@ -11,7 +11,13 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type CSSProperties,
+} from "react";
 import { toast } from "sonner";
 import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -109,6 +115,17 @@ function OpenBuilder({
 }) {
   const router = useRouter();
   const wide = useMedia(TABLET_UP);
+  // On phones the count sticks right under the view switch, which sticks under
+  // the app bar and grows with the text size.
+  const switchRow = useRef<HTMLDivElement>(null);
+  const [switchHeight, setSwitchHeight] = useState(46);
+  useEffect(() => {
+    const row = switchRow.current;
+    if (!row) return;
+    const sizes = new ResizeObserver(() => setSwitchHeight(row.offsetHeight));
+    sizes.observe(row);
+    return () => sizes.disconnect();
+  }, [wide]);
   const [data, setData] = useState(initialData);
   const [definition, setDefinition] = useState(initial);
   // Columns a shared report has that this viewer can't see.
@@ -527,7 +544,10 @@ function OpenBuilder({
         </div>
       )}
       {!wide && (
-        <div className="sticky top-14 z-10 mt-3 bg-canvas py-1 [@media(max-height:499px)]:top-0">
+        <div
+          ref={switchRow}
+          className="sticky top-(--app-bar) z-10 mt-3 bg-canvas py-1"
+        >
           {viewSwitch}
         </div>
       )}
@@ -566,9 +586,10 @@ function OpenBuilder({
           aria-busy={loading}
           // On phones a control reached from below stops clear of the two rows
           // that stick under the app bar, or at the top of a short window.
-          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24 max-md:[&_:is(a,button)]:scroll-mt-24"
+          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24 max-md:[&_:is(a,button)]:scroll-mt-[calc(var(--view-switch)+3rem)]"
+          style={{ "--view-switch": `${switchHeight}px` } as CSSProperties}
         >
-          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[102px] max-md:z-10 max-md:[@media(max-height:499px)]:top-[46px]">
+          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[calc(var(--app-bar)+var(--view-switch))] max-md:z-10">
             <h2
               id="report-box"
               className={cn(TYPE.sectionTitle, "tabular-nums")}

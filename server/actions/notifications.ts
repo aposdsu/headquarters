@@ -2,9 +2,11 @@ import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import { notificationSeen, notifications } from "../db/schema.ts";
-import { effects } from "../notifications/effects.ts";
+import { effects, taskOfReminder } from "../notifications/effects.ts";
 import { NOTIFICATION_ACTIONS } from "../notifications/model.ts";
+import { removeTaskButtons, TASK_KINDS } from "../task-notices.ts";
 import { defineAction, NotFound } from "./define.ts";
+import { whyNotTickable, type NotTickable } from "./tasks.ts";
 
 // A member's own notifications. Marking read is a change like any
 // other, so it goes through an action with its audit entry; the page asks
@@ -68,7 +70,8 @@ export const markNotificationsRead = defineAction({
  * Uses one of a row's buttons, once: it marks the notification read and
  * records which button, so the row shows what happened instead of the
  * buttons. "Mark as done" on a task that's done already changes nothing and
- * still answers that it's done. What the button does besides that is registered by whatever
+ * still answers that it's done. On one that can't be marked done by them
+ * anymore, it takes the button off and answers why. What the button does besides that is registered by whatever
  * sends the notification (server/notifications/effects.ts).
  */
 export const actOnNotification = defineAction({
@@ -79,7 +82,40 @@ export const actOnNotification = defineAction({
   }),
   permission: "any-member",
   feature: "notifications",
-  run: async ({ tx, actor, input }) => {
+  run: async ({
+    tx,
+    actor,
+    input,
+  }): Promise<{
+    id: string;
+    kind: string;
+    changed: boolean;
+    /** Why "Mark as done" can't work for this task anymore; its buttons are gone. */
+    gone?: NotTickable;
+  }> => {
+    if (input.action === "mark-done") {
+      const [asked] = await tx
+        .select({
+          id: notifications.id,
+          kind: notifications.kind,
+          href: notifications.href,
+        })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.id, input.id),
+            eq(notifications.memberId, actor.memberId),
+            inArray(notifications.kind, TASK_KINDS),
+            isNull(notifications.actionDone),
+          ),
+        );
+      const taskId = asked && taskOfReminder(asked.href);
+      const gone = taskId && (await whyNotTickable(tx, taskId, actor.memberId));
+      if (gone) {
+        await removeTaskButtons(tx, taskId, actor.memberId);
+        return { id: asked.id, kind: asked.kind, changed: false, gone };
+      }
+    }
     // Taking the row in one statement, so two taps do it once.
     const [row] = await tx
       .update(notifications)

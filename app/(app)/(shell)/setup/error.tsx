@@ -1,8 +1,5 @@
 "use client";
 
-import { PageFailed } from "../members/states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// A setup page that failed to load. The shell around it still works.
-export default function SetupFailed({ retry }: { retry: () => void }) {
-  return <PageFailed title="Setup checklist" retry={retry} />;
-}
+export default pageFailed("Setup checklist");
