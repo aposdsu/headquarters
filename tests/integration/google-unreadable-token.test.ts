@@ -568,11 +568,10 @@ it.each(["Google connection", "System"])(
     await queueWork();
     await deliver(server(OTHER_KEY));
     const published: unknown[] = [];
-    let answer: (() => Promise<void>) | undefined;
     request.qstash = {
       publish: async (message: unknown) => {
         published.push(message);
-        await answer?.();
+        throw new Error("QStash is down.");
       },
     };
     const open = async () => {
@@ -587,8 +586,7 @@ it.each(["Google connection", "System"])(
       return request.after[0]!;
     };
 
-    // QStash refuses, or never answers.
-    answer = () => Promise.reject(new Error("QStash is down."));
+    // Nothing is asked while the page is made, so a slow QStash can't hold it up.
     const ask = await open();
     expect(published).toHaveLength(0);
     await ask();
