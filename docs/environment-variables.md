@@ -278,12 +278,12 @@ They're Production only, because previews don't send email or change calendars.
 3. Redeploy, then check with a real email: ask for a password reset for your own account and wait for it to arrive. **Settings › Google connection** can't tell you, because it says "Connected" even when the secret is wrong.
 4. Back in Google, press **Disable** on the old secret, and check with another email. Then delete it.
 
-Making a new **client** instead of a new secret changes the ID as well. All three accounts then have to be connected again.
+Making a new **client** instead of a new secret changes the ID as well, and all three accounts then have to be connected again. Before changing the ID, do steps 1 and 2 of replacing `GOOGLE_TOKEN_ENCRYPTION_KEY` below, so the app offers **Reconnect** afterwards.
 
 **To replace `GOOGLE_TOKEN_ENCRYPTION_KEY`, only if it has leaked:** the order matters. The app offers to connect an account again only once it knows the old connection has ended, and it can't find that out after the key has changed.
 
 1. Leave the old key in place. Sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. Email, calendars and shared file uploads stop.
-2. In the app, open **Settings › Google connection** and wait until each account shows **Disconnected**. That happens the next time the app tries to use it, so ask for a password reset email, change an event and upload a shared file.
+2. In the app, open **Settings › Google connection** and wait until each account shows **Disconnected**. That happens the next time the app tries to use it, so ask for a password reset email, upload a shared file (it will fail, as it should), and change an approved event that's on one of the chapter's calendars. The event only counts while the `google-calendars` switch is on.
 3. Make a new random value, save it in Vercel and in the password manager, and redeploy.
 4. Press **Reconnect** beside each account. Email and calendar changes that were waiting go out.
 
