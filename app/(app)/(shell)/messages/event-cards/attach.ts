@@ -1,5 +1,5 @@
 import type { MessagesModel, State } from "../model";
-import { ADDRESS, eventCards } from "./store";
+import { ADDRESS, eventCards, inTime } from "./store";
 
 // The event that goes with what's being written in each chat. The model keeps
 // it, so the box is drawn with it and it's there when the member comes back.
@@ -11,8 +11,8 @@ export type Attached = {
   title: string | null;
   /** The address it was pasted as, which comes back when it's taken off. */
   address: string | null;
-  /** Someone in the chat can't see it. */
-  someCannot: boolean;
+  /** Who in the chat can see it. Null until HQ has said. */
+  seenBy: "everyone" | "some" | "unknown" | null;
 };
 
 type Writing = {
@@ -37,11 +37,11 @@ function keep(model: MessagesModel, chatId: string, change: Partial<Writing>) {
 export function attach(
   model: MessagesModel,
   chatId: string,
-  one: Omit<Attached, "someCannot">,
+  one: Omit<Attached, "seenBy">,
 ) {
-  keep(model, chatId, { attached: { ...one, someCannot: false } });
+  keep(model, chatId, { attached: { ...one, seenBy: null } });
   eventCards.look(one.id);
-  void whoCannot(model, chatId, one.id);
+  void askWhoSees(model, chatId, one.id);
 }
 
 /** Takes it off. The address it came from is a plain link from then on. */
@@ -58,16 +58,18 @@ export const sent = (model: MessagesModel, chatId: string) =>
   keep(model, chatId, NOTHING);
 
 /** Finds out whether some people in the chat can't see the event. */
-async function whoCannot(model: MessagesModel, chatId: string, event: string) {
+async function askWhoSees(model: MessagesModel, chatId: string, event: string) {
   const people = model.state.rooms[chatId]?.people.map((p) => p.memberId) ?? [];
   const answer = await fetch(ADDRESS, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ event, people }),
+    signal: inTime(),
   })
     .then((r) => (r.ok ? (r.json() as Promise<{ everyone: boolean }>) : null))
     .catch(() => null);
   const { attached } = writingIn(model.state, chatId);
-  if (answer?.everyone === false && attached?.id === event)
-    keep(model, chatId, { attached: { ...attached, someCannot: true } });
+  if (attached?.id !== event) return;
+  const seenBy = !answer ? "unknown" : answer.everyone ? "everyone" : "some";
+  keep(model, chatId, { attached: { ...attached, seenBy } });
 }

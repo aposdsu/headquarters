@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createEventCards } from "@/app/(app)/(shell)/messages/event-cards/store";
+import {
+  attach,
+  writingIn,
+} from "@/app/(app)/(shell)/messages/event-cards/attach";
+import {
+  createEventCards,
+  eventCards,
+} from "@/app/(app)/(shell)/messages/event-cards/store";
+import { createModel } from "@/app/(app)/(shell)/messages/model";
 import type { SharedEvent } from "@/lib/messages/shared-event";
 
 // When a tab reads the events on its cards, and what it keeps.
@@ -22,7 +30,17 @@ beforeEach(() => {
   vi.useFakeTimers();
   clock = 1_000;
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** A request that ends only when its time is up. */
+const neverAnswers = (_: unknown, init?: RequestInit) =>
+  new Promise<Response>((_, fail) =>
+    init?.signal?.addEventListener("abort", () => fail(init.signal!.reason)),
+  );
 
 function cards(
   answer: (ids: string[]) => string[] | "fails" = (ids) => [
@@ -122,6 +140,54 @@ describe("reading the events on cards", () => {
     expect(store.get("e2")!.event!.overlaps).toBe("Study night");
   });
 
+  it("takes a read that never answers as failed after 15 seconds, and asks at the next look", async () => {
+    const limits: { ms: number; limit: AbortController }[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const limit = new AbortController();
+      limits.push({ ms, limit });
+      return limit.signal;
+    });
+    const fetched = vi.fn(neverAnswers);
+    vi.stubGlobal("fetch", fetched);
+    const store = createEventCards();
+    store.look("e1");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(store.get("e1")).toBeUndefined();
+    expect(limits.map(({ ms }) => ms)).toEqual([15_000]);
+    limits[0]!.limit.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.get("e1")).toEqual({ event: null, readAt: null });
+    store.look("e1");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores answers that come after it's cleared, and reads the same event afresh", async () => {
+    const waiting: ((response: Response) => void)[] = [];
+    const store = createEventCards({
+      read: () => new Promise((answer) => waiting.push(answer)),
+    });
+    const settle = () => vi.advanceTimersByTimeAsync(200);
+    const says = (title: string) =>
+      new Response(`${JSON.stringify({ events: [event("e1", { title })] })}\n`);
+    store.look("e1");
+    await settle();
+    store.clear();
+    store.look("e1");
+    await settle();
+    expect(waiting).toHaveLength(2);
+    waiting[0]!(says("Before"));
+    await settle();
+    expect(store.get("e1")).toBeUndefined();
+    waiting[1]!(says("After"));
+    await settle();
+    expect(store.get("e1")!.event!.title).toBe("After");
+
+    store.clear();
+    store.put(event("e1"));
+    expect(store.get("e1")).toBeUndefined();
+  });
+
   it("shows what the member just did without asking, and forgets everything when it's cleared", async () => {
     const { store, asked, settle } = cards();
     store.look("e1");
@@ -133,5 +199,45 @@ describe("reading the events on cards", () => {
     await settle();
     expect(asked).toHaveLength(1);
     expect(store.get("e1")).toBeUndefined();
+  });
+});
+
+describe("the event about to be sent", () => {
+  const seenBy = async (answers: typeof fetch) => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      expect(ms).toBe(15_000);
+      const limit = new AbortController();
+      setTimeout(() => limit.abort(), ms);
+      return limit.signal;
+    });
+    vi.stubGlobal("fetch", answers);
+    const model = createModel();
+    attach(model, "c1", { id: "e1", title: "Beach cleanup", address: null });
+    const says = () => writingIn(model.state, "c1").attached!.seenBy;
+    expect(says()).toBeNull();
+    await vi.advanceTimersByTimeAsync(15_000);
+    eventCards.clear();
+    return says();
+  };
+
+  it("knows whether everyone in the chat can see it", async () => {
+    expect(await seenBy(async () => Response.json({ everyone: true }))).toBe(
+      "everyone",
+    );
+    expect(await seenBy(async () => Response.json({ everyone: false }))).toBe(
+      "some",
+    );
+  });
+
+  it("says it doesn't know when HQ refuses, can't be reached or never answers", async () => {
+    expect(await seenBy(async () => new Response(null, { status: 500 }))).toBe(
+      "unknown",
+    );
+    expect(
+      await seenBy(async () => {
+        throw new Error("No connection.");
+      }),
+    ).toBe("unknown");
+    expect(await seenBy(neverAnswers)).toBe("unknown");
   });
 });

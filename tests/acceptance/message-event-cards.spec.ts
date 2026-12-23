@@ -284,6 +284,37 @@ test("Confirm /event opens Share an event with what was typed after it, and Back
   await expect(box(page)).toBeVisible();
 });
 
+test("Confirm Share an event that gets no answer ends in Try again, and the sender is told when HQ couldn't say who can see the event", async ({
+  page,
+}, testInfo) => {
+  const event = madeUp(1);
+  let answers = false;
+  await page.route(API, async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") return route.fulfill({ status: 500 });
+    if (!request.url().includes("upcoming")) {
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: `${JSON.stringify({ events: [event] })}\n`,
+      });
+    }
+    // The first is never answered.
+    if (answers) return route.fulfill({ json: { events: [event] } });
+    answers = true;
+  });
+  await page.goto(PAGE);
+  await box(page).fill("/event");
+  await click(button(page, "Send"));
+  const again = button(dialog(page), "Try again");
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  await click(again);
+  await click(button(dialog(page), /^Beach cleanup 1/));
+  await expect(
+    page.getByText(/^Couldn't check who in this chat can see this event\./),
+  ).toBeVisible();
+  await shot(page, testInfo, "event-who-sees-unknown");
+});
+
 test("Confirm a look-alike address on another site is only a link", async ({
   page,
 }) => {

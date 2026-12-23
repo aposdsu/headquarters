@@ -15,7 +15,8 @@ import { TextButton } from "../states";
 import { eventIn } from "./address";
 import { attach, detach, writingIn } from "./attach";
 import { useKnown } from "./card";
-import { ADDRESS } from "./store";
+import { eventsOffered } from "./offered";
+import { ADDRESS, inTime } from "./store";
 
 // Adding an event to a message: chosen from the upcoming ones, or by its link.
 
@@ -26,7 +27,7 @@ export function EventAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
   const { text, setText } = box;
   const { attached, plain } = useModel((state) => writingIn(state, chatId));
   const known = useKnown(attached?.id ?? null);
-  const mayAdd = may(chat.you, chat, "add");
+  const mayAdd = eventsOffered() && may(chat.you, chat, "add");
 
   // An event's link becomes the event, unless there's one already.
   useEffect(() => {
@@ -70,14 +71,16 @@ export function EventAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
           </button>
         </div>
       </div>
-      {attached.someCannot && (
+      {(attached.seenBy === "some" || attached.seenBy === "unknown") && (
         <p
           role="status"
           className="flex items-center gap-2 px-4 pt-2 pb-0.5 text-sm text-fg-muted"
         >
           <Lock aria-hidden className="size-4 shrink-0" />
-          Only some people in this chat can see this event. The others get just
-          the link.
+          {attached.seenBy === "some"
+            ? "Only some people in this chat can see this event. The others get just the link."
+            : // Placeholder copy, not yet worded by the designer.
+              "Couldn't check who in this chat can see this event. Anyone who can't gets just the link."}
         </p>
       )}
     </>
@@ -98,7 +101,7 @@ export function ShareEvent({
   const words = useDeferredValue(typed.trim());
 
   const load = useCallback(async () => {
-    const answer = await fetch(`${ADDRESS}?upcoming=1`)
+    const answer = await fetch(`${ADDRESS}?upcoming=1`, { signal: inTime() })
       .then((r) =>
         r.ok ? (r.json() as Promise<{ events: UpcomingEvent[] }>) : null,
       )

@@ -25,6 +25,8 @@ const held = vi.hoisted(() => ({
   memberId: null as string | null,
 }));
 vi.mock("@/server/db", () => ({ getDb: () => held.db }));
+// Only a request can ask it, and what it does has tests of its own.
+vi.mock("@/server/features/page", () => ({ requireFeature: async () => {} }));
 vi.mock("@/server/request", async () => {
   const { loadAccess } = await import("@/server/permissions/check");
   return {
@@ -579,6 +581,33 @@ describe("sharing one", () => {
     ]);
   });
 
+  it("Confirm the plus menu and /event offer an event only to a member who has Events", async () => {
+    const w = await world();
+    held.memberId = (await w.member()).id;
+    const { default: MessagesLayout } = await load(
+      "app/(app)/(shell)/messages/layout.tsx",
+    );
+    const { EventsOffered, offerEvents } = await load(
+      "app/(app)/(shell)/messages/event-cards/offered.tsx",
+    );
+    const { default: part } = await load(
+      "app/(app)/(shell)/messages/_parts/events.tsx",
+    );
+    const offers = async () => {
+      const page = await MessagesLayout({ children: null });
+      const says = page.props.children.find(
+        (child: { type?: unknown } | null) => child?.type === EventsOffered,
+      );
+      offerEvents(says.props.on);
+      return [...(part.plus ?? []), ...(part.commands ?? [])].map(
+        (one: { label?: string; name?: string }) => one.label ?? one.name,
+      );
+    };
+    expect(await offers()).toEqual(["Event", "event"]);
+    await w.turn("events", "off");
+    expect(await offers()).toEqual([]);
+  });
+
   it("Confirm the sender is told when only some people in the chat can see it", async () => {
     const w = await world();
     const me = await w.inCommittee();
@@ -641,15 +670,27 @@ describe("sharing one", () => {
         address,
       });
     }
-    expect(found(`See ${ORIGIN}/events/${id}.`)).toEqual({
-      id,
-      address: `${ORIGIN}/events/${id}`,
-    });
+    for (const text of [
+      `See ${ORIGIN}/events/${id}.`,
+      `It's on (${ORIGIN}/events/${id})`,
+      `“${ORIGIN}/events/${id}”`,
+      `Tomorrow:\n${ORIGIN}/events/${id}`,
+    ]) {
+      expect(found(text), text).toEqual({
+        id,
+        address: `${ORIGIN}/events/${id}`,
+      });
+    }
     for (const text of [
       `https://else.example/events/${id}`,
       `https://hq.example.test.else.example/events/${id}`,
       `https://else.example/hq.example.test/events/${id}`,
       `https://else.example/?to=hq.example.test/events/${id}`,
+      `https://else.example/?${ORIGIN}/events/${id}`,
+      `https://else.example/#${ORIGIN}/events/${id}`,
+      `https://else.example/?a=1&${ORIGIN}/events/${id}`,
+      `https://else.example/?a=1&hq.example.test/events/${id}`,
+      `https://else.example/a:${ORIGIN}/events/${id}`,
       `https://not-hq.example.test/events/${id}`,
       `https://me@hq.example.test/events/${id}`,
       `${ORIGIN}/events/${id}/edit`,

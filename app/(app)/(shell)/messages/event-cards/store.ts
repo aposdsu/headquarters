@@ -9,6 +9,8 @@ import {
 } from "@/lib/messages/shared-event";
 
 export const ADDRESS = "/api/messages/events";
+/** A request that takes longer than this has failed. */
+export const inTime = () => AbortSignal.timeout(15_000);
 /** An answer older than this is read again when its card comes back on screen. */
 const FRESH_MS = 5 * 60_000;
 /** Cards this close together go in one request. */
@@ -23,7 +25,7 @@ export type Known = {
 
 export function createEventCards({
   now = Date.now,
-  read = (address: string) => fetch(address),
+  read = (address: string) => fetch(address, { signal: inTime() }),
 }: {
   now?: () => number;
   read?: (address: string) => Promise<Response>;
@@ -32,6 +34,8 @@ export function createEventCards({
   const wanted = new Set<string>();
   const reading = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** Goes up when the store is cleared, so an answer to an older read is ignored. */
+  let cleared = 0;
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of listeners) listener();
@@ -44,10 +48,12 @@ export function createEventCards({
 
   async function ask(ids: readonly string[]) {
     const settled = new Set<string>();
+    const began = cleared;
     try {
       const response = await read(`${ADDRESS}?ids=${ids.join(",")}`);
       if (!response.ok || !response.body) throw new Error("No answer.");
       for await (const line of linesOf(response.body)) {
+        if (began !== cleared) return;
         const said = JSON.parse(line) as SharedEventsLine;
         if ("events" in said) {
           const found = new Map(said.events.map((e) => [e.id, e]));
@@ -75,6 +81,7 @@ export function createEventCards({
         }
       }
     } catch {
+      if (began !== cleared) return;
       // What was known stays. With nothing known, the link shows.
       const missed = ids.filter((id) => !settled.has(id));
       for (const id of missed) reading.delete(id);
@@ -119,17 +126,19 @@ export function createEventCards({
     },
     /** What the member just did shows at once, without asking again. */
     put(event: SharedEvent) {
-      learn({
-        [event.id]: { event, readAt: known[event.id]?.readAt ?? now() },
-      });
+      const one = known[event.id];
+      // One it doesn't have was there before the store was cleared.
+      if (one) learn({ [event.id]: { ...one, event } });
     },
 
     /** Forgets everything, when Messages leaves the page. */
     clear() {
       if (timer) clearTimeout(timer);
       timer = null;
+      cleared++;
       known = {};
       wanted.clear();
+      reading.clear();
       changed();
     },
   };

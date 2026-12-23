@@ -244,10 +244,13 @@ function SignUp({ event }: { event: SharedEvent }) {
     if (!answer?.ok) {
       failed(
         answer,
-        "Couldn't sign you up. Check your connection and try again.",
+        answer
+          ? // Placeholder copy, not yet worded by the designer.
+            "Couldn't sign you up."
+          : "Couldn't sign you up. Check your connection and try again.",
       );
-      // Something changed since the card was read.
-      if (answer?.error === "invalid-input") eventCards.lookAgain(event.id);
+      // HQ refused, so something changed since the card was read.
+      if (answer) eventCards.lookAgain(event.id);
       return;
     }
     eventCards.put({
