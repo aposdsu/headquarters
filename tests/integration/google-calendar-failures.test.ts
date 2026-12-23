@@ -456,3 +456,89 @@ it("hides the guest list with nothing else in the write, so a new time still rea
     dateTime: "2027-03-02T15:00:00.000Z",
   });
 });
+
+/** What anyone could read of the event on a public calendar, after each call. */
+function watchText(id: string) {
+  const texts: string[] = [];
+  const inner = meddle;
+  meddle = async (call) => {
+    const answer = (await inner?.(call)) ?? (await call.send());
+    for (const c of api.calendars()) {
+      const copy = c.events.get(googleId(id));
+      if (copy && isPublic(c.summary)) texts.push(String(copy.summary));
+    }
+    return answer;
+  };
+  return texts;
+}
+
+it("puts an event on a public calendar with its new details, also when the write after the move fails", async () => {
+  const { id } = await onBoard();
+  watched.ids = [];
+  const open = await calendar("Open", everyone);
+  await settle();
+  const r = await updateEvent(t.db, actor, {
+    ...input(open, "Open house"),
+    id,
+    choseEveryone: true,
+  });
+  expect(r.ok).toBe(true);
+  let moved = false;
+  let failing = true;
+  meddle = ({ method, path }) => {
+    if (path.endsWith("/move")) moved = true;
+    else if (failing && moved && method === "PUT") return failed();
+  };
+  const texts = watchText(id);
+  await deliver();
+  expect(holders(id)).toEqual(["Open"]);
+
+  failing = false;
+  await settle();
+  expect(holders(id)).toEqual(["Open"]);
+  expect(new Set(texts)).toEqual(new Set(["Open house"]));
+});
+
+it("keeps an event on its private calendar while its new details can't be written", async () => {
+  const { id } = await onBoard();
+  const open = await calendar("Open", everyone);
+  await settle();
+  const r = await updateEvent(t.db, actor, {
+    ...input(open, "Open house"),
+    id,
+    choseEveryone: true,
+  });
+  expect(r.ok).toBe(true);
+  meddle = ({ method, path }) =>
+    method === "PUT" && path.includes("/events/") ? failed() : undefined;
+  await deliver();
+  expect(holders(id)).toEqual(["Board"]);
+  expect(watched.seen).toEqual([]);
+
+  meddle = null;
+  watched.ids = [];
+  await settle();
+  expect(holders(id)).toEqual(["Open"]);
+});
+
+it("opens a calendar only once its events have their latest details", async () => {
+  const board = await calendar("Board", onlyMe());
+  const id = await event(board);
+  await settle();
+  await edit(id, board, "Open house");
+  await share(board, everyone);
+  let failing = true;
+  meddle = ({ method, path }) =>
+    failing && method === "PUT" && path.includes("/events/")
+      ? failed()
+      : undefined;
+  const texts = watchText(id);
+  await deliver();
+  await deliver();
+  expect(isPublic("Board")).toBe(false);
+
+  failing = false;
+  await settle();
+  expect(isPublic("Board")).toBe(true);
+  expect(new Set(texts)).toEqual(new Set(["Open house"]));
+});

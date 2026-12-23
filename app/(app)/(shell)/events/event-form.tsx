@@ -878,6 +878,17 @@ function FormBody({
       );
       return;
     }
+    // A date of a series asks which dates the change reaches, and then
+    // anything that's about those dates.
+    if (saved && series) {
+      setAsking(true);
+      return;
+    }
+    await carryOn();
+  }
+
+  /** Asks what needs asking about the dates the change reaches, then saves. */
+  async function carryOn() {
     if (showsOutside) {
       setAskingOutside(true);
       return;
@@ -887,14 +898,13 @@ function FormBody({
 
   async function checkLeftOut() {
     // Narrowing who can sign up asks first, naming who's left out; they
-    // keep their spot. A date of a series asks which dates change first, and
-    // then names who those dates leave out.
-    const leftOut = saved && !series ? newlyLeftOut("this") : [];
+    // keep their spot.
+    const leftOut = saved ? newlyLeftOut(series ? applyTo : "this") : [];
     if (leftOut.length) {
       setConfirming(leftOut);
       return;
     }
-    await carryOn();
+    await send(saved && series ? applyTo : undefined);
   }
 
   const reachedAt = (scope: "this" | "following" | "all", at: number) =>
@@ -936,16 +946,6 @@ function FormBody({
         before(p) &&
         !after(p),
     );
-  }
-
-  async function carryOn() {
-    setConfirming(null);
-    // A date of a series asks which dates the change reaches.
-    if (saved && series) {
-      setAsking(true);
-      return;
-    }
-    await send(undefined);
   }
 
   /** Saves after the list of people the change leaves out was read. */
@@ -1883,9 +1883,7 @@ function FormBody({
                   variant="primary"
                   onClick={() => {
                     setAsking(false);
-                    const leftOut = newlyLeftOut(applyTo);
-                    if (leftOut.length) setConfirming(leftOut);
-                    else void send(applyTo);
+                    void carryOn();
                   }}
                 >
                   Save changes
