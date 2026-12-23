@@ -33,6 +33,7 @@ import {
   gate,
   liveChat,
   liveMember,
+  log,
   madeUpService,
   messagesLink,
   openChat,
@@ -1366,7 +1367,8 @@ test("Confirm a gray line about what someone you blocked did says neither who no
 // whose rows are buttons named by what they say, and "New people see earlier
 // messages" is a switch. "Who's in this chat" opens with what's chosen, and
 // "Save". "Chapter chats" is a button in Message settings, opening a dialog
-// with a button for each chat.
+// with a button for each chat. A sheet opened from the chat's page closes back
+// to that page, so a test goes back to the chat before reading it.
 
 /** A live member whose role holds "Manage chapter chats". */
 async function chatManager() {
@@ -1427,13 +1429,10 @@ async function chooseGroup(page: Page, name: string) {
   await expect(tick.or(picker).first()).toBeVisible();
   if (await tick.count()) return click(tick);
   await click(picker);
-  const sheet = page.getByRole("dialog").last().getByRole("combobox");
-  if (await sheet.count()) await sheet.last().fill(name);
-  else await page.keyboard.type(name);
-  await click(page.getByRole("option", { name: new RegExp(name) }).first());
-  const done = page.getByRole("button", { name: "Done" });
-  if (isPhone(page) && (await done.isVisible())) await click(done);
-  else await page.keyboard.press("Escape");
+  await picker.fill(name);
+  await click(page.getByRole("option", { name: new RegExp(`^${name}\\b`) }));
+  // Closes the results, which would otherwise cover the buttons.
+  await picker.press("Escape");
 }
 
 /** Takes a chosen group out again. */
@@ -1442,10 +1441,11 @@ async function unchooseGroup(page: Page, name: string) {
   const tick = dialog.getByRole("checkbox", {
     name: new RegExp(`^${name}\\b`),
   });
-  if (await tick.count()) return click(tick);
-  await click(
-    dialog.getByRole("button", { name: new RegExp(`Remove.*${name}`) }),
-  );
+  const remove = dialog.getByRole("button", {
+    name: new RegExp(`Remove.*${name}`),
+  });
+  await expect(tick.or(remove).first()).toBeVisible();
+  await click((await tick.count()) ? tick : remove);
 }
 
 async function openNewChapterChat(page: Page) {
@@ -1501,7 +1501,15 @@ async function deleteForEveryone(page: Page, name: string) {
   await click(
     question.getByRole("button", { name: "Delete chat", exact: true }),
   );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await backFromAbout(page);
 }
+
+/** From the chat's page to the chat. */
+const backFromAbout = (page: Page) =>
+  leaveAbout(
+    page.getByRole("region", { name: "About this chat", exact: true }),
+  );
 
 test("Confirm someone with Manage chapter chats makes a chat from New message, seeing how many people it has, and its people have it at once with no way to leave", async ({
   browser,
@@ -1614,6 +1622,8 @@ test("Confirm changing who a chat is for says how many people leave before savin
   );
   await expect(whoRow).toContainText("2 people");
   await a.page.keyboard.press("Escape");
+  await expect(a.page.getByRole("dialog")).toHaveCount(0);
+  await backFromAbout(a.page);
 
   await expect(log(a.page)).toContainText(
     new RegExp(`added ${second} to this chat`),
