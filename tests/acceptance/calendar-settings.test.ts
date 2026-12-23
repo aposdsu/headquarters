@@ -1687,3 +1687,151 @@ describe("Text that Google keeps in its own way", () => {
     expect(await nextDay()).toEqual([]);
   });
 });
+
+describe("A calendar being opened to everyone", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  const pin = async (at: Date) =>
+    (await load("@root/server/clock.ts")).pinClock(at);
+  const openingSince = async (w: World, id: string) =>
+    (await w.db.select().from(w.s.calendars).where(eq(w.s.calendars.id, id)))[0]
+      .openingSince;
+  const googleOf = async (w: World, id: string) => {
+    const [row] = await w.db
+      .select()
+      .from(w.s.calendars)
+      .where(eq(w.s.calendars.id, id));
+    return w.api
+      .calendars()
+      .find((c) => c.id === row.googleCalendarId) as GoogleCalendar;
+  };
+  const setAudience = async (w: World, calendarId: string, kind: string) => {
+    const r = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId,
+      audience: { kind },
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  };
+
+  /** Google, except that the requests picked out are refused. */
+  function refusing(
+    w: World,
+    picked: (url: string, init: RequestInit) => boolean,
+  ) {
+    vi.stubGlobal("fetch", (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (init && picked(url, init))
+        return new Response('{"error":{"code":400}}', { status: 400 });
+      return w.api.fetch(input, init);
+    }) as typeof fetch);
+    return () => vi.stubGlobal("fetch", w.api.fetch);
+  }
+
+  const makingPublic = (url: string, init: RequestInit) =>
+    init.method === "POST" && /\/acl(\?|$)/.test(url);
+
+  /** Deliveries, as QStash's calls make them, until they leave what's left alone. */
+  async function deliverUntilLeftAlone(w: World) {
+    const { processOutbox, DELIVERY_MAX_ATTEMPTS } = await load(
+      "@root/server/jobs/outbox.ts",
+    );
+    const { handlers } = await load("@root/server/jobs/handlers.ts");
+    let result = { processed: 0, failed: 0 };
+    for (let call = 0; call <= DELIVERY_MAX_ATTEMPTS; call++)
+      result = await processOutbox(w.db, handlers, {
+        maxAttempts: DELIVERY_MAX_ATTEMPTS,
+      });
+    expect(result).toEqual({ processed: 0, failed: 0 });
+  }
+
+  it("Confirm a calendar changed to everyone is marked as opening from that moment until Google has it public", async () => {
+    const w = await world();
+    const id = await w.makeId("Committee", { kind: "executive-board" });
+    await deliverAll(w);
+    expect(await openingSince(w, id)).toBeNull();
+
+    await setAudience(w, id, "everyone");
+    expect(await openingSince(w, id)).toEqual(PINNED);
+    await deliverAll(w);
+
+    expect(isPublic(await googleOf(w, id))).toBe(true);
+    expect(await openingSince(w, id)).toBeNull();
+  });
+
+  it("Confirm a new calendar for everyone is marked as opening until Google has it public, and one for some people never is", async () => {
+    const w = await world();
+    const open = await w.makeId("Open");
+    const limited = await w.makeId("Committee", { kind: "executive-board" });
+    expect(await openingSince(w, open)).toEqual(PINNED);
+    expect(await openingSince(w, limited)).toBeNull();
+
+    await deliverAll(w);
+
+    expect(await openingSince(w, open)).toBeNull();
+    expect(await openingSince(w, limited)).toBeNull();
+  });
+
+  it("Confirm limiting a calendar again before it has opened ends the opening", async () => {
+    const w = await world();
+    const id = await w.makeId("Committee", { kind: "executive-board" });
+    await deliverAll(w);
+    await setAudience(w, id, "everyone");
+    expect(await openingSince(w, id)).toEqual(PINNED);
+
+    await setAudience(w, id, "executive-board");
+
+    expect(await openingSince(w, id)).toBeNull();
+    await deliverAll(w);
+    expect(isPublic(await googleOf(w, id))).toBe(false);
+  });
+
+  it("Confirm a calendar and its events have no public addresses while it is opening", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const id = await w.makeId("Committee", { kind: "executive-board" });
+    const event = await w.event(service, { calendarId: id });
+    await deliverAll(w);
+    await setAudience(w, id, "everyone");
+
+    const { getCalendar } = await load("@root/server/calendars.ts");
+    const { calendarAddresses } = await load(
+      "@root/server/calendar-sharing.ts",
+    );
+    const addresses = async () =>
+      calendarAddresses(w.db, await getCalendar(w.db, id));
+    expect(await addresses()).toBeNull();
+    expect(await publicLink(w, event)).toBeNull();
+
+    await deliverAll(w);
+
+    expect(await addresses()).toMatchObject({
+      publicUrl: expect.any(String),
+    });
+    expect(await publicLink(w, event)).toEqual(expect.any(String));
+  });
+
+  it("Confirm a calendar Google refuses to make public at every quick try stays private and keeps when it started, until the next day's sweep opens it", async () => {
+    const w = await world();
+    const id = await w.makeId("Committee", { kind: "executive-board" });
+    await deliverAll(w);
+    const restore = refusing(w, makingPublic);
+    await setAudience(w, id, "everyone");
+
+    await pin(new Date(PINNED.getTime() + HOUR));
+    await deliverUntilLeftAlone(w);
+
+    expect(await openingSince(w, id)).toEqual(PINNED);
+    expect(isPublic(await googleOf(w, id))).toBe(false);
+
+    restore();
+    await pin(new Date(PINNED.getTime() + 24 * HOUR));
+    // The sweep runs every waiting row, however often it has failed.
+    await w.deliver();
+
+    expect(isPublic(await googleOf(w, id))).toBe(true);
+    expect(await openingSince(w, id)).toBeNull();
+  });
+});

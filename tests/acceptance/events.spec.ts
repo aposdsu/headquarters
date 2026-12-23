@@ -3330,6 +3330,84 @@ test("Confirm an ordinary event with Everyone in the chapter picked again shows 
   }
 });
 
+/** Three weekly dates moved together from the limited calendar to the open one. */
+async function seriesKeptOff(
+  t: string,
+  c: Awaited<ReturnType<typeof openAndLimitedCalendars>>,
+) {
+  const title = `Weekly social ${t}`;
+  const renamed = `${title} for all`;
+  const actor = { memberId: await execId() };
+  const fields = {
+    title,
+    starts: "2030-03-05T18:00",
+    ends: "2030-03-05T20:00",
+    attendCredit: [
+      {
+        requirementId: await makeRequirementNamed(`Service ${t}`),
+        credit: "1h",
+      },
+    ],
+  };
+  const made = await createEvent(getDb(), actor, {
+    ...fields,
+    calendarId: c.limited.id,
+    repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const ids = (
+    await getDb().select().from(events).where(eq(events.title, title))
+  )
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .map((e) => e.id);
+  expect(ids).toHaveLength(3);
+  const moved = await updateEvent(getDb(), actor, {
+    ...fields,
+    id: ids[0]!,
+    calendarId: c.open.id,
+    applyTo: "all",
+  });
+  expect(moved.ok, JSON.stringify(moved)).toBe(true);
+
+  return { ids, title, renamed };
+}
+
+const MANY_TITLE = "Let people outside the chapter see these events?";
+const manyBody = (dates: number) =>
+  `The title, time, place and description of ${dates} dates go on the chapter's public Google calendar. Until now, only some people could see them.`;
+
+const asking = (page: Page, title: string) =>
+  page
+    .getByRole("dialog", { name: title })
+    .or(page.getByRole("alertdialog", { name: title }));
+
+/** Chooses Everyone in the chapter on a date and saves those dates, up to the question. */
+async function saveDatesForEveryone(
+  page: Page,
+  id: string,
+  renamed: string,
+  dates: RegExp,
+  ask: { title: string; body: string },
+) {
+  const whichEvents = page.getByRole("dialog", {
+    name: "Change which events?",
+  });
+  await openEdit(page, id);
+  await onlySomePeople(page);
+  await everyoneInTheChapter(page);
+  await expect(said(page, WILL_BE_SEEN)).toBeVisible();
+  await page.getByLabel("Title").filter({ visible: true }).fill(renamed);
+  await save(page);
+  await expect(whichEvents).toBeVisible();
+  await expect(asking(page, ASK_TITLE)).toHaveCount(0);
+  await expect(asking(page, MANY_TITLE)).toHaveCount(0);
+  await click(whichEvents.getByRole("radio", { name: dates }));
+  await click(whichEvents.getByRole("button", { name: "Save changes" }));
+  await expect(
+    asking(page, ask.title).getByText(ask.body, { exact: true }),
+  ).toBeVisible();
+}
+
 test("Confirm a date of a series that came from a calendar for some people asks which events first and then about people outside the chapter, and saves only once confirmed", async ({
   context,
   page,
@@ -3338,40 +3416,7 @@ test("Confirm a date of a series that came from a calendar for some people asks 
   const t = tag();
   const c = await openAndLimitedCalendars(t);
   try {
-    const title = `Weekly social ${t}`;
-    const renamed = `${title} for all`;
-    const actor = { memberId: await execId() };
-    const fields = {
-      title,
-      starts: "2030-03-05T18:00",
-      ends: "2030-03-05T20:00",
-      attendCredit: [
-        {
-          requirementId: await makeRequirementNamed(`Service ${t}`),
-          credit: "1h",
-        },
-      ],
-    };
-    const made = await createEvent(getDb(), actor, {
-      ...fields,
-      calendarId: c.limited.id,
-      repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
-    });
-    if (!made.ok) throw new Error(JSON.stringify(made));
-    const ids = (
-      await getDb().select().from(events).where(eq(events.title, title))
-    )
-      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-      .map((e) => e.id);
-    expect(ids).toHaveLength(3);
-    const moved = await updateEvent(getDb(), actor, {
-      ...fields,
-      id: ids[0]!,
-      calendarId: c.open.id,
-      applyTo: "all",
-    });
-    expect(moved.ok, JSON.stringify(moved)).toBe(true);
-
+    const { ids, title, renamed } = await seriesKeptOff(t, c);
     const stored = async () =>
       Promise.all(
         ids.map(async (id) => {
@@ -3379,58 +3424,73 @@ test("Confirm a date of a series that came from a calendar for some people asks 
           return [event.title, event.keepOffPublic];
         }),
       );
-    const whichEvents = page.getByRole("dialog", {
-      name: "Change which events?",
-    });
     const one = { title: ASK_TITLE, body: ASK_BODY };
-    const many = {
-      title: "Let people outside the chapter see these events?",
-      body: "Their titles, times, places and descriptions go on the chapter's public Google calendar. Until now, only some people could see them.",
-    };
-    const asking = (title: string) =>
-      page
-        .getByRole("dialog", { name: title })
-        .or(page.getByRole("alertdialog", { name: title }));
-    /** Chooses Everyone in the chapter on the second date and saves those dates. */
-    const saveForEveryone = async (dates: RegExp, ask: typeof one) => {
-      await openEdit(page, ids[1]!);
-      await onlySomePeople(page);
-      await everyoneInTheChapter(page);
-      await expect(said(page, WILL_BE_SEEN)).toBeVisible();
-      await page.getByLabel("Title").filter({ visible: true }).fill(renamed);
-      await save(page);
-      await expect(whichEvents).toBeVisible();
-      await expect(asking(one.title)).toHaveCount(0);
-      await expect(asking(many.title)).toHaveCount(0);
-      await click(whichEvents.getByRole("radio", { name: dates }));
-      await click(whichEvents.getByRole("button", { name: "Save changes" }));
-      await expect(
-        asking(ask.title).getByText(ask.body, { exact: true }),
-      ).toBeVisible();
-    };
-    const cancel = async (title: string) => {
-      await click(asking(title).getByRole("button", { name: "Cancel" }));
-      await expect(asking(title)).toHaveCount(0);
+    const two = { title: MANY_TITLE, body: manyBody(2) };
+    const three = { title: MANY_TITLE, body: manyBody(3) };
+    const saveForEveryone = (dates: RegExp, ask: typeof one) =>
+      saveDatesForEveryone(page, ids[1]!, renamed, dates, ask);
+    const cancel = async (question: string) => {
+      await click(
+        asking(page, question).getByRole("button", { name: "Cancel" }),
+      );
+      await expect(asking(page, question)).toHaveCount(0);
       await expect(page).toHaveURL(/\/edit$/);
-      expect(await stored()).toEqual(Array(3).fill([unchanged, true]));
+      expect(await stored()).toEqual(Array(3).fill([title, true]));
     };
-    const unchanged = title;
 
     await saveForEveryone(/^This event/, one);
     await cancel(one.title);
-    await saveForEveryone(/^This and following events/, many);
-    await cancel(many.title);
-    await saveForEveryone(/^All events/, many);
+    await saveForEveryone(/^This and following events/, two);
+    await cancel(MANY_TITLE);
+    await saveForEveryone(/^All events/, three);
     await shot(page, testInfo, "series-show-outside-question");
-    await cancel(many.title);
+    await cancel(MANY_TITLE);
 
-    await saveForEveryone(/^All events/, many);
-    await click(asking(many.title).getByRole("button", { name: ASK_SAVE }));
+    await saveForEveryone(/^All events/, three);
+    await click(
+      asking(page, MANY_TITLE).getByRole("button", { name: ASK_SAVE }),
+    );
     await expect(
       page.getByText("Saved.").filter({ visible: true }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
     expect(await stored()).toEqual(Array(3).fill([renamed, false]));
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm the question about several dates counts only those people outside the chapter couldn't see, and names the date when that is one", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const { ids, renamed } = await seriesKeptOff(t, c);
+    const change = (id: string, values: Partial<typeof events.$inferInsert>) =>
+      getDb().update(events).set(values).where(eq(events.id, id));
+    const named = {
+      title: "Let people outside the chapter see Tue, Mar 12?",
+      body: ASK_BODY,
+    };
+    const ask = async (dates: RegExp, expected: typeof named) => {
+      await saveDatesForEveryone(page, ids[1]!, renamed, dates, expected);
+      await click(
+        asking(page, expected.title).getByRole("button", { name: "Cancel" }),
+      );
+    };
+
+    // A cancelled date isn't counted.
+    await change(ids[2]!, { cancelledAt: new Date() });
+    await ask(/^All events/, { title: MANY_TITLE, body: manyBody(2) });
+    await ask(/^This and following events/, named);
+
+    // Nor is one people outside the chapter can see already.
+    await change(ids[0]!, { keepOffPublic: false });
+    await ask(/^All events/, named);
+    await shot(page, testInfo, "one-date-named");
   } finally {
     await c.remove();
   }

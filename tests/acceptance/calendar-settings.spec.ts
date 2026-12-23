@@ -8,7 +8,6 @@ import {
   calendarAudiences,
   calendars,
   groups,
-  outbox,
 } from "../../server/db/schema.ts";
 import { officer, tag } from "./closing-helpers";
 import { makeAudienceEvent } from "./events-helpers";
@@ -314,91 +313,128 @@ test("Confirm opening a calendar only some people can see to everyone says it be
   }
 });
 
-test("Confirm a calendar for everyone that couldn't be made public in Google says so and why, until the work is done", async ({
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+
+/** A calendar for everyone that Google has been opening for this long, or has open. */
+async function openingCalendar(t: string) {
+  const db = getDb();
+  const [made] = await db
+    .insert(calendars)
+    .values({
+      name: `Opening ${t}`,
+      color: "blue",
+      googleCalendarId: `opening-${t}@group.calendar.google.com`,
+    })
+    .returning();
+  const id = made!.id;
+  return {
+    id,
+    name: made!.name,
+    since: (ago: number | null) =>
+      db
+        .update(calendars)
+        .set({
+          openingSince: ago === null ? null : new Date(Date.now() - ago),
+        })
+        .where(eq(calendars.id, id)),
+    remove: () => db.delete(calendars).where(eq(calendars.id, id)),
+  };
+}
+
+const AT_FIRST =
+  "Google is opening it to people outside the chapter. That usually takes a few minutes.";
+const PRIVATE_STILL =
+  "HQ couldn't check all its events in Google, so it stays private there. Everyone in the chapter sees it already.";
+const TRIES_AGAIN = `${PRIVATE_STILL} HQ tries again at least once a day.`;
+const STILL_TRYING = `${PRIVATE_STILL} HQ is still trying. Ask the system admin to look into it.`;
+const NOT_OPEN = "Not open yet";
+
+test("Confirm a calendar Google is still opening says so on its page, then warns there and in the list, until it's open", async ({
   context,
   page,
 }, testInfo) => {
-  const db = getDb();
-  const t = tag();
-  const [open] = await db
-    .insert(calendars)
-    .values({
-      name: `Waiting ${t}`,
-      color: "blue",
-      googleCalendarId: `waiting-${t}@group.calendar.google.com`,
-    })
-    .returning();
-  const limited = await calendarFor(t, [{ deleted: false }]);
-  const rowFor = async (calendarId: string) => {
-    const [row] = await db
-      .insert(outbox)
-      .values({
-        key: `e2e-sharing-${calendarId}`,
-        kind: "google-calendar-sharing",
-        payload: { calendarId },
-        attempts: 2,
-        lastError: "Error: Google answered 400.",
-        // Held, so no delivery another test starts carries it out.
-        claimedUntil: new Date("2100-01-01T00:00:00Z"),
-      })
-      .returning();
-    return row!.id;
+  const c = await openingCalendar(tag());
+  const flash = `People outside the chapter can't see ${c.name} yet.`;
+  const said = (words: string) => main(page).getByText(words).first();
+  const unsaid = async (...words: string[]) => {
+    for (const w of words) await expect(main(page).getByText(w)).toHaveCount(0);
   };
-  const rows: string[] = [];
-  const notPublic = "This calendar isn't public in Google yet.";
-  const trying =
-    "HQ keeps trying, at least once a day. Until then, only people it's shared with can see it in Google.";
+  const row = () => main(page).getByRole("link", { name: new RegExp(c.name) });
+  const openPage = async () => {
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await expect(page.getByLabel("Name")).toBeVisible();
+  };
   try {
-    const row = await rowFor(open!.id);
-    rows.push(row);
-    rows.push(await rowFor(limited.id));
-    const set = (values: { lastError?: string | null; doneAt?: Date }) =>
-      db.update(outbox).set(values).where(eq(outbox.id, row));
-    const openPage = async (id: string) => {
-      await page.goto(`${CALENDARS}/${id}`);
-      await expect(page.getByLabel("Name")).toBeVisible();
-    };
-    const said = (words: string) => main(page).getByText(words).first();
     await signIn(context, SEEDED.admin);
 
-    for (const [lastError, why] of [
-      [
-        "NotReadyToOpen: An event is still being written to the calendar.",
-        "Some of its events still have to be updated in Google first.",
-      ],
-      [
-        "HQ's calendar Google account needs connecting.",
-        "HQ's calendar account isn't connected to Google.",
-      ],
-      [
-        "Error: Google answered 400.\n    at request",
-        "Google didn't accept the change.",
-      ],
+    await c.since(3 * MINUTE);
+    await openPage();
+    await expect(said(AT_FIRST)).toBeVisible();
+    await unsaid(flash, PRIVATE_STILL);
+    await shot(page, testInfo, "calendar-opening");
+    await page.goto(CALENDARS);
+    await expect(row()).toBeVisible();
+    await expect(row()).not.toContainText(NOT_OPEN);
+
+    for (const [ago, second, other] of [
+      [11 * MINUTE, TRIES_AGAIN, STILL_TRYING],
+      [47 * HOUR, TRIES_AGAIN, STILL_TRYING],
+      [49 * HOUR, STILL_TRYING, TRIES_AGAIN],
     ] as const) {
-      await set({ lastError });
-      await openPage(open!.id);
-      await expect(said(notPublic)).toBeVisible();
-      await expect(said(why)).toBeVisible();
-      await expect(said(trying)).toBeVisible();
+      await c.since(ago);
+      await openPage();
+      await expect(said(flash)).toBeVisible();
+      await expect(said(second)).toBeVisible();
+      await unsaid(AT_FIRST, other);
+      await page.goto(CALENDARS);
+      await expect(row()).toContainText(NOT_OPEN);
     }
-    await shot(page, testInfo, "calendar-not-public-yet");
+    await openPage();
+    await shot(page, testInfo, "calendar-not-open-yet");
 
-    await openPage(limited.id);
-    await expect(main(page).getByText(notPublic)).toHaveCount(0);
-
-    await set({ lastError: null });
-    await openPage(open!.id);
-    await expect(main(page).getByText(notPublic)).toHaveCount(0);
-
-    await set({
-      lastError: "Error: Google answered 400.",
-      doneAt: new Date(),
-    });
-    await openPage(open!.id);
-    await expect(main(page).getByText(notPublic)).toHaveCount(0);
+    await c.since(null);
+    await openPage();
+    await unsaid(AT_FIRST, flash, PRIVATE_STILL);
+    await page.goto(CALENDARS);
+    await expect(row()).toBeVisible();
+    await expect(row()).not.toContainText(NOT_OPEN);
   } finally {
-    for (const id of rows) await db.delete(outbox).where(eq(outbox.id, id));
-    await db.delete(calendars).where(eq(calendars.id, open!.id));
-    await limited.remove();
+    await c.remove();
+  }
+});
+
+test("Confirm the share screen of a calendar Google is still opening has no public address and says its links show when it's ready", async ({
+  context,
+  page,
+}, testInfo) => {
+  const c = await openingCalendar(tag());
+  const waiting =
+    "HQ is still opening this calendar in Google. Its links show here when it's ready.";
+  const sheet = page.getByRole("dialog", { name: `Share ${c.name} calendar` });
+  const openShare = async () => {
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await click(main(page).getByRole("button", { name: "Share", exact: true }));
+    await expect(sheet).toBeVisible();
+  };
+  try {
+    await signIn(context, SEEDED.admin);
+
+    await c.since(3 * MINUTE);
+    await openShare();
+    await expect(sheet.getByText(waiting)).toBeVisible();
+    await expect(sheet.getByText("Public URL to this calendar")).toHaveCount(0);
+    await expect(sheet.getByText("Public address in iCal format")).toHaveCount(
+      0,
+    );
+    await expect(sheet).not.toContainText("calendar.google.com");
+    await shot(page, testInfo, "share-while-opening");
+
+    await c.since(null);
+    await openShare();
+    await expect(sheet.getByText("Public URL to this calendar")).toBeVisible();
+    await expect(sheet.getByText(waiting)).toHaveCount(0);
+  } finally {
+    await c.remove();
   }
 });
