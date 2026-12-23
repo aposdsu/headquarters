@@ -15,6 +15,7 @@ import {
   resetEmailKey,
   sendPasswordResetEmail,
 } from "@/server/email/password-reset.ts";
+import { holdEmails } from "@/server/email/limit.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import { emailState, recentEmailState } from "@/server/email/state.ts";
 import {
@@ -686,6 +687,15 @@ it("email counts as stopped for the permission to send, not for the one to read"
   expect(warning).not.toHaveProperty("noLink");
   const page = await readSystemPage({ db: t.db, env, fetch: deps.fetch });
   expect(page.needsLook).toContainEqual({ kind: "sending-cant-send" });
+
+  // A limit from before never clears, since no email goes through to end it.
+  await holdEmails(t.db, { kind: "sending", retryAt: null });
+  const held = await readSystemPage({ db: t.db, env, fetch: deps.fetch });
+  expect(held.emails).not.toHaveProperty("held");
+  const kinds = held.needsLook.map((l) => l.kind);
+  expect(kinds).toContain("sending-cant-send");
+  expect(kinds).not.toContain("emails-held");
+  expect(await emailState(t.db, env)).toBe("stopped");
 });
 
 it("Try now asks nothing when nothing is stopped, only so often, and as an account that can answer", async () => {
