@@ -181,7 +181,7 @@ export function CustomizeHome({
                   else rows.current.delete(block.id);
                 }}
                 className={cn(
-                  "relative flex min-h-12 items-center gap-1 border-border-muted pr-2 pl-1 not-first:border-t",
+                  "relative flex min-h-12 flex-wrap items-center gap-1 border-border-muted pr-2 pl-1 not-first:border-t",
                   drag?.id === block.id && "opacity-60",
                   lineAbove === block.id &&
                     "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent-emphasis",
@@ -216,7 +216,7 @@ export function CustomizeHome({
                   <GripVertical aria-hidden className="text-fg-muted" />
                 </button>
                 <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                <span className="min-w-0 flex-1 py-2">
+                <span className="min-w-20 flex-1 py-2">
                   <span className={cn("block", TYPE.body)}>{block.name}</span>
                   {last && (
                     <span

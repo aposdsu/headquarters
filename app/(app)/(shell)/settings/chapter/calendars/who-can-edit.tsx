@@ -155,7 +155,7 @@ export function WhoCanEdit({
         <h3 id="who-can-edit" className={TYPE.sectionTitle}>
           Who can edit
         </h3>
-        <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+        <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
           {editors.length}
         </span>
         {canChange && addButton("ml-auto max-md:hidden", "small")}
@@ -174,14 +174,14 @@ export function WhoCanEdit({
         {editors.map((e) => (
           <li
             key={e.id}
-            className="flex min-h-14 items-center gap-3 border-t border-border-muted px-4 py-2 lg:min-h-12"
+            className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-4 py-2 lg:min-h-12"
           >
             {e.kind === "member" ? (
               <MemberAvatar initials={e.initials ?? ""} size={32} />
             ) : (
               <SquareAvatar icon={ICONS[e.kind]} size={32} />
             )}
-            <span className="min-w-0 flex-1">
+            <span className="min-w-20 flex-1">
               <span className="flex items-center gap-2">
                 <span className={cn(TYPE.itemTitle, "min-w-0 break-words")}>
                   {e.name}

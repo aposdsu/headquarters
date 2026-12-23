@@ -21,7 +21,8 @@ import { chooseNotification } from "./actions";
 import { PushDevice } from "./push-device";
 
 // Settings › You › Notifications: one table of every kind, with a push and an
-// email checkbox each that save as they change. There is no in-app column,
+// email checkbox each that save as they change. Where the columns leave the
+// words too little room, the checkboxes go under them instead. There is no in-app column,
 // since every notification always shows in HQ.
 
 const CHANNEL_LABELS: Record<Channel, string> = {
@@ -84,9 +85,9 @@ export function NotificationChoices({
 
   // Clipped rather than hidden, so the header row can still stick.
   const table = (
-    <div className="overflow-clip rounded-md border border-border-default bg-canvas max-[359px]:overflow-x-auto">
-      <table className="w-full min-w-[326px] border-separate border-spacing-0 text-left">
-        <thead className={TYPE.small}>
+    <div className="@container overflow-clip rounded-md border border-border-default bg-canvas">
+      <table className="w-full border-separate border-spacing-0 text-left @max-[20.375rem]:block">
+        <thead className={cn("@max-[20.375rem]:hidden", TYPE.small)}>
           <tr>
             <th scope="col" className={HEADER}>
               <span className="sr-only">Notification</span>
@@ -108,13 +109,13 @@ export function NotificationChoices({
           );
           if (!rows.length) return null;
           return (
-            <tbody key={group.id}>
-              <tr>
+            <tbody key={group.id} className="@max-[20.375rem]:block">
+              <tr className="@max-[20.375rem]:block">
                 <th
                   scope="rowgroup"
                   colSpan={3}
                   className={cn(
-                    "border-b border-border-muted bg-canvas-subtle px-4 py-1.5 font-semibold text-fg-muted",
+                    "border-b border-border-muted bg-canvas-subtle px-4 py-1.5 font-semibold text-fg-muted @max-[20.375rem]:block",
                     TYPE.small,
                   )}
                 >
@@ -125,11 +126,11 @@ export function NotificationChoices({
                 <tr
                   key={row.id}
                   id={`notification-${row.id}`}
-                  className="*:border-b *:border-border-muted [tbody:last-child>&:last-child>*]:border-b-0"
+                  className="*:border-b *:border-border-muted @max-[20.375rem]:flex @max-[20.375rem]:flex-wrap @max-[20.375rem]:gap-x-[16px] @max-[20.375rem]:gap-y-2 @max-[20.375rem]:border-b @max-[20.375rem]:border-border-muted @max-[20.375rem]:px-4 @max-[20.375rem]:py-3 @max-[20.375rem]:*:border-b-0 [tbody:last-child>&:last-child]:border-b-0 [tbody:last-child>&:last-child>*]:border-b-0"
                 >
                   <th
                     scope="row"
-                    className="bg-canvas px-4 py-3 font-normal max-[359px]:sticky max-[359px]:left-0"
+                    className="bg-canvas px-4 py-3 font-normal @max-[20.375rem]:w-full @max-[20.375rem]:p-0"
                   >
                     {row.label}
                     {row.detail && (
@@ -139,9 +140,18 @@ export function NotificationChoices({
                     )}
                   </th>
                   {CHANNELS.map((channel) => (
-                    <td key={channel} className={CHANNEL_COLUMN}>
+                    <td
+                      key={channel}
+                      className={cn(
+                        CHANNEL_COLUMN,
+                        "@max-[20.375rem]:w-auto",
+                        // Above Email's tap area, which reaches over it.
+                        channel === "push" &&
+                          "@max-[20.375rem]:relative @max-[20.375rem]:z-1",
+                      )}
+                    >
                       {/* Reached from below, it stops clear of the header row. */}
-                      <span className="flex justify-center *:scroll-mt-10">
+                      <label className="flex items-center justify-center gap-[8px] *:scroll-mt-10">
                         {channel === "push" && "emailOnly" in row ? (
                           <span
                             aria-label="Not available"
@@ -159,7 +169,13 @@ export function NotificationChoices({
                             }
                           />
                         )}
-                      </span>
+                        <span
+                          aria-hidden
+                          className="hidden @max-[20.375rem]:inline"
+                        >
+                          {CHANNEL_LABELS[channel]}
+                        </span>
+                      </label>
                     </td>
                   ))}
                 </tr>

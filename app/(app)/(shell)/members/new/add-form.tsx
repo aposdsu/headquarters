@@ -99,7 +99,7 @@ export function AddMemberForm({
   }
 
   return (
-    <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
       {/* Placeholder copy. Saving needs JavaScript, so say so instead of
           letting the button do nothing. */}
       <noscript>

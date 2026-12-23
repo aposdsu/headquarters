@@ -1,4 +1,3 @@
-import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadChoices } from "@/server/free-time";
@@ -36,11 +35,4 @@ export async function loadFieldsPage() {
     audienceName: names[f.id],
   }));
   return { rows, choices };
-}
-
-/** One field's row, or not found. */
-export function findRow(rows: FieldRow[], id: string) {
-  const row = rows.find((r) => r.id === id);
-  if (!row) notFound();
-  return row;
 }

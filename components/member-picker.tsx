@@ -33,7 +33,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { fieldClass } from "@/components/ui/field";
+import { fieldClass, wrapsValue } from "@/components/ui/field";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { TYPE } from "@/components/ui/type";
 import { showOption } from "@/lib/show-option";
@@ -123,7 +123,7 @@ function PickAvatar({
 
 const MAX_SHOWN = 50;
 const CHOSEN_SHOWN = 10;
-const PHONE = "(max-width: 767px)";
+const PHONE = "(max-width: 47.9375rem)";
 
 /**
  * Opens a picker's phone sheet with focus in its search. autoFocus alone isn't
@@ -603,7 +603,7 @@ export function ChosenList({
       {shown.map((m) => (
         <li
           key={m.id}
-          className="flex min-h-14 items-center gap-3 border-border-muted px-4 not-first:border-t lg:min-h-11 lg:gap-2"
+          className="flex min-h-14 flex-wrap items-center gap-3 border-border-muted px-4 not-first:border-t max-lg:py-1 lg:min-h-11 lg:gap-2"
         >
           {errors?.[m.id] ? (
             <SquareAvatar
@@ -614,7 +614,7 @@ export function ChosenList({
           ) : (
             <PickAvatar m={m} />
           )}
-          <span className="min-w-0 flex-1">
+          <span className="min-w-20 flex-1">
             <span className={cn(TYPE.itemTitle, "block truncate")}>
               {m.name}
             </span>
@@ -773,7 +773,11 @@ export function PickOne({
               role: "combobox",
               "aria-label": label,
               "aria-expanded": false,
-              className: cn(fieldClass(error), "flex items-center gap-2 pr-1"),
+              className: cn(
+                fieldClass(error),
+                wrapsValue,
+                "flex items-center gap-2 py-px pr-1",
+              ),
             }
           : {
               className: "rounded-md",
@@ -791,7 +795,7 @@ export function PickOne({
         {chosen ? (
           <>
             <PickAvatar m={chosen} small />
-            <span className="min-w-0 flex-1 truncate">
+            <span className="min-w-0 flex-1 wrap-anywhere">
               {chosen.called ?? chosen.name}
             </span>
             <Button

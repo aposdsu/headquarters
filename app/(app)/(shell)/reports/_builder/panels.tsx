@@ -46,9 +46,9 @@ export function ColumnsPanel({
         {list.map((c) => {
           const at = chosen.indexOf(c.key);
           return (
-            <li key={c.key} className="flex items-center gap-1">
+            <li key={c.key} className="flex flex-wrap items-center gap-1">
               <CheckboxRow
-                className="min-w-0 flex-1"
+                className="min-w-20 flex-1"
                 checked={at >= 0}
                 // A table always keeps one column.
                 disabled={at >= 0 && chosen.length === 1}

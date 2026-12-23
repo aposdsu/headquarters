@@ -107,10 +107,10 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
             return (
               <li
                 key={r.id}
-                className="flex items-center gap-3 border-t border-border-muted pr-2 pl-4 first:border-t-0"
+                className="flex flex-wrap items-center gap-3 border-t border-border-muted pr-2 pl-4 first:border-t-0"
               >
                 <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                <div className="min-w-0 flex-1 py-3">
+                <div className="min-w-20 flex-1 py-3">
                   <Link
                     href={`/reports/${r.id}`}
                     prefetch={false}

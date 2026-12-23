@@ -131,7 +131,7 @@ export function GrantForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {question}
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>

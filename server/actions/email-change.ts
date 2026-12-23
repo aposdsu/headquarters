@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, isNull, like, lte, ne, or } from "drizzle-orm";
+import { and, eq, isNull, like, lte, or } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth, RESET_LINK_SECONDS } from "../auth.ts";
 import { now } from "../clock.ts";
@@ -7,7 +7,6 @@ import type { Database } from "../db/index.ts";
 import {
   accounts,
   members,
-  sessions,
   signInMethods,
   verifications,
 } from "../db/schema.ts";
@@ -31,9 +30,9 @@ import {
   ownEmailHeld,
   givesPermissions,
 } from "../members/sign-in-guard.ts";
-import { forgetDevices } from "../notifications/devices.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { giveTryBack, takeTry } from "../rate-limit.ts";
+import { endSessions } from "../sessions.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // A member changing the email they sign in with, from Settings › Account.
@@ -324,15 +323,10 @@ const confirm = defineAction({
           ),
         ),
       );
-    await tx
-      .delete(sessions)
-      .where(
-        and(
-          eq(sessions.userId, member.accountId),
-          input.sessionId ? ne(sessions.id, input.sessionId) : undefined,
-        ),
-      );
-    await forgetDevices(tx, member.accountId, input.device);
+    await endSessions(tx, member.accountId, {
+      sessionId: input.sessionId,
+      device: input.device,
+    });
     const googleDisconnected =
       (
         await tx

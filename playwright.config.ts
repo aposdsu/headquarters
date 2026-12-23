@@ -115,8 +115,8 @@ Object.assign(process.env, E2E_ENV);
 // Specs that change something the whole chapter shares (two-step sign-in, the
 // chapter's name and settings, feature switches) are named *.alone.spec.ts or
 // *.alone.switches-off.spec.ts. They run one at a time, after every other spec,
-// so no test sees another's change. CI gives each of their projects a runner,
-// and a database, of its own.
+// so no test sees another's change. CI splits each of their projects over two
+// runners, each with its own database.
 const ALONE = /\.alone(\.switches-off)?\.spec\.ts$/;
 const NOT_BESIDE_OTHERS = ignored.length > 0 ? [ALONE, ...ignored] : ALONE;
 

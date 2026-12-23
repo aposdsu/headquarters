@@ -17,6 +17,7 @@ export function chosenTerms(terms: SwitchOnTerm[], ticks: Ticks) {
   return {
     carry: ids(choices.filter((t) => isTicked(t, ticks))),
     leave: ids(choices.filter((t) => !isTicked(t, ticks))),
+    firstDays: Object.fromEntries(terms.map((t) => [t.id, t.startsOn])),
   };
 }
 

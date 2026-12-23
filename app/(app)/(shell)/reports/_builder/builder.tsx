@@ -454,8 +454,8 @@ export function Builder({
           )}
         </div>
       </div>
-      <div className="flex items-center gap-2 md:hidden">
-        <p className={cn("min-w-0 flex-1 text-fg-muted", TYPE.small)}>
+      <div className="flex flex-wrap items-center gap-2 md:hidden">
+        <p className={cn("min-w-20 flex-1 text-fg-muted", TYPE.small)}>
           <span className="font-semibold text-fg-default">
             {SUBJECT_LABELS[subject]}
           </span>{" "}

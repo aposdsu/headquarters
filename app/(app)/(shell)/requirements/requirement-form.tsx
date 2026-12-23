@@ -6,6 +6,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { RequirementLabel } from "@/components/requirement-label";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,9 @@ import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { useRefusedField } from "@/components/use-refused-field";
 import { durationInWords, parseDuration } from "@/lib/duration";
+import { focusField } from "@/lib/focus-field";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { readAmount, resolveTargets } from "@/lib/targets";
 import { cn, within15s } from "@/lib/utils";
@@ -171,7 +174,9 @@ function Form({
   const [refused, setRefused] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused: notSaved } = useKeptPage();
   const [leaving, setLeaving] = useState(false);
+  const focusRefused = useRefusedField();
   const partToFocus = useRef<string | null>(null);
 
   const changed =
@@ -236,7 +241,7 @@ function Form({
           ? "cap"
           : null;
     if (first) {
-      document.getElementById(first)?.focus();
+      focusField(first);
       return;
     }
     // A change to what members owe, or to how much credit counts, asks first,
@@ -248,6 +253,7 @@ function Form({
         (hasCap && cap.trim() !== saved.cap))
     ) {
       setSaving(true);
+      keep();
       try {
         const result = await within15s(
           describeTargets({
@@ -259,6 +265,10 @@ function Form({
           }),
           { read: true },
         );
+        if (!result.ok && notSaved(result.error)) {
+          setSaving(false);
+          return;
+        }
         if (!result.ok) throw new Error(result.error);
         if (result.data.members > 0 || result.data.cap) {
           setAffects(result.data);
@@ -277,6 +287,7 @@ function Form({
 
   async function send() {
     setSaving(true);
+    keep();
     const fields = {
       name: name.trim(),
       color,
@@ -307,6 +318,7 @@ function Form({
         startTransition(() => {
           if (saved) setSaving(false);
           else created();
+          showLatest();
           router.push(`/requirements/${result.data.id}`);
         });
         return;
@@ -322,6 +334,11 @@ function Form({
           targets: f.targets?.[0],
           form: f[""]?.[0],
         });
+        focusRefused(
+          (["name", "kind", "cap"] as const).find((k) => f[k]) ?? "refused",
+        );
+      } else if (notSaved(result.error)) {
+        setAffects(null);
       } else {
         throw new Error(result.error);
       }
@@ -371,7 +388,8 @@ function Form({
   );
 
   return (
-    <form onSubmit={save} noValidate className="pt-2 pb-[69px] lg:pb-0">
+    <form onSubmit={save} noValidate className="pt-2 pb-17.25 lg:pb-0">
+      <KeptNotice thing="requirement" busy={saving} />
       {problems.length > 1 && (
         <Flash variant="danger" className="mb-4">
           <span className="block font-semibold">
@@ -406,7 +424,7 @@ function Form({
         </Flash>
       )}
       {(errors.form || (problems.length === 1 && errors.targets)) && (
-        <Flash variant="danger" className="mb-4">
+        <Flash id="refused" tabIndex={-1} variant="danger" className="mb-4">
           {errors.form ?? errors.targets}
         </Flash>
       )}
@@ -431,11 +449,13 @@ function Form({
             onChange={setColor}
             hint="Its calendar and credit labels use this color."
           />
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className={cn("text-fg-muted", TYPE.small)}>Preview</span>
-            <RequirementLabel color={color}>
-              {name.trim() || "…"} {kind === "hours" ? "3h" : "1"}
-            </RequirementLabel>
+            <span className="flex min-w-32 flex-1">
+              <RequirementLabel color={color}>
+                {name.trim() || "…"} {kind === "hours" ? "3h" : "1"}
+              </RequirementLabel>
+            </span>
           </div>
         </div>
       </div>
@@ -585,7 +605,7 @@ function Form({
                   maxLength={40}
                   inputMode="numeric"
                   autoComplete="off"
-                  className={cn(fieldClass(errors.cap), "md:w-[72px]")}
+                  className={cn(fieldClass(errors.cap), "md:w-18")}
                 />
               )}
             </Field>
@@ -595,7 +615,7 @@ function Form({
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
       >
         {buttons(true)}
       </div>
@@ -644,16 +664,18 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   const [changes, setChanges] = useState<Changes | null>(null);
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const { keep, leave, refused } = useKeptPage();
 
   async function open() {
     if (loading) return;
     setLoading(true);
+    keep();
     try {
       const result = await within15s(describeDelete({ id: saved.id }), {
         read: true,
       });
-      if (!result.ok) throw new Error(result.error);
-      setChanges(result.data);
+      if (result.ok) setChanges(result.data);
+      else if (!refused(result.error)) throw new Error(result.error);
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error(`Couldn't delete ${name}. Try again.`);
@@ -664,9 +686,16 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   async function confirm() {
     if (deleting) return;
     setDeleting(true);
+    keep();
     try {
       const result = await within15s(remove({ id: saved.id }));
+      if (!result.ok && refused(result.error)) {
+        setChanges(null);
+        setDeleting(false);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
+      leave();
       toast.success(`Deleted ${name}.`);
       router.push("/requirements");
     } catch {
@@ -834,9 +863,9 @@ function Targets({
             return (
               <li
                 key={t.id}
-                className="flex items-start gap-4 border-t border-border-muted px-4 py-3 first:border-0"
+                className="flex flex-wrap items-start gap-4 border-t border-border-muted px-4 py-3 first:border-0"
               >
-                <div className="min-w-0 flex-1 pt-2 lg:pt-1.5">
+                <div className="min-w-20 flex-1 pt-2 lg:pt-1.5">
                   <label htmlFor={id} className={cn("block", TYPE.itemTitle)}>
                     {t.name}
                   </label>
@@ -853,7 +882,14 @@ function Targets({
                     </span>
                   )}
                 </div>
-                <div className={kind === "hours" ? "w-[120px]" : undefined}>
+                <div
+                  className={
+                    kind === "hours"
+                      ? "w-[120px]"
+                      : // Words under the amount wrap instead of moving it.
+                        "max-w-[calc(100%-6rem)] min-w-min"
+                  }
+                >
                   <div className="flex items-center gap-2">
                     <input
                       id={id}
@@ -1031,6 +1067,7 @@ function SaveAmounts({
             </>
           }
         >
+          <KeptNotice thing="requirement" className="mb-3" />
           {change.wasKind && (change.unadjusted?.length ?? 0) > 0 && (
             <p className="mb-3">
               Adjustments for one member are removed, because they were in{" "}

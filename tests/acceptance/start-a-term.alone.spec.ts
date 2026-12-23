@@ -9,7 +9,7 @@ import { switchOn } from "../support/switches";
 import { checkAccessibility, test, expect } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
-import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // The page where officers review what carries over to a new term, the record it
 // becomes once the term starts, and the warnings, questions and lines about it
@@ -783,6 +783,8 @@ test.describe("Reviewing what carries over", () => {
     );
 
     const settled = watchRequests(page);
+    // The reply then renews the cookie, and brings the newest page with it.
+    await page.context().clearCookies({ name: /session_data/ });
     await click(save(page));
     const refused = main(page).getByText(
       /Avery Lin saved this at \d{1,2}:\d{2}\s[AP]M, after you opened it\. Your choices weren't saved\./,
@@ -841,6 +843,88 @@ test.describe("Reviewing what carries over", () => {
     await expect(
       page.getByRole("heading", { name: `What carried over to ${term.name}` }),
     ).toBeVisible();
+  });
+
+  /** Presses Save choices from the far end of the form. */
+  async function saveFromTheBottom(page: Page) {
+    await main(page)
+      .getByText(/Dues, fees, budgets/)
+      .scrollIntoViewIfNeeded();
+    await click(save(page));
+  }
+
+  /** The message that says why nothing was saved is where they're looking. */
+  async function expectBroughtToWhy(page: Page, words: RegExp | string) {
+    const why = main(page).getByRole("alert").filter({ hasText: words });
+    await expect(why).toBeFocused();
+    await expect(why).toBeInViewport();
+  }
+
+  test("Confirm on a phone, saving from the bottom after someone else saved brings the reason into view with focus", async ({
+    page,
+  }) => {
+    test.skip(
+      !isPhone(page),
+      "Only a phone's screen is this far from the top.",
+    );
+    await chapter();
+    const term = await addTerm();
+    await open(page, term.id);
+    await sql(
+      `update term_starts set reviewed_at = now(), reviewed_by_member_id =
+         (select id from members where email = $2),
+         reviewed_from_term_id = coalesce(from_term_id, $3) where term_id = $1`,
+      [term.id, SEEDED.exec, FALL],
+    );
+    // The reply then renews the cookie, and brings the newest page with it.
+    await page.context().clearCookies({ name: /session_data/ });
+    await saveFromTheBottom(page);
+
+    await expectBroughtToWhy(page, "after you opened it");
+  });
+
+  test("Confirm on a phone, saving from the bottom after the term started brings the reason into view with focus", async ({
+    page,
+  }) => {
+    test.skip(
+      !isPhone(page),
+      "Only a phone's screen is this far from the top.",
+    );
+    await chapter();
+    const term = await addTerm();
+    await open(page, term.id);
+    await startNow(term.id);
+    await saveFromTheBottom(page);
+
+    await expectBroughtToWhy(
+      page,
+      `${term.name} has started, so this can't change anymore.`,
+    );
+  });
+
+  test("Confirm on a phone, saving from the bottom a choice that now takes changing permissions brings the reason into view with focus", async ({
+    context,
+    page,
+  }) => {
+    test.skip(
+      !isPhone(page),
+      "Only a phone's screen is this far from the top.",
+    );
+    const c = await chapter();
+    const term = await addTerm();
+    await officer(
+      context,
+      "change-chapter-settings",
+      "manage-groups-and-positions",
+    );
+    await open(page, term.id);
+    await tick(page, c.chair.name, c.stays.name).uncheck();
+    // The position now lets whoever holds it change permissions.
+    await role(`Gives ${tag()}`, ["change-permissions"], "group_id", c.groupId);
+    await saveFromTheBottom(page);
+
+    await expectBroughtToWhy(page, /change permissions/);
+    await expect(tick(page, c.chair.name, c.stays.name)).not.toBeChecked();
   });
 
   test("Confirm a term with another one still to start before it has nothing to list yet", async ({

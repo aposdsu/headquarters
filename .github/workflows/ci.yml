@@ -305,8 +305,8 @@ jobs:
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
   # last, which then runs out of time. The specs that change something the whole
-  # chapter shares (the -alone projects) have a runner, and so a database, per
-  # width, where they run one at a time beside nothing else.
+  # chapter shares (the -alone projects) have two runners per width, each with
+  # its own server and database, where they run one at a time beside nothing else.
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: changes
@@ -314,29 +314,30 @@ jobs:
     runs-on: ubuntu-24.04
     # A shard should finish in under two thirds of this, so a slow runner or a
     # retried test doesn't drop a pull request whose tests all pass. With about
-    # 1,900 tests at each width, run two at a time, a quarter of a width took 17
-    # to 25 minutes, so a sixth should take 12 to 18. Add a shard to a width when
-    # its shards pass 20, and the same one in launch-check.yml. A queue run now
-    # has 18 jobs side by side, and the account runs 20 at once.
+    # 1,900 tests at each width, run two at a time, a fifth of a width should take
+    # 14 to 20 minutes, and half of a width's -alone specs 12 to 16. A queue run
+    # has 18 jobs side by side, and the account runs 20 at once. That leaves two
+    # for a pull request's checks, so when one shard takes much longer than the
+    # rest, balance them before adding another. Keep launch-check.yml the same.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { project: desktop, shard: 1, shards: 6 }
-          - { project: desktop, shard: 2, shards: 6 }
-          - { project: desktop, shard: 3, shards: 6 }
-          - { project: desktop, shard: 4, shards: 6 }
-          - { project: desktop, shard: 5, shards: 6 }
-          - { project: desktop, shard: 6, shards: 6 }
-          - { project: phone, shard: 1, shards: 6 }
-          - { project: phone, shard: 2, shards: 6 }
-          - { project: phone, shard: 3, shards: 6 }
-          - { project: phone, shard: 4, shards: 6 }
-          - { project: phone, shard: 5, shards: 6 }
-          - { project: phone, shard: 6, shards: 6 }
-          - { project: desktop-alone, shard: 1, shards: 1 }
-          - { project: phone-alone, shard: 1, shards: 1 }
+          - { project: desktop, shard: 1, shards: 5 }
+          - { project: desktop, shard: 2, shards: 5 }
+          - { project: desktop, shard: 3, shards: 5 }
+          - { project: desktop, shard: 4, shards: 5 }
+          - { project: desktop, shard: 5, shards: 5 }
+          - { project: phone, shard: 1, shards: 5 }
+          - { project: phone, shard: 2, shards: 5 }
+          - { project: phone, shard: 3, shards: 5 }
+          - { project: phone, shard: 4, shards: 5 }
+          - { project: phone, shard: 5, shards: 5 }
+          - { project: desktop-alone, shard: 1, shards: 2 }
+          - { project: desktop-alone, shard: 2, shards: 2 }
+          - { project: phone-alone, shard: 1, shards: 2 }
+          - { project: phone-alone, shard: 2, shards: 2 }
     services: *postgres
     steps:
       - uses: actions/checkout@v5

@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   APIError,
   createAuthMiddleware,
@@ -8,8 +8,8 @@ import { getSessionCookie } from "better-auth/cookies";
 import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "../lib/sign-in.ts";
 import type { getAuth } from "./auth.ts";
 import type { Database } from "./db/index.ts";
-import { accounts, sessions } from "./db/schema.ts";
-import { forgetOtherDevices } from "./notifications/devices.ts";
+import { accounts } from "./db/schema.ts";
+import { endOtherSessions } from "./sessions.ts";
 
 // The system admin login: one account outside the chapter, made by the
 // recovery command, signing in on its own page (/system/sign-in) and always
@@ -120,15 +120,5 @@ export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
   if (!made || !ctx.headers || !getSessionCookie(ctx.headers)) return;
   // A wrong code can still renew the session, which looks like a new one.
   if (ctx.context.returned instanceof APIError) return;
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(sessions)
-      .where(
-        and(
-          eq(sessions.userId, made.user.id),
-          ne(sessions.token, made.session.token),
-        ),
-      );
-    await forgetOtherDevices(tx, ctx, made.user.id);
-  });
+  await endOtherSessions(db, ctx, made);
 }
