@@ -25,7 +25,12 @@ const EXPIRED = "Sign in again to get a new code.";
 type State =
   | { name: "loading" }
   | { name: "code"; methods: CodeMethods; step: CodeState }
-  | { name: "ended"; message: string };
+  | {
+      name: "ended";
+      message: string;
+      /** The code step was open, and has gone. */
+      ranOut?: true;
+    };
 
 export function TwoStepSignIn() {
   const query = useQuery();
@@ -53,6 +58,13 @@ export function TwoStepSignIn() {
       });
     return () => controller.abort();
   }, []);
+
+  // The code step went, with the focus in it. What the page opens with is read
+  // with the page.
+  const ranOut = state.name === "ended" && state.ranOut;
+  useEffect(() => {
+    if (ranOut) document.getElementById("page-title")?.focus();
+  }, [ranOut]);
 
   // A full load, so the proxy sees the new session cookie.
   const done = () =>
@@ -105,7 +117,7 @@ export function TwoStepSignIn() {
             onFlash={setFlash}
             onExpired={(message) => {
               setFlash(undefined);
-              setState({ name: "ended", message });
+              setState({ name: "ended", message, ranOut: true });
             }}
           />
           <p className={cn("mt-4 text-center text-fg-muted", TYPE.small)}>
