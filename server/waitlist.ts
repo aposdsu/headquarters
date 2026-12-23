@@ -100,7 +100,7 @@ export function askFirstHint(settings: WaitlistSettings): string | null {
   if (!settings.askFirst) return null;
   const { start, end } = settings.waking;
   const hours = durationInWords(Math.round(settings.holdHours * 60));
-  return `HQ holds the spot for you for ${hours}, counting only ${clockWords(start)} to ${clockWords(end)}. In the last 3 hours before sign-ups close, you're moved in at once.`;
+  return `HQ holds the spot for you for ${hours}, counting only ${clockWords(start)} to ${clockWords(end)}. In the last 3 hours before sign-ups lock, you're moved in at once.`;
 }
 
 /**

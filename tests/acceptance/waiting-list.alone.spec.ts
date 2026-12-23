@@ -173,7 +173,7 @@ test("Confirm while the setting is on the joining dialog asks when a spot opens,
     ).toBeVisible();
     await expect(
       group.getByText(
-        "HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups close, you're moved in at once.",
+        "HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups lock, you're moved in at once.",
       ),
     ).toBeVisible();
     await shot(page, testInfo, "join-dialog-with-choice");
