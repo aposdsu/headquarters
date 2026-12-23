@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
+import { PHONE_STEP } from "../../server/shared-files/address.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
@@ -21,6 +22,7 @@ import {
   previewOf,
   removeDatedAhead,
   seedFile,
+  seedMany,
 } from "./shared-files-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
@@ -917,8 +919,12 @@ const MOVES: Move[] = [
 
 const title = (page: Page) =>
   page.getByRole("heading", { level: 1 }).filter({ visible: true });
+// "true" only: a list that has loaded can say aria-busy="false".
 const loadingScreen = (page: Page) =>
-  page.getByRole("main").locator("[aria-busy]").filter({ visible: true });
+  page
+    .getByRole("main")
+    .locator('[aria-busy="true"]')
+    .filter({ visible: true });
 
 /** Lets the page draw, and anything that moves focus then do so. */
 const drawn = (page: Page) =>
@@ -1089,6 +1095,10 @@ test.describe("focus after moving to a page that loads slowly", () => {
       addedAt: new Date(Date.now() + 3 * 86_400_000),
     });
     try {
+      // More than a phone shows at once, so the list behind the preview has its
+      // "Showing 50 of …" line, which a window leaves readable. Not dated ahead,
+      // which would push other tests' files off the first page.
+      await seedMany(PHONE_STEP + 1, reader.id, "Behind", mark);
       const preview = previewOf(page);
       const { arrive } = await moveWithPageHeld(page, {
         by: "a file on Home",
@@ -1112,6 +1122,10 @@ test.describe("focus after moving to a page that loads slowly", () => {
       await expect(preview).toHaveCount(0);
     } finally {
       await removeDatedAhead();
+      await getDb().$client.query(
+        "delete from shared_files where added_by_member_id = $1",
+        [reader.id],
+      );
     }
   });
 });
