@@ -8,7 +8,7 @@ What Google does with each request the app makes to keep the chapter's calendars
 - **Where HQ does this:** `server/google/calendar-sync.ts` unless a line says otherwise, `server/google/calendar-share.ts`, `server/guest-answers.ts` and `server/calendar-sharing.ts`.
 - **How to read it:** a fact ends with its source, such as [C1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
 - **Not here:** members' own calendars and calendars the chapter only reads. They use other permissions.
-- The access token works the same as for Gmail: see `gmail.md`, request 1. One difference: a password change ends access only when Gmail permissions are included, so it isn't documented to end this account's.
+- **The access token:** HQ asks for a new one before every call, with `POST https://oauth2.googleapis.com/token`. When Google answers 400 `invalid_grant`, the account has to be connected again and the work waits [C11].
 
 ## The short version
 
@@ -96,7 +96,7 @@ All addresses start with `https://www.googleapis.com/calendar/v3`. "Permission" 
 
 ## Errors
 
-The body has the shape Gmail's has: `error.code`, `error.message`, `error.errors[0].reason`. Google shows a full example of every one [C2].
+The body has `error.code`, `error.message`, `error.errors[0].reason`. Google shows a full example of every one [C2].
 
 | Status, reason | Meaning | What Google says to do | What HQ does | What a person notices |
 |---|---|---|---|---|
@@ -184,6 +184,7 @@ Read on 2026-12-23. "Updated" is the date on the page.
 | C7 | [Invite users to an event](https://developers.google.com/workspace/calendar/api/concepts/inviting-attendees-to-events) | 2026-09-03 |
 | C8 | Google Workspace: [Avoid Calendar use limits](https://knowledge.workspace.google.com/admin/calendar/avoid-calendar-use-limits) | 2026-12-17 |
 | C9 | [Calendar sharing](https://developers.google.com/workspace/calendar/api/concepts/sharing) | 2026-09-03 |
+| C11 | Google Identity: [OAuth 2.0 for web server apps](https://developers.google.com/identity/protocols/oauth2/web-server) | 2026-12-10 |
 | C10 | [Calendar quotas](https://developers.google.com/workspace/calendar/api/guides/quotas) | 2026-12-12 |
 
 Google's developer pages are under CC BY 4.0 and their code samples under Apache 2.0, so the examples can be kept with a credit.

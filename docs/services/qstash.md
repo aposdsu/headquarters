@@ -117,7 +117,7 @@ After the last try the message goes to a list of failed ones, kept for 3 days on
 
 ## Side effects on people
 
-None directly. A message only makes us do work we'd already saved. What a repeat does to people depends on that work: see `gmail.md` for the case where an email can go twice.
+None directly. A message only makes us do work we'd already saved. What a repeat does to people depends on that work.
 
 ## The stand-in
 
