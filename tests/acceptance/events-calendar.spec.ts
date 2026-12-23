@@ -2117,3 +2117,236 @@ test("Confirm the pop-up of an event whose sign-ups haven't opened says the day 
     useMonth(MONTH);
   }
 });
+
+// Events that overlap in Day and Week. Each test uses the 20th of its own
+// month, a week no other test fills and never a week the clocks change.
+
+/** An event on the 20th, from one "hh:mm" to another; "24:00" is midnight. */
+const timed = (
+  calendar: Awaited<ReturnType<typeof makeCalendar>>,
+  from: string,
+  to: string,
+  title?: string,
+) =>
+  makeCalendarEvent({
+    calendar,
+    ...(title ? { title } : {}),
+    starts: `${testMonth()}-20T${from}`,
+    ends:
+      to === "24:00" ? `${testMonth()}-21T00:00` : `${testMonth()}-20T${to}`,
+  });
+
+/** An event's block in Day or Week: a link on a phone, a button on larger screens. */
+const gridBlock = (page: Page, title: string) =>
+  main(page).getByRole(isPhone(page) ? "link" : "button", {
+    name: new RegExp(title),
+  });
+
+async function boxOf(page: Page, title: string) {
+  const found = gridBlock(page, title);
+  await expect(found).toBeVisible();
+  return (await found.boundingBox())!;
+}
+
+/** Day on a phone; Week and Day on a larger screen. */
+const gridViews = (page: Page) => (isPhone(page) ? ["day"] : ["week", "day"]);
+
+function near(actual: number, wanted: number, what: string, by = 2.5) {
+  expect(
+    Math.abs(actual - wanted),
+    `${what}: ${actual}px, expected ${wanted}px`,
+  ).toBeLessThanOrEqual(by);
+}
+
+/** The words a block shows: each text as far as the boxes clipping it let it. */
+const shownWords = (block: Locator) =>
+  block.evaluate((el) => {
+    const shown: { text: string; bottom: number }[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      let { left, right, top, bottom } = range.getBoundingClientRect();
+      for (let box = node.parentElement; box; box = box.parentElement) {
+        const style = getComputedStyle(box);
+        if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+          const clip = box.getBoundingClientRect();
+          left = Math.max(left, clip.left);
+          right = Math.min(right, clip.right);
+          top = Math.max(top, clip.top);
+          bottom = Math.min(bottom, clip.bottom);
+        }
+        if (box === el) break;
+      }
+      // Words kept only for screen readers are clipped to a pixel.
+      if (right - left > 1 && bottom - top > 1) {
+        shown.push({ text: node.nodeValue, bottom });
+      }
+    }
+    return shown;
+  });
+
+test("Confirm an event starting 45 minutes or more after one it overlaps is indented and drawn on top, and the earlier one keeps its width and its words above it", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const calendar = await makeCalendar();
+  // Overlaps nothing, so it shows where a day's full width begins and ends.
+  const alone = await timed(calendar, "09:00", "10:00");
+  const earlier = await timed(calendar, "14:00", "17:00");
+  const later = await timed(calendar, "15:00", "16:00");
+  const first = await timed(calendar, "19:00", "21:00");
+  const exactly = await timed(calendar, "19:45", "20:45");
+  const { context, page } = await asNewMember(browser, "Indent");
+  try {
+    // A phone's own width; on a larger screen, a desktop and then a tablet.
+    const screens = isPhone(page)
+      ? [{ width: page.viewportSize()!.width, indent: 24 }]
+      : [
+          { width: 1280, indent: 24 },
+          { width: 900, indent: 12 },
+        ];
+    for (const { width, indent } of screens) {
+      await page.setViewportSize({
+        width,
+        height: page.viewportSize()!.height,
+      });
+      for (const view of gridViews(page)) {
+        const at = `${view} at ${width}px`;
+        await open(page, view, `${testMonth()}-20`);
+        const full = await boxOf(page, alone.title);
+        for (const [under, over] of [
+          [earlier, later],
+          [first, exactly],
+        ] as const) {
+          await boxOf(page, over.title);
+          await gridBlock(page, over.title).scrollIntoViewIfNeeded();
+          const a = await boxOf(page, under.title);
+          const b = await boxOf(page, over.title);
+          near(a.x, full.x, `${at}: the earlier block's left edge`);
+          near(a.width, full.width, `${at}: the earlier block's width`);
+          near(b.x - a.x, indent, `${at}: the later block's indent`);
+          near(
+            b.x + b.width,
+            full.x + full.width,
+            `${at}: the later block's right edge`,
+          );
+          const onTop = await gridBlock(page, over.title).evaluate(
+            (el, point) =>
+              el.contains(document.elementFromPoint(point.x, point.y)),
+            { x: b.x + b.width / 2, y: b.y + b.height / 2 },
+          );
+          expect(onTop, `${at}: the later block is on top`).toBe(true);
+          for (const word of await shownWords(gridBlock(page, under.title))) {
+            expect(
+              word.bottom,
+              `${at}: "${word.text}" ends above the later block`,
+            ).toBeLessThanOrEqual(b.y + 1);
+          }
+        }
+        const said = (await shownWords(gridBlock(page, earlier.title)))
+          .map((w) => w.text)
+          .join("");
+        expect(said, `${at}: the earlier block's title`).toContain(
+          earlier.title,
+        );
+        expect(said, `${at}: the earlier block's time`).toMatch(
+          view === "day" ? /2:00.5:00 PM/ : /2 PM/,
+        );
+        await shot(page, testInfo, `indented-${view}-${width}`);
+      }
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm events starting under 45 minutes apart share the width equally, in start order, the longer first when they start together", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const alone = await timed(calendar, "08:00", "09:00");
+  // Made out of the order they should stand in.
+  const last = await timed(calendar, "10:30", "11:30");
+  const shorter = await timed(calendar, "10:00", "11:00");
+  const longer = await timed(calendar, "10:00", "12:00");
+  const { context, page } = await asNewMember(browser, "Shares");
+  try {
+    for (const view of gridViews(page)) {
+      await open(page, view, `${testMonth()}-20`);
+      const full = await boxOf(page, alone.title);
+      const [a, b, c] = [
+        await boxOf(page, longer.title),
+        await boxOf(page, shorter.title),
+        await boxOf(page, last.title),
+      ];
+      near(a.x, full.x, `${view}: the first block's left edge`);
+      near(
+        c.x + c.width,
+        full.x + full.width,
+        `${view}: the last block's right edge`,
+      );
+      near(b.width, a.width, `${view}: equal shares`, 1.5);
+      near(c.width, a.width, `${view}: equal shares`, 1.5);
+      near(b.x - (a.x + a.width), 2, `${view}: longer, then shorter`, 1.5);
+      near(c.x - (b.x + b.width), 2, `${view}: the later start last`, 1.5);
+      await shot(page, testInfo, `shared-${view}`);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a later event that overlaps only one long event isn't narrowed by a crowd earlier in the day", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const alone = await timed(calendar, "07:00", "08:00");
+  const long = await timed(calendar, "09:00", "18:00");
+  for (let i = 0; i < 4; i++) await timed(calendar, "10:00", "11:00");
+  const later = await timed(calendar, "15:00", "16:00");
+  const { context, page } = await asNewMember(browser, "Afternoon");
+  try {
+    for (const view of gridViews(page)) {
+      await open(page, view, `${testMonth()}-20`);
+      const full = await boxOf(page, alone.title);
+      const a = await boxOf(page, long.title);
+      const b = await boxOf(page, later.title);
+      near(a.width, full.width, `${view}: the long block's width`);
+      near(b.x - a.x, 24, `${view}: the later block's indent`);
+      near(
+        b.x + b.width,
+        full.x + full.width,
+        `${view}: the later block's right edge`,
+      );
+      await shot(page, testInfo, `after-a-crowd-${view}`);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm an event ending at midnight reaches the bottom of the day", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  const morning = await timed(calendar, "09:00", "10:00");
+  const night = await timed(calendar, "22:00", "24:00");
+  const { context, page } = await asNewMember(browser, "Midnight");
+  try {
+    for (const view of gridViews(page)) {
+      await open(page, view, `${testMonth()}-20`);
+      await boxOf(page, night.title);
+      await gridBlock(page, night.title).scrollIntoViewIfNeeded();
+      const a = await boxOf(page, morning.title);
+      const b = await boxOf(page, night.title);
+      // Hours are 48px, so midnight is 15 of them below 9 AM.
+      near(b.y + b.height, a.y + 15 * 48, `${view}: the block's bottom`, 3);
+      near(b.height, 2 * 48, `${view}: two hours tall`, 4);
+      await shot(page, testInfo, `midnight-${view}`);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
