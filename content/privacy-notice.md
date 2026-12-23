@@ -61,7 +61,7 @@ HQ stores your password in scrambled form, so nobody can read it, including admi
 You can connect Sign in with Google from your account page. When you do, Google gives HQ your name, email address and Google profile picture, and HQ uses them only to sign you in. Connecting Google never creates an HQ account by itself.
 
 <!-- Placeholder copy, not yet worded by the designer. -->
-HQ uses cookies to keep you signed in, to connect a Google account if you ask, and to remember how you've set up a page, like whether the menu is folded. PostHog, which [records visits](#recordings-of-visits-and-error-reports), uses one to group the pages of a visit. None of them follow you to other sites. HQ also keeps a group email or form you haven't sent yet in your browser, until you send it or sign out.
+The app uses cookies to keep you signed in, to connect a Google account if you ask, and to remember how you've set up a page, like whether the menu is folded. PostHog, which [records visits](#recordings-of-visits-and-error-reports), uses one to tell which visits came from the same browser, until you sign out. None of them follow you to other sites. The app also keeps work you haven't sent yet in your browser: a group email or a form until you send it or sign out, and other unsaved work, like a blog post, until you close the tab.
 
 ### Files and photos you upload
 
@@ -86,7 +86,7 @@ When you scan an event's check-in code, HQ asks your phone for its location to c
 
 ### Email and calendar invitations
 
-HQ sends email from `notifications@app.aposdsu.org`: your invitation, password resets, reminders, notifications you've chosen to get by email, and emails officers send to groups of members. Replies go to the officer who sent the email, or to the chapter's contact address. If an email to you bounces, HQ marks your address as not working so an officer can fix it.
+HQ sends email from `notifications@app.aposdsu.org`: your invitation, password resets, reminders, notifications you've chosen to get by email, and emails officers send to groups of members. <!-- Placeholder copy, not yet worded by the designer. --> Replies to an email an officer sent go to that officer. Replies to any other go to the address the chapter chose for them or, if it hasn't chosen one, to the account the app sends from. If an email to you bounces, HQ marks your address as not working so an officer can fix it.
 
 HQ doesn't send members Google Calendar invitations when they sign up for an event. To get an event into your own calendar, use "Add to calendar" on the event's page. Guests do get an invitation from `calendar@app.aposdsu.org`, as the section on guests explains.
 
@@ -137,7 +137,7 @@ Recordings are limited like this:
 
 - All text and everything you type shows as blank blocks, including names, phone numbers and amounts.
 - HQ never tells PostHog who you are. It sends no name, email address or HQ account number.
-- PostHog doesn't keep your IP address. It stores a random ID in your browser so it can group the pages of one visit together.
+- PostHog doesn't keep your IP address. <!-- Placeholder copy, not yet worded by the designer. --> It stores a random ID in your browser, so it can tell which pages and visits came from the same browser. Signing out clears it.
 - Only pages you see while signed in to `app.aposdsu.org` are recorded. The public pages, such as the sign-in page, the About page and this notice, aren't.
 
 Only people the chapter's advisor gives a PostHog login can watch recordings: the advisor, the admins the advisor chooses, and whoever maintains HQ. The AI tools that help maintain HQ can also view recordings and error reports to track down bugs, but they can't change anything in PostHog.

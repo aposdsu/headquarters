@@ -51,7 +51,13 @@ export function posthogBrowserConfig(
   };
 }
 
-type PostHogLike = { init(apiKey: string, options: object): unknown };
+type PostHogLike = {
+  init(apiKey: string, options: object): unknown;
+  reset?(resetDeviceId: boolean): unknown;
+};
+
+/** PostHog in this page, once it has started. */
+let running: PostHogLike | undefined;
 
 /**
  * Loads posthog-js once the page is ready, so it never slows the first load,
@@ -69,5 +75,28 @@ export async function startBrowserPostHog<P extends PostHogLike>({
   await ready;
   const posthog = await load();
   posthog.init(config.apiKey, config.options);
+  running = posthog;
   return posthog;
+}
+
+const POSTHOG_KEPT = /^ph_.+_posthog$/;
+
+/**
+ * Has PostHog take whoever uses this browser next for someone new, when a
+ * member signs out: its random ID would otherwise join their visits to the
+ * next ones for a year.
+ */
+export function forgetVisitor() {
+  // Its stored copies first, for a page where PostHog hasn't started.
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key && POSTHOG_KEPT.test(key)) localStorage.removeItem(key);
+  }
+  for (const cookie of document.cookie.split("; ")) {
+    const [name = ""] = cookie.split("=");
+    if (POSTHOG_KEPT.test(name))
+      document.cookie = `${name}=; path=/; max-age=0`;
+  }
+  // The device's ID too: a plain reset keeps it.
+  running?.reset?.(true);
 }
