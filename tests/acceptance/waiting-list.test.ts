@@ -415,7 +415,9 @@ describe("Leaving a list the member isn't on the way they think", () => {
     expect(r, text(r)).toMatchObject({
       ok: false,
       fieldErrors: {
-        "": ["You already have a spot. Cancel your sign-up if you can't come."],
+        "": [
+          "You're signed up now, because a spot opened. Cancel your sign-up if you can't come.",
+        ],
       },
     });
     expect(await w.signedUp(id)).toEqual([holder!.id]);
@@ -427,6 +429,41 @@ describe("Leaving a list the member isn't on the way they think", () => {
       });
       expect(left.ok, text(left)).toBe(true);
     }
+  });
+
+  it("Confirm leaving just after a spot is held for the member is refused, says to decline it, and the spot stays theirs, while leaving after the hold ran out takes them off", async () => {
+    const w = await world();
+    await w.setSetting("waitlistAskFirst", "true");
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    const [holder] = await w.fill(id, 1);
+    const [asker, behind] = await w.join(id, [true, true]);
+    await w.actions.cancelEventSignUp(w.db, holder!.actor, { id });
+    const [held] = await w.waiting(id);
+    expect(held!.holdUntil).not.toBeNull();
+
+    const leave = () =>
+      w.actions.leaveWaitlist(w.db, asker!.actor, { eventId: id });
+    expect(await leave()).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        "": ["A spot is held for you now. Decline it if you don't want it."],
+      },
+    });
+    expect(await w.waitingIds(id)).toEqual([asker!.id, behind!.id]);
+    const accepted = await w.actions.acceptSpot(w.db, asker!.actor, {
+      eventId: id,
+    });
+    expect(accepted.ok, text(accepted)).toBe(true);
+
+    await w.actions.cancelEventSignUp(w.db, asker!.actor, { id });
+    const [next] = await w.waiting(id);
+    w.at(new Date(next!.holdUntil!.getTime() + 60_000).toISOString());
+    const late = await w.actions.leaveWaitlist(w.db, behind!.actor, {
+      eventId: id,
+    });
+    expect(late.ok, text(late)).toBe(true);
+    expect(await w.waitingIds(id)).toEqual([]);
   });
 
   it("Confirm leaving answers not found for an event the member can't see and isn't waiting for, and never carries its title", async () => {
