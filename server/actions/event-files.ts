@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { eventFiles, events, storedFiles } from "../db/schema.ts";
@@ -88,6 +88,49 @@ export const addEventFiles = withCheckedLinks(
       })),
   }),
 );
+
+/** Deletes an upload of the member's own that never joined an event. */
+export const discardEventUpload = defineAction({
+  name: "events.discard-upload",
+  input: z.object({ fileId: z.uuid() }),
+  // Only its uploader; checked below.
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    // Locked first: adding it to an event at the same time waits, or is done
+    // by the time the event files are read.
+    const [file] = await tx
+      .select()
+      .from(storedFiles)
+      .where(
+        and(
+          eq(storedFiles.id, input.fileId),
+          eq(storedFiles.kind, "event-file"),
+          eq(storedFiles.uploadedBy, actor.memberId),
+          isNull(storedFiles.deletedAt),
+        ),
+      )
+      .for("update");
+    const [joined] = await tx
+      .select({ id: eventFiles.id })
+      .from(eventFiles)
+      .where(eq(eventFiles.storedFileId, input.fileId));
+    if (!file || joined) throw new NotFound("That upload");
+    await removeStoredFileAfterCommit(
+      tx,
+      file,
+      actor.memberId,
+      "Not added to an event",
+    );
+    return { fileId: file.id };
+  },
+  audit: (_input, file) => ({
+    summary: "Deleted a stored file",
+    recordType: "stored_file",
+    recordId: file.fileId,
+    recordName: "event-file",
+  }),
+});
 
 export const removeEventFile = defineAction({
   name: "events.remove-file",
