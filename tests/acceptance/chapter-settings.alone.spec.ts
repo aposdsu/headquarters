@@ -573,7 +573,7 @@ test("Confirm choosing another time zone with upcoming events asks first, Cancel
     const ask = dialog(page);
     await expect(ask).toContainText("Change the time zone to Mountain time?");
     const sentences =
-      /(\d+) upcoming events keep the moment they start, so an? (\d{1,2}:\d{2}\s*[AP]M) event will show as (\d{1,2}:\d{2}\s*[AP]M)(?: the next day)?\.\s*Reminders and due dates follow the new time too\./;
+      /(\d+) upcoming events keep the moment they start, so an? (\d{1,2}:\d{2}\s*[AP]M) event will show as (\d{1,2}:\d{2}\s*[AP]M)(?: the next day)?\.\s*(?:Scheduled (?:announcements|blog posts|announcements and blog posts) also go out at the same moment, so check their times\.\s*)?Reminders and due dates follow the new time instead\./;
     await expect(ask).toContainText(sentences);
     const [, count, from, to] = sentences.exec((await ask.textContent())!)!;
     expect(Number(count)).toBeGreaterThanOrEqual(2);
