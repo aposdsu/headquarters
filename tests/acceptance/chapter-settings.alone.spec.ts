@@ -1,9 +1,13 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import { groups, positionHolders, positions } from "../../server/db/schema.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
+import {
+  holdChapterSettings,
+  keepGeneralSettings,
+} from "./chapter-settings-helpers";
 import {
   holdSetupState,
   savedPosition,
@@ -13,6 +17,9 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Settings, Chapter, "Treasurer and President" (/settings/chapter/positions),
 // and the confirmation the setup step shares with it once setup is finished.
+//
+// The last tests here are Settings, Chapter, General's "Address for replies":
+// where replies to HQ's emails go.
 //
 // SHARED STATE: the two positions are one setting for the whole chapter, so
 // each test holds the setup lock, chooses positions of its own (with holders of
@@ -319,4 +326,167 @@ test("Confirm once setup is finished, the setup step's Save asks before changing
   expect(await savedPosition("presidentPositionId")).toBeNull();
   await confirmSave(page);
   await expect.poll(() => savedPosition("presidentPositionId")).toBe(chief.id);
+});
+
+const GENERAL = "/settings/chapter/general";
+const NOT_AN_ADDRESS = "Enter an email address, like name@example.com.";
+
+const replyField = (page: Page) =>
+  page.getByRole("textbox", { name: /^Address for replies/ });
+const nobodyReads = (sending: string) =>
+  `Replies go to ${sending}, where nobody may read them.`;
+const saveGeneral = (page: Page) =>
+  press(page.getByRole("button", { name: "Save changes" }));
+
+async function setSetting(name: string, value: string | null) {
+  const { $client } = getDb();
+  if (value === null) {
+    await $client.query("delete from chapter_settings where name = $1", [name]);
+    return;
+  }
+  await $client.query(
+    "insert into chapter_settings (name, value) values ($1, $2) on conflict (name) do update set value = excluded.value",
+    [name, value],
+  );
+}
+
+async function savedSetting(name: string) {
+  const { rows } = await getDb().$client.query(
+    "select value from chapter_settings where name = $1",
+    [name],
+  );
+  return (rows[0] as { value: string } | undefined)?.value ?? null;
+}
+
+/** Every audit entry about the address for replies, oldest first. */
+async function addressEntries() {
+  const { rows } = await getDb().$client.query(
+    "select summary from audit_log where summary like 'Changed the address for replies%' order by at",
+  );
+  return (rows as { summary: string }[]).map((r) => r.summary);
+}
+
+/**
+ * Runs a test with a sending account of its own and this address for replies,
+ * holding the chapter settings to itself, and puts them back after.
+ */
+async function withAddresses(
+  testInfo: TestInfo,
+  contact: string | null,
+  run: (sending: string) => Promise<void>,
+) {
+  const letGo = await holdChapterSettings(testInfo, "exclusive");
+  try {
+    const putBack = await keepGeneralSettings();
+    const sendingBefore = await savedSetting("sendingEmail");
+    try {
+      const sending = `notifications-${tag()}@example.org`;
+      await setSetting("sendingEmail", sending);
+      await setSetting("contactEmail", contact);
+      await run(sending);
+    } finally {
+      await setSetting("sendingEmail", sendingBefore);
+      await putBack();
+    }
+  } finally {
+    await letGo();
+  }
+}
+
+test("Confirm an admin saves an address for replies after the name, the toast names it, it stays after a reload and the audit log says what it changed from, and clearing it says where replies go instead", async ({
+  context,
+  page,
+}, testInfo) => {
+  await withAddresses(testInfo, null, async (sending) => {
+    const address = `officers-${tag()}@example.org`;
+    await signIn(context, SEEDED.admin);
+    await page.goto(GENERAL);
+    const field = replyField(page);
+    await expect(field).toHaveValue("");
+    await expect(field).toHaveAttribute(
+      "placeholder",
+      "officers@yourchapter.org",
+    );
+    await expect(
+      page.getByText(
+        "When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn't change with each term.",
+      ),
+    ).toBeVisible();
+    const top = async (field: Locator) => (await field.boundingBox())!.y;
+    const fieldTop = await top(field);
+    expect(fieldTop).toBeGreaterThan(
+      await top(page.getByLabel("Name", { exact: true })),
+    );
+    expect(fieldTop).toBeLessThan(await top(page.getByLabel("Time zone")));
+    await expect(page.getByText(nobodyReads(sending))).toBeVisible();
+    await shot(page, testInfo, "reply-address-empty");
+
+    await field.fill(address);
+    await expect(page.getByText(nobodyReads(sending))).toHaveCount(0);
+    await saveGeneral(page);
+    await expect(
+      page.getByText(`Saved. Replies go to ${address}.`, { exact: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "reply-address-saved");
+    await page.reload();
+    await expect(field).toHaveValue(address);
+    await expect(page.getByText(nobodyReads(sending))).toHaveCount(0);
+    // With none saved, replies had gone to the sending account.
+    const set = `Changed the address for replies from ${sending} to ${address}.`;
+    expect(await addressEntries()).toContain(set);
+
+    await field.fill("");
+    await expect(page.getByText(nobodyReads(sending))).toBeVisible();
+    await saveGeneral(page);
+    await expect(
+      page.getByText(`Saved. Replies go to ${sending}.`, { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(field).toHaveValue("");
+    expect(await savedSetting("contactEmail")).toBeNull();
+    expect(await addressEntries()).toContain(
+      `Changed the address for replies from ${address} to ${sending}.`,
+    );
+  });
+});
+
+test("Confirm something that isn't an email address shows the error under Address for replies, moves focus to it and saves nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const kept = `officers-${tag()}@example.org`;
+  await withAddresses(testInfo, kept, async () => {
+    const entries = await addressEntries();
+    await signIn(context, SEEDED.admin);
+    await page.goto(GENERAL);
+    const field = replyField(page);
+    await expect(field).toHaveValue(kept);
+    await field.fill("officers at example");
+    await saveGeneral(page);
+    await expect(page.getByText(NOT_AN_ADDRESS)).toBeVisible();
+    await expect(field).toBeFocused();
+    await shot(page, testInfo, "reply-address-refused");
+    expect(await savedSetting("contactEmail")).toBe(kept);
+    expect(await addressEntries()).toEqual(entries);
+  });
+});
+
+test("Confirm saving General without touching Address for replies says only Saved and adds no audit entry about it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const kept = `officers-${tag()}@example.org`;
+  await withAddresses(testInfo, kept, async () => {
+    const entries = await addressEntries();
+    await signIn(context, SEEDED.admin);
+    for (const contact of [kept, null]) {
+      await setSetting("contactEmail", contact);
+      await page.goto(GENERAL);
+      await expect(replyField(page)).toHaveValue(contact ?? "");
+      await saveGeneral(page);
+      await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+      expect(await savedSetting("contactEmail")).toBe(contact);
+    }
+    expect(await addressEntries()).toEqual(entries);
+  });
 });
