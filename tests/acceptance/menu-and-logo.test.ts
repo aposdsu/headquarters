@@ -562,6 +562,21 @@ describe("The chapter's links", () => {
     expect(await w.auditRows()).toHaveLength(1);
   });
 
+  it("Confirm sending the same link twice adds it once, logged once", async () => {
+    const w = await menuWorld();
+    const input = {
+      id: "7a3f2d10-8c4e-4b19-a6d2-9e1f0b5c2a44",
+      name: "Discord",
+      url: "https://discord.gg/apo",
+    };
+    for (const send of [1, 2]) {
+      const r = await w.menuActions.addMenuLink(w.db, w.actor, input);
+      expect(r.ok, `send ${send}: ${JSON.stringify(r)}`).toBe(true);
+    }
+    expect((await w.getMenuSettings(w.db)).links).toEqual([input]);
+    expect(await w.auditRows()).toHaveLength(1);
+  });
+
   it("Confirm a link can be edited, moved and removed, and the menu follows each change", async () => {
     const w = await menuWorld();
     const a = (
