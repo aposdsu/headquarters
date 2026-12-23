@@ -146,6 +146,8 @@
     }).join('');
     var posBox = U.box({ title: 'Positions', counter: g.pos.length, body: rows || U.emptyRow('No positions yet.') });
     var facts = U.box({ body: U.fact('users', holders(g) + ' holders in ' + TERM) + U.fact('user', 'Created by <b class="strong">Diego Flores</b>, Dec 10') });
+    // Only while Messages is switched on: the group's own chat (DESIGN.md › Layout › Messages › The chapter's chats).
+    if (ctx.msgs) posBox += '<div style="margin-top:16px">' + U.box({ title: 'Chat', body: st.chat === 'none' ? '<div class="row"><div class="row-main"><div class="row-meta">Make a chat for whoever is in this group. It keeps up as people join and leave.</div></div>' + U.btn('Make a chat', { size: d ? 'sm' : 'lg', act: 'toast:Chat created. Its people see it now.' }) + '</div>' : U.row({ title: esc(g.name), meta: holders(g) + ' people · Everyone can write', link: true, act: 'msg:with:exec' }) }) + '</div>';
     var p = ctx.size === 'phone';
     // Phones have no facts box: the holders and who made it go in a second line under the title (the Positions counter says how many).
     var sub = '<p class="t-small muted" style="margin-top:4px">' + (g.exec ? 'Holders of its positions this term are officers.' : 'Its positions don’t make anyone an officer.') + '</p>' +

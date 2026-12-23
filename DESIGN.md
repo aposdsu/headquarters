@@ -2099,6 +2099,7 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
   - right: a default "Next term" label when next term's holders are set;
   - a chevron to the position page.
   - Empty: "No positions yet." as one muted row.
+- **Chat box** (while Messages is switched on), under Positions: the group's chat (its name, "9 people · Everyone can write", a chevron to it), or "Make a chat for whoever is in this group. It keeps up as people join and leave." with a default "Make a chat" (Layout › Messages › The chapter's chats).
 - **Actions.** Primary "New position" (phone and tablet: sticky action bar, green; desktop: right column, green, full width). Secondary: "Edit group" (`pencil`): phone, a default button under the title; tablet and desktop, an invisible button under the facts box. "Delete group…" (danger outline) goes where Page patterns › Detail page › Where Delete goes says: last on the page on phones and tablets, last in the right column on desktop.
 - **Facts box** (tablet and desktop right column): "9 holders in Spring 2027", "Created by Diego Flores, Dec 10". Phones have no facts box: a second small `fg-muted` line under the title holds "9 holders in Spring 2027 · Created by Diego Flores, Dec 10" (the Positions box's counter already says how many positions), so the list starts higher.
 - **New position:** a dialog (sheet on phones), "New position", one field "Name" (hint "Such as Treasurer or Service Chair. HQ never reads anything into the name."), green "Add position". The new position opens.
@@ -3446,7 +3447,7 @@ Designed 2026-12-04; rebuilt after Google Calendar's own form on 2026-12-08 (Kin
      - "Attendance limit" (Optional): a 136px number field with "people", placeholder "No limit", hint "Guests count toward it. When it's full, members join the waiting list."
      - "Sign-ups open" (Optional): a date field filling the row and a 112px time field, 8px apart, hint "Leave it empty to open them as soon as you save."
      - "Sign-ups lock": the same pair, starting on the day before the event at 5:00 PM (or at the start, when that has already passed), hint "After this, members can't sign up or cancel. You can still change the list."
-  - **Event chat** (Kingsley, 2026-12-22), after Sign-up limit and lock, only while Messages is on: a "Make a chat for this event" switch, off to start, with "People are added when they sign up, and removed if they cancel. Anyone can leave the chat and stay signed up." It's only on this form: nothing in Messages makes or edits an event.
+  - **Event chat** (Kingsley, 2026-12-22), after Sign-up limit and lock, only while Messages is on: a "Make a chat for this event" switch, off to start, with "People who sign up can join it, and leave it, whenever they like. Cancelling their sign-up takes them out." On, for an event that repeats, two radio buttons: "One chat for all the dates" (to start) and "A chat for each date". It's only on this form: nothing in Messages makes or edits an event.
   4. **Reminder** (Kingsley, 2026-12-17: each event sets its own)
      - "Reminder", a select with a line under each option (Fields › Which control to use), 320px on tablet and desktop, full width on phones, with the chosen option's line under it in small `fg-muted`. Everyone signed up gets it, as their notification settings say (Notification wording › Event reminder).
        - "6 PM the evening before" (to start), "For an event made less than a day ahead, it goes out closer to the start". It never says "2 hours before", which is another choice's name: someone choosing by voice would match both. The exact time is in the line under the select;
@@ -4389,11 +4390,10 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Who does what**
 - **Every member who can sign in** can message any other, one to one or in a group. No permission is needed. A group can hold everyone in the chapter, unless the system admin sets a lower limit (System admin: Admins and Settings › Messages).
-- **Only the people in a chat can read it.** Officers and admins can't, except for a message someone in it reports.
+- **Only the people in a chat can read it.** Officers and admins can't, except for a message someone in it reports. Being able to change a chat's settings doesn't let anyone read it.
+- **The chapter's own chats** follow HQ's groups, positions and account types. People with "Manage groups and positions" (the executive board and admins, to start) make them and say who can do what (The chapter's chats).
 - **The executive board and admins** open Message reports. That's fixed, not a permission that can be given on the Permissions page.
 - While the switch is on for some people only, New message finds only the people who have it.
-
-**Drawn one way, still to be confirmed by Kingsley.** Signing up for an event adds you to its chat. The whole chapter's chat follows the member list, and nobody can leave it. An event that repeats has one chat for all its dates. People who join late see earlier messages in event chats only. Taking down someone else's message isn't drawn, because who can do it isn't decided.
 
 **Where it shows**
 - **Menu:** "Messages" (`message-square`), last in the top group, on the sidebar, the tablet's rail and the phone's drawer. A counter at the row's right end (Components › Counter) says how many chats have something unread.
@@ -4447,7 +4447,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Read** means on screen: HQ marks messages read only while the chat is open, the page is visible and its window has focus.
 - **Seen** under your last message only: "Seen" for one person, 18px photos in a group, up to 3 then "+4", which open "Seen by". It goes once someone answers. Groups of more than 20 people have none.
 - **Typing:** a bubble with three moving dots, with their photo in a group. It goes about 12 seconds after they stop.
-- **The top of a chat:** "Only the two of you can read this. Messages are deleted after 12 months.", or "Only the people in this group can read it. …". Someone added later sees "You see messages from when you were added."
+- **The top of a chat:** "Only the two of you can read this. Messages are deleted after 12 months.", or "Only the people in this group can read it. …". Someone added later sees "Earlier messages are hidden. You see messages from when you were added."
 - **Older messages** load 50 at a time above it, without moving your place: "Loading older messages…", then "Couldn't load older messages." with "Try again".
 
 **Writing and sending**
@@ -4491,15 +4491,17 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - `plus` › Event, `/event`, or pasting an event's link adds the event: "Share an event" lists upcoming ones, soonest first, with a search. The link itself isn't shown.
 - A bordered card, 300px at most: the title, which opens the event, the date and time, the place (the first and "+1 more"), "14 of 20 spots" or "14 signed up", and what it counts for ("Service · 3 hours"), each with its 16px icon. "Overlaps Study night" in `attention-fg` when it does. No picture: HQ's events have none.
 - **At the bottom,** where the member stands: a default "Sign up" button; "You're signed up" with `circle-check` in `success-fg`; "This event is full" with "Join the waiting list"; "A spot is held for you" with "Accept or decline"; "You're 4th in line"; "Sign-ups open Tue, Mar 16 at 5:00 PM"; "Sign-ups are locked"; "Only some people can sign up"; "This event is over"; or a danger "Cancelled" label by the title and no line. When more than one is true, the first of these wins: cancelled, over, only some people (unless they're signed up), not open yet, signed up, locked, held, waiting, full.
-- **Signing up** takes one tap: "Signed up. You're in its chat too.", with Undo. The card then has "Open chat", "Join chat" (if they left it) or "View event".
+- **Signing up** takes one tap: "Signed up.", with Undo. If the event has a chat, the card then has "Join chat". Nobody is added by signing up, unless they turned on "Join an event's chat when I sign up" (Settings): then it's "Signed up. You're in its chat too." and the card has "Open chat". With no chat it has "View event".
 - It's close to what's true now, not what was true when it was sent, and is read again when it comes on screen if the last reading is 5 minutes old. Signing up always checks again. Failed: the event page's own reason, or "Couldn't sign you up. Check your connection and try again."
 - **An event only some people can see:** the sender is told, "Only some people in this chat can see this event. The others get just the link." Someone who can't see it gets the link, and nothing says why. An event waiting for approval has no card for anyone.
 
 **An event's chat**
-- It's made by the switch in the event's form (The create-event form › Event chat), has the event's name and people, and "View event" on its page. There's no Edit and no Add people. The organiser and chairs are marked "Organiser".
-- Leaving it keeps the sign-up: "You stay signed up for the event." Cancelling the sign-up takes them out. The event's page has "Join chat" for someone who left.
+- It's made by the switch in the event's form (The create-event form › Event chat), has the event's name, and "View event" on its page. There's no Edit and no Add people. The organiser and chairs are in it from the start, marked "Organiser".
+- **People join it themselves** once they're signed up (Kingsley, 2026-12-22): "Join chat" on the event's card and page, or their own setting. They see everything from the start, so late sign-ups get the meeting place and plans.
+- **An event that repeats** has one chat for all its dates. The organiser can choose one for each date instead.
+- Leaving it keeps the sign-up: "You stay signed up for the event." They can join again. Cancelling the sign-up takes them out.
 - **When the event changes,** one gray line says so, with no notification of its own, because HQ already tells the people going. A cancelled event's chat stays open.
-- **A week after the event** it moves to Archived for each person, unless they pinned it. Its settings say so. A new message brings it back.
+- **A week after the event** (its last date, when it repeats) it moves to Archived for each person, unless they pinned it. Its settings say so. A new message brings it back.
 
 **Polls**
 - **"New poll"** (a sheet on phones): "Question" (up to 200 characters), two "Option" fields (up to 80 each) with "Add an option" up to 10, "People can choose more than one", and "Send poll". Under it: "Everyone in the chat can see who voted for what." Errors: "Write a question.", "Add at least two options.", "Two options are the same."
@@ -4514,7 +4516,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **In a message,** any emoji. Phones use their own keyboard. On desktop, `smile` opens a search field over every emoji, with what you're writing above them. Choosing one puts it at the cursor and leaves the picker open. A skin tone is remembered on that device.
 - No match: "No emoji match "{search}"." Failed: "Couldn't load the emoji." with "Try again".
 
-**Replies:** swiping a message right, or Reply in its options, puts "Replying to Priya Raman" above the box with the start of the message and an x. The sent reply has it in a small `canvas-subtle` bubble above; tapping that goes to the message. When it can't be shown it says only "Message deleted", "Message from someone you blocked" or, for someone added after it, "An earlier message", and goes nowhere.
+**Replies:** swiping a message right, or Reply in its options, puts "Replying to Priya Raman" above the box with the start of the message and an x. The sent reply has it in a small `canvas-subtle` bubble above; tapping that goes to the message. When it can't be shown it says only "Message deleted", "Message removed", "Message from someone you blocked" or, for someone added after it, "An earlier message", and goes nowhere.
 
 **Mentions** (groups only)
 - Typing @, anywhere in the text, lists the group's people by first or last name. Enter or a tap adds "@Jordan Lee". Up to 10 in a message.
@@ -4537,6 +4539,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **The list:** Reply, Edit (yours, for 5 minutes), Copy, Remove preview (yours), Pin, End poll (yours), then Delete (yours) or Report (someone else's) in `danger-fg`.
 - **Editing** changes the words only, in the box: "Editing your message" with "Cancel", and `check` to save. Photos waiting to be sent stay out of sight until it's done. The message then says "Edited", unless nothing changed. If the 5 minutes run out first, the text stays in the box: "It's been more than 5 minutes, so that message can't be changed. You can send this as a new one."
 - **Deleting** works at any time: "Delete this message?", "It's deleted for everyone in the chat, and they see "Message deleted" in its place. Someone may already have read it." and "HQ keeps it out of sight for 14 days in case someone reports it, then erases it." In its place, a dashed bubble: "Message deleted", or "You deleted this message."
+- **"Remove for everyone"** (`trash-2`, `danger-fg`, above Report) is for whoever a chapter chat lets remove other people's messages: "Remove this message?", "Everyone sees "Message removed" in its place. Grace sees that a group admin removed it.", "The audit log records that you did, not what it said. HQ keeps it out of sight for 14 days in case someone reports it, then erases it.", danger "Remove message". Its writer sees "A group admin removed your message."
 - **Someone else's deleted message** still opens for those 14 days, with Report as its only option.
 - Where a member can't write (blocked, removed, paused, sending off), there's no Reply, reaction, Pin or vote. Copy, Report and deleting their own still work.
 
@@ -4544,7 +4547,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Search members, over "New group" and everyone from A to Z, with their position or account type. Choosing a person opens the chat at once. Nothing is sent, and they see nothing, until the first message.
 - **New group:** a checkbox on each row, the chosen ones as chips on top, "Group name" (optional, up to 60 characters; its placeholder is the first names), and "Start group", from two people on. The others see the group once someone writes in it.
 - **The same people have one chat** (Kingsley, 2026-12-22: "There should never be duplicate chats with the same people in it"). Choosing people who already share one says "You already have a chat with these people", and the button opens it. An event's chat doesn't count.
-- **Everyone in the chapter** is the first row, and opens the one chat for the whole chapter. It isn't there when the group limit is smaller than the chapter.
+- **Everyone in the chapter** is the first row while the whole chapter's chat exists, and opens it. It isn't there when the group limit is smaller than the chapter.
+- **"New chapter chat"** is under New group for people who can make one (The chapter's chats).
 - **Above the button:** "Maya Chen can't be added to this group.", whatever the reason, so it never says who blocked whom; "A group can have 40 people, you included." when a limit is set, with the other rows off once it's reached. Someone you blocked is off, with "You blocked Maya. Unblock them to add them."
 - **More than 20 new chats in an hour:** "You've started a lot of chats. Wait an hour and try again."
 - Nobody matches: "No members match "{search}"." Failed: the toast "Couldn't start the chat. Try again."
@@ -4553,7 +4557,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - The photo at 104px, the name, "6 people" or the person's position, the group's description, and "Muted until 4:20 PM". Then Search, Mute ("Muted" while it is), and Profile for one person.
 - **People:** Add people, you, group admins, then everyone else from A to Z. Groups of more than 20 have a search, and load 30 at a time. A row opens that person.
 - **Media:** Photos (with who sent each), Links and Files. Each has its date and "Show in chat".
-- **Settings:** Pin, "Edit name, photo and description", Archive, then in `danger-fg` Report (a group's name, photo or description), Block, Leave and Delete chat. The whole chapter's chat has no Leave: "Everyone in the chapter is in this chat. If it's too much, mute it or archive it."
+- **Settings:** Pin, "Edit name, photo and description", Archive, then in `danger-fg` Report (a group's name, photo or description), Block, Leave and Delete chat. The chapter's chats have no Leave: "HQ keeps this chat's people up to date, so nobody leaves it by hand. If it's too much, mute it or archive it."
 - **Edit group:** a photo, a name (up to 60 characters) and a description (up to 140). Anyone in a group of up to 20 can; in a larger one, group admins. Leaving with changes asks "Discard changes?".
 - **Add people:** "They see messages from now on, not earlier ones." The button counts: "Add 1 person". People already in it are listed, off, with "Already in the group". Anyone in the group can.
 - **Group admins** can remove people and make others admins. Whoever starts a group is one. They can stop if there's another. If the last one leaves, whoever has been in longest becomes one, and the question before leaving names them.
@@ -4561,6 +4565,32 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Leave:** "You stop getting this group's messages, and it goes from your list. The others see that you left. Anyone in the group can add you back."
 - **Someone removed** can still read what they had, copy, report and delete it: "You're no longer in this group. You can still read it."
 - **Alone in a group:** "Only you are in this group." with "Add people" and "Delete group" in the box's place.
+
+**The chapter's chats** (Kingsley, 2026-12-22: "we need to have some sort of permissions that are customizable, like in discord for these premade groups")
+- **What they are:** chats for the groups HQ already has, such as the executive board or a committee, and the whole chapter's, which is a mix of them. They aren't a second kind of group: people belong through their group, position or account type, and HQ adds and takes them out as those change, at a new term too. Someone taken out can still read what they had (Someone removed).
+- **Making one:** "New chapter chat" in New message ("For a committee, a position or the whole chapter"): "Name" (up to 60 characters) and "Who's in it", checkboxes for account types, groups and positions, each with how many people it has, and "9 people" for all of them together. "Create chat". Its people see it at once. Errors: "Enter a name.", "Choose at least one." With many to choose from, it's the Picker (Components › Picker) in that order. A group's page in Groups and positions has a "Chat" box too, with "Make a chat", or the chat and who can write.
+- **Who can change it:** its group admins, and people with "Manage groups and positions" even if they aren't in it. For everyone else, the People tab says who's in it: "Active and Potential New Member. People are added and taken out as HQ's groups, positions and account types change."
+- **"Who can do what"** (`shield`), on the chat's page under Settings, opens a sheet with a row for each, and who can now under its name:
+
+| Row | To start |
+|---|---|
+| Who's in this chat | What was chosen, and how many people |
+| Write messages | Everyone in the chat |
+| React and vote | Everyone in the chat |
+| Add photos, files, events and polls | Everyone in the chat |
+| Pin a message | Only group admins |
+| Remove other people's messages | Only group admins |
+| Edit the name, photo and description | Only group admins |
+| Group admins | Whoever made it. "They can do all of this." |
+| New people see earlier messages (a switch) | Off: "They see a note that earlier messages are hidden." |
+
+- **Each row's choices:** "Everyone in the chat", "Only group admins" (for writing: "For announcements: everyone reads, admins write.") or "Group admins and some people", with the same checkboxes. "Save" goes back to the list with the toast "Saved." and Undo. Nobody chosen: "Choose at least one."
+- **Changing who's in it** says who leaves before saving: "109 people. 41 people leave this chat."
+- **Group admins** are people in the chat, added and removed one at a time, each with Undo. The last one can't be removed. Under them: "The executive board and admins can always change these settings. That doesn't let them read a chat they aren't in."
+- **Someone who can't write** sees, in place of the box, "Only group admins can write here." or "Only some people can write here.", with "You can still react and vote." when they can. What someone can't do isn't offered: no Reply, no `plus`, no Pin.
+- There's one permission for each thing, never an allow and a deny that can disagree. When someone is in two groups, the one that lets them wins.
+- **Who's in it, every permission and every group admin** are recorded in the audit log when they change: "**Alex Kim** changed who can write in **Whole chapter**: only group admins."
+- **When its group is deleted,** the chat stays for whoever else is in it. With nobody left, it's read only for 30 days, then deleted: "This chat's group was deleted. You can read it until Apr 14."
 
 **Blocking**
 - "Block Jordan Lee?", with a list: "Jordan can't message you or add you to a group.", "In groups you're both in, Jordan's messages are hidden from you.", "Jordan isn't told, and you can unblock at any time." Then "You still see each other in the rest of HQ, such as events and Members." Danger "Block", with Undo.
@@ -4582,10 +4612,11 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **A report about a group** has the title "Report about the group Spring formal". In place of messages it lists the name, photo and description as they were when it was reported, each with who set it and when. The photo is hidden until "Show photo". "Turn off sending" is there for the person who set what was reported, and names them.
 - **Under it:** "Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on Mar 15, 2028."
 - **Close report** (green): "What was done" (optional, seen only by people who can open reports), and "Zoe is told that someone looked at the report, not what was done." A closed report can be reopened.
+- **Remove the message** (danger outline, `trash-2`; Kingsley, 2026-12-22): "Remove this message?", "Everyone in the chat sees "Message removed" in its place. This report keeps its copy.", "The audit log records that you removed it, not what it said.", danger "Remove message". Afterwards: "You removed this message from the chat today." It isn't there for a message that's already deleted.
 - **Turn off sending** (danger outline): "Turn off sending for Ryan Cooper?", "Ryan can't write messages, react or start chats until someone turns it back on. Ryan sees that sending is off and is asked to talk to the executive board.", "Ryan can still read messages and use the rest of HQ." Afterwards the box says since when, with "Turn on sending".
 - **The member it happens to** sees, in place of the box: "Sending messages is turned off for you. Talk to the executive board if you have questions."
 - **Nobody opens a report about themselves.** It isn't in their list, they aren't notified, and its address says "This report doesn't exist or was deleted.", as for one that isn't there.
-- **In the audit log,** opening, closing and reopening read "**Grace Liu** opened a message report.", "closed a message report." and "reopened a message report.": no name of anyone in it, and no link. The person a report is about doesn't see those entries in the log or its download, so nothing there tells them. Turning sending off or on does name them ("turned off sending messages for Ryan Cooper"), since they're told.
+- **In the audit log,** opening, closing and reopening read "**Grace Liu** opened a message report.", "closed a message report.", "reopened a message report." and "removed a reported message.": no name of anyone in it, and no link. The person a report is about doesn't see those entries in the log or its download, so nothing there tells them. Turning sending off or on does name them ("turned off sending messages for Ryan Cooper"), since they're told.
 
 **The small window** (desktop only)
 - **The bar** sits at the bottom right of every page except Messages, 24px from the right: 288 × 40px, `canvas-subtle`, 1px `border-default`, 12px top corners, the overlay shadow. It holds `message-square`, "Messages", the badge and `chevron-up`.
@@ -4597,7 +4628,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - A member can turn it off in Settings › Privacy.
 
 **Settings**
-- **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "Groups of more than 20 people never show who has seen a message." and "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), "Show when I'm online", with "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either." (off: "Nobody sees when you have HQ open, and you don't see it for them."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from your chat with them."
+- **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "Groups of more than 20 people never show who has seen a message." and "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), "Show when I'm online", with "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either." (off: "Nobody sees when you have HQ open, and you don't see it for them."), "Join an event's chat when I sign up", off to start, with "You choose Join chat on each event." (on: "You're added when you sign up. You can leave any time."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from your chat with them."
 - **Notifications** adds a "Messages" group with "Someone messages you" (push on, email off, with "The email comes at most once a day, in the morning, if you haven't opened it by then."). For officers gets "A member reports a message" (both on), for people who can open reports.
 
 **Paused until the reset.** HQ's message service has a daily limit, which starts again at 5:00 PM in summer and 4:00 PM in winter, Pacific time. If it's reached:
