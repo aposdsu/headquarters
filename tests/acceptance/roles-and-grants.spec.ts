@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import {
   SEEDED,
@@ -178,6 +179,30 @@ test("Confirm an admin who creates a role with permissions chosen under HQ's hea
   } finally {
     await dropRole(name);
   }
+});
+
+test("Confirm a new role's form offers Manage chapter chats under Telling people things", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(
+    !switchOn("messages"),
+    "The permission isn't offered while private messages are off.",
+  );
+  await signIn(context, SEEDED.admin);
+  await page.goto("/permissions/roles/new");
+  const section = main(page)
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", {
+        name: "Telling people things",
+        exact: true,
+      }),
+    });
+  await expect(
+    section.getByRole("checkbox", { name: /^Manage chapter chats/ }),
+  ).toBeVisible();
+  await shot(page, testInfo, "role-form-chapter-chats");
 });
 
 test("Confirm a role that's granted asks first when saved, listing what it adds and takes away, and deleting it says how many grants go with it", async ({
