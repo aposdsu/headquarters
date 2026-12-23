@@ -56,6 +56,7 @@ import {
   type TableMember,
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
+import { sentOrHeld } from "../invitations-go-out";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
 import { saveFilter as saveFilterAction, saveView } from "./actions";
 import { saveCheckedRows } from "./save-rows";
@@ -223,7 +224,9 @@ export function OfficerTableView({
       setFailures(result.failed);
       setOthersSaved(result.saved.length > 0);
       for (const address of result.invited) {
-        toast.success(`Invitation sent to ${address}.`);
+        toast.success(
+          sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
+        );
       }
       for (const address of result.linked) {
         toast.success(`Link sent to ${address}.`);

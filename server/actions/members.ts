@@ -27,6 +27,7 @@ import {
   invitationMayHaveReached,
   keepOrReplaceLink,
   sendAgain,
+  type HeldUntil,
 } from "../invitations.ts";
 import {
   removeStoredFile,
@@ -366,6 +367,7 @@ export const changeMemberEmail = defineAction({
           name: memberName(target),
           waiting: false,
           invited: false,
+          heldUntil: null,
         };
       }
       const held = await emailHeld(
@@ -384,6 +386,7 @@ export const changeMemberEmail = defineAction({
         name: memberName(target),
         waiting: true,
         invited: false,
+        heldUntil: null,
       };
     }
     if (!can(access, "edit-member-details")) throw new Forbidden();
@@ -437,6 +440,7 @@ export const changeMemberEmail = defineAction({
         ),
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
+    let heldUntil: HeldUntil = null;
     if (pending) {
       const reached =
         changed &&
@@ -454,15 +458,16 @@ export const changeMemberEmail = defineAction({
         },
         newEmail: input.email,
       });
-      if (invited) await sendAgain(tx, pending.id, actor.memberId);
-      else if (changed || target.bouncedAt) {
+      if (invited) {
+        heldUntil = await sendAgain(tx, pending.id, actor.memberId);
+      } else if (changed || target.bouncedAt) {
         await keepOrReplaceLink(tx, pending, {
           reached,
-          reason: !target.recordEmail
+          from: !target.recordEmail
             ? "no-email"
             : changed
-              ? "email-changed"
-              : "bouncing",
+              ? "other-address"
+              : "same",
         });
       }
     }
@@ -471,6 +476,7 @@ export const changeMemberEmail = defineAction({
       name: memberName(member),
       waiting: false,
       invited,
+      heldUntil,
     };
   },
   // The member's name only, never the address.

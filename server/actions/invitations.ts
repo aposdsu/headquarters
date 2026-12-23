@@ -146,8 +146,8 @@ export const resendInvitation = defineAction({
         "Fix their email before sending the invitation again.",
       );
     }
-    await sendAgain(tx, input.invitationId, actor.memberId);
-    return { id: row.id, name: memberName(row) };
+    const heldUntil = await sendAgain(tx, input.invitationId, actor.memberId);
+    return { id: row.id, name: memberName(row), heldUntil };
   },
   audit: (_input, member) => ({
     summary: "Sent an invitation again",
@@ -213,8 +213,8 @@ export const changeInvitationEmail = defineAction({
         ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
       })
       .where(eq(members.id, row.id));
-    await sendAgain(tx, row.invitationId, actor.memberId);
-    return { id: row.id, name: memberName(row) };
+    const heldUntil = await sendAgain(tx, row.invitationId, actor.memberId);
+    return { id: row.id, name: memberName(row), heldUntil };
   },
   audit: (_input, member) => ({
     summary: "Changed an invited member's email and sent a new invitation",

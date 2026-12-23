@@ -21,6 +21,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuItemText,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
@@ -549,13 +550,10 @@ function SectionBox({
           <DropdownMenuContent align="end">
             {at === 0 ? (
               <DropdownMenuItem disabled className="items-start py-1.5">
-                <Trash2 aria-hidden className="mt-0.5 opacity-50" />
-                <span>
-                  <span className="block opacity-50">Delete section</span>
-                  <span className={cn("block text-fg-muted", TYPE.small)}>
-                    The form starts here
-                  </span>
-                </span>
+                <Trash2 aria-hidden className="mt-0.5" />
+                <DropdownMenuItemText reason="The form starts here">
+                  Delete section
+                </DropdownMenuItemText>
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem

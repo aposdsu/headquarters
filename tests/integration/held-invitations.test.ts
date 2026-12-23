@@ -409,9 +409,13 @@ it("doesn't say waiting when the same address is saved again after a bounce and 
     "late@example.test",
   ]);
 
-  // Gone out and bounced: nothing is left to go.
+  // Gone out and bounced: nothing is left to go, and its link is over.
+  pinClock(new Date(OPENS.getTime() + 24 * 60 * 60 * 1000));
   await late.markAndSaveAgain();
-  expect(await stateOf(late.invitationId)).toBe("not-sent");
+  expect(await stateOf(late.invitationId)).toBe("expired");
+  expect(await readInvitationLink(t.db, late.token)).toEqual({
+    state: "expired",
+  });
 });
 
 it("tells an old address once when it's moved, put back and moved again before the day", async () => {
@@ -501,4 +505,31 @@ it("gives no reason for a first address added before the day, and still holds a 
   await resendInvitation(t.db, inviter, { invitationId: pat.invitationId });
   await openHq();
   expect(sent.map((s) => s.to)).toEqual([NEW]);
+});
+
+it("answers when a held invitation goes out", async () => {
+  const pat = await held();
+  const heldUntil = { at: OPENS.toISOString(), timeZone: expect.any(String) };
+  const again = { invitationId: pat.invitationId };
+  expect(await resendInvitation(t.db, inviter, again)).toMatchObject({
+    data: { heldUntil },
+  });
+  expect(
+    await changeInvitationEmail(t.db, inviter, {
+      memberId: pat.id,
+      email: NEW,
+    }),
+  ).toMatchObject({ data: { heldUntil } });
+  expect(
+    await saveMemberRows(t.db, inviter, [
+      { memberId: pat.id, email: "pat@example.test" },
+    ]),
+  ).toMatchObject({
+    invited: ["pat@example.test"],
+    held: { "pat@example.test": heldUntil },
+  });
+  pinClock(OPENS);
+  expect(await resendInvitation(t.db, inviter, again)).toMatchObject({
+    data: { heldUntil: null },
+  });
 });

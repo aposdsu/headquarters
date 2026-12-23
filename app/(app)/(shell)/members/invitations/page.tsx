@@ -19,7 +19,8 @@ import { InvitationsView, type InvitationItem } from "./invitations-view";
 // someone.
 export const instant = false;
 /** Why one wasn't sent, so an officer knows whether sending it again will work. */
-const NOT_SENT: Record<NotSentReason, string> = {
+const NOT_SENT: Record<NotSentReason | "unknown", string> = {
+  unknown: "",
   removed: "They weren't in the chapter that day.",
   bouncing: "Their email was bouncing.",
   "no-email": "They had no email that day.",
@@ -49,6 +50,11 @@ export default async function InvitationsPage() {
       removedTabCount(db, access),
     ]);
   const day = (at: Date) => formatChapterTime(at, settings.timeZone, "MMM d");
+  // Why one wasn't sent can be that they'd been removed, which only whoever
+  // sees the Removed tab may know.
+  const why = (r: (typeof rows)[number]) =>
+    r.notSentReason === "removed" && removed === null ? null : r.notSentReason;
+  const held = rows.find((r) => r.state === "waiting" && r.sentAt > now());
   const items: InvitationItem[] = rows.map((r) => ({
     id: r.id,
     memberId: r.memberId,
@@ -64,7 +70,7 @@ export default async function InvitationsPage() {
           : [
               // Before the day it was due, it's the day they were imported.
               `Not sent ${day(r.sentAt > now() ? r.createdAt : r.sentAt)}.`,
-              r.notSentReason && NOT_SENT[r.notSentReason],
+              NOT_SENT[why(r) ?? "unknown"],
             ]
               .filter(Boolean)
               .join(" "),
@@ -93,6 +99,11 @@ export default async function InvitationsPage() {
       profilesOn={profilesOn}
       members={profilesOn ? members : null}
       removed={removed}
+      held={
+        held
+          ? { at: held.sentAt.toISOString(), timeZone: settings.timeZone }
+          : null
+      }
       canUpdate={
         can(access, "manage-the-roster") && (await isOn(db, "roster", access))
       }

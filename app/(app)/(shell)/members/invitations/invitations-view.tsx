@@ -3,7 +3,7 @@
 import { Ellipsis, Mail, Upload, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -18,9 +18,10 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
-import type { InvitationState } from "@/server/invitations";
+import type { HeldUntil, InvitationState } from "@/server/invitations";
 import { resend } from "./actions";
 import { ImportMenu } from "../import-menu";
+import { goOutAt, sentOrHeld } from "../invitations-go-out";
 import { EmailDialog } from "./email-dialog";
 import { InviteDialog } from "./invite-dialog";
 
@@ -86,6 +87,7 @@ export function InvitationsView({
   profilesOn,
   members,
   removed,
+  held,
   canUpdate,
 }: {
   items: InvitationItem[];
@@ -96,6 +98,8 @@ export function InvitationsView({
   members: number | null;
   /** The Removed tab's count, or null for someone who doesn't see it. */
   removed: number | null;
+  /** When the invitations still held go out, or null when none is. */
+  held: HeldUntil;
   /** Whether "Update members from HQ's list" is offered. */
   canUpdate: boolean;
 }) {
@@ -125,15 +129,57 @@ export function InvitationsView({
     ] as const
   ).map(([value, label]) => ({ value, label: `${label} (${count(value)})` }));
 
+  // Resending takes the button away, and the row too when it's no longer what
+  // Show lists. Focus goes to the row's next control, or to the row that takes
+  // its place, or to Show.
+  const resent = useRef<{
+    id: string;
+    at: number;
+    /** What the row was, until the list says otherwise. */
+    from: InvitationState | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!resent.current || busy) return;
+    const { id, at, from } = resent.current;
+    const row = shown.find((i) => i.id === id);
+    const settled = row?.state !== from || from === "waiting";
+    const active = document.activeElement;
+    if (active && active !== document.body) {
+      if (settled || !active.closest(`[data-invitation="${id}"]`)) {
+        resent.current = null;
+      }
+      return;
+    }
+    const next = row ?? shown[Math.min(at, shown.length - 1)];
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        next
+          ? `[data-invitation="${next.id}"] :is(a, button)`
+          : "#invitations-show",
+      ),
+    ]
+      // The list is drawn for phones and for desktop, with one of them hidden.
+      .find((control) => control.offsetParent !== null)
+      ?.focus({ preventScroll: true });
+    if (settled) resent.current = null;
+  });
+
   async function resendTo(item: InvitationItem) {
+    const from = item.state;
+    resent.current = { id: item.id, at: shown.indexOf(item), from };
     setBusy(item.id);
     try {
       const result = await within15s(resend({ invitationId: item.id }));
+      // Nothing in the list changes when it couldn't be sent.
+      if (!result.ok && resent.current) resent.current.from = null;
       if (result.ok) {
         toast.success(
-          item.state === "not-sent"
-            ? `Invitation sent to ${item.email}.`
-            : "Sent a new invitation. The old link no longer works.",
+          sentOrHeld(
+            result.data.heldUntil,
+            item.state === "not-sent"
+              ? `Invitation sent to ${item.email}.`
+              : "Sent a new invitation. The old link no longer works.",
+          ),
         );
       } else if (result.error === "invalid-input") {
         toast.error(
@@ -143,6 +189,7 @@ export function InvitationsView({
         throw new Error(result.error);
       }
     } catch {
+      if (resent.current) resent.current.from = null;
       toast.error("Couldn't send the invitation. Try again.");
     } finally {
       setBusy(null);
@@ -304,7 +351,9 @@ export function InvitationsView({
 
           {shown.length === 0 ? (
             <p className="px-4 py-4 text-fg-muted">
-              {NONE[show === "all" ? "not-accepted" : show]}
+              {show === "not-sent" && held
+                ? goOutAt(held).line
+                : NONE[show === "all" ? "not-accepted" : show]}
             </p>
           ) : (
             <>
@@ -313,6 +362,7 @@ export function InvitationsView({
                   <li
                     key={item.id}
                     id={`invitation-${item.id}`}
+                    data-invitation={item.id}
                     tabIndex={-1}
                     className="flex gap-2 border-border-muted px-4 py-3 not-first:border-t"
                   >
@@ -372,6 +422,7 @@ export function InvitationsView({
                       <tr
                         key={item.id}
                         id={`invitation-${item.id}`}
+                        data-invitation={item.id}
                         tabIndex={-1}
                         className="border-t border-border-muted align-middle"
                       >

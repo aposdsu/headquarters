@@ -292,17 +292,27 @@ async function waitingCopies(
 }
 
 /**
- * Whether an invitation may have reached this address: sending one there was
- * tried, even without an answer, or its time has come and none is waiting in
- * the outbox. One Gmail refused for being over its limit didn't, and neither
- * did one marked as not sent.
+ * Whether an invitation may have reached this address: a delivery has picked
+ * its email up, sending one there was tried, even without an answer, or its
+ * time has come and none is waiting in the outbox. One Gmail refused for being
+ * over its limit didn't, and neither did one marked as not sent.
+ *
+ * Its emails stay locked until the caller's transaction ends, so no delivery
+ * starts on one between this answer and what's done with it.
  */
 export async function invitationMayHaveReached(
-  db: Database,
+  tx: Database,
   invitation: { id: string; sentAt: Date; expiresAt: Date },
   address: string,
 ): Promise<boolean> {
-  const [tried] = await db
+  const due = invitation.sentAt <= now();
+  const rows = await tx
+    .select({ claimedUntil: outbox.claimedUntil })
+    .from(outbox)
+    .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)))
+    .for("update");
+  if (due && rows.some((r) => r.claimedUntil)) return true;
+  const [tried] = await tx
     .select({ id: emailSends.id })
     .from(emailSends)
     .where(
@@ -314,42 +324,44 @@ export async function invitationMayHaveReached(
     )
     .limit(1);
   if (tried) return true;
-  if (notSent(invitation)) return false;
-  const rows = await db
-    .select({ claimedUntil: outbox.claimedUntil })
-    .from(outbox)
-    .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)));
-  // One being delivered right now may be on its way there.
-  if (rows.some((r) => r.claimedUntil && r.claimedUntil > now())) return true;
-  return invitation.sentAt <= now() && rows.length === 0;
+  return due && !notSent(invitation) && rows.length === 0;
 }
 
 /**
  * For an address saved by an officer who can't send invitations. An email
  * still waiting goes to it, with a new link when the old one may have reached
- * the address before (`reached`). With none waiting, the link stops working
- * and the list says the invitation wasn't sent. Before its day comes, only a
- * changed address is a reason: the others are about that day.
+ * the address before (`reached`). With none waiting, the link stops working:
+ * the list says the invitation wasn't sent, or, for the same address after a
+ * bounce, that it has expired, since it did go out.
  */
 export async function keepOrReplaceLink(
   tx: Database,
   invitation: { id: string; tokenHash: string; sentAt: Date; expiresAt: Date },
-  { reached, reason }: { reached: boolean; reason: NotSentReason },
+  {
+    reached,
+    from,
+  }: { reached: boolean; from: "no-email" | "same" | "other-address" },
 ) {
   if (notSent(invitation)) return;
   const waiting = (await waitingCopies(tx, invitation)).length > 0;
   if (waiting && !reached) return;
   const { token, tokenHash } = newInvitationToken();
+  const due = invitation.sentAt <= now();
   await tx
     .update(invitations)
     .set({
       tokenHash,
       ...(!waiting &&
-        notSentBecause(
-          reason === "email-changed" || invitation.sentAt <= now()
-            ? reason
-            : null,
-        )),
+        (from === "same" && due
+          ? { expiresAt: now() }
+          : notSentBecause(
+              from === "other-address"
+                ? "email-changed"
+                : // Only once its day has come is that why it didn't go.
+                  from === "no-email" && due
+                  ? "no-email"
+                  : null,
+            ))),
     })
     .where(eq(invitations.id, invitation.id));
   // The email that was waiting carries the old link, so it sends nothing now.
@@ -472,13 +484,14 @@ export function newLink(actorId: string, sentAt = now()) {
 
 /**
  * Replaces an invitation's link, so the old one stops working, and queues the
- * email. One that's waiting for HQ to open keeps waiting.
+ * email. One that's waiting for HQ to open keeps waiting, and the answer says
+ * until when.
  */
 export async function sendAgain(
   tx: Database,
   invitationId: string,
   actorId: string,
-) {
+): Promise<HeldUntil> {
   const [before] = await tx
     .select({ sentAt: invitations.sentAt })
     .from(invitations)
@@ -492,4 +505,7 @@ export async function sendAgain(
     .set(columns)
     .where(eq(invitations.id, invitationId));
   await queueInvitationEmail(tx, invitationId, token);
+  if (columns.sentAt <= now()) return null;
+  const { timeZone } = await getChapterSettings(tx);
+  return { at: columns.sentAt.toISOString(), timeZone };
 }

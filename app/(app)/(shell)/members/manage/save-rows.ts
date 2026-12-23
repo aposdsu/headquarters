@@ -28,6 +28,7 @@ export async function saveCheckedRows(
     saved: [...first.saved, ...second.saved],
     failed: [...first.failed.filter((f) => !f.check), ...second.failed],
     invited: [...first.invited, ...second.invited],
+    held: { ...first.held, ...second.held },
     linked: [...first.linked, ...second.linked],
   };
 }
