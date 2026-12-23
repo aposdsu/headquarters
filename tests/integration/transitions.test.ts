@@ -14,6 +14,8 @@ import {
 } from "@/server/actions/transitions.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  admins,
+  auditLog,
   featureSwitches,
   grants,
   groups,
@@ -25,6 +27,7 @@ import {
   rolePermissions,
   roles,
   taskAudiences,
+  taskCompletions,
   tasks,
   terms,
 } from "@/server/db/schema.ts";
@@ -34,7 +37,7 @@ import { loadAccess } from "@/server/permissions/check.ts";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin.ts";
 import { positionAccountsOf } from "@/server/shared-files/check.ts";
 import { listOwnTasks } from "@/server/tasks.ts";
-import { ACCOUNT_STEPS } from "@/server/transitions.ts";
+import { ACCOUNT_STEPS, loadTransition } from "@/server/transitions.ts";
 import { createTestDb } from "../support/db.ts";
 
 // A position's transition around the edges the acceptance tests leave: the
@@ -266,6 +269,267 @@ it("finishes on the incoming tick alone when nobody leaves, and a holder who sta
   expect(row.completedAt).not.toBeNull();
   const access = await loadAccess(t.db, ids.maya);
   expect(access.positionIds).toEqual([ids.position]);
+});
+
+it.each<[string, () => Promise<unknown>]>([
+  [
+    "Remove",
+    () =>
+      removeHolder(t.db, as(ids.maya), {
+        positionId: ids.position,
+        termId: ids.now,
+        memberId: ids.sam,
+      }),
+  ],
+  [
+    "Membership's table",
+    () =>
+      setMemberPositions(t.db, as(ids.maya), {
+        memberId: ids.sam,
+        positionIds: [],
+      }),
+  ],
+  [
+    "leaving the chapter",
+    () => removeFromChapter(t.db, { id: ids.sam, accountId: null }, ids.maya),
+  ],
+  [
+    "being named for next term too",
+    () =>
+      addHolders(t.db, as(ids.maya), {
+        positionId: ids.position,
+        termId: ids.next,
+        memberIds: [ids.sam],
+      }),
+  ],
+])(
+  "finishes by itself when the last one leaving goes after the incoming holder ticked off (%s)",
+  async (_how, goes) => {
+    // Maya stays on, Sam leaves and Grace comes in.
+    await t.db.insert(positionHolders).values([
+      { positionId: ids.position, memberId: ids.sam, termId: ids.now },
+      { positionId: ids.position, memberId: ids.maya, termId: ids.next },
+    ]);
+    const transition = await start();
+    const input = { transitionId: transition.id };
+    expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+      ok: true,
+      data: { ticked: true, finished: false },
+    });
+
+    await goes();
+    const [row] = await t.db.select().from(positionTransitions);
+    expect(row.completedAt).not.toBeNull();
+    // Her tick is what finished it.
+    expect(row.completedByMemberId).toBe(ids.grace);
+    for (const memberId of [ids.grace, ids.maya]) {
+      expect((await loadAccess(t.db, memberId)).positionIds).toEqual([
+        ids.position,
+      ]);
+    }
+    const done = await t.db.select().from(taskCompletions);
+    expect(done.map((d) => d.memberId)).toEqual(
+      expect.arrayContaining([ids.maya, ids.grace]),
+    );
+    const log = await t.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.summary, "Finished a hand-over"));
+    expect(log).toMatchObject([
+      { actorKind: "hq", recordId: ids.position, recordName: "President" },
+    ]);
+  },
+);
+
+it("asks someone joining a position account only to get its password", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  await t.db
+    .insert(positionHolders)
+    .values({ positionId: ids.position, memberId: ids.maya, termId: ids.next });
+  const transition = await start();
+  const input = { transitionId: transition.id };
+  const mark = (step: string) =>
+    markTransitionStep(t.db, as(ids.grace), { ...input, step, done: true });
+  // Changing the account would lock Maya out, so those steps aren't there.
+  for (const step of ACCOUNT_STEPS) {
+    expect(await mark(step)).toEqual({ ok: false, error: "not-found" });
+  }
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toEqual({
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: { "": ["Get the position account first"] },
+  });
+  expect((await mark("get-password")).ok).toBe(true);
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+    ok: true,
+    data: { finished: true },
+  });
+});
+
+it("keeps the account steps when someone who held it goes before the incoming holder ticks", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  // Maya stays on, Sam leaves and Grace comes in.
+  await t.db.insert(positionHolders).values([
+    { positionId: ids.position, memberId: ids.sam, termId: ids.now },
+    { positionId: ids.position, memberId: ids.maya, termId: ids.next },
+  ]);
+  const transition = await start();
+  const input = { transitionId: transition.id };
+  const mark = (step: string) =>
+    markTransitionStep(t.db, as(ids.grace), { ...input, step, done: true });
+  expect((await mark("backup-phone")).ok).toBe(true);
+  await removeHolder(t.db, as(ids.maya), {
+    positionId: ids.position,
+    termId: ids.now,
+    memberId: ids.sam,
+  });
+  expect(await mark("get-password")).toEqual({
+    ok: false,
+    error: "not-found",
+  });
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+    ok: false,
+    fieldErrors: { "": ["Finish the account steps first."] },
+  });
+  for (const step of ACCOUNT_STEPS) await mark(step);
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+    ok: true,
+    data: { finished: true },
+  });
+});
+
+it("keeps the account steps when someone who holds it in both terms leaves the chapter", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  // Maya and Sam both stay on, and Grace joins them.
+  await t.db.insert(positionHolders).values([
+    { positionId: ids.position, memberId: ids.sam, termId: ids.now },
+    { positionId: ids.position, memberId: ids.sam, termId: ids.next },
+    { positionId: ids.position, memberId: ids.maya, termId: ids.next },
+  ]);
+  const transition = await start();
+  const mark = async (step: string) =>
+    (
+      await markTransitionStep(t.db, as(ids.grace), {
+        transitionId: transition.id,
+        step,
+        done: true,
+      })
+    ).ok;
+  expect(await mark("password")).toBe(false);
+  await removeFromChapter(t.db, { id: ids.sam, accountId: null }, ids.maya);
+  expect(await mark("password")).toBe(true);
+});
+
+it("stays open with its account steps when the only holder goes, until the incoming one finishes", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  const transition = await start();
+  const input = { transitionId: transition.id };
+  const mark = (step: string) =>
+    markTransitionStep(t.db, as(ids.grace), { ...input, step, done: true });
+  expect((await mark("backup-phone")).ok).toBe(true);
+  // Someone else has to be able to change permissions once Maya goes.
+  await t.db.insert(admins).values({ memberId: ids.sam });
+  expect(
+    await removeHolder(t.db, as(ids.sam), {
+      positionId: ids.position,
+      termId: ids.now,
+      memberId: ids.maya,
+    }),
+  ).toMatchObject({ ok: true });
+
+  const open = (await loadTransition(t.db, { taskId: transition.taskId }))!;
+  expect(open.someoneLeft).toBe(true);
+  expect(open.people).toMatchObject({ outgoing: [], staying: [] });
+  // What Grace did already still counts.
+  expect(Object.keys(open.steps)).toEqual(["backup-phone"]);
+  expect((await loadAccess(t.db, ids.grace)).positionIds).toEqual([]);
+  expect((await tickOffTransition(t.db, as(ids.grace), input)).ok).toBe(false);
+  for (const step of ACCOUNT_STEPS) await mark(step);
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+    ok: true,
+    data: { finished: true },
+  });
+  expect((await loadAccess(t.db, ids.grace)).positionIds).toEqual([
+    ids.position,
+  ]);
+});
+
+it("doesn't begin for a position nobody holds", async () => {
+  await t.db.delete(positionHolders);
+  await t.db.insert(admins).values({ memberId: ids.sam });
+  const added = await addHolders(t.db, as(ids.sam), {
+    positionId: ids.position,
+    termId: ids.next,
+    memberIds: [ids.grace],
+  });
+  expect(added.ok).toBe(true);
+  expect(await t.db.select().from(positionTransitions)).toEqual([]);
+});
+
+it("keeps to the one step when the holder who was leaving stays on after all", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  const transition = await start();
+  // Maya, who was leaving, is named for next term too.
+  await start([ids.maya]);
+  expect(
+    (
+      await markTransitionStep(t.db, as(ids.grace), {
+        transitionId: transition.id,
+        step: "get-password",
+        done: true,
+      })
+    ).ok,
+  ).toBe(true);
+});
+
+it("has no step for joining while someone is leaving", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  const transition = await start();
+  expect(
+    await markTransitionStep(t.db, as(ids.grace), {
+      transitionId: transition.id,
+      step: "get-password",
+      done: true,
+    }),
+  ).toEqual({ ok: false, error: "not-found" });
+});
+
+it("waits for the incoming holder's tick when the last one leaving goes first", async () => {
+  await t.db.insert(positionHolders).values([
+    { positionId: ids.position, memberId: ids.sam, termId: ids.now },
+    { positionId: ids.position, memberId: ids.maya, termId: ids.next },
+  ]);
+  const transition = await start();
+  await removeHolder(t.db, as(ids.maya), {
+    positionId: ids.position,
+    termId: ids.now,
+    memberId: ids.sam,
+  });
+  const [open] = await t.db.select().from(positionTransitions);
+  expect(open.completedAt).toBeNull();
+  expect(
+    await tickOffTransition(t.db, as(ids.grace), {
+      transitionId: transition.id,
+    }),
+  ).toMatchObject({ ok: true, data: { finished: true } });
 });
 
 it("keeps the task actions every other task uses off a transition's task", async () => {

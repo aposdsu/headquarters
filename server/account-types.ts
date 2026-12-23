@@ -1,6 +1,15 @@
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
-import { accountTypes, memberAccountTypes, members } from "./db/schema.ts";
+import {
+  accountTypes,
+  featureSwitchAudience,
+  featureSwitches,
+  grants,
+  memberAccountTypes,
+  members,
+  roles,
+} from "./db/schema.ts";
+import { FEATURES } from "./features/list.ts";
 import { termForToday } from "./terms.ts";
 
 // The chapter's account types (Chapter settings › Account types): their
@@ -60,6 +69,54 @@ export async function listAccountTypes(
     buildsOnName: t.buildsOnId ? (names.get(t.buildsOnId) ?? null) : null,
     memberCount: counts.get(t.id) ?? 0,
   }));
+}
+
+/** What was given to an account type, by name: deleting the type takes it away. */
+export type GivenToType = { roles: string[]; switches: string[] };
+
+/**
+ * What each account type was given, by its id; one given nothing is left out.
+ * A role given to it in several terms is named once, and only switches that go
+ * by who was chosen: one that's off or on for everyone doesn't change.
+ */
+export async function givenToAccountTypes(
+  db: Database,
+): Promise<Record<string, GivenToType>> {
+  const [given, switched] = await Promise.all([
+    db
+      .selectDistinct({ id: grants.accountTypeId, name: roles.name })
+      .from(grants)
+      .innerJoin(roles, eq(roles.id, grants.roleId))
+      .where(isNotNull(grants.accountTypeId))
+      .orderBy(asc(roles.name)),
+    db
+      .select({
+        id: featureSwitchAudience.accountTypeId,
+        name: featureSwitchAudience.switchName,
+      })
+      .from(featureSwitchAudience)
+      .innerJoin(
+        featureSwitches,
+        eq(featureSwitches.name, featureSwitchAudience.switchName),
+      )
+      .where(
+        and(
+          isNotNull(featureSwitchAudience.accountTypeId),
+          eq(featureSwitches.state, "some"),
+        ),
+      ),
+  ]);
+  const all: Record<string, GivenToType> = {};
+  const of = (id: string | null) => (all[id!] ??= { roles: [], switches: [] });
+  for (const { id, name } of given) of(id).roles.push(name);
+  for (const { name, label } of FEATURES) {
+    for (const s of switched)
+      if (s.name === name) of(s.id).switches.push(label);
+  }
+  for (const { switches } of Object.values(all)) {
+    switches.sort((a, b) => a.localeCompare(b));
+  }
+  return all;
 }
 
 export async function getAccountType(

@@ -6,7 +6,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
-import { positions } from "@/server/db/schema";
+import { admins, positions } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
@@ -81,6 +81,8 @@ export default async function PositionPage({ params }: Props) {
   const holds = [...position.holderIds, ...nextIds].includes(access.memberId);
   if (!manage && !holds) return denied;
 
+  // Holders without the groups permission only read the page.
+  const changesPermissions = manage && can(access, "change-permissions");
   const [rolesOn, transitionsOn] = await Promise.all([
     isOn(db, "roles-and-grants", access),
     isOn(db, "transitions", access),
@@ -95,6 +97,7 @@ export default async function PositionPage({ params }: Props) {
     overrides,
     termGrants,
     allRoles,
+    adminIds,
   ] = await Promise.all([
     loadMemberNames(db, [...position.holderIds, ...nextIds]),
     term && manage ? deleteDetail(db, [position.id], term.id) : null,
@@ -111,6 +114,12 @@ export default async function PositionPage({ params }: Props) {
     rolesOn ? listPositionOverrides(db, position.id) : [],
     rolesOn && term ? listGrants(db, term.id) : [],
     rolesOn ? listRoles(db) : [],
+    changesPermissions
+      ? db
+          .select({ id: admins.memberId })
+          .from(admins)
+          .then((rows) => new Set(rows.map((r) => r.id)))
+      : null,
   ]);
   const transition =
     transitionsOn && next
@@ -272,6 +281,9 @@ export default async function PositionPage({ params }: Props) {
                 positionId={position.id}
                 positionName={position.name}
                 holderCount={position.holderIds.length}
+                adminHolders={people(
+                  position.holderIds.filter((i) => adminIds?.has(i)),
+                ).map((m) => m.name)}
                 roles={reaching.map((g) => ({
                   id: g.id,
                   roleId: g.roleId,
@@ -288,8 +300,7 @@ export default async function PositionPage({ params }: Props) {
                       `Set ${format(o.setAt, "MMM d")}`,
                 }))}
                 givenBy={givenBy}
-                // Holders without the groups permission only read the page.
-                editable={manage && can(access, "change-permissions")}
+                editable={changesPermissions}
                 linkRoles={manage}
               />
             )}
