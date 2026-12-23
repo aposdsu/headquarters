@@ -2703,3 +2703,118 @@ test("Confirm a 360px phone's Settings list keeps Notifications whole on its lin
     await close();
   }
 });
+
+for (const width of [768, 1280]) {
+  test(`Confirm New term's First day and Last day stay side by side in their places while the overlap message shows, on a ${width}px screen at normal size`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    skipOnPhone(page);
+    await signIn(context, SEEDED.admin);
+    await page.setViewportSize({ width, height: 1024 });
+    await page.goto("/settings/chapter/terms/new");
+    const first = page.getByLabel("First day");
+    const last = page.getByLabel("Last day");
+    await expectBeside(first, last, "with no message");
+    const before = [await boxOf(first), await boxOf(last)];
+
+    // Inside a seeded term, so the form is refused and nothing is made.
+    await page.getByLabel("Name", { exact: true }).fill(`Overlap ${tag()}`);
+    await first.fill("2026-02-01");
+    await last.fill("2026-03-01");
+    await click(
+      main(page)
+        .getByRole("button", { name: "Create term" })
+        .filter({ visible: true }),
+    );
+    await expect(page.getByText(/These dates overlap/)).toBeVisible();
+    await shot(page, testInfo, `new-term-overlap-${width}`);
+    await expectBeside(first, last, "with the message");
+    const after = [await boxOf(first), await boxOf(last)];
+    for (const [i, what] of ["First day", "Last day"].entries()) {
+      expect
+        .soft(
+          [after[i]!.left, after[i]!.right],
+          `${what}: in the same place across the page`,
+        )
+        .toEqual([before[i]!.left, before[i]!.right]);
+    }
+    expect
+      .soft(Math.abs(after[0]!.top - after[1]!.top), "level with each other")
+      .toBeLessThanOrEqual(1);
+
+    if (width !== 768) return;
+    await enlarge(page, "page");
+    await shot(page, testInfo, "large-new-term");
+    await expectOnPage(page, "new term at 200%");
+  });
+}
+
+test("Confirm on a tablet at 200% New account type fits the page, Add subscribed calendar is whole, and the audit log's table scrolls to its last column", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  // So the audit log has something in it.
+  const made = await createRequirement(
+    getDb(),
+    { memberId: await execMemberId() },
+    { name: `Audited ${tag()}`, kind: "hours" },
+  );
+  expect(made.ok).toBe(true);
+  await signIn(context, SEEDED.admin);
+  await page.setViewportSize(TABLET);
+  const window = { left: 0, top: -10_000, right: TABLET.width, bottom: 10_000 };
+
+  await page.goto("/settings/chapter/account-types/new");
+  const builds = main(page).getByRole("combobox", { name: "Builds on" });
+  await expect(builds).toBeVisible();
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-new-account-type");
+  expect
+    .soft(inside(await boxOf(builds), window), "Builds on is on the page")
+    .toBe(true);
+  await expectOnPage(page, "new account type");
+
+  await page.goto("/settings/chapter/calendars");
+  const add = main(page)
+    .getByRole("link", { name: "Add subscribed calendar" })
+    .filter({ visible: true });
+  await expect(add).toBeVisible();
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-calendars");
+  expect.soft(await cutShort(add), "Add subscribed calendar").toEqual([]);
+  expect
+    .soft(inside(await boxOf(add), window), "the button is on the page")
+    .toBe(true);
+  await expectOnPage(page, "calendars");
+
+  await page.goto("/admin/audit");
+  const table = main(page).getByRole("table");
+  await expect(table).toBeVisible();
+  await enlarge(page, "page");
+  const lastColumn = table.getByRole("columnheader", {
+    name: "Record",
+    exact: true,
+  });
+  // As far right as the box around the table goes.
+  const box = await table.evaluate((el) => {
+    let at = el.parentElement!;
+    while (getComputedStyle(at).overflowX === "visible") {
+      at = at.parentElement!;
+    }
+    at.scrollLeft = at.scrollWidth;
+    const { left, right } = at.getBoundingClientRect();
+    return { left, right };
+  });
+  await shot(page, testInfo, "large-audit-log");
+  const column = await boxOf(lastColumn);
+  expect
+    .soft(box.right, "the table's box is on the page")
+    .toBeLessThanOrEqual(TABLET.width + 1);
+  expect
+    .soft(column.right, "the last column can be brought into the box")
+    .toBeLessThanOrEqual(box.right + 1);
+  expect.soft(column.right, "the last column shows").toBeGreaterThan(box.left);
+  await expectOnPage(page, "audit log");
+});
