@@ -40,7 +40,10 @@ import {
 // The ledger shows 50 entries to start. Phones add 50 more with "Show 50 more",
 // kept in the address as ?show=100. Tablet and desktop page the table: "Rows per
 // page" (25, 50 or 100), "1–50 of 120", "Previous" and "Next", kept as ?page=2
-// and ?size=25. Changing a filter drops page and show and keeps size.
+// and ?size=25. Changing a filter drops page and show and keeps size. A phone
+// given ?page=3 still shows from the first entry, and a page past the last shows
+// the last. "Clear filters" is a link with the chips (phones) or beside the
+// filters; the one under "Nothing matches these filters." is a button.
 
 needsDatabase();
 
@@ -264,6 +267,13 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
   await expect(
     main(page).getByText("Nothing matches these filters."),
   ).toBeVisible();
+  // The filters' own "Clear filters" is a link; the empty box has a button.
+  await expect(
+    main(page).getByRole("link", { name: "Clear filters" }),
+  ).toHaveCount(1);
+  await expect(
+    main(page).getByRole("button", { name: "Clear filters" }),
+  ).toHaveCount(1);
   await click(main(page).getByRole("button", { name: "Clear filters" }));
   await expect(
     main(page).getByText("Nothing matches these filters."),
@@ -589,10 +599,7 @@ test("Confirm a phone's ledger shows a chip for each filter that differs from th
 
   await narrow();
   await expect(chips).toHaveCount(2);
-  const clear = page
-    .getByRole("link", { name: "Clear filters" })
-    .or(page.getByRole("button", { name: "Clear filters" }));
-  await click(clear.first());
+  await click(main(page).getByRole("link", { name: "Clear filters" }));
   await expect(chips).toHaveCount(0);
   for (const name of ["from", "to", "category"]) {
     await expect.poll(() => param(page, name)).toBeNull();
@@ -757,4 +764,102 @@ test("Confirm a ledger address with page numbers that make no sense shows the fi
     ).toBeVisible();
     await expect(main(page).getByText(`Row 059 ${t}`)).toBeVisible();
   }
+});
+
+test("Confirm a ledger address for a later page shows a phone everything from the first entry, and says how many that is", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const y = ownYear(t);
+  const category = `Later ${t}`;
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  await seedRows(keeper, t, category, 120, () => `${y}-03-04`);
+  await signIn(context, keeper.email);
+
+  if (isPhone(page)) {
+    await page.goto(address(y, category, "&page=3"));
+  } else {
+    // A tablet on the third page, then turned to phone width.
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto(address(y, category, "&page=3"));
+    await expect(said(page, "101–120 of 120")).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+
+  await expect
+    .poll(() => entryRows(page, t).count())
+    .toBeGreaterThanOrEqual(100);
+  await expect(entryRows(page, t).first()).toContainText(`Row 119 ${t}`);
+  const shown = await entryRows(page, t).count();
+  const all = said(page, "That's all 120.");
+  if (shown === 120) {
+    await expect(all).toBeVisible();
+  } else {
+    await expect(said(page, `${shown} of 120`)).toBeVisible();
+    await expect(all).toHaveCount(0);
+  }
+  await shot(page, testInfo, "ledger on a phone given a later page");
+});
+
+test("Confirm a ledger address past the last page shows the last page on a tablet and a desktop", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Phones don't page.");
+  const t = tag();
+  const y = ownYear(t);
+  const category = `Past ${t}`;
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  await seedRows(keeper, t, category, 120, () => `${y}-03-04`);
+  await signIn(context, keeper.email);
+
+  for (const width of [1280, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(address(y, category, "&page=9"));
+    await expect(said(page, "101–120 of 120")).toBeVisible();
+    await expect(entryRows(page, t)).toHaveCount(20);
+    await expect(main(page).getByText(`Row 000 ${t}`)).toBeVisible();
+    await expect(
+      main(page).getByRole("button", { name: "Next", exact: true }),
+    ).toBeDisabled();
+    await expect(
+      main(page).getByRole("button", { name: "Previous", exact: true }),
+    ).toBeEnabled();
+  }
+});
+
+test("Confirm on a phone Show 50 more moves focus to the first new row again after a filter starts the ledger over", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only phones show more instead of paging.");
+  const t = tag();
+  const y = ownYear(t);
+  const category = `Again ${t}`;
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  await seedRows(keeper, t, category, 120, () => `${y}-03-04`);
+  await signIn(context, keeper.email);
+  await page.goto(address(y, category));
+
+  const showMoreFocuses = async (time: string) => {
+    await expect(entryRows(page, t), time).toHaveCount(50);
+    await click(page.getByRole("button", { name: "Show 50 more" }));
+    await expect(entryRows(page, t), time).toHaveCount(100);
+    // Newest first, so the 51st entry is "Row 069".
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.closest("tr, [role=row]")?.textContent ??
+              "",
+          ),
+        { message: time },
+      )
+      .toContain(`Row 069 ${t}`);
+  };
+  await showMoreFocuses("the first time");
+  await filterBy(page, { from: `${y}-01-02`, to: `${y}-12-31` });
+  await showMoreFocuses("after a filter change");
 });

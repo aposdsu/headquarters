@@ -12,7 +12,8 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // The list shows 50 emails to start. Phones and tablets, where it's rows, add 50
 // more with "Show 50 more", kept in the address as ?show=100. Desktop pages the
 // table: "Rows per page" (25, 50 or 100), "1–50 of 120", "Previous" and "Next",
-// kept as ?page=2 and ?size=25.
+// kept as ?page=2 and ?size=25. A phone given ?page=3 still shows from the newest
+// email, and a page past the last shows the last.
 
 needsDatabase();
 
@@ -176,4 +177,40 @@ test("Confirm a Sent list address with page numbers that make no sense shows the
   await expect(
     said(page, isPhone(page) ? "50 of 60" : "1–50 of 60"),
   ).toBeVisible();
+});
+
+test("Confirm a Sent list address for a later page shows a phone everything from the newest email, and says how many that is", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "The address of a later page on a phone.");
+  const { links, mail } = await open(page, "/group-email?page=3", 120);
+
+  await expect.poll(() => links.count()).toBeGreaterThanOrEqual(100);
+  await expect(mail(119)).toBeVisible();
+  await expect(links.first()).toContainText("Mail 119");
+  const shown = await links.count();
+  const all = said(page, "That's all 120.");
+  if (shown === 120) {
+    await expect(all).toBeVisible();
+  } else {
+    await expect(said(page, `${shown} of 120`)).toBeVisible();
+    await expect(all).toHaveCount(0);
+  }
+});
+
+test("Confirm a Sent list address past the last page shows a desktop the last page", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "Phones don't page.");
+  const { links, mail } = await open(page, "/group-email?page=9", 120);
+
+  await expect(said(page, "101–120 of 120")).toBeVisible();
+  await expect(links).toHaveCount(20);
+  await expect(mail(0)).toBeVisible();
+  await expect(
+    main(page).getByRole("button", { name: "Next", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    main(page).getByRole("button", { name: "Previous", exact: true }),
+  ).toBeEnabled();
 });
