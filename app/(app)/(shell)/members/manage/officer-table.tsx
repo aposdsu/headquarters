@@ -569,7 +569,7 @@ export function OfficerTableView({
           variant="primary"
           aria-label="Invite someone"
           onClick={() => setInviting(true)}
-          className="max-md:size-10 max-md:px-0"
+          className="max-md:size-9 max-md:px-0"
         >
           <UserPlus aria-hidden className="md:hidden" />
           <span className="max-md:hidden">Invite someone</span>

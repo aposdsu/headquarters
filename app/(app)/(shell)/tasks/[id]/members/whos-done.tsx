@@ -109,77 +109,80 @@ export function WhosDone({
         />
       </div>
       {/* It scrolls sideways on phones, so it takes focus for the keyboard. */}
-      <TableScroll
-        label="Who's done"
-        className="rounded-md border border-border-default bg-canvas"
-      >
-        <table className="w-full text-sm leading-5">
-          <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
-            <tr className="h-9 text-left">
-              <th className="sticky left-0 z-10 bg-canvas-subtle px-4 font-semibold">
-                Member
-              </th>
-              <th className="px-4 font-semibold">Status</th>
-              <th className="px-4 font-semibold whitespace-nowrap">Done on</th>
-              <th className="px-4 font-semibold whitespace-nowrap">
-                Member status
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.length === 0 ? (
-              <tr className="border-t border-border-muted">
-                <td colSpan={4} className="px-4 py-3 text-fg-muted">
-                  {search.trim()
-                    ? // Placeholder copy, not yet worded by the designer.
-                      "No one matches this search."
-                    : EMPTY[tab]}
-                </td>
+      <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
+        <TableScroll label="Who's done">
+          <table className="w-full text-sm leading-5">
+            <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
+              <tr className="h-9 text-left">
+                <th className="sticky left-0 z-10 bg-canvas-subtle px-4 font-semibold">
+                  Member
+                </th>
+                <th className="px-4 font-semibold">Status</th>
+                <th className="px-4 font-semibold whitespace-nowrap">
+                  Done on
+                </th>
+                <th className="px-4 font-semibold whitespace-nowrap">
+                  Member status
+                </th>
               </tr>
-            ) : (
-              shown.map((r) => (
-                <tr
-                  key={r.id}
-                  className={cn(
-                    "group h-11 border-t border-border-muted",
-                    r.href && "relative hover:bg-control-hover",
-                  )}
-                >
-                  <td
+            </thead>
+            <tbody>
+              {shown.length === 0 ? (
+                <tr className="border-t border-border-muted">
+                  <td colSpan={4} className="px-4 py-3 text-fg-muted">
+                    {search.trim()
+                      ? // Placeholder copy, not yet worded by the designer.
+                        "No one matches this search."
+                      : EMPTY[tab]}
+                  </td>
+                </tr>
+              ) : (
+                shown.map((r) => (
+                  <tr
+                    key={r.id}
                     className={cn(
-                      "sticky left-0 z-10 bg-canvas px-4 py-2 max-md:w-32 max-md:min-w-32 max-md:wrap-anywhere md:whitespace-nowrap",
-                      r.href && "group-hover:bg-control-hover",
+                      "group h-11 border-t border-border-muted",
+                      r.href && "relative hover:bg-control-hover",
                     )}
                   >
-                    {r.href ? (
-                      <Link
-                        href={r.href}
-                        prefetch={false}
-                        className="text-link"
-                      >
-                        {r.name}
-                      </Link>
-                    ) : (
-                      r.name
-                    )}
-                  </td>
-                  <td className="px-4 py-2">
-                    <StatusLabel variant={VARIANT[r.state]}>
-                      {STATE_WORD[r.state]}
-                    </StatusLabel>
-                  </td>
-                  <td className="px-4 py-2 whitespace-nowrap tabular-nums">
-                    {r.doneOn ?? <span className="text-fg-muted">–</span>}
-                  </td>
-                  <TextCell text={r.memberStatus ?? ""}>
-                    {r.memberStatus ?? <span className="text-fg-muted">–</span>}
-                  </TextCell>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </TableScroll>
+                    <td
+                      className={cn(
+                        "sticky left-0 z-10 bg-canvas px-4 py-2 max-md:w-32 max-md:min-w-32 max-md:wrap-anywhere md:whitespace-nowrap",
+                        r.href && "group-hover:bg-control-hover",
+                      )}
+                    >
+                      {r.href ? (
+                        <Link
+                          href={r.href}
+                          prefetch={false}
+                          className="text-link"
+                        >
+                          {r.name}
+                        </Link>
+                      ) : (
+                        r.name
+                      )}
+                    </td>
+                    <td className="px-4 py-2">
+                      <StatusLabel variant={VARIANT[r.state]}>
+                        {STATE_WORD[r.state]}
+                      </StatusLabel>
+                    </td>
+                    <td className="px-4 py-2 whitespace-nowrap tabular-nums">
+                      {r.doneOn ?? <span className="text-fg-muted">–</span>}
+                    </td>
+                    <TextCell text={r.memberStatus ?? ""}>
+                      {r.memberStatus ?? (
+                        <span className="text-fg-muted">–</span>
+                      )}
+                    </TextCell>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </TableScroll>
+      </div>
     </>
   );
 }

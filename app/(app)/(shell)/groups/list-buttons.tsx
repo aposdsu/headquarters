@@ -27,7 +27,7 @@ export function NewGroupButton({
         variant={variant}
         aria-label="New group"
         onClick={() => setOpen(true)}
-        className={cn(header ? "max-md:size-10 max-md:px-0" : "mt-2")}
+        className={cn(header ? "max-md:size-9 max-md:px-0" : "mt-2")}
       >
         {header && <Plus aria-hidden className="md:hidden" />}
         <span aria-hidden className={cn(header && "max-md:hidden")}>

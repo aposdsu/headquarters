@@ -127,7 +127,7 @@ function NewRequirement() {
       className={buttonClass(
         "primary",
         "control",
-        "max-md:size-10 max-md:px-0",
+        "max-md:size-9 max-md:px-0",
       )}
     >
       <Plus aria-hidden className="md:hidden" />

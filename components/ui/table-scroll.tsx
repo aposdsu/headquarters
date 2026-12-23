@@ -1,20 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { cn } from "@/lib/utils";
 
 /**
  * The box a table scrolls sideways in, with its right edge shaded while there
- * are more columns past it. `TextCell` sizes its columns by this box.
+ * are more columns past it. `TextCell` sizes its columns by this box. A border
+ * with round corners goes on an `overflow-hidden` box around it, which clips the
+ * shade and shows the focus ring.
  */
 export function TableScroll({
   label,
-  className,
   children,
 }: {
   /** Names the box and lets the keyboard scroll it, for a table without controls. */
   label?: string;
-  className?: string;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -39,7 +38,7 @@ export function TableScroll({
       <div
         ref={box}
         {...(label && { role: "region", "aria-label": label, tabIndex: 0 })}
-        className={cn("@container overflow-x-auto", className)}
+        className="@container overflow-x-auto"
       >
         {children}
       </div>
