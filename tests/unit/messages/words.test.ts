@@ -30,6 +30,9 @@ describe("addresses in a message", () => {
     ["Go to sandiego.gov/mission-bay.", ["https://sandiego.gov/mission-bay"]],
     ["https://x.example/a(b)", ["https://x.example/a(b"]],
     ["write jo@school.edu", ["mailto:jo@school.edu"]],
+    ["(sandiego.gov)\u201d", ["https://sandiego.gov"]],
+    ["\u201cSandiego.gov/a\u201d, ok", ["https://Sandiego.gov/a"]],
+    ["Https://a.org/caf\u00e9", ["Https://a.org/caf\u00e9"]],
     ["call (619) 555-0142.", ["tel:6195550142"]],
     ["619-555-0142 or +1 619 555 0142", ["tel:6195550142", "tel:+16195550142"]],
   ])("%s", (text, expected) => expect(hrefs(text)).toEqual(expected));
@@ -40,6 +43,15 @@ describe("addresses in a message", () => {
     "order 123-456-78901",
     "e.g.this and file.txt",
     "<b>not bold</b>",
+    // Letters of other alphabets beside, before and after a to z.
+    "https://\u0430pple.com",
+    "\u0430pple.com",
+    "\u00e9cole.org",
+    "https://apple.com\u0430",
+    "apple.com.\u0430u",
+    "https://\u017fite.com",
+    "\u0430bob@school.edu",
+    "bob@school.edu\u0430",
   ])("leaves %s as words", (text) => expect(hrefs(text)).toEqual([]));
 });
 

@@ -268,14 +268,21 @@ export const isOnlyEmoji = (text: string) =>
 
 export type Piece = { text: string; href?: string; newTab?: true };
 
-const EMAIL = String.raw`[\w.+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,}`;
+// A letter or digit of any alphabet. An address never starts or ends beside
+// one, so a link is always a whole word and never part of a longer one.
+const ANY = String.raw`\p{L}\p{M}\p{N}`;
+const STARTS = String.raw`(?<![${ANY}_@./=+-])`;
+const HOST = String.raw`(?:[A-Za-z0-9-]+\.)+`;
+const HOST_ENDS = String.raw`(?![${ANY}_-])(?!\.(?![A-Za-z0-9])[${ANY}])`;
+const EMAIL = String.raw`${STARTS}[\w.+-]+@${HOST}[A-Za-z]{2,}${HOST_ENDS}`;
 // US numbers written with spaces, dots, dashes or parentheses. A run of digits
 // alone could be anything.
-const PHONE = String.raw`(?<![\w/.=-])(?:\+?1[ .-]?)?(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}(?!\w)`;
+const PHONE = String.raw`${STARTS}(?:\+?1[ .-]?)?(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}(?![${ANY}_])`;
 // With https://, any address; without, only endings nobody types by accident.
-const HOST = String.raw`(?:[a-z0-9-]+\.)+`;
-const WEB = String.raw`(?:https?:\/\/${HOST}[a-z]{2,}|(?<![@.\w-])${HOST}(?:gov|org|com|edu|net|us|be)(?![a-z0-9-]))(?::\d+)?(?:[/?#](?:[^\s<]*[^\s<.,!?;:)'"])?)?`;
-const ADDRESSES = new RegExp(`(${EMAIL})|(${PHONE})|(${WEB})`, "gi");
+const SITE = String.raw`(?:[Hh]ttps?:\/\/${HOST}[A-Za-z]{2,}|${HOST}(?:gov|org|com|edu|net|us|be))${HOST_ENDS}`;
+const WEB = String.raw`${STARTS}${SITE}(?::\d+)?(?:[/?#](?:[^\s<]*[^\s<.,!?;:)'"’”])?)?`;
+// No "i": with "u" it also takes letters that only look like a to z.
+const ADDRESSES = new RegExp(`(${EMAIL})|(${PHONE})|(${WEB})`, "gu");
 
 /** A message's words, with its web, email and phone addresses apart. */
 export function pieces(text: string): Piece[] {
