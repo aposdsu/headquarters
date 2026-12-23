@@ -14,7 +14,7 @@ import { may } from "@/lib/messages/may";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { closedSays, problemWith } from "./closed";
-import { useMessages, useModel, useParts } from "./context";
+import { useMessages, useModel, useParts, useTools } from "./context";
 import type { SendExtras } from "./model";
 import { inOrder, type Box } from "./part";
 import { TextButton } from "./states";
@@ -31,6 +31,7 @@ const touch = () => window.matchMedia("(pointer: coarse)").matches;
 export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
   const { model, timeZone } = useMessages();
   const parts = useParts();
+  const tools = useTools();
   const connection = useModel((state) => state.connection);
   // Drawn again when it changes, for the parts that read it.
   useModel((state) => state.you);
@@ -38,7 +39,7 @@ export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
     connection.is === "paused"
       ? null
       : parts
-          .map((part) => part.insteadOfBox?.({ chat, model }))
+          .map((part) => part.insteadOfBox?.({ chat, ...tools }))
           .find((one) => one);
   const words = instead?.words ?? closedSays(chat, connection, timeZone);
   if (words) {
@@ -68,10 +69,11 @@ export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
 function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
   const { model, nav, timeZone } = useMessages();
   const parts = useParts();
+  const tools = useTools();
   const { chatId } = chat;
   const draft = useModel((state) => state.drafts[chatId] ?? "");
   const taken = parts
-    .map((part) => part.takesBox?.({ chat, model }))
+    .map((part) => part.takesBox?.({ chat, ...tools }))
     .find((one) => one);
   const text = taken ? taken.text : draft;
   const refused = useModel((state) => state.refused[chatId]);
@@ -136,13 +138,13 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   function run(command: (typeof commands)[number], rest = "") {
     setText("");
-    command.run({ chat, box, rest, model });
+    command.run({ chat, box, rest, ...tools });
     field.current?.focus();
   }
 
   const sendsWith = () =>
     parts.reduce<SendExtras>(
-      (all, part) => ({ ...all, ...part.sendsWith?.({ chat, model }) }),
+      (all, part) => ({ ...all, ...part.sendsWith?.({ chat, ...tools }) }),
       {},
     );
 
@@ -160,7 +162,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     if ((!words && !holdsMore(extras)) || problem?.stops) return;
     model.send(chatId, words, extras);
     setText("");
-    for (const part of parts) part.afterSend?.({ chat, model });
+    for (const part of parts) part.afterSend?.({ chat, ...tools });
     field.current?.focus();
   }
 
@@ -186,7 +188,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       return;
     }
     if (e.key === "ArrowUp" && !taken && text === "" && !touch()) {
-      if (parts.some((part) => part.onUpArrow?.({ chat, box, model })))
+      if (parts.some((part) => part.onUpArrow?.({ chat, box, ...tools })))
         e.preventDefault();
       return;
     }

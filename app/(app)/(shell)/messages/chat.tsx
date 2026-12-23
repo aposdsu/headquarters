@@ -19,7 +19,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto } from "./chat-photo";
-import { useMessages, useModel, useNow, useParts } from "./context";
+import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
 import { MessageBox } from "./message-box";
 import type { Room, Unsent } from "./model";
@@ -115,6 +115,7 @@ export function Chat({
 function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
   const { model, nav, people: everyone } = useMessages();
   const parts = useParts();
+  const tools = useTools();
   const name = useRef<HTMLButtonElement>(null);
   const others = useModel(
     (state) =>
@@ -135,7 +136,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
 
   const line = chat
     ? [
-        ...parts.map((part) => part.headerSays?.({ chat, model })),
+        ...parts.map((part) => part.headerSays?.({ chat, ...tools })),
         chat.kind === "direct"
           ? everyone?.get(chat.first[0]?.memberId ?? "")?.detail
           : people(chat.size),

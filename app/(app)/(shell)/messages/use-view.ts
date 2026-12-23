@@ -90,7 +90,9 @@ export function useView(addresses: Addresses) {
       else window.history.pushState(next, "");
       setSheet(name);
     },
-    closeSheet() {
+    /** Closes the sheet, or only this one, when it may have led to another. */
+    closeSheet(name?: string) {
+      if (name && step().messagesSheet !== name) return;
       // Closed first, so it doesn't take this for someone else's Back.
       setSheet(null);
       if (step().messagesSheet) window.history.back();

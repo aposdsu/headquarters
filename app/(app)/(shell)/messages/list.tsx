@@ -23,7 +23,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
-import { useMessages, useModel, useNow, useParts } from "./context";
+import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
 import {
@@ -256,8 +256,9 @@ function More({ onSeen }: { onSeen: () => void }) {
 
 /** What a row says besides its last message: an unsent one, or what's typed. */
 function useOwnWords(chat: ChatView): RowSays | null {
-  const { model, nav } = useMessages();
+  const { nav } = useMessages();
   const parts = useParts();
+  const tools = useTools();
   const draft = useModel((state) => state.drafts[chat.chatId]);
   const unsent = useModel((state) =>
     state.unsent.findLast(
@@ -289,22 +290,23 @@ function useOwnWords(chat: ChatView): RowSays | null {
     (a, b) => a.order - b.order,
   );
   for (const { says } of all) {
-    const words = says({ chat, model });
+    const words = says({ chat, ...tools });
     if (words) return words;
   }
   return null;
 }
 
 function ChatRow({ chat }: { chat: ChatView }) {
-  const { model, nav, me, timeZone, nameOf, says } = useMessages();
+  const { nav, me, timeZone, nameOf, says } = useMessages();
   const parts = useParts();
+  const tools = useTools();
   const now = useNow();
   const own = useOwnWords(chat);
   const { you } = chat;
   const current = nav.view.chatId === chat.chatId;
   const to = { chatId: chat.chatId, about: false };
   const isNew = you.unread > 0 || you.markedUnread;
-  const actions = inOrder(parts.map((p) => p.rowActions?.({ chat, model })));
+  const actions = inOrder(parts.map((p) => p.rowActions?.({ chat, ...tools })));
 
   function open(e: MouseEvent) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;

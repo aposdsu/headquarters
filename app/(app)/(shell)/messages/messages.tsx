@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
   type RefObject,
 } from "react";
 import { toast } from "sonner";
@@ -20,7 +19,7 @@ import { Chat } from "./chat";
 import { MessagesProvider, useMessages, type Messages } from "./context";
 import { ChatList } from "./list";
 import { createModel } from "./model";
-import type { ScreenPart } from "./part";
+import type { PartSheet, ScreenPart } from "./part";
 import type { MessagesService, Person } from "./service";
 import { Sheets } from "./sheets";
 import { Nothing } from "./states";
@@ -52,10 +51,7 @@ export function MessagesPage({
     null,
   );
   const [peopleFailed, setPeopleFailed] = useState(false);
-  const [extra, setExtra] = useState<{
-    title: string;
-    body: ReactNode;
-  } | null>(null);
+  const [extra, setExtra] = useState<PartSheet | null>(null);
   const nav = useView(addresses);
   const { chatId } = nav.view;
 

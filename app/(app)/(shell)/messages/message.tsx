@@ -8,7 +8,7 @@ import { withUndo } from "@/components/ui/undo";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "./chat-photo";
-import { useMessages, useParts } from "./context";
+import { useMessages, useParts, useTools } from "./context";
 import { MessageOptions } from "./message-options";
 import { inOrder } from "./part";
 import type { Row, Said } from "./rows";
@@ -42,8 +42,9 @@ export function Message({
   /** The chat is being swiped to show every message's time. */
   times: boolean;
 }) {
-  const { model, me, timeZone, nameOf } = useMessages();
+  const { me, timeZone, nameOf } = useMessages();
   const parts = useParts();
+  const tools = useTools();
   const { message, unsent } = said;
   const mine = said.from === me;
   const group = chat.kind !== "direct";
@@ -54,7 +55,7 @@ export function Message({
   const shown = message && !message.gone && !message.hidden ? message : null;
   const at = shown && { chat, message: shown, mine };
   const options = at
-    ? inOrder(parts.map((part) => part.options?.({ ...at, model })))
+    ? inOrder(parts.map((part) => part.options?.({ ...at, ...tools })))
     : [];
 
   return (
@@ -68,7 +69,7 @@ export function Message({
       }}
       onDoubleClick={(e) => {
         if (!at || (e.target as Element).closest("a, button")) return;
-        for (const part of parts) part.onDoubleTap?.({ ...at, model });
+        for (const part of parts) part.onDoubleTap?.({ ...at, ...tools });
       }}
       className={cn("group/message relative px-3", first ? "mt-3" : "mt-0.5")}
     >
