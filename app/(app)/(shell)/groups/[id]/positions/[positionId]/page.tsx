@@ -128,6 +128,7 @@ export default async function PositionPage({ params }: Props) {
     transitionsOn && next
       ? await loadTransition(db, { positionId: position.id, toTermId: next.id })
       : null;
+  const shownOverrides = overrides.filter((o) => !hidden.has(o.permission));
   // The grants that reach the position: its own, and its group's.
   const reaching = termGrants.flatMap((g) => {
     if (g.holder.kind === "group" && g.holder.id === group.id) return g;
@@ -293,17 +294,15 @@ export default async function PositionPage({ params }: Props) {
                   roleName: g.roleName,
                   meta: grantLine(g.holder, g.termName),
                 }))}
-                overrides={overrides
-                  .filter((o) => !hidden.has(o.permission))
-                  .map((o) => ({
-                    id: o.id,
-                    permission: o.permission,
-                    effect: o.effect,
-                    meta: o.setBy
-                      ? `Set by ${o.setBy.name}, ${format(o.setAt, "MMM d")}`
-                      : // Placeholder copy, not yet worded by the designer: whoever set it is gone.
-                        `Set ${format(o.setAt, "MMM d")}`,
-                  }))}
+                overrides={shownOverrides.map((o) => ({
+                  id: o.id,
+                  permission: o.permission,
+                  effect: o.effect,
+                  meta: o.setBy
+                    ? `Set by ${o.setBy.name}, ${format(o.setAt, "MMM d")}`
+                    : // Placeholder copy, not yet worded by the designer: whoever set it is gone.
+                      `Set ${format(o.setAt, "MMM d")}`,
+                }))}
                 givenBy={givenBy}
                 editable={changesPermissions}
                 hidden={[...hidden]}
@@ -319,7 +318,7 @@ export default async function PositionPage({ params }: Props) {
               groupId={group.id}
               holders={impact.holders.map((m) => m.name)}
               grants={impact.grants}
-              overrides={overrides.length}
+              overrides={shownOverrides.length}
             />
           )
         }

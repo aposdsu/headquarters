@@ -32,7 +32,7 @@ async function offeredEvent(tx: Database, href: string | null) {
 }
 
 /** The task a reminder is about, from its link. */
-function taskOfReminder(href: string | null): string | null {
+export function taskOfReminder(href: string | null): string | null {
   return /^\/tasks\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1] ?? null;
 }
 
