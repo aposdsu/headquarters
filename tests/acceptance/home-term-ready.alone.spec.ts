@@ -634,9 +634,10 @@ test.describe("With Start a new term on", () => {
     return term;
   }
   const reviewed = (termId: string) =>
-    sql("update term_starts set reviewed_at = now() where term_id = $1", [
-      termId,
-    ]);
+    sql(
+      "update term_starts set reviewed_at = now(), reviewed_from_term_id = $2 where term_id = $1",
+      [termId, THIS_TERM],
+    );
 
   async function openSetup(page: Page) {
     await page.goto("/setup");
