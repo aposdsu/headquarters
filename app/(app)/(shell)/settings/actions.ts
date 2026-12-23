@@ -9,6 +9,7 @@ import {
 } from "@/server/actions/define";
 import {
   changeChapterSettings,
+  describeTimeZoneChange,
   setChapterLogo,
   setReplyAddress,
 } from "@/server/actions/chapter-settings";
@@ -144,6 +145,10 @@ export async function saveGeneral(input: unknown) {
   refresh();
   return saved;
 }
+
+/** What a new time zone would do, before General asks about it. */
+export const readTimeZoneChange = async (input: unknown) =>
+  describeTimeZoneChange(getDb(), await getRequestActor(), input);
 
 export const startLogoUpload = async (input: unknown) =>
   requestUpload(getDb(), await getRequestActor(), input);

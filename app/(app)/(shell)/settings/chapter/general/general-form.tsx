@@ -14,13 +14,18 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { fullAppName } from "@/lib/app-name";
 import { prepareLogo } from "@/lib/prepare-logo";
 import { looksLikeEmail } from "@/lib/sign-in";
+import { timeZoneQuestion } from "@/lib/time-zone-question";
 import { US_TIME_ZONES } from "@/lib/time-zones";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
-import { saveGeneral, startLogoUpload } from "../../actions";
+import {
+  readTimeZoneChange,
+  saveGeneral,
+  startLogoUpload,
+} from "../../actions";
 
 // Settings › Chapter › General: name, address for replies, time zone, logo,
 // color and Google Workspace domain. The logo uploads as soon as it's chosen and is kept only
@@ -106,6 +111,11 @@ export function GeneralForm({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [confirmDomain, setConfirmDomain] = useState(false);
+  const [zoneQuestion, setZoneQuestion] = useState({
+    open: false,
+    title: "",
+    text: "",
+  });
   const domain = normalizeDomain(fields.workspaceDomain);
 
   // A link to this field (from a position with no domain to use) focuses it.
@@ -204,6 +214,49 @@ export function GeneralForm({
       focusField(id);
       return;
     }
+    if (fields.timeZone === timeZone) askAboutDomain();
+    else void askAboutZone();
+  }
+
+  /** A new zone changes the time upcoming events show, so it asks first. */
+  async function askAboutZone() {
+    setSaving(true);
+    clear();
+    keep();
+    let goOn = false;
+    try {
+      const change = await within15s(
+        readTimeZoneChange({ timeZone: fields.timeZone }),
+        { read: true },
+      );
+      if (!change.ok) {
+        // A zone that's wrong in itself is the save's to refuse.
+        if (change.error === "invalid-input") goOn = true;
+        else if (!refuse(change)) throw new Error(change.error);
+      } else {
+        const { refused, events, next } = change.data;
+        if (refused) {
+          refuse({
+            ok: false,
+            error: "invalid-input",
+            fieldErrors: { "": [refused] },
+          });
+        } else if (next) {
+          setZoneQuestion({
+            open: true,
+            ...timeZoneQuestion(timeZone, fields.timeZone, events, next),
+          });
+        } else goOn = true;
+      }
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't save your changes. Try again.");
+    }
+    setSaving(false);
+    if (goOn) askAboutDomain();
+  }
+
+  function askAboutDomain() {
     // Accounts on the old domain keep working, but it's worth saying so.
     if (accountsOnDomain > 0 && domain !== saved.workspaceDomain) {
       setConfirmDomain(true);
@@ -513,6 +566,32 @@ export function GeneralForm({
       >
         {buttons(true)}
       </div>
+
+      <Dialog
+        open={zoneQuestion.open}
+        onOpenChange={(open) => setZoneQuestion((q) => ({ ...q, open }))}
+      >
+        <DialogContent
+          title={zoneQuestion.title}
+          description={zoneQuestion.text}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button autoFocus>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setZoneQuestion((q) => ({ ...q, open: false }));
+                  askAboutDomain();
+                }}
+              >
+                Change time zone
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
 
       <Dialog open={confirmDomain} onOpenChange={setConfirmDomain}>
         <DialogContent
