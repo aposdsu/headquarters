@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
@@ -82,6 +83,19 @@ export function FieldForm({
   const [asked, setAsked] = useState(editing?.askDuringOnboarding ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: {
+      name: name.trim(),
+      kind,
+      options: options.map((o) => o.text),
+      visibility,
+      audience: Object.values(audience).map((ids) => [...ids].sort()),
+      whoDecides,
+      whoEdits,
+      asked,
+    },
+    saving,
+  });
   const { keep, showLatest } = useKeptPage();
   // A new field can't be gone: with nothing there, it's the page.
   const { refuse, clear, why } = useRefusedSave({ record: !!editing });
@@ -116,6 +130,7 @@ export function FieldForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        leaving.saved();
         showLatest();
         router.push(LIST);
         return;
@@ -179,6 +194,7 @@ export function FieldForm({
 
   return (
     <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       <KeptNotice thing={editing ? "field" : undefined} busy={saving} />
       {why}
       {errors.form && (

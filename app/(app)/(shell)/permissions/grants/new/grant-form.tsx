@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { PickOne, type PickableKind } from "@/components/member-picker";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -60,6 +61,10 @@ export function GrantForm({
   const [termId, setTermId] = useState(defaults.termId);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [roleId, holder, termId],
+    saving,
+  });
 
   const counts = reach[termId] ?? {};
   const covers = (c: Choice) =>
@@ -108,6 +113,7 @@ export function GrantForm({
         toast.success(
           `Granted ${role} to ${chosen.called ?? chosen.name} for ${term}.`,
         );
+        leaving.saved();
         router.push(`/permissions?tab=grants&term=${termId}`);
         return;
       }
@@ -135,6 +141,7 @@ export function GrantForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {question}
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
@@ -222,7 +229,7 @@ export function GrantForm({
         submit="Grant role"
         busy={saving}
         busyLabel="Granting…"
-        onCancel={() => router.push("/permissions?tab=grants")}
+        onCancel={() => leaving.go("/permissions?tab=grants")}
       />
     </form>
   );

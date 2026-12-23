@@ -15,6 +15,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   LocationField,
   newLocation,
@@ -809,7 +810,6 @@ function FormBody({
   const [caughtUp, setCaughtUp] = useState<EventPart[]>([]);
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [changed, setChanged] = useState(false);
   const [tab, setTab] = useState<"details" | "find">("details");
   const toFocus = useRef<string | null>(null);
@@ -850,12 +850,7 @@ function FormBody({
     () => false,
   );
 
-  useEffect(() => {
-    if (!changed || saving) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [changed, saving]);
+  const { go, question } = useAskBeforeLeaving({ changed, saving });
 
   useEffect(() => {
     if (!toFocus.current) return;
@@ -1574,7 +1569,7 @@ function FormBody({
 
   const shownDates = newlyShown();
   const back = saved ? `/events/${saved.id}` : "/events";
-  const cancel = () => (changed ? setLeaving(true) : router.push(back));
+  const cancel = () => go(back);
   const problems = Object.entries(errors).filter(([k]) => k !== "");
   const buttons = (bar: boolean) => (
     <>
@@ -2530,22 +2525,7 @@ function FormBody({
           </DialogContent>
         </Dialog>
 
-        <Dialog open={leaving} onOpenChange={setLeaving}>
-          <DialogContent
-            title="Leave without saving?"
-            description="Your changes will be lost."
-            footer={
-              <>
-                <DialogClose asChild>
-                  <Button>Stay</Button>
-                </DialogClose>
-                <Button variant="danger" onClick={() => router.push(back)}>
-                  Leave
-                </Button>
-              </>
-            }
-          />
-        </Dialog>
+        {question}
       </form>
     </Page>
   );

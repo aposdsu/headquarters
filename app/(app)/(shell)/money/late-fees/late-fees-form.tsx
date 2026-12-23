@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MoneyInput } from "@/components/money-field";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -50,6 +51,10 @@ export function LateFeesForm({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [enabled, amount, grace],
+    saving,
+  });
   const focusWrong = useRefusedField();
 
   const cents = readMoney(amount);
@@ -98,6 +103,7 @@ export function LateFeesForm({
             ? "Saved."
             : "Saved. Late fees already added stay.",
         );
+        leaving.saved();
         setConfirming(false);
         setSaving(false);
         router.refresh();
@@ -133,6 +139,7 @@ export function LateFeesForm({
       }}
       className="flex flex-col gap-6"
     >
+      {leaving.question}
       <CheckboxRow
         checked={enabled}
         onCheckedChange={setEnabled}
@@ -193,7 +200,7 @@ export function LateFeesForm({
         submit="Save changes"
         busy={saving && !confirming}
         busyLabel="Saving…"
-        onCancel={() => router.push(back)}
+        onCancel={() => leaving.go(back)}
       />
       <Confirm
         open={confirming}
