@@ -18,7 +18,7 @@ const asItIs: Opened = async () => {};
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
   (await getDb().$client.query(text, values)).rows as T[];
 
-async function requirement() {
+export async function requirement() {
   const name = `Kept ${tag()}`;
   const made = await createRequirement(
     getDb(),
@@ -43,15 +43,21 @@ export async function requirementWithCredit() {
   return made;
 }
 
-export async function chooseKind(page: Page, option: string) {
-  const kind = page.getByLabel("How it's counted", { exact: true });
-  if ((await kind.evaluate((el) => el.tagName)) === "SELECT") {
-    await kind.selectOption({ label: option });
+/** Picks from a native select, or from a button that opens a list. */
+export async function chooseOption(field: Locator, option: string) {
+  if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
+    await field.selectOption({ label: option });
     return;
   }
-  await click(kind);
-  await page.getByRole("option", { name: new RegExp(`^${option}`) }).click();
+  await click(field);
+  await field
+    .page()
+    .getByRole("option", { name: new RegExp(`^${option}`) })
+    .click();
 }
+
+export const chooseKind = (page: Page, option: string) =>
+  chooseOption(page.getByLabel("How it's counted", { exact: true }), option);
 
 /** Where the highest bar fixed at the foot of the screen starts. */
 const barTop = (page: Page) =>
@@ -73,22 +79,37 @@ const edges = (target: Locator) =>
 /**
  * Scrolls until the field ends right where the bar starts: all of it shows, so
  * focusing it scrolls nothing by itself, and whatever is under it is covered.
+ * A field too near the top to be scrolled down that far gets a shorter window,
+ * which brings the bar up to it.
  */
-async function putJustAboveBar(page: Page, field: Locator) {
+export async function putJustAboveBar(page: Page, field: Locator) {
   await expect(field).toBeVisible();
-  const by = (await edges(field)).bottom - (await barTop(page)) + 1;
-  await page.evaluate((y) => window.scrollBy(0, y), by);
-  const gap = (await barTop(page)) - (await edges(field)).bottom;
+  const room = async () => (await barTop(page)) - (await edges(field)).bottom;
+  await page.evaluate((y) => window.scrollBy(0, y), 1 - (await room()));
+  const spare = await room();
+  if (spare >= 3) {
+    const { width, height } = page.viewportSize()!;
+    await page.setViewportSize({
+      width,
+      height: height - Math.floor(spare - 1),
+    });
+    await page.evaluate((y) => window.scrollBy(0, y), 1 - (await room()));
+  }
+  const gap = await room();
   expect(gap, "set-up: the field ends right above the bar").toBeGreaterThan(-1);
   expect(gap, "set-up: the field ends right above the bar").toBeLessThan(3);
 }
 
-const scrollToTheEnd = (page: Page) =>
+export const scrollToTheEnd = (page: Page) =>
   page.evaluate(() =>
     window.scrollTo(0, document.documentElement.scrollHeight),
   );
 
-async function expectClearOfBar(page: Page, field: Locator, error: Locator) {
+export async function expectClearOfBar(
+  page: Page,
+  field: Locator,
+  error: Locator,
+) {
   await expect(field).toBeFocused();
   await expect(error).toBeVisible();
   await expect(async () => {
@@ -111,7 +132,7 @@ async function expectClearOfBar(page: Page, field: Locator, error: Locator) {
   }).toPass({ timeout: 5000 });
 }
 
-const saveButton = (page: Page, name: string) =>
+export const saveButton = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).filter({ visible: true });
 
 /** A wrong required amount, which the form catches before it sends anything. */
