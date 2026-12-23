@@ -135,6 +135,7 @@ export function TermForm({
   function refuse(why: string | null) {
     setRefused(why);
     window.scrollTo({ top: 0 });
+    focusRefused("refused");
   }
 
   async function save(agreed: Agreed = {}) {
@@ -207,7 +208,7 @@ export function TermForm({
             endsOn: f.endsOn?.[0],
           });
           const first = FIELDS.find((k) => f[k]);
-          focusRefused(first && `term-${first}`);
+          if (first) focusRefused(`term-${first}`);
         }
       } else if (!notSaved(result.error)) {
         throw new Error(result.error);
@@ -301,7 +302,9 @@ export function TermForm({
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
       <KeptNotice thing="term" replaces={false} busy={saving} />
-      <RefusalFlash className="mb-4">{refused}</RefusalFlash>
+      <RefusalFlash id="refused" className="mb-4">
+        {refused}
+      </RefusalFlash>
       <h3 className="mb-4 text-base leading-6 font-semibold">
         {term ? term.name : "New term"}
       </h3>

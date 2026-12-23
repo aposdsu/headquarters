@@ -135,7 +135,9 @@ export function FieldForm({
               ? options.length
                 ? "option-0"
                 : "add-option"
-              : next.audience && "audience",
+              : next.audience
+                ? "audience"
+                : "refused",
         );
       } else if (refused(result.error)) {
         setErrors({});
@@ -176,6 +178,8 @@ export function FieldForm({
       <KeptNotice thing="field" busy={saving} />
       {errors.form && (
         <div
+          id="refused"
+          tabIndex={-1}
           role="alert"
           className="mb-4 flex gap-2 rounded-md border border-danger-border bg-danger-muted px-4 py-3"
         >

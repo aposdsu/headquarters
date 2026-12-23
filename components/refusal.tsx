@@ -21,16 +21,26 @@ export function toastRefusal(result: Result, failed: string) {
   );
 }
 
-/** The reason in a dialog, above its buttons; nothing while there's none. */
+/**
+ * The reason in a dialog, above its buttons, or at the top of a form; nothing
+ * while there's none. With an `id`, focus can be moved to it.
+ */
 export function RefusalFlash({
   children,
   className = "",
+  id,
 }: {
   children: string | null;
   className?: string;
+  id?: string;
 }) {
   return children ? (
-    <Flash variant="danger" className={`whitespace-pre-line ${className}`}>
+    <Flash
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      variant="danger"
+      className={`whitespace-pre-line ${className}`}
+    >
       {children}
     </Flash>
   ) : null;
