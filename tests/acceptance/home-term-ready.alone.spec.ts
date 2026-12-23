@@ -9,14 +9,7 @@ import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
-import {
-  SEEDED,
-  click,
-  isPhone,
-  needsDatabase,
-  requireLocalDatabase,
-  shot,
-} from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // The boxes on Home that say what would stop a term's officers from working,
 // once setup is finished (the seeded chapter's setup is). One box per term,
@@ -24,10 +17,9 @@ import {
 // ends.
 //
 // SHARED STATE: these move terms, give and take grants and hold positions, so
-// the file runs apart from all other specs, only on a database on this
-// computer, and puts everything back. Each test starts from a chapter with
-// nothing to say: every position held this term, and next term moved too far
-// off to show. The terms a test adds are its own.
+// the file runs apart from all other specs and puts everything back. Each test
+// starts from a chapter with nothing to say: every position held this term, and
+// next term moved too far off to show. The terms a test adds are its own.
 
 needsDatabase();
 
@@ -53,7 +45,6 @@ const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
 
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL) return;
-  requireLocalDatabase();
   release = await holdSetupState(testInfo);
   today = chapterToday((await getChapterSettings(getDb())).timeZone);
 
