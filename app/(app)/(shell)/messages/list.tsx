@@ -319,7 +319,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
   const { you } = chat;
   const current = nav.view.chatId === chat.chatId;
   const to = { chatId: chat.chatId, about: false };
-  const isNew = you.unread > 0 || you.markedUnread;
+  const isNew = !blocked && (you.unread > 0 || you.markedUnread);
   const actions = inOrder(parts.map((p) => p.rowActions?.({ chat, ...tools })));
 
   function open(e: MouseEvent) {
@@ -397,7 +397,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
                 lastSays(chat, me, (id) => nameOf(id, chat.chatId), says)
               )}
             </span>{" "}
-            <Unread chat={chat} />
+            {!blocked && <Unread chat={chat} />}
           </span>
         </span>
       </a>

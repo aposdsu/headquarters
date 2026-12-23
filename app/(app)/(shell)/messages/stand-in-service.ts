@@ -124,7 +124,7 @@ export function standInService(
     const mine = memberIds.find((id) => blocks(me.id, id));
     if (mine) {
       const said = `You blocked ${firstName(personOf(mine)?.name ?? "them")}.`;
-      return toGroup ? `${said} Unblock them to add them.` : said;
+      return `${said} Unblock them to ${toGroup ? "add" : "message"} them.`;
     }
     const cannot = personOf(
       memberIds.find(

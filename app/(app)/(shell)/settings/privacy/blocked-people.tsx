@@ -29,6 +29,7 @@ export function BlockedPeople({ start }: { start: Blocked[] }) {
       toast.error(`Couldn't block ${person.firstName}. Try again.`);
       return;
     }
+    toast.success(`Blocked ${person.firstName}.`);
     setPeople((now) =>
       [...now.filter((p) => p.id !== person.id), person].sort((a, b) =>
         a.name.localeCompare(b.name),

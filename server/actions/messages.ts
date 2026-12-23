@@ -151,9 +151,7 @@ export async function everyoneCanGetMessages(
   if (theirs) {
     throw refuse(
       "you-blocked-them",
-      kind === "direct"
-        ? `You blocked ${member.firstName}.`
-        : `You blocked ${member.firstName}. Unblock them to add them.`,
+      `You blocked ${member.firstName}. Unblock them to ${kind === "direct" ? "message" : "add"} them.`,
     );
   }
   throw refuse(
