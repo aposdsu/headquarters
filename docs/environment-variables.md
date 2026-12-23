@@ -138,7 +138,7 @@ Start with whichever of these leaked, because each can open members' data: `DATA
 
 ### Database (Neon)
 
-Neon holds the database. Organization **APOSDSU**, with two projects: `aposdsu-app` is the live one, with all members' data, and `aposdsu-app-dev` is the test one, which every preview and your own computer share.
+Neon holds the database. Organization **APOSDSU**, with two projects: `aposdsu-app` is the live one, with all members' data, and `aposdsu-app-dev` is the test one. Your own computer uses its shared database, `neondb`. Each pull request's preview has a database of its own beside that one, named `preview_` and the pull request's number, which every build wipes and fills with the made-up chapter.
 
 | Variable | Production | Preview |
 |---|---|---|
@@ -149,7 +149,7 @@ Neon holds the database. Organization **APOSDSU**, with two projects: `aposdsu-a
 
 The nightly backup's `BACKUP_DATABASE_URL` in GitHub is the same value as Production's `DATABASE_URL_UNPOOLED`.
 
-**Never put the live address in Preview.** Every preview build changes its database's tables, and one kind of preview wipes it.
+**Never put the live address in Preview.** Preview builds make, wipe and delete databases in whichever project that address belongs to.
 
 **How we got them:** copied from Neon's **Connect** box on 2026-12-09, when the projects were made. The API key was made the same day.
 
@@ -439,7 +439,7 @@ You may see these in the code. Don't add them to Vercel.
 
 - **Set by the host:** `VERCEL`, `VERCEL_ENV` and the `VERCEL_GIT_` names from Vercel, the `GITHUB_` names from GitHub Actions (except the three `GITHUB_APP_` ones above), and `NODE_ENV`, `NEXT_RUNTIME` and `PORT`.
 - **Test only:** `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `R2_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `NEON_API_URL`, `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR` and the names starting with `E2E_`.
-- **`RESET_PREVIEW_DATABASE`** wipes the shared test database. The preview job sets it for one build when someone ticks "Wipe and re-seed the shared development database first", and it works only in a preview.
+- **Preview only:** `PREVIEW_DATABASE` is the name of the preview's own database, and `OPEN_PULL_REQUESTS` lists the pull requests whose databases to keep. The preview job sets both for each build.
 
 ## Adding or removing a variable
 

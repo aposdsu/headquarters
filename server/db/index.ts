@@ -2,6 +2,7 @@ import { attachDatabasePool } from "@vercel/functions";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import pg from "pg";
+import { databaseAddress } from "./address.ts";
 import * as schema from "./schema.ts";
 
 export { schema };
@@ -23,7 +24,7 @@ export function getDb() {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL isn't set.");
     const pool = new pg.Pool({
-      connectionString: url,
+      connectionString: databaseAddress(url),
       max: 2,
       idleTimeoutMillis: 5_000,
       connectionTimeoutMillis: 10_000,
