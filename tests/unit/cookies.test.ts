@@ -42,10 +42,13 @@ const NOT_COOKIES = /^(searchParams|params|headers|forwarded)$/;
 function writtenIn(text: string): string[] {
   const code = text.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
   const found: string[] = [];
-  for (const [, name] of code.matchAll(/document\.cookie\s*=\s*([^;]+?)=/g)) {
-    // Its text starts with the name: `${NAME}=…` or "name=…".
-    const text = name!.replace(/^[`"']/, "");
-    found.push(/^[\w-]+$/.test(text) ? `"${text}"` : text);
+  for (const [, value] of code.matchAll(
+    /document\.cookie\s*=(?!=)\s*([^;\n]+)/g,
+  )) {
+    // Text that starts with the name: `${NAME}=…` or "name=…". Anything else,
+    // such as a helper's answer, is given whole, so it has to be looked at.
+    const [, name] = /^[`"'](\$\{\w+\}|[\w-]+)=/.exec(value!) ?? [];
+    found.push(!name ? value! : name.startsWith("$") ? name : `"${name}"`);
   }
   for (const [, name] of code.matchAll(/\bsetCookie\(\s*([^,)]+)/g)) {
     found.push(name!);
@@ -83,19 +86,27 @@ for (const { text } of files) {
   }
 }
 
-test("every cookie the app sets is one the privacy notice covers", () => {
+/** The cookies this code names, and the writes whose name can't be read. */
+function sorted(code: typeof files) {
   const names = new Set<string>();
   const unnamed = new Set<string>();
-  for (const { file, text } of files) {
+  for (const { file, text } of code) {
     for (const name of writtenIn(text)) {
       const constant = /^(?:\$\{)?([A-Z][A-Z_]+)\}?$/.exec(name)?.[1];
-      if (constant) for (const v of named.get(constant) ?? []) names.add(v);
+      // A constant with no value to be found is listed by its own name.
+      const values = constant && named.get(constant);
+      if (values) for (const value of values) names.add(value);
       else if (/^["'`][\w-]+["'`]$/.test(name)) names.add(name.slice(1, -1));
       else unnamed.add(`${file}: ${name}`);
     }
   }
-  expect([...names].sort()).toEqual(Object.keys(COOKIES).sort());
-  expect([...unnamed].sort()).toEqual(Object.keys(UNNAMED).sort());
+  return { names: [...names].sort(), unnamed: [...unnamed].sort() };
+}
+
+test("every cookie the app sets is one the privacy notice covers", () => {
+  const { names, unnamed } = sorted(files);
+  expect(names).toEqual(Object.keys(COOKIES).sort());
+  expect(unnamed).toEqual(Object.keys(UNNAMED).sort());
   const notice = readFileSync("content/privacy-notice.md", "utf8");
   for (const [name, words] of Object.entries(COOKIES)) {
     expect(notice, name).toContain(words);
@@ -114,6 +125,17 @@ describe("finds a cookie however it's written", () => {
     ['setCookie("fresh", "1");'],
   ])("%s", (code) => {
     expect(writtenIn(code)).toEqual(['"fresh"']);
+  });
+  it.each([
+    ["document.cookie = serialize(name, value);", "serialize(name, value)"],
+    ["document.cookie = ready;", "ready"],
+    ["document.cookie =\n  text;", "text"],
+    ["document.cookie = `${NAMED_ELSEWHERE}=1`;", "${NAMED_ELSEWHERE}"],
+  ])("%s, though its name can't be read", (code, seen) => {
+    expect(writtenIn(code)).toEqual([seen]);
+    expect(sorted([{ file: "a.ts", text: code }]).unnamed).toEqual([
+      `a.ts: ${seen}`,
+    ]);
   });
   it("a header, whatever its capitals", () => {
     expect(writtenIn('new Headers({ "Set-Cookie": "fresh=1" })')).toEqual([
