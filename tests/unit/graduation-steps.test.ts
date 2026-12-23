@@ -46,6 +46,7 @@ const graduation: Graduation = {
 const member = (id: string): TableMember => ({
   id,
   name: id,
+  firstName: id,
   initials: "",
   pronouns: null,
   photoUrl: null,
@@ -53,6 +54,7 @@ const member = (id: string): TableMember => ({
   positionIds: [],
   emailEditable: false,
   bounced: false,
+  bouncedOn: null,
   lastSignedIn: null,
 });
 const everyone = ["ana", "ben", "cam", "dee", "eli", "fay"].map(member);

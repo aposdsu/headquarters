@@ -70,12 +70,11 @@ They get only the emails meant for them: the invitation, and a notice when it mo
 
 ### Delivery failures (bounces)
 
-- Gmail puts a delivery failure notice from "Mail Delivery Subsystem" in the sending account's inbox, and sometimes in spam.
-- HQ reads new notices, spam included, 30 to 45 minutes after sending email (as one job for each 15-minute slot) and in the daily sweep. It reads only what arrived since the last check.
-- A notice marks a person's email as bouncing only when it gave up on them (`Action: failed`) because the address is no good (`5.1.1`, `5.1.2`, `5.1.3`, `5.1.6` or `5.1.10`), and only for an address HQ emailed in the last week or so. A full inbox, a spam block, our own sending limit and a server that's still being tried send the same kind of notice, so each person's own fields decide (changed 2026-12-23). The roster and the invitation list show the mark, and HQ stops emailing that address until an officer corrects it.
+- When an email can't be delivered, a notice comes back to the sending account. HQ reads the new ones soon after it sends email, and once a day.
+- When a notice says an address doesn't work, the roster and the invitation list show "Email bounces", and HQ stops emailing that address. An officer corrects it, or marks it as working, and email starts again.
+- A full inbox, a blocked email or a server that's slow to answer doesn't mark anyone, and neither does a notice HQ can't be sure of.
 - Emails someone is waiting for (password resets, sign-in codes, changes to a sign-in email) are always tried, marked or not.
-- A notice with no reason HQ can read marks nobody. Those, the failures of other kinds by code ("40 with 5.7.1", as when a school's server blocks us), and a read that marks more than 5 people are reported to error tracking as counts.
-- One read takes about 25 notices, so invitations keep their pace, oldest first, and books the rest.
+- What HQ leaves out, and a read that marks many people at once, is reported to error tracking as counts, naming nobody.
 
 ### Every email
 

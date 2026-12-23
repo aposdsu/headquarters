@@ -6,6 +6,7 @@ import {
   ArrowUpDown,
   Columns3,
   Ellipsis,
+  MailCheck,
   GraduationCap,
   Pencil,
   Search,
@@ -31,6 +32,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuItemText,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError } from "@/components/ui/field";
@@ -64,6 +67,7 @@ import {
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
 import { sentOrHeld } from "../invitations-go-out";
+import { useMarkEmailWorking } from "../mark-email-working";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
 import { saveFilter as saveFilterAction, saveView } from "./actions";
 import { saveCheckedRows } from "./save-rows";
@@ -126,6 +130,7 @@ export function OfficerTableView({
   canDownload: boolean;
 }) {
   const router = useRouter();
+  const { markEmailWorking } = useMarkEmailWorking();
   const tablet = useMedia(TABLET_UP);
   const desktop = useMedia(DESKTOP);
 
@@ -390,6 +395,17 @@ export function OfficerTableView({
             <Pencil aria-hidden />
             Edit details
           </DropdownMenuItem>
+        )}
+        {m.bouncedOn && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void markEmailWorking(m.id)}>
+              <MailCheck aria-hidden />
+              <DropdownMenuItemText reason={`Bounced ${m.bouncedOn}`}>
+                Mark email as working
+              </DropdownMenuItemText>
+            </DropdownMenuItem>
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
