@@ -328,3 +328,25 @@ it("does nothing the moment the switch goes off, even on a server that read it a
   await nightBefore(fall);
   expect(await statusIn(fall, ids.officer)).toBeUndefined();
 });
+
+it("still asks which term stops being current before one added late starts", async () => {
+  at(FIRST_MORNING);
+  const late = {
+    name: "Fall 2027",
+    startsOn: "2027-08-23",
+    endsOn: "2027-12-17",
+    isCurrent: true,
+  };
+  expect(await createTerm(t.db, actor(), late)).toMatchObject({
+    ok: false,
+    fieldErrors: { replaces: [expect.any(String)] },
+  });
+  expect(await t.db.select().from(terms)).toHaveLength(1);
+  const { id } = await done(
+    createTerm(t.db, actor(), { ...late, replaces: ids.spring }),
+  );
+  expect(await t.db.select().from(termStarts)).toMatchObject([
+    { termId: id, carriedBecause: "created", carriedByMemberId: ids.admin },
+  ]);
+  expect(await statusIn(id, ids.officer)).toBe(ids.active);
+});

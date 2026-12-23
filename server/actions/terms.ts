@@ -142,9 +142,10 @@ export const createTerm = defineAction({
         endsOn: input.endsOn,
       })
       .returning({ id: terms.id, name: terms.name });
+    // First, so it can refuse: starting a term makes it current without asking.
+    if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
     await afterTermChange(tx, term.id, "created", actor.memberId);
     if (input.isCurrent) {
-      await makeCurrent(tx, term.id, input.replaces);
       await afterTermChange(tx, term.id, "made-current", actor.memberId);
     }
     return term;
