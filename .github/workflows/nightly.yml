@@ -1,0 +1,93 @@
+name: nightly
+
+# Everything, every night, on main: a pull request and the merge queue run only
+# the browser specs that can notice a change (scripts/change-reach.ts), so this
+# finds what that left out. When a spec fails, `cause` runs it on the landings
+# since the last good night to find the one that broke it, and says whether its
+# own run had left the spec out, which means the rules are too narrow.
+#
+# It takes 14 of the 20 jobs the account runs at once.
+on:
+  schedule:
+    # 2:43 am Pacific in winter, 3:43 in summer, when the fewest changes land,
+    # and after the backup.
+    - cron: "43 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  everything:
+    uses: ./.github/workflows/ci.yml
+    with:
+      everything: true
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+
+  cause:
+    needs: everything
+    if: failure() && github.ref_name == 'main'
+    runs-on: ubuntu-24.04
+    # Each landing it tries takes about 5 minutes, and it halves what's left
+    # each time.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      DATABASE_URL: postgres://app:app@localhost:5432/app
+      DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
+      # Made-up chapter details, the same as ci.yml builds with.
+      CHAPTER_NAME: APO
+      CHAPTER_CONTACT_EMAIL: contact@example.org
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      # All of main's history, to try its earlier landings.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+      - name: Read which specs failed, and the last good night
+        id: failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p failed-specs
+          # There are none when something other than a browser spec failed.
+          gh run download "$GITHUB_RUN_ID" --pattern 'failed-specs-*' --dir failed-specs || true
+          specs="$(find failed-specs -name failed-specs.txt -exec cat {} + | sort -u | paste -sd ' ' -)"
+          good="$(gh run list --workflow nightly.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""')"
+          echo "specs=$specs" >> "$GITHUB_OUTPUT"
+          echo "good=$good" >> "$GITHUB_OUTPUT"
+          rm -rf failed-specs
+      - name: Find the landing that broke them
+        if: steps.failed.outputs.specs != ''
+        env:
+          SPECS: ${{ steps.failed.outputs.specs }}
+          GOOD: ${{ steps.failed.outputs.good }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/nightly-cause.ts "$GOOD" $SPECS
