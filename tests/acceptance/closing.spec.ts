@@ -28,6 +28,7 @@ import {
 } from "./closing-helpers";
 import { makeMember, THIS_TERM } from "./roster-helpers";
 import { seedFile } from "./stored-files-helpers";
+import { clickReady } from "./events-calendar-helpers";
 
 // Closing and reopening an event, screens: the event page's "Close event", the Close
 // event page (/events/{id}/close) and "Reopen event...". The rules (once-only credit,
@@ -227,6 +228,18 @@ async function listLoaded(page: import("@playwright/test").Page) {
   await expect(
     page.locator('[aria-busy="true"]').filter({ visible: true }),
   ).toHaveCount(0);
+  // The server's HTML already shows the list, and a press on it before React
+  // has taken it over is lost.
+  const radio = MAIN(page).getByRole("radio").first();
+  await expect
+    .poll(
+      () =>
+        radio.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated the list" },
+    )
+    .toBe(true);
 }
 
 // Measured rather than asked whether it's visible: a button the box cuts off
@@ -713,7 +726,7 @@ async function overlappingSaves(browser: Browser, first: "saves" | "fails") {
   });
   const choice = (who: { name: string }, name: string) =>
     personRow(page, who.name).first().getByRole("radio", { name });
-  await click(
+  await clickReady(
     MAIN(page).getByRole("button", {
       name: "Approve everyone who checked in",
     }),
