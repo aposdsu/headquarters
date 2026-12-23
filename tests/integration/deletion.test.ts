@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { deleteAccount, restoreMember } from "@/server/actions/members.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
@@ -6,6 +7,8 @@ import {
   admins,
   featureSwitches,
   grants,
+  groupEmails,
+  groupEmailSkipped,
   members,
   outbox,
   rolePermissions,
@@ -134,6 +137,27 @@ it("takes away the admin role and this term's roles, and keeps past terms' roles
   expect(theirs.map((g) => g.termId)).toEqual([ids.fall]);
   const adminIds = (await t.db.select().from(admins)).map((a) => a.memberId);
   expect(adminIds).not.toContain(ids.jordan);
+});
+
+it("forgets which group emails skipped them, and keeps the emails' counts", async () => {
+  const id = randomUUID();
+  await t.db.insert(groupEmails).values({
+    id,
+    subject: "Meeting moved",
+    body: "<p>Hi</p>",
+    recipientCount: 5,
+    skippedBounced: 1,
+    skippedNoEmail: 1,
+  });
+  await t.db.insert(groupEmailSkipped).values([
+    { groupEmailId: id, memberId: ids.jordan, reason: "no-email" },
+    { groupEmailId: id, memberId: ids.other, reason: "bounces" },
+  ]);
+  await deleteAccount(t.db, officer(), { memberId: ids.jordan });
+  const left = await t.db.select().from(groupEmailSkipped);
+  expect(left.map((r) => r.memberId)).toEqual([ids.other]);
+  const [email] = await t.db.select().from(groupEmails);
+  expect(email).toMatchObject({ skippedBounced: 1, skippedNoEmail: 1 });
 });
 
 it("lists the deleted account on the Removed tab with who deleted it", async () => {

@@ -33,7 +33,7 @@ import {
 } from "./onboarding-helpers";
 import { click, shot } from "./shell-helpers";
 import { clickReady } from "./events-calendar-helpers";
-import { expectGone, plantDrafts } from "./sign-out-helpers";
+import { expectGone, plantDrafts, signOut } from "./sign-out-helpers";
 
 // Accepting an invitation and onboarding, screens. The link is /invite/<token>;
 // onboarding is /welcome/about, /welcome/contact and /welcome/details, with
@@ -99,7 +99,7 @@ test("Confirm the invitation page refuses a password shorter than 8 or longer th
   await expectStep(page, "about");
 });
 
-test("Confirm onboarding asks for names and pronouns, then phone and email, saves them, and only then opens home", async ({
+test("Confirm onboarding asks for names and pronouns, then phone, saves them with the email left as invited, and only then opens home", async ({
   page,
 }, testInfo) => {
   const invited = await invitePerson();
@@ -152,9 +152,8 @@ test("Confirm onboarding asks for names and pronouns, then phone and email, save
     onboarding_step: 2,
   });
 
-  const contactEmail = `contact-${invited.email}`;
+  await expect(email(page)).toBeDisabled();
   await phone(page).fill("(619) 555-0134");
-  await email(page).fill(contactEmail);
   await shot(page, testInfo, "onboarding-contact");
   await click(button(page, "Go to HQ"));
 
@@ -163,7 +162,7 @@ test("Confirm onboarding asks for names and pronouns, then phone and email, save
   await shot(page, testInfo, "onboarding-done");
   expect(await memberState(invited.memberId)).toMatchObject({
     phone: "(619) 555-0134",
-    email: contactEmail,
+    email: invited.email,
     onboarding_step: null,
   });
   // Finished for good: home stays home.
@@ -171,7 +170,42 @@ test("Confirm onboarding asks for names and pronouns, then phone and email, save
   await expect(heading(page, "Home")).toBeVisible();
 });
 
-test("Confirm middle name, preferred first name and pronouns can be left empty, but onboarding won't continue while a first name, last name, phone or email is empty", async ({
+test("Confirm the Contact step shows the invited email read only, as the one to sign in with, and the new member can sign out and sign in with it", async ({
+  page,
+}, testInfo) => {
+  const invited = await invitePerson();
+  await acceptInvitation(page, invited.link);
+  await click(button(page, "Add contact details"));
+  await expectStep(page, "contact");
+
+  await expect(email(page)).toHaveAccessibleName("Email");
+  await expect(email(page)).toBeDisabled();
+  await expect(email(page)).toHaveValue(invited.email);
+  await expect(email(page)).toHaveAccessibleDescription(
+    "You sign in with this, and every member can see it. You can change it later in Settings, under Account.",
+  );
+  // The seed lets every member see phone numbers.
+  await expect(phone(page)).toHaveAccessibleDescription(
+    "Every member can see it.",
+  );
+  const shown = await email(page).inputValue();
+  await shot(page, testInfo, "onboarding-contact-email");
+
+  await phone(page).fill("(619) 555-0134");
+  await click(button(page, "Go to HQ"));
+  await expect(heading(page, "Home")).toBeVisible();
+  expect((await memberState(invited.memberId)).email).toBe(shown);
+
+  await signOut(page, "the account menu", invited.lastName);
+  // Signing out loads the screen afresh: what's typed before it's ready is lost.
+  await clickReady(page.getByLabel("Email"));
+  await page.getByLabel("Email").fill(shown);
+  await passwordField(page).fill(PASSWORD);
+  await click(button(page, "Sign in"));
+  await expect(heading(page, "Home")).toBeVisible();
+});
+
+test("Confirm middle name, preferred first name and pronouns can be left empty, but onboarding won't continue while a first name, last name or phone is empty", async ({
   page,
 }, testInfo) => {
   const invited = await invitePerson();
@@ -195,14 +229,9 @@ test("Confirm middle name, preferred first name and pronouns can be left empty, 
   await shot(page, testInfo, "onboarding-required-empty");
   await expectStep(page, "contact");
 
-  await phone(page).fill("(619) 555-0134");
-  await email(page).fill("");
-  await click(button(page, "Go to HQ"));
-  await expect(email(page)).toHaveAttribute("aria-invalid", "true");
-  await expectStep(page, "contact");
   expect((await memberState(invited.memberId)).onboarding_step).toBe(2);
 
-  await email(page).fill(invited.email);
+  await phone(page).fill("(619) 555-0134");
   await click(button(page, "Go to HQ"));
   await expect(heading(page, "Home")).toBeVisible();
   expect(await memberState(invited.memberId)).toMatchObject({

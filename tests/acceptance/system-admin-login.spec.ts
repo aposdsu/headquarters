@@ -8,6 +8,7 @@ import { accounts } from "../../server/db/schema.ts";
 import { recoverSystemAdmin } from "../../server/recovery.ts";
 import { SEEDED, click, expectMenuOrder, isPhone, shot } from "./shell-helpers";
 import { signInSystemAdmin } from "./system-page-helpers";
+import { mistypedBackupCode } from "./two-step-sign-in-helpers";
 
 // The system admin's own login at /system/sign-in, with its required two-step
 // sign-in, and the pages under /system.
@@ -33,6 +34,9 @@ const LOCK = 40_000_038;
 const SIGN_IN_HEADING = "Sign in to APO App";
 const REFUSED = "Incorrect email or password.";
 const BAD_CODE = "That code didn't work. Try the newest code in the app.";
+// A used backup code and a mistyped one can't be told apart, so both get this.
+const BAD_BACKUP_CODE =
+  "That code didn't work. Check it, or try another one: each works once.";
 const SYSTEM_PAGES: [path: string, title: string][] = [
   ["/system", "System"],
   ["/system/admins", "Admins"],
@@ -350,7 +354,7 @@ test("Confirm a later sign-in asks for the authenticator code after the right pa
   ).toBeVisible();
 });
 
-test("Confirm a wrong authenticator code at a later sign-in says it didn't work, and a backup code works once", async ({
+test("Confirm a wrong authenticator code at a later sign-in says it didn't work, and a backup code works once, with a mistyped or used one getting the same answer", async ({
   page,
   admin,
 }, testInfo) => {
@@ -374,6 +378,14 @@ test("Confirm a wrong authenticator code at a later sign-in says it didn't work,
   await expect(page.getByLabel("Backup code")).toBeVisible();
   await expect(page.getByLabel("Code", { exact: true })).toHaveCount(0);
   await checkAccessibility(page);
+  await page
+    .getByLabel("Backup code")
+    .fill(mistypedBackupCode(first.backupCodes));
+  await click(page.getByRole("button", { name: "Verify" }));
+  await expect(page.getByText(BAD_BACKUP_CODE)).toBeVisible();
+  await expect(page).toHaveURL(/\/system\/sign-in/);
+
+  // The right one still works after that.
   await page.getByLabel("Backup code").fill(backup);
   await click(page.getByRole("button", { name: "Verify" }));
   await expect(page).toHaveURL(/\/system$/);
@@ -388,9 +400,7 @@ test("Confirm a wrong authenticator code at a later sign-in says it didn't work,
     page.getByRole("heading", { name: "Two-step sign-in" }),
   ).toBeVisible();
   await useBackupCode(page, backup);
-  await expect(
-    page.getByText("That code has already been used."),
-  ).toBeVisible();
+  await expect(page.getByText(BAD_BACKUP_CODE)).toBeVisible();
   await expect(page).toHaveURL(/\/system\/sign-in/);
   await shot(page, testInfo, "backup-code-used");
 
@@ -398,6 +408,20 @@ test("Confirm a wrong authenticator code at a later sign-in says it didn't work,
   await page.getByLabel("Backup code").fill(first.backupCodes[1]);
   await click(page.getByRole("button", { name: "Verify" }));
   await expect(page).toHaveURL(/\/system$/);
+});
+
+test("Confirm the system admin's code step doesn't send them to an officer for a lost phone", async ({
+  page,
+  admin,
+}) => {
+  await firstSignIn(page, admin);
+  await signOutHere(page);
+  await openSignIn(page, admin);
+  await expect(
+    page.getByRole("heading", { name: "Two-step sign-in" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Lost your phone/)).toHaveCount(0);
 });
 
 // --- chapter accounts are separate ---------------------------------------------------

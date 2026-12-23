@@ -19,14 +19,17 @@ export class SavedRows<T extends Row> {
   }
 
   /**
-   * The list once a save has finished: `confirmed` is what the server now has
-   * for the rows sent, left out when the save failed.
+   * The list once a save has finished: `confirmed` is what the server now has,
+   * for anyone it said, left out when the save failed. Rows with nothing
+   * unsaved show it too, so someone else's changes appear.
    */
   settle(sent: T[], confirmed: T[] = []): (rows: T[]) => T[] {
-    for (const row of confirmed) this.saved.set(row.memberId, row);
     // Read now, not when the list is next drawn.
-    const settled = new Map(sent.map((r) => [r, this.saved.get(r.memberId)]));
-    return (rows) => rows.map((r) => settled.get(r) ?? r);
+    const settled = new Set([...sent, ...this.saved.values()]);
+    for (const row of confirmed) this.saved.set(row.memberId, row);
+    const saved = new Map(this.saved);
+    return (rows) =>
+      rows.map((r) => (settled.has(r) ? (saved.get(r.memberId) ?? r) : r));
   }
 }
 

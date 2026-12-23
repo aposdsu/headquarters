@@ -557,6 +557,114 @@ describe("Choosing a calendar's editors", () => {
     );
   });
 
+  it("Confirm with the editors the page showed, only what that page added or removed is applied to the list as it now stands", async () => {
+    const w = await world();
+    const [editor, gone, added, elsewhere] = [
+      await w.member(),
+      await w.member(),
+      await w.member(),
+      await w.member(),
+    ];
+    await w.editorOf(w.meetings.id, { memberId: editor.id });
+    await w.editorOf(w.meetings.id, { memberId: gone.id });
+    const set = async (editors: unknown[], seen?: unknown[]) => {
+      const r = await w.calActions.setCalendarEditors(
+        w.db,
+        { memberId: editor.id },
+        { calendarId: w.meetings.id, editors, ...(seen && { seen }) },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+    const stale = [{ memberId: editor.id }, { memberId: gone.id }];
+
+    // Another page removes one; this one, not having seen that, adds someone.
+    await set([{ memberId: editor.id }]);
+    await set([...stale, { memberId: added.id }], stale);
+    expect(await w.editorRows(w.meetings.id)).toEqual(
+      w.keys({ memberId: editor.id }, { memberId: added.id }),
+    );
+
+    // A removal from a stale page keeps what others added since.
+    await set([
+      { memberId: editor.id },
+      { memberId: gone.id },
+      { memberId: elsewhere.id },
+    ]);
+    await set([{ memberId: editor.id }], stale);
+    expect(await w.editorRows(w.meetings.id)).toEqual(
+      w.keys({ memberId: editor.id }, { memberId: elsewhere.id }),
+    );
+
+    // Adding someone already there lists them once.
+    await set([...stale, { memberId: elsewhere.id }], stale);
+    expect(await w.editorRows(w.meetings.id)).toEqual(
+      w.keys({ memberId: editor.id }, { memberId: elsewhere.id }),
+    );
+  });
+
+  it("Confirm editors who are a since-deleted group or position don't stop a change and are dropped, while picking one is still refused", async () => {
+    const w = await world();
+    const editor = await w.member();
+    const gone = await w.member();
+    const added = await w.member();
+    const group = (
+      await w.db
+        .insert(w.s.groups)
+        .values({ name: "Old committee" })
+        .returning()
+    )[0]!;
+    const position = (
+      await w.db
+        .insert(w.s.positions)
+        .values({ groupId: group.id, name: "Old chair" })
+        .returning()
+    )[0]!;
+    for (const who of [
+      { memberId: editor.id },
+      { memberId: gone.id },
+      { groupId: group.id },
+      { positionId: position.id },
+    ]) {
+      await w.editorOf(w.meetings.id, who);
+    }
+    await w.db
+      .update(w.s.positions)
+      .set({ deletedAt: PINNED })
+      .where(eq(w.s.positions.id, position.id));
+    await w.db
+      .update(w.s.groups)
+      .set({ deletedAt: PINNED })
+      .where(eq(w.s.groups.id, group.id));
+    const set = (editors: unknown[], seen: unknown[]) =>
+      w.calActions.setCalendarEditors(
+        w.db,
+        { memberId: editor.id },
+        { calendarId: w.meetings.id, editors, seen },
+      );
+
+    // The page lists neither deleted one.
+    const r = await set(
+      [{ memberId: editor.id }, { memberId: added.id }],
+      [{ memberId: editor.id }, { memberId: gone.id }],
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const now = w.keys({ memberId: editor.id }, { memberId: added.id });
+    expect(await w.editorRows(w.meetings.id)).toEqual(now);
+
+    for (const picked of [{ groupId: group.id }, { positionId: position.id }]) {
+      expect(
+        await set(
+          [{ memberId: editor.id }, { memberId: added.id }, picked],
+          [{ memberId: editor.id }, { memberId: added.id }],
+        ),
+      ).toMatchObject({
+        ok: false,
+        fieldErrors: { editors: ["Some of them aren't in HQ anymore."] },
+      });
+    }
+    expect(await w.editorRows(w.meetings.id)).toEqual(now);
+  });
+
   it("Confirm someone with Edit all calendars can change any calendar's editors, and a calendar can be left with none", async () => {
     const w = await world();
     const who = await w.member();

@@ -1,7 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
+import { addDays, shortDate } from "../../lib/term-dates.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
+import { seedTerms } from "../../server/db/seed.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import {
   holdSetupState,
@@ -31,7 +35,9 @@ import {
 // test's own that nobody holds), then puts everything back. The executive board
 // chosen is always the seeded one, so it never changes for other specs. While
 // setup is unfinished every admin's menu and home page change, so this file also
-// runs apart from all other specs.
+// runs apart from all other specs. Some tests also take the current mark off
+// the terms, or move the current term's first day, which are put back the same
+// way.
 //
 // Manual check (every spec shares groups and positions, so it can't be shown
 // here): in a chapter with no positions, the Executive board and Treasurer row
@@ -41,6 +47,10 @@ needsDatabase();
 
 let release: (() => Promise<void>) | undefined;
 let chapter: Unfinished | undefined;
+/** The term whose current mark a test took off. */
+let unmarkedTerm: string | undefined;
+/** The current term's first day as it was before a test moved it. */
+let movedFirstDay: string | undefined;
 
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL) return;
@@ -49,6 +59,20 @@ test.beforeEach(async ({}, testInfo) => {
 });
 test.afterEach(async () => {
   try {
+    if (unmarkedTerm) {
+      await getDb().$client.query(
+        "update terms set is_current = true where id = $1",
+        [unmarkedTerm],
+      );
+      unmarkedTerm = undefined;
+    }
+    if (movedFirstDay) {
+      await getDb().$client.query(
+        "update terms set starts_on = $2 where id = $1",
+        [seedTerms.fall2026.id, movedFirstDay],
+      );
+      movedFirstDay = undefined;
+    }
     await chapter?.restore();
   } finally {
     await release?.();
@@ -420,4 +444,159 @@ test("Confirm setup asks which position is the President beside the Treasurer, a
 
   await page.goto("/setup/leaders");
   await expect(president.locator("option:checked")).toHaveText(name);
+});
+
+test("Confirm with no term marked current the checklist says to make Fall 2026 current, and its button opens that term", async ({
+  context,
+  page,
+}, testInfo) => {
+  unmarkedTerm = seedTerms.fall2026.id;
+  await getDb().$client.query(
+    "update terms set is_current = false where is_current",
+  );
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+
+  await expect(
+    shown(page, "Open Fall 2026 and make it current."),
+  ).toBeVisible();
+  const open = main(page).getByRole("link", {
+    name: "Open Fall 2026",
+    exact: true,
+  });
+  await expect(open).toHaveAttribute(
+    "href",
+    `/settings/chapter/terms/${seedTerms.fall2026.id}`,
+  );
+  await shot(page, testInfo, "setup-term-not-marked");
+  await press(open);
+  await expect(page).toHaveURL(
+    new RegExp(`/settings/chapter/terms/${seedTerms.fall2026.id}$`),
+  );
+});
+
+/**
+ * Puts Fall 2026's first day a few days ahead, so no term includes today;
+ * returns that day as the screens write it, such as "May 8".
+ */
+async function startCurrentTermLater() {
+  const { $client } = getDb();
+  const { timeZone } = await getChapterSettings(getDb());
+  const { rows } = await $client.query(
+    "select starts_on::text as day from terms where id = $1",
+    [seedTerms.fall2026.id],
+  );
+  movedFirstDay = (rows as { day: string }[])[0]!.day;
+  // Still ahead if the run passes midnight, and before the term's last day.
+  const ahead = addDays(chapterToday(timeZone), 3);
+  await $client.query("update terms set starts_on = $2 where id = $1", [
+    seedTerms.fall2026.id,
+    ahead,
+  ]);
+  return shortDate(ahead).replace(/, \d+$/, "");
+}
+
+const top = async (target: Locator) => (await target.boundingBox())!.y;
+
+/**
+ * The box of each line these words take inside the element. Two sentences in
+ * one paragraph share the element's box, so it can't say which is read first.
+ */
+const linesOf = (holder: Locator, words: string) =>
+  holder.evaluate((element, words) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    const start = nodes
+      .map((node) => node.data)
+      .join("")
+      .indexOf(words);
+    if (start < 0) throw new Error(`"${words}" isn't in this element`);
+    const range = document.createRange();
+    let passed = 0;
+    for (const node of nodes) {
+      const next = passed + node.length;
+      if (start >= passed && start < next) {
+        range.setStart(node, start - passed);
+      }
+      const end = start + words.length;
+      if (end > passed && end <= next) range.setEnd(node, end - passed);
+      passed = next;
+    }
+    return Array.from(range.getClientRects(), (box) => box.toJSON() as DOMRect);
+  }, words);
+
+test("Confirm with the current term still ahead, the checklist and the finish confirmation say when officers get their permissions", async ({
+  context,
+  page,
+}, testInfo) => {
+  const day = await startCurrentTermLater();
+  await chooseTreasurer(chapter!.position.id);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+
+  const note = shown(
+    page,
+    `Officers can't use their permissions until ${day}, when this term starts. If it has already started, change its first day.`,
+  );
+  await expect(note).toBeVisible();
+  const title = (name: string) =>
+    main(page).getByText(name, { exact: true }).first();
+  expect(await top(note)).toBeGreaterThan(await top(title("Terms")));
+  expect(await top(note)).toBeLessThan(await top(title("Account types")));
+
+  const later = `These start on ${day}, the first day of Fall 2026. Until then, only admins can do them.`;
+  const sentence = shown(page, later);
+  await expect(sentence).toBeVisible();
+  if (isPhone(page)) {
+    // Read after the hint: further along its last line, or on a line below.
+    const hint = "Roles and invitations can wait until after.";
+    const above = shown(page, hint);
+    await expect(above).toBeVisible();
+    const before = (await linesOf(above, hint)).at(-1)!;
+    const after = (await linesOf(sentence, later))[0]!;
+    const down = after.top - before.top;
+    expect(
+      down > before.height / 2 ||
+        (down > -before.height / 2 && after.left >= before.right - 1),
+      "the sentence is read after the line saying what can wait",
+    ).toBe(true);
+  } else {
+    const above = shown(page, "Finishing gives");
+    await expect(above).toBeVisible();
+    expect(await top(sentence)).toBeGreaterThan(await top(above));
+  }
+  await shot(page, testInfo, "setup-term-starts-later");
+
+  await press(finishButton(page));
+  const confirm = dialog(page);
+  await expect(confirm).toContainText(later);
+  await shot(page, testInfo, "finish-confirmation-term-starts-later");
+  await press(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(confirm).toBeHidden();
+});
+
+test("Confirm finishing setup with the current term still ahead says the permissions start on its first day", async ({
+  context,
+  page,
+}, testInfo) => {
+  const day = await startCurrentTermLater();
+  await chooseTreasurer(chapter!.position.id);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+  await press(finishButton(page));
+  await press(finishButton(dialog(page)));
+  await expect(dialog(page)).toBeHidden();
+
+  await expect(
+    page
+      .getByText(
+        new RegExp(
+          `They start on ${day}, the first day of Fall 2026\\. Until then, only admins can do them\\.$`,
+        ),
+      )
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await shot(page, testInfo, "setup-finished-term-starts-later");
 });

@@ -258,7 +258,7 @@ export function GeneralForm({
         <Field
           id="name"
           label="Name"
-          hint={`HQ calls itself "${fullAppName(fields.name.trim() || "…")}" in the app bar, on the sign-in page and in emails. Keep it short so it fits the app bar.`}
+          hint={`HQ calls itself "${fullAppName(fields.name.trim() || "…")}" in the app bar and in emails. Keep it short so it fits the app bar. The sign-in page changes the next time HQ is updated.`}
           error={errors.name}
         >
           {(props) => (

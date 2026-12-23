@@ -38,6 +38,7 @@ import { mayCorrectAddress, onRestored } from "@/lib/navigation";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved, within15s } from "@/lib/utils";
+import type { ActionResult } from "@/server/actions/define";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
 import type { GoogleCalendar } from "@/server/google/member-calendar";
@@ -51,6 +52,7 @@ import {
   showGoogleCalendar,
   signUp,
 } from "./actions";
+import { JoinDialog } from "./join-dialog";
 import { ShareCalendar } from "./share-calendar";
 import { useSummary } from "./summary-toggle";
 
@@ -113,6 +115,8 @@ type Props = {
   lists: { signedUp: ViewEntry[]; fits: ViewEntry[] | null };
   /** The requirement the suggestions lead with, when there is one. */
   fitsFirst: string | null;
+  /** What "Ask me first" means, while members joining a waiting list may choose it. */
+  askFirstHint: string | null;
   calendars: CalendarRow[];
   google: "ok" | "not-connected" | "failed" | "access-ended";
   googleCalendars: GoogleCalendar[];
@@ -261,6 +265,7 @@ export function EventsCalendar(props: Props) {
     entries,
     lists,
     fitsFirst,
+    askFirstHint,
     calendars,
     google,
     googleCalendars,
@@ -273,6 +278,8 @@ export function EventsCalendar(props: Props) {
     id: string;
     anchor: HTMLElement;
   } | null>(null);
+  // The full event whose waiting list they're joining from its popover.
+  const [joining, setJoining] = useState<ViewEntry | null>(null);
 
   // The address has no view: open the one the member used last here.
   useEffect(() => {
@@ -596,6 +603,21 @@ export function EventsCalendar(props: Props) {
           entry={opened}
           anchor={open.anchor}
           onClose={() => setOpen(null)}
+          onJoin={() => {
+            // The dialog takes the popover's place, and closing it goes back
+            // to the event on the calendar.
+            open.anchor.focus();
+            setOpen(null);
+            setJoining(opened);
+          }}
+        />
+      )}
+      {joining && (
+        <JoinDialog
+          id={joining.eventId!}
+          place={joining.waitingCount + 1}
+          askFirstHint={askFirstHint}
+          onClose={() => setJoining(null)}
         />
       )}
     </div>
@@ -2374,8 +2396,19 @@ function SubscribedPopover({
   );
 }
 
-/** The popover's button for each thing the member can do, as on the event page. */
-const ACTIONS = {
+/**
+ * The popover's button for each thing the member can do at once, as on the
+ * event page. Joining a waiting list asks first, in its own dialog.
+ */
+const ACTIONS: Record<
+  "sign-up" | "cancel" | "accept" | "leave",
+  {
+    words: string;
+    run: (eventId: string) => Promise<ActionResult<unknown>>;
+    done?: string;
+    failed: string;
+  }
+> = {
   "sign-up": {
     words: "Sign up",
     run: (id: string) => signUp({ id }),
@@ -2400,33 +2433,38 @@ const ACTIONS = {
     failed:
       "Couldn't take you off the waiting list. Check your connection and try again.",
   },
-} as const;
+};
 
 function EventPopover({
   entry,
   anchor,
   onClose,
+  onJoin,
 }: {
   entry: ViewEntry;
   anchor: HTMLElement;
   onClose: () => void;
+  onJoin: () => void;
 }) {
   const [busy, start] = useTransition();
-  const action = entry.action && ACTIONS[entry.action];
+  const router = useRouter();
+  const action =
+    entry.action && entry.action !== "join" ? ACTIONS[entry.action] : null;
   const act = () =>
     action &&
     start(async () => {
-      let result: Awaited<ReturnType<typeof action.run>> | null = null;
+      let result: ActionResult<unknown> | null = null;
       try {
         result = await within15s(action.run(entry.eventId!));
       } catch {
         // A dropped or slow request: trying again is safe.
       }
       if (!result?.ok) {
-        const refusal =
-          result && "fieldErrors" in result && result.fieldErrors?.[""]?.[0];
-        toast.error(refusal || action.failed);
-      } else if ("done" in action) toast.success(action.done);
+        const refused = result?.error === "invalid-input" ? result : null;
+        toast.error(refused?.fieldErrors[""]?.[0] ?? action.failed);
+        // Something changed since the page loaded: show where they stand now.
+        if (refused) router.refresh();
+      } else if (action.done) toast.success(action.done);
     });
   const status = entry.suggestion
     ? entry.suggestion === "waiting"
@@ -2440,12 +2478,14 @@ function EventPopover({
           ? `A spot is held for you until ${entry.waiting.until}.`
           : entry.waiting
             ? `You're ${ordinal(entry.waiting.place)} on the waiting list.`
-            : entry.window === "locked"
-              ? "Sign-ups are locked."
-              : entry.attendanceLimit !== null
-                ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
-                : // Placeholder copy, not yet worded by the designer.
-                  `${entry.spotsTaken} signed up.`;
+            : entry.action === "join" && entry.waitingCount > 0
+              ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
+              : entry.window === "locked"
+                ? "Sign-ups are locked."
+                : entry.attendanceLimit !== null
+                  ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+                  : // Placeholder copy, not yet worded by the designer.
+                    `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />
@@ -2503,6 +2543,9 @@ function EventPopover({
               <Button busy={busy} onClick={act}>
                 {action.words}
               </Button>
+            )}
+            {entry.action === "join" && (
+              <Button onClick={onJoin}>Join waiting list</Button>
             )}
           </div>
         </Popover.Content>

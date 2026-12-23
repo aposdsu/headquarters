@@ -844,3 +844,78 @@ describe("who sees what was sent", SLOW, () => {
     expect(seen.subject).toBe("From Priya");
   });
 });
+
+describe("who the footer says it went to", SLOW, () => {
+  /** An officer's two account types, the second building on the first. */
+  async function builtOn() {
+    const w = await world();
+    const actives = await w.accountType("Active");
+    const half = await w.accountType("Half active", { buildsOnId: actives.id });
+    await w.member({ email: "h@example.test", typeId: half.id });
+    const group = await w.insert(w.s.groups, { name: "Service" });
+    const chair = await w.insert(w.s.positions, {
+      groupId: group.id,
+      name: "Chair",
+    });
+    return { w, actives, half, group, chair };
+  }
+
+  async function footers(w: Awaited<ReturnType<typeof world>>) {
+    await w.deliver();
+    const copy = w.sent().find((m: Any) => m.to === "h@example.test")!;
+    return [copy.text, copy.html].map((part) => part.replace(/\s+/g, " "));
+  }
+
+  it("Confirm the copy a member gets through a type that builds on the chosen one names the chosen type and then theirs", async () => {
+    const { w, actives } = await builtOn();
+    await w.send({ audience: w.to({ accountTypeIds: [actives.id] }) });
+    for (const part of await footers(w)) {
+      expect(part).toContain(
+        "sent this to Actives, Half actives through APO HQ",
+      );
+    }
+  });
+
+  it("Confirm the footer names what was chosen before the types it brings along", async () => {
+    const { w, actives, chair } = await builtOn();
+    await w.send({
+      audience: w.to({
+        accountTypeIds: [actives.id],
+        positionIds: [chair.id],
+      }),
+    });
+    for (const part of await footers(w)) {
+      expect(part).toContain(
+        "sent this to Actives, Chair, Half actives through APO HQ",
+      );
+    }
+  });
+
+  it("Confirm more than three names are cut to three and a count, account types first, then the saved filter, groups and positions", async () => {
+    const { w, actives, group, chair } = await builtOn();
+    const alumni = await w.accountType("Alumnus");
+    await w.member({ email: "x@example.test", typeId: alumni.id });
+    const saved = await w.saveFilter(
+      { memberId: w.officer.id },
+      "Old friends",
+      {
+        status: [alumni.id],
+      },
+    );
+    expect(saved.ok).toBe(true);
+    const r = await w.send({
+      audience: w.to({
+        accountTypeIds: [actives.id],
+        groupIds: [group.id],
+        positionIds: [chair.id],
+      }),
+      savedFilterId: saved.data.id,
+    });
+    expect(r.ok).toBe(true);
+    for (const part of await footers(w)) {
+      expect(part).toContain(
+        "sent this to Actives, Old friends, Service and 2 more through APO HQ",
+      );
+    }
+  });
+});

@@ -91,11 +91,20 @@ export function ProgressRows({
           : Math.min(100, Math.round((n / r.target) * 100));
     const noEvents = r.attendance?.total === 0 && r.status !== "met";
     const pct = noEvents ? 0 : share(r.term);
+    // Not counted yet: events over but not closed, then ones still to come.
+    const waiting = own ? r.waiting : 0;
     const signed = own ? r.signedUp : 0;
-    // Together the done part and the signed-up part never pass the bar's end.
-    const signedPct = Math.min(100 - pct, share(r.term + signed) - pct);
-    // What's left to sign up for to be on pace, on the member's own rows.
-    const toSignUp = Math.max(0, (r.neededByNow ?? 0) - r.term - signed);
+    const coming = waiting + signed;
+    const comingWords = [
+      waiting > 0 && `${count(waiting)} waiting to be counted`,
+      signed > 0 && `${count(signed)} signed up`,
+    ].filter((w) => w !== false);
+    // Together the done part and the coming part never pass the bar's end.
+    const signedPct = Math.min(100 - pct, share(r.term + coming) - pct);
+    // What's left to sign up for to finish the whole term's amount, on the
+    // member's own rows. Against today's pace instead, someone on pace with
+    // nothing signed up would read that they've signed up for enough.
+    const toSignUp = Math.max(0, stillNeeded(r) - coming);
     const behind = r.status === "behind" || r.status === "cant-meet";
     const attendance = r.attendance;
     // A required 0 reads as such, never "of 0".
@@ -119,7 +128,7 @@ export function ProgressRows({
         {r.target !== null && (
           <div
             role="img"
-            aria-label={`${pct}%, ${barWords(r)}${signed ? `, ${count(signed)} signed up` : ""}`}
+            aria-label={`${pct}%, ${[barWords(r), ...comingWords].join(", ")}`}
             className="mt-2.5 mb-2 flex h-2 overflow-hidden rounded-full bg-progress-track"
           >
             <div
@@ -148,18 +157,13 @@ export function ProgressRows({
           {r.target === null ? (
             <span>{fig(r.term)} this term</span>
           ) : attendance || zero ? (
-            <Figures r={r} own={own} signed={signed} />
+            <Figures r={r} own={own} coming={coming} words={comingWords} />
           ) : (
             <>
               <span className="tabular-nums">
                 {fig(r.term)} of {fig(r.target)}
                 {own && " done"}
-                {signed > 0 && (
-                  <span className="text-fg-muted">
-                    {" "}
-                    · {fig(signed)} signed up
-                  </span>
-                )}
+                <Coming words={comingWords} />
               </span>
               {r.status === "met" ? (
                 <span className="ml-auto text-fg-muted">
@@ -282,15 +286,31 @@ function barNeed(r: ProgressRow): string {
   return need.charAt(0).toLocaleLowerCase() + need.slice(1);
 }
 
+/**
+ * " · 3h waiting to be counted · 2h signed up", after what's done. Too long
+ * for one line, it breaks after a "·" and never inside a part.
+ */
+function Coming({ words }: { words: string[] }) {
+  return words.map((w) => (
+    <span key={w} className="text-fg-muted">
+      {" · "}
+      <span className="inline-block">{w}</span>
+    </span>
+  ));
+}
+
 /** The bottom line for a percentage requirement, and for any required 0. */
 function Figures({
   r,
   own,
-  signed,
+  coming,
+  words,
 }: {
   r: ProgressRow;
   own: boolean;
-  signed: number;
+  /** Events waiting to be counted and signed up for. */
+  coming: number;
+  words: string[];
 }) {
   const a = r.attendance;
   const fig = (n: number) => amountFigure(r.kind, n);
@@ -320,7 +340,7 @@ function Figures({
   // What's still to sign up for, on the member's own rows before any event
   // is done.
   const unstarted = own && !!a && a.done === 0 && a.total > 0 && !a.soFar;
-  const toSignUp = Math.max(0, stillNeeded(r) - signed);
+  const toSignUp = Math.max(0, stillNeeded(r) - coming);
   return (
     <>
       <span className="tabular-nums">
@@ -328,9 +348,7 @@ function Figures({
         {!!a?.excused && (
           <span className="text-fg-muted"> · {a.excused} excused</span>
         )}
-        {signed > 0 && !zero && (
-          <span className="text-fg-muted"> · {signed} signed up</span>
-        )}
+        {!zero && <Coming words={words} />}
       </span>
       {r.status === "met" ? (
         <span className="ml-auto text-fg-muted">Done for this term</span>
