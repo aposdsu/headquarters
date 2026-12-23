@@ -1,5 +1,9 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { loadUpcomingEvents, type UpcomingEvent } from "./calendar-view.ts";
+import {
+  loadUpcomingEvents,
+  type OwnEvent,
+  type UpcomingEvent,
+} from "./calendar-view.ts";
 import type { Database } from "./db/index.ts";
 import { eventCredits } from "./db/schema.ts";
 import { requirementsById } from "./events.ts";
@@ -15,11 +19,16 @@ export const HOME_EVENTS_SHOWN = 5;
 export type HomeEvent = UpcomingEvent & {
   /** What attending gives, such as "Service 3h"; null when it gives nothing. */
   credit: string | null;
+  /** Where the member stands; null on an event they could sign up for. */
+  standing: OwnEvent["standing"] | null;
 };
 
 export type HomeEventList = { rows: HomeEvent[]; more: boolean };
 
-/** The events the member is signed up for, and the ones they can sign up for. */
+/**
+ * The events the member is signed up or waiting for, and the ones they can
+ * sign up for.
+ */
 export async function homeEvents(
   db: Database,
   access: Access,
@@ -34,10 +43,12 @@ export async function homeEvents(
     ...open.slice(0, HOME_EVENTS_SHOWN),
   ];
   const credits = await creditLabels(db, shown);
-  const list = (events: UpcomingEvent[]): HomeEventList => ({
-    rows: events
-      .slice(0, HOME_EVENTS_SHOWN)
-      .map((e) => ({ ...e, credit: credits.get(e.id) ?? null })),
+  const list = (events: (UpcomingEvent | OwnEvent)[]): HomeEventList => ({
+    rows: events.slice(0, HOME_EVENTS_SHOWN).map((e) => ({
+      ...e,
+      credit: credits.get(e.id) ?? null,
+      standing: "standing" in e ? e.standing : null,
+    })),
     more: events.length > HOME_EVENTS_SHOWN,
   });
   return { signedUp: list(signedUp), open: list(open) };

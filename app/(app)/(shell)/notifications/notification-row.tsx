@@ -131,7 +131,9 @@ export function NotificationRow({
   const sentence = item.href ? (
     <Link
       href={item.href}
-      className="after:absolute after:inset-0 focus-visible:outline-none"
+      // The row shows the ring. The app's own focus style is outside
+      // Tailwind's layers, so it takes the "!" to turn it off here.
+      className="after:absolute after:inset-0 focus-visible:outline-none!"
     >
       {text}
     </Link>
@@ -144,7 +146,8 @@ export function NotificationRow({
         "relative flex gap-2 border-t border-border-muted px-4 py-3 first:border-t-0",
         item.isNew ? "bg-accent-muted" : "bg-canvas",
         item.href && "hover:bg-control-hover",
-        "focus-within:outline-focus-ring focus-within:outline-2 focus-within:-outline-offset-2",
+        // Only for the link: the buttons have rings of their own.
+        "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-(--focus-ring)",
         arrived &&
           "animate-in duration-200 fade-in-0 slide-in-from-top-2 motion-reduce:animate-none",
       )}

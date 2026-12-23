@@ -24,7 +24,12 @@ import {
   uploadDetail,
 } from "@/lib/file-detail";
 import { prepareUpload } from "@/lib/prepare-upload";
-import type { Level, UploadSettings } from "@/lib/uploads";
+import {
+  refusal,
+  wrongKind,
+  type Level,
+  type UploadSettings,
+} from "@/lib/uploads";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { LinkToAdd } from "@/server/links/previews";
@@ -91,7 +96,6 @@ type LinkState =
   | { state: "checked"; url: string; result: LinkToAdd };
 
 const ACCEPT = "image/png,image/jpeg,application/pdf";
-const WRONG_KIND = "HQ can't use this kind of file. Choose a PNG, JPG or PDF.";
 const FAILED = "Upload failed.";
 
 // What a link's check found, in the check row's two lines.
@@ -115,7 +119,7 @@ const PROBLEMS: Record<
 };
 
 /** PUTs the bytes to the signed link, reporting progress; resolves to whether it worked. */
-function put(
+export function putFile(
   url: string,
   blob: Blob,
   type: string,
@@ -203,7 +207,9 @@ export function AddFileDialog({
       },
     ]);
     if (!["image/png", "image/jpeg", "application/pdf"].includes(file.type)) {
-      return patch(key, { state: "failed", problem: WRONG_KIND });
+      // Its size doesn't matter: a smaller one would be refused too.
+      const problem = refusal(file.type, 0, rules.settings) ?? wrongKind();
+      return patch(key, { state: "failed", problem });
     }
     const prepared = await prepareUpload(file, rules.level, rules.settings);
     if (!prepared.ok) {
@@ -231,7 +237,7 @@ export function AddFileDialog({
         });
       }
       patch(key, { fileId: link.data.fileId });
-      const sent = await put(
+      const sent = await putFile(
         link.data.url,
         blob,
         type,
@@ -378,6 +384,7 @@ export function AddFileDialog({
         <div className="mt-4">
           {side === "upload" ? (
             <>
+              {/* The buttons open it, so nobody meets it as a second control. */}
               <input
                 ref={picker}
                 id="add-file-input"
@@ -385,7 +392,7 @@ export function AddFileDialog({
                 multiple
                 accept={ACCEPT}
                 aria-label="Choose files"
-                className="sr-only"
+                className="hidden"
                 onChange={(e) => {
                   const chosen = [...(e.target.files ?? [])];
                   e.target.value = "";

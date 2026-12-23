@@ -167,8 +167,11 @@ export const test = base.extend({
       testInfo.status === testInfo.expectedStatus &&
       page.url() !== "about:blank"
     ) {
-      // A click just before the end may have started a load check. Let it see
-      // the page before the scroll below.
+      // A click just before the end may have started a load check, or may only
+      // start one now, which the check below covers. Let one already started see
+      // the page before the scroll.
+      inGoto.add(page);
+      await page.waitForLoadState("load");
       await Promise.all(loadChecks.get(page) ?? []);
       await checkFromTop(page);
     }

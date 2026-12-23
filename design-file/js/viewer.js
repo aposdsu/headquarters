@@ -62,6 +62,7 @@
     world.innerHTML = h;
     if (window.DEMO) world.querySelectorAll('.vw-fbody').forEach(DEMO.tag); // the demo's standard wiring, on every frame
     if (window.CAL) CAL.scroll7(world);
+    if (window.REQ) REQ.tabsIntoView(world); // the current tab in view; tabs that don't fit go into "More", as in the demo
     leftPanel();
     topBar('canvas');
   }
@@ -143,6 +144,7 @@
     if (window.DEMO) DEMO.tag(focus.querySelector('.vw-fbody'));
     layoutFocus();
     if (window.CAL) CAL.scroll7(focus);
+    if (window.REQ) REQ.tabsIntoView(focus);
     focus.querySelector('[data-act="f-close"]').focus();
   }
   function layoutFocus() {

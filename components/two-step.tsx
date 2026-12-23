@@ -3,6 +3,7 @@
 import { ChevronDown, KeyRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import { BackupCodes, CodeToCopy } from "@/components/codes";
 import { QrCode } from "@/components/qr-code";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -251,7 +252,7 @@ export function CodeStep({
 
   return (
     <>
-      <form method="post" onSubmit={verify} noValidate className={panelClass}>
+      <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         <CodeField
           label={backup ? "Backup code" : "Code"}
           backup={backup}
@@ -268,7 +269,7 @@ export function CodeStep({
         >
           Verify
         </Button>
-      </form>
+      </EarlyForm>
       <div className={cn("mt-4 flex flex-col items-center gap-2", TYPE.small)}>
         {mode === "email" &&
           (wait > 0 ? (
@@ -420,7 +421,7 @@ export function AuthenticatorSetup({
     onFlash,
   );
   return (
-    <form method="post" onSubmit={verify} noValidate className={panelClass}>
+    <EarlyForm onSubmit={verify} noValidate className={panelClass}>
       <AuthenticatorKey uri={uri} />
       <hr className="border-border-default" />
       <p>
@@ -435,7 +436,7 @@ export function AuthenticatorSetup({
       >
         Verify
       </Button>
-    </form>
+    </EarlyForm>
   );
 }
 
@@ -487,7 +488,7 @@ export function EmailedSetup({
   }, [send]);
   return (
     <>
-      <form method="post" onSubmit={verify} noValidate className={panelClass}>
+      <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         {field}
         <Button
           type="submit"
@@ -497,7 +498,7 @@ export function EmailedSetup({
         >
           Verify
         </Button>
-      </form>
+      </EarlyForm>
       <p className={cn("mt-4 text-center", TYPE.small)}>{link}</p>
     </>
   );

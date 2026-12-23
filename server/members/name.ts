@@ -68,6 +68,9 @@ export function toMemberName(
   };
 }
 
+/** What stands in for the name of someone whose account was deleted, where HQ doesn't keep it. */
+export const FORMER_MEMBER = "Former member";
+
 /** The columns `toMemberName` needs, for a query's select. */
 export const memberNameColumns = {
   id: members.id,

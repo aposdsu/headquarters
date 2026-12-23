@@ -26,13 +26,23 @@ import {
   useOwnClientAddress,
   type Member,
 } from "./signed-out-helpers";
+import { driveFile, enterLink, openAddLink } from "./shared-files-helpers";
+import {
+  makeFormTask,
+  makeOfficer,
+  readSubmissions,
+} from "./task-forms-helpers";
+import { onePagePdf } from "./test-files";
 import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 
 // A member whose session ends while a form is open: the save opens "You're
 // signed out", signing in brings them back with what they typed, and they save
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
-// Change password (passwords), and the typed-code page at /check-in.
+// Change password (passwords), the Add file dialog (fields that only show once a
+// link has been checked), and the typed-code page at /check-in. A task's form
+// with a file question covers an upload, which doesn't save the form, and a
+// chosen file, which comes back with what was typed.
 //
 // A file a button makes that is refused for the same reason opens the same
 // window in other words, since nothing typed is waiting to be saved. Checked on
@@ -427,6 +437,103 @@ for (const ending of ENDINGS) {
   });
 }
 
+test("Confirm a task's form keeps a typed answer through a file upload and a reload, and signing in again brings back both the answer and the file to send, even after removing it and reloading", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember();
+  // No sections: a form with sections keeps its own draft in the browser.
+  const task = await makeFormTask({
+    officer: await makeOfficer(),
+    members: [member],
+    questions: [
+      { kind: "short", label: "Full name", required: true },
+      { kind: "file", label: "Transcript" },
+    ],
+  });
+  // A reload with unsent answers may ask first.
+  page.on("dialog", (dialog) => void dialog.accept());
+  const name = page.getByLabel("Full name");
+  const typed = `Alex ${tag()}`;
+  const uploaded = page.getByRole("button", { name: "Remove transcript.pdf" });
+  const chooseFile = async () => {
+    const chooser = page.waitForEvent("filechooser");
+    await click(
+      page
+        .getByRole("button", { name: /^choose (a )?files?$/i })
+        .filter({ visible: true }),
+    );
+    await (
+      await chooser
+    ).setFiles({
+      name: "transcript.pdf",
+      mimeType: "application/pdf",
+      buffer: onePagePdf("Transcript"),
+    });
+    await expect(uploaded).toBeVisible();
+  };
+  try {
+    await startSession(context, member);
+    await page.goto(`/tasks/${task.id}/answer`);
+    await name.fill(typed);
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+
+    // Until something else happens, a reload brings the answer back.
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+
+    await chooseFile();
+    await expect(name).toHaveValue(typed);
+    await shot(page, testInfo, "restored form after an upload");
+
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+
+    // Signed out with a file chosen: it comes back too, so it isn't left off.
+    await chooseFile();
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
+    await shot(page, testInfo, "answer and file restored");
+    expect(await readSubmissions(task.id)).toEqual([]);
+
+    // Removed but not sent: a reload brings the file back, so HQ must still
+    // have it, or sending is refused.
+    await click(uploaded);
+    await expect(uploaded).toHaveCount(0);
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
+
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    const [fullName, transcript] = task.questions;
+    await expect
+      .poll(async () => (await readSubmissions(task.id))[0]?.answers)
+      .toMatchObject({
+        [fullName!.id]: typed,
+        [transcript!.id]: { name: "transcript.pdf" },
+      });
+  } finally {
+    // Upload records show on a page every test shares.
+    await getDb().$client.query(
+      "delete from stored_files where belongs_to_type = 'task-submission' and belongs_to_id like $1",
+      [`${task.id}:%`],
+    );
+  }
+});
+
 // ---- a form that asks before it's left ----------------------------------------
 
 test("Confirm Sign in from You're signed out on New event with an unsaved title asks no Leave site question, and the title comes back", async ({
@@ -566,4 +673,96 @@ test("Confirm after a refused download and Not now, a refused Copy emails says n
 
   await click(copy);
   await expectSignedOut(page, COPY_REFUSED_TEXT);
+});
+
+// ---- Add file: a dialog whose fields come with the link's check ----------------
+
+/**
+ * Names a checked link in Add file, is signed out pressing "Add file", and signs
+ * in again, which lands on Manage shared files with the dialog closed.
+ */
+async function signedOutNamingLink(context: BrowserContext, page: Page) {
+  const member = await makeMember("manage-shared-files");
+  const file = await driveFile({ name: `Rush plan ${tag()}`, anyone: true });
+  const typed = `Kept name ${tag()}`;
+  const dialog = page.getByRole("dialog", { name: "Add file" });
+  const fields = {
+    dialog,
+    link: dialog.getByRole("textbox", { name: "Link" }),
+    name: dialog.getByRole("textbox", { name: "Name in HQ" }),
+    add: dialog.getByRole("button", { name: "Add file", exact: true }),
+  };
+  await startSession(context, member);
+  await openAddLink(page);
+  await enterLink(dialog, file.link);
+  await expect(fields.name).toHaveValue(file.name);
+  await fields.name.fill(typed);
+  await COOKIE_GONE.end(context, member);
+
+  await click(fields.add);
+  await expectSignedOut(page);
+  await goToSignIn(page);
+  await expectStored(page, file.link, typed);
+  await fillSignIn(page, member);
+  await expect(page).toHaveURL((url) => url.pathname === "/files/manage");
+  return { file, typed, ...fields };
+}
+
+test("Confirm a link and name typed in Add file come back after signing in again, are still there after a reload, and go once the file is added", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { file, typed, dialog, link, name, add } = await signedOutNamingLink(
+    context,
+    page,
+  );
+
+  // The dialog is closed after signing in; opening it again brings both back.
+  const reopen = async () => {
+    await click(page.getByRole("button", { name: "Add file", exact: true }));
+    await expect(
+      dialog.getByRole("radio", { name: "Link", exact: true }),
+    ).toBeChecked();
+    await expect(link).toHaveValue(file.link);
+    // Leaving the link field checks it, which is what shows the name.
+    await link.focus();
+    await link.blur();
+    await expect(dialog.getByText("Anyone can open it")).toBeVisible();
+    await expect(name).toHaveValue(typed);
+  };
+  await reopen();
+  await shot(page, testInfo, "add-file-restored");
+
+  // Nothing is saved yet, so the copy is still needed.
+  await page.reload();
+  await reopen();
+
+  await click(add);
+  await expect(
+    page.getByText(`Added ${typed}. Members were notified.`),
+  ).toBeVisible();
+  await expectNotStored(page, file.link, typed);
+});
+
+test("Confirm a different link put in place of the restored one in Add file shows its own title, not the name typed for the old one", async ({
+  context,
+  page,
+}) => {
+  const { file, typed, dialog, link, name, add } = await signedOutNamingLink(
+    context,
+    page,
+  );
+  const other = await driveFile({ name: `Budget ${tag()}`, anyone: true });
+  await click(page.getByRole("button", { name: "Add file", exact: true }));
+  await expect(link).toHaveValue(file.link);
+
+  await enterLink(dialog, other.link);
+  await expect(dialog.getByText("Anyone can open it")).toBeVisible();
+  await expect(name).toHaveValue(other.name);
+  // What's added is what the dialog still holds by then.
+  await click(add);
+  await expect(
+    page.getByText(`Added ${other.name}. Members were notified.`),
+  ).toBeVisible();
+  await expect(page.getByText(typed)).toHaveCount(0);
 });

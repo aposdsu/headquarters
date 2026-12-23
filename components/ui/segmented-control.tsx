@@ -43,7 +43,7 @@ export function IconSegmentedControl<V extends string>({
           aria-label={name}
           title={name}
           className={cn(
-            "flex h-10 w-11 items-center justify-center rounded-md border border-transparent text-fg-muted lg:h-8 lg:w-9",
+            "flex h-10 w-11 items-center justify-center rounded-md border border-transparent text-fg-muted focus-visible:-outline-offset-2 lg:h-8 lg:w-9",
             "data-[state=checked]:border-border-field data-[state=checked]:bg-canvas dark:data-[state=checked]:border-fg-muted",
           )}
         >
@@ -116,7 +116,7 @@ export function SegmentedControl<V extends string>({
           value={o.value}
           disabled={o.disabled}
           className={cn(
-            "data-disabled:cursor-not-allowed data-disabled:opacity-50",
+            "focus-visible:-outline-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-50",
             "relative flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border border-transparent px-2 text-base leading-6 text-fg-default md:h-10 lg:h-8 lg:text-sm lg:leading-5",
             // A 44px tap area on phones around the 36px segment.
             "max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1",

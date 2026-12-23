@@ -26,7 +26,11 @@
 //     downloadCustomReport(db, actor, { reportId?, definition })
 //       "reports.download-custom", answers { ok: true, data: { fileName, csv } }
 //       with the column labels as the heading row and the file named
-//       "<subject>-<today>.csv"
+//       "<subject>-<today>.csv". The file never has the "Dues change note" column, even for a
+//       money officer who sees it on screen, because a file can be forwarded to people who may
+//       not see the note. When that is the only column chosen there is nothing to put in a file:
+//       { ok: false, error: "invalid-input" } with, under fieldErrors.columns,
+//       "Nothing in this report can go in a CSV. Add another column."
 //   server/report-builder.ts
 //     REPORT_COLUMNS, runReport(db, access, definition) (throws for a column
 //     the viewer can't see), listSavedReports(db, access) (each with id, name,
@@ -584,7 +588,7 @@ describe("Report builder: columns a viewer may not see", () => {
     else expect(filtered.error).toBe("forbidden");
   });
 
-  it("Confirm the notes on changed dues are only for money officers", async () => {
+  it("Confirm the notes on changed dues are on screen for money officers only, and in no downloaded file", async () => {
     const w = await world();
     const treasurer = await w.officer(
       "Treasurer",
@@ -600,16 +604,72 @@ describe("Report builder: columns a viewer may not see", () => {
       cents: 0,
       note: "Hardship agreement",
     });
-    const notes = definition("money", ["member", "dues-change-note"]);
+    const notes = definition("money", ["member", "dues-change-note", "owes"]);
+    const onScreen = expect.objectContaining({
+      cells: expect.objectContaining({
+        "dues-change-note": expect.objectContaining({
+          text: "Hardship agreement",
+        }),
+      }),
+    });
 
-    const seen = await w.csv(treasurer, notes);
-    expect(line(seen.text, "Avery Abbott", "Hardship agreement")).toBeTruthy();
+    const shown = await w.run(treasurer, notes);
+    expect(shown.columns.map((c: { label: string }) => c.label)).toEqual([
+      "Member",
+      "Dues change note",
+      "Owes",
+    ]);
+    expect(shown.rows).toContainEqual(onScreen);
+    const { viewReportData } = await load("server/actions/reports.ts");
+    const data = await viewReportData(
+      w.db,
+      { memberId: treasurer.id },
+      { subject: "money", term: "current" },
+    );
+    expect(data.ok, JSON.stringify(data)).toBe(true);
+    expect(data.data.rows).toContainEqual(onScreen);
+
+    // The file has the other chosen columns, in order.
+    const file = await w.csv(treasurer, notes);
+    expect(file.heading).toEqual(["Member", "Owes"]);
+    expect(line(file.text, "Avery Abbott")).toBeTruthy();
+    for (const row of file.rows) expect(row).toHaveLength(2);
+    expect(file.text.join("\n")).not.toContain("Hardship agreement");
 
     expect(await w.download(viewer, notes)).toEqual({
       ok: false,
       error: "forbidden",
     });
     await expect(w.run(viewer, notes)).rejects.toThrow();
+  });
+
+  it("Confirm a report with only the note on changed dues chosen has nothing to download", async () => {
+    const w = await world();
+    const treasurer = await w.officer(
+      "Treasurer",
+      "view-reports",
+      "download-csvs",
+      "manage-dues-and-fees",
+    );
+    const avery = await w.member("Avery", "Abbott");
+    await w.db.insert(w.s.memberDues).values({
+      memberId: avery.id,
+      termId: w.term.id,
+      cents: 0,
+      note: "Hardship agreement",
+    });
+
+    expect(
+      await w.download(treasurer, definition("money", ["dues-change-note"])),
+    ).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        columns: [
+          "Nothing in this report can go in a CSV. Add another column.",
+        ],
+      },
+    });
   });
 });
 

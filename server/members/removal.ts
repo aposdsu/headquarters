@@ -17,11 +17,12 @@ import type { Database } from "../db/index.ts";
 import {
   members,
   positionHolders,
-  positions,
   pushSubscriptions,
   sessions,
   terms,
 } from "../db/schema.ts";
+import { isOn } from "../features/check.ts";
+import { can, type Access } from "../permissions/check.ts";
 import { syncTransitions } from "../transitions.ts";
 import { loadMemberNames, memberNameColumns, toMemberName } from "./name.ts";
 import { loadPhotoUrls } from "./photos.ts";
@@ -42,36 +43,20 @@ export async function unendedTermIds(db: Database): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
-export type RemovalImpact = {
-  /** The positions they leave, with the term's name, soonest term first. */
-  positions: { name: string; term: string }[];
-};
-
 /**
- * What removing a member changes, for the confirmation: the positions they
- * hold in terms that haven't ended. Upcoming sign-ups and open tasks join
- * this once HQ has events and tasks.
+ * Whether the viewer may open a removed member's profile: officers who manage
+ * the roster, remove members or delete accounts. To everyone else it doesn't
+ * exist.
  */
-export async function removalImpact(
+export async function mayOpenRemoved(
   db: Database,
-  memberId: string,
-): Promise<RemovalImpact> {
-  const termIds = await unendedTermIds(db);
-  if (termIds.length === 0) return { positions: [] };
-  const rows = await db
-    .select({ name: positions.name, term: terms.name })
-    .from(positionHolders)
-    .innerJoin(positions, eq(positions.id, positionHolders.positionId))
-    .innerJoin(terms, eq(terms.id, positionHolders.termId))
-    .where(
-      and(
-        eq(positionHolders.memberId, memberId),
-        inArray(positionHolders.termId, termIds),
-        isNull(positions.deletedAt),
-      ),
-    )
-    .orderBy(asc(terms.startsOn), asc(positions.name));
-  return { positions: rows };
+  access: Access,
+): Promise<boolean> {
+  if (can(access, "manage-the-roster")) return true;
+  return (
+    (can(access, "remove-members") || can(access, "delete-an-account")) &&
+    (await isOn(db, "remove-members", access))
+  );
 }
 
 /**

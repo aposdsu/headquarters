@@ -2,14 +2,15 @@
 // + PGlite. The screens are in form-sections.spec.ts; forms without sections are
 // in task-forms.test.ts.
 //
-// The interface these tests build to. The task_form_sections table and
-// task_questions.section_id already exist, so there is no migration.
+// The interface these tests build to.
 //   server/actions/tasks.ts
 //     saveForm(db, actor, { taskId, sections, questions })
 //         sections, in order: { id: uuid (chosen by the caller, kept for a section
 //         already saved), title, nextSectionId: a listed section's id | null }.
 //         null means the form is submitted after that section. sections is [] when
-//         left out. With sections, every question carries sectionId, and a choice
+//         left out. A section may carry a description: trimmed, at most 500
+//         characters (more is "invalid-input"), and left out or empty means
+//         none, stored as null. With sections, every question carries sectionId, and a choice
 //         or dropdown option may carry goTo: a listed section's id | "submit".
 //         A nextSectionId or goTo naming the same or an earlier section is refused
 //         "invalid-input" with "Section 3 can't go back to section 1. Choose a
@@ -20,7 +21,8 @@
 //         section's nextSectionId does. Only required questions on that path are
 //         required, and answers to the other sections' questions aren't stored.
 //   server/tasks.ts
-//     getTaskForm(db, access, taskId) -> { sections: [{ id, title, nextSectionId }],
+//     getTaskForm(db, access, taskId) -> { sections: [{ id, title, description,
+//         nextSectionId }] (description is "" for none),
 //         questions: [{ ..., sectionId, options: [{ label, goTo? }] }] }
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { randomUUID } from "node:crypto";
@@ -185,6 +187,10 @@ function threeSections() {
   return { a, b, c, sections };
 }
 
+/** The sections as read back when none of them was given a description. */
+const undescribed = (sections: object[]) =>
+  sections.map((s) => ({ ...s, description: "" }));
+
 /** "Yes" skips the tax forms; every section has a required question. */
 function transferForm(kind: "choice" | "dropdown" = "choice") {
   const t = threeSections();
@@ -218,7 +224,7 @@ describe("Saving a form with sections", () => {
     ]);
 
     const f = await w.form(id);
-    expect(f.sections).toEqual(t.sections);
+    expect(f.sections).toEqual(undescribed(t.sections));
     expect(f.questions.map((q: any) => [q.label, q.sectionId])).toEqual([
       ["Transfer student", t.a],
       ["Tax ID", t.b],
@@ -277,7 +283,7 @@ describe("Saving a form with sections", () => {
     ]);
 
     const f = await w.form(id);
-    expect(f.sections).toEqual(kept);
+    expect(f.sections).toEqual(undescribed(kept));
     expect(f.questions.map((q: any) => [q.id, q.sectionId])).toEqual([
       [ids["Full name"], t.a],
       [ids["Tax ID"], t.a],
@@ -297,7 +303,7 @@ describe("Saving a form with sections", () => {
       short(t.c, "Signature"),
     ]);
     const before = await w.form(first);
-    expect(before.sections).toEqual(t.sections);
+    expect(before.sections).toEqual(undescribed(t.sections));
 
     await w.save(
       second,
@@ -306,6 +312,108 @@ describe("Saving a form with sections", () => {
     );
 
     expect(await w.form(first)).toEqual(before);
+  });
+});
+
+describe("A section's description", () => {
+  /** A form of three sections with one question each, ready to save again. */
+  async function described() {
+    const w = await world();
+    const id = await w.formTask();
+    const t = threeSections();
+    const questions = [
+      short(t.a, "Full name"),
+      short(t.b, "Tax ID"),
+      short(t.c, "Signature"),
+    ];
+    const withDescriptions = (...descriptions: (string | undefined)[]) =>
+      t.sections.map((s, i) => ({ ...s, description: descriptions[i] }));
+    const read = async () =>
+      (await w.form(id)).sections.map((s: any) => s.description);
+    /** What the table holds, in the sections' order. */
+    const stored = async () => {
+      const rows: any[] = await w.db
+        .select()
+        .from(w.s.taskFormSections)
+        .where(eq(w.s.taskFormSections.taskId, id));
+      return t.sections.map(
+        (s) => rows.find((r) => r.id === s.id)?.description,
+      );
+    };
+    return { w, id, t, questions, withDescriptions, read, stored };
+  }
+
+  it("Confirm each section of a form keeps its own description, trimmed and with its line breaks, and a section given none has none", async () => {
+    const d = await described();
+    await d.w.built(
+      d.id,
+      d.withDescriptions(
+        "  Bring your passport.\nCopies are fine.  ",
+        undefined,
+        "Sign with your full name.",
+      ),
+      d.questions,
+    );
+
+    const own = [
+      "Bring your passport.\nCopies are fine.",
+      "",
+      "Sign with your full name.",
+    ];
+    expect(await d.read()).toEqual(own);
+    expect(await d.stored()).toEqual([own[0], null, own[2]]);
+    // The member filling it in reads the same.
+    expect(await d.w.form(d.id, d.w.filler)).toEqual(await d.w.form(d.id));
+  });
+
+  it("Confirm saving a section with its description emptied, or left out, removes it", async () => {
+    const d = await described();
+    await d.w.built(
+      d.id,
+      d.withDescriptions("About you.", "Tax.", "Done."),
+      d.questions,
+    );
+    expect(await d.read()).toEqual(["About you.", "Tax.", "Done."]);
+
+    await d.w.built(
+      d.id,
+      d.withDescriptions("", undefined, "Done."),
+      d.questions,
+    );
+
+    expect(await d.read()).toEqual(["", "", "Done."]);
+    expect(await d.stored()).toEqual([null, null, "Done."]);
+  });
+
+  it("Confirm a form saved without any descriptions, as before they existed, still saves and its sections have none", async () => {
+    const d = await described();
+
+    await d.w.built(d.id, d.t.sections, d.questions);
+
+    expect((await d.w.form(d.id)).sections).toEqual(undescribed(d.t.sections));
+    expect(await d.stored()).toEqual([null, null, null]);
+  });
+
+  it("Confirm a section's description can be 500 characters once trimmed, and a longer one is refused with nothing saved", async () => {
+    const d = await described();
+    const longest = "x".repeat(500);
+    await d.w.built(
+      d.id,
+      d.withDescriptions(`  ${longest}  `, undefined, undefined),
+      d.questions,
+    );
+    expect(await d.read()).toEqual([longest, "", ""]);
+    const before = await d.w.form(d.id);
+
+    const r = await d.w.save(
+      d.id,
+      d.withDescriptions("Changed", `${longest}x`, undefined),
+      d.questions,
+    );
+
+    expect(r.ok, messages(r)).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(await d.w.form(d.id)).toEqual(before);
   });
 });
 
@@ -353,7 +461,7 @@ describe("A branch that would loop back", () => {
       const good = transferForm();
       await w.built(id, good.sections, good.questions);
       const before = await w.form(id);
-      expect(before.sections).toEqual(good.sections);
+      expect(before.sections).toEqual(undescribed(good.sections));
 
       const bad = transferForm();
       bad.sections[0].title = "Changed";

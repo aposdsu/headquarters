@@ -342,3 +342,21 @@ test("Confirm a member who only signs in with Google has Force password reset di
   await shot(page, testInfo, "force-reset-google-only");
   expect(await resetRows(target.accountId)).toHaveLength(0);
 });
+
+test("Confirm a member who has never signed in has Force password reset disabled with Hasn't signed in yet", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeForcer(t, true);
+  const target = await makeMember({ lastName: `Never${t}` });
+  await signIn(context, officer.email);
+  await page.goto(profile(target.id));
+  await click(moreActions(page));
+  const item = forceItem(page);
+  await expect(item).toBeVisible();
+  await expect(item).toBeDisabled();
+  await expect(item).toContainText("Hasn't signed in yet");
+  await expect(page.getByText("Signs in with Google only")).toHaveCount(0);
+  await shot(page, testInfo, "force-reset-never-signed-in");
+});

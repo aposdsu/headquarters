@@ -2,6 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { getRequestAccess } from "@/server/request";
+import { getUploadSettings } from "@/server/storage/files";
+import { isFileAnswer } from "@/server/task-form-model";
 import {
   getOwnSubmission,
   getTask,
@@ -37,15 +39,32 @@ export default async function AnswerPage({
       </Page>
     );
   }
-  const [form, own, today] = await Promise.all([
+  const [form, own, today, uploadSettings] = await Promise.all([
     getTaskForm(db, access, id),
     getOwnSubmission(db, access, id),
     taskToday(db),
+    getUploadSettings(db),
   ]);
   if (!form) notFound();
   if (own?.state === "approved" || today > task.closesOn) {
     redirect(`/tasks/${id}`);
   }
+  // Each file sent before says what it is, or that HQ has since deleted it.
+  const initial = Object.fromEntries(
+    Object.entries(own?.answers ?? {}).map(([question, answer]) => {
+      if (!isFileAnswer(answer)) return [question, answer];
+      const info = own?.files[answer.fileId];
+      return [
+        question,
+        {
+          ...answer,
+          contentType: info?.contentType,
+          size: info?.size,
+          deleted: !info || info.deletedAt !== null,
+        },
+      ];
+    }),
+  );
   return (
     <Page
       title={task.title}
@@ -60,7 +79,8 @@ export default async function AnswerPage({
         taskTitle={task.title}
         sections={form.sections}
         questions={form.questions}
-        initial={own?.answers ?? {}}
+        initial={initial}
+        uploadSettings={uploadSettings}
         sentAt={own?.submittedAt.getTime() ?? null}
       />
     </Page>

@@ -703,9 +703,7 @@ export function OfficerTableView({
             )}
           </div>
         ) : (
-          // Positioned, so the hidden "Actions" heading scrolls with the table
-          // instead of widening the page.
-          <div className="relative overflow-x-auto">
+          <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead className="bg-canvas-subtle">
                 <tr
@@ -862,7 +860,6 @@ export function OfficerTableView({
         <GraduateDialog
           members={table.members.filter((m) => selected.has(m.id))}
           graduation={table.graduation}
-          statuses={byId.get("status")?.options ?? []}
           onClose={() => setGraduating(false)}
           onDone={() => {
             setGraduating(false);

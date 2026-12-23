@@ -9,6 +9,7 @@ export const QUESTION_KINDS = [
   "checkboxes",
   "dropdown",
   "date",
+  "file",
 ] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
@@ -19,6 +20,7 @@ export const KIND_LABELS: Record<QuestionKind, string> = {
   checkboxes: "Checkboxes",
   dropdown: "Dropdown",
   date: "Date",
+  file: "File upload",
 };
 
 /** True for the kinds whose answer is one of the question's own options. */
@@ -31,6 +33,7 @@ export const MAX_QUESTIONS = 100;
 export const MAX_SECTIONS = 50;
 export const MAX_SHORT = 500;
 export const MAX_PARAGRAPH = 5000;
+export const MAX_FILE_NAME = 200;
 
 /** Where an option sends the member instead of a section: the end of the form. */
 export const SUBMIT = "submit";
@@ -45,6 +48,8 @@ export type FormSection = {
   id: string;
   /** Empty when it has none. */
   title: string;
+  /** Shown under the title; empty when it has none. */
+  description: string;
   /** The section after this one, or null to submit the form. */
   nextSectionId: string | null;
 };
@@ -62,8 +67,10 @@ export type FormQuestion = {
   options: FormOption[];
 };
 
+/** An uploaded file: its name stays in the answers after the file is deleted. */
+export type FileAnswer = { fileId: string; name: string };
 /** One answer: text for most questions, the ticked options for checkboxes. */
-export type Answer = string | string[];
+export type Answer = string | string[] | FileAnswer;
 /** A member's answers, by question id. */
 export type Answers = Record<string, Answer>;
 
@@ -209,14 +216,26 @@ export function answersAsList(kind: string): boolean {
   return kind === "checkboxes";
 }
 
-/** The shape of a question's answers: the ticked boxes, a day, or text. */
-export function answerShape(kind: string): "list" | "day" | "text" {
+export function isFileAnswer(answer: unknown): answer is FileAnswer {
+  const file = answer as Partial<FileAnswer> | null | undefined;
+  return typeof file?.fileId === "string" && typeof file.name === "string";
+}
+
+/** The files among a member's answers. */
+export function fileAnswersOf(answers: Answers): FileAnswer[] {
+  return Object.values(answers).filter(isFileAnswer);
+}
+
+/** The shape of a question's answers: the ticked boxes, a day, a file, or text. */
+export function answerShape(kind: string): "list" | "day" | "file" | "text" {
   if (answersAsList(kind)) return "list";
+  if (kind === "file") return "file";
   return kind === "date" ? "day" : "text";
 }
 
-/** True when an answer says nothing: no text, or no box ticked. */
+/** True when an answer says nothing: no text, no box ticked, or no file. */
 export function isEmptyAnswer(answer: unknown): boolean {
+  if (isFileAnswer(answer)) return false;
   if (Array.isArray(answer)) return answer.length === 0;
   return typeof answer !== "string" || answer.trim() === "";
 }
@@ -246,6 +265,9 @@ export function cleanAnswer(
       .map((o) => o.label)
       .filter((label) => sent.includes(label));
     return ticked.length ? ticked : null;
+  }
+  if (question.kind === "file") {
+    return isFileAnswer(sent) ? { fileId: sent.fileId, name: sent.name } : null;
   }
   if (typeof sent !== "string") return null;
   const text = sent.trim();

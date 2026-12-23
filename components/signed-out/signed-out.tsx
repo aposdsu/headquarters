@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { dropDrafts } from "@/lib/drafts";
 import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
 import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
 import { onSaveAnswers, type Refused } from "@/lib/signed-out";
@@ -15,6 +16,7 @@ import {
   noteSent,
   noteStart,
   restoreForm,
+  restoreLate,
   scopeOf,
 } from "./fields";
 
@@ -45,6 +47,17 @@ export function SignedOut({
   const [refused, setRefused] = useState<Refused>("save");
   useStartingValues();
   useRestoredForms(owner);
+
+  // After a session ends, someone else may sign in here. The system admin's
+  // sign-in is apart from the member's, who may still be signed in.
+  useEffect(() => {
+    if (signIn !== "/session-ended") return;
+    try {
+      dropDrafts(sessionStorage, owner);
+    } catch {
+      // Storage is turned off, so nothing was kept.
+    }
+  }, [owner, signIn]);
 
   useEffect(
     () => onSignOutElsewhere(() => window.location.replace(signIn)),
@@ -144,6 +157,7 @@ function useRestoredForms(owner: string) {
     const restore = () => {
       // A form that's gone was closed or left.
       restored = restored.filter((scope) => scope.isConnected);
+      restored.forEach(restoreLate);
       waiting = waiting.filter((form) => {
         const scope = restoreForm(form);
         if (scope) restored.push(scope);

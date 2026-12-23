@@ -13,7 +13,7 @@ import { getVenmoAccount, listUnpaidOrders } from "@/server/store";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
 import { HistoryBox, ToPayBox } from "../money/parts";
-import { HowToPay, HowToPayLine } from "./how-to-pay";
+import { DueDates, HowToPay } from "./payment-details";
 import { storeOrderRows } from "./store-rows";
 
 // What I owe: a member's own dues and fees still to pay, then their store
@@ -40,32 +40,36 @@ export default async function WhatIOwePage() {
   ]);
   const today = chapterToday(settings.timeZone);
   const owes = account.owedCents > 0;
-  const lateFee = unpaid(account).some((c) => c.kind === "late-fee");
+  const due = unpaid(account);
 
   return (
     <Page title="What I owe" width="list">
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_296px] lg:gap-x-6">
-        <div className="flex min-w-0 flex-col">
+        {owes && (
+          <aside
+            aria-label="Payment details"
+            className="grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-2 lg:col-start-2 lg:row-start-1 lg:grid-cols-1"
+          >
+            <HowToPay
+              owedCents={account.owedCents}
+              treasurer={treasurer}
+              venmo={venmo}
+              lateFee={due.some((c) => c.kind === "late-fee")}
+              storeOrder={orders.length > 0}
+            />
+            <DueDates charges={due} today={today} />
+          </aside>
+        )}
+        <div className="flex min-w-0 flex-col lg:col-start-1 lg:row-start-1">
           <ToPayBox
             account={account}
             others={storeOrderRows(orders, { member: true, venmo: !!venmo })}
             today={today}
           />
-          {owes && <HowToPayLine treasurer={treasurer} lateFee={lateFee} />}
           <div className="mt-4 md:mt-6">
             <HistoryBox account={account} from={from} />
           </div>
         </div>
-        {owes && (
-          <div className="hidden lg:block">
-            <HowToPay
-              owedCents={account.owedCents}
-              treasurer={treasurer}
-              lateFee={lateFee}
-              venmo={venmo}
-            />
-          </div>
-        )}
       </div>
     </Page>
   );
