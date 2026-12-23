@@ -1168,8 +1168,9 @@ async function fallIsLast() {
 const reviewed = (termId: string) =>
   sql(
     `update term_starts set reviewed_at = now(), reviewed_by_member_id =
-       (select id from members where email = $2) where term_id = $1`,
-    [termId, SEEDED.admin],
+       (select id from members where email = $2), reviewed_from_term_id = $3
+     where term_id = $1`,
+    [termId, SEEDED.admin, FALL],
   );
 
 async function idsNamed(name: string) {
