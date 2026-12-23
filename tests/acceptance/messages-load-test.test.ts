@@ -275,6 +275,7 @@ function wrangler(list, cwd) {
   const name =
     valueOf(list, "--name") || (verb === "delete" && sub) || configName;
   const secrets = valueOf(list, "--secrets-file");
+  const secretsFile = secrets ? path.resolve(cwd, secrets) : "";
   const call = {
     kind: "wrangler",
     verb,
@@ -284,7 +285,8 @@ function wrangler(list, cwd) {
     config,
     environment: valueOf(list, "--env", "-e") || "",
     stdin: verb === "secret" || verb === "deploy" ? stdin() : "",
-    file: secrets ? fs.readFileSync(path.resolve(cwd, secrets), "utf8") : "",
+    secretsFile,
+    file: secretsFile ? fs.readFileSync(secretsFile, "utf8") : "",
   };
   note(call);
   if (list.includes("--dry-run")) end(0);
@@ -432,6 +434,7 @@ type Call = {
   config?: string;
   environment?: string;
   file?: string;
+  secretsFile?: string;
   url?: string;
   method?: string;
 };
@@ -501,6 +504,8 @@ function play(scenario: Scenario = {}) {
     scalar(head, "defaults", 0)?.match(/working-directory:\s*(\S+)/)?.[1];
   let output = "";
   const ran: number[] = [];
+  /** Secrets files still on disk once the step that handed them over ended. */
+  const left: string[] = [];
 
   list.forEach((step, index) => {
     contexts.env = { ...carried };
@@ -590,6 +595,13 @@ function play(scenario: Scenario = {}) {
     Object.assign(carried, written(files.ENV));
 
     const state = JSON.parse(readFileSync(stateFile, "utf8"));
+    for (const call of state.calls as Call[])
+      if (
+        call.step === index &&
+        call.secretsFile &&
+        existsSync(call.secretsFile)
+      )
+        left.push(call.secretsFile);
     const cancelledHere = state.cancel && !status.cancelled;
     if (cancelledHere) status.cancelled = true;
     const ok = result.status === 0 && !cancelledHere;
@@ -606,7 +618,7 @@ function play(scenario: Scenario = {}) {
     exists: boolean;
     calls: Call[];
   };
-  return { ...status, ...state, output, repo, ran };
+  return { ...status, ...state, output, repo, ran, left };
 }
 
 type Run = ReturnType<typeof play>;
@@ -835,6 +847,22 @@ describe("The messages load test's workflow", () => {
     expect(secrets[0]).not.toBe(secrets[1]);
     expect(workflow().text).not.toContain(secrets[0]!);
   }, 180_000);
+
+  it.each([
+    ["passes", {}],
+    ["fails", { deployFails: true }],
+  ] as const)(
+    "Confirm the file holding the secret is off the disk once the deploy step %s",
+    (_, scenario) => {
+      const run = play(scenario);
+      expect(
+        deploys(run).some((call) => call.secretsFile),
+        `wrangler was handed a file${run.output}`,
+      ).toBe(true);
+      expect(run.left, run.output).toEqual([]);
+    },
+    120_000,
+  );
 
   it.each([
     ["the load test fails", { loadFails: true }],
