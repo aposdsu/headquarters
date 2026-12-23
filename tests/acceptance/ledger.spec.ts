@@ -48,7 +48,7 @@ import {
 // "Category" ("All categories"); on phones they're behind "Filter". The box
 // header reads "<n> entries" and its aside "Net $754.50" ("Net −$120.00"); the
 // "Total" row follows; "Clear filters" shows when nothing matches. "Download
-// CSV" is a text button on tablet and desktop, a 40px icon button on phones.
+// CSV" is a text button on tablet and desktop, a 36px icon button on phones.
 // Every test makes its own category and dates its entries in 2099 (the filter test, in a year of its own), filtering
 // by those dates, so no other test's entries are counted.
 //
@@ -379,7 +379,13 @@ test("Confirm Download CSV gives a file of exactly the entries the filters show,
   });
   if (isPhone(page)) {
     const box = (await button.boundingBox())!;
-    expect([Math.round(box.width), Math.round(box.height)]).toEqual([40, 40]);
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([36, 36]);
+    const filter = await page
+      .getByRole("button", { name: /^Filter/ })
+      .boundingBox();
+    expect(Math.round(box.height), "as tall as Filter").toBe(
+      Math.round(filter!.height),
+    );
   }
   const [download] = await Promise.all([
     page.waitForEvent("download"),
