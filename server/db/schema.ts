@@ -582,8 +582,14 @@ export const auditLog = pgTable(
     recordType: text("record_type").notNull(),
     recordId: text("record_id").notNull(),
     recordName: text("record_name").notNull(),
+    // For something new, the id its form sent and a keyed hash of what was
+    // sent with it, to tell a retry from a second try that says something
+    // else. Never shown, and nothing can be read back from the hash.
+    requestId: uuid("request_id"),
+    requestHash: text("request_hash"),
   },
   (t) => [
+    uniqueIndex("audit_log_request_unique").on(t.action, t.requestId),
     index("audit_log_at_idx").on(t.at),
     index("audit_log_record_idx").on(t.recordType, t.recordId),
     check(

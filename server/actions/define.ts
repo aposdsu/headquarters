@@ -5,6 +5,12 @@ import { recordAudit, type AuditActor } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
+import {
+  requestOf,
+  sentSomethingElse,
+  takeRequestTurn,
+  type Request,
+} from "../first-try.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   lastAdminMessage,
@@ -42,7 +48,15 @@ import { keepingAccessInStep } from "../messages/access.ts";
 export type Actor = { memberId: string };
 
 export type ActionResult<T> =
-  | { ok: true; data: T }
+  | {
+      ok: true;
+      data: T;
+      /**
+       * It's a second try and the first one went through, with something else
+       * in it: `data` is what the first made, and what changed wasn't saved.
+       */
+      keptFirst?: true;
+    }
   | { ok: false; error: "not-signed-in" }
   | {
       ok: false;
@@ -193,6 +207,13 @@ export type ActionSpec<S extends z.ZodType, T> = {
    * that found its record already made.
    */
   audit: (input: z.output<S>, result: T) => AuditEntry | AuditEntry[] | null;
+  /**
+   * For one that makes something new with an id its form sent: what was sent,
+   * under that `id`. Its work answers a repeat with what the first try made
+   * and no audit entry, and the result then says when this one differed. Leave
+   * out anything a plain retry can change, such as a token.
+   */
+  once?: (input: z.output<S>) => { id?: string };
 };
 
 export type Action<T> = (
@@ -319,6 +340,7 @@ export function defineAction<S extends z.ZodType, T>(
                 : spec.permissionGiversCheck,
           });
         }),
+      spec.once && requestOf(spec.name, spec.once(input)),
     );
   };
 }
@@ -374,6 +396,7 @@ async function perform<S extends z.ZodType, T>(
   input: z.output<S>,
   runs: (tx: Database) => Promise<T>,
   guard?: false | ((tx: Database, work: () => Promise<T>) => Promise<T>),
+  request?: Request | null,
 ): Promise<ActionResult<T>> {
   // Those two checks mark the work that decides who holds what, and so who has
   // a feature through a position, a group or a status, or can sign in at all.
@@ -384,8 +407,11 @@ async function perform<S extends z.ZodType, T>(
       : runs;
   try {
     let committed: object | undefined;
+    let keptFirst = false;
     const data = await db.transaction(async (tx) => {
       committed = tx;
+      // Before any other lock, so two sends at once make one and both hear so.
+      if (request) await takeRequestTurn(tx, spec.name, request);
       const work = () =>
         spec.lastAdminCheck
           ? keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
@@ -393,14 +419,28 @@ async function perform<S extends z.ZodType, T>(
       const result = await (guard ? guard(tx, work) : work());
       const entries = [spec.audit(input, result) ?? []].flat();
       const at = now();
-      for (const entry of entries) {
-        await recordAudit(tx, actor, { action: spec.name, ...entry }, at);
+      for (const [i, entry] of entries.entries()) {
+        await recordAudit(
+          tx,
+          actor,
+          { action: spec.name, ...entry },
+          at,
+          i === 0 ? request : null,
+        );
+      }
+      if (request && !entries.length && typeof actor === "object") {
+        keptFirst = await sentSomethingElse(
+          tx,
+          spec.name,
+          actor.memberId,
+          request,
+        );
       }
       return result;
     });
     // Work queued in the outbox goes out once the change has committed.
     if (committed) await deliverQueued(db, committed);
-    return { ok: true, data };
+    return { ok: true, data, ...(keptFirst && { keptFirst }) };
   } catch (error) {
     if (error instanceof NotFound) return { ok: false, error: "not-found" };
     if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
