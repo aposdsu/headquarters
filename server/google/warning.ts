@@ -44,9 +44,12 @@ export const NONE_WORKS = "HQ can't use any of its Google accounts right now.";
 export const ASK_SYSTEM_ADMIN =
   "A setting HQ needs is missing or wrong, and only the system admin can fix it. Ask them to open the System page, which tells them how.";
 
-/** Whether an account that was connected can't be used, for whatever reason. */
+/**
+ * Whether an account that was connected can't be used, for whatever reason but
+ * a limit, which clears by itself.
+ */
 export const cannotBeUsed = (state: AccountStatus["state"]) =>
-  state !== "never" && state !== "connected";
+  state !== "never" && state !== "connected" && state !== "paused";
 
 const needsReconnecting = ({ state }: Status) => cannotBeUsed(state);
 
