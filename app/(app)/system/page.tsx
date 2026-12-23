@@ -273,7 +273,8 @@ const hour = (d: Date, timeZone: string) =>
 
 async function NeedsLook({ readings }: { readings: Readings }) {
   const reading = await readings.all;
-  const { needsLook, database, emails, jobs, storage, timeZone } = reading;
+  const { needsLook, database, emails, jobs, storage, push, timeZone } =
+    reading;
   if (needsLook.length === 0) {
     return (
       <p className={cn("text-fg-muted", TYPE.small)}>
@@ -410,11 +411,13 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           danger: true,
           text: "Push notifications not going out",
         };
-      case "push-key-changed":
+      case "push-other-key":
         return {
           href: "#push",
-          danger: true,
-          text: "Push is off for everyone since its key changed",
+          danger: push.read && push.devices === 0,
+          text: push.read
+            ? `Push is off on ${plural(push.otherKey, "device")} since its key changed`
+            : "Push is off on some devices since its key changed",
         };
     }
   });
@@ -777,59 +780,67 @@ async function PushTrouble({
   viewer: "system-admin" | "manages-google" | "reads";
 }) {
   const push = await readings.push;
-  if (!push.read || (push.refused.length === 0 && !push.keyChanged)) {
-    return null;
-  }
+  if (!push.read) return null;
+  const { keysWrong, refused, devices, otherKey } = push;
+  const stopped = keysWrong || refused.length > 0;
+  if (!stopped && otherKey === 0) return null;
   const timeZone = await readings.timeZone;
+  const time = (d: Date) => formatChapterTime(d, timeZone, "MMM d 'at' h:mm a");
   const setting = (name: string) => (
     <span className="font-mono wrap-anywhere">{name}</span>
   );
   return (
     <Box id="push" title="Push notifications">
-      <div className="p-4">
-        <Flash variant="danger">
-          {push.keyChanged ? (
-            <>
+      <div className="flex flex-col gap-4 p-4">
+        {stopped && (
+          <Flash variant="danger">
+            {keysWrong ? (
               <p className="font-semibold">
-                Nobody gets push: every device turned it on with another key.
+                HQ can&apos;t send push notifications: its two keys don&apos;t
+                belong together, or one is wrong.
               </p>
-              <p>
-                {viewer === "system-admin" ? (
-                  <>
-                    If {setting("VAPID_PUBLIC_KEY")} wasn&apos;t meant to
-                    change, put back the copy from the password manager, then
-                    redeploy, and every device gets push again. If it was, each
-                    member turns push on again in Settings.
-                  </>
-                ) : (
-                  ASK_SYSTEM_ADMIN
-                )}
-              </p>
-            </>
-          ) : (
-            <>
-              {push.refused.map(({ maker, since }) => (
+            ) : (
+              refused.map(({ maker, since }) => (
                 <p key={maker} className="font-semibold">
-                  {maker} refuses HQ&apos;s push key since{" "}
-                  {formatChapterTime(since, timeZone, "MMM d 'at' h:mm a")}, so
+                  {maker} has refused HQ&apos;s push key since {time(since)}, so
                   its devices get no push.
                 </p>
-              ))}
-              <p>
-                {viewer === "system-admin" ? (
-                  <>
-                    {setting("VAPID_PUBLIC_KEY")} and{" "}
-                    {setting("VAPID_PRIVATE_KEY")} in HQ&apos;s settings on
-                    Vercel have to be from the same pair. Put back both copies
-                    from the password manager, then redeploy.
-                  </>
-                ) : (
-                  ASK_SYSTEM_ADMIN
-                )}
-              </p>
-            </>
-          )}
-        </Flash>
+              ))
+            )}
+            <p>
+              {viewer === "system-admin" ? (
+                <>
+                  {setting("VAPID_PUBLIC_KEY")} and{" "}
+                  {setting("VAPID_PRIVATE_KEY")} in HQ&apos;s settings on Vercel
+                  have to be the pair from the password manager. Put back both,
+                  then redeploy.
+                </>
+              ) : (
+                ASK_SYSTEM_ADMIN
+              )}
+            </p>
+          </Flash>
+        )}
+        {otherKey > 0 && (
+          <Flash variant={devices === 0 ? "danger" : "attention"}>
+            <p className="font-semibold">
+              {plural(otherKey, "device")} turned push on with another key, so
+              push is off there.
+            </p>
+            <p>
+              {viewer === "system-admin" ? (
+                <>
+                  If {setting("VAPID_PUBLIC_KEY")} wasn&apos;t meant to change,
+                  put back the copy from the password manager, then redeploy,
+                  and they get push again. If it was, their owners turn push on
+                  again in Settings.
+                </>
+              ) : (
+                "Their owners can turn it on again in Settings."
+              )}
+            </p>
+          </Flash>
+        )}
       </div>
     </Box>
   );

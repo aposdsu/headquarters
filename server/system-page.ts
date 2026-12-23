@@ -252,8 +252,10 @@ export function startSystemPage(deps: Deps) {
       !backups.read
         ? "backups-unreadable"
         : backups.overdue && "backup-overdue",
-      push.read && push.refused.length > 0 && "push-refused",
-      push.read && push.keyChanged && "push-key-changed",
+      push.read &&
+        (push.keysWrong || push.refused.length > 0) &&
+        "push-refused",
+      push.read && push.otherKey > 0 && "push-other-key",
     ] as const;
     const needsLook = kinds.flatMap((k) =>
       typeof k === "string" ? [{ kind: k }] : [],

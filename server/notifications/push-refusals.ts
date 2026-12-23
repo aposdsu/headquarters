@@ -1,22 +1,30 @@
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, like, ne, or } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { pushSubscriptions } from "../db/schema.ts";
+import { pushKeysWrong } from "./push-token.ts";
 
 // What a push service's refusal means. A 401 or 403 is about the app's own key:
 // either the key is wrong, which stops every device, or this device subscribed
 // with another one, which never works again. The answer alone can't tell the
-// two apart, so each device keeps the key it subscribed with, and when it was
-// first refused.
+// two apart, so each device keeps the key it subscribed with.
 //
 // A device made with another key isn't sent to, and Settings offers push there
-// again. It isn't deleted: when the key was changed by mistake, putting it back
-// brings every device back.
+// again. No device is ever deleted for a refused key: when the key was changed
+// by mistake, putting it back brings every device back.
 
 type Device = typeof pushSubscriptions.$inferSelect;
+type Env = Record<string, string | undefined>;
 
+/** Kept for a device whose key is known only to be another one than this. */
+const NOT = "not:";
 /** How recent another device's success has to be to say the key is right. */
 const PROOF_MS = 60 * 60 * 1000;
+/** A device not reached for this long isn't counted as waiting for a key. */
+const COUNTED_MS = 90 * 24 * 60 * 60 * 1000;
+
+const ABOUT_KEY = [401, 403];
+export const isAboutKey = (status: number) => ABOUT_KEY.includes(status);
 
 const serviceOf = (endpoint: string) => new URL(endpoint).hostname;
 
@@ -30,113 +38,139 @@ const makerOf = (service: string) =>
   SERVICES.find(([host]) => host.test(service))?.[1] ?? service;
 
 /** The key pushes are signed with, or null while there's none. */
-export const currentPushKey = (
-  env: Record<string, string | undefined> = process.env,
-) => env.VAPID_PUBLIC_KEY || null;
+export const currentPushKey = (env: Env = process.env) =>
+  env.VAPID_PUBLIC_KEY || null;
 
-/** Devices that can get push with this key: those from before keys were kept count. */
-export const usable = (publicKey: string | null) =>
-  publicKey === null
+/** The devices that may get push with this key, those whose key isn't known included. */
+export const usable = (key: string | null) =>
+  key === null
     ? undefined
     : or(
         isNull(pushSubscriptions.publicKey),
-        eq(pushSubscriptions.publicKey, publicKey),
+        eq(pushSubscriptions.publicKey, key),
+        and(
+          like(pushSubscriptions.publicKey, `${NOT}%`),
+          ne(pushSubscriptions.publicKey, `${NOT}${key}`),
+        ),
       );
+const isUsable = ({ publicKey }: Device, key: string | null) =>
+  key === null ||
+  publicKey === null ||
+  publicKey === key ||
+  (publicKey.startsWith(NOT) && publicKey !== `${NOT}${key}`);
 
-const latest = (times: (Date | null)[]) =>
-  Math.max(0, ...times.map((t) => t?.getTime() ?? 0));
+/** When a service last took a push from any of these. */
+const lastTook = (devices: Device[]) =>
+  Math.max(0, ...devices.map((d) => d.lastUsedAt?.getTime() ?? 0));
 
-/** The services refusing the key now: nothing got through since they began. */
-function refusing(devices: Device[]) {
-  const byService = Map.groupBy(devices, (d) => serviceOf(d.endpoint));
-  return [...byService]
-    .map(([service, its]) => ({
-      service,
-      since: its
-        .flatMap((d) => d.refusedAt ?? [])
-        .toSorted((a, b) => a.getTime() - b.getTime())[0],
-      refused: latest(its.map((d) => d.refusedAt)),
-      took: latest(its.map((d) => d.lastUsedAt)),
-    }))
-    .flatMap(({ service, since, refused, took }) =>
-      since && refused > took ? [{ service, since }] : [],
-    );
+/** Those refused with nothing accepted since. */
+const refusedNow = (devices: Device[]) => {
+  const took = lastTook(devices);
+  return devices.filter((d) => d.refusedAt && d.refusedAt.getTime() > took);
+};
+
+/**
+ * Since when a service has refused the key, or null when it isn't clear that it
+ * does: one device refused among several may have its own reason, so it takes a
+ * second, or the only one there is.
+ */
+function refusingSince(devices: Device[]): Date | null {
+  const refused = refusedNow(devices).filter((d) =>
+    isAboutKey(d.refusedStatus ?? 0),
+  );
+  if (refused.length === 0) return null;
+  if (refused.length === 1 && devices.length > 1) return null;
+  return new Date(Math.min(...refused.map((d) => d.refusedAt!.getTime())));
 }
 
 /**
- * Notes that a device was refused for the app's key. Answers whether to report
- * it, which is once until that service takes a push again. `forgettable` is
- * whether the refusal can be about the device at all.
- *
- * One refused on its own, while its service takes the same key from another
- * device, subscribed with a key nobody kept: it's forgotten, so its member can
- * turn push on again. That takes a second refusal and a success between them in
- * the last hour, so a key that's wrong for everyone never forgets anyone.
+ * Notes that a push service refused this device's push in a way that trying
+ * again won't change, and answers whether to report it: once, until that
+ * service takes a push again.
  */
 export async function noteRefusal(
   db: Database,
-  device: Device,
-  forgettable: boolean,
+  { id, endpoint }: Device,
+  status: number,
 ): Promise<{ report: boolean }> {
   const at = now();
-  const service = serviceOf(device.endpoint);
-  const all = await db
-    .select()
-    .from(pushSubscriptions)
-    .where(usable(currentPushKey()));
-  const same = all.filter((d) => serviceOf(d.endpoint) === service);
-  const took = latest(
-    same.filter((d) => d.id !== device.id).map((d) => d.lastUsedAt),
-  );
+  const key = currentPushKey();
+  const same = (
+    await db.select().from(pushSubscriptions).where(usable(key))
+  ).filter((d) => serviceOf(d.endpoint) === serviceOf(endpoint));
+  const device = same.find((d) => d.id === id);
+  if (!device) return { report: false };
+  const took = lastTook(same);
+  const refusedAt = device.refusedAt?.getTime() ?? null;
+
+  // Refused before, and again now that its service has just taken this key from
+  // another device: it was made with another one. That's said only of a device
+  // whose key nobody kept, since a key that breaks, is fixed and breaks again
+  // looks the same.
   if (
-    forgettable &&
-    device.refusedAt &&
-    took > device.refusedAt.getTime() &&
+    key !== null &&
+    status === 403 &&
+    device.publicKey === null &&
+    refusedAt !== null &&
+    refusedAt <= took &&
     took > at.getTime() - PROOF_MS
   ) {
     await db
-      .delete(pushSubscriptions)
-      .where(eq(pushSubscriptions.id, device.id));
+      .update(pushSubscriptions)
+      .set({ publicKey: `${NOT}${key}`, refusedAt: null, refusedStatus: null })
+      .where(eq(pushSubscriptions.id, id));
     return { report: false };
   }
-  if (device.refusedAt) return { report: false };
+  const known =
+    refusedAt !== null && refusedAt > took && device.refusedStatus === status;
+  if (known) return { report: false };
+
+  const noted = { refusedAt: at, refusedStatus: status };
   await db
     .update(pushSubscriptions)
-    .set({ refusedAt: at })
-    .where(
-      and(
-        eq(pushSubscriptions.id, device.id),
-        isNull(pushSubscriptions.refusedAt),
-      ),
-    );
-  return { report: refusing(same).length === 0 };
+    .set(noted)
+    .where(eq(pushSubscriptions.id, id));
+  if (!isAboutKey(status)) {
+    const before = refusedNow(same).some((d) => d.refusedStatus === status);
+    return { report: !before };
+  }
+  const after = same.map((d) => (d.id === id ? { ...d, ...noted } : d));
+  return {
+    report: refusingSince(same) === null && refusingSince(after) !== null,
+  };
 }
 
 export type PushStatus = {
-  /** How many devices push is on for. */
-  devices: number;
+  /** The two keys can't sign a push: badly formed, or not of one pair. */
+  keysWrong: boolean;
   /** The makers of the services that refuse the key, and since when. */
   refused: { maker: string; since: Date }[];
-  /** Every device turned push on with another key, so none gets any. */
-  keyChanged: boolean;
+  /** How many devices push goes to, and how many turned it on with another key. */
+  devices: number;
+  otherKey: number;
 };
 
 /** How push is doing, for the System page. */
 export async function loadPushStatus(
   db: Database,
-  env: Record<string, string | undefined>,
+  env: Env,
 ): Promise<PushStatus> {
   const key = currentPushKey(env);
   const all = await db.select().from(pushSubscriptions);
-  const theirs = all.filter(
-    (d) => key === null || d.publicKey === null || d.publicKey === key,
-  );
+  const theirs = all.filter((d) => isUsable(d, key));
+  const counted = now().getTime() - COUNTED_MS;
   return {
+    keysWrong: pushKeysWrong(env),
+    refused: [...Map.groupBy(theirs, (d) => serviceOf(d.endpoint))].flatMap(
+      ([service, devices]) => {
+        const since = refusingSince(devices);
+        return since ? [{ maker: makerOf(service), since }] : [];
+      },
+    ),
     devices: theirs.length,
-    refused: refusing(theirs).map(({ service, since }) => ({
-      maker: makerOf(service),
-      since,
-    })),
-    keyChanged: all.length > 0 && theirs.length === 0,
+    otherKey: all.filter(
+      (d) =>
+        !isUsable(d, key) && (d.lastUsedAt ?? d.createdAt).getTime() > counted,
+    ).length,
   };
 }

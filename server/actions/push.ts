@@ -55,6 +55,7 @@ export const subscribePush = defineAction({
       auth: input.keys.auth,
       publicKey: input.publicKey ?? currentPushKey(),
       refusedAt: null,
+      refusedStatus: null,
     };
     if (input.replaces && input.replaces !== input.endpoint) {
       await tx

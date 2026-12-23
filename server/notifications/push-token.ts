@@ -1,3 +1,4 @@
+import { createECDH } from "node:crypto";
 import { getVapidHeaders } from "web-push";
 
 // The signed token that says who a push is from (RFC 8292). Each push service
@@ -15,6 +16,24 @@ export type PushKeys = {
   /** Who the push service can write to, as a mailto: address. */
   contact: string;
 };
+
+/**
+ * Whether the two keys are there but can't sign a push: one is badly formed, or
+ * they aren't of one pair, which every push service refuses.
+ */
+export function pushKeysWrong(
+  env: Record<string, string | undefined>,
+): boolean {
+  const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = env;
+  if (!publicKey || !privateKey) return false;
+  try {
+    const pair = createECDH("prime256v1");
+    pair.setPrivateKey(privateKey, "base64url");
+    return pair.getPublicKey("base64url") !== publicKey;
+  } catch {
+    return true;
+  }
+}
 
 const kept = new Map<string, { madeFor: string; header: string }>();
 

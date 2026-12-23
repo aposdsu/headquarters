@@ -13,7 +13,12 @@ import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
 import { plainText, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
-import { currentPushKey, noteRefusal, usable } from "./push-refusals.ts";
+import {
+  currentPushKey,
+  isAboutKey,
+  noteRefusal,
+  usable,
+} from "./push-refusals.ts";
 import { pushAuthorization } from "./push-token.ts";
 
 // The push for a notification, queued by sendNotification as a "push" outbox
@@ -175,14 +180,11 @@ export function createPushHandler(
             }
             // Sending it again can't help, so it isn't tried again.
             const { status } = refusal;
-            const aboutKey = status === 401 || status === 403;
-            const { report } = aboutKey
-              ? await noteRefusal(db, it, status === 403)
-              : { report: true };
+            const { report } = await noteRefusal(db, it, status);
             if (!report) return;
             errors.captureException(
               new Error(
-                aboutKey
+                isAboutKey(status)
                   ? "A push service refuses the app's push key."
                   : "A push service refused a push.",
               ),
@@ -201,6 +203,7 @@ export function createPushHandler(
             .set({
               lastUsedAt: now(),
               refusedAt: null,
+              refusedStatus: null,
               publicKey: currentPushKey() ?? it.publicKey,
             })
             .where(device);

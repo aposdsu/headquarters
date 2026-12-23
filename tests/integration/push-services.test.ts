@@ -5,6 +5,7 @@ import { subscribePush } from "@/server/actions/push.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import * as s from "@/server/db/schema.ts";
 import { createPushHandler } from "@/server/notifications/push.ts";
+import { loadPushStatus } from "@/server/notifications/push-refusals.ts";
 import { loadPushSetup } from "@/server/notifications/push-setup.ts";
 import { sendNotification } from "@/server/notifications/send.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
@@ -43,7 +44,7 @@ const errors = {
     }),
 };
 
-function useKeys(pair: { publicKey: string; privateKey: string }) {
+function signWith(pair: { publicKey: string; privateKey: string }) {
   vi.stubEnv("VAPID_PUBLIC_KEY", pair.publicKey);
   vi.stubEnv("VAPID_PRIVATE_KEY", pair.privateKey);
 }
@@ -53,7 +54,7 @@ beforeEach(async () => {
   pinClock(NOW);
   // A new pair each time, so no test finds another's token.
   keys = generateVAPIDKeys();
-  useKeys(keys);
+  signWith(keys);
   vi.stubEnv("CHAPTER_CONTACT_EMAIL", "contact@example.org");
   services = fakePushServices();
   reported.length = 0;
@@ -121,6 +122,7 @@ async function look() {
     .map((n): string => n.kind)
     .filter((kind) => kind.startsWith("push"));
 }
+const status = () => loadPushStatus(t.db, process.env);
 const tokensAt = (service: string) =>
   new Set(
     services.asked.filter((p) => p.service === service).map((p) => p.token),
@@ -175,7 +177,7 @@ it("reports a refused key once, says so on the System page, doesn't try again, a
 
   // The private key is another pair's.
   later(HOUR);
-  useKeys({ ...keys, privateKey: generateVAPIDKeys().privateKey });
+  signWith({ ...keys, privateKey: generateVAPIDKeys().privateKey });
   await push();
   later(2 * HOUR);
   await push();
@@ -190,7 +192,7 @@ it("reports a refused key once, says so on the System page, doesn't try again, a
 
   // Put right, the next push to go through clears it.
   later(3 * HOUR);
-  useKeys(keys);
+  signWith(keys);
   await push();
   expect(services.taken).toHaveLength(4);
   expect(await look()).toEqual([]);
@@ -199,23 +201,23 @@ it("reports a refused key once, says so on the System page, doesn't try again, a
 
 it("leaves devices made with another key alone, offers push there again, and has them back if that key is", async () => {
   const [one, two] = [await device("one"), await device("two")];
-  useKeys(generateVAPIDKeys());
+  signWith(generateVAPIDKeys());
   await push();
   expect(services.asked).toEqual([]);
   expect(reported).toEqual([]);
   expect(await shownAsOn()).toEqual([]);
-  // Nobody gets push until they turn it on again.
-  expect(await look()).toEqual(["push-key-changed"]);
+  expect(await look()).toEqual(["push-other-key"]);
+  expect(await status()).toMatchObject({ devices: 0, otherKey: 2 });
 
-  // Someone has, so the key was changed on purpose.
+  // One person turned it on again. The others still have none.
   const again = await device("one-again");
   expect(await shownAsOn()).toEqual([again]);
-  expect(await look()).toEqual([]);
+  expect(await status()).toMatchObject({ devices: 1, otherKey: 2 });
   await push();
   expect(services.taken.map((p) => p.path)).toEqual(["/one-again"]);
 
   // It was a mistake after all.
-  useKeys(keys);
+  signWith(keys);
   expect(await shownAsOn()).toEqual([one, two]);
   await push();
   expect(
@@ -229,7 +231,7 @@ it("leaves devices made with another key alone, offers push there again, and has
 it("forgets the subscription a device had before it turned push on again", async () => {
   const before = await device("before");
   const other = await device("other");
-  useKeys(generateVAPIDKeys());
+  signWith(generateVAPIDKeys());
   const after = await device("after", APPLE, before);
   expect(await devices()).toEqual([after, other]);
 });
@@ -243,24 +245,88 @@ it("learns the key of a device from before keys were kept, once a push reaches i
   expect(row!.publicKey).toBe(keys.publicKey);
 });
 
-it("forgets a device refused on its own, while its service takes the same key from another", async () => {
+it("counts a service's refusals against the key only from a second device, or its only one", async () => {
+  const [, two] = [await device("one"), await device("two")];
+  await push();
+  services.answers.set("/one", ANSWERS.badToken);
+  later(MINUTE);
+  await push();
+  expect(await look()).toEqual([]);
+  expect(reported).toEqual([]);
+
+  services.answers.set("/two", ANSWERS.badToken);
+  later(2 * MINUTE);
+  await push();
+  expect(reported).toHaveLength(1);
+  // Since the first refusal with nothing accepted after it.
+  const since = new Date(NOW.getTime() + 2 * MINUTE);
+  expect((await status()).refused).toEqual([{ maker: "Apple", since }]);
+
+  await t.db
+    .delete(s.pushSubscriptions)
+    .where(eq(s.pushSubscriptions.endpoint, two));
+  expect((await status()).refused).toHaveLength(1);
+});
+
+it("keeps devices whose key is known through a key that's wrong, right and wrong again within the hour", async () => {
+  const all = [await device("one"), await device("two")];
+  await push();
+  const wrong = { ...keys, privateKey: generateVAPIDKeys().privateKey };
+  for (const [minute, pair] of [wrong, keys, wrong, keys, wrong].entries()) {
+    later((minute + 1) * MINUTE);
+    signWith(pair);
+    // One of the two at a time, so the other's success can't speak for it.
+    services.answers.set(minute % 2 ? "/one" : "/two", { status: 503 });
+    await push().catch(() => {});
+    services.answers.clear();
+  }
+  later(10 * MINUTE);
+  signWith(keys);
+  expect(await devices()).toEqual(all);
+  expect(await shownAsOn()).toEqual(all);
+});
+
+it("takes a device whose key nobody kept for one with another key, once its service takes this one from others, and never deletes it", async () => {
   const works = await device("works");
   const odd = await device("odd");
-  // From before keys were kept, and made with one that's gone.
-  services.subscribedWith.set("/odd", generateVAPIDKeys().publicKey);
+  const older = generateVAPIDKeys();
+  services.subscribedWith.set("/odd", older.publicKey);
   await t.db
     .update(s.pushSubscriptions)
     .set({ publicKey: null })
     .where(eq(s.pushSubscriptions.endpoint, odd));
   await push();
-  expect(await devices()).toEqual([odd, works]);
+  expect(await shownAsOn()).toEqual([odd, works]);
   for (const minutes of [1, 2]) {
     later(minutes * MINUTE);
     await push();
   }
-  expect(await devices()).toEqual([works]);
-  expect(await look()).toEqual([]);
+  expect(await shownAsOn()).toEqual([works]);
+  expect(await devices()).toEqual([odd, works]);
+  expect(await status()).toMatchObject({ otherKey: 1, refused: [] });
+  expect(reported).toEqual([]);
+
+  // The key it was made with is back.
+  signWith(older);
+  expect(await shownAsOn()).toEqual([odd]);
+  await push();
+  expect(services.taken.at(-1)!.path).toBe("/odd");
 });
+
+it.each([
+  ["badly formed", () => ({ ...keys, privateKey: "not a key" })],
+  [
+    "of two pairs",
+    () => ({ ...keys, privateKey: generateVAPIDKeys().privateKey }),
+  ],
+])(
+  "says on the System page that the keys are wrong before anything is sent, when they're %s",
+  async (_how, pair) => {
+    expect(await look()).toEqual([]);
+    signWith(pair());
+    expect(await look()).toEqual(["push-refused"]);
+  },
+);
 
 it("forgets a device its service says is gone, by Mozilla's answer too", async () => {
   await device("firefox", MOZILLA);
@@ -275,15 +341,19 @@ it.each([
   ["a message that's too long", ANSWERS.tooLarge, "PayloadTooLarge"],
 ])("reports %s and doesn't repeat it", async (_what, answer, reason) => {
   await device("one");
+  await device("two");
   services.answers.set(APPLE, answer);
+  // Once for both devices and both pushes, until one goes through again.
   await push();
+  await push();
+  expect(services.asked).toHaveLength(4);
   expect(reported).toEqual([
     {
       message: "A push service refused a push.",
       properties: { service: APPLE, status: String(answer.status), reason },
     },
   ]);
-  expect(await devices()).toHaveLength(1);
+  expect(await devices()).toHaveLength(2);
   expect(await look()).toEqual([]);
 });
 

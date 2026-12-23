@@ -3360,11 +3360,13 @@ export const pushSubscriptions = pgTable(
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
     // The app's public key it subscribed with: it takes pushes signed with that
-    // pair only. Null for one from before this was kept, until a push reaches it.
+    // pair only. Null for one from before this was kept, until a push reaches
+    // it; "not:" and a key when it's known only to be another one than that.
     publicKey: text("public_key"),
-    // When its push service first refused the app's key for it, until it takes
-    // one again.
+    // When its push service began to refuse it for a reason that lasts, and the
+    // status it answered. Null once it takes a push.
     refusedAt: timestamp("refused_at", { withTimezone: true }),
+    refusedStatus: smallint("refused_status"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()

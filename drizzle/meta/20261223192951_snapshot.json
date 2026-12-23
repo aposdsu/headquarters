@@ -1,5 +1,5 @@
 {
-  "id": "84b9a109-ab30-45dd-9b8b-f2e396cc2e51",
+  "id": "8f88c2bc-e9c1-40ec-99d8-fb41050d2cef",
   "prevId": "be47e7ef-8bd8-4908-b7b2-2e46bdbc861b",
   "version": "7",
   "dialect": "postgresql",
@@ -8393,6 +8393,12 @@
         "refused_at": {
           "name": "refused_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refused_status": {
+          "name": "refused_status",
+          "type": "smallint",
           "primaryKey": false,
           "notNull": false
         },
