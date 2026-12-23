@@ -1,6 +1,6 @@
 # Privacy notice
 
-Last updated: December 22, 2026
+Last updated: December 23, 2026
 
 [App name] is the website the Alpha Phi Omega chapter at San Diego State University uses to run each semester: members, requirements, events, tasks and dues. The chapter runs the app for its own members. San Diego State University and Alpha Phi Omega's national office don't run it.
 
@@ -83,11 +83,11 @@ The chapter's shared file list holds links to files in the chapter's own Google 
 
 The app keeps the posts you write for the chapter's blog, with their pictures, drafts and earlier versions. It also keeps your comments, your likes and which posts you've opened.
 
-- A draft is seen only by you. While it waits for approval, members with permission to publish posts, which starts with the exec board, can read it too. Once it's published, they can also go back to its earlier versions, which are deleted 90 days after the post is published, or 90 days after they were saved if that's later.
+- A draft is seen only by you. While it waits for approval, members with permission to publish posts, which starts with the exec board, can read it too. Once it's published, they can also read changes you've started but not sent, and go back to its earlier versions, which are deleted 90 days after the post is published, or 90 days after they were saved if that's later.
 - A published post shows your name. Every member can see it, and if it's set to "Public", so can anyone outside the app, with its pictures.
 - Comments are seen by every member, with your name. Likes show only as a number. Neither is shown outside the app. Admins can see a post's title in the app's log, and who wrote, liked or opened it.
 
-You can delete your own posts and comments. Deleting a post also deletes its pictures, earlier versions, comments and likes, and the app's log keeps a published post's title. If the post was public, copies of it can still load for up to a day. If you leave the chapter, your published posts and comments stay, with your name, unless your account is deleted.
+You can delete your own posts and comments. Deleting a post also deletes its pictures, earlier versions, comments and likes, and the app's log keeps a published post's title. If the post was public, copies of it can still load for up to a day, and other sites and feed readers that saved it can keep it longer. If you leave the chapter, your published posts and comments stay, with your name, unless your account is deleted.
 
 ### Checking in
 
