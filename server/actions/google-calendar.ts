@@ -71,10 +71,16 @@ export const setGoogleCalendarShown = defineAction({
  * Deletes everything HQ kept about a member's Google Calendar and queues
  * revoking HQ's access with Google (server/google/revoke.ts), inside the
  * caller's transaction. With nothing connected it changes nothing.
+ *
+ * When the Google account may be connected again (`mayReconnect`), the queued
+ * work holds its id until it's done, so a new connection is left alone. The id
+ * is the account's address, so a deleted account's isn't kept: its access is
+ * always revoked.
  */
 export async function forgetGoogleCalendar(
   tx: Database,
   member: { id: string; accountId: string | null },
+  { mayReconnect = false } = {},
 ) {
   const removed = member.accountId
     ? await tx
@@ -87,6 +93,7 @@ export async function forgetGoogleCalendar(
         )
         .returning({
           id: signInMethods.id,
+          googleAccountId: signInMethods.accountId,
           refreshToken: signInMethods.refreshToken,
           accessToken: signInMethods.accessToken,
         })
@@ -115,7 +122,11 @@ export async function forgetGoogleCalendar(
     await queueSideEffect(tx, {
       key: `google-calendar-revoke:${connection.id}`,
       kind: "google-calendar-revoke",
-      payload: { connectionId: connection.id, token },
+      payload: {
+        connectionId: connection.id,
+        token,
+        ...(mayReconnect && { googleAccountId: connection.googleAccountId }),
+      },
     });
   }
 }
@@ -131,10 +142,11 @@ export const disconnectGoogleCalendar = defineAction({
       .select({ accountId: members.accountId })
       .from(members)
       .where(eq(members.id, actor.memberId));
-    await forgetGoogleCalendar(tx, {
-      id: actor.memberId,
-      accountId: member?.accountId ?? null,
-    });
+    await forgetGoogleCalendar(
+      tx,
+      { id: actor.memberId, accountId: member?.accountId ?? null },
+      { mayReconnect: true },
+    );
     return { memberId: actor.memberId };
   },
   audit: (_input, { memberId }) => ({
