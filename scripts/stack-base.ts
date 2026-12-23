@@ -19,17 +19,23 @@ const GROUP = "landing group";
 
 const COMMIT = /^[0-9a-f]{40}$/;
 
+/** What a reader of the pull request doesn't see as text: comments and code. */
+const HIDDEN =
+  /<!--[\s\S]*?(?:-->|(?![\s\S]))|^[ \t]*(```+|~~~+)[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))|`[^`\n]*`/gm;
+
 /**
- * The number of the pull request this text says it builds on. The text is
- * anyone's to write, so only a plain number is ever taken from it.
+ * The number of the pull request this text says it builds on, or null when it
+ * names none, or more than one. The text is anyone's to write, so only a plain
+ * number is ever taken from it.
  */
 export function parentOf(body: string | null, labels: string[]): number | null {
   if (labels.includes(GROUP)) return null;
-  const named = new Set(
-    [
-      ...(body ?? "").matchAll(/^[ \t*_#-]*Builds on #(\d{1,9})(?![\w$])/gim),
-    ].map(([, number]) => Number(number)),
-  );
+  const named = new Set<number>();
+  const text = (body ?? "").replace(HIDDEN, "");
+  const line =
+    /^[ \t*_#-]*Builds on (#\d{1,9}(?![\w$])(?:(?:,? and |, ?| ?& ?)#\d{1,9}(?![\w$]))*)/gim;
+  for (const [, list] of text.matchAll(line))
+    for (const [number] of list.matchAll(/\d+/g)) named.add(Number(number));
   const [parent] = named;
   return named.size === 1 && parent > 0 ? parent : null;
 }
@@ -40,7 +46,9 @@ export function parentOf(body: string | null, labels: string[]): number | null {
  * it. Files that came in with main since then are as main has them already.
  *
  * `head` is the pull request's latest commit and `left` where it left its
- * parent.
+ * parent. When they're the same, the parent holds all of it already, as when a
+ * landing group took it in, or it names itself. That says nothing about what it
+ * changes, so it's compared with main.
  */
 export function ownBase({
   main,
@@ -53,6 +61,7 @@ export function ownBase({
   left: string;
   cwd?: string;
 }): string {
+  if (left === head) return main;
   const folder = mkdtempSync(join(tmpdir(), "stack-base-"));
   const git = (args: string[], input?: string) =>
     execFileSync("git", args, {
@@ -149,7 +158,11 @@ function main(base: string) {
     left,
     head,
   ]);
-  console.error(`Compared with #${number}, which this pull request builds on.`);
+  console.error(
+    left === head
+      ? `#${number}, which this pull request says it builds on, holds all of it, so it's compared with main.`
+      : `Compared with #${number}, which this pull request builds on.`,
+  );
   return ownBase({ main: base, head, left });
 }
 

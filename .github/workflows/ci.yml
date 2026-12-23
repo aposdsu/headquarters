@@ -213,7 +213,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - id: plan
+      # The only step with the token: the next one loads the tests' own code.
+      - id: own
         env:
           BASE: ${{ needs.changes.outputs.base }}
           GH_TOKEN: ${{ github.token }}
@@ -222,10 +223,14 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$BASE"
           own="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stack-base.ts "$BASE")"
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$own"
+          echo "base=$own" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          OWN: ${{ steps.own.outputs.base }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$OWN"
 
-  # Only its name matters: a green run would otherwise look as if the specs had
-  # passed.
+  # Only the names of these two matter: a green run would otherwise look as if
+  # browser specs had passed.
   e2e-none:
     name: "e2e (no browser specs ran: too many, left to the merge queue)"
     needs: e2e-plan
@@ -235,6 +240,16 @@ jobs:
     permissions: {}
     steps:
       - run: echo "Open e2e (pick specs) for the list. They first run in the merge queue."
+
+  e2e-nothing:
+    name: "e2e (no browser specs ran: this change picks none)"
+    needs: e2e-plan
+    if: needs.e2e-plan.outputs.shards == '[]' && needs.e2e-plan.outputs.left == '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: echo "Open e2e (pick specs) to see what this change was compared with."
 
   e2e-changed:
     name: e2e (changed specs ${{ matrix.shard }}/${{ strategy.job-total }})
@@ -388,11 +403,21 @@ jobs:
   # settings alone, when it's the screenshot job and `changes` found nothing
   # that draws a component, when it's an end-to-end job meant for the other
   # event (pull request or merge queue), when the plan found no specs for the
-  # pull request to run, or when it's the job that says too many were found.
+  # pull request to run, or when it's a job that says no specs ran.
   ci:
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     needs:
-      [changes, quick, tests, e2e-plan, e2e-none, e2e-changed, e2e, screenshots]
+      [
+        changes,
+        quick,
+        tests,
+        e2e-plan,
+        e2e-none,
+        e2e-nothing,
+        e2e-changed,
+        e2e,
+        screenshots,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -413,7 +438,7 @@ jobs:
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = screenshots ] && [ "$CHANGES" = success ] && [ "$SCREENSHOTS" != true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e-plan ] && [ "$EVENT" = merge_group ]; then continue; fi
-            if [ "$result" = skipped ] && [ "$job" = e2e-none ]; then continue; fi
+            if [ "$result" = skipped ] && { [ "$job" = e2e-none ] || [ "$job" = e2e-nothing ]; }; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && { [ "$EVENT" = merge_group ] || [ "$SHARDS" = "[]" ]; }; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "$EVENT" != merge_group ]; then continue; fi
             echo "::error::$job didn't pass ($result). Open it above to see why."
