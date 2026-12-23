@@ -1,3 +1,4 @@
+import { and, eq } from "drizzle-orm";
 import type { ActorKind } from "./audit-kinds.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
@@ -40,7 +41,21 @@ export async function recordAudit(
       .onConflictDoNothing({ target: [auditLog.action, auditLog.requestId] })
       .returning({ id: auditLog.id });
     if (written.length) return;
-    // What the first try made was deleted since, so this one made it again.
+    // What the first try made was deleted since, so this one made it again. A
+    // try after it is compared with this one.
+    await tx
+      .update(auditLog)
+      .set({ requestId: null, requestHash: null })
+      .where(
+        and(
+          eq(auditLog.action, entry.action),
+          eq(auditLog.requestId, request.id),
+        ),
+      );
   }
-  await tx.insert(auditLog).values(row);
+  await tx.insert(auditLog).values({
+    ...row,
+    requestId: request?.id,
+    requestHash: request?.hash,
+  });
 }
