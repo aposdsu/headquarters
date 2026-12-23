@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth } from "../auth.ts";
+import { queueRebuild } from "../blog/rebuild.ts";
 import { forgetAuthor } from "../blog/remove.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -9,6 +10,7 @@ import {
   accountTypes,
   accounts,
   admins,
+  blogPosts,
   grants,
   groupEmailSkipped,
   invitations,
@@ -230,6 +232,38 @@ const PRONOUNS_TOO_LONG = "Keep your pronouns to 40 characters or fewer.";
  */
 const notDeleted = (memberId: string) =>
   and(eq(members.id, memberId), isNull(members.deletedAt));
+
+/** A corrected name: "Enter a first name." reads right to its owner too. */
+const correctedName = (what: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `Enter a ${what}.`)
+    .max(50, `Keep the ${what} to 50 characters or fewer.`);
+
+/**
+ * What keeps a copy of the name HQ shows for a member: their sign-in account,
+ * and the blog's public files while they have a public post. Everything else
+ * reads it from the member. What was already sent keeps the name of the time.
+ */
+async function followNewName(tx: Database, memberId: string) {
+  const [member] = await tx
+    .select({ ...memberNameColumns, accountId: members.accountId })
+    .from(members)
+    .where(eq(members.id, memberId));
+  if (member?.accountId) {
+    await tx
+      .update(accounts)
+      .set({ name: memberName(member) })
+      .where(eq(accounts.id, member.accountId));
+  }
+  const isPublic = and(
+    eq(blogPosts.authorMemberId, memberId),
+    eq(blogPosts.state, "published"),
+    eq(blogPosts.readers, "public"),
+  );
+  if (await tx.$count(blogPosts, isPublic)) await queueRebuild(tx);
+}
 
 /**
  * Changes what a member's profile shows about them. A field left out of the
@@ -942,17 +976,22 @@ const CHOICE_STORED = {
 } as const;
 
 /**
- * Saves a member's answers to their profile fields and, for fields each
- * member decides, who sees their answer. Members change their own fields
- * they may edit; officers who manage the roster change anyone's, except what
- * only an import fills. Name and email change elsewhere (the preferred first
- * name here, the sign-in email on its own page). Any refused field refuses
- * the whole save.
+ * Saves a member's names, their answers to their profile fields and, for
+ * fields each member decides, who sees their answer. Members change their own
+ * names, and the fields of theirs they may edit; officers who manage the
+ * roster change anyone's, except what only an import fills. The sign-in email
+ * changes on its own page. Any refused field refuses the whole save.
  */
 export const saveProfileAnswers = defineAction({
   name: "members.saveProfileAnswers",
   input: z.object({
     memberId: z.uuid(),
+    firstName: correctedName("first name").optional(),
+    middleName: optionalText(
+      50,
+      "Keep the middle name to 50 characters or fewer.",
+    ).optional(),
+    lastName: correctedName("last name").optional(),
     preferredFirstName: optionalText(
       50,
       "Keep the preferred first name to 50 characters or fewer.",
@@ -967,7 +1006,7 @@ export const saveProfileAnswers = defineAction({
   feature: "roster",
   run: async ({ tx, actor, input }) => {
     const [member] = await tx
-      .select(memberNameColumns)
+      .select({ ...memberNameColumns, middleName: members.middleName })
       .from(members)
       .where(notDeleted(input.memberId))
       .for("update");
@@ -989,6 +1028,9 @@ export const saveProfileAnswers = defineAction({
     const onMember: Partial<
       Pick<
         typeof members.$inferInsert,
+        | "firstName"
+        | "middleName"
+        | "lastName"
         | "preferredFirstName"
         | "pronouns"
         | "phone"
@@ -996,6 +1038,19 @@ export const saveProfileAnswers = defineAction({
         | "birthdayDay"
       >
     > = {};
+    // The member corrects their own names, and roster managers anyone's: who
+    // may call this at all.
+    const { firstName, middleName, lastName } = input;
+    if (firstName !== undefined && firstName !== member.firstName) {
+      onMember.firstName = firstName;
+    }
+    if (middleName !== undefined && middleName !== member.middleName) {
+      onMember.middleName = middleName;
+    }
+    if (lastName !== undefined && lastName !== member.lastName) {
+      onMember.lastName = lastName;
+    }
+    const renamed = Object.keys(onMember).length > 0;
     if (input.preferredFirstName !== undefined) {
       onMember.preferredFirstName = input.preferredFirstName;
     }
@@ -1055,10 +1110,15 @@ export const saveProfileAnswers = defineAction({
       .select(memberNameColumns)
       .from(members)
       .where(eq(members.id, member.id));
-    return { id: member.id, name: memberName(named!) };
+    if (memberName(named!) !== memberName(member)) {
+      await followNewName(tx, member.id);
+    }
+    return { id: member.id, name: memberName(named!), renamed };
   },
   audit: (_input, member) => ({
-    summary: "Changed a member's profile",
+    summary: member.renamed
+      ? "Changed a member's name"
+      : "Changed a member's profile",
     recordType: "member",
     recordId: member.id,
     recordName: member.name,
