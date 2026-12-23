@@ -21,6 +21,7 @@ import { MemberAvatar } from "@/components/ui/avatar";
 import { useRefusedField } from "@/components/use-refused-field";
 import { durationInWords, parseDuration } from "@/lib/duration";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { readAmount, resolveTargets } from "@/lib/targets";
 import { cn, within15s } from "@/lib/utils";
@@ -320,7 +321,14 @@ function Form({
       );
       if (result.ok) {
         setAffects(null);
-        toast.success("Saved.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`/requirements/${newId}/edit`),
+          })
+        ) {
+          toast.success("Saved.");
+        }
         nowSaved();
         startTransition(() => {
           if (saved) setSaving(false);

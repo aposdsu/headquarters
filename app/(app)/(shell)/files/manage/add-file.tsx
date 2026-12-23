@@ -35,6 +35,7 @@ import {
 import { UploadProgress } from "../upload-progress";
 import { isStuck, useDriveUpload } from "../use-drive-upload";
 import { pickFromDrive, type PickerSetup } from "@/lib/google-picker";
+import { saidKeptFirst } from "@/lib/kept-first";
 
 // Add file: upload a file to the chapter's Drive, or attach a link. A pasted
 // link is checked as a stranger would open it before "Add file" turns on, and
@@ -140,8 +141,10 @@ function AddFileDialog({
     void begin(file);
   }
 
-  function added() {
-    toast.success(`Added ${name.trim()}. Members were notified.`);
+  function added(result: { keptFirst?: true }) {
+    if (!saidKeptFirst(result)) {
+      toast.success(`Added ${name.trim()}. Members were notified.`);
+    }
     onClose();
   }
 
@@ -157,7 +160,7 @@ function AddFileDialog({
       if (result.data.status !== "added") return fail(result.data.status);
       reportAnswer(result);
       keep();
-      added();
+      added(result);
     } else if (result.error === "invalid-input" && result.fieldErrors.name) {
       setNameError(result.fieldErrors.name[0]);
     } else if (
@@ -198,7 +201,7 @@ function AddFileDialog({
         }),
       );
       if (result.ok) {
-        added();
+        added(result);
       } else if (result.error === "invalid-input") {
         if (result.fieldErrors.name) setNameError(result.fieldErrors.name[0]);
         else await field.again();

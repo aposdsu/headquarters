@@ -566,6 +566,34 @@ describe("A shared file's address", () => {
   });
 });
 
+describe("A second try at adding a file", () => {
+  it("Confirm a link sent again with a new picker token adds nothing and isn't called a change, and a new name is answered as the first try kept", async () => {
+    const w = await filesWorld();
+    const input = {
+      id: crypto.randomUUID(),
+      url: article(),
+      name: "Rush week schedule",
+      accessToken: "picker-first-0123abcd",
+    };
+    const add = (over = {}) =>
+      w.actions.addSharedFile(w.db, w.as(w.officer), { ...input, ...over });
+    expect(await add()).toMatchObject({ ok: true });
+
+    const retry = await add({ accessToken: "picker-second-4567efgh" });
+    expect(retry.ok, JSON.stringify(retry)).toBe(true);
+    expect(retry).not.toHaveProperty("keptFirst");
+    expect(await add({ name: "Rush week plan" })).toMatchObject({
+      ok: true,
+      keptFirst: true,
+    });
+    expect((await w.row(input.id))!.name).toBe("Rush week schedule");
+    const logged = (await w.db.select().from(w.s.auditLog)).filter(
+      (r: { action: string }) => r.action === "shared-files.add",
+    );
+    expect(logged).toHaveLength(1);
+  });
+});
+
 describe("HQ's picture of a PDF's first page", () => {
   it("Confirm adding a PDF kept somewhere else makes HQ's picture of its first page once the queued work runs, and keeps it as the file's thumbnail", async () => {
     const w = await filesWorld();
