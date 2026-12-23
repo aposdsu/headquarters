@@ -1003,3 +1003,61 @@ test("Confirm Membership's table scrolls inside its box, never the whole page, o
     await shot(page, testInfo, `membership-table-${width}`);
   }
 });
+
+test("Confirm a row whose positions someone else changed meanwhile is marked and keeps their change, while the other rows save", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const [mine, theirs] = await getDb()
+    .insert(positions)
+    .values(
+      [`Picked ${t}`, `Given ${t}`].map((name) => ({
+        groupId: seedGroups.service.id,
+        name,
+      })),
+    )
+    .returning({ id: positions.id });
+  const clashed = await makeMember({ lastName: `Cla${t}` });
+  const other = await makeMember({ lastName: `Oth${t}` });
+  await signInAndOpen(page, officer, t);
+  await startEditing(page);
+  await pick(
+    (await cell(page, full(`Cla${t}`), "Position")).getByRole("combobox"),
+    `Picked ${t}`,
+  );
+  await page.keyboard.press("Escape");
+  await (
+    await cell(page, full(`Oth${t}`), "Phone")
+  )
+    .getByRole("textbox")
+    .fill("619-555-0199");
+
+  // Another officer gives them a position while the table is open.
+  await query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+    [theirs!.id, clashed.id, THIS_TERM],
+  );
+  await click(saveButton(page));
+
+  await expect(
+    page.getByText("1 row wasn't saved. Everything else was."),
+  ).toBeVisible();
+  await expect(
+    row(page, full(`Cla${t}`)).locator('[aria-invalid="true"]'),
+  ).not.toHaveCount(0);
+  await expect(
+    row(page, full(`Oth${t}`)).locator('[aria-invalid="true"]'),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "row-positions-changed");
+  await expect
+    .poll(async () => (await memberNow(other.id)).phone)
+    .toBe("619-555-0199");
+  expect(
+    await query(
+      "select position_id from position_holders where member_id = $1 and position_id = any($2)",
+      [clashed.id, [mine!.id, theirs!.id]],
+    ),
+  ).toEqual([{ position_id: theirs!.id }]);
+});
