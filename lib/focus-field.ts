@@ -21,7 +21,8 @@ function controlOf(field: HTMLElement): HTMLElement {
     const buttons = field.parentElement!.querySelectorAll("button");
     return [...buttons].find(onScreen) ?? field;
   }
-  if (field.matches(`${CONTROL}, [role=alert]`)) return field;
+  // A picker showing its choice is a combobox itself, with an x inside.
+  if (field.matches(`${CONTROL}, [role=combobox], [role=alert]`)) return field;
   return (
     [...field.querySelectorAll<HTMLElement>(CONTROL)].find(onScreen) ?? field
   );

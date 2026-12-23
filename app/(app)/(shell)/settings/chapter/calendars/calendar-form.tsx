@@ -535,17 +535,17 @@ export function CalendarForm({
                   );
                 })}
               </div>
-              {typeIds.length ? (
-                <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-                  Covers {plural(covers(typeIds), "member")}
-                  {tickedWithBuilders &&
-                    ". To leave a type out, choose groups or members under Something else…"}
-                </p>
+              {errors.audience ? (
+                <FieldError id="calendar-who-error">
+                  {errors.audience}
+                </FieldError>
               ) : (
-                errors.audience && (
-                  <FieldError id="calendar-who-error">
-                    {errors.audience}
-                  </FieldError>
+                typeIds.length > 0 && (
+                  <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                    Covers {plural(covers(typeIds), "member")}
+                    {tickedWithBuilders &&
+                      ". To leave a type out, choose groups or members under Something else…"}
+                  </p>
                 )
               )}
             </div>

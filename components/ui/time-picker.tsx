@@ -127,7 +127,8 @@ export function TimePicker({
           setTyping(e.target.value);
           if (!open) show();
         }}
-        onFocus={show}
+        // Over a wrong time's message, the list would hide why it's wrong.
+        onFocus={() => !error && show()}
         onClick={() => !open && show()}
         onBlur={() => {
           setOpen(false);

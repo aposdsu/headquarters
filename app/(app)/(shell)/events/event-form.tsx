@@ -1055,6 +1055,9 @@ function FormBody({
   // Checked on save, then on each change once shown.
   const errors: Errors = checked ? { ...check(values), ...refused } : refused;
 
+  /** Forgets what was typed as the start and end times and can't be read. */
+  const dropTimeTypos = () =>
+    setTypos((all) => new Set([...all].filter((t) => !t.match(/start|end/))));
   const typo = (field: string) => (bad: boolean) =>
     setTypos((all) => {
       const next = new Set(all);
@@ -1343,9 +1346,7 @@ function FormBody({
       case "times":
         setStart(v.start);
         setEnd(v.end);
-        setTypos(
-          (all) => new Set([...all].filter((t) => !t.match(/start|end/))),
-        );
+        dropTimeTypos();
         return setAllDay(v.allDay);
       case "locations":
         return setLocations(
@@ -1866,7 +1867,11 @@ function FormBody({
               <input
                 type="checkbox"
                 checked={allDay}
-                onChange={(e) => edit(setAllDay)(e.target.checked)}
+                onChange={(e) => {
+                  edit(setAllDay)(e.target.checked);
+                  // All day hides the times, and what was wrong with them.
+                  dropTimeTypos();
+                }}
                 className="size-4 accent-[var(--accent-emphasis)]"
               />
               All day
