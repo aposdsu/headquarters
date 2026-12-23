@@ -64,6 +64,6 @@ export async function openMoneyByLinks(
   // The page left stays in the document, hidden: wait until it is, and name
   // fields on the new one exactly.
   await expect(
-    page.getByRole("button", { name: "Customize home" }),
+    page.getByRole("button", { name: /^Customize( home)?$/ }),
   ).toHaveCount(0);
 }
