@@ -5,16 +5,18 @@ import { removeAdmin } from "@/server/actions/admins.ts";
 import type { ActionResult } from "@/server/actions/define.ts";
 import { addHolders } from "@/server/actions/groups.ts";
 import { importPeople } from "@/server/actions/import-people.ts";
+import { changeInvitationEmail } from "@/server/actions/invitations.ts";
 import { changeMemberEmail, removeMember } from "@/server/actions/members.ts";
 import { saveMemberRows } from "@/server/actions/officer-table.ts";
 import { removeGrant } from "@/server/actions/roles.ts";
 import { changeTermDates } from "@/server/actions/terms.ts";
-import { pinClock, unpinClock } from "@/server/clock.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
   admins,
   grants,
   groups,
+  invitations,
   members,
   positionHolders,
   positions,
@@ -23,6 +25,7 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { invitationExpiry, newInvitationToken } from "@/server/invitations.ts";
 import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
 
 // Two requests at the same time, on a real Postgres: what someone may do is
@@ -203,6 +206,74 @@ describeOnPostgres("Overlapping requests", () => {
     );
     expect(removed).toMatchObject({ ok: true });
     expect(refused).toMatchObject({ ok: false, error: "forbidden" });
+  });
+
+  it("corrects no address for someone removed, or without the permission, once it's their turn", async () => {
+    const { tokenHash } = newInvitationToken();
+    await t.db.insert(invitations).values({
+      memberId: w.pat,
+      tokenHash,
+      sentAt: now(),
+      expiresAt: invitationExpiry(now()),
+    });
+    const input = { memberId: w.pat, email: "other@example.test" };
+    const onList = () => changeInvitationEmail(t.db, w.olive, input);
+    const forbidden = { ok: false, error: "forbidden" };
+    const [mine] = await t.db
+      .select()
+      .from(grants)
+      .where(eq(grants.id, w.olives));
+
+    const [taken, without] = await inTurn(
+      () => removeGrant(t.db, w.ada, { grantId: w.olives }),
+      onList,
+    );
+    expect(taken).toMatchObject({ ok: true });
+    expect(without).toEqual(forbidden);
+    await t.db.insert(grants).values(mine!);
+
+    const saves: [string, () => Promise<unknown>, unknown][] = [
+      ["a member's", () => changeMemberEmail(t.db, w.olive, input), forbidden],
+      ["on the invitation list", onList, forbidden],
+      [
+        "in the Membership table",
+        () => saveMemberRows(t.db, w.olive, [input]),
+        null,
+      ],
+    ];
+    for (const [where, save, refused] of saves) {
+      const [removed, result] = await inTurn(
+        () => removeMember(t.db, w.ada, w.olive),
+        save,
+      );
+      expect(removed, where).toMatchObject({ ok: true });
+      expect(result, where).toEqual(refused);
+      await t.db
+        .update(members)
+        .set({ removedAt: null })
+        .where(eq(members.id, w.olive.memberId));
+    }
+    const [pat] = await t.db
+      .select()
+      .from(members)
+      .where(eq(members.id, w.pat));
+    expect(pat!.email).toBe("pat@example.test");
+  });
+
+  it("lets an import that waited long for its turn wait for the rest of its work", async () => {
+    const releaseTurn = await t.hold(IMPORT);
+    const releaseStatus = await t.hold({
+      text: "select 1 from account_types where id = $1 for update",
+      values: [w.steward],
+    });
+    const imported = importPeople(t.db, w.ada, people(w.steward));
+    await t.heldUp(1);
+    pinClock(new Date(now().getTime() + 11_900));
+    await releaseTurn();
+    // Longer than was left of its wait for the turn.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await releaseStatus();
+    expect(await imported).toMatchObject({ ok: true });
   });
 
   it("goes by the permission they still have once it's their turn", async () => {

@@ -286,19 +286,20 @@ const IMPORT_WAIT_MS = 12_000;
  */
 async function takeImportTurn(tx: Database, saves = false) {
   const until = now().getTime() + IMPORT_WAIT_MS;
-  const within = () =>
-    tx.execute(
-      sql`select set_config('lock_timeout', ${`${Math.max(until - now().getTime(), 1)}ms`}, true)`,
-    );
+  const waitAtMost = (ms: number) =>
+    tx.execute(sql`select set_config('lock_timeout', ${`${ms}ms`}, true)`);
+  const left = () => Math.max(until - now().getTime(), 1);
   try {
-    await within();
+    await waitAtMost(left());
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext('people-import'))`,
     );
     if (saves) {
-      await within();
+      await waitAtMost(left());
       await lockLastAdminCheck(tx);
     }
+    // For the rows the rest of its work locks.
+    await waitAtMost(IMPORT_WAIT_MS);
   } catch (error) {
     const { cause } = error as { cause?: { code?: string } };
     if (cause?.code !== LOCK_NOT_AVAILABLE) throw error;
