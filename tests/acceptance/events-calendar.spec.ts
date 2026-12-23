@@ -82,6 +82,7 @@ import {
   signedInPage,
   MONTH,
 } from "./events-calendar-helpers";
+import { watchLoads } from "./load-helpers";
 import { clickMenu, holdPage } from "./held-navigation-helpers";
 import {
   makeAudience,
@@ -3059,18 +3060,32 @@ test("Confirm a requirement with nothing to sign up for says so, mentions credit
   }
 });
 
-test("Confirm a requirement the member doesn't owe, or an unknown one, opens plain Events and never shows its name", async ({
+test("Confirm a requirement the member doesn't owe, or an unknown one, shows plain Events in one load and never shows its name", async ({
   browser,
 }) => {
   const theirs = await makeCalendar();
   const { context, page } = await asNewMember(browser, "NotOwed");
   try {
+    const loads = watchLoads(page, "redirects ignored");
     for (const id of [
       theirs.requirementId,
       "00000000-0000-4000-8000-000000000000",
     ]) {
-      await page.goto(`/events?credit=${id}`);
+      loads.restart();
+      const answer = await page.goto(`/events?credit=${id}`);
+      expect(answer?.status()).toBe(200);
+      expect(await loads.settled(), `page loads for ${id}`).toBe(1);
+      await expect(
+        page.getByRole("heading", { name: "Events", level: 1 }),
+      ).toBeVisible();
       await expect(filterButton(page)).toBeVisible();
+      // Not one requirement's list, which offers the way back to all events.
+      await expect(
+        main(page).getByRole("button", { name: "Show all events" }),
+      ).toHaveCount(0);
+      await expect(page.getByText(/No events to sign up for give/)).toHaveCount(
+        0,
+      );
       await expect(page.getByText(/gives credit for/i)).toHaveCount(0);
       await expect(
         page.getByRole("link", { name: /^Remove filter: gives credit/ }),

@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getBlogPost, getEditorPost } from "@/server/blog/read";
 import { getDb } from "@/server/db";
@@ -7,6 +7,7 @@ import { getRequestAccess } from "@/server/request";
 import { loadEditor } from "../../editor/load-editor";
 import { PostEditor } from "../../editor/post-editor";
 import { PostNotFound } from "../../post-not-found";
+import { ToPost } from "./to-post";
 
 // Editing a draft or a published post, for its author and, once it's
 // published, for publishers.
@@ -24,7 +25,9 @@ export default async function EditBlogPostPage({
   const post = await getEditorPost(db, access, id);
   if (!post) {
     // One they can read but not change now, such as their own while it waits.
-    if (await getBlogPost(db, access, id)) redirect(`/blog/${id}`);
+    if (await getBlogPost(db, access, id)) {
+      return <ToPost id={id} />;
+    }
     return <PostNotFound />;
   }
   return (
