@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changeChapterSettings } from "@/server/actions/chapter-settings.ts";
+import { saveSwitchAsSystemAdmin } from "@/server/actions/feature-switches.ts";
 import { addHolders, removeHolder } from "@/server/actions/groups.ts";
 import {
   changeTermDates,
@@ -307,6 +308,32 @@ describe("The term a new one carries over", () => {
     expect(await startOf(id)).toMatchObject({ fromTermId: w.spring });
     expect(await changesPermissions(w.lou)).toBe(false);
   });
+
+  for (const [when, onAgain, because] of [
+    ["in the middle of it", "2027-03-01T20:00:00Z", "began-while-off"],
+    ["in the break after it", "2027-06-01T20:00:00Z", "under-way"],
+  ] as const) {
+    it(`is one filled in by hand while the switch was off, turned on again ${when}`, async () => {
+      const save = async (state: "off" | "everyone") =>
+        expect(
+          await saveSwitchAsSystemAdmin(t.db, { name: "start-a-term", state }),
+        ).toMatchObject(ok);
+      await notStarted(w.spring);
+      await remember(w.old);
+      await save("off");
+      await morning("2027-02-11");
+      pinClock(new Date(onAgain));
+      await save("everyone");
+      expect(await startOf(w.spring)).toMatchObject({
+        leftAloneBecause: because,
+        carriedAt: null,
+      });
+      const id = await add("Next", FALL, w.admin);
+      await morning(FALL[0]);
+      expect(await startOf(id)).toMatchObject({ fromTermId: w.spring });
+      expect(await changesPermissions(w.lou)).toBe(false);
+    });
+  }
 
   it("is never the new one itself, when it ran by hand and was moved ahead", async () => {
     await notStarted(w.spring);
