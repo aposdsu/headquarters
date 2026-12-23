@@ -54,6 +54,9 @@ export async function queueCalendarCreate(
   });
 }
 
+/** A calendar that isn't waiting to be public in Google. */
+export const NOT_OPENING = { openingSince: null, openingHeldBy: null };
+
 /**
  * Notes since when a calendar for everyone has waited to be public in Google,
  * keeping the first time while it's still waiting, and clears it for any other.
@@ -62,12 +65,16 @@ export async function noteOpening(
   tx: Database,
   calendarId: string,
 ): Promise<void> {
-  const openingSince = (await isForEveryone(tx, calendarId))
-    ? sql`coalesce(${calendars.openingSince}, ${now()})`
-    : null;
+  const waits = await isForEveryone(tx, calendarId);
   await tx
     .update(calendars)
-    .set({ openingSince })
+    .set(
+      waits
+        ? {
+            openingSince: sql`coalesce(${calendars.openingSince}, ${now()})`,
+          }
+        : NOT_OPENING,
+    )
     .where(eq(calendars.id, calendarId));
 }
 
@@ -87,6 +94,12 @@ export function openingOf(calendar: {
   const waited = now().getTime() - calendar.openingSince.getTime();
   return waited >= STUCK_MS ? "stuck" : waited >= LATE_MS ? "late" : "soon";
 }
+
+/** What keeps a calendar from opening, when that's known. */
+export const openingStoppedBy = (calendar: {
+  googleId: string | null;
+  openingHeldBy: "events" | "google" | null;
+}) => (calendar.googleId ? calendar.openingHeldBy : "not-made");
 
 /**
  * Queues making the Google calendar public or private to match who can see
@@ -419,6 +432,43 @@ export const calendarOfEvent = sql<
   string | null
 >`coalesce(${events.calendarId}, ${calendars.id})`;
 
+/**
+ * How the events on a calendar, past ones included, would show if it were
+ * public in Google: how many people outside the chapter could see though only
+ * some people can in HQ, and how many would stay hidden from them.
+ */
+export async function countIfPublic(
+  db: Database,
+  calendarId: string,
+): Promise<{ onlySomeInHq: number; stayHidden: number }> {
+  const found = await eventsWithCalendar(db).where(
+    and(
+      eq(calendarOfEvent, calendarId),
+      isNull(events.cancelledAt),
+      isNull(events.suggestionState),
+    ),
+  );
+  const on = await db
+    .select({
+      keepOffPublic: events.keepOffPublic,
+      whoCanSee: events.whoCanSee,
+    })
+    .from(events)
+    .where(
+      inArray(
+        events.id,
+        found.map((e) => e.eventId),
+      ),
+    );
+  const shown = on.filter((event) => mayBeOnGoogle(event, true));
+  return {
+    onlySomeInHq: shown.filter((event) => event.whoCanSee !== null).length,
+    stayHidden: on.filter(
+      (event) => event.keepOffPublic && !mayBeOnGoogle(event, true),
+    ).length,
+  };
+}
+
 /** Each event with the calendar it's on, to narrow with `.where`. */
 export function eventsWithCalendar(db: Database) {
   return db
@@ -451,6 +501,8 @@ export type CalendarSummary = {
   audience: CalendarAudience;
   /** Since when it has waited to be public in Google; null when it isn't waiting. */
   openingSince: Date | null;
+  /** What stopped the last try to make it public. */
+  openingHeldBy: "events" | "google" | null;
   /** Events on it that haven't started yet, cancelled ones left out. */
   upcomingEvents: number;
 };
@@ -462,6 +514,7 @@ const summary = {
   requirementId: calendars.requirementId,
   googleId: calendars.googleCalendarId,
   openingSince: calendars.openingSince,
+  openingHeldBy: calendars.openingHeldBy,
   subscribed: sql<boolean>`${calendars.subscribedGoogleId} is not null`,
 };
 

@@ -22,6 +22,7 @@ import {
   eventCalendar,
   GUEST_KIND,
   googleCalendarsOn,
+  NOT_OPENING,
   isForEveryone,
   mayBeOnGoogle,
   placeInGoogle,
@@ -172,14 +173,18 @@ async function matchSharing(
   let open = await isForEveryone(db, calendarId);
   for (;;) {
     if (open) {
-      await clearBeforeOpening(db, deps, calendarId, googleCalendarId);
+      await holding(db, calendarId, "events", () =>
+        clearBeforeOpening(db, deps, calendarId, googleCalendarId),
+      );
       open = await isForEveryone(db, calendarId);
     }
     if (open) {
-      await request(db, deps, calendarUrl(googleCalendarId, "/acl"), Made, {
-        method: "POST",
-        body: PUBLIC_RULE,
-      });
+      await holding(db, calendarId, "google", () =>
+        request(db, deps, calendarUrl(googleCalendarId, "/acl"), Made, {
+          method: "POST",
+          body: PUBLIC_RULE,
+        }),
+      );
     } else {
       await makePrivate(db, deps, googleCalendarId);
     }
@@ -187,11 +192,32 @@ async function matchSharing(
     if (still === open) {
       await db
         .update(calendars)
-        .set({ openingSince: null })
+        .set(NOT_OPENING)
         .where(eq(calendars.id, calendarId));
       return;
     }
     open = still;
+  }
+}
+
+/** Notes what kept the calendar from opening, for its page, when this step fails. */
+async function holding<T>(
+  db: Database,
+  calendarId: string,
+  openingHeldBy: "events" | "google",
+  step: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    // The account needs reconnecting, which says nothing about this calendar.
+    if (!(error instanceof GoogleConnectionBroken)) {
+      await db
+        .update(calendars)
+        .set({ openingHeldBy })
+        .where(eq(calendars.id, calendarId));
+    }
+    throw error;
   }
 }
 
@@ -204,7 +230,7 @@ const makePrivate = (db: Database, deps: Deps, googleCalendarId: string) =>
  * belong on it once it's public, and brings the rest up to date. It asks Google
  * what's there, however long ago it was, so a copy HQ has no record of goes
  * too. A copy just written counts as up to date once Google has accepted it.
- * Throws while that isn't done, or a copy may still be on its way there, and
+ * Throws while that isn't done, or any write may still be on its way there, and
  * the calendar stays private.
  */
 async function clearBeforeOpening(
@@ -213,20 +239,18 @@ async function clearBeforeOpening(
   calendarId: string,
   googleCalendarId: string,
 ) {
-  const onTheirWay = await db
-    .select({
-      keepOffPublic: events.keepOffPublic,
-      whoCanSee: events.whoCanSee,
-    })
+  // Landing later, it would undo what's written here.
+  const [onItsWay] = await db
+    .select({ eventId: googleCopyWrites.eventId })
     .from(googleCopyWrites)
-    .innerJoin(events, eq(events.id, googleCopyWrites.eventId))
     .where(
       and(
         eq(googleCopyWrites.googleCalendarId, googleCalendarId),
         gt(googleCopyWrites.sendingUntil, now()),
       ),
-    );
-  if (onTheirWay.some((event) => !mayBeOnGoogle(event, true))) {
+    )
+    .limit(1);
+  if (onItsWay) {
     throw new Error("An event is still being written to the calendar.");
   }
   const { timeZone } = await getChapterSettings(db);
@@ -692,6 +716,57 @@ async function noteCopy(
   });
 }
 
+/** A write that's about to go out, and until when an earlier one there may still be on its way. */
+type Sending = { until: Date; earlier: Date | null };
+
+/** Notes that a write is about to go to this calendar. */
+async function noteSending(
+  db: Database,
+  eventId: string,
+  googleCalendarId: string,
+): Promise<Sending> {
+  const [before] = await db
+    .select({ until: googleCopyWrites.sendingUntil })
+    .from(googleCopyWrites)
+    .where(noteOf(eventId, googleCalendarId));
+  const until = new Date(now().getTime() + SENDING_MS);
+  await noteCopy(db, eventId, googleCalendarId, until);
+  return { until, earlier: before?.until ?? null };
+}
+
+/**
+ * Notes that a write is over. An earlier one Google never answered may still
+ * land, so its time stays, and a newer one's note is left to it.
+ */
+async function noteEnded(
+  db: Database,
+  eventId: string,
+  googleCalendarId: string,
+  { until, earlier }: Sending,
+  confirmed: boolean,
+) {
+  const own = and(
+    noteOf(eventId, googleCalendarId),
+    eq(googleCopyWrites.sendingUntil, until),
+  );
+  const stillGoing = earlier !== null && earlier > now();
+  if (confirmed && !stillGoing) {
+    await db.delete(googleCopyWrites).where(own);
+  } else {
+    await db
+      .update(googleCopyWrites)
+      .set({ sendingUntil: stillGoing ? earlier : null })
+      .where(own);
+  }
+}
+
+/** Unless Google never answered, nothing is still on its way. */
+const hasEnded = (error: unknown) =>
+  error instanceof GoogleRequestFailed ||
+  error instanceof GoogleUnavailable ||
+  error instanceof GoogleBadResponse ||
+  error instanceof Waiting;
+
 const notSending = () =>
   or(
     isNull(googleCopyWrites.sendingUntil),
@@ -735,13 +810,9 @@ async function sendTo(
   send: () => Promise<Written | void>,
 ): Promise<Ready> {
   const { googleCalendarId } = place;
-  await noteCopy(
-    db,
-    eventId,
-    googleCalendarId,
-    new Date(now().getTime() + SENDING_MS),
-  );
+  const sending = await noteSending(db, eventId, googleCalendarId);
   let mayBeGoing = false;
+  let confirmed = false;
   try {
     const [event] = await db
       .select()
@@ -768,23 +839,15 @@ async function sendTo(
     const written = await send();
     await recordCopy(db, eventId, googleCalendarId);
     if (written) await rememberWrite(db, eventId, written);
-    await db.delete(googleCopyWrites).where(noteOf(eventId, googleCalendarId));
+    mayBeGoing = false;
+    confirmed = true;
     return "ready";
   } catch (error) {
-    // Unless Google never answered, nothing is still on its way.
-    mayBeGoing &&= !(
-      error instanceof GoogleRequestFailed ||
-      error instanceof GoogleUnavailable ||
-      error instanceof GoogleBadResponse ||
-      error instanceof Waiting
-    );
+    mayBeGoing &&= !hasEnded(error);
     throw error;
   } finally {
     if (!mayBeGoing) {
-      await db
-        .update(googleCopyWrites)
-        .set({ sendingUntil: null })
-        .where(noteOf(eventId, googleCalendarId));
+      await noteEnded(db, eventId, googleCalendarId, sending, confirmed);
     }
   }
 }
@@ -980,11 +1043,10 @@ async function syncOnce(
       // again.
       if (!still || still.cancelledAt) return true;
       if (!isCurrent(still)) return false;
-      if (!before.told) {
-        const written = await updateCopy(db, deps, current, before.body);
-        if (written) await rememberWrite(db, eventId, written);
-      }
-      told = true;
+      // With no copy there anymore, the guests hear of it from the one made next.
+      told =
+        before.told ||
+        (await updateCopy(db, deps, eventId, current, before.body));
     }
     const moved = await sendTo(
       db,
@@ -1058,19 +1120,30 @@ async function replaceCopy(
   return writtenAs(body, answer);
 }
 
-/** Replaces a copy that's there, and makes none when it isn't. */
+/**
+ * Replaces a copy that's there, telling its guests, and makes none when it
+ * isn't. Answers whether it was there.
+ */
 async function updateCopy(
   db: Database,
   deps: Deps,
+  eventId: string,
   googleCalendarId: string,
   body: InvitingBody,
-): Promise<Written | null> {
+): Promise<boolean> {
+  const sending = await noteSending(db, eventId, googleCalendarId);
   try {
-    return await replaceCopy(db, deps, googleCalendarId, body, true);
+    const written = await replaceCopy(db, deps, googleCalendarId, body, true);
+    await rememberWrite(db, eventId, written);
   } catch (error) {
+    if (hasEnded(error)) {
+      await noteEnded(db, eventId, googleCalendarId, sending, false);
+    }
     if (!isGone(error)) throw error;
-    return null;
+    return false;
   }
+  await noteEnded(db, eventId, googleCalendarId, sending, true);
+  return true;
 }
 
 /** Moves the event's copy, guests and all, from one calendar to another. */

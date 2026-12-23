@@ -11,10 +11,12 @@ import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import type { AnnouncementAudience } from "@/lib/announcements";
 import type { RequirementColor } from "@/lib/requirement-colors";
+import { CHANGED_MEANWHILE } from "@/lib/event-changes";
 import { includedWith, typeLine } from "@/lib/included-types";
 import { cn, within15s } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
@@ -41,6 +43,9 @@ type Change = {
   lose: Person[];
   signedUp: Person[];
   google: "private" | "public" | null;
+  /** Once it's public: events only some people see in HQ, and ones that stay hidden. */
+  onlySomeInHq: number;
+  stayHidden: number;
 };
 type Deleting = {
   eventCount: number;
@@ -148,6 +153,8 @@ export function CalendarForm({
   const [saving, setSaving] = useState(false);
   const [change, setChange] = useState<Change | null>(null);
   const [allLosing, setAllLosing] = useState(false);
+  /** What the confirmation said wasn't true anymore, so it says it again. */
+  const [askedAgain, setAskedAgain] = useState(false);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   /** The delete dialog's details are loading. */
   const [asking, setAsking] = useState(false);
@@ -224,8 +231,7 @@ export function CalendarForm({
     return found;
   }
 
-  async function save() {
-    setChange(null);
+  async function save(asked: Change | null = null) {
     setSaving(true);
     try {
       const fields = { name: name.trim(), color, audience: audience() };
@@ -238,7 +244,17 @@ export function CalendarForm({
       };
       const result = await within15s(
         base
-          ? changeCalendar({ calendarId: id, ...changes })
+          ? changeCalendar({
+              calendarId: id,
+              ...changes,
+              ...(asked && {
+                asked: {
+                  ...asked,
+                  lose: asked.lose.map((p) => p.memberId),
+                  signedUp: asked.signedUp.map((p) => p.memberId),
+                },
+              }),
+            })
           : subscribed?.add
             ? subscribe({
                 id,
@@ -260,6 +276,8 @@ export function CalendarForm({
           setBase((b) => b && { ...b, ...changes });
           toast.success("Saved.");
         }
+      } else if (result.error === "invalid-input" && result.fieldErrors.asked) {
+        return void (await ask(true));
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
         setErrors({ name: f.name?.[0], audience: f.audience?.[0] });
@@ -267,7 +285,42 @@ export function CalendarForm({
       } else {
         throw new Error(result.error);
       }
+      setChange(null);
     } catch {
+      setChange(null);
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't save the calendar. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /**
+   * Asks about a change to who can see it, or saves it when there's nothing to
+   * ask. `again` when HQ changed since they were asked.
+   */
+  async function ask(again = false) {
+    setSaving(true);
+    try {
+      const said = await within15s(
+        askAudienceChange({ calendarId: id, audience: audience() }),
+        { read: true },
+      );
+      if (!said.ok) {
+        if (said.error !== "invalid-input") throw new Error(said.error);
+        setChange(null);
+        setErrors({ audience: said.fieldErrors.audience?.[0] });
+        return;
+      }
+      // Nobody loses it and Google stays as it is: nothing to ask.
+      if (!said.data.lose.length && !said.data.google) {
+        return void (await save(said.data));
+      }
+      setAllLosing(false);
+      setAskedAgain(again);
+      setChange(said.data);
+    } catch {
+      setChange(null);
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the calendar. Try again.");
     } finally {
@@ -286,29 +339,8 @@ export function CalendarForm({
     }
     if (found.audience) return;
     // Only a change to who can see it is asked about.
-    if (!base || sameAudience(audience(), base.audience)) return void save();
-    setSaving(true);
-    try {
-      const said = await within15s(
-        askAudienceChange({ calendarId: id, audience: audience() }),
-        { read: true },
-      );
-      setSaving(false);
-      if (!said.ok) {
-        if (said.error !== "invalid-input") throw new Error(said.error);
-        setErrors({ audience: said.fieldErrors.audience?.[0] });
-        return;
-      }
-      // Nobody loses it and Google stays as it is: nothing to ask.
-      if (said.data.lose.length || said.data.google) {
-        setAllLosing(false);
-        setChange(said.data);
-      } else void save();
-    } catch {
-      setSaving(false);
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the calendar. Try again.");
-    }
+    if (!base || sameAudience(audience(), base.audience)) await save();
+    else await ask();
   }
 
   async function openDelete() {
@@ -541,7 +573,10 @@ export function CalendarForm({
 
       {footer}
 
-      <Dialog open={change !== null} onOpenChange={() => setChange(null)}>
+      <Dialog
+        open={change !== null}
+        onOpenChange={() => !saving && setChange(null)}
+      >
         <DialogContent
           title={`Change who can see ${title}?`}
           description={
@@ -556,14 +591,25 @@ export function CalendarForm({
           footer={
             <>
               <DialogClose asChild>
-                <Button>Cancel</Button>
+                <Button disabled={saving}>Cancel</Button>
               </DialogClose>
-              <Button variant="primary" busy={saving} onClick={save}>
+              <Button
+                variant="primary"
+                busy={saving}
+                onClick={() => void save(change)}
+              >
                 Save changes
               </Button>
             </>
           }
         >
+          {askedAgain && (
+            // The words forms use for this; their place here isn't in the
+            // design yet.
+            <Flash variant="danger" className="mb-3">
+              {CHANGED_MEANWHILE}
+            </Flash>
+          )}
           {losing.length > 0 && (
             <ul className="overflow-hidden rounded-md border border-border-default">
               {(allLosing ? losing : losing.slice(0, SHOWN)).map((p) => (
@@ -591,8 +637,15 @@ export function CalendarForm({
             <p className="mt-3">
               {change.google === "private"
                 ? "It becomes private in Google, so its public link and its events' public links stop working."
-                : // Placeholder copy, not yet worded by the designer.
-                  "It becomes public in Google: anyone with its link can see its events, past ones included. Events that came from another calendar only some people can see stay off it."}
+                : [
+                    "People outside the chapter can then see its events on Google too, past ones included: each one's title, time, place and description.",
+                    change.onlySomeInHq > 0 &&
+                      `That includes ${plural(change.onlySomeInHq, "event")} only some people can see in HQ.`,
+                    change.stayHidden > 0 &&
+                      `${plural(change.stayHidden, "event")} that came from another calendar only some people can see ${change.stayHidden === 1 ? "stays" : "stay"} hidden from them.`,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
             </p>
           )}
         </DialogContent>

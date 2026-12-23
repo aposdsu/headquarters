@@ -1507,4 +1507,46 @@ describe("Who Google emails when an event moves between calendars", () => {
     );
     expect(first?.query.sendUpdates).toBe("all");
   });
+
+  for (const [how, lose] of [
+    ["gone altogether", (w: World) => w.api.remove(w.googleId)],
+    [
+      "kept as cancelled",
+      (w: World) => w.api.edit(w.googleId, { status: "cancelled" }),
+    ],
+  ] as const) {
+    it(`Confirm an event whose Google copy was deleted by hand, ${how}, is made again on the public calendar and emails its guests once`, async () => {
+      const { w, open, save } = await invitedWorld();
+      lose(w);
+      const emailed: typeof w.api.calls = [];
+      vi.stubGlobal("fetch", (async (
+        input: RequestInfo | URL,
+        init?: RequestInit,
+      ) => {
+        // The fake records a call as it receives it.
+        const at = w.api.calls.length;
+        const answer = await w.api.fetch(input, init);
+        const call = w.api.calls[at]!;
+        if (
+          answer.ok &&
+          call.method !== "GET" &&
+          call.body?.attendees &&
+          call.query.sendUpdates === "all"
+        )
+          emailed.push(call);
+        return answer;
+      }) as typeof fetch);
+
+      await save({ calendarId: open, choseEveryone: true });
+      await deliverAll(w);
+
+      const copy = w.api.calendar("Open")!.events.get(w.googleId);
+      expect(copy).toBeDefined();
+      expect(copy!.status).not.toBe("cancelled");
+      expect((copy!.attendees as Row[]).map((a) => a.email)).toEqual([
+        "sam@example.com",
+      ]);
+      expect(emailed).toHaveLength(1);
+    });
+  }
 });
