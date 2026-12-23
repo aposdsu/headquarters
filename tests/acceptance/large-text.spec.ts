@@ -14,6 +14,7 @@ import {
   accountTypes,
   blogPosts,
   calendars,
+  events,
   storedFiles,
 } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
@@ -61,7 +62,7 @@ import {
 } from "./large-text-helpers";
 import { lineCount, sidewaysScroll } from "./layout-helpers";
 import { makeMember as makeNotified } from "./notifications-helpers";
-import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import { makeAccountType, makeMany, makeMember, tag } from "./roster-helpers";
 import {
   chooseFile,
   columnSelect,
@@ -72,6 +73,7 @@ import {
   openImport,
 } from "./people-import-helpers";
 import { addFilter, pickSetting, showColumns } from "./report-builder-helpers";
+import { membersReport } from "./reports-helpers";
 import { openSearch, result } from "./search-helpers";
 import { seedFile, seedFolder } from "./shared-files-helpers";
 import { memberIdOf, seedSubscribed } from "./subscribed-calendar-helpers";
@@ -3254,6 +3256,32 @@ const appBarBottom = (page: Page) =>
     .locator("[data-app-bar]")
     .evaluate((el) => el.getBoundingClientRect().bottom);
 
+/**
+ * Tabs on from a control, scrolls until the control is 30px under the app bar
+ * and Tabs back to it, which has to bring all of it out from under the bar.
+ */
+async function expectShiftTabStopsBelowAppBar(control: Locator, what: string) {
+  const page = control.page();
+  const top = () => control.evaluate((el) => el.getBoundingClientRect().top);
+  await control.focus();
+  await page.keyboard.press("Tab");
+  await expect(control).not.toBeFocused();
+  const bar = await appBarBottom(page);
+  await control.evaluate(
+    (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
+    bar - 30,
+  );
+  expect(await top(), `set-up: ${what} starts under the bar`).toBeLessThan(
+    bar - 20,
+  );
+  await page.keyboard.press("Shift+Tab");
+
+  await expect(control).toBeFocused();
+  await expect
+    .poll(top, { message: `${what} is wholly under the app bar` })
+    .toBeGreaterThanOrEqual(bar - 1);
+}
+
 /** Following a link to part of a page scrolls it up to just under the app bar. */
 async function expectScrolledBelowAppBar(target: Locator, what: string) {
   const page = target.page();
@@ -3308,26 +3336,7 @@ test("Confirm on a phone at 200%, Shift+Tab back to a file stops it wholly under
       .getByRole("link", { name: new RegExp(`Paper \\d ${t}`) })
       .filter({ visible: true })
       .nth(2);
-    const top = () => file.evaluate((el) => el.getBoundingClientRect().top);
-
-    // On to the next control, scroll until the file is under the bar, and back.
-    await file.focus();
-    await on.keyboard.press("Tab");
-    await expect(file).not.toBeFocused();
-    const bar = await appBarBottom(on);
-    await file.evaluate(
-      (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
-      bar - 30,
-    );
-    expect(await top(), "set-up: the file starts under the bar").toBeLessThan(
-      bar - 20,
-    );
-    await on.keyboard.press("Shift+Tab");
-
-    await expect(file).toBeFocused();
-    await expect
-      .poll(top, { message: "the file is wholly under the app bar" })
-      .toBeGreaterThanOrEqual(bar - 1);
+    await expectShiftTabStopsBelowAppBar(file, "the file");
   } finally {
     await large.close();
   }
@@ -3376,6 +3385,107 @@ test("Confirm on a phone at 200%, a link to a section of the help page shows its
       large.page.locator("#signing-up"),
       "the section's heading",
     );
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, Shift+Tab back to a decision stops it wholly under an app bar made taller by an event's long name", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const event = await endedEvent(await execMemberId());
+  // The back link names the event.
+  const name = `Spring service day at the food bank ${t}`;
+  await getDb()
+    .update(events)
+    .set({ title: name })
+    .where(eq(events.id, event.id));
+  const large = await largePhone(SEEDED.exec);
+  try {
+    const on = large.page;
+    await on.goto(`/events/${event.id}/close`);
+    await enlarge(on, "browser");
+    await expect(
+      on.locator("[data-app-bar]").getByRole("link", { name }),
+    ).toBeVisible();
+    await expectTallAppBar(on);
+    // The second person's, so there's someone above and below.
+    const decision = main(on)
+      .getByLabel(/^Decision for /)
+      .filter({ visible: true })
+      .nth(1)
+      .getByRole("radio")
+      .first();
+    await expectShiftTabStopsBelowAppBar(decision, "the decision");
+  } finally {
+    await large.close();
+  }
+});
+
+/** The box of the row that sticks on a phone and holds this. */
+const stuckRow = (part: Locator) =>
+  part.evaluate((el) => {
+    let at: Element = el;
+    while (getComputedStyle(at).position !== "sticky") {
+      if (!at.parentElement) throw new Error("it is in no sticky row");
+      at = at.parentElement;
+    }
+    const { top, bottom } = at.getBoundingClientRect();
+    return { top, bottom };
+  });
+
+test("Confirm on a phone at normal size and 200%, a long report's view switch and count stick one under the other, below the app bar", async ({
+  context,
+  page,
+}) => {
+  skipUnlessPhone(page);
+  test.slow();
+  const mark = tag();
+  const viewer = await officer(`Stuck${mark}`, "view-reports");
+  const type = await makeAccountType(`Stuck type ${mark}`);
+  const listed = `Held${mark}`;
+  await makeMany(listed, 30, type.id);
+  const report = await membersReport(viewer, listed);
+
+  const check = async (on: Page, size: string) => {
+    await expect(
+      main(on).getByRole("link", { name: new RegExp(listed) }),
+    ).toHaveCount(30);
+    // Half way down, well past where both rows start to stick.
+    await on.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight / 2),
+    );
+    expect(await on.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+    await expect(async () => {
+      const bar = await appBarBottom(on);
+      const views = await stuckRow(
+        main(on).getByRole("radiogroup", { name: "View" }),
+      );
+      const count = await stuckRow(
+        main(on).getByRole("heading", { name: "30 members" }),
+      );
+      expect(views.top, `${size}: the switch`).toBeGreaterThanOrEqual(bar - 1);
+      expect(count.top, `${size}: the count`).toBeGreaterThanOrEqual(
+        views.bottom - 1,
+      );
+      expect(
+        count.top - views.bottom,
+        `${size}: the gap between the two`,
+      ).toBeLessThanOrEqual(2);
+    }).toPass({ timeout: 5000 });
+  };
+
+  await signIn(context, viewer.email);
+  await page.goto(`/reports/${report}`);
+  await check(page, "normal size");
+
+  const large = await largePhone(viewer.email);
+  try {
+    await large.page.goto(`/reports/${report}`);
+    await enlarge(large.page, "browser");
+    await check(large.page, "200%");
   } finally {
     await large.close();
   }
