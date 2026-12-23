@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { TZ, daysAhead } from "./announcements-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { tag } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -14,6 +16,10 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // table: "Rows per page" (25, 50 or 100), "1–50 of 120", "Previous" and "Next",
 // kept as ?page=2 and ?size=25. A phone given ?page=3 still shows from the newest
 // email, and a page past the last shows the last.
+//
+// Also here: an email's page while Gmail takes no more email. That hold is one
+// rate_limit row for the whole chapter, which every send and the System page
+// read, so it can only be planted with nothing else running.
 
 needsDatabase();
 
@@ -213,4 +219,72 @@ test("Confirm a Sent list address past the last page shows a desktop the last pa
   await expect(
     main(page).getByRole("button", { name: "Previous", exact: true }),
   ).toBeEnabled();
+});
+
+test("Confirm an email held by Gmail's daily limit says how many are left and the day and time HQ sends them, never tomorrow", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await officerWith("email-a-group");
+  const id = randomUUID();
+  const key = `group-email:${id}`;
+  // Tomorrow in the afternoon UTC: still ahead whenever the test runs.
+  const until = daysAhead(1);
+  until.setUTCHours(15, 0, 0, 0);
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...options })
+      .format(until)
+      .replace(/\s/g, " ");
+  const day = part({ weekday: "short", month: "short", day: "numeric" });
+  const time = part({ hour: "numeric", minute: "2-digit" });
+  const release = () =>
+    query("delete from rate_limit where key like 'gmail-limit:%'");
+
+  try {
+    await query(
+      `insert into group_emails
+         (id, sent_by_member_id, subject, body, recipient_count, skipped_bounced)
+       values ($1, $2, $3, '<p>Dues are due.</p>', 3, 0)`,
+      [id, sender.id, `Over the limit ${t}`],
+    );
+    // Claimed for a year, so no delivery takes it while the test reads it.
+    await query(
+      `insert into outbox (key, kind, payload, claimed_until)
+         values ($1, 'group-email', jsonb_build_object('id', $2::text),
+                 now() + interval '1 year')`,
+      [key, id],
+    );
+    // One copy went days ago and one was refused. The refused copy's own time
+    // is a later day, which the page doesn't go by.
+    await query(
+      `insert into email_sends (job_key, address, kind, sent_at, held_until)
+         values ($1, $2, 'group-email', now() - interval '3 days', null),
+                ($1, $3, 'group-email', null, $4)`,
+      [
+        key,
+        `sent-${t}@example.test`,
+        `held-${t}@example.test`,
+        daysAhead(3).toISOString(),
+      ],
+    );
+    await release();
+    await query(
+      `insert into rate_limit (id, key, count, last_request)
+         values ($1, 'gmail-limit:sending', 1, $2)`,
+      [randomUUID(), until.getTime()],
+    );
+
+    await signIn(page.context(), sender.email);
+    await page.goto(`/group-email/${id}`);
+    await expect(main(page)).toContainText("Gmail's daily limit was reached.");
+    await expect(main(page)).toContainText(
+      `HQ sends the other 2 on ${day} from ${time}. Nobody gets a second copy.`,
+    );
+    await expect(main(page)).not.toContainText(/tomorrow/i);
+    await shot(page, testInfo, "group-email-daily-limit");
+  } finally {
+    await release();
+    await query("delete from email_sends where job_key = $1", [key]);
+    await query("delete from outbox where key = $1", [key]);
+  }
 });

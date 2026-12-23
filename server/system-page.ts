@@ -16,6 +16,7 @@ import {
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
+import { emailsHeld } from "./email/limit.ts";
 import { emailsSentToday } from "./email/send.ts";
 import {
   loadGoogleStatus,
@@ -23,7 +24,6 @@ import {
   type AccountStatus,
 } from "./google/status.ts";
 import { googleKeyWorks, type GoogleAccount } from "./google/tokens.ts";
-import { cannotBeUsed } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
@@ -127,13 +127,18 @@ export function startSystemPage(deps: Deps) {
     // The chapter's own: another zone's midnight would count another day.
     const zone = await chapterZone;
     const day = startOfDay(new TZDate(readAt, zone));
-    return dayPace(
-      await emailsSentToday(db),
-      EMAILS_A_DAY,
-      day,
-      addDays(day, 1),
-      readAt,
-    );
+    // What Gmail itself says, which counts whatever HQ's own count is.
+    const held = await emailsHeld(db);
+    return {
+      ...dayPace(
+        await emailsSentToday(db),
+        EMAILS_A_DAY,
+        day,
+        addDays(day, 1),
+        readAt,
+      ),
+      ...(held && { held }),
+    };
   }).then((r) =>
     r ? { read: true as const, ...r } : { read: false as const },
   );
@@ -171,8 +176,8 @@ export function startSystemPage(deps: Deps) {
 
   const google = attempt(async () => {
     const accounts = await loadGoogleStatus(db, env);
-    const stopped = (["sending", "calendar"] as const).filter(
-      (a) => accounts[a].missingAccess || cannotBeUsed(accounts[a].state),
+    const held = (["sending", "calendar"] as const).filter(
+      (a) => accounts[a].waiting > 0,
     );
     return {
       read: true as const,
@@ -180,7 +185,7 @@ export function startSystemPage(deps: Deps) {
       waiting: {
         emails: accounts.sending.waiting,
         calendarChanges: accounts.calendar.waiting,
-        oldestAt: await oldestWaiting(db, stopped),
+        oldestAt: await oldestWaiting(db, held),
       },
     };
   }).then((r) => r ?? { read: false as const });
@@ -234,7 +239,11 @@ export function startSystemPage(deps: Deps) {
       database.read &&
         database.transfer.usedBytes >= database.transfer.limitBytes &&
         "transfer-used-up",
-      !emails.read ? "emails-unreadable" : emails.runsOutAt && "emails-run-out",
+      !emails.read
+        ? "emails-unreadable"
+        : emails.held
+          ? "emails-held"
+          : emails.runsOutAt && "emails-run-out",
       !jobs.read ? "jobs-unreadable" : jobs.runsOutAt && "jobs-run-out",
       !storage.read
         ? "storage-unreadable"

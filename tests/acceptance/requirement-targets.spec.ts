@@ -233,6 +233,8 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.exec);
+  // Opens the dialog six times, picking members in it, then the member's page.
+  test.slow();
   const w = await chapter();
   const id = await makeRequirement(page, `Service ${w.t}`, { [w.base]: "15" });
   const reason = `Studying abroad ${w.t}`;
@@ -289,6 +291,13 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
   await expect(
     page.getByText(new RegExp(`Saved\\. .*${w.a.lastName} owes 1h 30m\\.`)),
   ).toBeVisible();
+  // On phones the message lies over "Adjust a member", and it stays for as long
+  // as the pointer rests on it, which a finger doesn't. So the pointer is moved
+  // off, and the message goes by itself.
+  await page.mouse.move(0, 0);
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, {
+    timeout: 10_000,
+  });
 
   const row = MAIN(page)
     .getByText(reason)

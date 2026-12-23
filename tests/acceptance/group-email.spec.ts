@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { TZ, daysAhead } from "./announcements-helpers";
 import { loseAnswer } from "./lost-answer-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { pickerRow, searchIn } from "./member-filters-helpers";
@@ -904,63 +903,6 @@ test("Confirm the preview says nobody chosen can get the email, shows the office
     .poll(async () => (await dialog.innerText()).split(sender.email).length - 1)
     .toBe(1);
   await shot(page, testInfo, "group-email-preview-nobody");
-});
-
-test("Confirm an email held by Gmail's daily limit says how many are left and the day and time HQ sends them, never tomorrow", async ({
-  page,
-}, testInfo) => {
-  const t = tag();
-  const sender = await makeSender();
-  const type = await makeType(`Mailed${t}`);
-  const id = await plantEmail(sender.id, `Over the limit ${t}`, {
-    typeId: type.id,
-    recipients: 3,
-  });
-  const key = `group-email:${id}`;
-  // Tomorrow in the afternoon UTC: still ahead whenever the test runs.
-  const until = daysAhead(1);
-  until.setUTCHours(15);
-  const part = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...options })
-      .format(until)
-      .replace(/\s/g, " ");
-  const day = part({ weekday: "short", month: "short", day: "numeric" });
-  const time = part({ hour: "numeric", minute: "2-digit" });
-
-  try {
-    // Specs share the database and some run its queued work. A row claimed by
-    // another delivery is left alone, so this one is claimed for a year.
-    await query(
-      `insert into outbox (key, kind, payload, claimed_until)
-         values ($1, 'group-email', jsonb_build_object('id', $2::text),
-                 now() + interval '1 year')`,
-      [key, id],
-    );
-    // One copy went days ago, so it counts toward no day's sending now; one is
-    // held, and the third hasn't been tried.
-    await query(
-      `insert into email_sends (job_key, address, kind, sent_at, held_until)
-         values ($1, $2, 'group-email', now() - interval '3 days', null),
-                ($1, $3, 'group-email', null, $4)`,
-      [
-        key,
-        `sent-${t}@example.test`,
-        `held-${t}@example.test`,
-        until.toISOString(),
-      ],
-    );
-
-    await open(page, sender, `/group-email/${id}`);
-    await expect(main(page)).toContainText("Gmail's daily limit was reached.");
-    await expect(main(page)).toContainText(
-      `HQ sends the other 2 on ${day} from ${time}. Nobody gets a second copy.`,
-    );
-    await expect(main(page)).not.toContainText(/tomorrow/i);
-    await shot(page, testInfo, "group-email-daily-limit");
-  } finally {
-    await query("delete from email_sends where job_key = $1", [key]);
-    await query("delete from outbox where key = $1", [key]);
-  }
 });
 
 test("Confirm a skipped member who has since left the chapter is no longer listed under Skipped, the number skipped when it was sent stays, and the list says one more has left", async ({

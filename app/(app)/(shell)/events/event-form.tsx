@@ -1782,7 +1782,7 @@ function FormBody({
         )}
 
         {/* The top, full width: the title and the time line. */}
-        <div className="flex max-w-[640px] flex-col lg:max-w-none">
+        <div className="flex max-w-[640px] flex-col form-columns:max-w-none">
           <input
             id="event-title"
             aria-label="Title"
@@ -1890,7 +1890,7 @@ function FormBody({
           </div>
         </div>
 
-        <div className="mt-6 grid max-w-[640px] grid-cols-1 gap-8 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="mt-6 grid max-w-[640px] grid-cols-1 gap-8 form-columns:max-w-none form-columns:grid-cols-[minmax(0,1fr)_320px]">
           {/* The main column: Event details, and Find a time beside it. */}
           <div className="flex min-w-0 flex-col gap-4">
             {findTime && (
@@ -2351,7 +2351,7 @@ function FormBody({
                       description: c.description,
                     }))}
                     error={errors.reminder}
-                    className="md:max-w-[320px]"
+                    className="md:max-w-80"
                   />
                 )}
               </Field>

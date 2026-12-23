@@ -955,8 +955,8 @@ describe("an email Gmail won't take", () => {
   it.each([
     // It waits for an admin to connect the account again, so it's no failure.
     ["a permission", 403, "insufficientPermissions", 0],
+    ["the sign-in", 401, "authError", 0],
     ["the account", 400, "failedPrecondition", 1],
-    ["the sign-in", 401, "authError", 1],
   ])(
     "stops the batch when it's about %s",
     async (_what, status, reason, failed) => {

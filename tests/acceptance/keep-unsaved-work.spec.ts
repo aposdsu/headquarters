@@ -886,7 +886,7 @@ async function refusedWithPhoto(
   const photo = avatar(page).locator("img");
   const before = (await photo.getAttribute("src"))!;
   const expectKept = await refuseProfileSave(page);
-  return { photo, before, expectKept, initials: `P${lastName[0]}` };
+  return { me, photo, before, expectKept, initials: `P${lastName[0]}` };
 }
 
 test("Confirm a photo changed after a refused profile save shows the new photo, with what was typed kept", async ({
@@ -894,15 +894,23 @@ test("Confirm a photo changed after a refused profile save shows the new photo, 
   page,
   browser,
 }) => {
-  const { photo, before, expectKept } = await refusedWithPhoto(
+  const { me, photo, before, expectKept } = await refusedWithPhoto(
     context,
     page,
     browser,
   );
-  await savePickedPhoto(page, browser, /^Change photo$/);
+  try {
+    await savePickedPhoto(page, browser, /^Change photo$/);
 
-  await expect(photo).not.toHaveAttribute("src", before);
-  await expectKept();
+    await expect(photo).not.toHaveAttribute("src", before);
+    await expectKept();
+  } finally {
+    // The member had no photo before, and other tests list every member.
+    await sql(
+      "update stored_files set deleted_at = now() where kind = 'profile-photo' and belongs_to_id = $1",
+      [me.id],
+    );
+  }
 });
 
 test("Confirm a photo removed after a refused profile save shows the initials and no Remove photo, with what was typed kept", async ({
@@ -949,6 +957,6 @@ test("Confirm a sign-in email link sent after a refused profile save shows as wa
   await expect(
     dialog.getByText(`Waiting for Pat to confirm ${address}.`),
   ).toBeVisible();
-  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
   await expectKept();
 });

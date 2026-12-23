@@ -1517,11 +1517,24 @@ describe(
       expect(new Set(before.map((x) => x.memberId))).toEqual(
         new Set([ana.id, ben.id]),
       );
+      // The other task is due the same day, so its reminders have gone out
+      // too: one row of each kind for each member, and no more.
       const untouched = buttons(await rowsAbout(other));
-      expect(untouched.map((x) => x.actions)).toEqual([
-        ["mark-done"],
-        ["mark-done"],
-      ]);
+      const each = (rows: { memberId: unknown; kind: unknown }[]) =>
+        rows.map((x) => `${x.memberId} ${x.kind}`).sort();
+      expect(each(untouched)).toEqual(
+        each(
+          [ana, ben].flatMap((m) =>
+            ["task-added", "task-due", "task-overdue"].map((kind) => ({
+              memberId: m.id,
+              kind,
+            })),
+          ),
+        ),
+      );
+      for (const row of untouched) {
+        expect(row.actions, `${row.kind}`).toEqual(["mark-done"]);
+      }
 
       await w.changeTask(id, { how: "form" });
 
@@ -1712,6 +1725,106 @@ describe(
       await w.changeTask(id, { audience, how: "tick" });
       expect(await rowsOf(w, id, ana)).toEqual(ready);
       expect(await rowsOf(w, id, ben)).toEqual(ready);
+    });
+
+    /** A task for every member of the account type, with another left alone. */
+    async function twoTasks() {
+      const w = await world();
+      const ana = await w.member({ type: w.actives });
+      const ben = await w.member({ type: w.actives });
+      const audience = { accountTypeIds: [w.actives.id] };
+      const id = await w.madeTask({ audience });
+      expect((await w.remindAt(THREE_DAYS, `task-due:${id}`)).failed).toBe(
+        false,
+      );
+      const other = await w.madeTask({
+        title: "Another task",
+        audience: { memberIds: [ana.id, ben.id] },
+      });
+      return { w, ana, ben, id, other, audience };
+    }
+    /**
+     * Pressing either of Ana's rows about the task answers why it can't be
+     * done, ticks and records nothing, and leaves her no button for it.
+     */
+    async function expectGone(
+      { w, ana, ben, id, other }: Awaited<ReturnType<typeof twoTasks>>,
+      reason: string,
+    ) {
+      const before = await state(w);
+      const others = async () => [
+        await rowsOf(w, id, ben),
+        await rowsOf(w, other, ana),
+      ];
+      const kept = await others();
+      for (const kind of ["task-due", "task-added"]) {
+        expect(await press(w, id, ana, kind), kind).toMatchObject({
+          ok: true,
+          data: { gone: reason },
+        });
+        expect(await rowsOf(w, id, ana), kind).toEqual(none);
+      }
+      const after = await state(w);
+      expect(after.done).toEqual(before.done);
+      expect(after.audits).toBe(before.audits);
+      expect(await others()).toEqual(kept);
+    }
+
+    it("Confirm pressing Mark as done for a task that isn't the member's anymore, their account type having changed, says so and takes their buttons away", async () => {
+      const t = await twoTasks();
+      const { eq } = await load("drizzle-orm");
+      await t.w.db
+        .delete(t.w.s.memberAccountTypes)
+        .where(eq(t.w.s.memberAccountTypes.memberId, t.ana.id));
+      await expectGone(t, "not-for-you");
+    });
+
+    it("Confirm pressing Mark as done for a task that has closed says so and takes the member's buttons away", async () => {
+      const t = await twoTasks();
+      t.w.clock.pinClock(new Date("2027-06-01T15:00:00Z"));
+      await expectGone(t, "closed");
+    });
+
+    it("Confirm a button pressed from a page loaded before the task was deleted answers that it was deleted", async () => {
+      const t = await twoTasks();
+      expect(
+        await t.w.tasksActions.deleteTask(t.w.db, t.w.creator, { id: t.id }),
+      ).toMatchObject({ ok: true });
+      // Deleting already took everyone's buttons, so Ben has none to keep.
+      await expectGone(t, "deleted");
+    });
+
+    it("Confirm a button pressed from a page loaded before the task stopped reaching the member answers that it isn't for them", async () => {
+      const t = await twoTasks();
+      await t.w.changeTask(t.id, { audience: { memberIds: [t.ben.id] } });
+      await expectGone(t, "not-for-you");
+    });
+
+    it("Confirm a button pressed from a page loaded before the task became a form task answers that it changed", async () => {
+      const t = await twoTasks();
+      await t.w.insert(t.w.s.featureSwitches, {
+        name: "form-builder",
+        state: "everyone",
+      });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+      await t.w.changeTask(t.id, { audience: t.audience, how: "form" });
+      await expectGone(t, "changed");
+    });
+
+    it("Confirm a used button stays Marked as done after its task closes, and pressing it still answers ok without saying it's gone", async () => {
+      const t = await twoTasks();
+      expect(await press(t.w, t.id, t.ana, "task-added")).toMatchObject({
+        ok: true,
+      });
+      t.w.clock.pinClock(new Date("2027-06-01T15:00:00Z"));
+      const before = await state(t.w);
+      for (const kind of ["task-added", "task-due"]) {
+        const r = await press(t.w, t.id, t.ana, kind);
+        expect(r, kind).toMatchObject({ ok: true });
+        expect(r.data?.gone, kind).toBeUndefined();
+        expect(await rowsOf(t.w, t.id, t.ana), kind).toEqual(used);
+      }
+      expect(await state(t.w)).toEqual(before);
     });
 
     it("Confirm the day after a task is due, members who still haven't done it are told it is overdue, once, and members who did it since are not", async () => {

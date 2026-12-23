@@ -188,7 +188,7 @@
     var d = isD(ctx), two = ctx.size !== 'phone', s = st.state || 'sent', sending = s !== 'sent', e = EMAILS[0];
     var sub = '<div class="t-small muted" style="margin-top:4px">Sent by <b style="color:var(--fg-default)">' + esc(SENDER.name) + '</b> · Mon, Mar 15 at 4:12 PM</div>';
     var lbl = '<div class="labels" style="margin-top:8px">' + (sending ? U.lbl('attention', 'Sending') : U.lbl('success', 'Sent')) + '</div>';
-    var flash = s === 'limit' ? U.flash('attention', 'Gmail’s daily limit was reached.', 'HQ sends the other 42 on Tue, Mar 16 from 8:00 AM. Nobody gets a second copy.')
+    var flash = s === 'limit' ? U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'HQ tries again at 3:15 PM, and sends the other 42 once Gmail takes them. Nobody gets a second copy.')
       : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once the Google connection works again. Admins see this on the System page.')
       : st.already ? U.flash('attention', 'Your first try did go out.', 'What you changed after it wasn’t sent.') : '';
     var sentFact = sending
@@ -200,7 +200,7 @@
     var skipped = st.noskip ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Skipped', counter: st.later ? 3 : 2, body: '<div class="row t-small muted" style="display:block">' + (st.later ? 'HQ didn’t send to these members. Once their address works, email them yourself.' : 'Their email bounces, so HQ didn’t send to them. Once their address works, email them yourself.') + '</div>' +
       // The label shares the name's line; the address gets the row's full width under it and breaks anywhere rather than being cut.
       // The list is who was skipped then: a corrected address changes the person's label, never takes them off.
-      (st.later ? ['gl', 'nw', 'zm'] : ['gl', 'nw']).map(function (id) { var m = D.member(id), fixed = st.later && id === 'nw', none = id === 'zm'; return '<div class="row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="cm-etitle"><div class="row-title">' + esc(U.name(m)) + '</div>' + (fixed ? U.lbl('success', 'Address corrected') : none ? U.lbl('', 'No email') : U.lbl('danger', 'Email bounces')) + '</div>' + (none ? '' : '<div class="row-meta cm-addr">' + esc(fixed ? m.email : m.email.replace('.edu', id === 'gl' ? '' : '.ed')) + '</div>') + '</div></div>'; }).join('') +
+      (st.later ? ['gl', 'nw', 'zm'] : ['gl', 'nw']).map(function (id) { var m = D.member(id), fixed = st.later && id === 'nw', none = id === 'zm'; return '<div class="row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="cm-etitle"><div class="row-title">' + esc(U.name(m)) + '</div>' + (fixed ? U.lbl('success', 'Address works') : none ? U.lbl('', 'No email') : U.lbl('danger', 'Email bounces')) + '</div>' + (none ? '' : '<div class="row-meta cm-addr">' + esc(fixed ? m.email : m.email.replace('.edu', id === 'gl' ? '' : '.ed')) + '</div>') + '</div></div>'; }).join('') +
       '<a class="row row-link" href="#" data-act="rsm:members:tab=members|qBounce=true|fStatus=|fPos=|fCls=|fLast=|q2fa=false|frows="><div class="row-main"><div class="row-title" style="font-weight:400;color:var(--link)">Correct them in Membership</div></div>' + I('chevron-right', 16, 'chev') + '</a>' }) + '</div>';
     var title = '<h1 class="t-page">' + esc(e.s) + '</h1>';
     var body;
@@ -439,6 +439,9 @@
           kind: [o.kind[1], 'Choose another file', 'af:up:' + r],
           stopped: ['The upload stopped. Try again.', 'Try again', 'af:up:' + r + ':resume'],
           gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', 'af:up:' + r],
+          full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room. You can attach a link instead.', null, null],
+          busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
+          lost: ['HQ can’t upload files right now. Ask an admin to reconnect the files account in Settings. You can attach a link instead.', null, null],
           nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead.', null, null]
         };
         var pr = PROB[u];
@@ -842,6 +845,9 @@
       kind: ['HQ takes PDFs, images, and Word, Excel and PowerPoint files.', 'Choose another file', again],
       stopped: ['The upload stopped. Try again.', 'Try again', 'fup:resume'],
       gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
+      full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
+      busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', again],
+      lost: ['HQ can’t upload files right now. Ask an admin to reconnect the files account in Settings.', null, null],
       nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
     };
     var p = PROB[u], body, buttons;

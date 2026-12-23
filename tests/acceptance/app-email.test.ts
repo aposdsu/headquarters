@@ -21,9 +21,11 @@
 //       row stays pending. With no sending address set or no connection the
 //       email waits: no record of it, and no failed attempt.
 //     emailsSentToday(db): Promise<number>   sent today, in the chapter's zone.
-// A daily-limit refusal (403 dailyLimitExceeded, or 429 "Daily user sending
-// limit exceeded") must not be tried again the same day, and is tried again
-// after the day ends. How is up to the code.
+// After a daily-limit refusal (403 dailyLimitExceeded, or 429 "Daily user
+// sending limit exceeded") every email waits, with no failed attempt, and Gmail
+// is asked again at a later quarter hour: 15 minutes on when it gave no time.
+// A password reset not tried yet still gets one try at once, and once an email
+// goes through everything waiting is sent.
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeGoogle, type FakeGoogle } from "./fake-google.ts";
@@ -47,7 +49,6 @@ afterEach(async () => {
 });
 
 const NOW = new Date("2027-02-10T20:00:00Z");
-const NEXT_DAY = new Date(NOW.getTime() + 25 * 60 * 60 * 1000);
 const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const SENDING = "notifications@example.test";
 const CONTACT = "contact@example.test";
@@ -217,7 +218,10 @@ async function world(settings: Record<string, unknown> = {}) {
   }) as typeof globalThis.fetch;
   const deps = { fetch, sleep: async () => {}, env };
 
+  const { retryHeldEmails } = await load("@root/server/email/limit.ts");
   const handlers = {
+    // Booked when emails are held, for the time to ask Gmail again.
+    "email-limit-retry": retryHeldEmails,
     "test-email": ({
       payload,
       step,
@@ -244,7 +248,10 @@ async function world(settings: Record<string, unknown> = {}) {
   };
   const deliver = () => outbox.processOutbox(db, handlers);
   const outboxRows = async () =>
-    (await db.select().from(s.outbox)) as { doneAt: Date | null }[];
+    (await db.select().from(s.outbox)) as {
+      key: string;
+      doneAt: Date | null;
+    }[];
   const sent = () => accepted.map((body) => parse(decodeRaw(body)));
   const sentTo = () => sent().map((m) => addrs(m.h.to)[0]);
   const build = async (e: Email) =>
@@ -452,32 +459,47 @@ describe("Gmail's daily limit", () => {
   } as const;
 
   it.each(Object.entries(refusals))(
-    "Confirm a message Gmail refuses for the daily limit (%s) is not sent again that day and is tried again the next day",
+    "Confirm a message Gmail refuses for the daily limit (%s) waits for the next try, a password reset still gets its own, and everything goes once one is accepted",
     async (_name, refusal) => {
       const w = await world();
+      const asked = () => w.google.calls.filter((c) => c.url === SEND).length;
       w.google.respond(SEND, refusal);
       await w.queue("email-1", [email("pat@example.test")]);
 
-      await w.deliver();
-      const callsAfterRefusal = w.google.calls.length;
-      expect(callsAfterRefusal).toBeGreaterThan(0);
+      expect(await w.deliver()).toMatchObject({ failed: 0 });
+      expect(asked()).toBe(1);
       expect(await w.send.emailsSentToday(w.db)).toBe(0);
-      expect((await w.outboxRows())[0].doneAt).toBeNull();
 
-      // Later the same day: Gmail isn't asked again.
+      // Before the next try Gmail isn't asked again.
+      w.clock.pinClock(new Date("2027-02-10T20:14:00Z"));
       await w.deliver();
-      expect(w.google.calls.length).toBe(callsAfterRefusal);
+      expect(asked()).toBe(1);
 
-      // The next day, with Gmail accepting again, it goes out once.
+      // At the next quarter hour it is, and is refused once more.
+      w.clock.pinClock(new Date("2027-02-10T20:15:00Z"));
+      expect(await w.deliver()).toMatchObject({ failed: 0 });
+      expect(asked()).toBe(2);
+      const rows = await w.outboxRows();
+      expect(rows.find((r) => r.key === "email-1")).toMatchObject({
+        doneAt: null,
+        attempts: 0,
+      });
+
+      // While emails wait, a password reset is tried at once. It goes
+      // through, so the one that waited goes too, ahead of its next try.
       w.google.respond(SEND, OK);
-      w.clock.pinClock(NEXT_DAY);
+      w.clock.pinClock(new Date("2027-02-10T20:16:00Z"));
+      await w.queue("reset-1", [
+        email("sam@example.test", { kind: "password-reset-email" }),
+      ]);
       await w.deliver();
-      expect(w.sentTo()).toEqual(["pat@example.test"]);
-      expect(await w.send.emailsSentToday(w.db)).toBe(1);
-      expect((await w.outboxRows())[0].doneAt).not.toBeNull();
-
+      expect(w.sentTo()).toContain("sam@example.test");
       await w.deliver();
-      expect(w.sentTo()).toEqual(["pat@example.test"]);
+      expect(w.sentTo().sort()).toEqual([
+        "pat@example.test",
+        "sam@example.test",
+      ]);
+      expect((await w.outboxRows()).every((r) => r.doneAt !== null)).toBe(true);
     },
   );
 });

@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense, type ComponentProps, type ReactNode } from "react";
 import { Meter, MeterUnreadable } from "@/components/meter";
 import { Flash } from "@/components/ui/flash";
@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { mayManageGoogle } from "@/server/google/guard";
+import { askForHeldWork } from "@/server/google/status";
 import type { GoogleAccount } from "@/server/google/tokens";
 import {
   ASK_SYSTEM_ADMIN,
@@ -127,6 +128,10 @@ async function Boxes() {
   // Read when asked for, not when the app is built.
   await connection();
   const readings = startSystemPage({ db: getDb() });
+  after(async () => {
+    const google = await readings.google;
+    if (google.read) await askForHeldWork(getDb(), google.accounts);
+  });
   const access = await getRequestAccess();
   // The system admin's login isn't a member's.
   const viewer = !access
@@ -316,6 +321,14 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         };
       case "database-unreadable":
         return { href: "#database", text: "Couldn't read database hours" };
+      case "emails-held":
+        return {
+          href: "#email",
+          text:
+            emails.read && emails.held
+              ? `Emails paused until ${time(emails.held.nextTry)}`
+              : "Emails paused",
+        };
       case "emails-run-out":
         return {
           href: "#email",
@@ -537,6 +550,28 @@ async function Emails({ readings }: { readings: Readings }) {
   const emails = await readings.emails;
   if (!emails.read) {
     return <Unreadable name="Emails sent today" service="Gmail" />;
+  }
+  if (emails.held) {
+    const { kind, nextTry } = emails.held;
+    const again = formatChapterTime(nextTry, await readings.timeZone, "h:mm a");
+    const figures = `${count(emails.used)} of ${count(emails.limit)}`;
+    // Placeholder copy, not yet worded by the designer.
+    return (
+      <Meter
+        name="Emails sent today"
+        figures={figures}
+        spoken={figures}
+        used={emails.used}
+        limit={emails.limit}
+        limitReached
+        note={`HQ tries again at ${again}`}
+        extra={
+          kind === "project"
+            ? "The daily limit set for HQ in Google Cloud is reached. The system admin can raise it there."
+            : "Gmail isn't taking more email for now. That can last several hours."
+        }
+      />
+    );
   }
   return (
     <DailyMeter

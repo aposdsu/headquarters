@@ -1,4 +1,5 @@
 import { Client, Receiver } from "@upstash/qstash";
+import { createErrorClient } from "../errors.ts";
 import type { QStashSchedules } from "./sweep-schedule.ts";
 
 // QStash calls HQ back to carry out background work. This is
@@ -15,6 +16,18 @@ export type QStashClient = {
   /** True when the request really came from QStash. Leaves the body unread. */
   verify(request: Request): Promise<boolean>;
 };
+
+/** Every message will be refused until someone changes the token. */
+export class QStashRefusedToken extends Error {
+  constructor() {
+    super(
+      "QStash refused HQ's token (401). QSTASH_TOKEN is missing or wrong: copy it again from Upstash.",
+    );
+    this.name = "QStashRefusedToken";
+  }
+}
+
+let tokenReported = false;
 
 /** HQ's address followed by `path`, the way QStash is told to call it. */
 export function appUrl(path: string): string {
@@ -59,8 +72,8 @@ export function getQStash(): QStashClient | null {
   return {
     async publish({ url, body, delaySeconds, deduplicationId }) {
       // Whole seconds, rounded up so QStash never calls before the slot.
-      // One try with a timeout: if QStash is slow or down, the work stays in
-      // the outbox for the next delivery or the daily sweep.
+      // One try with a timeout: if QStash is slow or down, HQ delivers the
+      // work itself (deliverSoon).
       const response = await fetch(`${QSTASH_URL}/v2/publish/${url}`, {
         method: "POST",
         headers: {
@@ -76,6 +89,15 @@ export function getQStash(): QStashClient | null {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(5_000),
       });
+      if (response.status === 401) {
+        const error = new QStashRefusedToken();
+        // Once, however much work is handed over before it's put right.
+        if (!tokenReported)
+          createErrorClient(process.env).captureException(error);
+        tokenReported = true;
+        throw error;
+      }
+      tokenReported = false;
       if (!response.ok) {
         throw new Error(`QStash refused the message (${response.status}).`);
       }
