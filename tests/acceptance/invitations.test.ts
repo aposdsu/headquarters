@@ -1010,13 +1010,13 @@ describe("Telling the old address that an invitation has moved", () => {
         .mails()
         .filter(
           (m: any) =>
-            m.h.subject === "Your APO HQ invitation is going to a new address",
+            m.h.subject === "Your APO App invitation is going to a new address",
         );
       expect(notices).toHaveLength(1);
       expect(notices[0]!.to).toBe("liam.patel@example.test");
       const text = notices[0]!.text.replace(/\s+/g, " ");
       expect(text).toMatch(
-        /Priya Raman changed the address your invitation to join APO HQ goes to, to \S*•+\S*@example\.test\. The link sent to this address no longer works\./,
+        /Priya Raman changed the address your invitation to join APO App goes to, to \S*•+\S*@example\.test\. The link sent to this address no longer works\./,
       );
       expect(text).toContain("If you didn't expect this, talk to an officer.");
       expect(text).not.toContain("moved@example.test");
@@ -1063,7 +1063,7 @@ describe("Telling the old address that an invitation has moved", () => {
   });
 });
 
-const MOVED_SUBJECT = "Your APO HQ invitation is going to a new address";
+const MOVED_SUBJECT = "Your APO App invitation is going to a new address";
 const noticesTo = (w: World) =>
   w
     .mails()

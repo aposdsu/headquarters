@@ -871,7 +871,7 @@ describe("who the footer says it went to", SLOW, () => {
     await w.send({ audience: w.to({ accountTypeIds: [actives.id] }) });
     for (const part of await footers(w)) {
       expect(part).toContain(
-        "sent this to Actives, Half actives through APO HQ",
+        "sent this to Actives, Half actives through APO App",
       );
     }
   });
@@ -886,7 +886,7 @@ describe("who the footer says it went to", SLOW, () => {
     });
     for (const part of await footers(w)) {
       expect(part).toContain(
-        "sent this to Actives, Chair, Half actives through APO HQ",
+        "sent this to Actives, Chair, Half actives through APO App",
       );
     }
   });
@@ -914,7 +914,7 @@ describe("who the footer says it went to", SLOW, () => {
     expect(r.ok).toBe(true);
     for (const part of await footers(w)) {
       expect(part).toContain(
-        "sent this to Actives, Old friends, Service and 2 more through APO HQ",
+        "sent this to Actives, Old friends, Service and 2 more through APO App",
       );
     }
   });
