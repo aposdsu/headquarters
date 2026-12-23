@@ -10,20 +10,21 @@ const secret = readFileSync(
   "utf8",
 ).match(/^MESSAGES_SECRET="?([^"\r\n]+)"?/m)![1];
 
-/** An address that's on no network: the test answers it itself. */
-const HQ = "http://hq.made-up.test";
-
 test("Confirm a connection opens in a browser and the answer names app-messages.v1", async ({
   page,
   baseURL,
 }) => {
-  await page.route(`${HQ}/**`, (route) =>
-    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
-  );
-  await page.goto(`${HQ}/`);
+  // The page stands in for HQ. It comes from the service's own address: a browser
+  // stops a page from anywhere else reaching a server on this computer, which
+  // says nothing about the service, deployed at a public address.
+  await page.goto(`${baseURL}/v1/status`);
   const token = await signToken(
     { current: secret },
-    { memberId: crypto.randomUUID(), name: "Made Up Person", origin: HQ },
+    {
+      memberId: crypto.randomUUID(),
+      name: "Made Up Person",
+      origin: new URL(baseURL!).origin,
+    },
     Date.now(),
   );
 

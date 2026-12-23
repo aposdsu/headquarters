@@ -20,6 +20,7 @@ import {
   HQ,
   memberState,
   person,
+  putMember,
   request,
   SECRETS,
   signed,
@@ -150,6 +151,30 @@ describe("A connection", () => {
 
     const accepted = await upgrade(offerProtocols(good), HQ);
     expect(accepted.status, "the same token from its own origin").toBe(101);
+    accepted.webSocket!.accept();
+    accepted.webSocket!.close(1000);
+  });
+
+  it("Confirm someone HQ says may not use messages is refused a connection, until HQ says they may", async () => {
+    const shut = person("Made Up Shut Out");
+    const tries = async () => upgrade(offerProtocols(await tokenFor(shut)), HQ);
+    // A chat names them first, so HQ's first word on them wins at any version.
+    const sent = await signed("PUT", callPath("chat", uuid()), {
+      state: groupState([shut]),
+      lines: [],
+    });
+    expect(sent.status).toBe(200);
+    await putMember(shut, { version: 0, mayUse: false });
+
+    const refused = await tries();
+    expect(refused.webSocket).toBeNull();
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(refused.status).toBeLessThan(500);
+    expect(refused.headers.get("Location")).toBeNull();
+
+    await putMember(shut, { version: 1, mayUse: true });
+    const accepted = await tries();
+    expect(accepted.status).toBe(101);
     accepted.webSocket!.accept();
     accepted.webSocket!.close(1000);
   });

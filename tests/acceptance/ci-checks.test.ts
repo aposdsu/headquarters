@@ -1414,6 +1414,71 @@ describe("The ci workflow", () => {
       expect(other).not.toMatch(specs);
   });
 
+  it("Confirm a merge queue run never has more than 18 jobs side by side", () => {
+    const { jobs } = workflow("ci.yml");
+    const needs = new Map(
+      [...jobs].map(([id, job]) => {
+        const list = job.match(
+          /^ {4}needs:([ \t]*[\w-]+|\s*\[[^\]]*\]|(\n {6}- [\w-]+)+)/m,
+        )?.[1];
+        return [id, list?.match(/\w[\w-]*/g) ?? []];
+      }),
+    );
+
+    /** How many runners a job takes: one for each combination of its matrix. */
+    const runners = (id: string) => {
+      const matrix = jobs.get(id)!.match(/^ {6}matrix:.*(\n {7,}.*)*/m)?.[0];
+      if (!matrix) return 1;
+      const lists = [...matrix.matchAll(/^ {8}[\w-]+:\s*\[([^\]]*)\]/gm)];
+      const entries = matrix.match(/^ {10}- /gm)?.length ?? 0;
+      expect(
+        Boolean(entries) !== Boolean(lists.length),
+        `${id}: a matrix this test can count, a list of entries or of values`,
+      ).toBe(true);
+      return (
+        entries ||
+        lists.reduce((all, [, list]) => all * list.split(",").length, 1)
+      );
+    };
+
+    // The jobs a queued change runs when everything has changed. Without a
+    // status function, a job is also left out when one it needs was.
+    const outputs = { docs_only: "", screenshots: "true", messages: "true" };
+    const event = { cancelled: false, failed: false, event: "merge_group" };
+    const runs = (id: string): boolean => {
+      const condition = jobs.get(id)!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "true";
+      const waits = /\b(always|cancelled|failure)\s*\(/.test(condition);
+      return (
+        (waits || needs.get(id)!.every(runs)) &&
+        jobRuns(condition, {
+          ...event,
+          needs: Object.fromEntries(
+            [...jobs.keys()].map((other) => [other, { outputs }]),
+          ),
+        })
+      );
+    };
+
+    const after = (id: string): string[] =>
+      needs.get(id)!.flatMap((other) => [other, ...after(other)]);
+    // The largest group of jobs none of which waits for another in it.
+    let most = { count: 0, jobs: [] as string[] };
+    const grow = (rest: string[], group: string[], count: number) => {
+      if (count > most.count) most = { count, jobs: group };
+      rest.forEach((id, i) => {
+        const free = group.every(
+          (one) => !after(id).includes(one) && !after(one).includes(id),
+        );
+        if (free) grow(rest.slice(i + 1), [...group, id], count + runners(id));
+      });
+    };
+    grow([...jobs.keys()].filter(runs), [], 0);
+
+    // The whole suite alone takes 14, so fewer would mean jobs went uncounted.
+    expect(most.count).toBeGreaterThan(14);
+    expect(most.count, most.jobs.join(", ")).toBeLessThanOrEqual(18);
+  });
+
   it("Confirm the merge queue splits each width over more than two runners with every part run", () => {
     const { text } = workflow("ci.yml");
     const parts = new Map<string, { shard: number; shards: number }[]>();
@@ -1697,17 +1762,25 @@ describe("The map from app folders and shared files to specs", () => {
 // jobs it needs. Without a status function, GitHub also requires success().
 function jobRuns(
   condition: string,
-  run: { cancelled: boolean; failed: boolean; event: string },
+  run: {
+    cancelled: boolean;
+    failed: boolean;
+    event: string;
+    needs?: Record<string, { outputs: Record<string, string> }>;
+  },
 ) {
   let expr = condition.replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").trim() || "true";
   if (!/\b(always|cancelled|success|failure)\s*\(/.test(expr))
     expr = `success() && (${expr})`;
+  // A job's name can hold a hyphen, which JavaScript reads as a minus.
+  expr = expr.replace(/\bneeds\.([\w-]+)\./g, 'needs["$1"].');
   const evaluate = new Function(
     "always",
     "cancelled",
     "success",
     "failure",
     "github",
+    "needs",
     `return (${expr});`,
   );
   return Boolean(
@@ -1717,6 +1790,7 @@ function jobRuns(
       () => !run.cancelled && !run.failed,
       () => run.failed,
       { event_name: run.event },
+      run.needs,
     ),
   );
 }
@@ -2062,9 +2136,20 @@ describe("The messages service's checks", () => {
     const job = jobs.get("messages");
     expect(job, "ci.yml has a job named messages").toBeDefined();
     expect(job).toMatch(/^ {4}needs:\s*\[?\s*changes\b/m);
-    expect(job).toMatch(
-      /^ {4}if:\s*needs\.changes\.outputs\.messages == 'true'\s*$/m,
-    );
+    // Whatever a job it waits for did, only the change decides.
+    const condition = job!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "";
+    const runs = (messages: string, failed: boolean, cancelled = false) =>
+      jobRuns(condition, {
+        cancelled,
+        failed,
+        event: "pull_request",
+        needs: { changes: { outputs: { messages } } },
+      });
+    for (const failed of [false, true]) {
+      expect(runs("true", failed), condition).toBe(true);
+      expect(runs("", failed), condition).toBe(false);
+    }
+    expect(runs("true", false, true), "a cancelled run").toBe(false);
     expect(job).not.toMatch(/continue-on-error/);
 
     const { commands } = JSON.parse(read("agency.json"));
@@ -2095,6 +2180,9 @@ describe("The messages service's checks", () => {
     )?.[1];
     expect(secret).toContain("made-up");
     expect(secret!.length).toBeGreaterThanOrEqual(32);
+    expect(read("README.md"), "the command is written down").toContain(
+      commands.messages_dev,
+    );
     // A fresh clone has only what git keeps.
     const ignored = spawnSync(
       "git",
