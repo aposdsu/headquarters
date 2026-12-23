@@ -93,6 +93,13 @@ export const period = z.object({ from: at, until: at.nullable() });
 /** Why someone can't be written to for good, which their old chats say. */
 export const gone = z.enum(["left-chapter", "account-deleted"]);
 
+/**
+ * How someone went out of a chat: by leaving, by being removed, by cancelling
+ * their sign-up to its event, or because a chapter chat no longer reaches them.
+ * Leaving takes the chat off their list; the others can still read what they had.
+ */
+export const leftHow = z.enum(["left", "removed", "cancelled", "followed"]);
+
 const name = z.string().max(500);
 
 export const chatPerson = z.object({
@@ -102,6 +109,8 @@ export const chatPerson = z.object({
   isAdmin: z.boolean(),
   /** Whether they're in the chat now. */
   inChat: z.boolean(),
+  /** Null while they're in it. */
+  leftHow: leftHow.nullable(),
   gone: gone.nullable(),
   /** The only times they can read messages from. */
   periods: z.array(period).max(1_000),
@@ -388,6 +397,7 @@ export const mutedUntil = z.union([at, z.literal("for-good")]).nullable();
 /** A member's own place in a chat, with what `may` needs to know about them. */
 export const place = z.object({
   inChat: z.boolean(),
+  leftHow: leftHow.nullable(),
   isAdmin: z.boolean(),
   maySend: z.boolean(),
   lets: z.array(thing),
