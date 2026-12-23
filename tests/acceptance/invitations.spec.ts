@@ -772,3 +772,95 @@ test("Confirm the invitation list is in order of bounces, not sent, expired, no 
   await expect(invitationRow(page, accepted.name)).toBeVisible();
   expect(await namesInOrder(page, [...inOrder].reverse())).toEqual(inOrder);
 });
+
+/** Resends from a row's own button, by keyboard. */
+async function pressResend(page: Page, name: string) {
+  const button = invitationRow(page, name).getByRole("button", {
+    name: "Resend",
+    exact: true,
+  });
+  await button.focus();
+  await page.keyboard.press("Enter");
+}
+
+/** Resends from a row's menu, by keyboard. */
+async function chooseResend(page: Page, name: string) {
+  await invitationRow(page, name)
+    .getByRole("button", { name: `More for ${name}` })
+    .focus();
+  await page.keyboard.press("Enter");
+  const item = page.getByRole("menuitem", { name: "Resend invitation" });
+  await item.focus();
+  await page.keyboard.press("Enter");
+}
+
+test("Confirm after Resend by keyboard, from the button or the menu, focus is on that row's next control", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  const due = new Date(Date.now() - DAY);
+  const expired = await invitationDue(officer, `Ran${t}`, due);
+  const waiting = await invitationDue(officer, `Still${t}`, due);
+  await markExpired(expired.id);
+
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  for (const [resend, person] of [
+    [pressResend, expired],
+    [chooseResend, waiting],
+  ] as const) {
+    await resend(page, person.name);
+    const more = invitationRow(page, person.name).getByRole("button", {
+      name: `More for ${person.name}`,
+    });
+    await expect(
+      page.getByText(`Invitation sent to ${person.email}.`),
+    ).toBeVisible();
+    await expect(more).toBeFocused();
+  }
+});
+
+test("Confirm with Not sent chosen, resending by keyboard moves focus to the row that takes its place", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  // Far ahead, so these three are first in the list and next to each other.
+  const people = [];
+  for (const [at, name] of ["First", "Second", "Third"].entries()) {
+    const due = new Date(Date.UTC(2099, 0, 20 - at));
+    const person = await invitationDue(officer, `${name}${t}`, due);
+    await getDb()
+      .update(invitations)
+      .set({ expiresAt: due })
+      .where(eq(invitations.id, person.invitationId));
+    people.push(person);
+  }
+  const [first, second, third] = people;
+  const hasFocus = (name: string) => () =>
+    invitationRow(page, name).evaluate((el) =>
+      el.contains(document.activeElement),
+    );
+  try {
+    await signIn(context, officer.email);
+    await openInvitations(page);
+    await showOnly(page, /^Not sent/);
+
+    await pressResend(page, first!.name);
+    await expect(invitationRow(page, first!.name)).toHaveCount(0);
+    await expect.poll(hasFocus(second!.name)).toBe(true);
+
+    await chooseResend(page, second!.name);
+    await expect(invitationRow(page, second!.name)).toHaveCount(0);
+    await expect.poll(hasFocus(third!.name)).toBe(true);
+  } finally {
+    for (const person of people) {
+      await getDb()
+        .delete(invitations)
+        .where(eq(invitations.id, person.invitationId));
+    }
+  }
+});

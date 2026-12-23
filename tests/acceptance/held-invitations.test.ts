@@ -287,6 +287,31 @@ describe("Sending an invitation that's held for opening day", () => {
   }
 });
 
+describe("Saving an email in the Membership table", () => {
+  const save = async (memberId: string) =>
+    (await saveMemberRows(t.db, inviter, [{ memberId, email: NEW }]))!;
+
+  it("Confirm before opening day the answer says when the new address's invitation goes out", async () => {
+    const pat = await imported();
+    expect(await save(pat)).toMatchObject({
+      invited: [NEW],
+      held: {
+        [NEW]: { at: OPENS.toISOString(), timeZone: "America/Los_Angeles" },
+      },
+    });
+    await deliver();
+    expect(mails()).toHaveLength(0);
+  });
+
+  it("Confirm once HQ has opened the answer holds nothing back", async () => {
+    const pat = await imported();
+    await deliverAt(OPENS);
+    const result = await save(pat);
+    expect(result).toMatchObject({ invited: [NEW] });
+    expect((result as { held?: object }).held ?? {}).toEqual({});
+  });
+});
+
 describe("An invitation that couldn't go out", () => {
   /** It shows as not sent, and Resend sends it. */
   async function sentByResend(address: string) {
