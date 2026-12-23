@@ -15,7 +15,8 @@
 //   GET  /calendar/v3/users/me/calendarList
 //   GET  /calendar/v3/calendars/{id}/events   with the calendar's name (`summary`),
 //        `timeZone` and a `nextSyncToken` (a read with a syncToken finds nothing
-//        new); 404 for a calendar the account can't see
+//        new); 404 for a calendar the account can't see. {id} is its address, or
+//        "primary" for the account's main calendar, the first one
 //   POST /calendar/v3/calendars/{id}/events   adds the event the caller sent (id, summary,
 //        description, start, end, iCalUID) to that calendar; 409 for an id already there
 //   PUT, PATCH, DELETE .../events/{eventId}   change or remove it; 404 when it isn't there
@@ -1180,6 +1181,9 @@ const server = createServer(async (req, res) => {
       const calendars = a.calendars ?? [
         { id: address, name: "Personal", events: [] },
       ];
+      // Google takes "primary" for the account's main calendar.
+      const calendarId = (inPath: string) =>
+        inPath === "primary" ? calendars[0]?.id : decodeURIComponent(inPath);
       const isEvents = /\/events$/.test(path);
       if (isEvents) a.reads++;
       if (a.mode === "500")
@@ -1201,9 +1205,7 @@ const server = createServer(async (req, res) => {
       );
       if (one) {
         a.calendars ??= calendars;
-        const calendar = a.calendars.find(
-          (c) => c.id === decodeURIComponent(one[1]),
-        );
+        const calendar = a.calendars.find((c) => c.id === calendarId(one[1]));
         if (!calendar) return send(res, 404, { error: "not found" });
         const at = calendar.events.findIndex(
           (e) => e.id === decodeURIComponent(one[2]),
@@ -1231,9 +1233,7 @@ const server = createServer(async (req, res) => {
       }
       if (m && method === "POST") {
         a.calendars ??= calendars;
-        const calendar = a.calendars.find(
-          (c) => c.id === decodeURIComponent(m[1]),
-        );
+        const calendar = a.calendars.find((c) => c.id === calendarId(m[1]));
         if (!calendar) return send(res, 404, { error: "not found" });
         const sent = JSON.parse(await readBody(req));
         if (calendar.events.some((e) => e.id === sent.id))
@@ -1251,9 +1251,7 @@ const server = createServer(async (req, res) => {
         return send(res, 200, { id: sent.id });
       }
       if (m) {
-        const calendar = calendars.find(
-          (c) => c.id === decodeURIComponent(m[1]),
-        );
+        const calendar = calendars.find((c) => c.id === calendarId(m[1]));
         if (!calendar) return send(res, 404, { error: "not found" });
         const min =
           Date.parse(url.searchParams.get("timeMin") ?? "") || -Infinity;
