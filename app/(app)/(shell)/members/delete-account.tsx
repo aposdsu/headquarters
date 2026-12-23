@@ -63,11 +63,13 @@ export function DeleteDialog({
   const [refused, setRefused] = useState<string | null>(null);
   const { answer, retry } = useRemovalImpact(
     memberId,
-    open && !offer.removed && !offer.lastAdmin,
+    open && !offer.lastAdmin,
   );
   const impact = typeof answer === "object" ? answer : null;
-  const ready = offer.removed || impact !== null;
-  const keeps = impact && keepsCalendarsLine(impact.keepsCalendars);
+  const keeps = impact && keepsCalendarsLine(impact.keepsCalendars, offer);
+  // For someone already removed, nothing else here is about what they lose.
+  const shown =
+    offer.removed && impact ? { ...impact, owedCents: null } : answer;
 
   if (offer.lastAdmin) {
     return (
@@ -82,7 +84,7 @@ export function DeleteDialog({
   const matches = loose(typed) === loose(name);
 
   async function remove() {
-    if (busy || !matches || !ready) return;
+    if (busy || !matches || !impact) return;
     setBusy(true);
     try {
       const result = await within15s(deleteMemberAccount({ memberId }));
@@ -127,7 +129,7 @@ export function DeleteDialog({
             <Button
               variant="danger"
               busy={busy}
-              disabled={!matches || !ready}
+              disabled={!matches || !impact}
               type="submit"
               form="delete-account-form"
             >
@@ -141,7 +143,7 @@ export function DeleteDialog({
             {refused}
           </Flash>
         )}
-        <ChangesBox answer={offer.removed ? null : answer} retry={retry}>
+        <ChangesBox answer={shown} retry={retry}>
           <ul className="divide-y divide-border-muted">
             {impact && !offer.removed && (
               <Change

@@ -154,7 +154,7 @@ async function addressesStillNeeded(
     .leftJoin(signInMethods, eq(signInMethods.userId, accounts.id))
     .where(and(ne(members.id, leaving.id), isNull(members.removedAt)));
   const found = [
-    settings.contactEmail,
+    ...contactAddresses(settings),
     settings.sendingEmail,
     settings.calendarEmail,
     settings.filesEmail,
@@ -173,6 +173,15 @@ async function addressesStillNeeded(
     found.flatMap((a) => (a?.includes("@") ? a.trim().toLowerCase() : [])),
   );
 }
+
+/**
+ * Where people write to the chapter: the hosting setting the About page and
+ * the privacy notice give, and where replies to HQ's emails go.
+ */
+const contactAddresses = (settings: { contactEmail: string | null }) => [
+  process.env.CHAPTER_CONTACT_EMAIL ?? null,
+  settings.contactEmail,
+];
 
 const positionAccounts = (db: Database) =>
   db
@@ -197,10 +206,13 @@ export async function whatIsKept(
   leaving: Leaving,
 ): Promise<KeptCalendars> {
   const theirs = new Set(await everyAddressOf(db, leaving));
-  const { contactEmail } = await getChapterSettings(db);
+  const contacts = contactAddresses(await getChapterSettings(db));
   const { advisor } = await ownerAddresses(db);
   const uses: [string | null, KeptAddress][] = [
-    [contactEmail, { as: "contact" }],
+    ...contacts.map((a): [string | null, KeptAddress] => [
+      a,
+      { as: "contact" },
+    ]),
     ...advisor.map((a): [string, KeptAddress] => [a, { as: "advisor" }]),
     ...(await positionAccounts(db)).map((p): [string | null, KeptAddress] => [
       p.email,
@@ -213,7 +225,10 @@ export async function whatIsKept(
   });
   return {
     emails: new Set(kept.map((k) => k.email)).size,
-    why: kept.map((k) => k.why),
+    // Each reason once, though both contact addresses can be theirs.
+    why: kept
+      .map((k) => k.why)
+      .filter((w, i, all) => w.as !== "contact" || all[i - 1]?.as !== w.as),
   };
 }
 

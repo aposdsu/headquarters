@@ -48,22 +48,31 @@ export function removalSummary(impact: RemovalImpact): string {
   return line[0].toUpperCase() + line.slice(1);
 }
 
-/** Why emails of theirs keep their calendars, and where to change it. */
-export function keepsCalendarsLine({ emails, why }: KeptCalendars) {
+/**
+ * Why emails of theirs keep their calendars, and where to change it: before
+ * they're removed, for someone who isn't yet.
+ */
+export function keepsCalendarsLine(
+  { emails, why }: KeptCalendars,
+  { removed = false } = {},
+) {
   if (!emails) return null;
   return {
     title:
       emails === 1
         ? "One of their emails keeps its Google calendars"
         : `${emails} of their emails keep their Google calendars`,
-    detail: why
-      .map((k) =>
+    detail: [
+      ...why.map((k) =>
         k.as === "contact"
-          ? "It's also the chapter's contact address. Change it in Settings, under General."
+          ? // Placeholder copy, not yet worded by the designer.
+            "It's also the chapter's contact address. Whoever looks after HQ's hosting can change it."
           : k.as === "advisor"
             ? "It's also the advisor's address. The system admin can change it."
             : `It's also ${k.name}'s account. Change it on that position's page.`,
-      )
-      .join(" "),
+      ),
+      // Placeholder copy, not yet worded by the designer.
+      ...(removed ? [] : ["Do that before you remove them."]),
+    ].join(" "),
   };
 }

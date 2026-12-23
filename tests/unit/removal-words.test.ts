@@ -82,8 +82,16 @@ test("says why emails of theirs keep their calendars, and where to change it", (
     }),
   ).toEqual({
     title: "One of their emails keeps its Google calendars",
-    detail: "It's also Treasurer's account. Change it on that position's page.",
+    detail:
+      "It's also Treasurer's account. Change it on that position's page. Do that before you remove them.",
   });
+  // Someone already removed: their email still keeps its calendars.
+  expect(
+    keepsCalendarsLine(
+      { emails: 1, why: [{ as: "position", name: "Treasurer" }] },
+      { removed: true },
+    )?.detail,
+  ).toBe("It's also Treasurer's account. Change it on that position's page.");
   expect(
     keepsCalendarsLine({
       emails: 2,
@@ -92,7 +100,7 @@ test("says why emails of theirs keep their calendars, and where to change it", (
   ).toEqual({
     title: "2 of their emails keep their Google calendars",
     detail:
-      "It's also the chapter's contact address. Change it in Settings, under General. It's also the advisor's address. The system admin can change it.",
+      "It's also the chapter's contact address. Whoever looks after HQ's hosting can change it. It's also the advisor's address. The system admin can change it. Do that before you remove them.",
   });
 });
 

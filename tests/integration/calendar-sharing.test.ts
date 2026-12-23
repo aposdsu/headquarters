@@ -395,7 +395,11 @@ const NEEDED: [string, (address: string) => Promise<unknown>][] = [
         .values({ groupId: group!.id, name: "Treasurer", accountEmail });
     },
   ],
-  ["the chapter's contact address", (a) => chapterSetting("contactEmail", a)],
+  ["where replies to HQ's emails go", (a) => chapterSetting("contactEmail", a)],
+  [
+    "the chapter's contact address, from the hosting settings",
+    async (a) => vi.stubEnv("CHAPTER_CONTACT_EMAIL", a),
+  ],
   ["the advisor's address", (a) => chapterSetting("advisorEmail", a)],
   ["the sending address", (a) => chapterSetting("sendingEmail", a)],
   ["the files address", (a) => chapterSetting("filesEmail", a)],
@@ -568,6 +572,7 @@ it("says why an address of theirs keeps its calendars", async () => {
   const sam = await leaver(EMAIL);
   await share();
   await chapterSetting("contactEmail", EMAIL);
+  vi.stubEnv("CHAPTER_CONTACT_EMAIL", EMAIL);
   await chapterSetting("advisorEmail", EMAIL.toUpperCase());
   await NEEDED[0]![1](EMAIL);
   expect(await told(sam)).toEqual({
