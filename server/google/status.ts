@@ -225,7 +225,8 @@ export async function loadGoogleStatus(
             ? "unreadable"
             : wrong
               ? "wrong-account"
-              : own
+              : // Without the permission to send, a limit on sending says nothing.
+                own && !(cantSend && isLimit(own.reason))
                 ? isLimit(own.reason)
                   ? "paused"
                   : "refused"

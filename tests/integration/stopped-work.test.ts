@@ -681,7 +681,7 @@ it("email counts as stopped for the permission to send, not for the one to read"
   const warning = googleWarning(await status());
   expect(warning).toMatchObject({
     lead: "HQ can't send email.",
-    text: "The sending account doesn't have the permission to send. Connect it again and tick every box.",
+    text: "It doesn't have permission to send from the sending account. Reconnect it, and tick every box on Google's page.",
   });
   expect(warning).not.toHaveProperty("noLink");
   const page = await readSystemPage({ db: t.db, env, fetch: deps.fetch });

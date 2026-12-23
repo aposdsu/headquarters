@@ -15,6 +15,7 @@ import type { StoppedWords } from "@/server/google/stopped-words";
 import {
   ASK_SYSTEM_ADMIN,
   cannotBeUsed,
+  CANT_SEND,
   GOOGLE_PAGE,
   NONE_WORKS,
   UNREADABLE,
@@ -39,6 +40,8 @@ export type AccountRow = {
   connectedAs?: string | null;
   /** Connected, but without a permission HQ asks for now. */
   reconnect?: boolean;
+  /** That permission is the one to send email. */
+  cantSend?: boolean;
   connectedOn: string | null;
   connectedBy: string | null;
   /** "Mar 14 at 9:20 AM": when Google ended HQ's access. */
@@ -234,9 +237,14 @@ function AccountItem({
         <p className={cn(SMALL, "text-fg-muted")}>{does}</p>
         {row.state === "connected" && (
           <p className={cn(SMALL, "mt-1 text-fg-muted")}>
-            {row.reconnect
-              ? "HQ needs a permission it didn't ask for before."
-              : `Connected ${row.connectedOn}${row.connectedBy ? ` by ${row.connectedBy}` : ""}`}
+            {row.cantSend
+              ? CANT_SEND
+              : row.reconnect
+                ? "HQ needs a permission it didn't ask for before."
+                : `Connected ${row.connectedOn}${row.connectedBy ? ` by ${row.connectedBy}` : ""}`}
+            {row.cantSend && stops && (
+              <span className="font-semibold text-danger-fg"> {stops}</span>
+            )}
           </p>
         )}
         {words && (
@@ -297,6 +305,8 @@ function AccountItem({
           >
             {words.label}
           </StatusLabel>
+        ) : row.state === "connected" && row.cantSend ? (
+          <StatusLabel variant="danger">Needs reconnecting</StatusLabel>
         ) : row.state === "connected" && row.reconnect ? (
           <StatusLabel variant="attention">Needs reconnecting</StatusLabel>
         ) : row.state === "connected" ? (

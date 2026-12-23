@@ -38,6 +38,9 @@ type Status = Pick<AccountStatus, "state" | "waiting" | "stopped" | "cantSend">;
 /** Under an account whose saved token can't be read. */
 export const UNREADABLE =
   "HQ's saved sign-in to this account doesn't work anymore.";
+/** Under the sending account when it lacks the permission to send. */
+export const CANT_SEND =
+  "HQ doesn't have permission to send email from this account.";
 /** When no account can be used or connected, on the Google connection and System pages. */
 export const NONE_WORKS = "HQ can't use any of its Google accounts right now.";
 /** The line after it, for anyone but the system admin. */
@@ -135,13 +138,12 @@ export function googleWarning(status: {
     const refused = refusal("sending", sending, held);
     if (refused) return { lead: "HQ can't send email.", ...refused };
     if (!cannotBeUsed(sending.state)) {
-      // Placeholder copy, not yet worded by the designer.
       return {
         lead: "HQ can't send email.",
         text: [
-          "The sending account doesn't have the permission to send.",
+          "It doesn't have permission to send from the sending account.",
           held,
-          "Connect it again and tick every box.",
+          "Reconnect it, and tick every box on Google's page.",
         ]
           .filter(Boolean)
           .join(" "),

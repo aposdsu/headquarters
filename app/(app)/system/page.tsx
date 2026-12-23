@@ -32,6 +32,7 @@ import {
 import {
   ASK_SYSTEM_ADMIN,
   cannotBeUsed,
+  CANT_SEND,
   GOOGLE_PAGE,
   NONE_WORKS,
   UNREADABLE,
@@ -387,7 +388,6 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           danger: true,
           text: "Background jobs not working",
         };
-      // Placeholder copy, not yet worded by the designer.
       case "sending-cant-send":
         return {
           href: "#google-sending",
@@ -955,6 +955,8 @@ async function Google({
                 >
                   {words.label}
                 </StatusLabel>
+              ) : a.state === "connected" && a.cantSend ? (
+                <StatusLabel variant="danger">Needs reconnecting</StatusLabel>
               ) : a.state === "connected" && a.missingAccess ? (
                 <StatusLabel variant="attention">
                   Needs reconnecting
@@ -1002,6 +1004,14 @@ async function Google({
                   </div>
                 )}
               </>
+            )}
+            {a.state === "connected" && a.cantSend && (
+              <p>
+                {CANT_SEND}
+                {stops && (
+                  <span className="font-semibold text-danger-fg"> {stops}</span>
+                )}
+              </p>
             )}
             {a.state === "unreadable" && <p>{UNREADABLE}</p>}
             {a.state === "broken" && a.brokenAt && (
