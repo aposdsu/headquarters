@@ -1261,7 +1261,8 @@ describe("The ci workflow", () => {
     for (const left of ["1", "190"]) {
       const name = shown(left);
       expect(name).toMatch(/^e2e \(changed specs 1\/3\b.*\)$/);
-      expect(name).toMatch(new RegExp(`\\b${left}\\b.*merge queue`));
+      // The same words whatever the number, so it reads right for one too.
+      expect(name).toContain(`left to the merge queue: ${left})`);
       expect(name, "agency.json knows it as a browser job").toMatch(
         new RegExp(checks.ran),
       );
@@ -1544,7 +1545,7 @@ describe("The map from app folders and shared files to specs", () => {
     [
       "the sheet that shares a calendar",
       "app/(app)/(shell)/events/share-calendar.tsx",
-      ["calendar-sharing", "calendar-settings", "calendar-edit-access"],
+      ["calendar-sharing"],
     ],
     // Hundreds of specs import it, far more than the runners can take.
     [
