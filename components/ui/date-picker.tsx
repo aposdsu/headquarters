@@ -123,7 +123,8 @@ export function DatePicker({
           <div aria-live="polite" className="font-semibold">
             {format(month, "MMMM yyyy")}
           </div>
-          <div className="flex">
+          {/* Far enough apart that their tap areas don't overlap. */}
+          <div className="flex gap-3">
             <button
               type="button"
               aria-label="Previous month"
