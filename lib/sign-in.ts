@@ -1,4 +1,4 @@
-import { reportSignedOut } from "./signed-out";
+import { reportSignedOut } from "./signed-out.ts";
 
 // Helpers for the sign-in, forgot-password and reset-password screens, which
 // run in the browser and talk to Better Auth's own endpoints, so its rate
