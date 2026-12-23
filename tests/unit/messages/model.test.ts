@@ -72,6 +72,38 @@ describe("a chat", () => {
   });
 });
 
+it("loads a chat again when its member is back in it", async () => {
+  const sent: string[] = [];
+  const { service, model } = await begin((connection) => ({
+    onEvent: connection.onEvent,
+    onState: connection.onState,
+    retry: connection.retry,
+    close: connection.close,
+    get state() {
+      return connection.state;
+    },
+    send(command) {
+      sent.push(command.type);
+      return connection.send(command);
+    },
+  }));
+  model.open(CHATS.carpool);
+  await settle();
+  const chat = model.state.chats[CHATS.carpool]!;
+  expect(chat.you.inChat).toBe(false);
+  sent.length = 0;
+  const back = { ...chat, you: { ...chat.you, inChat: true } };
+  service.tell(MEMBERS.maya, {
+    type: "changed",
+    chatId: CHATS.carpool,
+    messages: [],
+    chat: back,
+    people: null,
+  });
+  await settle();
+  expect(sent).toEqual(["open", "list"]);
+});
+
 describe("sending", () => {
   it("shows at once, and is there once when it's answered", async () => {
     const { model } = await begin();
