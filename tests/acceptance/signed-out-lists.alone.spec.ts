@@ -3,6 +3,7 @@ import { getDb } from "../../server/db/index.ts";
 import { expect, test } from "../support/test";
 import { makeAccountType } from "./roster-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { asksBeforeLeaving } from "./sign-out-helpers";
 import {
   ENDED_ON_SERVER,
   makeMember,
@@ -141,22 +142,36 @@ test("Confirm a type added to the graduation order, saved, then removed is still
   await expect.poll(() => listed(page)).toEqual(without);
   await click(page.getByRole("button", { name: "Add an account type" }));
   await click(page.getByRole("menuitem", { name: grad.name }));
-  // The saved order builds the section again, a moment after "Saved.", which
-  // would undo anything changed before then. The marked button goes with it.
-  await save.evaluate((el) => el.setAttribute("data-before-save", ""));
-  await click(save);
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-  await expect(page.locator("[data-before-save]")).toHaveCount(0);
-  await expect(save).toBeVisible();
-  await expect.poll(savedOrder).toEqual({
-    accountTypeIds: [pledge.id, brother.id, grad.id],
+  // The save is held on its way, so the type is surely taken off before the
+  // saved order comes back to the page.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.headers()["next-action"])
+      await held;
+    await route.fallback();
   });
+  await click(save);
+  await expect(page.getByRole("button", { name: /Saving/ })).toBeVisible();
   await click(
     page.getByRole("button", {
       name: `Remove ${grad.name} from the graduation order`,
     }),
   );
   await expect.poll(() => listed(page)).toEqual(without);
+  release();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  // Leaving asks once the saved order is here, with the type in it: taking it
+  // off is what isn't saved.
+  await expect.poll(() => asksBeforeLeaving(page)).toBe(true);
+  expect(await listed(page)).toEqual(without);
+  await expect(
+    page.getByText(/This has changed since you opened it/),
+  ).toHaveCount(0);
+  expect(await savedOrder()).toEqual({
+    accountTypeIds: [pledge.id, brother.id, grad.id],
+  });
   await ENDED_ON_SERVER.end(context, member);
 
   await saveRefusedThenSignIn(page, member, save);

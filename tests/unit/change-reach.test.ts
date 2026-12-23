@@ -10,6 +10,7 @@ const FILES: Record<string, string> = {
   "app/globals.css": "",
   "app/(app)/(shell)/layout.tsx": `import { Shell } from "@/app/(app)/_shell/shell";`,
   "app/(app)/_shell/shell.tsx": `import { Button } from "@/components/button";`,
+  "app/(app)/_shell/say.ts": `"use server"; import { queue } from "@/server/jobs/outbox.ts";`,
   "app/(app)/_shell/nav.tsx": `import { menu } from "@/server/menu.ts";`,
   "app/(app)/_shell/load.ts": `import { count } from "@/server/tasks.ts";`,
   "app/(app)/(shell)/page.tsx": "",
@@ -36,6 +37,11 @@ const FILES: Record<string, string> = {
   "server/menu.ts": `import entries from "./entries/index.generated";`,
   "server/entries/one.ts": "",
   "server/sweep.ts": "",
+  "server/jobs/outbox.ts": `const { deliverHere } = await import("./deliver-here.ts");`,
+  "server/jobs/deliver-here.ts": `import { work } from "./handlers.ts";`,
+  "server/jobs/handlers.ts": `import list from "./work/index.generated.ts";`,
+  "server/jobs/work/send.ts": "",
+  "tests/acceptance/sending.spec.ts": `import { work } from "../../server/jobs/handlers.ts";`,
   "server/tasks.ts": "",
   "server/unused.ts": "",
   "scripts/recover.ts": `import { schema } from "../server/db/schema.ts";`,
@@ -45,6 +51,11 @@ const FILES: Record<string, string> = {
   "tests/support/fake-google.ts": "",
   "tests/support/test.ts": "",
   "tests/support/db.ts": "",
+  "tests/support/service-answers/drive/full.json": "{}",
+  "tests/support/service-answers/push/gone.json": "{}",
+  "tests/support/fake-push.ts": "read(`service-answers/push/${name}.json`);",
+  "tests/unit/drive.test.ts": `import full from "../support/service-answers/drive/full.json";`,
+  "tests/acceptance/push.spec.ts": `import { push } from "../support/fake-push";`,
   "tests/unit/tasks.test.ts": `import { list } from "@/server/tasks.ts";`,
   "tests/acceptance/tasks.test.ts": "",
   "tests/acceptance/event-helpers.ts":
@@ -163,6 +174,22 @@ describe("which browser specs can notice a change", () => {
 
   it("runs the specs that read or run a file no page is made of", () => {
     expect(runs("scripts/check-address.ts")).toEqual(["project-setup"]);
+  });
+
+  it("runs a job's own specs, though any page can have HQ do it once QStash is down", () => {
+    expect(runs("server/jobs/work/send.ts")).toEqual(["sending"]);
+    expect(runs("server/jobs/work/gone.ts")).toEqual(["sending"]);
+    for (const shared of ["deliver-here", "outbox"])
+      expect(runs(`server/jobs/${shared}.ts`)).toBe("all");
+  });
+
+  it("runs no spec for a service's recorded answer, until something a spec uses reads it", () => {
+    const answers = "tests/support/service-answers";
+    expect(runs(`${answers}/drive/full.json`)).toEqual([]);
+    expect(runs(`${answers}/new-service/ok.json`)).toEqual([]);
+    expect(runs(`${answers}/push/gone.json`)).toBe("all");
+    // One that's been taken out is missed by the same readers.
+    expect(runs(`${answers}/push/old.json`)).toBe("all");
   });
 
   it("treats one taken out of a gathered folder as if it were still there", () => {

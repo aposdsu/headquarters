@@ -630,8 +630,9 @@ describe("Parallel migrations: catching clashes", () => {
     );
 
     // What's checked is what the run checked out, the merged result, against
-    // the commit it was merged onto: main's for a pull request, the queue's
-    // base in the merge queue.
+    // main: the commit it was merged onto for a pull request, and main's tip in
+    // the merge queue, so a change behind another in the queue is compared with
+    // everything that hasn't landed and not only with the one before it.
     const checkout = quick
       .split(/\n {6}- /)
       .find((s) => s.includes("actions/checkout"));
@@ -641,10 +642,9 @@ describe("Parallel migrations: catching clashes", () => {
     expect(step).toContain("BASE: ${{ needs.changes.outputs.base }}");
     const changes = job("changes");
     expect(changes).toMatch(/pull_request\) base=\$\(git rev-parse HEAD\^1\)/);
-    expect(changes).toContain(
-      "QUEUE_BASE: ${{ github.event.merge_group.base_sha }}",
+    expect(changes).toMatch(
+      /merge_group\) base=\$\(git ls-remote origin refs\/heads\/main \| cut -f1\) ;;/,
     );
-    expect(changes).toMatch(/merge_group\) base=\$QUEUE_BASE/);
   });
 
   it("Confirm the committed migrations pass the check", async () => {

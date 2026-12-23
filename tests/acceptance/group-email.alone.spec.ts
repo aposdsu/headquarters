@@ -221,15 +221,16 @@ test("Confirm a Sent list address past the last page shows a desktop the last pa
   ).toBeEnabled();
 });
 
-test("Confirm an email held by Gmail's daily limit says how many are left and the day and time HQ sends them, never tomorrow", async ({
+test("Confirm an email held by Gmail's limit says how many are left and when HQ tries again, or that it's trying now, never tomorrow", async ({
   page,
 }, testInfo) => {
   const t = tag();
   const sender = await officerWith("email-a-group");
   const id = randomUUID();
   const key = `group-email:${id}`;
-  // Tomorrow in the afternoon UTC: still ahead whenever the test runs.
-  const until = daysAhead(1);
+  // Two days on: more than 12 hours ahead whenever the test runs, so it's said
+  // with its day.
+  const until = daysAhead(2);
   until.setUTCHours(15, 0, 0, 0);
   const part = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...options })
@@ -276,12 +277,31 @@ test("Confirm an email held by Gmail's daily limit says how many are left and th
 
     await signIn(page.context(), sender.email);
     await page.goto(`/group-email/${id}`);
-    await expect(main(page)).toContainText("Gmail's daily limit was reached.");
     await expect(main(page)).toContainText(
-      `HQ sends the other 2 on ${day} from ${time}. Nobody gets a second copy.`,
+      "Gmail isn't taking more email from HQ for now.",
     );
+    await expect(main(page)).toContainText(
+      `HQ tries again at ${day} at ${time}, and sends the other 2 once Gmail takes them. Nobody gets a second copy.`,
+    );
+    await expect(
+      main(page).getByText("Sending", { exact: true }),
+    ).toBeVisible();
     await expect(main(page)).not.toContainText(/tomorrow/i);
+    // It wouldn't be true while the rest are held.
+    await expect
+      .soft(main(page).getByText(/You can leave this page/))
+      .toHaveCount(0);
     await shot(page, testInfo, "group-email-daily-limit");
+
+    // Once that time has passed, until Gmail answers.
+    await query(
+      "update rate_limit set last_request = $1 where key = 'gmail-limit:sending'",
+      [Date.now() - 60_000],
+    );
+    await page.reload();
+    await expect(main(page)).toContainText(
+      "HQ is trying again now, and sends the other 2 once Gmail takes them. Nobody gets a second copy.",
+    );
   } finally {
     await release();
     await query("delete from email_sends where job_key = $1", [key]);

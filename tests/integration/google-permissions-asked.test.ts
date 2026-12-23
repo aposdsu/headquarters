@@ -186,6 +186,11 @@ it.each(
     for (const elsewhere of [
       "https://example.org/",
       "//example.org/",
+      "//",
+      "///",
+      "/\t/",
+      "/%09/",
+      "/%2F/",
       "/\\example.org/",
       "/.//example.org/",
       "/\t/example.org/",
