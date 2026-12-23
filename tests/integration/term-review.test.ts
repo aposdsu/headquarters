@@ -610,7 +610,9 @@ it("says why nothing carries over once the term it would copy is deleted", async
     begun: false,
   });
   expect((await loadReviewRows(t.db)).get(ids.fall)?.state).toBe("left-alone");
-  // A page opened before that is told why, not that the term has started.
+  // A page opened before that is told why, not that the term has started. In a
+  // break only admins can save it.
+  await t.db.insert(admins).values({ memberId: ids.olive });
   expect(await untick(ids.historian)).toEqual({
     ok: false,
     error: "invalid-input",
