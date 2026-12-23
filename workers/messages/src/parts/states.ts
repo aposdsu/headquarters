@@ -42,6 +42,7 @@ const seatOf = (person: ChatPerson) => ({
   here: flag(person.inChat),
   admin: flag(person.isAdmin),
   lets: JSON.stringify(person.lets),
+  left_how: person.leftHow,
   gone: person.gone,
   periods: JSON.stringify(person.periods),
 });
@@ -55,7 +56,7 @@ function savePeople(
   const before = new Map(
     sql
       .exec<{ member_id: string } & ReturnType<typeof seatOf>>(
-        "SELECT member_id, here, admin, lets, gone, periods FROM seats WHERE chat_id = ?",
+        "SELECT member_id, here, admin, lets, left_how, gone, periods FROM seats WHERE chat_id = ?",
         chatId,
       )
       .toArray()
@@ -76,15 +77,17 @@ function savePeople(
     const seat = seatOf(person);
     if (was && JSON.stringify(was) === JSON.stringify(seat)) continue;
     sql.exec(
-      `INSERT INTO seats (member_id, chat_id, here, admin, lets, gone, periods)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO seats (member_id, chat_id, here, admin, lets, left_how, gone, periods)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT DO UPDATE SET here = excluded.here, admin = excluded.admin,
-         lets = excluded.lets, gone = excluded.gone, periods = excluded.periods`,
+         lets = excluded.lets, left_how = excluded.left_how, gone = excluded.gone,
+         periods = excluded.periods`,
       person.memberId,
       chatId,
       seat.here,
       seat.admin,
       seat.lets,
+      seat.left_how,
       seat.gone,
       seat.periods,
     );

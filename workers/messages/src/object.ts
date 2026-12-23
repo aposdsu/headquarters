@@ -71,17 +71,24 @@ export class ChapterMessages extends DurableObject<Env> {
     this.connections.send(connection, event);
   }
 
-  /** Does one of HQ's calls. Null when nothing here handles it yet. */
+  /** Does one of HQ's calls. "unknown" when nothing here handles it yet. */
   async call(
     name: CallName,
     about: string | null,
     body: unknown,
-  ): Promise<{ answer: unknown } | null> {
+  ): Promise<{ answer: unknown } | "unknown" | "failed"> {
     const handler = registry.calls.get(name);
-    if (!handler) return null;
-    return {
-      answer: this.keep((chapter) => handler(chapter, about ?? "", body)),
-    };
+    if (!handler) return "unknown";
+    try {
+      return {
+        answer: this.keep((chapter) => handler(chapter, about ?? "", body)),
+      };
+    } catch (error) {
+      // Caught here and not by the Worker: Cloudflare logs whatever an object
+      // throws, with its message.
+      logFailure(`call ${name}`, error);
+      return "failed";
+    }
   }
 
   async alarm(): Promise<void> {

@@ -39,6 +39,7 @@ export const tables: StepsOf = {
       here INTEGER NOT NULL,
       admin INTEGER NOT NULL,
       lets TEXT NOT NULL,
+      left_how TEXT,
       gone TEXT,
       periods TEXT NOT NULL,
       PRIMARY KEY (member_id, chat_id)

@@ -1,6 +1,6 @@
 import {
-  may,
   mayPost,
+  whyNot,
   type MayChat,
   type MayPerson,
 } from "../../../../lib/messages/may.ts";
@@ -9,7 +9,6 @@ import type {
   CommandOf,
   MessagesEvent,
   MessageView,
-  Refusal,
 } from "../../../../lib/messages/contract.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
 import type { Visible } from "../visible.ts";
@@ -45,15 +44,6 @@ function asked(
       takesMessages: chat.takes_messages === 1,
     },
   };
-}
-
-/** Why someone can't write, for the words the screen shows. */
-function whyNot(person: MayPerson, chat: MayChat): Refusal {
-  if (!person.inChat) return "not-allowed";
-  if (chat.readOnly !== null) return "read-only";
-  if (!chat.takesMessages) return "cant-get-messages";
-  if (!person.maySend) return "sending-off";
-  return "not-allowed";
 }
 
 function send(
@@ -97,9 +87,7 @@ function send(
 
   const { person, chat } = asked(sql, place);
   if (!mayPost(person, chat, message))
-    throw new Refused(
-      may(person, chat, "write") ? "not-allowed" : whyNot(person, chat),
-    );
+    throw new Refused(whyNot(person, chat, "write") ?? "not-allowed");
   // Refused and not left out: whoever sent it would think it was all there.
   if (
     message.files?.length ||

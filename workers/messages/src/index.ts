@@ -80,7 +80,9 @@ async function answerCall(
   // The reason names a field and a rule, and nothing that was sent.
   if (!read.ok) return Response.json({ reason: read.reason }, { status: 400 });
   const done = await chapter(env).call(call.name, about, read.value);
-  return done ? Response.json(done.answer) : refuse(404);
+  if (done === "unknown") return refuse(404);
+  if (done === "failed") return refuse(503);
+  return Response.json(done.answer);
 }
 
 export default {

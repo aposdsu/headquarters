@@ -193,10 +193,13 @@ jobs:
   # The messages service, a package of its own that runs on Cloudflare and that
   # no other job installs or checks. Its tests run in Cloudflare's runtime on this
   # machine, with no Cloudflare account. The app's packages are installed too: it
-  # shares the app's zod, and uses its ESLint, TypeScript and Playwright.
+  # shares the app's zod, and uses its ESLint, TypeScript and Playwright. It waits
+  # for `quick` only to take over its runner: a merge queue run then never has
+  # more jobs side by side than it had without this one. It runs whatever `quick`
+  # found, and when `quick` was skipped.
   messages:
-    needs: changes
-    if: needs.changes.outputs.messages == 'true'
+    needs: [changes, quick]
+    if: ${{ !cancelled() && needs.changes.outputs.messages == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -365,7 +368,7 @@ jobs:
     # retried test doesn't drop a pull request whose tests all pass. With about
     # 1,900 tests at each width, run two at a time, a fifth of a width should take
     # 14 to 20 minutes, and half of a width's -alone specs 12 to 16. A queue run
-    # has 19 jobs side by side, and the account runs 20 at once. That leaves one
+    # has 18 jobs side by side, and the account runs 20 at once. That leaves two
     # for a pull request's checks, so when one shard takes much longer than the
     # rest, balance them before adding another. Keep launch-check.yml the same.
     timeout-minutes: 30
