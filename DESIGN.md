@@ -1676,7 +1676,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
 - 8px under the title, small `fg-muted`: "Changing it signs you out of HQ on your other devices." Fields start 16px below it.
 - Fields: "Current password", with a "Forgot password?" link right-aligned on its label line, which opens the forgot-password page with the email filled in; "New password", hint "At least 8 characters."; "Confirm new password".
 - A green "Change password" ("Changing…") and an invisible "Cancel".
-- Errors, under their fields (two or more also get the "Fix 2 problems before saving." flash): "That's not your current password.", "Use at least 8 characters.", "The new passwords don't match." A field with an error is emptied; the others keep what was typed. Too many tries: a danger flash, "Too many tries. Try again in a few minutes."
+- Errors, under their fields (two or more also get the "Fix 2 problems before saving." flash): "That's not your current password.", "Use at least 8 characters.", "The new passwords don't match." A field with an error is emptied; the others keep what was typed. Too many tries: a danger flash, "Too many tries. Try again in a few minutes." Changed too often in one day: the day's limit (Error states). It doesn't mention "Forgot password?", which is already on the page.
 - Saved: back to Account with the toast "Password changed. You're signed out on your other devices."
 
 **Change email.** The form page pattern. Only reachable while Google sign-in isn't connected (see Account).
@@ -5838,6 +5838,20 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **Not found:** "This {event} doesn't exist or was deleted.", with a default button back to the list ("Back to Events"), as the offline page has "Try again".
 - **Offline:** an attention flash under the app bar: "You're offline. Changes won't save until you reconnect." The offline page (installed app) is a whole-page empty state: "You're offline", "HQ needs a connection to load this page.", "Try again".
 - **An action failed:** an error toast: "Couldn't sign you up. Try again." The button returns to its normal state, and what was typed stays.
+- **A limit for one day is reached** (2026-12-23): "You've reached today's limit for {what}." then what to do next, and never why there's a limit or how many it is. The next step is "Try again tomorrow." unless something else works now. It's a danger flash where that form's own failures show, what was typed stays, and there's no "Try again" button.
+
+  | Limit | Words |
+  |---|---|
+  | Changing your password | You've reached today's limit for changing your password. Try again tomorrow. |
+  | Connecting Google Calendar | You've reached today's limit for connecting Google Calendar. Try again tomorrow. |
+  | Two-step codes by email, with another way in | You've reached today's limit for codes by email. Use your authenticator app or a backup code. (only the ones they have) |
+  | Two-step codes by email, the only way in | You've reached today's limit for codes by email. Try again tomorrow, or ask an officer for help. (the system admin's login: Try again tomorrow.) |
+  | An officer changing members' sign-in emails | You've reached today's limit for changing sign-in emails. Try again tomorrow, or ask another officer. |
+  | An officer resetting members' passwords | You've reached today's limit for resetting passwords. Try again tomorrow, or ask another officer. |
+
+  - **Codes by email:** the step goes back to the way in they came from, as when a code can't be sent. With email the only way, it stays.
+  - **An officer's** shows at the top of the dialog, with its button disabled.
+  - **Asking for links** to set a new password or confirm a new email keeps "Too many tries today. Try again tomorrow, or ask an officer for help." (Forgot password).
 - **An action took too long** (no answer in 15 seconds): the same error toast with the connection named, "Couldn't sign you up. Check your connection and try again.", and the button back to normal. **Trying again is always safe:** if the first try did reach HQ, the second one finds it done and says so ("Signed up."), never signing up, paying or posting twice.
 - **Pressing twice:** while an action is sending, its button shows its loading state ("Signing up…") and ignores more taps, clicks and Enter, so a double tap does it once.
 - **Something went wrong** (Kingsley, 2026-12-09: "how to catch errors gracefully"): a mistake in HQ's own code, not a lost connection. It's caught as close as possible to where it happened, so the rest of HQ keeps working, and it's reported to us automatically (no technical detail is ever shown to the member: no error message, code or "stack"):
