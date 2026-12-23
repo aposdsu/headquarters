@@ -27,7 +27,7 @@ import {
   events,
   storedFiles,
 } from "../db/schema.ts";
-import { NOT_ON_CALENDAR } from "../events.ts";
+import { getEvent, NOT_ON_CALENDAR } from "../events.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   amountOf,
@@ -41,11 +41,11 @@ import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import {
   Closed,
   defineAction,
-  Forbidden,
   InvalidInput,
   NotFound,
   type Actor,
 } from "./define.ts";
+import { eventRefusal } from "./event-refusal.ts";
 
 // Closing an event: the closer's decisions on who attended, closing it (which
 // gives credit, or waits for a second approval when the chapter asks for
@@ -94,7 +94,7 @@ async function forClosing(tx: Database, actor: Actor, eventId: string) {
       chairIds: locked.chairIds,
     })
   ) {
-    throw new Forbidden();
+    throw eventRefusal(access, await getEvent(tx, eventId));
   }
   // Placeholder copy, not yet worded by the designer.
   if (locked.event.cancelledAt) {
@@ -468,7 +468,7 @@ export const approveClose = defineAction({
         closedById: event.closedByMemberId,
       })
     ) {
-      throw new Forbidden();
+      throw eventRefusal(access, await getEvent(tx, event.id));
     }
     // Placeholder copy, not yet worded by the designer.
     if (!event.closedAt) {

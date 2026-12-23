@@ -792,7 +792,12 @@ export async function loadCalendarView(
       action: waiting
         ? waiting.kind === "held"
           ? "accept"
-          : "leave"
+          : // Passed over while they couldn't see it, with a spot open since.
+            window === "open" &&
+              !isFull(e) &&
+              mayJoinEvent(access, audienceOf(e))
+            ? "sign-up"
+            : "leave"
         : e.cancelledAt || e.suggestionState || window !== "open"
           ? null
           : signedUp

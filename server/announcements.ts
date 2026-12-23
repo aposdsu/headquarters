@@ -21,6 +21,7 @@ import {
   groups,
   storedFiles,
 } from "./db/schema.ts";
+import { isOn } from "./features/check.ts";
 import type { LinkPreview } from "./links/preview.ts";
 import { keptPreviews } from "./links/previews.ts";
 import { loadMemberNames } from "./members/name.ts";
@@ -346,6 +347,7 @@ export async function announcementImageUrl(
     .where(and(eq(announcements.id, id), isNull(storedFiles.deletedAt)));
   if (!row) return null;
   const access = await loadAccess(db, memberId);
+  if (!(await isOn(db, "announcements", access))) return null;
   // As on the Scheduled tab, a scheduled one's image shows to whoever may
   // read it once it posts; its id isn't shown anywhere else before then.
   const readable =

@@ -146,7 +146,9 @@ export async function attachEventFiles(
             eq(storedFiles.belongsToId, eventId),
             isNull(storedFiles.deletedAt),
           ),
-        );
+        )
+        // Held, so it can't be discarded while it joins the event.
+        .for("update");
       // Placeholder copy, not yet worded by the designer.
       if (!stored?.confirmedAt) {
         throw new InvalidInput(

@@ -4,7 +4,7 @@ import { getRequestActor } from "@/server/request";
 
 // An announcement's image, for a member who may read the announcement. It
 // sends them on to a short-lived link to the file, so an open page's image
-// never goes stale. The proxy answers 404 while the feature is off.
+// never goes stale. While the feature is off, there's none.
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
