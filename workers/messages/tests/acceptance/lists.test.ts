@@ -260,11 +260,14 @@ describe("Sending", () => {
     await evictDurableObject(chapter());
     const later = await tab.ask(repeats[2]);
 
-    const answers = [...together, later].map((answer, i) => ({
-      ...answer,
-      requestId: repeats[i].requestId === (answer as typeof command).requestId,
-    }));
-    expect(answers[0]).toMatchObject({ type: "sent", requestId: true });
+    // Each answer names its own request, and otherwise they're one answer.
+    const answers = [...together, later].map((answer, i) => {
+      expect(answer).toMatchObject({
+        type: "sent",
+        requestId: repeats[i].requestId,
+      });
+      return { ...answer, requestId: command.requestId };
+    });
     expect(answers[1]).toEqual(answers[0]);
     expect(answers[2]).toEqual(answers[0]);
     expect(await savedWith(command.text)).toBe(1);
