@@ -2448,6 +2448,90 @@ describe("Picking the specs for a change to this repository", () => {
     expect(found.unknown).toMatchObject({ specs: "all", unplaced: true });
     expect(plan.pickNotice([found.unknown])).toContain(FILES.unknown);
   });
+
+  // Specs reach these through addresses they put together from constants.
+  describe("by a form's address", () => {
+    const APP = "app/(app)/(shell)";
+    const FORMS = [
+      [
+        "General settings",
+        "settings/chapter/general/page.tsx",
+        "leaving-forms",
+      ],
+      [
+        "Check-in settings",
+        "settings/chapter/check-in/page.tsx",
+        "leaving-forms",
+      ],
+      ["Events settings", "settings/chapter/events/page.tsx", "leaving-forms"],
+      ["Positions", "settings/chapter/positions/page.tsx", "leaving-forms"],
+      [
+        "account type",
+        "settings/chapter/account-types/new/page.tsx",
+        "leaving-forms",
+      ],
+      [
+        "profile field",
+        "settings/chapter/profile-fields/new/page.tsx",
+        "leaving-forms",
+      ],
+      ["term", "settings/chapter/terms/new/page.tsx", "leaving-forms"],
+      ["calendar", "settings/chapter/calendars/new/page.tsx", "leaving-forms"],
+      [
+        "announcement",
+        "announcements/manage/announcement-form.tsx",
+        "leaving-forms",
+      ],
+      ["requirement", "requirements/requirement-form.tsx", "save-again"],
+    ].map(([form, file, feature]) => ({
+      form: form!,
+      file: `${APP}/${file}`,
+      feature: feature!,
+    }));
+    let reached: Found[];
+    beforeAll(() => {
+      for (const { file } of FORMS)
+        expect(existsSync(at(file)), file).toBe(true);
+      reached = plan.reaches(FORMS.map(({ file }) => file));
+    }, 120_000);
+
+    it.each(FORMS.map((f, i) => [f.form, f.feature, i] as const))(
+      "Confirm a change to the %s form runs %s",
+      (_, feature, i) => {
+        expect(reached[i]!.specs).not.toBe("all");
+        expect(reached[i]!.specs).toContain(spec(feature));
+      },
+    );
+  });
+
+  // What's in these folders is gathered into a list, so nothing that imports a
+  // file by name changes when it goes.
+  describe("that takes a file out of a gathered folder", () => {
+    const EXISTING = "server/jobs/work/backups.ts";
+    const PAGES = ["menu-entries", "route-rules", "features/entries"].map(
+      (folder) => `server/${folder}/a-file-that-is-gone.ts`,
+    );
+    const JOB = "server/jobs/work/a-file-that-is-gone.ts";
+    let reached: Found[];
+    beforeAll(() => {
+      expect(existsSync(at(EXISTING)), EXISTING).toBe(true);
+      reached = plan.reaches([EXISTING, JOB, ...PAGES]);
+    }, 120_000);
+
+    it.each(PAGES.map((file, i) => [file, i + 2] as const))(
+      "Confirm deleting %s runs the whole suite",
+      (_, i) => {
+        expect(reached[i]!.specs).toBe("all");
+      },
+    );
+
+    it("Confirm deleting a background job runs what a change to another job runs", () => {
+      const [existing, gone] = reached;
+      expect(gone!.specs).not.toBe("all");
+      expect(gone!.specs.length).toBeGreaterThan(0);
+      expect(gone!.specs).toEqual(existing!.specs);
+    });
+  });
 });
 
 describe("The nightly run of everything", () => {
@@ -2535,5 +2619,66 @@ describe("The nightly run of everything", () => {
     expect(cause[0]).not.toMatch(/:\s*write\s*$/m);
     expect(cause[0]).toMatch(/^ {10}persist-credentials:\s*false\s*$/m);
     expect(text).not.toMatch(/\bsecrets\b|git push/);
+  });
+
+  it("Confirm it shares no group with a run by hand on main, and nothing cancels it", () => {
+    const block =
+      workflow("ci.yml").head.match(/^concurrency:(\n[ \t]+.*)+/m)?.[0] ?? "";
+    const value = (key: string) => {
+      const line = block.match(new RegExp(`^ {2}${key}:\\s*(.+)$`, "m"))?.[1];
+      expect(line, `concurrency sets ${key}`).toBeDefined();
+      // The text with each expression worked out, for one run.
+      return (event: string, everything?: boolean) =>
+        line!.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) =>
+          String(
+            new Function(
+              "inputs",
+              "github",
+              "format",
+              `return (${expression});`,
+            )(
+              { everything },
+              {
+                event_name: event,
+                ref_name: "main",
+                repository_owner: "owner",
+                event: { pull_request: { head: {} } },
+              },
+              (text: string, ...parts: string[]) =>
+                text.replace(/\{(\d+)\}/g, (__, n) => parts[Number(n)]!),
+            ),
+          ),
+        );
+    };
+    const group = value("group");
+    const cancels = value("cancel-in-progress");
+    const byHand = group("workflow_dispatch");
+    for (const event of ["schedule", "workflow_dispatch"]) {
+      expect(group(event, true), event).not.toBe(byHand);
+      expect(cancels(event, true), event).toBe("false");
+    }
+    expect(cancels("pull_request")).toBe("true");
+  });
+
+  it("Confirm the pages each spec opened are checked even when a browser test failed", () => {
+    const pages = [...nightly().jobs.values()].filter((job) =>
+      job.includes("scripts/opened-pages.ts"),
+    );
+    expect(pages).toHaveLength(1);
+    const condition = pages[0]!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "";
+    const runs = (failed: boolean, cancelled = false) =>
+      jobRuns(condition, { cancelled, failed, event: "schedule", ref: "main" });
+    expect(runs(true), condition).toBe(true);
+    expect(runs(false), condition).toBe(true);
+    expect(runs(false, true), "a cancelled run").toBe(false);
+    expect(pages[0]).toMatch(/^ {4}needs:\s*everything\s*$/m);
+
+    // A shard with a failed test still hands over what its specs opened.
+    const kept = workflow("ci.yml")
+      .jobs.get("e2e")!
+      .split(/^ {6}- /m)
+      .find((step) => step.includes("name: opened-pages-"));
+    expect(kept, "the browser jobs keep the pages").toBeDefined();
+    expect(kept).toMatch(/if:.*!cancelled\(\)/);
   });
 });
