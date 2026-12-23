@@ -7,6 +7,7 @@ import { clearSwitchCache } from "../features/check.ts";
 import { FEATURES, type Feature } from "../features/list.ts";
 import { loadAudience, storeSwitch, type Target } from "../features/store.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { keepingAccessInStep } from "../messages/access.ts";
 import {
   settleTermsAtSwitchOn,
   termsAtSwitchOn,
@@ -164,7 +165,8 @@ export const saveSwitchAsSystemAdmin = forgetting(
   defineSystemAction({
     name: "feature-switches.change",
     input,
-    run: ({ tx, input }) => save(tx, input, null),
+    run: ({ tx, input }) =>
+      keepingAccessInStep(tx, () => save(tx, input, null)),
     audit,
   }),
 );

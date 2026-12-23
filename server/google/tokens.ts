@@ -2,9 +2,14 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chapterSettings, googleConnections } from "../db/schema.ts";
+import {
+  chapterSettings,
+  googleConnections,
+  rateLimits,
+} from "../db/schema.ts";
 import { createErrorClient } from "../errors.ts";
 import { logLine } from "../log.ts";
+import { STOPPED_KEY } from "../rate-limit.ts";
 import { ADDRESS_SETTING, sameAddress } from "./connect.ts";
 
 // Refresh tokens for HQ's own Google accounts, encrypted with a key from the
@@ -101,12 +106,13 @@ export async function readRefreshToken(
   db: Database,
   account: GoogleAccount,
   env: Env = process.env,
-): Promise<{ refreshToken: string; stored: string } | null> {
+): Promise<{ refreshToken: string; stored: string; refused: boolean } | null> {
   const [row] = await db
     .select({
       email: googleConnections.email,
       refreshToken: googleConnections.refreshToken,
       brokenAt: googleConnections.brokenAt,
+      refusedAt: googleConnections.refusedAt,
       address: chapterSettings.value,
     })
     .from(googleConnections)
@@ -129,7 +135,11 @@ export async function readRefreshToken(
     );
     return null;
   }
-  return { refreshToken, stored: row.refreshToken };
+  return {
+    refreshToken,
+    stored: row.refreshToken,
+    refused: row.refusedAt !== null,
+  };
 }
 
 /**
@@ -154,13 +164,14 @@ export async function markGoogleConnectionBroken(
 
 /**
  * Records that Google refused a call on the connection `stored` (from
- * readRefreshToken) for want of a permission. True the first time since it was
- * connected.
+ * readRefreshToken) for want of a permission, or refused the sign-in itself.
+ * True the first time since it was connected or last worked.
  */
 export async function noteGoogleRefused(
   db: Database,
   account: GoogleAccount,
   stored: string,
+  isSignIn = false,
 ): Promise<boolean> {
   const noted = await db
     .update(googleConnections)
@@ -173,7 +184,48 @@ export async function noteGoogleRefused(
       ),
     )
     .returning({ account: googleConnections.account });
+  // Which of the two it was. A call that works answers a refused sign-in, but
+  // says nothing of a permission that other calls need, so once one of those
+  // was refused, that's what counts.
+  if (!isSignIn) {
+    await db.delete(rateLimits).where(eq(rateLimits.key, signInKey(account)));
+  } else if (noted.length > 0) {
+    await db
+      .insert(rateLimits)
+      .values({
+        id: crypto.randomUUID(),
+        key: signInKey(account),
+        count: 1,
+        lastRequest: now().getTime(),
+      })
+      .onConflictDoNothing();
+  }
   return noted.length > 0;
+}
+
+const signInKey = (account: GoogleAccount) =>
+  `${STOPPED_KEY}${account}:sign-in`;
+
+/** Google took a call on this connection, so a sign-in it refused works again. */
+export async function clearSignInRefused(
+  db: Database,
+  account: GoogleAccount,
+  stored: string,
+): Promise<void> {
+  const refused = await db
+    .delete(rateLimits)
+    .where(eq(rateLimits.key, signInKey(account)))
+    .returning({ id: rateLimits.id });
+  if (refused.length === 0) return;
+  await db
+    .update(googleConnections)
+    .set({ refusedAt: null })
+    .where(
+      and(
+        eq(googleConnections.account, account),
+        eq(googleConnections.refreshToken, stored),
+      ),
+    );
 }
 
 // Whether a token can be read is worked out each time and never stored, so

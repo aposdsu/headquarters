@@ -36,6 +36,11 @@
 //       unrecordedFiles: number | null,       // files in R2 with no record, null when that can't be read
 //       needsLook: { kind: "compute-runs-out" | "backup-overdue" | "database-unreadable" }[],
 //     }
+//     While Gmail takes no more email, `emails` also has
+//     held: { kind, nextTry } (no key otherwise) and needsLook lists
+//     "emails-held" in place of "emails-run-out". The hold is a rate_limit row
+//     keyed "gmail-limit:<sending|project|speed>" whose last_request is when HQ
+//     asks again, in milliseconds.
 //     `fetch` and `env` default to the global fetch and process.env. Used hours
 //     are compute_time_seconds / 3600; the pace rule and $0.106 per compute-hour
 //     are the database-hours alert's; no pace is judged in a period's first 3
@@ -609,6 +614,26 @@ describe("System page: email", () => {
     const page = await readAll(full);
     expect(page.emails.status).toBe("limit-reached");
     expect(page.needsLook).toEqual([{ kind: "emails-run-out" }]);
+  });
+
+  it("Confirm while Gmail takes no more email the reading says until when, and the summary lists the pause in place of running out, until it's time to try again", async () => {
+    const w = await quiet();
+    await sent(w, 2000, "2027-02-10T09:00:00.000Z");
+    const nextTry = new Date("2027-02-10T23:15:00.000Z");
+    await w.client.query(
+      `insert into rate_limit (id, key, count, last_request)
+       values ('held', 'gmail-limit:sending', 1, $1)`,
+      [nextTry.getTime()],
+    );
+
+    const during = await readAll(w);
+    expect(during.emails.held).toEqual({ kind: "sending", nextTry });
+    expect(during.needsLook).toEqual([{ kind: "emails-held" }]);
+
+    w.clock.pinClock(new Date("2027-02-10T23:16:00.000Z"));
+    const after = await readAll(w);
+    expect(after.emails).not.toHaveProperty("held");
+    expect(after.needsLook).toEqual([{ kind: "emails-run-out" }]);
   });
 });
 

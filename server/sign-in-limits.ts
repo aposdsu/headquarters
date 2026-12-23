@@ -7,7 +7,7 @@ import {
   type createAuthMiddleware,
 } from "better-auth/api";
 import { like } from "drizzle-orm";
-import { TOO_MANY_TODAY } from "../lib/sign-in.ts";
+import { TOO_MANY_TODAY, tooManyResets } from "../lib/sign-in.ts";
 import type { Database } from "./db/index.ts";
 import { rateLimits } from "./db/schema.ts";
 import {
@@ -106,6 +106,24 @@ export const ownPassword = (accountId: string): Limit => ({
   max: 10,
   seconds: 10 * MINUTE,
 });
+
+/** Links to confirm a new sign-in email, first or sent again: as many as resets. */
+const newEmailLinks = (memberId: string): Limit[] => [
+  { key: `new-email|${memberId}`, max: 5, seconds: 15 * MINUTE },
+  { key: `new-email-today|${memberId}`, max: 20, seconds: LONGEST_SECONDS },
+];
+
+/** Takes a try at one; why it can't go out when there's none left. */
+export async function takeNewEmailLink(
+  db: Database,
+  memberId: string,
+): Promise<string | null> {
+  const refused = await takeTries(db, newEmailLinks(memberId));
+  if (!refused) return null;
+  return tooManyResets(
+    refused.seconds === LONGEST_SECONDS ? TOO_MANY_TODAY : undefined,
+  );
+}
 
 /** Each kind of code apart, so one used up leaves the others. */
 const CODES = [

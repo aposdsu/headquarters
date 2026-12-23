@@ -24,7 +24,11 @@ import {
   twoFactors,
   verifications,
 } from "./db/schema.ts";
-import { RESET_EMAIL_KIND, resetEmailKey } from "./email/password-reset.ts";
+import {
+  RESET_EMAIL_KIND,
+  RESET_LINK_MINUTES,
+  resetEmailKey,
+} from "./email/password-reset.ts";
 import {
   CODE_MINUTES,
   TWO_STEP_CODE_KIND,
@@ -46,7 +50,11 @@ import {
   signInAvailable,
 } from "./google/sign-in.ts";
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
-import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
+import {
+  deliverSoon,
+  queueSideEffect,
+  transactionThenDeliver,
+} from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { forgetSignedOutDevice } from "./notifications/devices.ts";
 import { refuseForcedReset } from "./forced-reset.ts";
@@ -73,7 +81,7 @@ import { localPath } from "../lib/sign-in.ts";
 
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
 /** How long a link to set a new password works. */
-export const RESET_LINK_SECONDS = 60 * 60;
+export const RESET_LINK_SECONDS = RESET_LINK_MINUTES * 60;
 
 /**
  * HQ's Better Auth settings. Better Auth reads its
@@ -124,24 +132,31 @@ export function authOptions(db: Database) {
       // A new password ends a reset an officer forced, and push on the
       // devices it signed out.
       onPasswordReset: async ({ user }) => {
-        await db.transaction((tx) => endSessions(tx, user.id));
-        await forgetWrongPasswords(db, user.email);
-        await db
-          .update(accounts)
-          .set({ passwordResetForcedAt: null })
-          .where(eq(accounts.id, user.id));
+        await transactionThenDeliver(db, async (tx) => {
+          await tx
+            .update(accounts)
+            .set({ passwordResetForcedAt: null })
+            .where(eq(accounts.id, user.id));
+          await endSessions(tx, user.id);
+          await forgetWrongPasswords(tx, user.email);
+        });
       },
     },
     // Names live on the member record and email changes need a confirmation
     // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
     // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
     // Google's tokens are used only on the server, so no browser gets one.
+    // Its ways of ending sessions are off too: they would leave push and
+    // messages reaching a browser that was signed out.
     disabledPaths: [
       "/update-user",
       "/change-email",
       "/unlink-account",
       "/get-access-token",
       "/refresh-token",
+      "/revoke-session",
+      "/revoke-sessions",
+      "/revoke-other-sessions",
     ],
     session: {
       // The session is read from the signed cookie for 5 minutes, so reading

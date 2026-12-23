@@ -51,11 +51,11 @@ import { loadAccess } from "../permissions/check.ts";
 import {
   defineAction,
   defineRead,
-  Forbidden,
   InvalidInput,
   NotFound,
   type Actor,
 } from "./define.ts";
+import { eventRefusal } from "./event-refusal.ts";
 
 // Checking in to events: the organiser opening check-in, members scanning
 // the code, typing it or sending a photo, checking people in by hand, and
@@ -80,9 +80,6 @@ async function forRunning(tx: Database, actor: Actor, eventId: string) {
     .from(events)
     .where(and(eq(events.id, eventId), notSuggested));
   if (!event) throw new NotFound("That event");
-  // Placeholder copy, not yet worded by the designer.
-  if (event.cancelledAt)
-    throw new InvalidInput("", "This event was cancelled.");
   const chairs = await tx
     .select({ memberId: eventChairs.memberId })
     .from(eventChairs)
@@ -94,8 +91,11 @@ async function forRunning(tx: Database, actor: Actor, eventId: string) {
       chairIds: chairs.map((c) => c.memberId),
     })
   ) {
-    throw new Forbidden();
+    throw eventRefusal(access, await getEvent(tx, eventId));
   }
+  // Placeholder copy, not yet worded by the designer.
+  if (event.cancelledAt)
+    throw new InvalidInput("", "This event was cancelled.");
   return event;
 }
 

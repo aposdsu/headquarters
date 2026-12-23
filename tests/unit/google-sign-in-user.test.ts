@@ -1,10 +1,12 @@
 import { expect, it, vi } from "vitest";
 import { googleSignInUser } from "../../server/google/sign-in.ts";
+import { readSignedInAddress } from "../../server/shared-files/drive.ts";
 import claims from "../support/service-answers/google-sign-in/id-token-claims.json";
 import userinfo from "../support/service-answers/google-sign-in/userinfo.json";
 
-// Who Google says signed in. Google's published example gives email_verified as
-// text, so both forms sign someone in, and nothing else does.
+// Who Google says signed in, for signing in and for picking a file from Drive.
+// Google's published example gives email_verified as text, so both forms are
+// taken, and nothing else is.
 
 // Better Auth keeps this per request. Null is someone signing in, not a member
 // connecting an account.
@@ -18,6 +20,7 @@ const answering = (body: unknown) => {
   return {
     google,
     who: () => googleSignInUser("at", { fetch: google, env: {} }),
+    picker: () => readSignedInAddress("at", google),
   };
 };
 
@@ -33,13 +36,13 @@ it("asks the address Google publishes, with the access token", async () => {
 it.each([true, "true"])(
   "takes an address Google says is verified as %j",
   async (email_verified) => {
-    expect(
-      await answering({ ...userinfo, email_verified }).who(),
-    ).toMatchObject({
+    const { who, picker } = answering({ ...userinfo, email_verified });
+    expect(await who()).toMatchObject({
       sub: userinfo.sub,
       email: userinfo.email,
       emailVerified: true,
     });
+    expect(await picker()).toBe(userinfo.email);
   },
 );
 
@@ -53,6 +56,8 @@ it("takes the person in Google's own example", async () => {
 it.each([false, "false", "TRUE", " true", "", 1, null, [true], {}, undefined])(
   "refuses an address whose email_verified is %j",
   async (email_verified) => {
-    expect(await answering({ ...userinfo, email_verified }).who()).toBeNull();
+    const { who, picker } = answering({ ...userinfo, email_verified });
+    expect(await who()).toBeNull();
+    expect(await picker()).toBeNull();
   },
 );

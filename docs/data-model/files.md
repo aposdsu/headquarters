@@ -25,6 +25,6 @@ erDiagram
 
 ### Actions
 
-- **files** (`files.ts`): `files.request-upload`, `files.confirm-upload` · any-member (a later action attaches the file under its own permission); `files.delete` · in run; `getDownloadLink` for a time-limited link.
+- **files** (`files.ts`): `files.request-upload`, `files.confirm-upload` · any-member (a later action attaches the file under its own permission); `getTaskFileLink` for a time-limited link to a file sent with a task's form. A page that shows any other file checks who may see it and signs its own link (`signDownload`), and each action that deletes one is its own.
 - **upload settings** (`upload-settings.ts`): `system.upload-settings` (system action).
 - Landing (#138, `shared-files.ts`, feature `shared-files`, permission manage-shared-files): `shared-files.add`; reads `checkSharedLink`, `turnOnLinkSharing`. An event's minutes (#145, `event-minutes.ts`, feature `minutes`) are links too, kept in `event_minutes`: `events.link-minutes`, `events.unlink-minutes`, `events.turn-on-minutes-sharing`; read `checkMinutesLink`. The Stored files page (#191) is over `stored_files` with no table of its own.
