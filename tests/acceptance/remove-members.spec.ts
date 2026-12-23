@@ -458,7 +458,7 @@ test("Confirm an officer who can't change a member's status is told someone else
   ).toBeVisible();
   await expect(
     d.getByText(
-      `Their status, ${lapsed.status}, was deleted, and you can't give them another. Ask someone who can change members' statuses to restore them.`,
+      `Their status, ${lapsed.status}, was deleted, and you can't give them another. Ask an admin to restore them.`,
     ),
   ).toBeVisible();
   // No Restore, and no x: Close is the one button.

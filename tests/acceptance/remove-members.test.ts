@@ -525,7 +525,7 @@ describe("Restoring a member whose status was deleted", () => {
       const r = await w.restore(w.officer.id, w.target.id, choice);
       expect(r).toMatchObject({ ok: false, error: "invalid-input" });
       expect(r.fieldErrors[""]).toEqual([
-        "Their status, Gone, was deleted, and you can't give them another. Ask someone who can change members' statuses to restore them.",
+        "Their status, Gone, was deleted, and you can't give them another. Ask an admin to restore them.",
       ]);
     }
     expect(await w.stillRemoved()).toBe(true);
