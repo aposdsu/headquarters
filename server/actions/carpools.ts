@@ -1,9 +1,9 @@
 import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
+import { stoppedDriverName } from "../carpools.ts";
 import type { Database } from "../db/index.ts";
 import { eventCarRiders, eventCars, eventSignUps } from "../db/schema.ts";
 import { canSeeEvent, getEvent } from "../events.ts";
-import { loadMemberNames } from "../members/name.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
@@ -283,10 +283,11 @@ export async function removeCar(
     .where(
       and(eq(eventCars.eventId, eventId), eq(eventCars.driverId, driverId)),
     );
-  const driver = (await loadMemberNames(tx, [driverId])).get(driverId);
+  const driver = await stoppedDriverName(tx, driverId);
   for (const { memberId } of riders) {
     await sendNotification(tx, {
-      // Each car is a new offer, so stopping again tells its riders again.
+      // Each car is a new offer, so stopping again tells its riders again. The
+      // driver's id is how their name is taken out if their account is deleted.
       key: `driver-stopped:${eventId}:${driverId}:${car.createdAt.getTime()}:${memberId}`,
       memberId,
       category: "events",
@@ -294,7 +295,7 @@ export async function removeCar(
       icon: "car",
       // Placeholder copy, not yet worded by the designer.
       text: [
-        { text: driver?.name ?? "Your driver", bold: true },
+        { text: driver, bold: true },
         { text: " stopped driving to " },
         { text: title, bold: true },
         { text: ", so you don't have a seat." },

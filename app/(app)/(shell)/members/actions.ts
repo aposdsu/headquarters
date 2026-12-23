@@ -10,6 +10,7 @@ import {
   addMember,
   changeMemberEmail,
   deleteAccount,
+  describeRemoval,
   forcePasswordReset,
   removeMember,
   removeMemberPhoto,
@@ -17,6 +18,7 @@ import {
   saveProfileAnswers,
   setMemberPhoto,
 } from "@/server/actions/members";
+import { resetTwoStep } from "@/server/actions/two-step";
 import { getDb } from "@/server/db";
 import { loadStatuses } from "@/server/members/roster";
 import { getRequestActor } from "@/server/request";
@@ -95,8 +97,17 @@ export async function cancelSignInEmail(input: unknown) {
   return result;
 }
 
+/** What removing the member would change, read each time a confirmation opens. */
+export async function whatRemovingChanges(input: unknown) {
+  return describeRemoval(getDb(), await getRequestActor(), input);
+}
+
 // These answer before the page re-renders, so the toast doesn't wait for
 // it; the dialog refreshes the page itself once the toast is up.
+export async function resetTwoStepSignIn(input: unknown) {
+  return resetTwoStep(getDb(), await getRequestActor(), input);
+}
+
 export async function removeFromChapter(input: unknown) {
   return removeMember(getDb(), await getRequestActor(), input);
 }

@@ -10,6 +10,7 @@ import {
   accounts,
   admins,
   grants,
+  groupEmailSkipped,
   invitations,
   memberAccountTypes,
   members,
@@ -20,9 +21,10 @@ import {
   systemGrants,
   terms,
 } from "../db/schema.ts";
+import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
-import { sendAgain } from "../invitations.ts";
+import { replaceSentLink, sendAgain } from "../invitations.ts";
 import {
   removeStoredFile,
   removeStoredFileAfterCommit,
@@ -33,7 +35,13 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import {
+  emailHeld,
+  firstEmailRefused,
+  givesPermissions,
+} from "../members/sign-in-guard.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
+import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
 import { forgetDevices } from "../notifications/devices.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -46,12 +54,21 @@ import { termForToday } from "../terms.ts";
 import {
   addressTaken,
   cancelEmailChange,
+  matchRecordToSignIn,
+  queueInvitationMoved,
   newEmailInput,
   startEmailChange,
 } from "../email-change.ts";
 import { forgetGoogleCalendar } from "./google-calendar.ts";
-import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
+import {
+  defineAction,
+  defineRead,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+} from "./define.ts";
 import { recordStatuses } from "./officer-table.ts";
+import { leaveUpcomingEvents } from "./waitlist.ts";
 
 // Members' records. Adding a member by hand needs
 // "Manage the roster"; a member edits their own profile without it.
@@ -138,7 +155,7 @@ export const addMember = defineAction({
         z
           .string()
           .trim()
-          .max(254)
+          .max(254, "Enter an email address, like name@example.com.")
           .pipe(z.email("Enter an email address, like name@example.com.")),
       ])
       .nullable()
@@ -287,9 +304,13 @@ export const updateProfile = defineAction({
  * An officer changing a member's email. For someone who signs in, it's their
  * sign-in email too, so nothing switches yet: HQ emails a link to the new
  * address and tells the old one at once (with "force a password reset",
- * behind its switch). For someone who doesn't sign in yet, it saves the
- * corrected address and clears its bouncing mark, so email to it resumes;
- * saving the same address again clears the mark too.
+ * behind its switch), but never for someone who can change permissions, nor
+ * within a day of their two-step sign-in being reset. The address they already
+ * sign in with needs no link: it only puts a record that differs right. For
+ * someone who doesn't sign in yet, it saves the corrected address and clears
+ * its bouncing mark, so email to it resumes; saving the same address again
+ * clears the mark too. If they can change permissions, it takes someone else
+ * who can. When an invitation had gone to the old address, it's told.
  */
 export const changeMemberEmail = defineAction({
   name: "members.change-email",
@@ -302,7 +323,13 @@ export const changeMemberEmail = defineAction({
   run: async ({ tx, actor, input }) => {
     const access = await loadAccess(tx, actor.memberId);
     const [target] = await tx
-      .select({ ...memberNameColumns, accountEmail: accounts.email })
+      .select({
+        ...memberNameColumns,
+        accountEmail: accounts.email,
+        recordEmail: members.email,
+        bouncedAt: members.emailBouncedAt,
+        twoStepResetAt: accounts.twoStepResetAt,
+      })
       .from(members)
       .leftJoin(accounts, eq(accounts.id, members.accountId))
       .where(eq(members.id, input.memberId));
@@ -314,7 +341,10 @@ export const changeMemberEmail = defineAction({
       if (!(await isOn(tx, "force-password-reset", access))) {
         throw new NotFound("That member");
       }
-      if (input.email.toLowerCase() === target.accountEmail.toLowerCase()) {
+      if (await givesPermissions(tx, target.id)) throw new Forbidden();
+      const wanted = input.email.toLowerCase();
+      const same = wanted === target.accountEmail.toLowerCase();
+      if (same && target.recordEmail?.toLowerCase() === wanted) {
         throw new InvalidInput("email", "That's already their email.");
       }
       if (await addressTaken(tx, input.email, target.id)) {
@@ -323,6 +353,21 @@ export const changeMemberEmail = defineAction({
           "Another HQ account uses that address.",
         );
       }
+      if (same) {
+        await matchRecordToSignIn(tx, target.id, target.accountEmail);
+        return {
+          id: target.id,
+          name: memberName(target),
+          waiting: false,
+          invited: false,
+        };
+      }
+      const held = await emailHeld(
+        tx,
+        shownFirstName(target),
+        target.twoStepResetAt,
+      );
+      if (held) throw new InvalidInput("email", held);
       await startEmailChange(tx, {
         memberId: target.id,
         email: input.email,
@@ -336,6 +381,12 @@ export const changeMemberEmail = defineAction({
       };
     }
     if (!can(access, "edit-member-details")) throw new Forbidden();
+    if (!target) throw new NotFound("That member");
+    const refused = await firstEmailRefused(tx, access, {
+      id: target.id,
+      firstName: shownFirstName(target),
+    });
+    if (refused) throw new InvalidInput("email", refused);
     const [taken] = await tx
       .select({ id: members.id })
       .from(members)
@@ -360,7 +411,11 @@ export const changeMemberEmail = defineAction({
     // officer who has invitations switched on: the switch is what stops HQ
     // emailing real people before launch.
     const [pending] = await tx
-      .select({ id: invitations.id })
+      .select({
+        id: invitations.id,
+        sentAt: invitations.sentAt,
+        tokenHash: invitations.tokenHash,
+      })
       .from(invitations)
       .where(
         and(
@@ -369,7 +424,25 @@ export const changeMemberEmail = defineAction({
         ),
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
-    if (invited) await sendAgain(tx, pending.id, actor.memberId);
+    if (pending) {
+      await queueInvitationMoved(tx, {
+        memberId: member.id,
+        byMemberId: actor.memberId,
+        invitationId: pending.id,
+        from: {
+          email: target.recordEmail,
+          bouncedAt: target.bouncedAt,
+          sentAt: pending.sentAt,
+        },
+        newEmail: input.email,
+      });
+      if (invited) await sendAgain(tx, pending.id, actor.memberId);
+      else if (
+        target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
+      ) {
+        await replaceSentLink(tx, pending);
+      }
+    }
     return {
       id: member.id,
       name: memberName(member),
@@ -446,6 +519,29 @@ export const forcePasswordReset = defineAction({
 });
 
 /**
+ * What removing a member would change, for the confirmations that remove them
+ * or delete their account.
+ */
+export const describeRemoval = defineRead({
+  input: z.object({ memberId: z.uuid() }),
+  // Removing members or deleting accounts, checked below.
+  permission: "any-member",
+  feature: "remove-members",
+  run: async ({ db, actor, input }) => {
+    const access = await loadAccess(db, actor.memberId);
+    if (!can(access, "remove-members") && !can(access, "delete-an-account")) {
+      throw new Forbidden();
+    }
+    const [member] = await db
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.id, input.memberId));
+    if (!member) throw new NotFound("That member");
+    return removalImpact(db, access, member.id);
+  },
+});
+
+/**
  * Removes a member from the chapter (removeFromChapter): signed out, unable
  * to sign in, off the roster, with their history kept. Refused for the only
  * person who can change permissions, and for the officer themself.
@@ -471,6 +567,7 @@ export const removeMember = defineAction({
     // Already removed (a second tab, say): nothing changes.
     if (member.removedAt)
       return { id: member.id, name: memberName(member), changed: false };
+    await leaveUpcomingEvents(tx, member.id);
     await removeFromChapter(tx, member, actor.memberId);
     return { id: member.id, name: memberName(member), changed: true };
   },
@@ -539,8 +636,8 @@ async function replaceDeletedStatus(
 }
 
 /**
- * Restores a removed member: they can sign in again. The positions removing
- * them ended stay ended.
+ * Restores a removed member: they can sign in again. The positions and
+ * sign-ups removing them ended stay ended.
  */
 export const restoreMember = defineAction({
   name: "members.restore",
@@ -603,6 +700,8 @@ export const deleteAccount = defineAction({
   run: async ({ tx, actor, input }) => {
     // Nobody deletes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
+    // Someone already removed may still have places from before.
+    await leaveUpcomingEvents(tx, input.memberId);
     const [member] = await tx
       .select({
         ...memberNameColumns,
@@ -618,6 +717,7 @@ export const deleteAccount = defineAction({
     // Already deleted (a second tab, say): nothing changes.
     if (member.deletedAt) return { id: member.id, name, changed: false };
     if (!member.removedAt) await removeFromChapter(tx, member, actor.memberId);
+    await forgetStoppedDriver(tx, member.id);
     await forgetGoogleCalendar(tx, member);
     // The last-admin check can still refuse after this, so the photo's
     // objects go only once the deletion commits.
@@ -635,6 +735,10 @@ export const deleteAccount = defineAction({
       .delete(profileAnswers)
       .where(eq(profileAnswers.memberId, member.id));
     await tx.delete(invitations).where(eq(invitations.memberId, member.id));
+    // Which group emails couldn't reach them; each email keeps its counts.
+    await tx
+      .delete(groupEmailSkipped)
+      .where(eq(groupEmailSkipped.memberId, member.id));
     // They can never use a permission again, so none stays listed: the admin
     // role, what the system admin gave them, and roles given to them alone
     // in terms that haven't ended.

@@ -40,11 +40,12 @@ export default async function EditProfilePage({
   const isSelf = viewer.memberId === profile.id;
   const signIn = await signInEmail(profile.id);
   // Officers who may force a password reset change someone else's sign-in
-  // email from here too.
+  // email from here too, unless they can change permissions.
   const access = await getRequestAccess();
   const changer =
     !isSelf &&
     signIn &&
+    !signIn.admin &&
     access &&
     can(access, "force-a-password-reset") &&
     (await isOn(db, "force-password-reset", access))

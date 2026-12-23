@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { isClockTime, isWakingWindow } from "../../lib/waking-hours.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -10,7 +10,6 @@ import {
   eventCarRiders,
   eventSignUps,
   eventWaitlist,
-  members,
 } from "../db/schema.ts";
 import {
   canEditEvent,
@@ -20,9 +19,11 @@ import {
   mayJoinEvent,
   signUpWindow,
   type EventDetail,
+  upcomingPlaces,
   NOT_ON_CALENDAR,
 } from "../events.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
+import { holdMembership, lockMembers } from "../members/lock.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -112,6 +113,30 @@ export async function takeOffSignUpList(
   return true;
 }
 
+/**
+ * Gives up the member's places at every event still to come, as cancelling
+ * each one does: their spot goes to the next person waiting, and they leave
+ * the waiting lists. It's for someone leaving the chapter, so locked sign-ups
+ * don't keep them on, and nobody can sign them up again until the caller's
+ * change is saved.
+ */
+export async function leaveUpcomingEvents(tx: Database, memberId: string) {
+  // Events are locked before the member, as signing up does, so the two never
+  // wait on each other.
+  await leaveEach(tx, memberId);
+  await lockMembers(tx, [memberId]);
+  // A sign-up that was being saved until the member was held.
+  await leaveEach(tx, memberId);
+}
+
+async function leaveEach(tx: Database, memberId: string) {
+  for (const { id } of await upcomingPlaces(tx, memberId)) {
+    const event = await lockedEvent(tx, id);
+    await giveUpPlace(tx, id, memberId, "event-page");
+    if (await takeOffSignUpList(tx, event, memberId)) await fillSpot(tx, id);
+  }
+}
+
 export const joinWaitlist = defineAction({
   name: "events.join-waitlist",
   input: forEvent.extend({ askFirst: z.boolean().default(false) }),
@@ -147,6 +172,10 @@ export const joinWaitlist = defineAction({
         joined: false,
         place: place + 1,
       };
+    }
+    // They can be removed from the chapter while this is on its way.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
     }
     if (!isFull(event)) {
       throw new InvalidInput("", "This event has room. Sign up instead.");
@@ -189,7 +218,25 @@ export const leaveWaitlist = defineAction({
       actor.memberId,
       "event-page",
     );
-    return { id: event.id, title: event.title, left: was !== "none" };
+    // Whoever is waiting can leave even once they can't see the event, but
+    // learns no more about it.
+    const sees = canSeeEvent(await loadAccess(tx, actor.memberId), event);
+    if (was === "none") {
+      if (!sees) throw new NotFound("That event");
+      // Moved in since their page loaded, so there was no place to leave.
+      if (event.signedUpIds.includes(actor.memberId)) {
+        // Placeholder copy, not yet worded by the designer.
+        throw new InvalidInput(
+          "",
+          "You already have a spot. Cancel your sign-up if you can't come.",
+        );
+      }
+    }
+    return {
+      id: event.id,
+      title: sees ? event.title : null,
+      left: was !== "none",
+    };
   },
   audit: (_input, r) =>
     r.left
@@ -197,7 +244,7 @@ export const leaveWaitlist = defineAction({
           summary: "Left an event's waiting list",
           recordType: "event",
           recordId: r.id,
-          recordName: r.title,
+          recordName: r.title ?? "An event",
         }
       : null,
 });
@@ -277,10 +324,7 @@ export const addToEventList = defineAction({
   run: async ({ tx, actor, input }) => {
     const event = await forChangingList(tx, actor, input.eventId);
     const ids = [...new Set(input.memberIds)];
-    const found = await tx
-      .select({ id: members.id })
-      .from(members)
-      .where(and(inArray(members.id, ids), isNull(members.removedAt)));
+    const found = await holdMembership(tx, ids);
     if (found.length !== ids.length) throw new NotFound("That member");
     const adding = ids.filter((id) => !event.signedUpIds.includes(id));
     const { timeZone } = await getChapterSettings(tx);

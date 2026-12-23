@@ -2,7 +2,34 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { APIError, type createAuthMiddleware } from "better-auth/api";
 import { RESET_REQUIRED } from "../lib/sign-in.ts";
 import type { Database } from "./db/index.ts";
-import { accounts, signInMethods } from "./db/schema.ts";
+import { accounts, members, signInMethods } from "./db/schema.ts";
+import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
+
+/** Why a member has no password to reset. */
+export type ResetBlock = "google-only" | "never-signed-in" | "no-password";
+
+/**
+ * Why an officer can't reset this member's password, or null when they can.
+ * An account is made when someone accepts their invitation, so a member
+ * without one has never signed in.
+ */
+export async function resetBlockedBy(
+  db: Database,
+  memberId: string,
+): Promise<ResetBlock | null> {
+  const rows = await db
+    .select({
+      accountId: members.accountId,
+      provider: signInMethods.providerId,
+    })
+    .from(members)
+    .leftJoin(signInMethods, eq(signInMethods.userId, members.accountId))
+    .where(eq(members.id, memberId));
+  if (!rows[0]?.accountId) return "never-signed-in";
+  const has = (provider: string) => rows.some((r) => r.provider === provider);
+  if (has("credential")) return null;
+  return has(SIGN_IN_PROVIDER) ? "google-only" : "no-password";
+}
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 

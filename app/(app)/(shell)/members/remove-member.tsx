@@ -1,25 +1,34 @@
 "use client";
 
-import { Briefcase, Undo2 } from "lucide-react";
+import {
+  Briefcase,
+  ListChecks,
+  MapPin,
+  Undo2,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
+import { money } from "@/lib/money";
 import { cn, within15s } from "@/lib/utils";
-import type { RemovalImpact } from "@/server/members/removal";
-import { removeFromChapter, restore } from "./actions";
+import type { RemovalImpact } from "@/server/members/removal-impact";
+import { removeFromChapter, restore, whatRemovingChanges } from "./actions";
+import { removalLines } from "./removal-words";
 
 // Removing a member from the chapter and restoring them: the confirmation
 // with what changes, the refusal for the chapter's only admin, and Restore.
 
 /** What the "…" menu needs to offer Remove from chapter. */
 export type RemoveOffer = {
-  impact: RemovalImpact;
   /** They're the only one who can change permissions: the refusal opens instead. */
   lastAdmin: boolean;
 };
@@ -41,6 +50,11 @@ export function RemoveDialog({
   const [busy, setBusy] = useState(false);
   // The last-admin refusal, when someone else's change got there first.
   const [refused, setRefused] = useState<string | null>(null);
+  const { answer, retry } = useRemovalImpact(
+    memberId,
+    open && !offer.lastAdmin,
+  );
+  const known = typeof answer === "object";
 
   if (offer.lastAdmin) {
     return (
@@ -84,7 +98,7 @@ export function RemoveDialog({
     >
       <DialogContent
         title={`Remove ${name} from the chapter?`}
-        description="They're signed out and can't sign in. Their history stays for reports, and you can restore them later."
+        description="They're signed out and can't sign in. Their history and their place in the family tree stay, and you can restore them later."
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}
         footer={
@@ -92,7 +106,12 @@ export function RemoveDialog({
             <DialogClose asChild>
               <Button disabled={busy}>Cancel</Button>
             </DialogClose>
-            <Button variant="danger" busy={busy} onClick={remove}>
+            <Button
+              variant="danger"
+              busy={busy}
+              disabled={!known}
+              onClick={remove}
+            >
               {busy ? "Removing…" : "Remove from chapter"}
             </Button>
           </>
@@ -103,7 +122,9 @@ export function RemoveDialog({
             {refused}
           </Flash>
         )}
-        <WhatChanges impact={offer.impact} />
+        <ChangesBox answer={answer} retry={retry}>
+          {known && <Changes impact={answer} />}
+        </ChangesBox>
       </DialogContent>
     </Dialog>
   );
@@ -147,45 +168,136 @@ export function LastAdminDialog({
   );
 }
 
-/** The "What changes" box: a facts row for each thing removing them ends. */
-export function WhatChanges({ impact }: { impact: RemovalImpact }) {
-  const count = impact.positions.length;
+/** What removing the member changes, or how far finding out has got. */
+type Answer = RemovalImpact | "checking" | "failed";
+
+/** Asks what removing the member changes, each time `open` turns true. */
+export function useRemovalImpact(memberId: string, open: boolean) {
+  const [answer, setAnswer] = useState<Answer>("checking");
+  const [attempt, setAttempt] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setAnswer("checking");
+  }
+  useEffect(() => {
+    if (!open) return;
+    let wanted = true;
+    within15s(whatRemovingChanges({ memberId }), { read: true }).then(
+      (r) => wanted && setAnswer(r.ok ? r.data : "failed"),
+      () => wanted && setAnswer("failed"),
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [memberId, open, attempt]);
+  return {
+    answer,
+    retry: () => {
+      setAnswer("checking");
+      setAttempt((n) => n + 1);
+    },
+  };
+}
+
+/** The "What changes" box, which says so while it's checking and when it couldn't. */
+export function ChangesBox({
+  answer,
+  retry,
+  children,
+}: {
+  answer: Answer | null;
+  retry: () => void;
+  /** The rows, once they're known. */
+  children: ReactNode;
+}) {
   return (
-    <section
-      aria-label="What changes"
-      className="overflow-hidden rounded-md border border-border-default"
-    >
-      <h3
-        className={cn(
-          "border-b border-border-default bg-canvas-subtle px-4 py-3",
-          TYPE.sectionTitle,
-        )}
+    <>
+      <section
+        aria-label="What changes"
+        aria-busy={answer === "checking"}
+        className="overflow-hidden rounded-md border border-border-default"
       >
-        What changes
-      </h3>
-      {count === 0 ? (
-        <p className="px-4 py-3 text-fg-muted">
-          No positions, upcoming sign-ups or open tasks.
+        <h3
+          className={cn(
+            "border-b border-border-default bg-canvas-subtle px-4 py-3",
+            TYPE.sectionTitle,
+          )}
+        >
+          What changes
+        </h3>
+        {answer === "checking" ? (
+          <SkeletonRows />
+        ) : answer === "failed" ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+          >
+            Couldn&apos;t check what this changes.
+            <Button size="small" onClick={retry}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          children
+        )}
+      </section>
+      {/* Said about everyone, so it doesn't give away who owes money. */}
+      {typeof answer === "object" && answer?.owedCents === "hidden" && (
+        <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+          You can&apos;t see what they owe. Check with the Treasurer first.
         </p>
-      ) : (
-        <ul className="divide-y divide-border-muted">
-          <li className="flex gap-3 px-4 py-3">
-            <Briefcase
-              aria-hidden
-              className="mt-0.5 size-4 shrink-0 text-fg-muted"
-            />
-            <span className="min-w-0">
-              <span className="block">
-                Leaves {count} {count === 1 ? "position" : "positions"}
-              </span>
-              <span className={cn("block text-fg-muted", TYPE.small)}>
-                {impact.positions.map((p) => `${p.name}, ${p.term}`).join("; ")}
-              </span>
-            </span>
-          </li>
-        </ul>
       )}
-    </section>
+    </>
+  );
+}
+
+/** A facts row for each thing removing them ends, and what they still owe. */
+function Changes({ impact }: { impact: RemovalImpact }) {
+  const { positions, events, tasks } = removalLines(impact);
+  const owed = typeof impact.owedCents === "number" ? impact.owedCents : null;
+  return (
+    <ul className="divide-y divide-border-muted">
+      {!positions && !events && !tasks && (
+        <li className="px-4 py-3 text-fg-muted">
+          No positions, upcoming sign-ups or open tasks.
+        </li>
+      )}
+      {positions && <Change icon={Briefcase} {...positions} />}
+      {events && <Change icon={MapPin} {...events} />}
+      {tasks && <Change icon={ListChecks} {...tasks} />}
+      {owed !== null && (
+        <Change
+          icon={Wallet}
+          title={`Still owes ${money(owed)}`}
+          detail="Leaves Who owes what. It comes back if they're restored."
+        />
+      )}
+    </ul>
+  );
+}
+
+export function Change({
+  icon: Icon,
+  title,
+  detail,
+}: {
+  icon: LucideIcon;
+  title: string;
+  detail: string | null;
+}) {
+  return (
+    <li className="flex gap-3 px-4 py-3">
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+      <span className="min-w-0">
+        <span className="block">{title}</span>
+        {detail && (
+          <span className={cn("block text-fg-muted", TYPE.small)}>
+            {detail}
+          </span>
+        )}
+      </span>
+    </li>
   );
 }
 

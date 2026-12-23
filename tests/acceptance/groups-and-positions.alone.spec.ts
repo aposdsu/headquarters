@@ -7,13 +7,7 @@ import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
-import {
-  SEEDED,
-  click,
-  needsDatabase,
-  requireLocalDatabase,
-  shot,
-} from "./shell-helpers";
+import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 
 // What Assign positions asks before taking people off, when a position has
 // already been handed over to next term's holders, in a past term, between
@@ -22,8 +16,8 @@ import {
 //
 // SHARED STATE: each test makes its own positions, two of them in the seeded
 // executive board, and removes them and its hand-overs afterwards. Some move
-// the current term's first or last day, on a database on this computer only,
-// and put it back. So this file runs apart from all other specs.
+// the current term's first or last day and put it back. So this file runs apart
+// from all other specs.
 
 needsDatabase();
 
@@ -259,7 +253,6 @@ test("Confirm in a break, removing next term's holder on the position's page aft
   context,
   page,
 }, testInfo) => {
-  requireLocalDatabase();
   const t = tag();
   const envoyName = `Envoy ${t}`;
   const envoy = await position(seedGroups.executiveBoard.id, envoyName);
@@ -344,7 +337,6 @@ test("Confirm between terms, taking an officer off asks, saying only what their 
   context,
   page,
 }, testInfo) => {
-  requireLocalDatabase();
   const t = tag();
   const envoy = await position(seedGroups.executiveBoard.id, `Envoy ${t}`);
   const officer = await person(`Bt${t}`);
@@ -366,7 +358,6 @@ test("Confirm a term that hasn't started saves without asking, even when it's ma
   context,
   page,
 }) => {
-  requireLocalDatabase();
   const t = tag();
   const envoy = await position(seedGroups.executiveBoard.id, `Envoy ${t}`);
   const officer = await person(`Ns${t}`);

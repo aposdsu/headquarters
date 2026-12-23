@@ -127,3 +127,54 @@ test("Confirm adding one member through Who can edit saves them, closes the dial
   );
   expect(saved.rows).toHaveLength(1);
 });
+
+test("Confirm adding an editor from a page loaded before someone removed another leaves the removed one off", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = randomUUID().slice(0, 8);
+  const { $client } = getDb();
+  const calendar = (
+    await $client.query(
+      "insert into calendars (name, color) values ($1, 'blue') returning id",
+      [`Two editors ${t}`],
+    )
+  ).rows[0].id as string;
+  const gone = await makeMember({ lastName: `Gone${t}`, signIn: true });
+  const added = await makeMember({ lastName: `New${t}`, signIn: true });
+  await $client.query(
+    "insert into calendar_editors (calendar_id, member_id) values ($1, $2)",
+    [calendar, gone.id],
+  );
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/settings/chapter/calendars/${calendar}`);
+  const editors = page.getByRole("region", { name: "Who can edit" });
+  await expect(
+    editors.getByRole("button", { name: `Remove Pat Gone${t}` }),
+  ).toBeVisible();
+  // Someone else removes them after this page loaded.
+  await $client.query(
+    "delete from calendar_editors where calendar_id = $1 and member_id = $2",
+    [calendar, gone.id],
+  );
+
+  await click(
+    editors.getByRole("button", { name: "Add editors", exact: true }),
+  );
+  const dialog = page.getByRole("dialog", { name: "Add editors" });
+  await dialog.getByRole("combobox").fill(`Pat New${t}`);
+  await click(dialog.getByRole("option", { name: new RegExp(`Pat New${t}`) }));
+  await click(dialog.getByRole("button", { name: "Add 1 editor" }));
+  await expect(dialog).toBeHidden();
+
+  const saved = async () =>
+    (
+      await $client.query(
+        "select member_id from calendar_editors where calendar_id = $1",
+        [calendar],
+      )
+    ).rows.map((r) => (r as { member_id: string }).member_id);
+  await expect.poll(saved).toEqual([added.id]);
+  await shot(page, testInfo, "removed-editor-stays-removed");
+});

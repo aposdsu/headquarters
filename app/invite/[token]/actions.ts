@@ -7,10 +7,16 @@ import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { createErrorClient } from "@/server/errors";
 import { readInvitationLink } from "@/server/invitations";
+import { SETUP_PATH } from "@/server/two-step-auth";
+import { mustSetUpTwoStep } from "@/server/two-step";
 
 const Input = z.object({ token: z.string().max(100), password: z.string() });
 
-/** Accepts the invitation as the member it was made for, then signs them in. */
+/**
+ * Accepts the invitation as the member it was made for, then signs them in.
+ * `next` is onboarding, or two-step setup first for someone who needs it: until
+ * that's done their session opens nothing else.
+ */
 export async function accept(input: unknown) {
   const parsed = Input.safeParse(input);
   if (!parsed.success) return { ok: false, error: "not-found" } as const;
@@ -26,14 +32,17 @@ export async function accept(input: unknown) {
   );
   if (!result.ok) return result;
   try {
-    await getAuth().api.signInEmail({
+    const { user } = await getAuth().api.signInEmail({
       body: { email: result.data.email, password },
       headers: await headers(),
     });
+    if (await mustSetUpTwoStep(db, { id: user.id })) {
+      return { ok: true, next: SETUP_PATH } as const;
+    }
   } catch (error) {
     // The account is made and the link used, so there's nothing to try again:
     // /welcome sends someone who isn't signed in to the sign-in screen.
     createErrorClient(process.env).captureException(error);
   }
-  return { ok: true } as const;
+  return { ok: true, next: "/welcome" } as const;
 }

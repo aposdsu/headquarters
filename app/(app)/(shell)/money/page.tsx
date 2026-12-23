@@ -5,30 +5,28 @@ import { listBudgets, seesAnyBudget, seesEveryBudget } from "@/server/budgets";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import {
-  listMoneyTerms,
-  loadOwesTable,
-  storeOrdersOwed,
-  withStoreOrders,
-  type MoneyTerm,
-} from "@/server/dues";
+import { listMoneyTerms, type MoneyTerm } from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { ledgerHasEntries, listCategories, listLedger } from "@/server/ledger";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
+import { getPreference } from "@/server/preferences";
 import { copyableFields } from "@/server/reports";
 import { getRequestAccess } from "@/server/request";
 import { termForToday } from "@/server/terms";
+import { loadWhoOwes } from "@/server/who-owes";
 import { Page } from "../../_shell/page-frame";
 import { NoPermission } from "../settings/frame";
 import { budgetChoices } from "./budgets/choices";
 import { BudgetList } from "./budgets/list";
 import { DuesAndFees } from "./dues-and-fees";
 import { HeaderAction } from "./header-action";
+import { TotalsShapes } from "./loading-shape";
 import { Ledger } from "./ledger";
 import { PeriodTitle } from "./period";
 import { MoneyTabs, type MoneyTab } from "./tabs";
+import { TotalsLayout, TotalsProvider, TotalsToggle } from "./totals";
 import { WhoOwes } from "./who-owes";
 import { NeedsJavaScript } from "./needs-javascript";
 
@@ -108,13 +106,8 @@ export default async function MoneyPage({ searchParams }: Props) {
       ? `/money/budgets?term=${t.slug}`
       : `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
   // Who owes what's counter shows on every tab, so its table loads with them.
-  const [rows, orders] = dues
-    ? await Promise.all([
-        loadOwesTable(db, term.id),
-        storeOrdersOwed(db, access),
-      ])
-    : [[], null];
-  const table = withStoreOrders(rows, orders);
+  const owes = dues ? await loadWhoOwes(db, access, term.id) : null;
+  const table = owes?.rows ?? [];
   const canCopyEmails =
     tab === "who-owes" &&
     table.length > 0 &&
@@ -234,58 +227,72 @@ export default async function MoneyPage({ searchParams }: Props) {
     );
   }
 
-  const members = rows.map((r) => ({
+  const members = table.map((r) => ({
     id: r.memberId,
     name: r.name,
     firstName: r.firstName,
     initials: r.initials,
     detail: r.status ?? "",
-    owedCents: r.owedCents,
+    owedCents: r.accountOwedCents,
     charges: r.charges,
-    storeOrder: (orders?.get(r.memberId) ?? 0) > 0,
+    storeOrder: r.storeOrder,
   }));
-  return (
+  const whoOwes = tab === "who-owes" ? owes : null;
+  const page = (
     <Page
       title="Money"
       width="list"
       period={<PeriodTitle terms={terms} term={term} href={href} />}
       phoneActionsRow
       actions={
-        <HeaderAction
-          kind={tab === "who-owes" ? "payment" : "fee"}
-          members={members}
-          today={day}
-        />
+        <>
+          <TotalsToggle />
+          <HeaderAction
+            kind={whoOwes ? "payment" : "fee"}
+            members={members}
+            today={day}
+          />
+        </>
       }
     >
       <NeedsJavaScript />
       <MoneyTabs value={tab} tabs={tabs} />
-      {tab === "who-owes" ? (
+      {whoOwes ? (
         <WhoOwes
           rows={table}
-          store={orders !== null}
+          totals={whoOwes.totals}
+          store={whoOwes.store}
           today={day}
-          termId={term.id}
+          term={term}
+          onlyTerm={whoOwes.onlyTerm}
           canDownload={can(access, "download-csvs")}
           canCopyEmails={canCopyEmails}
         />
       ) : (
         <Suspense key={term.id} fallback={<TabSkeleton />}>
-          <DuesAndFees term={term} />
+          <DuesAndFees term={term} today={day} />
         </Suspense>
       )}
     </Page>
+  );
+  const choice = await getPreference(db, access, `${tab}-totals`);
+  return (
+    <TotalsProvider key={tab} tab={tab} hidden={choice === "hidden"}>
+      {page}
+    </TotalsProvider>
   );
 }
 
 function TabSkeleton() {
   return (
-    <div
-      aria-busy
-      className="overflow-hidden rounded-md border border-border-default"
-    >
-      <div className="h-12 border-b border-border-default bg-canvas-subtle" />
-      <SkeletonRows widths={[60, 45, 70, 50, 65]} />
-    </div>
+    <TotalsLayout boxes={<TotalsShapes />}>
+      <div
+        aria-busy
+        className="overflow-hidden rounded-md border border-border-default"
+      >
+        <div className="h-12 border-b border-border-default bg-canvas-subtle" />
+        <SkeletonRows widths={[60, 45, 70, 50, 65]} />
+      </div>
+    </TotalsLayout>
   );
 }

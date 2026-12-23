@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   and,
   eq,
@@ -18,7 +19,7 @@ import {
   type AnnouncementAudience,
   type BannerTone,
 } from "../../lib/announcements.ts";
-import { audienceMembers } from "../announcements.ts";
+import { audienceMembers, mayManage } from "../announcements.ts";
 import { reachesMember } from "../audience.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
@@ -225,9 +226,27 @@ function checkedWindow(
   return { from, until };
 }
 
+type Window = { from: Date; until: Date };
+
+/** An announcement's banner and pop-up columns: each all set, or all null when it's off. */
+const windowsOf = (
+  input: Fields,
+  banner: Window | null,
+  popup: Window | null,
+) => ({
+  bannerText: banner ? input.bannerText! : null,
+  bannerTone: banner ? (input.bannerTone ?? "warning") : null,
+  bannerFrom: banner?.from ?? null,
+  bannerUntil: banner?.until ?? null,
+  popupTitle: popup ? input.popupTitle! : null,
+  popupText: popup ? input.popupText || input.text : null,
+  popupFrom: popup?.from ?? null,
+  popupUntil: popup?.until ?? null,
+});
+
 /**
- * The columns for an announcement's banner and pop-up: each all set, or all
- * null when it's off. `posting` is when the announcement posts (or posted).
+ * The columns for an announcement's banner and pop-up, their windows checked.
+ * `posting` is when the announcement posts (or posted).
  */
 async function windowColumns(
   tx: Database,
@@ -254,16 +273,7 @@ async function windowColumns(
         { from: saved?.popupFrom ?? null, until: saved?.popupUntil ?? null },
       )
     : null;
-  return {
-    bannerText: banner ? input.bannerText! : null,
-    bannerTone: banner ? (input.bannerTone ?? "warning") : null,
-    bannerFrom: banner?.from ?? null,
-    bannerUntil: banner?.until ?? null,
-    popupTitle: popup ? input.popupTitle! : null,
-    popupText: popup ? input.popupText || input.text : null,
-    popupFrom: popup?.from ?? null,
-    popupUntil: popup?.until ?? null,
-  };
+  return windowsOf(input, banner, popup);
 }
 
 /** The image as a confirmed upload of the actor's (or the one already there), or null. */
@@ -325,13 +335,94 @@ async function managed(tx: Database, actor: Actor, id: string) {
     .where(eq(announcements.id, id))
     .for("update");
   if (!row) throw new NotFound("That announcement");
-  if (
-    row.postedBy !== actor.memberId &&
-    !reachesMember(await loadAccess(tx, actor.memberId), row.audience)
-  ) {
+  if (!mayManage(await loadAccess(tx, actor.memberId), row)) {
     throw new NotFound("That announcement");
   }
   return row;
+}
+
+type Written = Omit<
+  Saved,
+  "id" | "postedBy" | "postAt" | "postedAt" | "editedAt" | "createdAt"
+>;
+
+/** What someone wrote, in one form, to tell whether two versions differ. */
+function comparable(written: Written, posting: Date) {
+  // The order things were chosen in isn't a change.
+  const audience = Object.fromEntries(
+    Object.entries(written.audience).map(([key, value]) => [
+      key,
+      Array.isArray(value) ? value.toSorted() : value,
+    ]),
+  );
+  // A window can't begin before the announcement posts.
+  const from = (at: Date | null) =>
+    at && Math.max(at.getTime(), posting.getTime());
+  return {
+    text: written.text,
+    imageFileId: written.imageFileId,
+    imageDescription: written.imageDescription,
+    audience,
+    priority: written.priority,
+    cardLinks: written.cardLinks,
+    bannerText: written.bannerText,
+    bannerTone: written.bannerTone,
+    bannerFrom: from(written.bannerFrom),
+    bannerUntil: written.bannerUntil?.getTime(),
+    popupTitle: written.popupTitle,
+    popupText: written.popupText,
+    popupFrom: from(written.popupFrom),
+    popupUntil: written.popupUntil?.getTime(),
+  };
+}
+
+/**
+ * The announcement this form's id already made, or null when it made none. A
+ * first try can post and its answer still be lost, so the second says whether
+ * what's sent now is what was saved. Someone else's is as good as not there.
+ */
+async function alreadyPosted(
+  tx: Database,
+  actor: Actor,
+  input: Fields & { id?: string },
+) {
+  if (!input.id) return null;
+  const [row] = await tx
+    .select()
+    .from(announcements)
+    .where(eq(announcements.id, input.id));
+  if (!row) return null;
+  if (row.postedBy !== actor.memberId) throw new NotFound("That announcement");
+  const zone = (await getChapterSettings(tx)).timeZone;
+  const time = (wall: string | null | undefined) =>
+    wall ? fromWallClock(wall, zone) : null;
+  const posting = row.postAt ?? row.postedAt!;
+  const asked = {
+    ...columns(input, input.imageFileId ?? null),
+    ...windowsOf(
+      input,
+      bannerOn(input)
+        ? {
+            from: time(input.bannerFrom) ?? posting,
+            until: time(input.bannerUntil)!,
+          }
+        : null,
+      popupOn(input)
+        ? {
+            from: time(input.popupFrom) ?? posting,
+            until: time(input.popupUntil)!,
+          }
+        : null,
+    ),
+  };
+  return {
+    id: row.id,
+    created: false as const,
+    changed:
+      row.postAt?.getTime() !== time(input.postAt)?.getTime() ||
+      !isDeepStrictEqual(comparable(asked, posting), comparable(row, posting)),
+    posted: row.postedAt !== null,
+  };
 }
 
 /**
@@ -447,6 +538,9 @@ export const postAnnouncement = defineAction({
   permission: "post-announcements",
   feature: "announcements",
   run: async ({ tx, actor, input }) => {
+    // First, since a time that was fine then may have passed by now.
+    const already = await alreadyPosted(tx, actor, input);
+    if (already) return already;
     const postAt = input.postAt ? await postTime(tx, input.postAt) : null;
     const imageFileId = await checkedImage(tx, actor, input.imageFileId, null);
     const windows = await windowColumns(tx, input, postAt ?? now(), null);
@@ -459,10 +553,11 @@ export const postAnnouncement = defineAction({
         postedBy: actor.memberId,
         postAt,
       })
-      // The form's id: posting twice makes one announcement.
+      // The form's id: posting twice makes one announcement, even when both
+      // tries arrive together.
       .onConflictDoNothing()
       .returning({ id: announcements.id });
-    if (!row) return { id: input.id!, created: false };
+    if (!row) return (await alreadyPosted(tx, actor, input))!;
     if (imageFileId) {
       await tx
         .update(storedFiles)
@@ -480,7 +575,7 @@ export const postAnnouncement = defineAction({
     } else {
       await publish(tx, row.id);
     }
-    return { id: row.id, created: true };
+    return { id: row.id, created: true as const };
   },
   audit: (input, { id, created }) =>
     created
