@@ -15,6 +15,7 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   chapterSettings,
+  emailSends,
   events,
   eventSignUps,
   eventWaitlist,
@@ -399,13 +400,45 @@ async function hold(
 }
 
 /**
- * Tells a member their held spot is gone, when the email offering it couldn't
- * go before the hold ended. Once for each offer, and not when they answered it
- * in HQ, are on a list for the event again, or it's too late to come.
+ * Whether the offer was emailed after all, or, for a push that's late, had
+ * already gone to one of their devices.
+ */
+async function offerWentOut(
+  tx: Database,
+  notificationId: string,
+  via: "email" | "push",
+): Promise<boolean> {
+  const [emailed] = await tx
+    .select({ id: emailSends.id })
+    .from(emailSends)
+    .where(
+      and(
+        eq(emailSends.jobKey, `notification-email:${notificationId}`),
+        isNotNull(emailSends.sentAt),
+      ),
+    );
+  if (emailed || via === "email") return emailed !== undefined;
+  const [push] = await tx
+    .select({ done: outbox.doneSteps })
+    .from(outbox)
+    .where(eq(outbox.key, `push:${notificationId}`));
+  return !!push && push.done.length > 0;
+}
+
+/**
+ * Tells a member their held spot is gone, when the email or push offering it
+ * couldn't go before the hold ended. Once for each offer, and not when the
+ * other one reached them, they answered it in HQ, are on a list for the event
+ * again, or it's too late to come.
  */
 export async function tellSpotGone(
   db: Database,
-  offer: { key: string; memberId: string; href: string | null },
+  offer: {
+    key: string;
+    via: "email" | "push";
+    memberId: string;
+    href: string | null;
+  },
   heldUntil: Date,
 ): Promise<void> {
   const eventId = eventOfOffer(offer.href);
@@ -413,7 +446,7 @@ export async function tellSpotGone(
   const { memberId } = offer;
   const queued = await db.transaction(async (tx) => {
     const [made] = await tx
-      .select({ answer: notifications.actionDone })
+      .select({ id: notifications.id, answer: notifications.actionDone })
       .from(notifications)
       .where(eq(notifications.key, offer.key));
     const event = await getEvent(tx, eventId);
@@ -428,8 +461,18 @@ export async function tellSpotGone(
     ) {
       return false;
     }
+    // The job that ends the hold can run after this one, so their own row may
+    // still be there. Only a new place in line, or a new offer, counts.
     const waiting = await loadWaitlist(tx, eventId);
-    if (waiting.some((w) => w.memberId === memberId)) return false;
+    if (
+      waiting.some(
+        (w) =>
+          w.memberId === memberId && !(w.holdUntil && w.holdUntil <= now()),
+      )
+    ) {
+      return false;
+    }
+    if (await offerWentOut(tx, made.id, offer.via)) return false;
     const { timeZone } = await getChapterSettings(tx);
     const until = formatChapterTime(heldUntil, timeZone, "h:mm a EEE, MMM d");
     const canJoin =
@@ -442,7 +485,9 @@ export async function tellSpotGone(
       icon: "clock",
       // Placeholder copy, not yet worded by the designer.
       text: [
-        { text: "Sorry, we couldn't email you in time. A spot at " },
+        {
+          text: `Sorry, we couldn't ${offer.via === "email" ? "email" : "reach"} you in time. A spot at `,
+        },
         { text: event.title, bold: true },
         {
           text: ` was held for you until ${until}, and it's gone now.${

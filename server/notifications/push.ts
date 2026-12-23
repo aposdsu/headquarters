@@ -37,14 +37,17 @@ const BODY_MAX = 500;
 export type SendPush = (
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
   payload: string,
-  /** `ttl`: how many seconds the push service may keep it for a phone that's off. */
-  options: { urgency: "high" | "normal"; ttl: number },
+  /**
+   * `ttl`: how many seconds the push service may keep it for a phone that's
+   * off. A newer one with the same `topic` replaces one it still keeps.
+   */
+  options: { urgency: "high" | "normal"; ttl: number; topic?: string },
 ) => Promise<unknown>;
 
 const sendWebPush: SendPush = async (
   subscription,
   payload,
-  { urgency, ttl },
+  { urgency, ttl, topic },
 ) => {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
@@ -58,6 +61,7 @@ const sendWebPush: SendPush = async (
     vapidDetails: { subject: `mailto:${contact}`, publicKey, privateKey },
     urgency,
     TTL: ttl,
+    topic,
     timeout: 10_000,
   });
 };
@@ -72,23 +76,6 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
       .where(eq(notifications.id, notificationId));
     // Deleted or answered in HQ since.
     if (!row || row.actionDone) return;
-    if (now().getTime() - row.createdAt.getTime() > STALE_MS) return;
-    // Passed on or cancelled while it waited for the morning.
-    if (
-      row.kind === "spot-opened" &&
-      !(await offerStands(db, row.href, row.memberId))
-    ) {
-      return;
-    }
-    const urgent = row.bannerTone === "urgent";
-    if (!urgent && !(await wants(db, row.memberId, row.kind, "push"))) return;
-    if (!(await pushIsOn(db, row.memberId))) return;
-
-    const devices = await db
-      .select()
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.memberId, row.memberId));
-    if (devices.length === 0) return;
     const made = row.parts as TextPart[];
     const words = await wordsNow(
       db,
@@ -108,6 +95,23 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
       },
     );
     if (!words) return;
+    if (now().getTime() - row.createdAt.getTime() > STALE_MS) return;
+    // Passed on or cancelled while it waited for the morning.
+    if (
+      row.kind === "spot-opened" &&
+      !(await offerStands(db, row.href, row.memberId))
+    ) {
+      return;
+    }
+    const urgent = row.bannerTone === "urgent";
+    if (!urgent && !(await wants(db, row.memberId, row.kind, "push"))) return;
+    if (!(await pushIsOn(db, row.memberId))) return;
+
+    const devices = await db
+      .select()
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.memberId, row.memberId));
+    if (devices.length === 0) return;
     const text = words.push?.text ?? plainText(words.text);
     // Kept for a phone that's off as long as its words are true: until then
     // for words made to last, or a day at most for any others.
@@ -134,6 +138,7 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
             await send({ endpoint, keys: { p256dh, auth } }, message, {
               urgency: urgent ? "high" : "normal",
               ttl,
+              topic: topicOf(row),
             });
           } catch (error) {
             if (!expired(error)) throw error;
@@ -152,6 +157,26 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
     }
     if (failures.length > 0) throw failures[0];
   };
+}
+
+/** What happens to an event, where only the latest is worth hearing. */
+const ONE_PER_EVENT: readonly string[] = [
+  "event-reminder",
+  "event-moved",
+  "event-cancelled",
+  "event-deleted",
+];
+
+/**
+ * One topic for each event, so a phone that was off doesn't get a reminder
+ * with the old time beside the news that it moved. Their keys all name the
+ * event second. A topic has 32 characters at most, which is an id without its
+ * dashes.
+ */
+function topicOf({ kind, key }: { kind: string; key: string }) {
+  return ONE_PER_EVENT.includes(kind)
+    ? key.split(":")[1]?.replaceAll("-", "")
+    : undefined;
 }
 
 /** A tap opens the notification through its own link, so both switches count. */

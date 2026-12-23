@@ -50,9 +50,10 @@ const AGAIN: Partial<Record<NotificationKind, SayAgain>> = {
   "event-reminder": (db, about) => eventReminderNow(db, about),
   "task-due": (db, about) => taskReminderNow(db, about),
   "falling-behind": (db, about) => termEndWordsNow(db, about),
-  // The offer is over, so the email says that instead, as its own notification.
+  // The offer is over. That's news of its own, in HQ and by whichever way they
+  // chose, so someone who has only one of the two on hears it too.
   "spot-opened": async (db, about, { trueUntil }) => {
-    if (about.via === "email") await tellSpotGone(db, about, trueUntil);
+    await tellSpotGone(db, about, trueUntil);
     return null;
   },
 };
