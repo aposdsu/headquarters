@@ -413,7 +413,11 @@ export const place = z.object({
   archived: z.boolean(),
 });
 
-/** One chat as it's listed and opened. `may` takes it, and its `you`, as they are. */
+/**
+ * One chat as it's listed and opened. `may` takes it, and its `you`, as they are.
+ * Someone who's out of it gets it as it was when they went: never a later name,
+ * description, photo, person or number of people.
+ */
 export const chatView = z.object({
   chatId: id,
   kind: chatKind,
