@@ -14,6 +14,11 @@ import { makePublisher, makeWriter, seedPost } from "./blog-helpers";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { execMemberId } from "./events-helpers";
 import { bigOf, lineIn, world } from "./family-tree-helpers";
+import {
+  connect,
+  makeAccountTypeAudience,
+  sundayAhead,
+} from "./free-time-helpers";
 import { grantOnly } from "./invitations-helpers";
 import {
   cutShort,
@@ -2260,6 +2265,66 @@ test("Confirm names beside buttons in the menu settings and the graduation order
       await shot(on, testInfo, `large-names-${where}`);
       expect.soft(await sidewaysScroll(on), where).toBeLessThanOrEqual(0);
     }
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm each count and hour in Free time's grid stays on one line on a phone at 200%", async ({}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("desktop"), "Phone rules");
+  test.skip(
+    !switchOn("calendar-reading"),
+    "Calendar reading is switched off in this run",
+  );
+  test.setTimeout(120_000);
+  // Enough connected members that the counts have two digits.
+  const audience = await makeAccountTypeAudience(12);
+  for (const person of audience.people) {
+    await connect(person.userId, person.address);
+  }
+  const large = await largePhone(SEEDED.exec);
+  try {
+    const on = large.page;
+    await on.goto(
+      `/free-time?week=${sundayAhead(2)}&accountTypes=${audience.typeId}`,
+    );
+    const grid = main(on).getByRole("table");
+    await expect(grid.getByRole("cell").last()).toContainText("12 of 12 free");
+    await enlarge(on, "browser");
+    await shot(on, testInfo, "large-free-time-grid");
+
+    // Every run of words that shows, and the lines it takes.
+    const found = await grid.evaluate((table) => {
+      const shown: string[] = [];
+      const broken: string[] = [];
+      const walk = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const words = node.textContent!.trim();
+        const parent = node.parentElement!;
+        // Words for screen readers alone sit in a box a pixel wide.
+        if (!words || parent.closest("caption") || parent.clientWidth === 1) {
+          continue;
+        }
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const tops = [...range.getClientRects()].map((r) => r.top);
+        shown.push(words);
+        if (tops.some((top) => Math.abs(top - tops[0]!) > 8)) {
+          broken.push(words);
+        }
+      }
+      return { shown, broken };
+    });
+    expect(found.shown, "two-digit counts show").toContain("12");
+    expect(
+      found.shown.some((words) => /^\d{1,2} [AP]M$/.test(words)),
+      "hour labels show",
+    ).toBe(true);
+    expect.soft([...new Set(found.broken)], "broken over lines").toEqual([]);
+    const wide = await on.evaluate(() =>
+      Math.max(document.documentElement.scrollWidth, window.innerWidth),
+    );
+    expect.soft(wide, "the page's width").toBeLessThanOrEqual(390);
   } finally {
     await large.close();
   }
