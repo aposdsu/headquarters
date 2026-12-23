@@ -16,7 +16,14 @@ import { stage, type Moment, type Staged } from "./moments";
 
 /** What a test can make happen, sent as a "messages-test" event on the window. */
 type Happening =
-  | { kind: "receive"; chat: ChatKey; from: keyof typeof PEOPLE; text: string }
+  | {
+      kind: "receive";
+      chat: ChatKey;
+      from: keyof typeof PEOPLE;
+      text: string;
+      /** The event it shares. */
+      event?: string;
+    }
   | { kind: "offline" | "online" | "reconnecting" | "answer" };
 
 const nameOf = (chatId: string) =>
@@ -127,6 +134,7 @@ function listen(standIn: StandIn, staged: Staged) {
           chatId: CHAT_IDS[it.chat],
           from: PEOPLE[it.from].id,
           text: it.text,
+          event: it.event,
         });
         break;
       case "offline":
