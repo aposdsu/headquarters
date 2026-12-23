@@ -101,8 +101,9 @@ export async function termToCopy(
 
 /**
  * Remembers the term that includes today. Call it with the lock on who can
- * change permissions held, before anything that changes which term that is. As
- * "Start a new term" goes on, `orLatest` settles it in a break too.
+ * change permissions held, before anything that changes which term that is, and
+ * once a term has started. As "Start a new term" goes on, `orLatest` settles it
+ * in a break too.
  */
 export async function rememberTerm(
   tx: Database,

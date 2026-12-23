@@ -2026,8 +2026,10 @@ async function notOpenYet(month: string) {
   });
   const theirs = await makeCalendarEvent(on(24));
   const signedUp = await makeCalendarEvent(on(25));
+  // Seen by the member's type too, but signed up for by the outsiders alone.
   const cannotJoin = await makeCalendarEvent({
     ...on(26),
+    whoCanSee: { accountTypeIds: [type.id, outsiders.id] },
     whoCanSignUp: { accountTypeIds: [outsiders.id] },
   });
   const cancelled = await makeCalendarEvent(on(27));

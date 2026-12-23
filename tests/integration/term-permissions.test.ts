@@ -230,7 +230,7 @@ it("refuses before it asks about today, and says so without saving", async () =>
   });
 });
 
-const zone = (by: { memberId: string }, timeZone: string | null) =>
+const zone = (by: { memberId: string }, timeZone: string) =>
   changeChapterSettings(t.db, by, { timeZone });
 /** It's a day later there than in UTC. */
 const AHEAD = "Pacific/Auckland";
@@ -251,11 +251,11 @@ it("compares who can when the time zone moves today into another term", async ()
   expect(
     await dates(w.officer, w.fall, "2027-01-20", "2027-02-10"),
   ).toMatchObject(ok);
-  expect(await zone(w.officer, null)).toEqual(zoneRefused("UTC"));
+  expect(await zone(w.officer, "UTC")).toEqual(zoneRefused("UTC"));
   expect((await getChapterSettings(t.db)).timeZone).toBe(AHEAD);
   expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(false);
 
-  expect(await zone(w.admin, null)).toMatchObject(ok);
+  expect(await zone(w.admin, "UTC")).toMatchObject(ok);
   expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(true);
 });
 
