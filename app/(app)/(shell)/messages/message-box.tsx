@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Plus, Send } from "lucide-react";
+import { Check, CircleAlert, Plus, Send } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -69,13 +69,20 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
   const { model, nav, timeZone } = useMessages();
   const parts = useParts();
   const { chatId } = chat;
-  const text = useModel((state) => state.drafts[chatId] ?? "");
+  const draft = useModel((state) => state.drafts[chatId] ?? "");
+  const taken = parts
+    .map((part) => part.takesBox?.({ chat, model }))
+    .find((one) => one);
+  const text = taken ? taken.text : draft;
   const refused = useModel((state) => state.refused[chatId]);
   const field = useRef<HTMLTextAreaElement>(null);
   const problemId = useId();
-  const problem = problemWith(text, refused, timeZone);
+  const problem =
+    problemWith(text, taken ? undefined : refused, timeZone) ??
+    (taken?.problem ? { words: taken.problem, stops: false } : null);
 
-  const setText = (next: string) => model.setDraft(chatId, next);
+  const setText = (next: string) =>
+    taken ? taken.setText(next) : model.setDraft(chatId, next);
   const box: Box = {
     text,
     setText,
@@ -94,14 +101,11 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     focus: () => field.current?.focus(),
   };
 
-  const mode =
-    parts.map((part) => part.boxMode?.({ chat, model })).find((one) => one) ??
-    null;
   const [chosen, setChosen] = useState(0);
   const commands = inOrder(parts.map((part) => part.commands)).filter(
     (command) => may(chat.you, chat, command.needs ?? "write"),
   );
-  const beginning = mode ? null : /^\/(\w*)$/.exec(text);
+  const beginning = taken ? null : /^\/(\w*)$/.exec(text);
   const listed = beginning
     ? commands.filter((command) =>
         command.name.startsWith(beginning[1]!.toLowerCase()),
@@ -109,7 +113,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     : [];
   const picked = Math.min(chosen, listed.length - 1);
   const plus =
-    !mode && may(chat.you, chat, "add")
+    !taken && may(chat.you, chat, "add")
       ? inOrder(parts.map((part) => part.plus))
       : [];
 
@@ -119,6 +123,11 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [text]);
+
+  const isTaken = Boolean(taken);
+  useEffect(() => {
+    if (isTaken) field.current?.focus();
+  }, [isTaken]);
 
   useEffect(() => {
     // On a phone or tablet the keyboard would cover the chat.
@@ -139,8 +148,8 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   function send() {
     const words = text.trim();
-    if (mode) {
-      if (ready) mode.done(words);
+    if (taken) {
+      if (ready) taken.save();
       return;
     }
     const typed = /^\/(\w+)(?:\s+([\s\S]*))?$/.exec(words);
@@ -171,13 +180,14 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         return;
       }
     }
-    if (mode && e.key === "Escape") {
+    if (taken && e.key === "Escape") {
       e.preventDefault();
-      mode.cancel();
+      taken.cancel();
       return;
     }
-    if (!mode && text === "" && e.key === "ArrowUp") {
-      for (const part of parts) part.onUpArrow?.({ chat, box, model });
+    if (e.key === "ArrowUp" && !taken && text === "" && !touch()) {
+      if (parts.some((part) => part.onUpArrow?.({ chat, box, model })))
+        e.preventDefault();
       return;
     }
     if (e.key === "Enter" && !e.shiftKey && !touch()) {
@@ -188,10 +198,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   const ready =
     !problem?.stops &&
-    (mode
-      ? mode.ready(text.trim())
-      : text.trim() !== "" || holdsMore(sendsWith()));
-  const SendIcon = mode?.icon ?? Send;
+    (taken ? taken.ready : text.trim() !== "" || holdsMore(sendsWith()));
   const name = chatName(chat);
   return (
     <div
@@ -199,9 +206,19 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       data-bottom-bar="in-page"
       className="shrink-0 bg-canvas pb-[env(safe-area-inset-bottom)]"
     >
-      {parts.map(
-        ({ AboveBox }, i) =>
-          AboveBox && <AboveBox key={i} chat={chat} box={box} />,
+      {taken ? (
+        <div
+          className={cn("flex items-center gap-2.5 pt-2 pr-2 pl-4", TYPE.body)}
+        >
+          <taken.icon aria-hidden className="size-4.5 shrink-0 text-fg-muted" />
+          <span className="min-w-0 flex-1 font-semibold">{taken.says}</span>
+          <TextButton onClick={taken.cancel}>Cancel</TextButton>
+        </div>
+      ) : (
+        parts.map(
+          ({ AboveBox }, i) =>
+            AboveBox && <AboveBox key={i} chat={chat} box={box} />,
+        )
       )}
       {problem && (
         <p
@@ -288,7 +305,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         </span>
         <button
           type="submit"
-          aria-label={mode?.label ?? "Send"}
+          aria-label={taken?.saves ?? "Send"}
           disabled={!ready}
           className={cn(
             "flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-default",
@@ -297,7 +314,11 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
               : "text-fg-muted opacity-60",
           )}
         >
-          <SendIcon aria-hidden className="size-5" />
+          {taken ? (
+            <Check aria-hidden className="size-5" />
+          ) : (
+            <Send aria-hidden className="size-5" />
+          )}
         </button>
       </form>
     </div>
