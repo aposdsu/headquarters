@@ -5,7 +5,9 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 #### #616 Deploy the messages service (switch `messages`)
 
 - **HQ tables:** none.
-- **GitHub secrets:** `CLOUDFLARE_DEPLOY_TOKEN` (Workers Scripts: Edit and Workers R2 Storage: Edit, that account only), `CLOUDFLARE_ACCOUNT_ID`.
-- **R2:** two private buckets, `hq-messages` and `hq-messages-dev`, each bound to its Worker as `FILES`.
-- **Worker secrets, each copy its own:** `MESSAGES_TOKEN_SECRET`, `MESSAGES_CALL_SECRET`, `MESSAGES_FILE_SECRET` (signs file addresses; HQ never has it). Production's also has `HQ_URL` (not secret), where it asks HQ to send a push.
-- **Vercel:** `MESSAGES_URL` and the same two secrets, for production and for previews.
+- **GitHub environment `messages-live`,** usable only from `main`: `CLOUDFLARE_DEPLOY_TOKEN` (one permission, Workers Scripts: Edit, which newer Cloudflare screens call Workers: Admin, for this account only), `MESSAGES_SECRET`, `MESSAGES_SECRET_DEV`. The account id is the repository secret `R2_ACCOUNT_ID`, already there.
+- **The job** sends each Worker its secret from there, so nobody types one into Cloudflare.
+- **Vercel:** `MESSAGES_URL` and `MESSAGES_SECRET`, for Production and for Preview.
+- **R2:** two private buckets, `app-messages-files` and `app-messages-files-dev`, bound as `FILES`. A Worker's deploy needs no R2 permission for that.
+- HQ in production sends the Worker its own address, the app's name and the space limit in a signed call, so the Worker has no other settings. Previews don't send an address, so their copy sends no push.
+- **Files and areas:** `.github/workflows/messages.yml`, `workers/messages/wrangler.jsonc`, `docs/setup-accounts.md`, `docs/accounts.md`, `CLAUDE.md`, `.env.example`.

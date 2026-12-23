@@ -25,22 +25,22 @@ erDiagram
 
 ### Tables in HQ
 
-**`chats`** (#605): one per **Chat**. Owner: `server/actions/messages.ts`, and `server/actions/chapter-chats.ts` for chapter chats. Key:
+**`chats`** (#605): one per **Chat**. Owner: `server/messages/chats.ts`, which every action below uses. Key:
 - `kind` ('direct', 'group', 'event', 'chapter'); `name` (60 characters at most; null for a one-to-one or a group nobody named), `description` (140), `photo_file_id` (the file's id in the messages bucket, not a `stored_files` row);
 - `people_key`: a hash of the sorted member ids, for one-to-ones and groups. `twin`: true for a group that ended up with the same people as another because someone left. A partial unique index on `people_key` where `twin` is false means the same people have one chat;
 - `event_id` → events set null, unique; `series_id` → event_series set null, unique. An event chat has at most one of them, and nothing else has either;
 - `everyone`: a chapter chat for the whole chapter. At most one (partial unique index). It has no `chat_audiences` rows;
-- `permissions` (jsonb, chapter chats only): for each of write, react, add, pin, remove and edit, 'everyone', 'admins' or 'some'; `new_people_see_earlier` (false to start);
+- `permissions` (jsonb, chapter chats only): for each of write, react, add, pin, remove and edit, 'everyone', 'admins' or 'some'; `earlier_visible_since` (null to start: new people see nothing from before they joined; otherwise when that was turned on, and people who join later see messages from then on);
 - `version`: goes up with every change to anything above or to its people. The Worker ignores older ones;
-- `started_by_member_id`, `archived_at` (when the daily sweep moved an event's chat to Archived), `emptied_at`, `read_only_until` (a chapter chat whose groups, positions and account types were all deleted).
+- `started_by_member_id`, `archived_at` (when the daily sweep moved an event's chat to Archived), `emptied_at`, `read_only_until` (a chapter chat left with nobody by deleting a group, position or account type).
 
 Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_only_until` has passed.
 
 **`chat_members`** (#605): who is or was in one. Primary key (`chat_id`, `member_id`), `joined_at`, `added_by_member_id`, `is_admin` (a **Group admin**), `left_at`, `left_how` ('left', 'removed', 'cancelled', 'followed': HQ took them out of a chapter chat). Index on `member_id`. Delete: cascades with the chat. A row stays after someone leaves, because deleting their account has to find it.
 
-**`chat_audiences`** (#628): who a chapter chat is for. Shaped as `calendar_audiences` without a member: one of `account_type_id`, `group_id` or `position_id` for each row. `chat_id` → chats cascade. Its people are worked out by `server/audience.ts` and written to `chat_members`, so a change can be compared with who was there.
+**`chat_audiences`** (#628): who a chapter chat is for. Shaped as `calendar_audiences` without a member: one of `account_type_id`, `group_id` or `position_id` for each row. `chat_id` → chats cascade. 500 people at most. Its people are worked out by `server/audience.ts` and written to `chat_members`, so a change can be compared with who was there.
 
-**`chat_permission_audiences`** (#new-5): who the 'some' of one permission is, besides the group admins. `chat_id` → chats cascade, `permission`, and one of the same three.
+**`chat_permission_audiences`** (#new-5): who the 'some' of one permission is, besides the group admins. It counts only people in the chat. `chat_id` → chats cascade, `permission`, and one of the same three.
 
 **`message_blocks`** (#610): who blocked whom. Primary key (`blocker_member_id`, `blocked_member_id`). Delete: hard, on unblocking; cascades with either member.
 
@@ -60,8 +60,8 @@ Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_on
 
 All in feature `messages`.
 
-- **messages** (`messages.ts`): `messages.start-chat`, `messages.add-people`, `messages.remove-person`, `messages.leave`, `messages.set-admin`, `messages.save-details` (name, description, photo), `messages.join-event-chat`, `messages.block`, `messages.unblock`, `messages.report` · any-member, checked in `run` with `may`. **They write no audit entry,** because it would show officers who talks to whom.
-- **chapter chats** (`chapter-chats.ts`): `chapter-chats.create` · manage-groups-and-positions. `chapter-chats.set-people`, `.set-permission`, `.set-admin`, `.save-details` · in run: a group admin of that chat, or manage-groups-and-positions (`.save-details` also whoever its edit permission lets). Each writes an audit entry.
+- **messages** · any-member, checked in `run`, in a file for each feature so they're built side by side: `messages.start-chat` (`messages.ts`); `messages.add-people`, `.remove-person`, `.leave`, `.set-admin`, `.save-details` (name, description, photo; `message-groups.ts`); `messages.join-event-chat` (`event-chats.ts`); `messages.block`, `.unblock` (`message-blocks.ts`); `messages.report` (`message-reports.ts`). **They write no audit entry,** because it would show officers who talks to whom.
+- **chapter chats** (`chapter-chats.ts`): `chapter-chats.create` · manage-chapter-chats. `chapter-chats.set-people`, `.set-permission`, `.set-earlier`, `.set-admin` · in run: someone in that chat who's a group admin, or manage-chapter-chats. `chapter-chats.save-details` · in run: someone in that chat its edit permission lets. Each writes an audit entry, shown under the kind "Messages". `chatSettings(db, access, chatId)` is the one read a holder outside the chat gets, and it has nothing from the Worker.
 - **message reports** (`message-reports.ts`): `message-reports.open`, `.close`, `.reopen`, `.remove-message`, `.turn-off-sending`, `.turn-on-sending` · the executive board and admins, checked in `run`. Each writes an audit entry, without message text. All but turning sending off or on name nobody and link to nothing, and the audit log and its download leave them out for the member the report is about.
 - **message settings** (`message-settings.ts`): `message-settings.save` · the system admin only. It writes an audit entry.
 - **Changed elsewhere:** `events.create` and `events.update` make an event's chat, `events.sign-up` joins it for members who chose that, and `events.cancel-sign-up` takes them out.
@@ -82,9 +82,9 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | Table | One row for | Key |
 |---|---|---|
 | `members` | A member's state from HQ: name, version, may use, may send, Seen, online, blocked ids, push devices, when access ended; today's counts | member |
-| `chats` | A chat's state from HQ: version, kind, name, description, photo, permissions, what new people see; the pinned message; whether it's closed for a restore | chat |
+| `chats` | A chat's state from HQ: version, kind, name, description, photo, permissions, since when new people see earlier messages; the pinned message; whether it's closed for a restore | chat |
 | `seats` | A person's place in a chat: group admin, what HQ's permissions let them do, sees from, sees until, read up to, marked unread, muted until, mentions through a mute, pinned, archived at, cleared up to, last pushed and how many times. Also indexed by chat | member and chat |
-| `messages` | A message or a gray line: its id (unique), sender, text, sent, edited and deleted times, who removed it, the id it replies to, mentions, card, poll, silent | chat and number |
+| `messages` | A message or a gray line: its id (unique), sender, text, sent, edited, deleted and removed times, the id it replies to, mentions, card, poll, silent | chat and number |
 | `reactions`, `votes` | One reaction; one option chosen | chat, message and member (and option) |
 | `earlier_wording` | An edit's earlier text | chat, message and time |
 | `files` | A photo, file or link, for messages and the Media page | chat, message and position |

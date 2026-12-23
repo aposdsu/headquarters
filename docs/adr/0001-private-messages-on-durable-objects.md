@@ -134,9 +134,12 @@ There are four kinds. HQ is in charge of who's in each, and always sends the who
 - **The same people have one chat.** HQ keeps a key made from the sorted member ids of each one-to-one and group, unique in the database. If two people start the same chat at once, the second gets the first one's. If someone leaving gives two groups the same people, both stay, and starting that chat again opens the older one. Event chats and chapter chats don't count.
 - **Chapter chats** use the audience shape HQ already has for "Who can see it": a mix of groups, positions and account types, worked out in `server/audience.ts`. HQ's groups still don't nest: the whole chapter's chat is a mix, saved as "everyone" so an account type added later is in it too.
   - One function brings them in step, in the transaction of every change to a position, a group, an account type or a member. The daily sweep runs it again, because a new term changes who holds what without anyone pressing anything.
-  - When everything it's for has been deleted, the chat is read only for 30 days, then deleted.
+  - It holds at most 500 people. Choosing more is refused. If a change to HQ's groups would take it past 500, those already in it stay and nobody else is added until there's room; the change itself is never refused. The system admin's group limit is only for groups members make.
+  - Someone who makes one they aren't part of doesn't join it. They choose a group admin from its people.
+  - A change to who it's for, or to what new people see, puts a line in the chat, so nobody's audience changes without them knowing.
+  - When an HQ group is deleted, the chat stays for whoever else is in it. If that leaves nobody, the people who were in it can read it for 30 days, then it's deleted.
 - **Event chats** are made by the switch in the event's form. Signing up doesn't add anyone, unless they turned on their own setting to join by signing up. A repeating event has one chat for all its dates, or one for each date if the organiser chooses. A week after the last date, HQ's daily sweep moves it to Archived for each person who hasn't pinned it.
-- **What someone added later sees:** in a group, messages from when they were added. In an event chat, everything. In a chapter chat, whichever its "New people see earlier messages" says, off to start.
+- **What someone added later sees:** in a group, messages from when they were added. In an event chat, everything. In a chapter chat, from when they joined. While "New people see earlier messages" is on, off to start, they see further back, but never to before it was turned on: people who wrote earlier did so knowing newcomers wouldn't see it. HQ keeps when it was turned on, and the Worker fixes each person's starting point as they join.
 - **Someone who left or was removed** keeps what they could see until then. They can copy, report or delete it for themselves, and nothing else.
 - **Removed from the chapter:** they leave every group, event chat and chapter chat, and their one-to-ones take no messages. Restoring them opens the one-to-ones again.
 - **People without the `messages` switch,** or who can't sign in, can't be added.
@@ -156,8 +159,10 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 - Each setting is "Everyone in the chat", "Only group admins", or "Group admins and some people" (groups, positions, account types). There's never an allow and a deny that can disagree: whichever reaches the person lets them.
 - **One function, `may(person, chat, thing)`,** in `lib/messages/`, holds this table. The Worker calls it on every action. HQ calls it for the edits it saves itself. The screen calls it to decide what to offer.
 - The Worker never learns about groups or positions. HQ works out which people each setting reaches and sends that with the chat's state.
-- **Who can change a chapter chat's people and settings:** its group admins, and anyone with "Manage groups and positions". That permission says who may change settings. It's never a way to read: someone who isn't in the chat gets the settings and no messages.
-- Changes to a chapter chat's people, permissions and group admins are in the audit log. Changes to groups members make themselves aren't: that would show officers who talks to whom.
+- **Everything needs being in the chat now.** Someone taken out stops being a group admin in the same save, and "some people" reaches only those in the chat.
+- **Who can change a chapter chat's people and settings:** its group admins, and anyone with "Manage chapter chats", a permission of its own that the executive board's starter role and admins hold ([0010](0010-permissions-with-defaults.md)). It also lets someone make one. When a chat has no group admin left, its holders look after it.
+- **That permission is never a way to read.** From outside the chat, its holders reach only "Who can do what": who's in it, its six settings, its group admins and what new people see. No message, name of a sender, count or line comes with it. A holder could still add a group they're in, and so join. That's a change everyone sees: it puts a line in the chat and an entry in the audit log, and they read nothing from before it.
+- Changes to a chapter chat's people, permissions, group admins and what new people see are in the audit log, under the kind "Messages". Changes to groups members make themselves aren't: that would show officers who talks to whom.
 - **Turning off sending** for a member stops all six, in every chat.
 
 ### Security
@@ -184,7 +189,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 - **Reactions:** one for each person on a message, exactly one emoji (`^\p{RGI_Emoji}$` with the `v` flag), so a reaction can't carry text.
 - **Editing:** words only, for 5 minutes by the object's clock. Earlier wording is kept for reports only.
 - **Deleting your own:** at any time. The text goes from every screen at once. The object keeps it out of sight for 14 days for reports, then erases it. Without this, someone could threaten a person and delete it before it could be reported.
-- **Removing someone else's:** from a report, by the executive board and admins; in a chapter chat, also by whoever has "Remove other people's messages". Everyone sees "Message removed", and its writer is told a group admin did it, or that it followed a report. It's kept for 14 days in the same way. A report keeps its copy. The audit log records who removed one, never the words. In a chapter chat the Worker does the removal, so it queues a signed call to HQ to write that entry, and tries again until it's answered.
+- **Removing someone else's:** from a report, by the executive board and admins; in a chapter chat, also by whoever has "Remove other people's messages". Everyone sees "Message removed", and its writer sees "This message was removed." Neither says who did it or that it was reported, so a report can't be guessed from it. It's kept for 14 days in the same way. A report keeps its copy. The audit log records who removed one, never the words. In a chapter chat the Worker does the removal, so it queues a signed call to HQ to write that entry, and tries again until it's answered.
 - None of these makes a chat unread, moves it or notifies anyone.
 
 ### Seen, typing and who's online
@@ -291,6 +296,7 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 | Chats pinned | 5 |
 | One chat | a quarter of a day's rows written; then nobody can write there until the reset |
 | People in a group | the system setting, 500 at most |
+| People in a chapter chat | 500 |
 
 Counts are kept in memory and on the connection, and saved at most every 25, so counting doesn't cost a row for each message. A crash can let someone have up to 25 more. These stop mistakes and ordinary abuse. They don't stop a deliberate flood by several people; the answer to that is turning off sending, or the switch.
 
@@ -377,6 +383,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 - `wrangler` and `@cloudflare/vitest-plugin` are new development packages, and `frimousse` is a new package in HQ. It comes with a copied list of emoji from `emojibase-data`. All need the client's approval.
 - Two places hold data about chats. HQ is in charge, the Worker follows, and the daily check repairs differences.
 - Every flow in Messages has to answer "does this wake the database?". Reading and writing never do, except an event card on screen. Starting a chat, changing its people or details, blocking and reporting do, and they're rare.
+- There's one more permission in HQ, "Manage chapter chats".
 - Every new way of changing who holds a position, a group or an account type has to bring chapter chats in step, as it already does for dues tasks.
 - HQ holds files it can't open or list by member, on purpose.
 
@@ -406,7 +413,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 3. **The same people have one chat.** "There should never be duplicate chats with the same people in it."
 4. **When someone writes:** an archived chat comes back unless it's muted.
 5. **Event chats:** joining is a button, and a personal setting, off to start, joins by signing up. One chat for a series by default; the organiser can choose one for each date.
-6. **Chapter chats** follow HQ's groups, positions and account types, with "some sort of permissions that are customizable, like in discord". The whole chapter's is one of them.
+6. **Chapter chats** follow HQ's groups, positions and account types, with "some sort of permissions that are customizable, like in discord". The whole chapter's is one of them. Making and changing them is a permission of its own, "Manage chapter chats", which never lets anyone read.
 7. **Someone added later** sees that earlier messages are hidden.
 8. **A damaged chat** is restored: "if a chat is damanged, we want to restore it."
 9. **Removing a reported message:** the executive board and admins can.

@@ -1,10 +1,12 @@
-# HQ's data model: Data and API: #615 Message limits, the daily pause and usage alerts (switch `messages`)
+# HQ's data model: Data and API: #615 Message limits, the daily pause, the system admin's settings and usage alerts (switch `messages`)
 
 Part of [HQ's data model](../../../data-model.md). The tables are described in [Messages](../../messages.md).
 
-#### #615 Message limits, the daily pause and usage alerts (switch `messages`)
+#### #615 Message limits, the daily pause, the system admin's settings and usage alerts (switch `messages`)
 
-- **HQ tables:** none new; the alert's settings are `chapter_settings` key `alert:messages`, and the last numbers `usage:messages`.
-- **Changed code:** `lib/alerts.ts` (`METERS` gains `messages`: on, 60 and 80, because a busy day is expected to reach about 53%), `server/meter-alerts.ts`, the System page.
-- **Outside call:** Cloudflare's GraphQL Analytics API once a day, with a read-only token: `CLOUDFLARE_ANALYTICS_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
-- **Worker:** `Inbox.counts` (messages, changes, people reached and calls, this minute and today). `Conversation.state` gains requests and rows used today and their day, written with the revision so it costs no extra row: its own rows, and 3 for each delivery or 7 for each `tell`.
+- **Settings:** `chapter_settings` keys `messages:group-limit`, `messages:space`, `alert:messages`, `usage:messages`.
+- **Server function:** `message-settings.save({ mostPeople, spaceGb })` · the system admin only, audited. It sends the space to the Worker in `PUT /v1/settings`.
+- **Outside call:** Cloudflare's GraphQL Analytics API once a day, with `CLOUDFLARE_ANALYTICS_TOKEN` (Account Analytics: Read) and `R2_ACCOUNT_ID` (built). Incoming messages are divided by 20 or not, as the load test found. Which of its data sets hold the rows isn't in Cloudflare's pages: look at the API's own schema.
+- **Changed code:** `lib/alerts.ts` (`METERS` gains `messages`), `server/meter-alerts.ts`, the System page.
+- **Worker:** counts in memory and on the connection, saved to `members` at most every 25 and when a connection closes.
+- **Files and areas:** `server/actions/message-settings.ts`, `server/messages/usage.ts`, `lib/alerts.ts`, `server/meter-alerts.ts`, `server/jobs/work/message-usage.ts`, the System page, the system admin's Settings; the `limits` part in the contract, the Worker and the screens.

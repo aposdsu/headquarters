@@ -5,4 +5,5 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 #### #617 Privacy notice and help page: private messages (switch `messages`)
 
 - **HQ tables:** none.
-- **Files and areas:** `content/`, the pages that show it, then `node design-file/tools/embed-content.mjs`.
+- Then `node design-file/tools/embed-content.mjs`.
+- **Files and areas:** `content/`, the pages that show it, `design-file/`.

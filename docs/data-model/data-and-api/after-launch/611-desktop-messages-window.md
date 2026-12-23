@@ -5,6 +5,5 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 #### #611 The Messages bar and window on computers (switch `messages`)
 
 - **Tables read:** `member_preferences` (`messages.showBar`).
-- **Routes:** none new. The unread count comes from the connection, a moment after the page.
-- **Files and areas:** the app shell, `app/(app)/(shell)/messages/` (its shared parts), Settings › Privacy.
-- **Shares files with:** the Seen ticket (the Privacy box and the preference).
+- **Routes:** none new. The count comes from the connection, a moment after the page.
+- **Files and areas:** The app shell, `app/(app)/(shell)/messages/_window/`.

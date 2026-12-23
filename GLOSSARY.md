@@ -184,11 +184,11 @@ _Avoid_: Channel, room
 A **Chat** made with an event. Its organiser and chairs are in it from the start, and **Members** who signed up can join it.
 
 **Chapter chat**:
-A **Chat** the chapter sets up for a mix of its **Groups**, **Positions** and **Account types**, such as the executive board or the whole chapter. HQ adds and takes out people as those change. Making one doesn't make a **Group**.
+A **Chat** the chapter sets up for a mix of its **Groups**, **Positions** and **Account types**, such as the executive board or the whole chapter. HQ adds and takes out people as those change. Making one doesn't make a **Group**. People with "Manage chapter chats" make them and choose who can do what, which never lets them read one they aren't in.
 _Avoid_: Channel, server
 
 **Group admin**:
-Someone who runs one **Group chat**, **Event chat** or **Chapter chat**: they can remove people from a group they run and choose its other group admins. It's only for that chat, and isn't an HQ **Admin**. In an event chat the organiser and chairs are, and the screen says "Organiser".
+Someone who runs one **Group chat**, **Event chat** or **Chapter chat**: they can remove people from a group they run and choose its other group admins. It's only for that chat and only while they're in it, and isn't an HQ **Admin**. In an event chat the organiser and chairs are, and the screen says "Organiser".
 _Avoid_: Owner, moderator
 
 **Block**:
