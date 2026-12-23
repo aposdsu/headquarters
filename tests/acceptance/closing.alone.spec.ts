@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -244,6 +245,10 @@ async function googleAnswersAgain(eventId: string) {
 googleTest(
   "Confirm the closing page shows its title and an empty Attendance box while Google is slow, then the list in its place",
   async ({ context, page }, testInfo) => {
+    test.skip(
+      !switchOn("guests") || !switchOn("google-calendars"),
+      "Closing asks Google for guests' answers only with both switched on.",
+    );
     const { organiser, ev } = await endedEventWithSlowGoogle();
     try {
       await signIn(context, organiser.email);
@@ -345,6 +350,10 @@ googleTest(
 googleTest(
   "Confirm the closing loading screen shows rows, not the table, on a small desktop window and a tablet",
   async ({ context, page }, testInfo) => {
+    test.skip(
+      !switchOn("guests") || !switchOn("google-calendars"),
+      "Closing asks Google for guests' answers only with both switched on.",
+    );
     googleTest.skip(isPhone(page), "Widths past a phone's.");
     const { organiser, ev } = await endedEventWithSlowGoogle();
     try {

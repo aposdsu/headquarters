@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { eq, inArray } from "drizzle-orm";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { changeAudience } from "../support/calendar-audience.ts";
@@ -644,6 +645,10 @@ test("Confirm the share screen of a calendar Google is still opening has no publ
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("calendar-sharing"),
+    "Calendar sharing is switched off in this run.",
+  );
   const c = await openingCalendar(tag());
   const waiting =
     "HQ is still opening this calendar in Google. Its links show here when it's ready.";

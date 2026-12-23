@@ -14,6 +14,7 @@ import {
   storeItemSizes,
   taskQuestions,
 } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { back } from "./discard-helpers";
 import { execMemberId } from "./events-helpers";
@@ -590,6 +591,7 @@ test("Confirm guests listed in Add guests are still listed after signing in, and
   context,
   page,
 }) => {
+  test.skip(!switchOn("guests"), "Guests are switched off in this run.");
   const member = await makeMember();
   const requirement = await makeRequirementWithParts();
   const made = await createEvent(
