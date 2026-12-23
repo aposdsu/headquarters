@@ -27,7 +27,7 @@ CI runs every one of them on each pull request, and a pull request can't merge u
 | `pnpm db:migrate` | Applies the migrations in `drizzle/` to `DATABASE_URL_UNPOOLED` (or `DATABASE_URL`) |
 | `pnpm db:seed` | Fills an empty, migrated database with the same made-up chapter every time. Never run it on production |
 
-On your own computer these use the development database from `.env.local` (`docs/setup-accounts.md`, section 10), which they load themselves; variables already set (as in CI) win. Migrations are expand-then-contract: the code already deployed must keep working against the new schema.
+On your own computer these use the development database from `.env.local` (`docs/environment-variables.md`, "On your own computer"), which they load themselves; variables already set (as in CI) win. Migrations are expand-then-contract: the code already deployed must keep working against the new schema.
 
 ### Recovering the system admin login
 
