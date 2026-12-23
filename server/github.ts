@@ -85,8 +85,10 @@ export async function fileBugIssue(
   type Issue = { number: number; html_url: string; body: string | null };
   const mark = `<!-- report ${key} -->`;
   // Newest first. A report is sent again within minutes, so a page is plenty.
+  // Not only those labelled `bug`: GitHub drops a label the app may not set, and
+  // doesn't say so.
   const recent = await call<Issue[]>(
-    `/repos/${repo}/issues?labels=bug&state=all&per_page=30`,
+    `/repos/${repo}/issues?state=all&per_page=100`,
     token,
   );
   const issue =
