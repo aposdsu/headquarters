@@ -1054,13 +1054,14 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - Heading "Reset your password". Under it: "Enter the email you sign in with. HQ emails you a link to set a new password."
   - The panel: "Email" (filled in when it came from Settings), then a full-width green "Email me a link" ("Sending…"). Under the panel: "Back to sign in" as a link.
   - **Sent:** heading "Check your email". Under it: "If j•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour." Then "Send it again", a link, which waits 60 seconds first (until then, in small `fg-muted`: "You can send it again in 45s"). Then "Back to sign in".
-  - **Errors:** a wrong address gets "Enter an email address, like name@example.com." under the field. After 5 tries in 15 minutes, a danger flash above the panel: "Too many tries. Wait 15 minutes and try again."
+  - **Errors:** a wrong address gets "Enter an email address, like name@example.com." under the field. After 5 tries in 15 minutes, a danger flash above the panel: "Too many tries. Wait 15 minutes and try again." After a whole day's worth: "Too many tries today. Try again tomorrow, or ask an officer for help.", also on the page an officer's reset opens. It promises no reset: an officer can't do one for everyone.
 - **Set a new password** (the link in the email):
   - Heading "Set a new password". The panel: "New password" (hint "At least 8 characters."), "Confirm new password", and a green "Set password" ("Saving…").
   - Field errors: "Use at least 8 characters." and "The two passwords don't match."
   - **Done:** every other device is signed out, and the sign-in page opens with a success flash: "Your password is set. Sign in with it now."
   - **Expired or used link:** heading "This link has expired". Under it: "Links to set a new password work for 1 hour, and only once." Then a full-width green "Email me a new link", which opens Forgot password.
   - **After an officer's reset**, the same page, with the line "An officer reset your password, so set a new one to sign in." under the heading. That link works for 24 hours.
+- **Too many wrong codes** (two-step sign-in): after ten in a row, every kind of code is refused for 15 minutes, backup codes included, so the danger flash says how long: "Too many wrong codes. Wait 15 minutes and try again."
 - **A code by email** (two-step sign-in, when the system admin allows "A code sent by email"):
   - "Email me a code" on the two-step step sends it. The step then reads "We emailed a 6-digit code to j•••••@example.edu. It works for 10 minutes.", with the same code field, the green "Verify", and links "Send another code" (after 60 seconds) and "Use a backup code". The line is true at every moment: "Sending a code to j•••••@example.edu…" until it's sent, and when it can't be, the step goes back to the way in they came from, with a danger flash, "Couldn't send the code. Try again." ("Check your connection and try again." only when no answer came back). With nothing to go back to (email is the only kind, or they asked for another code), the step stays, its line reads "We'll email a 6-digit code to j•••••@example.edu.", and the link is "Email me a code", with no wait.
   - Errors under the field: "That code isn't right. Check the email and try again." and "That code has expired. Send another code."
@@ -2261,8 +2262,9 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
 - **When the last outgoing holder has already gone** (taken off the position, or out of the chapter, before an incoming holder ticked): there's no outgoing side, as above, but whoever left still knows the account's password. So the account box keeps its title, its info flash, its four steps and their count ("Finish the account steps first.", "2 of 4 account steps done"), without naming who left:
   - "Change the backup phone number" as it is; "Change the backup email" · "Use your own email.";
   - "Turn on 2-Step Verification on your phone" · "Remove the phone of anyone who no longer holds Treasurer, and leave Ethan Nguyen's.";
-  - "Change the password" · "Then anyone who no longer holds Treasurer can't sign in. Give the new one to Ethan Nguyen, in person." Someone always holds it in both terms here: with nobody left in it, there's no hand-over;
+  - "Change the password" · "Then anyone who no longer holds Treasurer can't sign in. Give the new one to Ethan Nguyen, in person.";
   - Complete it for them asks as when nobody leaves, and keeps the attention flash while steps are left: "The account steps aren't all done, so someone who no longer holds Treasurer may still be able to sign in to treasurer@aposdsu.org."
+  - **When they were the only holder,** so nobody has the position now, the hand-over stays open for whoever is named next, with the same steps and words less the parts about who stays: "Remove the phone of anyone who no longer holds Treasurer." and "Then anyone who no longer holds Treasurer can't sign in." The facts box has only "Incoming". Nobody is left to share the password, so the info flash gets a second line: "If nobody can give you its password, ask an admin for a new one."
 
 **Phones, tablets and desktop.** Every page above follows its pattern's rules (list, detail, form, confirmation) with nothing extra. Two notes:
 - **Position page on desktop:** main column with the five boxes, the right column with the facts box and secondary actions only.
@@ -3005,7 +3007,7 @@ Designed 2026-12-08 (Kingsley: "we still need to log each file in R2, because we
 
 - **Where it is:** `/system/files`, from the "Stored files" link on the System page's File storage box. The way back: "System".
 - **Header:** "Stored files", then a small `fg-muted` line: "Everything HQ keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to." Under it, the storage meter from the System page ("1.4 of 10 GB"). Sizes under 1 GB show in MB ("840 MB of 10 GB"), and under 1 MB in KB; a size is never "0.00 GB" (2026-12-08, found with the Busy and Edge test data).
-- **By kind** (a box, "By kind"): one row per kind with its count and size, right-aligned, tabular: Profile photos, Announcement images, Images in descriptions, Event files, Check-in photos, Task uploads, Store photos, Logo, Backups. Each row filters the table below to that kind.
+- **By kind** (a box, "By kind"): one row per kind with its count and size, right-aligned, tabular: Profile photos, Announcement images, Images in descriptions, Link pictures (the ones link preview cards show), Event files, Check-in photos, Task uploads, Store photos, Logo, Backups. Each row filters the table below to that kind.
 - **The table** (table page pattern; on phones and tablets, rows): **Name** (the kind's icon and the file name), **Kind**, **Belongs to** (a link to its place: "Alex Kim's profile", "Beach cleanup at Mission Bay, Thu, Mar 18", "Sign the risk waiver, Jordan Lee"; "Nothing" in `fg-muted` when what it belonged to is gone), **Size** (right), **Uploaded** (date, and who in small `fg-muted`), **Status** (default "In use", attention "Not in use", danger "No record"), and "…". Sorts by every column; Size, largest first, to start. Search finds names and what files belong to. Filter: Kind, Status, "Uploaded before" (a date). Long lists load as How a list loads more says (rule B): phones and tablets, where it's rows, show 50, then "50 of 2,000" and "Show 50 more"; desktop paginates with 25, 50 (to start) or 100 rows per page and no "All", because Stored files grows every year (Components › Table › Pagination).
 - **Status:**
   - **In use:** it belongs to something that still exists.
@@ -3018,7 +3020,7 @@ Designed 2026-12-08 (Kingsley: "we still need to log each file in R2, because we
   - **The confirmation** says where each disappears from. One file: "Delete Beach cleanup flyer.png?", "It disappears from Beach cleanup at Mission Bay, Thu, Mar 18. This can't be undone." Several: "Delete 12 files?", the box "What changes" listing what they belong to ("8 from 3 past events", "4 not in use"), "This can't be undone.", a danger "Delete 12 files" ("Deleting…"). Done: the toast "Deleted 12 files. 38 MB freed." (one file: "Deleted Beach cleanup flyer.png. 2.4 MB freed.")
   - In use, it leaves a line where it was: an event file shows "Removed to save space Mar 15" in small `fg-muted` in place of the file.
 - **The log:** every deletion is an audit log entry ("deleted Beach cleanup flyer.png from Beach cleanup at Mission Bay to save space"), and the record stays, marked "Deleted Mar 15 by the system admin", so the table's "Show deleted" checkbox lists what went and when. Files HQ deleted on its own read "Deleted Mar 12 by HQ".
-- **Files HQ deletes on its own,** each logged the same way: the old profile photo the moment a new one is saved (so old profile photos never pile up), a removed photo, check-in photos when their event closes, task uploads after approval (or when the task closes), an upload that never finished after a day, and backups after 30 days.
+- **Files HQ deletes on its own,** each logged the same way: the old profile photo the moment a new one is saved (so old profile photos never pile up), a removed photo, check-in photos when their event closes, task uploads after approval (or when the task closes), a link's picture nobody has been shown for a month ("Deleted a link's picture that wasn't shown for a month"), an upload that never finished after a day, and backups after 30 days.
 - **Empty:** "Nothing stored yet." **Filters with no results:** "No files match these filters." with "Clear filters".
 
 **Don't**
@@ -3283,7 +3285,7 @@ The detail page pattern.
 **Deleting credit**: "Delete credit…" opens the confirmation pattern: "Delete this credit?", "Jordan Lee's Service progress drops by 2h. The audit log keeps a record of it.", the affected box with the credit's row, then "Delete credit" (danger) and "Cancel". The toast is "Deleted."
 
 **Adjusting one member** (called an override in `GLOSSARY.md`): a sheet on phones, a 480px dialog on tablet and desktop, titled "Adjust Jordan Lee's requirement" (or "Adjust a member", with the member picker first, when opened from the Required amounts tab).
-- A small `fg-muted` line: "Required now: 15h, from Active." When they're already adjusted: "Without the adjustment: 15h, from Active." Opened as "Adjust a member", only the Member field works until someone is chosen: there's no line, the other fields and the button are disabled, and the hint reads "The member doesn't." in place of a name.
+- A small `fg-muted` line: "Required now: 15h, from Active." When they're already adjusted: "Without the adjustment: 15h, from Active." When their account type doesn't owe it: "Required now: nothing." or "Without the adjustment: nothing." Opened as "Adjust a member", only the Member field works until someone is chosen: there's no line, the other fields and the button are disabled, and the hint reads "The member doesn't." in place of a name.
 - **Required this term:** the amount field in the requirement's unit (the duration field for hours, with the current amount, "15h", as its placeholder).
 - **Reason:** a textarea, required, hint "Officers who set requirements see this. Jordan doesn't." Empty: "Say why, like "Studying abroad until April"."
 - **Buttons:** green "Save adjustment" and default "Cancel". Changing an existing one adds a danger outline "Remove adjustment" at the left edge of the footer (tablet and desktop, with "Cancel" and "Save adjustment" right-aligned) or under the buttons (phone).
@@ -3630,7 +3632,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
 - **Cancel event…**: the confirmation pattern with danger wording.
   - **Only before the event starts** (Kingsley, 2026-12-17), unless the chapter's "Events can be cancelled after they start" is on (Chapter settings › Events). Once it has started, "Cancel event…" leaves More actions and the edit form; "Delete event…" stays.
   - Title "Cancel this event?" and "It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in HQ, and by email unless they've turned that email off."
-  - **After it started** (the setting on), the text adds, in its own paragraph: "It has already started, so the credit it gave is taken back: 9 members lose Service 3h and Fellowship 1." (from closing, chairs and linked events, whichever it gave; with none yet, this paragraph isn't there).
+  - **After it started** (the setting on), the text adds, in its own paragraph: "It has already started, so the credit it gave is taken back: 9 members lose Service 3h and Fellowship 1." (from closing, chairs and linked events, whichever it gave; with none yet, this paragraph isn't there). When they don't all lose the same amounts, only the requirements are named: "2 members lose Service and Fellowship credit." For several dates: "Credit from the dates that have already started is taken back: 9 members lose Service 3h and Fellowship 1."
   - "Message" (Optional, textarea), hint "Added to the email, and shown on the event page."
   - The affected box: "16 people are told", rows for members (avatar, name) and guests (with "Google sends their update."), with "Show 12 more" after 4.
   - One event of a series adds Google's radio group above the buttons: "This event", "This and following events", "All events".
@@ -3706,6 +3708,8 @@ Behind the `carpools` switch. With it off, the event page has no Carpools row.
 - **Stop driving:** the confirmation pattern: "Stop driving?", "Your 2 riders are told and lose their seat.", a danger "Stop driving" and a default "Keep driving". Cancelling the sign-up while driving adds the same sentence to its confirmation.
 - **A rider whose driver stopped:** an attention flash at the top of the Carpools page, "Jordan Lee stopped driving, so you don't have a seat. Take another one below.", and the event page's row reads "You don't have a seat".
 - **Not signed up:** the page shows the cars with an info flash, "Sign up for the event to drive or take a seat.", and no buttons. The server refuses anyway.
+- **Once the event is cancelled or closed,** the cars stay to be read, with no buttons, under an info flash: "This event was cancelled, so its carpools can't be changed." or "This event is closed, so its carpools can't be changed." With no cars, the empty state is only "No one offered to drive".
+- **Offering twice** (from a second tab): "You're already driving, so nothing was saved. Use Change seats on your car."
 - **States:** no cars is the whole-page empty state with the `car` icon, "No one's driving yet", "Offer to drive and others can take a seat.", and "Offer to drive" (signed-up members only). Loading is 2 box skeletons. The last seat taken a moment earlier: the error toast "That seat was just taken." and the box shows "Full".
 
 ### Sharing calendars and events
@@ -3813,9 +3817,9 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - **Where:** "What PNMs see" (`eye`) in Membership's header (on phones, in the header's "…"), with "Manage families". It opens a dialog (a sheet on phones) titled "What PNMs see", with the line "PNMs don't see these until you turn them on. Everyone else always does." in `fg-muted`, then a box of two rows, each the name in item title type, a small `fg-muted` line under it and a switch on the right:
   - **"Families":** "Family names on profiles, in Members and in Search."
   - **"Lines, bigs and littles":** "The family tree, and every big and little on profiles, in Members and in Search."
-  Both are off to start. A switch saves as it's flipped (no Save button), with the toast "PNMs now see families." or "Families are hidden from PNMs." ("…lines, bigs and littles."). One default "Close". The audit log records who changed it and when.
+  Both are off to start. A switch saves as it's flipped (no Save button), with the toast "PNMs now see families." or "Families are hidden from PNMs." ("…lines, bigs and littles."). One default "Close". The audit log records who changed it and when: "Showed families to PNMs" or "Hid lines, bigs and littles from PNMs", with "What PNMs see" as the record.
 - **Who counts as a PNM:** anyone whose status this term is Potential New Member. Once they're graduated, they see everything at once.
-- **Families off, for a PNM:** no family name on any profile (the family fact drops it), no Family filter in Members, and Search finds no families. If lines are shown, the family tree shows lines without family names or the family picker, each line named after its first member ("Ben Carter's line").
+- **Families off, for a PNM:** no family name on any profile (the family fact drops it), no Family filter in Members, and Search finds no families. If lines are shown, the family tree shows lines without family names or the family picker, each line named after its first member ("Ben Carter's line"). The List view's box of them is headed "Lines", and Expand's bar says "Family tree" where a family's name would be.
 - **Lines, bigs and littles off, for a PNM:** no "Family tree" button on Members and no family tree page (its address answers not found for them), no big or littles on any profile, their own included, no Bigs or Littles in Members, and Search finds no lines or bigs. With both off (the start), nothing about families shows anywhere.
 - **Nothing says it's hidden:** as with private fields, a PNM sees no locked or blurred row and no "Hidden" note, and the hidden details are never sent to their browser.
 
@@ -4269,7 +4273,7 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 
 ### Meeting minutes
 
-Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from the chapter's Drive, linked on the event's page. They're linked the way a shared file is, by pasting a link or choosing from Google Drive, and checked the same way, except that they must be in the chapter's Drive. There's no "meeting" kind of event: any event can have minutes.
+Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from the chapter's Drive, linked on the event's page. They're linked the way a shared file is, by pasting a link or choosing from Google Drive, and checked the same way, except that they must be in the chapter's Drive or a shared drive. Any shared drive will do: HQ can't tell which ones are the chapter's, and only people trusted with the event can link one. There's no "meeting" kind of event: any event can have minutes.
 
 **Who can link them:** the event's organiser, its chairs, anyone who can edit the event, and anyone with "manage shared files", while the `minutes` switch is on.
 
@@ -4289,13 +4293,13 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - "Link minutes" opens a dialog, 480px on tablet and desktop, a sheet on phones, titled "Link minutes", with no Upload | Link switch. It never opens Google first: nobody needs a position account to link minutes (client decision, 2026-12-17).
 - **The field "Link",** as there, with the placeholder "Paste a link to a Google Doc", focused. **"Choose from Google Drive"** under it, only for people who hold a position account: Google's picker shows only Google Docs, titled "Choose the minutes", and choosing one fills the field and checks it at once.
 - **The check** runs and shows as there ("Checking the link…", 12px under the field). "Link minutes" stays disabled until everything passes.
-- **Passed:** the Doc as a row (its name, "Google Doc · docs.google.com"), then three check rows: "A Google Doc", "In the chapter's Drive" and "Anyone can open it". One wording covers a Doc in someone's chapter Drive and one in a shared drive. Then, in small `fg-muted`: "615 members who can see this event get a notification." No name field: HQ shows the Doc's own name.
+- **Passed:** the Doc as a row (its name, "Google Doc · docs.google.com"), then three check rows: "A Google Doc", "In the chapter's Drive or a shared drive" and "Anyone can open it". One wording covers both, since HQ can't tell a chapter shared drive from another. Then, in small `fg-muted`: "615 members who can see this event get a notification." No name field: HQ shows the Doc's own name.
 - **Failed:** only the first thing that's wrong shows, as one `danger-fg` row, with no file row and no notification line:
 
   | What HQ found | First line | Second line |
   |---|---|---|
   | Anything but a Google Doc | Minutes have to be a Google Doc. | Paste a link to a Doc, or make one from this file in Google Drive. |
-  | A Doc outside the chapter's Drive, whether or not Google names its owner | This Doc isn't in the chapter's Drive. | HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there. |
+  | A Doc in no shared drive and outside the chapter's Drive, whether or not Google names its owner | This Doc isn't in the chapter's Drive. | HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there. |
   | The Doc this event already has | These are already this event's minutes. | Paste a link to a different Doc. |
 
   A link that asks people to sign in, isn't shared, doesn't exist, doesn't answer or isn't a link: the words in Shared files' table, "Turn on link sharing" included, for a Doc the person picked or owns.
