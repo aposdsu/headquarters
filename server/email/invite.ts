@@ -1,10 +1,11 @@
+import { addDays } from "date-fns";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now, pause } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { invitations, members, outbox } from "../db/schema.ts";
+import { emailSends, invitations, members, outbox } from "../db/schema.ts";
 import {
   emailStep,
   INVITE_BATCH_KIND,
@@ -12,6 +13,9 @@ import {
   invitationLink,
   invitationToSend,
   markNotSent,
+  markSent,
+  notSent,
+  startDays,
 } from "../invitations.ts";
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
@@ -51,11 +55,15 @@ export function inviteEmail(input: {
 
 type Send = typeof sendEmails;
 
+/** An email that couldn't go in this many days isn't sent without being asked. */
+const LATEST_DAYS = 30;
+
 /**
- * Emails one invitation's current link. Nothing is sent once a newer link or
- * an acceptance makes this one pointless. One whose time hasn't come waits in
- * the outbox. One that can't go (they're removed, have no address or one that
- * bounces, or the link ran out first) shows as not sent.
+ * Emails one invitation's current link, which works for 7 days from then
+ * however long it waited. Nothing is sent once a newer link or an account makes
+ * this one pointless. One whose time hasn't come waits in the outbox. One that
+ * can't go (they're removed, have no address or one that bounces, or it's 30
+ * days late) shows as not sent.
  */
 async function emailInvitation(
   db: Database,
@@ -64,7 +72,7 @@ async function emailInvitation(
   { invitationId, token }: { invitationId: string; token: string },
 ) {
   const current = await invitationToSend(db, token);
-  if (current?.id !== invitationId) return;
+  if (current?.id !== invitationId || notSent(current)) return;
   if (current.sentAt > now()) {
     throw new Waiting(
       `Invitations wait until ${current.sentAt.toISOString()}.`,
@@ -74,6 +82,7 @@ async function emailInvitation(
     .select({
       ...memberNameColumns,
       address: members.email,
+      accountId: members.accountId,
       invitedBy: invitations.invitedByMemberId,
       removedAt: members.removedAt,
       bouncedAt: members.emailBouncedAt,
@@ -84,7 +93,25 @@ async function emailInvitation(
   if (!row || row.removedAt) return markNotSent(db, token, "removed");
   if (!row.address) return markNotSent(db, token, "no-email");
   if (row.bouncedAt) return markNotSent(db, token, "bouncing");
-  if (current.expiresAt <= now()) return markNotSent(db, token, "expired");
+  if (row.accountId) return;
+  const [tried] = await db
+    .select({ sentAt: emailSends.sentAt, heldUntil: emailSends.heldUntil })
+    .from(emailSends)
+    .where(
+      and(
+        eq(emailSends.jobKey, jobKey),
+        eq(emailSends.address, row.address.toLowerCase()),
+      ),
+    );
+  // Without an answer it may have reached them, so its link has to go on
+  // working.
+  const mayHaveGone = tried && (tried.sentAt || !tried.heldUntil);
+  if (!mayHaveGone && addDays(current.sentAt, LATEST_DAYS) <= now()) {
+    return markNotSent(db, token, null);
+  }
+  // One that has gone keeps the days it named.
+  const ends = tried?.sentAt ? current.expiresAt : await startDays(db, token);
+  if (!ends) return;
   const settings = await getChapterSettings(db);
   const app = appName(settings);
   await send({
@@ -97,14 +124,11 @@ async function emailInvitation(
         inviter: await inviterName(db, row.invitedBy),
         to: { name: memberName(row), address: row.address },
         url: invitationLink(token),
-        until: formatChapterTime(
-          current.expiresAt,
-          settings.timeZone,
-          "EEE, MMM d",
-        ),
+        until: formatChapterTime(ends, settings.timeZone, "EEE, MMM d"),
       }),
     ],
   });
+  await markSent(db, token, ends);
 }
 
 export function sendInvitationEmail(send: Send = sendEmails): Handler {
