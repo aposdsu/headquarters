@@ -87,6 +87,17 @@ const { joinWaitlist } = eventActions as any as {
 };
 
 const tag = () => randomUUID().replace(/-/g, "").slice(0, 8);
+
+/** Moves when the event's sign-ups open: a day from now, or already past. */
+async function setSignUpsOpen(eventId: string, when: "later" | "already") {
+  const day = 24 * 60 * 60_000;
+  await getDb()
+    .update(events)
+    .set({
+      signUpsOpenAt: new Date(Date.now() + (when === "later" ? day : -day)),
+    })
+    .where(eq(events.id, eventId));
+}
 const MAIN = (page: Page) => page.getByRole("main");
 const visible = (l: Locator) => l.filter({ visible: true }).first();
 const dialog = (page: Page, name: string | RegExp) =>
@@ -260,8 +271,21 @@ test("Confirm a member waiting for an event with room can sign up from its page,
       .insert(eventWaitlist)
       .values({ eventId: ev.id, memberId: me.member.id });
     const page = me.page;
-    await page.goto(`/events/${ev.id}`);
     const room = "There's room now, so you can sign up.";
+
+    // Before sign-ups open they can't sign up, room or not.
+    await setSignUpsOpen(ev.id, "later");
+    await page.goto(`/events/${ev.id}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: ev.title }),
+    ).toBeVisible();
+    await expect(page.getByText(room)).toHaveCount(0);
+    await expect(
+      control(page, "Sign up").filter({ visible: true }),
+    ).toHaveCount(0);
+
+    await setSignUpsOpen(ev.id, "already");
+    await page.goto(`/events/${ev.id}`);
     if (isPhone(page)) {
       await expect(
         visible(page.getByText(`You're 1st in line. ${room}`)),
@@ -810,7 +834,22 @@ test("Confirm the popover for someone in line says there's room and offers Sign 
 }, testInfo) => {
   skipPhones();
   const s = await openPopover(browser, "room");
+  const reopen = async () => {
+    await s.page.reload();
+    await clickUntil(s.entry, () => expect(s.popover).toBeVisible());
+  };
   try {
+    // Before sign-ups open they can't sign up, room or not.
+    await setSignUpsOpen(s.ev.id, "later");
+    await reopen();
+    await expect(
+      s.popover.getByRole("link", { name: "Open event" }),
+    ).toBeVisible();
+    await expect(s.popover.getByText(/There's room now/)).toHaveCount(0);
+    await expect(s.button("Sign up")).toHaveCount(0);
+
+    await setSignUpsOpen(s.ev.id, "already");
+    await reopen();
     await expect(
       s.popover.getByText(
         "You're 1st on the waiting list. There's room now, so you can sign up.",
