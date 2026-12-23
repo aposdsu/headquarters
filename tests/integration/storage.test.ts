@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 import {
   confirmUpload,
-  getDownloadLink,
+  getTaskFileLink,
   requestTaskUpload,
   requestUpload,
 } from "@/server/actions/files.ts";
@@ -85,22 +85,27 @@ it("keeps a file's object when its deletion couldn't be saved", async () => {
   ).rejects.toThrow("The save failed.");
   await deleteQueuedObjects(w.db);
   expect(w.fake.keys()).toHaveLength(1);
-  expect((await getDownloadLink(w.db, me, { fileId })).ok).toBe(true);
+  const [after] = await w.db
+    .select()
+    .from(storedFiles)
+    .where(eq(storedFiles.id, fileId));
+  expect(after).toEqual(file);
 });
 
-it("keeps every kind but the ones shown all over HQ to its uploader, and task uploads to admins too", async () => {
+it("keeps task uploads to the uploader and whoever approves form answers", async () => {
   const w = await world();
   const [owner, other, admin] = [
     await w.member(),
     await w.member(),
     await w.member(true),
   ];
+  const taskId = "5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a10";
   const asked = {
     contentType: "image/webp",
     size: 500,
     belongsToType: "task-submission",
     kind: "task-upload",
-    belongsToId: `5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a10:${owner.memberId}`,
+    belongsToId: `${taskId}:${owner.memberId}`,
   };
   // Only the action that checks the task can start one.
   expect(await requestUpload(w.db, owner, asked)).toMatchObject({
@@ -116,21 +121,10 @@ it("keeps every kind but the ones shown all over HQ to its uploader, and task up
   if (!link.ok) throw new Error(link.error);
   const { fileId } = link.data;
   const open = (actor: { memberId: string }) =>
-    getDownloadLink(w.db, actor, { fileId });
+    getTaskFileLink(w.db, actor, taskId, fileId);
   expect((await open(owner)).ok).toBe(true);
   expect((await open(admin)).ok).toBe(true);
   expect(await open(other)).toEqual({ ok: false, error: "not-found" });
-
-  // A photo shows all over HQ. Any other kind is its uploader's: the page it's
-  // on knows who may see it.
-  const photo = await w.upload(owner, "profile-photo");
-  expect((await getDownloadLink(w.db, other, { fileId: photo })).ok).toBe(true);
-  const flyer = await w.upload(owner, "announcement-image");
-  expect((await getDownloadLink(w.db, owner, { fileId: flyer })).ok).toBe(true);
-  expect(await getDownloadLink(w.db, other, { fileId: flyer })).toEqual({
-    ok: false,
-    error: "not-found",
-  });
 });
 
 it("confirms only a finished upload, by its uploader, and counts confirmed bytes", async () => {

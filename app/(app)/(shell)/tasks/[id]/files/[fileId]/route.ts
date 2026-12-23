@@ -17,9 +17,7 @@ export async function GET(
   const access = await getRequestAccess();
   const db = getDb();
   if (!access || !(await isOn(db, "form-builder", access))) return notFound();
-  const link = await getTaskFileLink(db, await getRequestActor(), id, {
-    fileId,
-  });
+  const link = await getTaskFileLink(db, await getRequestActor(), id, fileId);
   if (!link.ok) return notFound();
   return new Response(null, {
     status: 302,

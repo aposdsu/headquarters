@@ -35,6 +35,7 @@ import {
 import { restore } from "@/app/(app)/(shell)/members/actions.ts";
 import { GET as taskFile } from "@/app/(app)/(shell)/tasks/[id]/files/[fileId]/route.ts";
 import { proxy } from "@/proxy.ts";
+import { updateEvent } from "@/server/actions/events.ts";
 import { addGuest } from "@/server/actions/guests.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
@@ -53,13 +54,14 @@ import {
   members,
   positionHolders,
   positions,
+  requirements,
   storedFiles,
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
-import { fillSpot } from "@/server/waitlist.ts";
+import { fillSpot, offerStands, passOnHold } from "@/server/waitlist.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -449,6 +451,72 @@ describe("a waiting list, once fewer people can see the event", () => {
       .from(eventWaitlist)
       .where(eq(eventWaitlist.eventId, eventId));
     expect(left).toEqual([{ id: plain }]);
+  });
+
+  it("gives an open spot to the one passed over once they can see it again", async () => {
+    const eventId = await event(true);
+    await t.db
+      .update(events)
+      .set({ attendanceLimit: 2 })
+      .where(eq(events.id, eventId));
+    await waiting(eventId, false);
+    await t.db.transaction((tx) => fillSpot(tx, eventId));
+    expect(await signedUp(eventId)).toEqual([inGroup]);
+    const [service] = await t.db
+      .insert(requirements)
+      .values({ name: "Service", color: "blue", kind: "hours" })
+      .returning();
+    const widened = await updateEvent(
+      t.db,
+      { memberId: admin },
+      {
+        id: eventId,
+        title: "Beach cleanup",
+        starts: "2027-03-02T22:00",
+        ends: "2027-03-03T00:00",
+        attendCredit: [{ requirementId: service!.id, credit: "1h" }],
+        attendanceLimit: 2,
+        whoCanSee: "everyone",
+      },
+    );
+    expect(widened, JSON.stringify(widened)).toMatchObject({ ok: true });
+    expect((await signedUp(eventId)).toSorted()).toEqual(
+      [inGroup, plain].toSorted(),
+    );
+  });
+
+  it("offers a held spot only to someone who still can, and leaves the others their place when it ends", async () => {
+    const eventId = await event(true);
+    await waiting(eventId, true);
+    const [offer] = await t.db
+      .select({ offeredAt: eventWaitlist.offeredAt })
+      .from(eventWaitlist)
+      .where(eq(eventWaitlist.eventId, eventId));
+    const href = `/events/${eventId}`;
+    expect(await offerStands(t.db, href, plain)).toBe(false);
+    expect(await offerStands(t.db, href, inGroup)).toBe(true);
+
+    // One hold ends by its job, the other as the next spot is given out.
+    await passOnHold({
+      payload: {
+        eventId,
+        memberId: inGroup,
+        offeredAt: offer!.offeredAt!.toISOString(),
+      },
+      step: async (_name, work) => work(),
+      db: t.db,
+    });
+    pinClock(new Date("2027-02-10T22:30:00Z"));
+    await t.db.transaction((tx) => fillSpot(tx, eventId));
+    const left = await t.db
+      .select({
+        id: eventWaitlist.memberId,
+        offeredAt: eventWaitlist.offeredAt,
+        holdUntil: eventWaitlist.holdUntil,
+      })
+      .from(eventWaitlist)
+      .where(eq(eventWaitlist.eventId, eventId));
+    expect(left).toEqual([{ id: plain, offeredAt: null, holdUntil: null }]);
   });
 });
 
