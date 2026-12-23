@@ -184,8 +184,10 @@ HQ may also share information if the law requires it.
 
 ## How long HQ keeps your information
 
-- Your profile and chapter record stay in HQ after you become an alum, as part of the chapter's history, until you ask for your account to be deleted.
+- Your profile stays in HQ after you become an alum, until you ask for your account to be deleted.
+- Your chapter record stays as part of the chapter's history. [When your account is deleted](#when-your-account-is-deleted) says which parts are kept after that.
 - Files uploaded for tasks, check-in photos, saved calendar busy times and recordings are deleted at the times given above.
+- HQ's own records of the email addresses it sent to are deleted after 12 months. The emails themselves stay in the chapter account that sends them.
 - Nightly backups are deleted after 30 days, so anything deleted from HQ is gone from every backup within 30 days.
 
 ## Your choices
@@ -194,9 +196,50 @@ HQ may also share information if the law requires it.
 - Turn off recordings, and email or push notifications, in your settings.
 - Disconnect Sign in with Google or your Google Calendar at any time.
 - Ask what HQ holds about you, or for a copy of it.
-- Ask for your account to be deleted. An officer with permission deletes it. That removes your personal details, photo and connections, and keeps only your name in the chapter's history: the events you went to, the credit you earned and the record of changes.
+- Ask for your account to be deleted. An officer with permission deletes it. [When your account is deleted](#when-your-account-is-deleted) says what's removed and what stays.
 
 Email [contact address] for anything on this list you can't do yourself. The chapter replies within 30 days.
+
+### When your account is deleted
+
+HQ removes:
+
+- your contact and profile details, your photo and your APOonline ID
+- your password and your connections to Google
+- your answers to task forms, and the files you sent with them
+- notes you wrote when you signed up for an event or sent your attendance
+- officers' notes on your timeline, and their reasons for changing your dues or a requirement
+- your notifications, settings and private reports
+- your seats in other people's cars and, if you drove, where and when you left from
+- your current email address in HQ's records of the emails it sent
+
+You also come off upcoming events, including as a driver or chair, and out of any position or role you have this term or later. HQ stops sharing the chapter's Google calendars with your email address, unless the chapter still uses that address. It does the same for anyone removed from the chapter.
+
+If you had an APOonline ID, HQ keeps a scrambled code made from it, only so a later import doesn't add you again.
+
+HQ keeps these as part of the chapter's history, with your name:
+
+- **Taking part:** past events you signed up for, went to (with the times), drove to or ran, the credit you earned (with any note on it), any requirement an officer adjusted for you, your account type for each term, and the positions and roles you had in past terms.
+- **Money:** your dues, fees, payments (with any note on them) and store orders.
+- **What you did or shared for the chapter:** files and photos you added to events, shared files, and your work as an officer, such as posting announcements or approving forms. The record of changes keeps your name too.
+
+HQ keeps these too, but shows "Former member" instead of your name:
+
+- your profile page
+- your place in the family tree, linked to your bigs and littles
+- reports you shared
+- events you suggested and tasks you finished
+- a record of each file you sent with a form, without the file or its name
+- upcoming events you were organising
+
+Some copies last longer:
+
+- Notifications other members already have can still say your name until they're 12 months old.
+- An email address you used before can stay in HQ's records of the emails it sent until they're 12 months old.
+- Your name can stay in things other people typed, such as an announcement, a guest list or a ledger note.
+- Emails already sent stay with the people who got them, and in the chapter account that HQ sends email from.
+- Push notifications already sent can't be taken back.
+- Nightly backups are deleted after 30 days.
 
 ## Changes to this notice
 
