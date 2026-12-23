@@ -35,6 +35,7 @@ async function load(specifier: string): Promise<any> {
 
 const open: { close: () => Promise<void> }[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   try {
     (await load("@root/server/clock.ts")).unpinClock();
@@ -70,6 +71,8 @@ async function world() {
   open.push(t);
   const google: FakeGoogle = createFakeGoogle();
   const env = makeEnv();
+  // Reading a connection's state takes the key the token was saved with.
+  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", env.GOOGLE_TOKEN_ENCRYPTION_KEY);
   const captured: unknown[] = [];
   const errors = {
     captureException: (e: unknown) => {

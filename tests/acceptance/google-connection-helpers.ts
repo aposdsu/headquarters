@@ -36,6 +36,8 @@ export const ADMIN_NAME = "Riley Nguyen";
 export const SCREEN = "/settings/chapter/google";
 export const FAKE = googleURL;
 export const INTERNAL_CLIENT_ID = "e2e-internal-client";
+/** The app servers' own token key, from playwright.config.ts. */
+export const SERVER_KEY = "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=";
 
 /** When Google ended the access in the broken-state tests: Mar 14, 9:20 AM in the chapter's zone. */
 export const BROKEN_AT = new Date("2026-03-14T16:20:00Z");
@@ -168,19 +170,31 @@ export async function queueNotCounted(account: Account) {
 }
 
 /**
- * A row for the account, as saving a connection leaves it. The token isn't a
- * real one: nothing in these tests calls Google as the account.
+ * Saves a connection as signing in would, its token encrypted with `key`: the
+ * app's own unless a test wants one it can't read.
  */
+export async function saveConnection(
+  account: Account | "files",
+  email: string,
+  key = SERVER_KEY,
+) {
+  const { saveGoogleConnection } =
+    await import("../../server/google/tokens.ts");
+  await saveGoogleConnection(
+    getDb(),
+    { account, email, refreshToken: `refresh-${email}`, scopes: [] },
+    { GOOGLE_TOKEN_ENCRYPTION_KEY: key },
+  );
+}
+
+/** The account connected as its address, working or ended by Google. */
 export async function seedConnection(account: Account, broken: boolean) {
-  await getDb()
-    .insert(googleConnections)
-    .values({
-      account,
-      email: ADDRESS[account],
-      refreshToken: "v1.AAAA.AAAA.AAAA",
-      scopes: [],
-      brokenAt: broken ? BROKEN_AT : null,
-    });
+  await saveConnection(account, ADDRESS[account]);
+  if (broken)
+    await getDb()
+      .update(googleConnections)
+      .set({ brokenAt: BROKEN_AT })
+      .where(eq(googleConnections.account, account));
 }
 
 export async function savedConnection(account: Account) {
