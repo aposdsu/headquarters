@@ -145,11 +145,10 @@ export const reportBug = defineAction({
       `- Device: ${deviceName(input.userAgent)}`,
       ...(recording ? [`- Recording: ${recording}`] : []),
     ].join("\n");
-    // ponytail: if GitHub files the issue but its answer is lost, sending again
-    // files a second one. Look the key up on GitHub first if that ever happens.
     try {
       const firstLine = input.description.split("\n")[0].slice(0, 70);
       const issue = await fileBugIssue({
+        key: input.key,
         title: `Bug report: ${firstLine}`,
         body,
       });
