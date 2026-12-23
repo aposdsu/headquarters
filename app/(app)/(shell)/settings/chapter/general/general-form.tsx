@@ -9,6 +9,7 @@ import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { fullAppName } from "@/lib/app-name";
 import { prepareLogo } from "@/lib/prepare-logo";
 import { US_TIME_ZONES } from "@/lib/time-zones";
 import { cn, within15s } from "@/lib/utils";
@@ -257,7 +258,7 @@ export function GeneralForm({
         <Field
           id="name"
           label="Name"
-          hint={`HQ calls itself "${fields.name.trim() || "…"} HQ" in the app bar, on the sign-in page and in emails. Keep it short so it fits the app bar.`}
+          hint={`HQ calls itself "${fullAppName(fields.name.trim() || "…")}" in the app bar, on the sign-in page and in emails. Keep it short so it fits the app bar.`}
           error={errors.name}
         >
           {(props) => (
@@ -361,7 +362,7 @@ export function GeneralForm({
               <LogoMark className="size-7" logoUrl={previewUrl} />
             </span>
             <span className="min-w-0 flex-1 truncate font-semibold">
-              {fields.name.trim() || "…"} HQ
+              {fullAppName(fields.name.trim() || "…")}
             </span>
             <span className="text-[13px] leading-[18px] text-fg-muted lg:text-xs">
               Preview
