@@ -67,7 +67,8 @@ export const markNotificationsRead = defineAction({
 /**
  * Uses one of a row's buttons, once: it marks the notification read and
  * records which button, so the row shows what happened instead of the
- * buttons. What the button does besides that is registered by whatever
+ * buttons. "Mark as done" on a task that's done already changes nothing and
+ * still answers that it's done. What the button does besides that is registered by whatever
  * sends the notification (server/notifications/effects.ts).
  */
 export const actOnNotification = defineAction({
@@ -96,20 +97,43 @@ export const actOnNotification = defineAction({
         kind: notifications.kind,
         href: notifications.href,
       });
-    if (!row) throw new NotFound("That notification's button");
+    if (!row) {
+      // The task was marked done from another row, or on its own page.
+      const [used] =
+        input.action === "mark-done"
+          ? await tx
+              .update(notifications)
+              .set({
+                readAt: sql`coalesce(${notifications.readAt}, ${now()})`,
+              })
+              .where(
+                and(
+                  eq(notifications.id, input.id),
+                  eq(notifications.memberId, actor.memberId),
+                  eq(notifications.actionDone, input.action),
+                ),
+              )
+              .returning({ id: notifications.id, kind: notifications.kind })
+          : [];
+      if (!used) throw new NotFound("That notification's button");
+      return { ...used, changed: false };
+    }
     await effects[input.action]?.({
       tx,
       memberId: actor.memberId,
       notification: row,
     });
-    return row;
+    return { id: row.id, kind: row.kind, changed: true };
   },
-  audit: (input, row) => ({
-    summary: `Used "${input.action}" on a notification`,
-    recordType: "notification",
-    recordId: row.id,
-    recordName: row.kind,
-  }),
+  audit: (input, row) =>
+    row.changed
+      ? {
+          summary: `Used "${input.action}" on a notification`,
+          recordType: "notification",
+          recordId: row.id,
+          recordName: row.kind,
+        }
+      : null,
 });
 
 /**

@@ -53,7 +53,7 @@ import {
 import {
   matchTaskButtons,
   notifyTaskAdded,
-  removeTaskButtons,
+  settleTaskButtons,
 } from "../task-notices.ts";
 import { timeTaskReminders } from "../task-reminders.ts";
 import {
@@ -300,7 +300,6 @@ export const updateTask = defineAction({
     // members approved when it was a form before are done, even if they
     // unticked it since.
     if (task.how === "form" && before.how !== "form") {
-      await removeTaskButtons(tx, task.id);
       const approved = await approvedFor(tx, task.id);
       await tx.delete(taskCompletions).where(
         and(
@@ -325,13 +324,13 @@ export const updateTask = defineAction({
       }
     }
     // Only the members the change adds are told; the rest were told before.
+    const reached = await reachedMembers(tx, input.audience, input.termId);
     await notifyTaskAdded(
       tx,
       task,
-      (await reachedMembers(tx, input.audience, input.termId)).filter(
-        (id) => !reachedBefore.has(id),
-      ),
+      reached.filter((id) => !reachedBefore.has(id)),
     );
+    await settleTaskButtons(tx, task, reached);
     await timeTaskReminders(tx, task);
     return { id: task.id, title: task.title };
   },
@@ -354,8 +353,9 @@ export const deleteTask = defineAction({
     const [task] = await tx
       .delete(tasks)
       .where(and(eq(tasks.id, input.id), ne(tasks.how, "transition")))
-      .returning({ id: tasks.id, title: tasks.title });
+      .returning({ id: tasks.id, title: tasks.title, how: tasks.how });
     if (!task) throw new NotFound("That task");
+    await settleTaskButtons(tx, task, []);
     await deleteTaskUploads(tx, task.id, actor.memberId);
     return task;
   },
