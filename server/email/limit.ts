@@ -92,9 +92,9 @@ export async function holdEmails(
   await db
     .delete(rateLimits)
     .where(and(isLimit, ne(rateLimits.key, KEY + kind)));
-  // Later than the try that was just refused, even where the time Gmail gave is
-  // in the same slot: that slot's job is used up.
-  const earliest = before ? before.nextTry.getTime() + 1 : 0;
+  // A job can be called this long before its slot, so the next slot may be the
+  // one whose job is asking now, and that job is used up.
+  const earliest = at + DUE_EARLY_MS + 1;
   const slot = (ms: number) =>
     slotFor("deadline", new Date(Math.max(ms, earliest))).getTime();
   // How long after the refusals so far, unless Gmail said when.
