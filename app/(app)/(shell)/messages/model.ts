@@ -331,7 +331,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     if (item.kind === "message" && isNews) {
       next.last = item;
       next.movedAt = item.at;
-      if (isNew && !item.hidden)
+      if (counts && !item.hidden)
         next.you = { ...chat.you, unread: chat.you.unread + 1 };
     } else if (item.kind === "line" && chat.last?.kind !== "message") {
       next.last = item;
