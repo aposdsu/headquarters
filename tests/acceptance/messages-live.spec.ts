@@ -1352,6 +1352,7 @@ test("Confirm a gray line about what someone you blocked did says neither who no
   );
   await expect(line(usual)).toBeVisible();
   await rowSays(usual);
+});
 
 // ---- The chapter's chats ----
 //
