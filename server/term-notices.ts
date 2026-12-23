@@ -40,7 +40,7 @@ export type ComingUp = {
   nothingToCopy: Map<string, NothingToCopy>;
 };
 
-/** The two things an officer is reminded of while HQ starts terms by itself. */
+/** What officers are reminded or warned of while HQ starts terms by itself. */
 export async function termsComingUp(db: Database): Promise<ComingUp> {
   if (!(await switchedOn(db))) {
     return { unreviewed: [], last: null, nothingToCopy: new Map() };
