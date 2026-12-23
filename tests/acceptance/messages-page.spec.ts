@@ -999,3 +999,53 @@ test("Confirm the page without JavaScript says Messages need it", async ({
     await context.close();
   }
 });
+
+test("Confirm on a phone HQ's own bars are back on the page you go to from an open chat", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "A phone's chat takes the whole screen");
+  await signIn(context, SEEDED.plain);
+  await page.goto("/");
+
+  // Counted even when covered or hidden, so what's asked is whether a tap
+  // would land on the bar.
+  const appBar = page.getByRole("banner", { includeHidden: true }).filter({
+    has: page.getByRole("link", { name: /App, home/, includeHidden: true }),
+  });
+  const tabBar = page.getByRole("navigation", {
+    name: "Main pages",
+    includeHidden: true,
+  });
+  const reached = (bar: Locator) =>
+    bar.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const top = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      return box.height > 0 && el.contains(top);
+    });
+
+  // Every move from here is inside the app. A page stays in the document,
+  // hidden, after it's left, and a reload would drop it along with whatever it
+  // still does to the bars.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await click(tabBar.getByRole("link", { name: /^Messages/ }));
+  await click(row(page, "Jordan Lee"));
+  await expect(box(page, "Jordan Lee")).toBeVisible();
+  await expect.poll(() => reached(appBar), "app bar under a chat").toBe(false);
+  await expect.poll(() => reached(tabBar), "tab bar under a chat").toBe(false);
+
+  // Straight from the chat back to Home, without passing the list.
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expect(anyBox(page)).toBeHidden();
+  await expect.poll(() => reached(appBar), "app bar on Home").toBe(true);
+  await expect.poll(() => reached(tabBar), "tab bar on Home").toBe(true);
+  expect(
+    await page.evaluate(() => "notReloaded" in window),
+    "the page wasn't loaded again",
+  ).toBe(true);
+  await shot(page, testInfo, "messages-bars-back");
+});
