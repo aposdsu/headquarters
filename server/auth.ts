@@ -51,7 +51,11 @@ import { forgetSignedOutDevice } from "./notifications/devices.ts";
 import { refuseForcedReset } from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
 import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
-import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
+import {
+  endPasswordOnlySessions,
+  isSystemAdminAccount,
+  systemAdminRules,
+} from "./system-admin.ts";
 import {
   hqTwoStep,
   twoStepAfterPassword,
@@ -93,6 +97,9 @@ export function authOptions(db: Database) {
       // only when it has one. The email goes through the outbox so a Gmail outage can't lose it.
       resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
       sendResetPassword: async ({ user, url }) => {
+        // Only the recovery command gives the system admin login a new
+        // password. Better Auth has answered as it does for any address.
+        if (await isSystemAdminAccount(db, user.id)) return;
         const requestId = crypto.randomUUID();
         await queueSideEffect(db, {
           key: resetEmailKey(requestId),
