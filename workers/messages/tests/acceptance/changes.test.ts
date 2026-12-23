@@ -74,6 +74,25 @@ const deletedView = (message: Said) => ({
   reactions: [],
 });
 
+/**
+ * Expects this tab to have been told the message is deleted, with the chat as
+ * it is now in the same event, and gives back that chat.
+ */
+function toldDeleted(tab: Tab, message: Said) {
+  expect(latest(tab, message.id), tab.who.name).toMatchObject(
+    deletedView(message),
+  );
+  const event = tab.events
+    .flatMap((one) => (one.type === "changed" ? [one] : []))
+    .find((one) =>
+      one.messages.some((m) => m.id === message.id && m.gone === "deleted"),
+    )!;
+  expect(event.chat, `the chat, told to ${tab.who.name}`).toMatchObject({
+    chatId: event.chatId,
+  });
+  return event.chat!;
+}
+
 /** How many changes each of these tabs has been sent, for each message. */
 const told = (...tabs: Tab[]) => tabs.map((tab) => allChanges(tab).length);
 
@@ -248,11 +267,7 @@ describe("Editing", () => {
       await done(mine, deletion(chatId, message.id));
       await done(mine, deletion(chatId, message.id));
       await settled(mine, b);
-      for (const tab of [mine, b]) {
-        expect(latest(tab, message.id), tab.who.name).toMatchObject(
-          deletedView(message),
-        );
-      }
+      for (const tab of [mine, b]) toldDeleted(tab, message);
       expect(await shownIn(b, chatId, message.id)).toMatchObject(
         deletedView(message),
       );
@@ -434,11 +449,7 @@ describe("Deleting", () => {
 
     const readers = [laptop, phone, after];
     await settled(...readers, never);
-    for (const tab of readers) {
-      expect(latest(tab, message.id), tab.who.name).toMatchObject(
-        deletedView(message),
-      );
-    }
+    for (const tab of readers) toldDeleted(tab, message);
     expect(allChanges(never)).toEqual([]);
 
     // Twice is done both times, and it stays deleted.
@@ -491,7 +502,7 @@ describe("Deleting", () => {
 
     await done(a, deletion(chatId, message.id));
     await settled(after);
-    expect(latest(after, message.id)).toMatchObject(deletedView(message));
+    toldDeleted(after, message);
   });
 });
 
@@ -561,6 +572,10 @@ describe("What a change leaves alone", () => {
     tick();
     await done(a, deletion(quiet, second.id));
     await same("deleting the last message");
+    for (const tab of [a, b]) {
+      toldDeleted(tab, first);
+      toldDeleted(tab, second);
+    }
     expect((await list(b)).chats[1].last).toMatchObject(deletedView(second));
   });
 
@@ -584,16 +599,29 @@ describe("What a change leaves alone", () => {
 
     tick(MINUTE);
     await done(a, deletion(chatId, said[0].id));
+    await settled(b);
+    expect(toldDeleted(b, said[0])).toMatchObject({ you: { unread: 2 } });
     expect((await mine()).chat.you.unread).toBe(2);
     expect((await openChat(b, chatId)).firstUnread).toBe(said[1].id);
 
     await done(a, deletion(chatId, said[2].id));
+    await settled(b);
+    expect(toldDeleted(b, said[2])).toMatchObject({
+      movedAt,
+      you: { unread: 1 },
+      last: deletedView(said[2]),
+    });
     expect(await mine()).toMatchObject({
       total: 1,
       chat: { movedAt, you: { unread: 1 }, last: deletedView(said[2]) },
     });
 
     await done(a, deletion(chatId, said[1].id));
+    await settled(b);
+    expect(toldDeleted(b, said[1])).toMatchObject({
+      movedAt,
+      you: { unread: 0 },
+    });
     expect(await mine()).toMatchObject({
       total: 0,
       chat: { movedAt, you: { unread: 0 } },
@@ -629,13 +657,34 @@ describe("Words that are gone", () => {
         { version: 2 },
       ),
     );
-    await settled(a, b, g);
-    // The words were rightly sent until now, so only what follows is searched.
-    const from = new Map([a, b, g].map((tab) => [tab, tab.events.length]));
+    /** Where each open tab has got to, once all sent so far has arrived. */
+    const mark = async () => {
+      await settled(a, b, g);
+      return new Map([a, b, g].map((tab) => [tab, tab.events.length]));
+    };
 
+    // A wording is rightly sent while it's the message's words, so each is
+    // searched for only in what follows its replacement, that event included.
+    const firstReplaced = await mark();
     await done(a, editTo(chatId, edited.id, "narwhal was the second wording"));
+    await settled(a, b);
+    for (const tab of [a, b]) {
+      expect(latest(tab, edited.id).text).toBe(
+        "narwhal was the second wording",
+      );
+    }
+    const secondReplaced = await mark();
     await done(a, editTo(chatId, edited.id, "The final wording"));
+    await settled(a, b);
+    for (const tab of [a, b]) {
+      expect(latest(tab, edited.id).text).toBe("The final wording");
+    }
+    const beforeDeletion = await mark();
     await done(a, deletion(chatId, deleted.id));
+    await settled(a, b, g);
+    for (const tab of [a, b, g]) toldDeleted(tab, deleted);
+    // Someone who's out of the chat is told of the deletion and neither edit.
+    expect(changesOf(g, edited.id)).toEqual([]);
 
     const loads = async (tab: Tab) => {
       const all = await list(tab);
@@ -656,12 +705,20 @@ describe("Words that are gone", () => {
       back.push(tab);
     }
 
-    for (const tab of [a, b, g, ...back]) {
-      await settled(tab);
-      const sent = JSON.stringify(tab.events.slice(from.get(tab) ?? 0));
-      for (const word of ["zebrafinch", "narwhal", "quokka"]) {
-        expect(sent, `${word}, to ${tab.who.name}`).not.toContain(word);
-      }
+    for (const tab of [a, b, g, ...back]) await settled(tab);
+    const never = (tab: Tab, word: string, from = 0) =>
+      expect(
+        JSON.stringify(tab.events.slice(from)),
+        `${word}, to ${tab.who.name}`,
+      ).not.toContain(word);
+    for (const tab of [a, b, g]) {
+      never(tab, "zebrafinch", firstReplaced.get(tab));
+      never(tab, "narwhal", secondReplaced.get(tab));
+      never(tab, "quokka", beforeDeletion.get(tab));
+    }
+    never(g, "narwhal", firstReplaced.get(g));
+    for (const tab of back) {
+      for (const word of ["zebrafinch", "narwhal", "quokka"]) never(tab, word);
     }
   });
 
@@ -820,6 +877,7 @@ describe("Two changes to one message at once", () => {
       deletedView(message),
     );
     for (const tab of tabs) {
+      toldDeleted(tab, message);
       const versions = changesOf(tab, message.id);
       const first = versions.findIndex((one) => one.gone === "deleted");
       for (const after of versions.slice(first)) {
