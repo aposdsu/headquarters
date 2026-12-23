@@ -72,6 +72,10 @@ import { THIS_TERM } from "./roster-helpers";
 
 needsDatabase();
 
+// These run at one width: they press nothing that's drawn differently on a
+// wider screen, so a second run would check the same thing again.
+const SAME_AT_ANY_WIDTH = "What this checks is the same at every width.";
+
 test("Confirm a member without any permission opens Blog from the menu, writes a post and submits it, and it waits in their drafts", async ({
   context,
   page,
@@ -426,6 +430,7 @@ test("Confirm the feed shows 20 posts, loads the next as the member scrolls and 
   context,
   page,
 }, testInfo) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const publisher = await makePublisher();
   const t = tag();
   for (let i = 0; i < 23; i++) {
@@ -556,6 +561,7 @@ test("Confirm a post page shows its byline, tags, previous and next posts and re
   context,
   page,
 }, testInfo) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const publisher = await makePublisher();
   const t = tag();
   await seedPost(publisher, `One ${t}`, "published", { tags: [`t${t}`] });
@@ -663,6 +669,7 @@ test("Confirm the author sees how many members opened a post and others don't", 
   page,
   browser,
 }, testInfo) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const publisher = await makePublisher();
   const id = await seedPost(publisher, `Seen ${tag()}`, "published");
   const reader = await makeWriter("Rae");
@@ -755,6 +762,7 @@ test("Confirm notification settings offer A blog post is published, off for push
   context,
   page,
 }, testInfo) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const reader = await makeWriter("Rae");
   await signIn(context, reader.email);
   await page.goto("/settings/notifications");
@@ -775,6 +783,7 @@ test("Confirm a member without Publish blog posts has no Chapter settings Blog p
   context,
   page,
 }) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makeWriter();
   await signIn(context, writer.email);
   await page.goto("/settings/chapter/blog");
@@ -787,6 +796,7 @@ test("Confirm a deleted member's post shows Former member with no link, and thei
   context,
   page,
 }, testInfo) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makePublisher();
   const reader = await makeWriter("Rae");
   const id = await seedPost(writer, `Kept ${tag()}`, "published");
@@ -813,6 +823,7 @@ test("Confirm after a published post's author deletes their account, another mem
   context,
   page,
 }, testInfo) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makePublisher();
   const reader = await makeWriter("Rae");
   const title = `Told ${tag()}`;
@@ -840,6 +851,7 @@ test("Confirm Waiting for approval lists the oldest submission first", async ({
   context,
   page,
 }) => {
+  test.skip(isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makeWriter();
   const publisher = await makePublisher();
   const t = tag();
@@ -1370,6 +1382,7 @@ test.describe("leaving the editor while its last save is still on the way", () =
     page,
     browser,
   }, testInfo) => {
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     const writer = await makeWriter();
     const before = `Reloaded ${tag()}`;
     const after = `${before} again`;
@@ -2546,6 +2559,7 @@ test.describe("after a new post is finished somewhere else", () => {
       context,
       page,
     }) => {
+      test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
       const writer = await makeWriter();
       const title = `Gap ${tag()}`;
       await signIn(context, writer.email);
@@ -2780,6 +2794,8 @@ test.describe("following a link right after typing in Search posts", () => {
       context,
       page,
     }) => {
+      // The bell is in the top bar on a phone and the sidebar on a desktop.
+      test.skip(target === "a post card" && !isPhone(page), SAME_AT_ANY_WIDTH);
       const publisher = await makePublisher();
       const t = tag();
       const title = `Followed ${t}`;
@@ -2847,6 +2863,10 @@ test.describe("picking a filter right after typing in Search posts", () => {
       test.skip(
         pick === "an Archive month" && isPhone(page),
         "Phones have no Archive box.",
+      );
+      test.skip(
+        pick === "a card's category" && !isPhone(page),
+        SAME_AT_ANY_WIDTH,
       );
       const publisher = await makePublisher();
       const t = tag();
@@ -2979,6 +2999,7 @@ test.describe("the tab title while a post loads", () => {
     context,
     page,
   }) => {
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     const publisher = await makePublisher();
     const title = `Named ${tag()}`;
     const id = await seedPost(publisher, title, "published");
