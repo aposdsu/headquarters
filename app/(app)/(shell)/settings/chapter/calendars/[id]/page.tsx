@@ -43,10 +43,9 @@ export const instant = false;
 const WHY_NOT_OPEN = {
   events:
     "HQ couldn't check all its events in Google, so it stays private there.",
-  // Placeholder copy from here, not yet worded by the designer.
-  google:
-    "HQ asked Google to make it public and it didn't, so it stays private there.",
-  "not-made": "HQ couldn't make this calendar in Google yet.",
+  google: "Google didn't open it when HQ asked, so it stays private there.",
+  "not-made":
+    "HQ hasn't made this calendar in Google yet, so nobody sees it there.",
   "not-known": "HQ hasn't opened it in Google yet, so it stays private there.",
 };
 
@@ -115,7 +114,7 @@ export default async function CalendarPage({
       People outside the chapter can&apos;t see {calendar.name} yet.
       <span className="block">
         {WHY_NOT_OPEN[openingStoppedBy(calendar) ?? "not-known"]} Everyone in
-        the chapter sees it already.{" "}
+        the chapter sees it in HQ already.{" "}
         {opening === "stuck"
           ? "HQ is still trying. Ask the system admin to look into it."
           : "HQ tries again at least once a day."}

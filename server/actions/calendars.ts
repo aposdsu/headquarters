@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   nextRequirementColor,
@@ -28,6 +28,7 @@ import {
 import {
   calendarOfEvent,
   countIfPublic,
+  eventIdsOn,
   eventsToMove,
   eventsWithCalendar,
   getCalendar,
@@ -312,6 +313,7 @@ const shownChange = z.object({
   google: z.enum(["private", "public"]).nullable(),
   onlySomeInHq: z.int(),
   stayHidden: z.int(),
+  events: z.string(),
 });
 
 /**
@@ -392,6 +394,7 @@ async function named(db: Database, ids: string[]) {
  * anymore (people with "Manage calendars" always can), which of them are
  * signed up for an upcoming event on it, whether its Google calendar turns
  * private or public, and, when it turns public, how its events show there.
+ * `events` stands for the events on it, so an event added since is a change too.
  */
 async function audienceChange(
   db: Database,
@@ -428,6 +431,7 @@ async function audienceChange(
             ),
           )
       : [];
+  const on = await eventIdsOn(db, calendar.id);
   const wasEveryone = before === "everyone";
   const google =
     calendar.subscribedGoogleId || wasEveryone === (rows.length === 0)
@@ -440,8 +444,11 @@ async function audienceChange(
     signedUp: signedUp.map((s) => s.memberId),
     google,
     ...(google === "public"
-      ? await countIfPublic(db, calendar.id)
+      ? await countIfPublic(db, on)
       : { onlySomeInHq: 0, stayHidden: 0 }),
+    events: createHash("sha256")
+      .update([...on].sort().join())
+      .digest("base64url"),
   };
 }
 
@@ -463,6 +470,7 @@ const changeKey = (change: z.output<typeof shownChange>) =>
     change.google,
     change.onlySomeInHq,
     change.stayHidden,
+    change.events,
   ]);
 
 /** What saving a new audience for a calendar would change, for its confirmation. */
