@@ -98,7 +98,7 @@ export default async function GooglePage({ searchParams }: Props) {
         />
       ) : (
         <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-          People with Change chapter settings change these addresses.
+          You also need Change chapter settings to change these addresses.
         </p>
       )}
     </>

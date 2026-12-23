@@ -8,6 +8,7 @@ import {
   expectedAddress,
   finishConnect,
   GOOGLE_PAGE,
+  revoke,
   WRONG_ACCOUNT_COOKIE,
 } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
@@ -75,7 +76,11 @@ export async function GET(request: Request) {
     refreshToken: result.refreshToken,
     scopes: result.scopes,
   });
-  if (!saved.ok) return back("failed");
+  if (!saved.ok) {
+    // Such as when the address changed meanwhile: nothing is kept.
+    await revoke(result.refreshToken);
+    return back("failed");
+  }
   // What was waiting for this account goes out now.
   if (saved.data.waiting > 0) await deliverSoon();
   return back("connected", {

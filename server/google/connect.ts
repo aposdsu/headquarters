@@ -240,10 +240,10 @@ function signedInEmail(idToken: string): string | null {
 }
 
 /** Best effort: a token HQ won't keep shouldn't stay valid at Google. */
-async function revoke(
+export async function revoke(
   token: string | undefined,
-  doFetch: typeof fetch,
-  env: Env,
+  doFetch: typeof fetch = fetch,
+  env: Env = process.env,
 ): Promise<void> {
   if (!token) return;
   try {

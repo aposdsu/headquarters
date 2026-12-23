@@ -13,7 +13,11 @@ import {
   sameAddress,
 } from "../google/connect.ts";
 import { countWaiting, loadGoogleStatus } from "../google/status.ts";
-import { GOOGLE_ACCOUNT_IDS, saveGoogleConnection } from "../google/tokens.ts";
+import {
+  GOOGLE_ACCOUNT_IDS,
+  saveGoogleConnection,
+  type GoogleAccount,
+} from "../google/tokens.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { defineAction, Forbidden, InvalidInput } from "./define.ts";
 
@@ -59,7 +63,8 @@ export const setGoogleAddresses = defineAction({
         : [{ account, name: ADDRESS_SETTING[account], value }];
     });
     const changed = rows.map((r) => r.account);
-    if (rows.length === 0) return { changed, waiting: 0 };
+    const waiting = { emails: 0, calendarChanges: 0 };
+    if (rows.length === 0) return { changed, waiting };
     await tx
       .insert(chapterSettings)
       .values(rows.map(({ name, value }) => ({ name, value })))
@@ -68,11 +73,13 @@ export const setGoogleAddresses = defineAction({
         set: { value: sql`excluded.value` },
       });
     const status = await loadGoogleStatus(tx);
-    let waiting = 0;
-    for (const account of changed) {
-      if (status[account].state === "connected") {
-        waiting += await countWaiting(tx, account);
-      }
+    const released = (account: GoogleAccount) =>
+      changed.includes(account) && status[account].state === "connected";
+    if (released("sending")) {
+      waiting.emails = await countWaiting(tx, "sending");
+    }
+    if (released("calendar")) {
+      waiting.calendarChanges = await countWaiting(tx, "calendar");
     }
     return { changed, waiting };
   },

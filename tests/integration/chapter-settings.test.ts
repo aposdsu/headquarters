@@ -151,7 +151,7 @@ it("never empties one of the Google accounts' addresses, saved or not, and saves
       error: "invalid-input",
       fieldErrors: {
         [name]: [
-          "HQ uses this account, so it needs an address. To switch accounts, type the new one.",
+          "An address can't be removed, only changed. Type the new one.",
         ],
       },
     });

@@ -120,7 +120,7 @@ const email = z.email().max(254);
 export const EMAIL_ERROR = "Enter an email address, like name@example.com.";
 /** For one of the app's own Google accounts, whose address can be replaced but not emptied. */
 export const NEEDS_ADDRESS =
-  "HQ uses this account, so it needs an address. To switch accounts, type the new one.";
+  "An address can't be removed, only changed. Type the new one.";
 const driveId = z.string().regex(/^[\w-]{10,200}$/);
 
 /**

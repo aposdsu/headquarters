@@ -171,6 +171,8 @@ function AccountItem({
 }) {
   const { label, does, Icon } = ABOUT[row.account];
   const stops = stopped(row);
+  const hasButton =
+    (row.state !== "connected" || row.reconnect) && !!row.address;
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-b border-border-muted px-4 py-3 last:border-b-0 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-start">
       <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
@@ -208,9 +210,7 @@ function AccountItem({
         className={cn(
           "col-start-3 row-start-1",
           // Far right when there is no button beside it.
-          row.state === "connected" &&
-            !row.reconnect &&
-            "lg:col-start-4 lg:justify-self-end",
+          !hasButton && "lg:col-start-4 lg:justify-self-end",
         )}
       >
         {row.state === "connected" ? (
@@ -225,7 +225,7 @@ function AccountItem({
           </StatusLabel>
         )}
       </div>
-      {(row.state !== "connected" || row.reconnect) && row.address && (
+      {hasButton && (
         <ConnectForm
           account={row.account}
           className="col-span-2 col-start-2 row-start-2 md:justify-self-start lg:col-span-1 lg:col-start-4 lg:row-start-1"

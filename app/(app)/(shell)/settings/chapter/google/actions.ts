@@ -28,7 +28,8 @@ export async function saveGoogleAddresses(input: unknown) {
     input,
   );
   if (result.ok) {
-    if (result.data.waiting > 0) await deliverSoon();
+    const { emails, calendarChanges } = result.data.waiting;
+    if (emails + calendarChanges > 0) await deliverSoon();
     refresh();
   }
   return result;

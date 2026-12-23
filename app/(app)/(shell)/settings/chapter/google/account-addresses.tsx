@@ -44,7 +44,7 @@ const STOPS: PerAccount<(connect: string, old: string) => string> = {
 
 const EMAIL_ERROR = "Enter an email address, like name@example.com.";
 const NEEDS_ADDRESS =
-  "HQ uses this account, so it needs an address. To switch accounts, type the new one.";
+  "An address can't be removed, only changed. Type the new one.";
 
 const same = (a: string | null, b: string) =>
   a?.toLowerCase() === b.toLowerCase();
@@ -139,7 +139,10 @@ export function AccountAddresses({
     }
   }
 
-  function savedMessage(sent: Partial<PerAccount<string>>, waiting: number) {
+  function savedMessage(
+    sent: Partial<PerAccount<string>>,
+    waiting: { emails: number; calendarChanges: number },
+  ) {
     const changed = ACCOUNTS.filter((a) => sent[a]);
     const toConnect = changed.filter(
       (a) =>
@@ -150,13 +153,16 @@ export function AccountAddresses({
       return `Saved. Next, connect the ${toConnect[0]} account.`;
     }
     if (toConnect.length > 1) return "Saved. Next, connect each account.";
-    if (waiting > 0 && !changed.includes("calendar")) {
-      return `Saved. HQ is sending ${waiting} waiting ${waiting === 1 ? "email" : "emails"} now.`;
-    }
-    if (waiting > 0 && !changed.includes("sending")) {
-      return `Saved. HQ is making ${waiting} waiting calendar ${waiting === 1 ? "change" : "changes"} now.`;
-    }
-    return "Saved.";
+    const { emails, calendarChanges } = waiting;
+    const doing = [
+      emails > 0 &&
+        `sending ${emails} waiting ${emails === 1 ? "email" : "emails"}`,
+      calendarChanges > 0 &&
+        `making ${calendarChanges} waiting calendar ${calendarChanges === 1 ? "change" : "changes"}`,
+    ].filter(Boolean);
+    return doing.length > 0
+      ? `Saved. HQ is ${doing.join(" and ")} now.`
+      : "Saved.";
   }
 
   const several = asking.length > 1;
