@@ -12,7 +12,13 @@ import { membersChanged } from "../messages/access.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
-import { plainText, pushStep, refusedStep, type TextPart } from "./model.ts";
+import {
+  NO_DEVICE_STEP,
+  plainText,
+  pushStep,
+  refusedStep,
+  type TextPart,
+} from "./model.ts";
 import { wants } from "./preferences.ts";
 import {
   currentPushKey,
@@ -140,7 +146,10 @@ export function createPushHandler(
           usable(currentPushKey()),
         ),
       );
-    if (devices.length === 0) return;
+    if (devices.length === 0) {
+      await step(NO_DEVICE_STEP, async () => {});
+      return;
+    }
     const text = words.push?.text ?? plainText(words.text);
     // Kept for a phone that's off as long as its words are true: until then
     // for words made to last, or a day at most for any others. Never zero,

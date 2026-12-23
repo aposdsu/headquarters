@@ -36,6 +36,7 @@ import {
   suggestionColumns,
   suggestionOf,
 } from "./events.ts";
+import { canSignUpNow } from "./event-standing.ts";
 import { isOn } from "./features/check.ts";
 import {
   loadOwnEvents,
@@ -880,10 +881,7 @@ export async function loadCalendarView(
       action: waiting
         ? waiting.kind === "held"
           ? "accept"
-          : // Passed over while they couldn't see it, with a spot open since.
-            window === "open" &&
-              !isFull(e) &&
-              mayJoinEvent(access, audienceOf(e))
+          : canSignUpNow(access, { ...e, ...audienceOf(e), ends: e.endsAt }, at)
             ? "sign-up"
             : "leave"
         : e.cancelledAt || e.suggestionState || window !== "open"

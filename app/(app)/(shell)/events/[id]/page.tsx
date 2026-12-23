@@ -25,6 +25,7 @@ import { checkInWindow } from "@/lib/check-in-times";
 import { ordinal } from "@/lib/leaderboard";
 import { richTextPreviewLinks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
+import { ROOM_NOW } from "@/lib/waiting-words";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
 import { publicLinkOf } from "@/server/calendar-sharing";
 import { getCalendar, mayBeOnGoogle } from "@/server/calendars";
@@ -761,7 +762,7 @@ async function waitingList(
   db: ReturnType<typeof getDb>,
   event: EventDetail,
   list: WaitlistEntry[],
-  { waiting, full, mayJoin }: MemberStanding,
+  { waiting, roomNow: room }: MemberStanding,
   at: Date,
   when: (d: Date) => string,
 ): Promise<{
@@ -773,8 +774,6 @@ async function waitingList(
   const open =
     !event.cancelled && !event.closedAt && at < waitlistClosesAt(event);
   if (!open) return { count: list.length, heldUntil: null, view: null };
-  // The list can pass someone over while they couldn't see the event.
-  const room = !full && mayJoin;
   const heldUntil = waiting?.kind === "held" ? when(waiting.until) : null;
   return {
     count: list.length,
@@ -791,7 +790,7 @@ async function waitingList(
               place: waiting.place,
               room,
               how: room
-                ? "There's room now, so you can sign up."
+                ? ROOM_NOW
                 : closesSoon(event, at)
                   ? "Sign-ups lock soon, so the next spot is yours at once."
                   : list[waiting.place - 1]?.askFirst && settings.askFirst
