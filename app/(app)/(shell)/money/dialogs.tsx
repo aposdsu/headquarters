@@ -24,6 +24,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { Select } from "@/components/ui/select";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { money, moneyText, readMoney } from "@/lib/money";
 import { samePlain } from "@/lib/plain-text";
 import { dayDate } from "@/lib/term-dates";
@@ -191,6 +192,7 @@ export function PaymentDialog({
   payment?: EditablePayment;
   today: string;
 }) {
+  const router = useRouter();
   // A member with one charge left has it chosen; with more, nothing is, so a
   // payment never lands on a charge by default.
   const only = (m?: PayableMember) =>
@@ -263,8 +265,22 @@ export function PaymentDialog({
             }),
       );
       if (result.ok) {
+        // The first try's member, who may not be the one chosen now.
+        const paidBy =
+          "memberId" in result.data ? result.data.memberId : who.id;
         if (payment) toast.success("Saved.");
-        else {
+        else if (
+          !saidKeptFirst(
+            result,
+            // Not on the page it already shows on.
+            paidBy === member?.id
+              ? undefined
+              : {
+                  label: "View",
+                  onClick: () => router.push(`/money/members/${paidBy}`),
+                },
+          )
+        ) {
           const id = f.id;
           const done = result.data.duesTask === "done";
           toast.success(
@@ -560,15 +576,17 @@ export function FeeDialog({
             }),
       );
       if (result.ok) {
-        toast.success(
-          fee
-            ? "Saved."
-            : `Added ${f.name.trim()} for ${
-                f.chosen.length === 1 && picked[0]
-                  ? picked[0].name
-                  : `${f.chosen.length} members`
-              }.`,
-        );
+        if (!saidKeptFirst(result)) {
+          toast.success(
+            fee
+              ? "Saved."
+              : `Added ${f.name.trim()} for ${
+                  f.chosen.length === 1 && picked[0]
+                    ? picked[0].name
+                    : `${f.chosen.length} members`
+                }.`,
+          );
+        }
         setSaving(false);
         close();
         return;

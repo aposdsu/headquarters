@@ -30,6 +30,7 @@ import { CHANGED_MEANWHILE } from "@/lib/event-changes";
 import { includedWith, typeLine } from "@/lib/included-types";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import {
@@ -302,11 +303,19 @@ function OpenCalendarForm({
       if (result.ok) {
         leaving.saved();
         if (create) {
-          toast.success(
-            subscribed
-              ? "Calendar added. Its events are on Events now."
-              : "Calendar created. Organisers can put events on it now.",
-          );
+          if (
+            !saidKeptFirst(result, {
+              label: "Edit",
+              onClick: () =>
+                router.push(`${LIST}/${subscribed ? "subscribed/" : ""}${id}`),
+            })
+          ) {
+            toast.success(
+              subscribed
+                ? "Calendar added. Its events are on Events now."
+                : "Calendar created. Organisers can put events on it now.",
+            );
+          }
           startTransition(() => {
             startOver();
             router.push(LIST);

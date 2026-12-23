@@ -16,6 +16,7 @@ import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { keySaved } from "@/lib/kept-rows";
 import { cn, within15s } from "@/lib/utils";
 import type { Choices } from "@/server/free-time";
@@ -133,7 +134,14 @@ function OpenFieldForm({
         editing ? editField(input) : addField(input),
       );
       if (result.ok) {
-        toast.success("Saved.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`${LIST}/${id}`),
+          })
+        ) {
+          toast.success("Saved.");
+        }
         leaving.saved();
         startTransition(() => {
           if (!editing) startOver();

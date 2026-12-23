@@ -132,6 +132,7 @@ export const createAccountType = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
+  once: (input) => input,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const id = input.id ?? randomUUID();
