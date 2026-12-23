@@ -14,6 +14,7 @@ import {
   sendMembers,
   sendSettings,
 } from "./jobs.ts";
+import { eraseMembers } from "./retention.ts";
 import { messagesService } from "./service.ts";
 
 // What HQ has to tell the messages service, queued with the change itself.
@@ -30,6 +31,8 @@ export const MESSAGES_ACCESS = "messages-access";
 export const MESSAGES_SETTINGS = "messages-settings";
 export const MESSAGES_RESEND = "messages-resend";
 export const MESSAGES_FOLLOW = "messages-follow";
+export const MESSAGES_ACCOUNT_DELETED = "messages-account-deleted";
+export const MESSAGES_CHECK = "messages-check";
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
@@ -46,7 +49,7 @@ type Queued = {
   key?: string;
   /**
    * Queued although Messages is off for everyone: for people who had it, whose
-   * access has to end, and for a deleted member's name.
+   * access has to end, and for a deleted member.
    */
   whileOff?: boolean;
 };
@@ -94,6 +97,7 @@ const WORTH_NOTHING_LATER = [
   MESSAGES_ACCESS,
   MESSAGES_SETTINGS,
   MESSAGES_FOLLOW,
+  MESSAGES_CHECK,
 ];
 
 /**
@@ -199,6 +203,28 @@ export async function queueResend(
     resendChats(db, payload, { timeoutMs: TRY_MS }),
   );
 }
+
+/** Has the service erase a member whose account was deleted. Once for each. */
+export async function queueErase(
+  tx: Database,
+  memberId: string,
+  how: Pick<Queued, "whileOff">,
+) {
+  const payload = { memberIds: [memberId] } satisfies z.input<
+    typeof memberPayload
+  >;
+  await queue(
+    tx,
+    MESSAGES_ACCOUNT_DELETED,
+    payload,
+    { ...how, key: memberId },
+    () => eraseMembers(payload.memberIds, { timeoutMs: TRY_MS }),
+  );
+}
+
+/** Compares every chat with the service. Once a day, however often it's asked. */
+export const queueCheck = (tx: Database, day: string) =>
+  queue(tx, MESSAGES_CHECK, {}, { key: day });
 
 /**
  * A switch was changed from someone's computer, which knows neither whether the

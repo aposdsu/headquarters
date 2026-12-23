@@ -173,7 +173,7 @@ export default {
   erased: {
     message: ({ sql }, chatId, messageId) => {
       sql.exec(
-        "UPDATE messages SET card = NULL WHERE chat_id = ? AND id = ?",
+        "UPDATE messages SET card = NULL WHERE chat_id = ? AND id = ? AND card IS NOT NULL",
         chatId,
         messageId,
       );

@@ -34,7 +34,7 @@ erDiagram
 - `version`: goes up with every change to anything above or to its people. The Worker ignores older ones;
 - `started_by_member_id`, `created_at` (counts the 20 chats an hour someone may start, and says which of two groups is older), `archived_at` (when the daily sweep moved an event's chat to Archived), `emptied_at`, `read_only_until` (a chapter chat left with nobody by deleting a group, position or account type, or deleted for everyone) and `read_only_why` ('group-deleted', 'deleted'), with `deleted_by_member_id`, who can undo it for 10 minutes. While it's set, nobody's place in the chat changes.
 
-Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_only_until` has passed.
+Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_only_until` has passed. Nobody leaves a one-to-one, so the check sets its `emptied_at` once both accounts are deleted.
 
 **`chat_members`** (#605): who is or was in one, a row for each time they were. `chat_id`, `member_id`, `joined_at`, `sees_from` (when what they can read starts: set once, as the row is made), `added_by_member_id`, `is_admin` (a **Group admin**), `left_at`, `left_how` ('left', 'removed', 'cancelled', 'followed': HQ took them out of a chapter chat). A partial unique index on (`chat_id`, `member_id`) where `left_at` is null: nobody is in a chat twice. Coming back makes a new row, so what was said in between is never theirs to read, and being a group admin ends with the row. Index on `member_id`. Delete: cascades with the chat. Rows stay after someone leaves, because they're what the person can still read, and deleting their account has to find them.
 
@@ -91,7 +91,7 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | `earlier_wording` | An edit's earlier text | chat, message and time |
 | `files` | A photo, file or link, for messages and the Media page | chat, message and position |
 | `due` | Something for the alarm, and how often it was tried | time, kind and what |
-| `erased_members` | An account erased, kept 60 days for restores | member |
+| `erased_members` | An account erased: its id and when, kept 60 days so neither a restore nor a late state from HQ brings anything back. The service keeps no row in `members` or `seats` for a deleted account | member |
 | `settings` | What HQ sends for the whole service: its address, the app's name, the space for files, where to send measurements | one row |
 | `steps` | A table change that has run, by its part and name | name |
 
