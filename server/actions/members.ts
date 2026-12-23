@@ -60,7 +60,7 @@ import {
   type ProfileField,
 } from "../profile-fields.ts";
 import { endSessions } from "../sessions.ts";
-import { countOfficerWork } from "../officer-limits.ts";
+import { countOfficerWork, countResend } from "../officer-limits.ts";
 import { forgetWrongPasswords } from "../sign-in-limits.ts";
 import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
@@ -519,6 +519,7 @@ export const changeMemberEmail = defineAction({
       });
       if (told) await countOfficerWork(tx, "sign-in-emails", actor.memberId);
       if (invited) {
+        if (!changed) await countResend(tx, pending.id);
         heldUntil = await sendAgain(tx, pending.id, actor.memberId);
       } else if (changed || target.bouncedAt) {
         await keepOrReplaceLink(tx, pending, {

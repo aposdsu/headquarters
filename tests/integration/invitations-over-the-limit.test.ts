@@ -487,7 +487,11 @@ describe("one that waited longer than a link works", () => {
     await deliver();
     expect(went).toEqual([]);
     const late = await listed(address(0));
-    expect(late).toMatchObject({ state: "not-sent", sentAt: OPENS });
+    expect(late).toMatchObject({
+      state: "not-sent",
+      notSentReason: "too-late",
+      sentAt: OPENS,
+    });
 
     later(30 * DAY + 3 * HOUR);
     await resendInvitation(t.db, officer, { invitationId: late.id });
@@ -510,6 +514,82 @@ describe("one that waited longer than a link works", () => {
     expect(await readInvitationLink(t.db, token)).toMatchObject({
       state: "open",
     });
+  });
+});
+
+describe("sending one again", () => {
+  const LIMIT = {
+    ok: false,
+    fieldErrors: {
+      today: [
+        "Today's limit for resending this invitation is reached. Try again tomorrow.",
+      ],
+    },
+  };
+  /** Two people whose invitations went, and ways to send the first's again. */
+  async function sent() {
+    await imported(2);
+    await deliver();
+    const first = await listed(address(0));
+    return {
+      second: await listed(address(1)),
+      resend: (id = first.id) =>
+        resendInvitation(t.db, officer, { invitationId: id }),
+      save: (email: string) =>
+        changeInvitationEmail(t.db, officer, {
+          memberId: first.memberId,
+          email,
+        }),
+    };
+  }
+
+  it("works 5 times a day for each invitation", async () => {
+    const { resend, second } = await sent();
+    for (let i = 0; i < 5; i++) {
+      expect(await resend()).toMatchObject({ ok: true });
+      await deliver();
+    }
+    expect(went).toHaveLength(7);
+    const link = went.at(-1)!.token;
+    expect(await resend()).toMatchObject(LIMIT);
+    await deliver();
+    expect(went).toHaveLength(7);
+    // The last one sent still works, and so does sending somebody else's.
+    expect(await readInvitationLink(t.db, link)).toMatchObject({
+      state: "open",
+    });
+    expect(await resend(second.id)).toMatchObject({ ok: true });
+    later(DAY);
+    expect(await resend()).toMatchObject({ ok: true });
+  });
+
+  it("counts saving the same address again, and not a corrected one", async () => {
+    const { resend, save } = await sent();
+    for (let i = 0; i < 5; i++) {
+      expect(await save(address(0))).toMatchObject({ ok: true });
+      await deliver();
+    }
+    expect(await save(address(0))).toMatchObject(LIMIT);
+    expect(await resend()).toMatchObject(LIMIT);
+    // It bounced, and the address is put right.
+    await t.db
+      .update(members)
+      .set({ emailBouncedAt: now() })
+      .where(eq(members.email, address(0)));
+    expect(await save("corrected@example.test")).toMatchObject({ ok: true });
+    await deliver();
+    expect(went.at(-1)!.to).toBe("corrected@example.test");
+  });
+
+  it("doesn't count one that's still going out", async () => {
+    await imported(1);
+    gmail = () => "over its limit";
+    await deliver();
+    const { id: invitationId } = await listed(address(0));
+    for (let i = 0; i < 7; i++)
+      expect(
+        await resendInvitation(t.db, officer, { invitationId }),
+      ).toMatchObject({ ok: true, data: { goingOut: true } });
   });
 });
 
@@ -536,7 +616,7 @@ it("lists one whose tries are used up as not sent, and sends it again when asked
     await deliver();
   }
   const refused = await listed(address(1));
-  expect(refused).toMatchObject({ state: "not-sent" });
+  expect(refused).toMatchObject({ state: "not-sent", notSentReason: null });
   gmail = () => "takes it";
   await resendInvitation(t.db, officer, { invitationId: refused.id });
   await deliver();

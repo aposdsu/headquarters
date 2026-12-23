@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
+import { dayLimitOf } from "@/components/refusal";
 import { Button, buttonClass } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -204,7 +205,9 @@ export function InvitationsView({
         );
       } else if (result.error === "invalid-input") {
         toast.error(
-          result.fieldErrors.invitationId?.[0] ?? "Couldn't resend it.",
+          dayLimitOf(result) ??
+            result.fieldErrors.invitationId?.[0] ??
+            "Couldn't resend it.",
         );
       } else {
         throw new Error(result.error);
@@ -395,7 +398,9 @@ export function InvitationsView({
             <p className="px-4 py-4 text-fg-muted">
               {show === "not-sent" && held
                 ? goOutAt(held).line
-                : NONE[show === "all" ? "not-accepted" : show]}
+                : show === "not-sent" && count("going-out") > 0
+                  ? "None so far."
+                  : NONE[show === "all" ? "not-accepted" : show]}
             </p>
           ) : (
             <>

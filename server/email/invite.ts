@@ -107,7 +107,7 @@ async function emailInvitation(
   // working.
   const mayHaveGone = tried && (tried.sentAt || !tried.heldUntil);
   if (!mayHaveGone && addDays(current.sentAt, LATEST_DAYS) <= now()) {
-    return markNotSent(db, token, null);
+    return markNotSent(db, token, "too-late");
   }
   // One that has gone keeps the days it named.
   const ends = tried?.sentAt ? current.expiresAt : await startDays(db, token);

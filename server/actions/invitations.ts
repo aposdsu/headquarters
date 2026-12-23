@@ -19,7 +19,7 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
-import { countOfficerWork } from "../officer-limits.ts";
+import { countOfficerWork, countResend } from "../officer-limits.ts";
 import { firstEmailRefused } from "../members/sign-in-guard.ts";
 import {
   accessNow,
@@ -166,6 +166,7 @@ export const resendInvitation = defineAction({
     if (await isGoingOut(tx, row.invitation)) {
       return { ...person, heldUntil: null, goingOut: true };
     }
+    await countResend(tx, input.invitationId);
     const heldUntil = await sendAgain(tx, input.invitationId, actor.memberId);
     return { ...person, heldUntil, goingOut: false };
   },
@@ -229,6 +230,7 @@ export const changeInvitationEmail = defineAction({
       newEmail: input.email,
     });
     if (told) await countOfficerWork(tx, "sign-in-emails", actor.memberId);
+    if (!changed) await countResend(tx, row.invitationId);
     await tx
       .update(members)
       .set({

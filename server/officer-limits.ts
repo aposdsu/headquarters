@@ -3,6 +3,7 @@ import type { Database } from "./db/index.ts";
 import {
   LONGEST_SECONDS,
   takeTries,
+  takeTry,
   triesLeft,
   type Limit,
 } from "./rate-limit.ts";
@@ -62,6 +63,22 @@ export async function countOfficerWork(
   throw new InvalidInput(
     TODAY,
     refused.key === allKey(work) ? allReached : eachReached,
+  );
+}
+
+/**
+ * Counts sending one invitation again to the address it went to, whichever
+ * officer does. A corrected address is a new one, so it isn't counted here.
+ */
+export async function countResend(
+  tx: Database,
+  invitationId: string,
+): Promise<void> {
+  const key = `invitation-resend|${invitationId}`;
+  if (await takeTry(tx, key, { max: 5, seconds: LONGEST_SECONDS })) return;
+  throw new InvalidInput(
+    TODAY,
+    "Today's limit for resending this invitation is reached. Try again tomorrow.",
   );
 }
 
