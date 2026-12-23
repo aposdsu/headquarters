@@ -3,6 +3,7 @@ import {
   APIError,
   createAuthMiddleware,
   getSessionFromCtx,
+  isAPIError,
 } from "better-auth/api";
 import { getSessionCookie } from "better-auth/cookies";
 import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "../lib/sign-in.ts";
@@ -119,6 +120,6 @@ export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
   const made = ctx.context.newSession;
   if (!made || !ctx.headers || !getSessionCookie(ctx.headers)) return;
   // A wrong code can still renew the session, which looks like a new one.
-  if (ctx.context.returned instanceof APIError) return;
+  if (isAPIError(ctx.context.returned)) return;
   await endOtherSessions(db, ctx, made);
 }

@@ -4,6 +4,7 @@ import {
   APIError,
   getIP,
   getSessionFromCtx,
+  isAPIError,
   type createAuthMiddleware,
 } from "better-auth/api";
 import { like } from "drizzle-orm";
@@ -197,7 +198,7 @@ export const takeEmailedCode = (db: Database, accountId: string) =>
  */
 export async function giveSignInTryBack(db: Database, ctx: HookContext) {
   if (!ctx.request) return;
-  if (ctx.context.returned instanceof APIError) {
+  if (isAPIError(ctx.context.returned)) {
     const session = changesPassword(ctx) && (await getSessionFromCtx(ctx));
     if (session) await giveTriesBack(db, [passwordChange(session.user.id)]);
     return;

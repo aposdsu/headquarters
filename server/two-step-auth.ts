@@ -5,6 +5,7 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
   sensitiveSessionMiddleware,
+  isAPIError,
 } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
 import {
@@ -154,7 +155,7 @@ export async function twoStepAfterPassword(db: Database, ctx: HookContext) {
 const isPlainAnswer = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
   value !== null &&
-  !(value instanceof APIError) &&
+  !isAPIError(value) &&
   !(value instanceof Response);
 
 /**
@@ -199,10 +200,9 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
   );
   // Where Google's sign-in was going, kept for after the code.
   const returned = ctx.context.returned;
-  const location =
-    returned instanceof APIError
-      ? new Headers(returned.headers).get("location")
-      : null;
+  const location = isAPIError(returned)
+    ? new Headers(returned.headers).get("location")
+    : null;
   const url = location ? new URL(location, ctx.context.baseURL) : null;
   const next = localPath(url ? url.pathname + url.search : null);
   throw ctx.redirect(

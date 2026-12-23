@@ -328,14 +328,17 @@ describe("Changing a password", () => {
     return {
       email: email!,
       password: () => password,
-      async change(newPassword: string, currentPassword = password) {
+      async change(
+        newPassword: string | undefined,
+        currentPassword = password,
+      ) {
         const answer = await post(
           "/change-password",
           { currentPassword, newPassword, revokeOtherSessions: true },
           ROOM,
           cookie,
         );
-        if (answer.status === 200) {
+        if (newPassword && answer.status === 200) {
           password = newPassword;
           cookie = cookiesFrom(answer);
         }
@@ -393,6 +396,10 @@ describe("Changing a password", () => {
       expect((await me.change("short")).status).toBe(400);
       expect((await me.change("x".repeat(200))).status).toBe(400);
     }
+    wait(10 * MINUTE);
+    // Nor one with no new password in it at all.
+    for (let i = 0; i < 3; i++)
+      expect((await me.change(undefined)).status).toBe(400);
     wait(10 * MINUTE);
     expect((await me.change("the-tenth")).status).toBe(200);
     expect((await me.change("one-too-many")).status).toBe(429);
