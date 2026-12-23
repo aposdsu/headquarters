@@ -38,8 +38,12 @@ import {
   LAST_TERM,
 } from "./reports-helpers";
 import { makeMany } from "./roster-helpers";
-import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
-import { answerDiscard, expectNoDialog } from "./discard-helpers";
+import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  answerDiscard,
+  discardQuestion,
+  expectNoDialog,
+} from "./discard-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
 // What each action does with the numbers is in dues.test.ts.
@@ -305,6 +309,74 @@ test("Confirm on a phone Add fee's Choose members sheet keeps the row the arrow 
   await expect(
     dialog.getByRole("button", { name: `Remove ${picked}` }),
   ).toBeVisible();
+});
+
+test("Confirm the browser's Back asks like Escape before discarding what's typed in Add fee, closes only a phone's Choose members sheet over it, and leaves the page when nothing is typed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const treasurer = await makeTreasurer(`Treasurer${tag()}`);
+  await signIn(context, treasurer.email);
+  // Reached by links, so Back has somewhere to go within the app.
+  await page.goto("/");
+  const menu = await openMenu(page);
+  await click(
+    menu
+      .getByRole("link", { name: "Money", exact: true })
+      .filter({ visible: true })
+      .first(),
+  );
+  await click(page.getByRole("tab", { name: "Dues and fees" }));
+  await expect(page).toHaveURL(/\/money\?tab=dues-and-fees$/);
+  const address = page.url();
+
+  // Not page.goBack(), which waits for a navigation that may never come.
+  const back = () => page.evaluate(() => history.back());
+  const add = page.getByRole("button", { name: "Add fee" }).first();
+  const dialog = page.getByRole("dialog", { name: "Add fee" });
+  const name = dialog.getByLabel("What it's for");
+
+  await click(add);
+  await name.fill("Formal ticket");
+  await back();
+  await expect(discardQuestion(page)).toBeVisible();
+  await expect(page).toHaveURL(address);
+  await shot(page, testInfo, "back asks before discarding");
+  await answerDiscard(page, "Keep editing");
+  await expect(name).toHaveValue("Formal ticket");
+
+  // Typing again lets Back be stopped again.
+  await name.press("End");
+  await page.keyboard.type(" 2");
+  await back();
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(page).toHaveURL(address);
+
+  if (isPhone(page)) {
+    await click(add);
+    await name.fill("Formal ticket");
+    await click(dialog.getByRole("combobox", { name: "Members" }));
+    const sheet = page.getByRole("dialog", { name: "Choose members" });
+    await expect(
+      sheet.getByRole("combobox", { name: "Members" }),
+    ).toBeFocused();
+    await back();
+    await expect(sheet).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await expect(discardQuestion(page)).toHaveCount(0);
+    await expect(name).toHaveValue("Formal ticket");
+    await expect(page).toHaveURL(address);
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expectNoDialog(page);
+  }
+
+  // With nothing typed, Back leaves the page.
+  await click(add);
+  await expect(dialog).toBeVisible();
+  await back();
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expectNoDialog(page);
 });
 
 test("Confirm Who owes what lists every member with a balance and the amount, and not a member who is paid up", async ({

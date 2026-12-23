@@ -44,6 +44,7 @@ import {
   makeMember,
 } from "./roster-helpers";
 import { officer } from "./closing-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
@@ -1321,7 +1322,7 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
   }
 });
 
-test("Confirm a member sends the times they arrived and left, starting on the event's own, and a leaving time before the arrival is refused with what was typed kept", async ({
+test("Confirm a member sends the times they arrived and left, starting on the event's own, and a leaving time before the arrival is refused with what was typed kept, the sheet asking before discarding a summary or a new time and not after only switching between Summary and Times", async ({
   browser,
 }, testInfo) => {
   const ev = await makeEndedEvent();
@@ -1331,11 +1332,53 @@ test("Confirm a member sends the times they arrived and left, starting on the ev
   try {
     await putOnList(ev.id, member.id);
     await page.goto(`/events/${ev.id}`);
-    await click(control(page, "Submit attendance").first());
+    const open = () => click(control(page, "Submit attendance").first());
     const sheet = page.getByRole("dialog", { name: "Submit attendance" });
-    await click(sheet.getByRole("radio", { name: "Times" }));
+    const summary = sheet.getByRole("radio", { name: "Summary" });
+    const times = sheet.getByRole("radio", { name: "Times" });
+    const what = sheet.getByRole("textbox", { name: "What you did" });
     const arrived = sheet.getByLabel("Arrived", { exact: true });
     const left = sheet.getByLabel("Left", { exact: true });
+
+    // Only switching between Summary and Times leaves nothing to lose.
+    await open();
+    await click(times);
+    await expect(arrived).toHaveValue("2:00 PM");
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+    await open();
+    await click(times);
+    await click(summary);
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+
+    // A typed summary asks, from either side.
+    await open();
+    await what.fill("Sorted cans");
+    await click(times);
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await click(summary);
+    await expect(what).toHaveValue("Sorted cans");
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+
+    // So does a different time.
+    await open();
+    await click(times);
+    await left.fill("3pm");
+    await left.press("Enter");
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await expect(left).toHaveValue("3:00 PM");
+    // Focus is back on the field, whose list may take the next Escape.
+    await click(sheet.getByRole("button", { name: "Close" }));
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+
+    await open();
+    await click(times);
     await expect(arrived).toHaveValue("2:00 PM");
     await expect(left).toHaveValue("4:00 PM");
 
