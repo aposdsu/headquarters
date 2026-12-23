@@ -195,7 +195,13 @@ describe("each refusal that only a person or time can change", () => {
         { ...deps, env: without },
       ),
     ).rejects.toThrow();
-    expect((await status()).files.stopped!.reason).toBe("missing");
+    expect((await loadGoogleStatus(t.db, without)).files.stopped!.reason).toBe(
+      "missing",
+    );
+    // Put back, it's asked at once, with nothing to say meanwhile.
+    expect((await status()).files.state).toBe("connected");
+    await ask("files");
+    expect(await stopsOf(t.db, ["client"])).toEqual([]);
   });
 
   it.each([

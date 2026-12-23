@@ -19,6 +19,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
+import { missingSettings } from "@/server/google/client";
 import { mayManageGoogle } from "@/server/google/guard";
 import { askForHeldWork } from "@/server/google/status";
 import type { GoogleAccount } from "@/server/google/tokens";
@@ -332,8 +333,7 @@ async function NeedsLook({ readings }: { readings: Readings }) {
       }
       case "emails-run-out":
         return emails.read && emails.status === "limit-reached"
-          ? // Placeholder copy, not yet worded by the designer.
-            { href: "#email", text: "Emails are near Gmail's limit" }
+          ? { href: "#email", text: "Emails are near Gmail's limit" }
           : {
               href: "#email",
               danger: true,
@@ -796,30 +796,34 @@ function Row({
 
 /** What only the system admin can put right about HQ's own sign-in details. */
 function ClientStopped({ stop, since }: { stop: StopReason; since: string }) {
-  const names = (
-    <>
-      <Setting>GOOGLE_INTERNAL_CLIENT_ID</Setting> or{" "}
-      <Setting>GOOGLE_INTERNAL_CLIENT_SECRET</Setting>
-    </>
-  );
   if (stop === "deleted") {
     return `Google says HQ's sign-in client was deleted. HQ has been refused since ${since}. It can be restored in Google Cloud for 30 days after it was deleted. Later than that, HQ needs a new one, and then an admin reconnects each account.`;
   }
-  // Placeholder copy, not yet worded by the designer.
   if (stop === "missing") {
+    const [one, other] = missingSettings();
     return (
       <>
-        {names} is missing in HQ&apos;s settings on Vercel. Put it back, then
-        redeploy. HQ&apos;s environment variables guide says where to find both.
+        <Setting>{one ?? ""}</Setting>
+        {other && (
+          <>
+            {" "}
+            and <Setting>{other}</Setting>
+          </>
+        )}
+        {other
+          ? " are missing in HQ's settings on Vercel. Put them back, then redeploy. HQ's environment variables guide says where to find both."
+          : " is missing in HQ's settings on Vercel. Put it back, then redeploy. HQ's environment variables guide says where to find it."}
       </>
     );
   }
+  // Google doesn't say which of the two it refuses.
   return (
     <>
       {`Google has refused HQ's sign-in details since ${since}. `}
-      {names} is wrong in HQ&apos;s settings on Vercel. Put the right one back,
-      then redeploy. HQ&apos;s environment variables guide says where to find
-      both.
+      <Setting>GOOGLE_INTERNAL_CLIENT_ID</Setting> or{" "}
+      <Setting>GOOGLE_INTERNAL_CLIENT_SECRET</Setting> is wrong in HQ&apos;s
+      settings on Vercel. Put the right one back, then redeploy. HQ&apos;s
+      environment variables guide says where to find both.
     </>
   );
 }

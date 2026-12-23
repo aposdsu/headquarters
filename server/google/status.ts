@@ -17,6 +17,7 @@ import {
   GoogleConnectionBroken,
   GoogleNeedsPermission,
   GoogleStopped,
+  missingSettings,
 } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { addressIn, GOOGLE_ACCOUNTS, sameAddress } from "./connect.ts";
@@ -172,7 +173,11 @@ export async function loadGoogleStatus(
   // Read once for every account.
   const settings = await getChapterSettings(db);
   const stops = await stopsOf(db, ["client", "sending", "calendar", "files"]);
-  const client = stops.find((s) => s.service === "client");
+  const client = stops.find(
+    (s) =>
+      s.service === "client" &&
+      (s.reason !== "missing" || missingSettings(env).length > 0),
+  );
   const emails = await emailLimit(db);
   /** What stops this account alone. */
   const stopOf = (account: GoogleAccount): AccountStatus["stopped"] => {

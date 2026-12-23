@@ -36,7 +36,6 @@ export function TryNow({
         );
       } else throw new Error("no answer");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't check. Try again.");
     }
     setBusy(false);

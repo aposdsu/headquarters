@@ -258,10 +258,12 @@ export async function googleAnswer(
     }
     return error;
   };
-  if (!env.GOOGLE_INTERNAL_CLIENT_ID || !env.GOOGLE_INTERNAL_CLIENT_SECRET) {
+  if (missingSettings(env).length > 0) {
     throw await stop("client", "missing", new GoogleStopped(account));
   }
   for (const { service, reason } of stops) {
+    // One that was missing is back, so nobody has refused it yet.
+    if (reason === "missing") continue;
     if (!STOPS_EVERYTHING.has(reason) || request.evenIfStopped) continue;
     if (!(await mayAskAgain(db, service))) throw new GoogleStopped(account);
   }
@@ -276,8 +278,8 @@ export async function googleAnswer(
       body: new URLSearchParams({
         grant_type: "refresh_token",
         refresh_token: connection.refreshToken,
-        client_id: env.GOOGLE_INTERNAL_CLIENT_ID,
-        client_secret: env.GOOGLE_INTERNAL_CLIENT_SECRET,
+        client_id: env.GOOGLE_INTERNAL_CLIENT_ID ?? "",
+        client_secret: env.GOOGLE_INTERNAL_CLIENT_SECRET ?? "",
       }).toString(),
     },
     deps,
@@ -349,6 +351,12 @@ export async function googleAnswer(
   }
   return response;
 }
+
+/** Which of HQ's own sign-in details at Google aren't set. */
+export const missingSettings = (env: Env = process.env) =>
+  (
+    ["GOOGLE_INTERNAL_CLIENT_ID", "GOOGLE_INTERNAL_CLIENT_SECRET"] as const
+  ).filter((name) => !env[name]);
 
 /** The reasons that refuse whatever is asked. The rest only stop some of it. */
 const STOPS_EVERYTHING = new Set<StopReason>([
