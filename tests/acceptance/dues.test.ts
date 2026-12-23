@@ -3396,3 +3396,274 @@ describe("The dues task on the officers' task list", () => {
     ]);
   });
 });
+
+/** Deletes a member's account through the action, as someone who may. */
+async function erase(w: World, memberId: string) {
+  process.env.BETTER_AUTH_SECRET ??= "test-secret-0123456789-abcdefghijklmnop";
+  process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
+  const eraser = await w.grantedOnly("delete-an-account", "change-permissions");
+  await w.db
+    .insert(w.s.featureSwitches)
+    .values({ name: "remove-members", state: "everyone" })
+    .onConflictDoNothing();
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  const members = await load("@root/server/actions/members.ts");
+  const r = await members.deleteAccount(
+    w.db,
+    { memberId: eraser.id },
+    { memberId },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+// Once an account is deleted nobody can tell that person about a new charge, so
+// none is made. What they already owe can still be paid, lowered or removed.
+describe("Charges after an account is deleted", () => {
+  const NEW_CHARGE =
+    "Jordan Lee's account was deleted, so nothing new can be charged to them.";
+  const cantGoUp = (most: string) =>
+    `Jordan Lee's account was deleted, so this can't go up. Enter ${most} or less.`;
+  const refused = (field: string, message: string) => ({
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: { [field]: [message] },
+  });
+
+  const jordanOf = (w: World, typeId: string) =>
+    w.member(typeId, { firstName: "Jordan", lastName: "Lee" });
+  const owes = async (w: World, memberId: string) =>
+    (await w.account(memberId)).owedCents as number;
+
+  /** Jordan and Sam, both Actives who owe $85.00 of dues. */
+  async function pair() {
+    const w = await world();
+    const jordan = await jordanOf(w, w.actives.id);
+    const sam = await w.member(w.actives.id);
+    ok(await w.setDues([[w.actives.id, "85.00"]]));
+    const who = { memberId: jordan.id, termId: w.term.id };
+    const change = (amount: string) =>
+      w.actions.changeDues(w.db, w.actor, {
+        ...who,
+        amount,
+        note: "Request form",
+      });
+    return { w, jordan, sam, who, change };
+  }
+
+  /** The pair, both also given a $40.00 fee, before Jordan is deleted. */
+  async function withFee() {
+    const p = await pair();
+    const feeId = ok(await p.w.fee([p.jordan.id, p.sam.id], "40.00")).data
+      .id as string;
+    await erase(p.w, p.jordan.id);
+    const edit = (amount: string, memberId?: string) =>
+      p.w.actions.editFee(p.w.db, p.w.actor, {
+        feeId,
+        memberId,
+        name: "Spring formal",
+        amount,
+      });
+    const feeOf = async (memberId: string) =>
+      (await p.w.account(memberId)).charges.find(
+        (c: { kind: string }) => c.kind === "fee",
+      )?.amountCents as number | undefined;
+    return { ...p, feeId, edit, feeOf };
+  }
+
+  it("Confirm a fee can't be added for a member whose account was deleted", async () => {
+    const { w, jordan } = await pair();
+    await erase(w, jordan.id);
+
+    expect(await w.fee([jordan.id], "15.00")).toMatchObject(
+      refused("", NEW_CHARGE),
+    );
+    expect(await w.db.select().from(w.s.fees)).toHaveLength(0);
+    expect(await owes(w, jordan.id)).toBe(8500);
+  });
+
+  it("Confirm a fee for several members, one of them deleted, is refused and nobody gets it", async () => {
+    const { w, jordan, sam } = await pair();
+    await erase(w, jordan.id);
+
+    expect(await w.fee([sam.id, jordan.id], "15.00")).toMatchObject(
+      refused("", NEW_CHARGE),
+    );
+    expect(await w.db.select().from(w.s.fees)).toHaveLength(0);
+    expect(await owes(w, sam.id)).toBe(8500);
+    expect(await owes(w, jordan.id)).toBe(8500);
+  });
+
+  it("Confirm a deleted member's fee can be lowered and not raised", async () => {
+    const { jordan, sam, edit, feeOf } = await withFee();
+
+    expect(await edit("45.00", jordan.id)).toMatchObject(
+      refused("amount", cantGoUp("$40.00")),
+    );
+    expect(await feeOf(jordan.id)).toBe(4000);
+    ok(await edit("40.00", jordan.id));
+    ok(await edit("25.00", jordan.id));
+    expect(await feeOf(jordan.id)).toBe(2500);
+    expect(await feeOf(sam.id)).toBe(4000);
+  });
+
+  it("Confirm raising a fee for everyone raises it for the others and leaves a deleted member's as it was, and lowering it lowers theirs too", async () => {
+    const { jordan, sam, edit, feeOf } = await withFee();
+
+    ok(await edit("50.00"));
+    expect(await feeOf(sam.id)).toBe(5000);
+    expect(await feeOf(jordan.id)).toBe(4000);
+
+    ok(await edit("30.00"));
+    expect(await feeOf(sam.id)).toBe(3000);
+    expect(await feeOf(jordan.id)).toBe(3000);
+  });
+
+  it("Confirm a deleted member's dues can be changed down, to nothing even, and never up", async () => {
+    const { w, jordan, change } = await pair();
+    await erase(w, jordan.id);
+
+    expect(await change("90.00")).toMatchObject(
+      refused("amount", cantGoUp("$85.00")),
+    );
+    ok(await change("45.00"));
+    expect(await owes(w, jordan.id)).toBe(4500);
+    expect(await change("60.00")).toMatchObject(
+      refused("amount", cantGoUp("$45.00")),
+    );
+    expect(await owes(w, jordan.id)).toBe(4500);
+    ok(await change("0.00"));
+    expect(await owes(w, jordan.id)).toBe(0);
+  });
+
+  it("Confirm a deleted member's changed dues can't be put back to the full amount", async () => {
+    const { w, jordan, who, change } = await pair();
+    ok(await change("45.00"));
+    await erase(w, jordan.id);
+
+    expect(await w.actions.putBackDues(w.db, w.actor, who)).toMatchObject(
+      refused("", NEW_CHARGE),
+    );
+    expect(await owes(w, jordan.id)).toBe(4500);
+    expect((await w.account(jordan.id)).changes).toHaveLength(1);
+  });
+
+  it("Confirm dues set for the first time after a deletion never charge that member, whether the term or only their type had none", async () => {
+    const w = await world();
+    const jordan = await jordanOf(w, w.actives.id);
+    const sam = await w.member(w.actives.id);
+    const gone = await w.member(w.alumni.id);
+    const alum = await w.member(w.alumni.id);
+    await erase(w, jordan.id);
+
+    ok(await w.setDues([[w.actives.id, "85.00"]]));
+    expect(await owes(w, jordan.id)).toBe(0);
+    expect((await w.account(jordan.id)).charges).toEqual([]);
+    expect(await owes(w, sam.id)).toBe(8500);
+
+    // The term has dues by now, and this member's type gets its first amount.
+    await erase(w, gone.id);
+    ok(await w.setDues([[w.alumni.id, "50.00"]]));
+    expect(await owes(w, gone.id)).toBe(0);
+    expect((await w.account(gone.id)).charges).toEqual([]);
+    expect(await owes(w, alum.id)).toBe(5000);
+  });
+
+  it("Confirm a deleted member's dues follow a drop in their type's dues, and come back up only to what they owed when deleted", async () => {
+    const { w, jordan, sam } = await pair();
+    await erase(w, jordan.id);
+
+    ok(await w.setDues([[w.actives.id, "95.00"]]));
+    expect(await owes(w, jordan.id)).toBe(8500);
+    expect(await owes(w, sam.id)).toBe(9500);
+
+    ok(await w.setDues([[w.actives.id, "70.00"]]));
+    expect(await owes(w, jordan.id)).toBe(7000);
+    expect(await owes(w, sam.id)).toBe(7000);
+
+    ok(await w.setDues([[w.actives.id, "95.00"]]));
+    expect(await owes(w, jordan.id)).toBe(8500);
+    expect(await owes(w, sam.id)).toBe(9500);
+  });
+
+  it("Confirm dues an officer changed before a deletion stay as changed when the type's dues are raised", async () => {
+    const { w, jordan, sam, change } = await pair();
+    ok(await change("45.00"));
+    await erase(w, jordan.id);
+
+    ok(await w.setDues([[w.actives.id, "95.00"]]));
+    expect(await owes(w, jordan.id)).toBe(4500);
+    expect(await owes(w, sam.id)).toBe(9500);
+  });
+
+  it("Confirm changing what a type builds on to a dearer one leaves a deleted member's dues as they were", async () => {
+    const w = await membership();
+    const associates = await w.accountType("Associates", w.actives.id);
+    const jordan = await jordanOf(w, associates.id);
+    const sam = await w.member(associates.id);
+    ok(await w.setDues([[w.pnms.id, "120.00"]]));
+    expect(await owes(w, jordan.id)).toBe(8500);
+    await erase(w, jordan.id);
+
+    await w.buildsOn(associates, "Associates", w.pnms);
+    expect(await owes(w, jordan.id)).toBe(8500);
+    expect(await owes(w, sam.id)).toBe(12000);
+  });
+
+  it("Confirm what a deleted member already owes can still be paid, the payment edited or removed, and a fee removed", async () => {
+    const { w, jordan, feeId, feeOf } = await withFee();
+
+    const paymentId = ok(await w.pay(jordan.id, "30.00")).data.id as string;
+    ok(
+      await w.actions.editPayment(w.db, w.actor, {
+        paymentId,
+        amount: "50.00",
+        paidOn: "2027-02-09",
+      }),
+    );
+    expect(await owes(w, jordan.id)).toBe(7500);
+    ok(await w.actions.removePayment(w.db, w.actor, { paymentId }));
+    expect(await owes(w, jordan.id)).toBe(12500);
+    ok(
+      await w.actions.removeFee(w.db, w.actor, {
+        feeId,
+        memberId: jordan.id,
+      }),
+    );
+    expect(await feeOf(jordan.id)).toBeUndefined();
+    expect(await owes(w, jordan.id)).toBe(8500);
+  });
+
+  it("Confirm a deleted member's status can't be changed", async () => {
+    const w = await membership();
+    const jordan = await jordanOf(w, w.pnms.id);
+    await erase(w, jordan.id);
+    const statuses = await load("@root/server/actions/officer-table.ts");
+
+    expect(
+      await statuses.setMemberStatus(w.db, w.officer, {
+        memberId: jordan.id,
+        accountTypeId: w.actives.id,
+      }),
+    ).toMatchObject({ ok: false, error: "not-found" });
+    expect(await owes(w, jordan.id)).toBe(4000);
+  });
+
+  it("Confirm a member who is removed but not deleted can still be given a fee, and have it raised", async () => {
+    const { w, jordan } = await pair();
+    await w.db.$client.query(
+      "update members set removed_at = now() where id = $1",
+      [jordan.id],
+    );
+
+    const feeId = ok(await w.fee([jordan.id], "15.00")).data.id as string;
+    ok(
+      await w.actions.editFee(w.db, w.actor, {
+        feeId,
+        memberId: jordan.id,
+        name: "Spring formal",
+        amount: "20.00",
+      }),
+    );
+    expect(await owes(w, jordan.id)).toBe(10500);
+  });
+});

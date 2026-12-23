@@ -17,6 +17,7 @@ import { followAccountTypes } from "../dues-tasks.ts";
 import { correctedBy } from "../members/address-check.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { lockMembers } from "../members/lock.ts";
+import { deletedAmong } from "../members/name.ts";
 import {
   NoIdColumn,
   planMemberUpdate,
@@ -142,12 +143,18 @@ export const updateMembers = defineAction({
   lastAdminCheck: true,
   permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
-    const { writes } = await plan(tx, actor.memberId, input);
+    const { writes: planned } = await plan(tx, actor.memberId, input);
     // Together and in one order, so this can't deadlock with a change to dues.
     await lockMembers(
       tx,
-      writes.map((w) => w.memberId),
+      planned.map((w) => w.memberId),
     );
+    // An account deleted just now stays empty.
+    const deleted = await deletedAmong(
+      tx,
+      planned.map((w) => w.memberId),
+    );
+    const writes = planned.filter((w) => !deleted.has(w.memberId));
     const corrector = correctedBy(await loadAccess(tx, actor.memberId));
     let links = 0;
     const moved: string[] = [];

@@ -10,6 +10,7 @@ import {
   NotFound,
   type AuditEntry,
 } from "./define.ts";
+import { refuseDeleted } from "./not-deleted.ts";
 
 // The admin role: every permission, given by name to one person, with no
 // term, so hand-overs and the end of a term never touch it. Admins give it
@@ -34,6 +35,7 @@ async function give(
   memberId: string,
   addedByMemberId: string | null,
 ): Promise<Changed> {
+  await refuseDeleted(tx, [memberId]);
   const name = await nameOf(tx, memberId);
   const made = await tx
     .insert(admins)

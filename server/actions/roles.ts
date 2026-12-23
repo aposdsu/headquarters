@@ -15,6 +15,7 @@ import {
 import { memberName } from "../members/name.ts";
 import { isPermission } from "../permissions/list.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import { refuseDeleted } from "./not-deleted.ts";
 
 // Roles (named sets of HQ's permissions) and grants (a role given to one
 // group, position, account type or member for one term). Every grant takes
@@ -212,6 +213,7 @@ export const grantRole = defineAction({
       .from(terms)
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
+    if (input.memberId) await refuseDeleted(tx, [input.memberId]);
     const holder = await holderName(tx, input);
     const [made] = await tx
       .insert(grants)

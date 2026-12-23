@@ -17,6 +17,7 @@ import {
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
 import { transitionsOn, syncTransition } from "../transitions.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import { refuseDeleted } from "./not-deleted.ts";
 
 // Groups and positions: the chapter's groups, the positions in each, who
 // holds each position in a term, and which group is the executive board (its
@@ -454,6 +455,27 @@ export const setPositionHolders = defineAction({
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
     const positionIds = [...new Set(input.positions.map((p) => p.positionId))];
+    // Someone who held one before their account was deleted keeps it.
+    const held = await tx
+      .select({
+        positionId: positionHolders.positionId,
+        memberId: positionHolders.memberId,
+      })
+      .from(positionHolders)
+      .where(
+        and(
+          eq(positionHolders.termId, term.id),
+          inArray(positionHolders.positionId, positionIds),
+        ),
+      );
+    const holds = new Set(held.map((h) => `${h.positionId} ${h.memberId}`));
+    await refuseDeleted(
+      tx,
+      input.positions.flatMap((p) =>
+        p.memberIds.filter((id) => !holds.has(`${p.positionId} ${id}`)),
+      ),
+    );
+    const memberIds = [...new Set(input.positions.flatMap((p) => p.memberIds))];
     const live = await tx
       .select({ id: positions.id, name: positions.name })
       .from(positions)
@@ -462,7 +484,6 @@ export const setPositionHolders = defineAction({
       )
       .for("update");
     if (live.length !== positionIds.length) throw new NotFound("That position");
-    const memberIds = [...new Set(input.positions.flatMap((p) => p.memberIds))];
     const known = memberIds.length
       ? await tx
           .select({ id: members.id })
@@ -519,13 +540,14 @@ export const addHolders = defineAction({
   lastAdminCheck: true,
   permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
+    const ids = [...new Set(input.memberIds)];
+    await refuseDeleted(tx, ids);
     const position = await livePosition(tx, input.positionId);
     const [term] = await tx
       .select({ id: terms.id })
       .from(terms)
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
-    const ids = [...new Set(input.memberIds)];
     const known = await tx
       .select({ id: members.id })
       .from(members)

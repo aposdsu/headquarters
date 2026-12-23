@@ -39,11 +39,13 @@ import { changeMemberEmail, saveProfileAnswers } from "./members.ts";
 // anywhere else in HQ (profile answers, the email change) plus status and
 // positions below, each with its own permission and audit entry.
 
+/** A member whose record can change: a deleted account's can't. */
 async function named(tx: Database, memberId: string) {
   const [member] = await tx
     .select(memberNameColumns)
     .from(members)
-    .where(eq(members.id, memberId));
+    .where(and(eq(members.id, memberId), isNull(members.deletedAt)))
+    .for("update");
   if (!member) throw new NotFound("That member");
   return { id: memberId, name: memberName(member) };
 }
@@ -378,7 +380,7 @@ export async function saveMemberRows(
     // Together and in one order, so this can't deadlock with a change to dues.
     await lockMembers(
       tx,
-      rows.data.filter((r) => r.status).map((r) => r.memberId),
+      rows.data.map((r) => r.memberId),
     );
     for (const row of rows.data) {
       try {

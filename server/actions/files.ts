@@ -21,6 +21,7 @@ import {
   type ActionResult,
   type Actor,
 } from "./define.ts";
+import { refuseDeleted } from "./not-deleted.ts";
 
 // Uploads straight from the browser to R2, so file bytes never pass through the app's server. The browser asks
 // for a link for one file of an exact size and type, PUTs the file, then
@@ -66,6 +67,15 @@ function uploadLink(
     input: schema,
     permission: "any-member",
     run: async ({ tx, actor, input }) => {
+      // It would only be left in storage: a deleted account shows no photo.
+      // Checked for the people who can set it: the member and roster managers.
+      if (
+        input.kind === "profile-photo" &&
+        (input.belongsToId === actor.memberId ||
+          can(await loadAccess(tx, actor.memberId), "manage-the-roster"))
+      ) {
+        await refuseDeleted(tx, [input.belongsToId]);
+      }
       const id = randomUUID();
       const key = `${input.kind}/${id}`;
       const { url, bucket } = await signUpload(

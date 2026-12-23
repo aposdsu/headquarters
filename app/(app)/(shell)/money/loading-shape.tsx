@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { useShell } from "../../_shell/nav";
-import { lastSeen, TotalsGrid } from "./totals";
+import { lastSeen, opening, TotalsGrid } from "./totals";
 
 function Shape({ rows }: { rows: number }) {
   return (
@@ -44,14 +44,15 @@ export function TableShape() {
 /**
  * Who owes what's shape, the tab Money opens on: the totals' beside the table's,
  * so the table is where it'll stay. Someone who sees no dues opens on a tab
- * without totals, so theirs is the table's alone.
+ * without totals, and the Ledger has none, so those are the table's alone.
  */
 export function BesideTotals({ children }: { children: ReactNode }) {
   const { seesDues } = useShell();
-  if (!seesDues) return children;
+  if (!seesDues || opening.tab === "ledger") return children;
+  const tab = opening.tab === "dues-and-fees" ? "dues-and-fees" : "who-owes";
   return (
     <TotalsGrid
-      hidden={lastSeen.get("who-owes") === "hidden"}
+      hidden={lastSeen.get(tab) === "hidden"}
       boxes={<TotalsShapes />}
     >
       {children}

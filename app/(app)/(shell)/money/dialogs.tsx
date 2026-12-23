@@ -495,6 +495,8 @@ export function FeeDialog({
     amountCents: number;
     dueOn: string | null;
     members: number;
+    /** How many of them have a deleted account, whose fee can't go up. */
+    deleted?: number;
     /** Added before today, so without a due date it's overdue already. */
     addedEarlier?: boolean;
   };
@@ -583,6 +585,7 @@ export function FeeDialog({
   const cents = readMoney(f.amount);
   const more = fee && typeof cents === "number" ? cents - fee.amountCents : 0;
   const count = f.chosen.length;
+  const changing = fee ? fee.members - (more > 0 ? (fee.deleted ?? 0) : 0) : 0;
 
   return (
     <>
@@ -710,8 +713,10 @@ export function FeeDialog({
           busy={saving}
           onConfirm={() => save(true)}
         >
-          {fee.members} {fee.members === 1 ? "member" : "members"} will owe{" "}
-          {money(Math.abs(more))} {more > 0 ? "more" : "less"}.
+          {changing > 0
+            ? `${changing} ${changing === 1 ? "member" : "members"} will owe ${money(Math.abs(more))} ${more > 0 ? "more" : "less"}.`
+            : // Placeholder copy, not yet worded by the designer.
+              "Nobody will owe more. Everyone who has it has left, and their accounts were deleted."}
         </Confirm>
       )}
     </>
@@ -884,6 +889,7 @@ export function FeeMenu({
     amountCents: number;
     dueOn: string | null;
     members: number;
+    deleted?: number;
     addedEarlier?: boolean;
   };
   /** On a member's account: the change is theirs only. */

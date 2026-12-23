@@ -114,6 +114,7 @@ const AS_IT_HAPPENS = [
   "server/actions/credit.ts › deleteCredit",
   "server/actions/define.ts › keepingSomeoneWhoCanChangePermissions",
   "server/actions/dues.ts › creditCheck",
+  "server/actions/dues.ts › deletedOf",
   "server/actions/dues.ts › lockMember",
   "server/actions/dues.ts › removeFee",
   "server/actions/dues.ts › removePayment",

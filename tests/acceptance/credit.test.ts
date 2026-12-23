@@ -297,6 +297,45 @@ describe("Adding credit by hand", () => {
   });
 });
 
+describe("Credit after an account is deleted", () => {
+  it("Confirm credit can't be added by hand for a member whose account was deleted", async () => {
+    const w = await world();
+    const service = await w.requirement();
+    process.env.BETTER_AUTH_SECRET ??=
+      "test-secret-0123456789-abcdefghijklmnop";
+    process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
+    const eraser = await w.grantedOnly(
+      "delete-an-account",
+      "change-permissions",
+    );
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "remove-members", state: "everyone" });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const members = await load("@root/server/actions/members.ts");
+    const gone = await members.deleteAccount(
+      w.db,
+      { memberId: eraser.id },
+      { memberId: w.student.id },
+    );
+    expect(gone.ok, JSON.stringify(gone)).toBe(true);
+
+    const [student] = (await w.db.select().from(w.s.members)).filter(
+      (m: { id: string }) => m.id === w.student.id,
+    );
+    expect(await w.add(service.id)).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        memberId: [
+          `${student.firstName} ${student.lastName}'s account was deleted, so credit can't be added for them.`,
+        ],
+      },
+    });
+    expect(await w.rowsFor(service.id)).toHaveLength(0);
+  });
+});
+
 describe("Deleting credit", () => {
   it("Confirm deleting a credit drops the member's progress and the audit log records both the add and the delete", async () => {
     const w = await world();
