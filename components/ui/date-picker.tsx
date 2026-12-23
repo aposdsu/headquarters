@@ -28,12 +28,17 @@ function parse(value: string): Date | null {
 }
 
 export function DatePicker({
+  id,
+  describedBy,
   label,
   value,
   onChange,
   today,
   className,
 }: {
+  id?: string;
+  /** The id of its error. */
+  describedBy?: string;
   /** What the date is, such as "From". */
   label: string;
   value: string;
@@ -89,6 +94,8 @@ export function DatePicker({
     <Popover open={open} onOpenChange={show}>
       <PopoverTrigger
         ref={field}
+        id={id}
+        aria-describedby={describedBy}
         aria-label={chosen ? `${what}, ${format(chosen, "EEE, MMM d")}` : what}
         className={cn(
           "flex h-10 w-full items-center rounded-md border border-border-field bg-canvas px-3 text-left whitespace-nowrap lg:h-8",

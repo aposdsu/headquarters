@@ -24,6 +24,7 @@ import {
   MemberPicker,
   PickOne,
   type PickableMember,
+  wrongChoiceId,
 } from "@/components/member-picker";
 import {
   RichTextEditor,
@@ -77,6 +78,8 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "@/lib/check-in-times";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { Page } from "../../_shell/page-frame";
 import {
@@ -340,17 +343,6 @@ const PARTS: Record<EventPart, { name: string; at: string }> = {
   reminder: { name: "Reminder", at: "event-reminder" },
 };
 
-/** Focuses a field by its id, or the first control of a group of them. */
-function focusField(id: string) {
-  const at = document.getElementById(id);
-  const control =
-    "input, textarea, select, button, [contenteditable=true], [tabindex='0']";
-  (at?.matches(control)
-    ? at
-    : at?.querySelector<HTMLElement>(control)
-  )?.focus();
-}
-
 /** What the form showed when it opened, and when that was. */
 type Loaded = { values: EventValues; at: number };
 
@@ -529,14 +521,28 @@ function check(v: {
   return errors;
 }
 
-const ORDER = ["title", "times", "ends", "repeat"];
-/** The field to focus for an error key. */
-const fieldFor = (key: string) =>
-  key === "times" || key === "ends"
-    ? "event-end-time"
-    : key.includes(".")
-      ? `credit-${key.replace(/\./g, "-")}`
-      : `event-${key}`;
+/** The time fields, by what `typos` calls each, as they come on the page. */
+const TIME_FIELDS: Record<string, string> = {
+  start: "event-start-time",
+  end: "event-end-time",
+  open: "event-signUpsOpen-time",
+  lock: "event-signUpsLock-time",
+};
+/** The field an error is about, by its key and message. */
+type FieldFor = (key: string, message: string) => string;
+
+function fieldFor(key: string, message: string, typos: Set<string>) {
+  if (key === "times") {
+    const typo = Object.keys(TIME_FIELDS).find((t) => typos.has(t));
+    return TIME_FIELDS[typo ?? "end"]!;
+  }
+  if (key === "ends") {
+    return message === END_BEFORE_START ? "event-end-time" : "event-end-date";
+  }
+  return key.includes(".")
+    ? `credit-${key.replace(/\./g, "-")}`
+    : `event-${key}`;
+}
 
 type FormProps = {
   /** The event being edited; none for a new one. */
@@ -807,6 +813,16 @@ function FormBody({
   // Where focus goes next. Set along with what shows it, so it's moved only
   // once that's drawn.
   const [focusOn, setFocusOn] = useState<{ id: string } | null>(null);
+  const focusWrong = useRefusedField();
+  /** Every field with an error is on Event details. */
+  const showWrong = (errors: Errors) => {
+    setTab("details");
+    const wrong = Object.entries(errors).filter(([key]) => key !== "");
+    // Refused as a whole, it's the message at the top.
+    focusWrong(
+      ...(wrong.length ? wrong.map((e) => fieldOf(...e)) : ["event-refused"]),
+    );
+  };
   // Comes back with what was typed after signing in again: what's typed was
   // changed from this, not from the event as it is by then.
   const loadedRef = useRef<HTMLSpanElement>(null);
@@ -878,6 +894,14 @@ function FormBody({
       ];
     }),
   );
+
+  const [outsideFirst] = Object.keys(outside);
+  const fieldOf: FieldFor = (key, message) =>
+    key === "whoCanSignUp" && outsideFirst
+      ? wrongChoiceId(outsideFirst)
+      : key === "repeat" && "at" in built
+        ? built.at
+        : fieldFor(key, message, typos);
 
   // Who the Find a time map counts: those who can sign up, or everyone who can
   // see it when that's left open, which is everyone with an account type.
@@ -1033,6 +1057,9 @@ function FormBody({
   // Checked on save, then on each change once shown.
   const errors: Errors = checked ? { ...check(values), ...refused } : refused;
 
+  /** Forgets what was typed as the start and end times and can't be read. */
+  const dropTimeTypos = () =>
+    setTypos((all) => new Set([...all].filter((t) => !t.match(/start|end/))));
   const typo = (field: string) => (bad: boolean) =>
     setTypos((all) => {
       const next = new Set(all);
@@ -1133,13 +1160,8 @@ function FormBody({
     setChecked(true);
     setRefused({});
     setCaughtUp([]);
-    const keys = Object.keys(found);
-    if (keys.length) {
-      const first =
-        ORDER.find((k) => found[k]) ?? keys.find((k) => k !== "") ?? keys[0]!;
-      // Every field with an error is on Event details.
-      setTab("details");
-      setFocusOn({ id: fieldFor(first) });
+    if (Object.keys(found).length) {
+      showWrong(found);
       return;
     }
     // A date of a series asks which dates the change reaches, and then
@@ -1326,9 +1348,7 @@ function FormBody({
       case "times":
         setStart(v.start);
         setEnd(v.end);
-        setTypos(
-          (all) => new Set([...all].filter((t) => !t.match(/start|end/))),
-        );
+        dropTimeTypos();
         return setAllDay(v.allDay);
       case "locations":
         return setLocations(
@@ -1526,16 +1546,17 @@ function FormBody({
       if (parts.length && !result.now) {
         // Nothing to choose from without the event as it now is.
         setRefused({ "": RELOAD_TO_SEE });
+        showWrong({});
         setSaving(false);
         return;
       }
       const news = result.now ? catchUp(parts, result.now) : false;
       if (!parts.length) {
-        setRefused(
-          Object.fromEntries(
-            Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
-          ),
+        const found = Object.fromEntries(
+          Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
         );
+        setRefused(found);
+        if (!news) showWrong(found);
       }
       if (parts.length || news) {
         // Every part is on Event details.
@@ -1586,7 +1607,16 @@ function FormBody({
     </>
   );
 
-  const timeError = errors.times ?? errors.ends;
+  const typoIn = (...fields: string[]) => fields.some((f) => typos.has(f));
+  // A sign-up time that can't be read says so under its own field.
+  const timeError =
+    typoIn("open", "lock") && !typoIn("start", "end")
+      ? undefined
+      : (errors.times ?? errors.ends);
+  const saysTime = (wrong: boolean) =>
+    timeError && wrong ? "event-time-error" : undefined;
+  const wrongEndTime = typos.has("end") || errors.ends === END_BEFORE_START;
+  const wrongEndDate = !!errors.ends && errors.ends !== END_BEFORE_START;
   const line = allDay ? DAYS_LINE : TIMES_LINE;
   const sentence =
     "dates" in built
@@ -1676,7 +1706,7 @@ function FormBody({
             <span className="block font-semibold">
               Fix {problems.length} problems before saving.
             </span>
-            <ProblemList problems={problems} />
+            <ProblemList problems={problems} fieldFor={fieldOf} />
           </Flash>
         )}
         {refusedOverLatest && (
@@ -1696,11 +1726,18 @@ function FormBody({
               <PartLinks parts={caughtUp} onOpen={() => setTab("details")} />
             </span>
             {rows}
-            {problems.length > 0 && <ProblemList problems={problems} />}
+            {problems.length > 0 && (
+              <ProblemList problems={problems} fieldFor={fieldOf} />
+            )}
           </Flash>
         )}
         {errors[""] && (
-          <Flash variant="danger" className="mb-4">
+          <Flash
+            id="event-refused"
+            tabIndex={-1}
+            variant="danger"
+            className="mb-4"
+          >
             {errors[""]}
           </Flash>
         )}
@@ -1779,6 +1816,8 @@ function FormBody({
                 />
                 {!allDay && (
                   <TimePicker
+                    id="event-start-time"
+                    describedBy={saysTime(typos.has("start"))}
                     label="Start time"
                     value={start.time}
                     onChange={(m) => moveStart({ ...start, time: m })}
@@ -1794,28 +1833,24 @@ function FormBody({
                   <div className={TIME_WIDTH}>
                     <TimePicker
                       id="event-end-time"
+                      describedBy={saysTime(wrongEndTime)}
                       label="End time"
                       value={end.time}
                       onChange={(m) => edit(setEnd)({ ...end, time: m })}
                       onTypo={typo("end")}
                       options={endOptions(start, end)}
-                      error={
-                        typos.has("end") || errors.ends === END_BEFORE_START
-                      }
+                      error={wrongEndTime}
                     />
                   </div>
                 )}
                 <DatePicker
+                  id="event-end-date"
+                  describedBy={saysTime(wrongEndDate)}
                   label="End"
                   value={end.date}
                   onChange={(d) => d && edit(setEnd)({ ...end, date: d })}
                   today={today}
-                  className={cn(
-                    line.date,
-                    errors.ends &&
-                      errors.ends !== END_BEFORE_START &&
-                      "border-danger-fg",
-                  )}
+                  className={cn(line.date, wrongEndDate && "border-danger-fg")}
                 />
               </TimeRow>
             </div>
@@ -1834,7 +1869,11 @@ function FormBody({
               <input
                 type="checkbox"
                 checked={allDay}
-                onChange={(e) => edit(setAllDay)(e.target.checked)}
+                onChange={(e) => {
+                  edit(setAllDay)(e.target.checked);
+                  // All day hides the times, and what was wrong with them.
+                  dropTimeTypos();
+                }}
                 className="size-4 accent-[var(--accent-emphasis)]"
               />
               All day
@@ -1847,6 +1886,7 @@ function FormBody({
               choices={repeatChoices(start.date)}
               sentence={sentence}
               error={errors.repeat}
+              errorAt={"at" in built ? built.at : undefined}
               locked={saved ? (series?.words ?? "Does not repeat") : undefined}
             />
           </div>
@@ -2104,9 +2144,8 @@ function FormBody({
                       ? "Anyone who can see it can sign up."
                       : `Anyone who can see it can sign up. Covers ${plural(seeCovers)}.`
                 }
-                error={
-                  signSome && signIds.length ? undefined : errors.whoCanSignUp
-                }
+                // Or on the choice that's outside who can see it.
+                error={outsideFirst ? undefined : errors.whoCanSignUp}
               >
                 {(props) => (
                   <Select
@@ -2120,11 +2159,7 @@ function FormBody({
                       { value: "everyone", label: "Everyone who can see it" },
                       { value: "some", label: "Only some people" },
                     ]}
-                    error={
-                      signSome && signIds.length
-                        ? undefined
-                        : errors.whoCanSignUp
-                    }
+                    error={outsideFirst ? undefined : errors.whoCanSignUp}
                   />
                 )}
               </Field>
@@ -2215,6 +2250,9 @@ function FormBody({
                       id="event-volunteerChairs"
                       aria-labelledby="event-volunteer-up-to event-volunteerChairs event-volunteer-chairs"
                       aria-invalid={errors.volunteerChairs ? true : undefined}
+                      aria-describedby={
+                        errors.volunteerChairs && "event-volunteerChairs-error"
+                      }
                       value={volunteerChairs}
                       onChange={(e) => edit(setVolunteerChairs)(e.target.value)}
                       inputMode="numeric"
@@ -2268,6 +2306,7 @@ function FormBody({
               </Field>
               <DateAndTime
                 id="event-signUps"
+                timeId={TIME_FIELDS.open}
                 label="Sign-ups open"
                 optional
                 hint="Leave it empty to open them as soon as you save."
@@ -2278,6 +2317,7 @@ function FormBody({
                 today={today}
               />
               <DateAndTime
+                timeId={TIME_FIELDS.lock}
                 label="Sign-ups lock"
                 hint="After this, members can't sign up or cancel. You can still change the list."
                 value={signUpsLock}
@@ -2615,13 +2655,19 @@ function PartLinks({
 }
 
 /** Each problem as a link to its field. */
-function ProblemList({ problems }: { problems: [string, string][] }) {
+function ProblemList({
+  problems,
+  fieldFor,
+}: {
+  problems: [string, string][];
+  fieldFor: FieldFor;
+}) {
   return (
     <ul className="mt-1 list-disc pl-5">
       {problems.map(([key, message]) => (
         <li key={key}>
           <a
-            href={`#${fieldFor(key)}`}
+            href={`#${fieldFor(key, message)}`}
             className="inline-block py-3 underline md:py-0.5"
           >
             {message}
@@ -2635,6 +2681,7 @@ function ProblemList({ problems }: { problems: [string, string][] }) {
 /** A date field filling the row and a time field, under it when both don't fit, for sign-ups opening and locking. */
 function DateAndTime({
   id,
+  timeId,
   label,
   optional = false,
   hint,
@@ -2645,6 +2692,7 @@ function DateAndTime({
   today,
 }: {
   id?: string;
+  timeId: string;
   label: string;
   optional?: boolean;
   hint: string;
@@ -2686,6 +2734,8 @@ function DateAndTime({
           className="min-w-29 flex-1 grow-9999"
         />
         <TimePicker
+          id={timeId}
+          describedBy={bad ? `${hintId}-error` : undefined}
           label={`${label} time`}
           value={value.time}
           onChange={(time) => onChange({ date: value.date || today, time })}
@@ -2698,6 +2748,10 @@ function DateAndTime({
     </div>
   );
 }
+
+/** Ties a field in a row to the row's error, while the field has one. */
+const saysWhy = (error: string | undefined, id: string) =>
+  error ? ({ "aria-invalid": true, "aria-describedby": id } as const) : {};
 
 /** One credit list: its rows (requirement, amount, x) and "Add credit". */
 function CreditList({
@@ -2759,6 +2813,7 @@ function CreditList({
       id={`event-${list.key}`}
       role="group"
       aria-labelledby={`${id}-label`}
+      aria-describedby={errors[list.key] && `${list.key}-error`}
     >
       <p className="font-semibold">
         <span id={`${id}-label`}>{list.label}</span>
@@ -2798,13 +2853,14 @@ function CreditList({
                       options={main ? mainOptions : options}
                       placeholder="Choose a requirement"
                       error={pick}
+                      {...saysWhy(pick, `credit-${list.key}-${i}-error`)}
                     />
                   </div>
                   <div className="relative w-[136px] shrink-0">
                     <input
                       id={`credit-${list.key}-${i}-credit`}
                       aria-label="Credit"
-                      aria-invalid={amount ? true : undefined}
+                      {...saysWhy(amount, `credit-${list.key}-${i}-error`)}
                       value={row.credit}
                       onChange={(e) => set({ credit: e.target.value })}
                       inputMode="decimal"
@@ -2980,6 +3036,7 @@ function ChairCreditList({
                         options={chairOptions}
                         placeholder="Choose a chair"
                         error={who}
+                        {...saysWhy(who, `credit-chairCredits-${i}-error`)}
                       />
                     </div>
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -2992,13 +3049,14 @@ function ChairCreditList({
                           options={requirementOptions}
                           placeholder="Choose a requirement"
                           error={pick}
+                          {...saysWhy(pick, `credit-chairCredits-${i}-error`)}
                         />
                       </div>
                       <div className="relative w-[136px] shrink-0">
                         <input
                           id={`credit-chairCredits-${i}-credit`}
                           aria-label="Credit"
-                          aria-invalid={amount ? true : undefined}
+                          {...saysWhy(amount, `credit-chairCredits-${i}-error`)}
                           value={row.credit}
                           onChange={(e) => set({ credit: e.target.value })}
                           inputMode="decimal"

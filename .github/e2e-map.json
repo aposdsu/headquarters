@@ -441,6 +441,11 @@
   "server/calendar-sharing.ts": ["calendar-sharing"],
   "server/calendar-view.ts": ["events-calendar", "subscribed-calendars"],
   "server/kept-page.tsx": ["keep-unsaved-work"],
+  "lib/focus-field.ts": [
+    "file-picker-focus",
+    "form-errors-clear-of-bar",
+    "keep-unsaved-work"
+  ],
   "server/subscribed-calendars.ts": ["subscribed-calendars"],
   "server/actions/closing.ts": ["closing", "closing-queue"],
   "server/actions/google-calendar.ts": [

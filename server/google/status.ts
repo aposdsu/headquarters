@@ -1,8 +1,8 @@
-import { and, eq, inArray, isNull, min, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, min } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { googleConnections, members, outbox } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
-import { GoogleConnectionBroken } from "./client.ts";
+import { GoogleConnectionBroken, GoogleNeedsPermission } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { addressIn, GOOGLE_ACCOUNTS, sameAddress } from "./connect.ts";
 import type { GoogleAccount } from "./tokens.ts";
@@ -22,30 +22,34 @@ export type AccountStatus = {
   /** The member who signed in as it, as their name. */
   connectedBy: string | null;
   brokenAt: Date | null;
+  /** Connected, but without a permission HQ needs. */
   missingAccess: boolean;
   /** Work held back until the account is connected again. */
   waiting: number;
 };
 
+/** What processOutbox records for work this account holds back until it's connected again. */
+const heldBackBy = (accounts: GoogleAccount[]) =>
+  and(
+    isNull(outbox.doneAt),
+    inArray(
+      outbox.lastError,
+      accounts.flatMap((a) => [
+        new GoogleConnectionBroken(a).message,
+        new GoogleNeedsPermission(a).message,
+      ]),
+    ),
+  );
+
 /**
- * Outbox rows that stopped because this account isn't connected: pending, and
- * last tried while it was broken (GoogleConnectionBroken's message, which
- * processOutbox records for work that is Waiting).
+ * Outbox rows that stopped because this account isn't connected, or is without
+ * a permission they need.
  */
 export async function countWaiting(
   db: Database,
   account: GoogleAccount,
 ): Promise<number> {
-  const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(outbox)
-    .where(
-      and(
-        isNull(outbox.doneAt),
-        eq(outbox.lastError, new GoogleConnectionBroken(account).message),
-      ),
-    );
-  return row.n;
+  return db.$count(outbox, heldBackBy([account]));
 }
 
 /** When the oldest work held for any of these accounts was queued. */
@@ -57,15 +61,7 @@ export async function oldestWaiting(
   const [row] = await db
     .select({ at: min(outbox.createdAt) })
     .from(outbox)
-    .where(
-      and(
-        isNull(outbox.doneAt),
-        inArray(
-          outbox.lastError,
-          accounts.map((a) => new GoogleConnectionBroken(a).message),
-        ),
-      ),
-    );
+    .where(heldBackBy(accounts));
   return row.at;
 }
 
@@ -78,6 +74,7 @@ export async function loadGoogleStatus(
       email: googleConnections.email,
       connectedAt: googleConnections.connectedAt,
       brokenAt: googleConnections.brokenAt,
+      refusedAt: googleConnections.refusedAt,
       scopes: googleConnections.scopes,
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
@@ -91,8 +88,17 @@ export async function loadGoogleStatus(
     const row = rows.find((r) => r.account === account);
     const address = addressIn(settings, account);
     const wrong = row && address && !sameAddress(row.email, address);
+    // Connected before HQ asked for a permission it uses now, or Google
+    // refused something it does.
+    const missingAccess =
+      !!row &&
+      ((row.scopes.length > 0 &&
+        GOOGLE_ACCOUNTS[account].scopes.some((s) => !row.scopes.includes(s))) ||
+        row.refusedAt !== null);
     const waiting =
-      row?.brokenAt || wrong ? await countWaiting(db, account) : 0;
+      row?.brokenAt || wrong || missingAccess
+        ? await countWaiting(db, account)
+        : 0;
     return {
       account,
       address,
@@ -114,10 +120,7 @@ export async function loadGoogleStatus(
             })
           : null,
       brokenAt: row?.brokenAt ?? null,
-      // Connected before HQ asked for a permission it uses now.
-      missingAccess:
-        !!row?.scopes.length &&
-        GOOGLE_ACCOUNTS[account].scopes.some((s) => !row.scopes.includes(s)),
+      missingAccess,
       waiting,
     };
   };

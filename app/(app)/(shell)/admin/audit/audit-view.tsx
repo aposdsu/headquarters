@@ -235,7 +235,12 @@ export function AuditView({
             )}
           </div>
         ) : wide ? (
-          <div className={box}>
+          <div
+            role="region"
+            aria-label="Audit log"
+            tabIndex={0}
+            className={cn(box, "overflow-x-auto")}
+          >
             <table className="w-full text-left">
               <thead
                 className={cn("bg-canvas-subtle text-fg-muted", TYPE.label)}
@@ -264,7 +269,11 @@ export function AuditView({
                     <td className="px-4 py-3">{r.summary}</td>
                     <td className="px-4 py-3">
                       {r.href ? (
-                        <Link href={r.href} className="text-link">
+                        <Link
+                          href={r.href}
+                          // A 44px tap area on touch screens, inside its row.
+                          className="relative inline-block text-link before:absolute before:top-1/2 before:left-0 before:min-h-11 before:w-full before:min-w-11 before:-translate-y-1/2 lg:before:hidden pointer-coarse:before:block"
+                        >
                           {r.recordName}
                         </Link>
                       ) : (

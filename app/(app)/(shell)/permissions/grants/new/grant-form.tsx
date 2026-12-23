@@ -7,6 +7,8 @@ import { useAddressCheck } from "@/components/address-check";
 import { PickOne, type PickableKind } from "@/components/member-picker";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import { FormButtons } from "../../../members/form-buttons";
@@ -78,6 +80,7 @@ export function GrantForm({
   const chosen = choices.find((c) => `${c.kind}:${c.id}` === holder);
 
   const { withCheck, question } = useAddressCheck();
+  const focusRefused = useRefusedField();
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -86,8 +89,8 @@ export function GrantForm({
     if (!roleId) found.roleId = "Choose a role.";
     if (!chosen) found.holder = "Choose who gets it.";
     setErrors(found);
-    if (found.roleId) return document.getElementById("roleId")?.focus();
-    if (!chosen) return;
+    if (found.roleId) return focusField("roleId");
+    if (!chosen) return focusField("holder");
     setSaving(true);
     try {
       const result = await withCheck((checked) =>
@@ -119,7 +122,7 @@ export function GrantForm({
         const first = (["roleId", "holder", "termId"] as const).find(
           (k) => found[k],
         );
-        if (first) document.getElementById(first)?.scrollIntoView();
+        if (first) focusRefused(first);
       } else {
         throw new Error(result.error);
       }

@@ -8,6 +8,7 @@ import {
   GoogleBadResponse,
   GoogleConnectionBroken,
   GoogleDailyLimit,
+  GoogleNeedsPermission,
   googleRequest,
   GoogleRequestFailed,
   GoogleTimeout,
@@ -77,8 +78,12 @@ async function asking<T>(
   try {
     return { ok: await work() };
   } catch (error) {
-    if (error instanceof GoogleConnectionBroken)
+    if (
+      error instanceof GoogleConnectionBroken ||
+      error instanceof GoogleNeedsPermission
+    ) {
       return { failed: "not-set-up" };
+    }
     if (error instanceof GoogleRequestFailed) {
       if (error.status === 404) return { failed: "not-found" };
       if (error.status === 401 || error.status === 403) {
