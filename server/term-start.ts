@@ -70,7 +70,7 @@ import { termIncludingToday } from "./terms.ts";
 const FEATURE = "start-a-term";
 const KIND = "term-start";
 
-type Term = typeof terms.$inferSelect;
+export type Term = typeof terms.$inferSelect;
 export type Because = NonNullable<
   (typeof termStarts.$inferSelect)["carriedBecause"]
 >;
@@ -103,12 +103,15 @@ const nightBefore = (term: Pick<Term, "startsOn">, timeZone: string) =>
     chapterTimeOnDay(term.startsOn, timeZone, 23, -1).getTime() + 45 * 60_000,
   );
 
-const inChapter = and(isNull(members.removedAt), isNull(members.deletedAt));
+export const inChapter = and(
+  isNull(members.removedAt),
+  isNull(members.deletedAt),
+);
 
 /** A term this close starts unticked, unless someone has reviewed it. */
 const DAYS_SOON = 7;
 
-type LeftAlone = NonNullable<
+export type LeftAlone = NonNullable<
   (typeof termStarts.$inferSelect)["leftAloneBecause"]
 >;
 
@@ -346,7 +349,7 @@ export const startDueTerms: DailyTask = ({ db }) => startDue(db);
  * chapter whose officers can't work on the first day is worse off than one
  * where somebody keeps a position a few days too long.
  */
-const startsTicked = {
+export const startsTicked = {
   /** Someone who has graduated out of the chapter doesn't keep a position. */
   holder: (status: string | null, lastInOrder: string | undefined) =>
     status === null || status !== lastInOrder,
@@ -355,7 +358,7 @@ const startsTicked = {
   requirement: () => true,
 };
 
-type Named = { id: string; name: string };
+export type Named = { id: string; name: string };
 
 /** The last term before this one that has records: it has begun, or HQ started it. */
 async function termBefore(
@@ -392,7 +395,7 @@ const keyOf = (t: Target) =>
     : (t.grantId ?? t.requirementId);
 
 /** What an officer chose for this term, where they chose something. */
-async function loadChoices(tx: Database, termId: string) {
+export async function loadChoices(tx: Database, termId: string) {
   const rows = await tx
     .select()
     .from(termStartChoices)
@@ -400,7 +403,36 @@ async function loadChoices(tx: Database, termId: string) {
   const carry = new Map(rows.map((r) => [keyOf(r), r.carry]));
   return (target: Target) => carry.get(keyOf(target));
 }
-type Choices = Awaited<ReturnType<typeof loadChoices>>;
+export type Choices = Awaited<ReturnType<typeof loadChoices>>;
+
+/**
+ * Every tick someone can change for a term, by what it's for: how it starts,
+ * and how it stands with the choices saved so far.
+ */
+export async function startingTicks(
+  db: Database,
+  termId: string,
+  from: Named,
+): Promise<Map<string, { starts: boolean; carry: boolean }>> {
+  const [term] = await db.select().from(terms).where(eq(terms.id, termId));
+  const choices = await loadChoices(db, termId);
+  const holders = await decideHolders(db, term, from, choices);
+  const given = await decideGrants(db, from, choices);
+  const had = await db
+    .select({ requirementId: requirementTerms.requirementId })
+    .from(requirementTerms)
+    .where(eq(requirementTerms.termId, from.id));
+  return new Map(
+    [
+      ...holders.map((h) => ({ ...h, key: keyOf(h) })),
+      ...given.map((g) => ({ ...g, key: keyOf({ grantId: g.grant.id }) })),
+      ...had.map((r) => {
+        const starts = startsTicked.requirement();
+        return { key: keyOf(r), starts, carry: choices(r) ?? starts };
+      }),
+    ].map(({ key, starts, carry }) => [key!, { starts, carry }]),
+  );
+}
 
 /** Keeps what was carried and what wasn't, for the term's own page. */
 async function keepDecided(
@@ -634,28 +666,41 @@ async function carryRequirements(
   ];
 }
 
+/** Members' statuses last term, beside the ones in the new term. */
+const statusBefore = alias(memberAccountTypes, "status_before");
+
 /**
- * Last term's holders carry on in the positions nobody has been named for. One
- * whose hand-over is finished stays empty: its holders have handed it over.
+ * Who carries on. Last term's holders do, in the positions nobody has been
+ * named for. One whose hand-over is finished stays empty: its holders have
+ * handed it over.
  */
-async function carryHolders(
-  tx: Database,
+export async function decideHolders(
+  db: Database,
   term: Term,
   from: Named,
   choices: Choices,
 ) {
-  const held = await tx
+  const held = await db
     .select({
       positionId: positions.id,
       position: positions.name,
       memberId: positionHolders.memberId,
       member: memberNameColumns,
-      status: memberAccountTypes.accountTypeId,
+      // The one set for the new term, or the one they'd bring into it.
+      status: sql<
+        string | null
+      >`coalesce(${memberAccountTypes.accountTypeId}, ${statusBefore.accountTypeId})`,
     })
     .from(positionHolders)
     .innerJoin(positions, eq(positions.id, positionHolders.positionId))
     .innerJoin(members, eq(members.id, positionHolders.memberId))
-    // Their status going into the new term, carried over just before this.
+    .leftJoin(
+      statusBefore,
+      and(
+        eq(statusBefore.memberId, positionHolders.memberId),
+        eq(statusBefore.termId, from.id),
+      ),
+    )
     .leftJoin(
       memberAccountTypes,
       and(
@@ -671,11 +716,11 @@ async function carryHolders(
       ),
     )
     .orderBy(asc(positions.name), asc(members.lastName), asc(members.id));
-  const named = await tx
+  const named = await db
     .selectDistinct({ id: positionHolders.positionId })
     .from(positionHolders)
     .where(eq(positionHolders.termId, term.id));
-  const handedOver = await tx
+  const handedOver = await db
     .select({ id: positionTransitions.positionId })
     .from(positionTransitions)
     .where(
@@ -685,15 +730,27 @@ async function carryHolders(
       ),
     );
   const settled = new Set([...named, ...handedOver].map((p) => p.id));
-  const last = (await getGraduationOrder(tx)).accountTypeIds.at(-1);
-  const decided = held
+  const last = (await getGraduationOrder(db)).accountTypeIds.at(-1);
+  return held
     .filter((h) => !settled.has(h.positionId))
-    .map((h) => ({
-      ...h,
-      carry:
-        choices({ positionId: h.positionId, memberId: h.memberId }) ??
-        startsTicked.holder(h.status, last),
-    }));
+    .map((h) => {
+      const starts = startsTicked.holder(h.status, last);
+      return {
+        ...h,
+        starts,
+        carry:
+          choices({ positionId: h.positionId, memberId: h.memberId }) ?? starts,
+      };
+    });
+}
+
+async function carryHolders(
+  tx: Database,
+  term: Term,
+  from: Named,
+  choices: Choices,
+) {
+  const decided = await decideHolders(tx, term, from, choices);
   await keepDecided(
     tx,
     term.id,
@@ -723,13 +780,12 @@ async function carryHolders(
 }
 
 /** The roles given last term, to whoever still exists. */
-async function carryGrants(
-  tx: Database,
-  term: Term,
+export async function decideGrants(
+  db: Database,
   from: Named,
   choices: Choices,
 ) {
-  const given = await tx
+  const given = await db
     .select({
       grant: grants,
       role: roles.name,
@@ -758,15 +814,25 @@ async function carryGrants(
     .leftJoin(members, and(eq(members.id, grants.memberId), inChapter))
     .where(eq(grants.termId, from.id))
     .orderBy(asc(roles.name), asc(grants.id));
-  const decided = given.flatMap(
+  return given.flatMap(
     ({ grant, role, group, position, accountType, member }) => {
       const to =
         group ?? position ?? accountType ?? (member && memberName(member));
       if (!to) return [];
-      const carry = choices({ grantId: grant.id }) ?? startsTicked.grant(grant);
-      return { grant, role, to, carry };
+      const starts = startsTicked.grant(grant);
+      const carry = choices({ grantId: grant.id }) ?? starts;
+      return { grant, role, to, starts, carry };
     },
   );
+}
+
+async function carryGrants(
+  tx: Database,
+  term: Term,
+  from: Named,
+  choices: Choices,
+) {
+  const decided = await decideGrants(tx, from, choices);
   await keepDecided(
     tx,
     term.id,
