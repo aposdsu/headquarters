@@ -1,0 +1,1 @@
+ALTER TABLE "calendars" ADD COLUMN "opening_since" timestamp with time zone;

@@ -1,5 +1,5 @@
-import { differenceInCalendarDays, parseISO } from "date-fns";
 import { and, eq, gte, lte } from "drizzle-orm";
+import { termWeek } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
@@ -96,19 +96,7 @@ export async function homeTermLine(db: Database): Promise<{
     })
     .from(terms)
     .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
-  if (dated) {
-    const first = parseISO(dated.startsOn);
-    return {
-      name: dated.name,
-      week: {
-        number:
-          Math.floor(differenceInCalendarDays(parseISO(today), first) / 7) + 1,
-        of: Math.ceil(
-          (differenceInCalendarDays(parseISO(dated.endsOn), first) + 1) / 7,
-        ),
-      },
-    };
-  }
+  if (dated) return { name: dated.name, week: termWeek(dated, today) };
   const [current] = await db
     .select({ name: terms.name })
     .from(terms)

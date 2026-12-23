@@ -2,10 +2,7 @@
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
-import {
-  saveSwitch,
-  saveSwitchAsSystemAdmin,
-} from "@/server/actions/feature-switches";
+import { saveSwitchFor } from "@/server/actions/feature-switches";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
@@ -16,10 +13,11 @@ import { systemAdminVisit } from "@/server/system-admin";
 export async function save(input: unknown) {
   const db = getDb();
   const visit = await systemAdminVisit(await headers(), db, getAuth());
-  const result =
-    visit.status === "ready"
-      ? await saveSwitchAsSystemAdmin(db, input)
-      : await saveSwitch(db, await getRequestActor(), input);
+  const result = await saveSwitchFor(
+    db,
+    visit.status === "ready" ? "system-admin" : await getRequestActor(),
+    input,
+  );
   if (result.ok) refresh();
   return result;
 }

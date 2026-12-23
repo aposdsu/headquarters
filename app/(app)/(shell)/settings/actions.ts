@@ -4,11 +4,13 @@ import { refresh, updateTag } from "next/cache";
 import {
   lockLastAdminCheck,
   type Action,
+  type ActionOptions,
   type ActionResult,
 } from "@/server/actions/define";
 import {
   changeChapterSettings,
   setChapterLogo,
+  setReplyAddress,
 } from "@/server/actions/chapter-settings";
 import { saveCheckInSettings } from "@/server/actions/check-in";
 import { saveWaitlistSettings } from "@/server/actions/waitlist";
@@ -43,6 +45,7 @@ import {
 } from "@/server/actions/profile-fields";
 import { setVenmoAccount } from "@/server/actions/store";
 import { getDb } from "@/server/db";
+import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getTerm, listTerms } from "@/server/terms";
 import { isOn } from "@/server/features/check";
 import { deliverSoon } from "@/server/jobs/outbox";
@@ -53,8 +56,12 @@ import { getRequestActor } from "@/server/request";
 // signed in (the actions hold every rule), then refreshes the page, so the
 // menu and the app bar change at once.
 
-async function run<T>(action: Action<T>, input: unknown) {
-  const result = await action(getDb(), await getRequestActor(), input);
+async function run<T>(
+  action: Action<T>,
+  input: unknown,
+  options?: ActionOptions,
+) {
+  const result = await action(getDb(), await getRequestActor(), input, options);
   if (result.ok) refresh();
   return result;
 }
@@ -76,12 +83,15 @@ async function step<T>(result: Promise<ActionResult<T>>) {
 }
 
 /**
- * Saves General: the chapter's settings fields, then the logo when it
- * changed (`logoFileId` is a new upload, or null to remove the logo). One
+ * Saves General: the chapter's settings fields, the address for replies, then
+ * the logo when it changed (`logoFileId` is a new upload, or null to remove the logo). One
  * transaction, so a refused logo leaves nothing saved, its upload included.
  */
 export async function saveGeneral(input: unknown) {
-  const { logoFileId, ...fields } = (input ?? {}) as Record<string, unknown>;
+  const { logoFileId, contactEmail, ...fields } = (input ?? {}) as Record<
+    string,
+    unknown
+  >;
   const db = getDb();
   const actor = await getRequestActor();
   // changeChapterSettings isn't behind chapter-setup (setup and other
@@ -96,6 +106,9 @@ export async function saveGeneral(input: unknown) {
   try {
     saved = await db.transaction(async (tx) => {
       const changed = await step(changeChapterSettings(tx, actor, fields));
+      if (contactEmail !== undefined) {
+        await step(setReplyAddress(tx, actor, { contactEmail }));
+      }
       // Confirmed only now, so an upload that's never saved is swept a day later.
       if (typeof logoFileId === "string") {
         await step(confirmUpload(tx, actor, { fileId: logoFileId }));
@@ -209,8 +222,11 @@ export async function removeTerm(input: unknown) {
 
 export const addAccountType = async (input: unknown) =>
   run(createAccountType, input);
-export const changeAccountType = async (input: unknown) =>
-  run(editAccountType, input);
+/** Comes back with the addresses to check, if any, until they're `checked`. */
+export const changeAccountType = async (
+  input: unknown,
+  checked: CheckedAddress[] = [],
+) => run(editAccountType, input, askAbout(checked));
 /** What the form's confirmation lists. Nothing is saved, so nothing refreshes. */
 export const previewBuildsOn = async (input: unknown) =>
   readBuildsOnChange(getDb(), await getRequestActor(), input);

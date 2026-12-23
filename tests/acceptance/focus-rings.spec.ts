@@ -814,7 +814,9 @@ test("Confirm the calendar's days, Week's headers and the phone month's buttons,
   await signIn(context, SEEDED.exec);
   // A phone has no Week view.
   const view = isPhone(page) ? "month" : "week";
-  await page.goto(`/events?view=${view}`);
+  // An empty week and month: other tests crowd this one with events, whose
+  // narrow tiles aren't what this checks.
+  await page.goto(`/events?view=${view}&date=2029-06-13`);
   await expectRowRings(
     page,
     MAIN(page).getByRole("button", { name: /open in Day view$/ }),

@@ -7,6 +7,7 @@ import { test, expect } from "../support/test";
 import { expect as quick } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
+  calendarAudiences,
   calendars,
   calendarEditors,
   events,
@@ -44,6 +45,7 @@ import {
   makeMember,
 } from "./roster-helpers";
 import { officer } from "./closing-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
@@ -1334,7 +1336,7 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
   }
 });
 
-test("Confirm a member sends the times they arrived and left, starting on the event's own, and a leaving time before the arrival is refused with what was typed kept", async ({
+test("Confirm a member sends the times they arrived and left, starting on the event's own, and a leaving time before the arrival is refused with what was typed kept, the sheet asking before discarding a summary or a new time and not after only switching between Summary and Times", async ({
   browser,
 }, testInfo) => {
   const ev = await makeEndedEvent();
@@ -1344,11 +1346,53 @@ test("Confirm a member sends the times they arrived and left, starting on the ev
   try {
     await putOnList(ev.id, member.id);
     await page.goto(`/events/${ev.id}`);
-    await click(control(page, "Submit attendance").first());
+    const open = () => click(control(page, "Submit attendance").first());
     const sheet = page.getByRole("dialog", { name: "Submit attendance" });
-    await click(sheet.getByRole("radio", { name: "Times" }));
+    const summary = sheet.getByRole("radio", { name: "Summary" });
+    const times = sheet.getByRole("radio", { name: "Times" });
+    const what = sheet.getByRole("textbox", { name: "What you did" });
     const arrived = sheet.getByLabel("Arrived", { exact: true });
     const left = sheet.getByLabel("Left", { exact: true });
+
+    // Only switching between Summary and Times leaves nothing to lose.
+    await open();
+    await click(times);
+    await expect(arrived).toHaveValue("2:00 PM");
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+    await open();
+    await click(times);
+    await click(summary);
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+
+    // A typed summary asks, from either side.
+    await open();
+    await what.fill("Sorted cans");
+    await click(times);
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await click(summary);
+    await expect(what).toHaveValue("Sorted cans");
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+
+    // So does a different time.
+    await open();
+    await click(times);
+    await left.fill("3pm");
+    await left.press("Enter");
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await expect(left).toHaveValue("3:00 PM");
+    // Focus is back on the field, whose list may take the next Escape.
+    await click(sheet.getByRole("button", { name: "Close" }));
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+
+    await open();
+    await click(times);
     await expect(arrived).toHaveValue("2:00 PM");
     await expect(left).toHaveValue("4:00 PM");
 
@@ -4272,3 +4316,453 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
     }
   });
 }
+
+// ---- the chapter's public Google calendar -------------------------------------
+
+const HIDES_IN_HQ =
+  "This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.";
+const HIDE_THERE_TOO =
+  "To hide it there too, choose a calendar only some people can see.";
+const ANY_HIDES_IN_HQ = /This only hides it in HQ\./;
+const KEPT_FROM_OUTSIDE =
+  "People outside the chapter can't see it, because it was on a calendar only some people can see.";
+const WILL_BE_SEEN =
+  "When you save, people outside the chapter can see its title, time, place and description too, on the chapter's public Google calendar.";
+const ASK_TITLE = "Let people outside the chapter see this event?";
+const ASK_BODY =
+  "Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it.";
+const ASK_SAVE = "Save and show outside the chapter";
+const CHOSEN = "Only the account types, groups and positions you choose.";
+
+/** A chapter calendar for everyone, and one only a new group can see. */
+async function openAndLimitedCalendars(t: string) {
+  const db = getDb();
+  const [open, limited] = await db
+    .insert(calendars)
+    .values([
+      { name: `Open ${t}`, color: "blue" },
+      { name: `Limited ${t}`, color: "green" },
+    ])
+    .returning();
+  const [group] = await db
+    .insert(groups)
+    .values({ name: `Few ${t}` })
+    .returning();
+  await db
+    .insert(calendarAudiences)
+    .values({ calendarId: limited!.id, groupId: group!.id });
+  return {
+    open: open!,
+    limited: limited!,
+    remove: () =>
+      db
+        .delete(calendars)
+        .where(inArray(calendars.id, [open!.id, limited!.id])),
+  };
+}
+
+const formSays = (page: Page, sentence: string) =>
+  MAIN(page)
+    .getByText(sentence, { exact: true })
+    .filter({ visible: true })
+    .first();
+
+const whoCanSee = (page: Page) => audienceSelect(page, "Who can see it");
+
+async function onlySomePeople(page: Page) {
+  await choose(whoCanSee(page), "Only some people");
+  await expect(formSays(page, CHOSEN)).toBeVisible();
+}
+
+async function everyoneInTheChapter(page: Page) {
+  await choose(whoCanSee(page), "Everyone in the chapter");
+  await expect(formSays(page, CHOSEN)).toHaveCount(0);
+}
+
+const save = (page: Page) =>
+  click(page.getByRole("button", { name: "Save changes" }));
+
+const eventPage = (page: Page, title: string) =>
+  page.getByRole("heading", { name: title, level: 1 });
+
+const question = (page: Page) =>
+  page
+    .getByRole("dialog", { name: ASK_TITLE })
+    .or(page.getByRole("alertdialog", { name: ASK_TITLE }));
+
+test("Confirm choosing Only some people for an event on a calendar for everyone says it only hides it in HQ and how to hide it outside the chapter too", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  const whole = `${HIDES_IN_HQ} ${HIDE_THERE_TOO}`;
+  try {
+    const onOpen = await makeAudienceEvent({
+      title: `Open social ${t}`,
+      calendarId: c.open.id,
+    });
+    const onLimited = await makeAudienceEvent({
+      title: `Small social ${t}`,
+      calendarId: c.limited.id,
+    });
+
+    await openEdit(page, onOpen);
+    await expect(whoCanSee(page)).toContainText("Everyone in the chapter");
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await onlySomePeople(page);
+    await expect(formSays(page, whole)).toBeVisible();
+    await shot(page, testInfo, "only-hides-in-hq");
+    await everyoneInTheChapter(page);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+
+    await openEdit(page, onLimited);
+    await onlySomePeople(page);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm someone who can't choose a calendar only some people can see is told Only some people hides the event only in HQ, without being told to choose one", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Organisers ${t}`);
+  const organiser = await asNewMember(browser, {
+    lastName: `Organiser${t}`,
+    typeId: type.id,
+  });
+  try {
+    const id = await makeAudienceEvent({ title: `Organised social ${t}` });
+    await getDb()
+      .update(events)
+      .set({ organiserMemberId: organiser.member.id })
+      .where(eq(events.id, id));
+    const { page } = organiser;
+
+    await openEdit(page, id);
+    await onlySomePeople(page);
+    await expect(formSays(page, HIDES_IN_HQ)).toBeVisible();
+    await expect(MAIN(page).getByText(HIDE_THERE_TOO)).toHaveCount(0);
+    await shot(page, testInfo, "only-hides-in-hq-no-limited-calendar");
+  } finally {
+    await organiser.context.close();
+  }
+});
+
+test("Confirm an event moved from a calendar for some people to one for everyone says people outside the chapter can't see it, before and after saving", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const title = `Moving social ${t}`;
+    const id = await makeAudienceEvent({ title, calendarId: c.limited.id });
+    await openEdit(page, id);
+    await expect(audienceSelect(page, "Calendar")).toContainText(
+      c.limited.name,
+    );
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+    await onlySomePeople(page);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await shot(page, testInfo, "kept-from-people-outside");
+
+    await choose(audienceSelect(page, "Calendar"), c.limited.name);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+
+    // Its main requirement's calendar is for everyone too.
+    await choose(audienceSelect(page, "Calendar"), /\(main requirement\)/);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+
+    await openEdit(page, id);
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await save(page);
+    await expect(eventPage(page, title)).toBeVisible();
+
+    await openEdit(page, id);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+    await onlySomePeople(page);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm choosing Everyone in the chapter for an event that came from a calendar for some people asks before saving, and saves only once confirmed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const title = `Opening social ${t}`;
+    const id = await makeAudienceEvent({ title, calendarId: c.limited.id });
+    const stored = async () => (await getEvent(getDb(), id))!;
+
+    await openEdit(page, id);
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await onlySomePeople(page);
+    await everyoneInTheChapter(page);
+    await expect(formSays(page, WILL_BE_SEEN)).toBeVisible();
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+    await shot(page, testInfo, "will-be-seen-outside");
+
+    await save(page);
+    const dialog = question(page);
+    await expect(dialog.getByText(ASK_BODY, { exact: true })).toBeVisible();
+    await shot(page, testInfo, "show-outside-question");
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/edit$/);
+    await expect(audienceSelect(page, "Calendar")).toContainText(c.open.name);
+    await expect(whoCanSee(page)).toContainText("Everyone in the chapter");
+    await expect(formSays(page, WILL_BE_SEEN)).toBeVisible();
+    expect((await stored()).calendarId).toBe(c.limited.id);
+
+    await save(page);
+    await click(question(page).getByRole("button", { name: ASK_SAVE }));
+    await expect(eventPage(page, title)).toBeVisible();
+    expect((await stored()).calendarId).toBe(c.open.id);
+    expect((await stored()).keepOffPublic).toBe(false);
+
+    await openEdit(page, id);
+    await expect(audienceSelect(page, "Calendar")).toContainText(c.open.name);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+    await expect(formSays(page, WILL_BE_SEEN)).toHaveCount(0);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm changing the calendar after choosing Everyone in the chapter takes the choice back, and saving then asks nothing", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const title = `Undecided social ${t}`;
+    const id = await makeAudienceEvent({ title, calendarId: c.limited.id });
+
+    await openEdit(page, id);
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await onlySomePeople(page);
+    await everyoneInTheChapter(page);
+    await expect(formSays(page, WILL_BE_SEEN)).toBeVisible();
+
+    await choose(audienceSelect(page, "Calendar"), /\(main requirement\)/);
+    await expect(formSays(page, WILL_BE_SEEN)).toHaveCount(0);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toBeVisible();
+
+    await save(page);
+    await expect(eventPage(page, title)).toBeVisible();
+    expect((await getEvent(getDb(), id))!.keepOffPublic).toBe(true);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm an ordinary event with Everyone in the chapter picked again shows no line about people outside the chapter and saves without a question", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const id = await makeAudienceEvent({
+      title: `Ordinary social ${t}`,
+      calendarId: c.open.id,
+    });
+    const renamed = `Renamed social ${t}`;
+
+    await openEdit(page, id);
+    await onlySomePeople(page);
+    await everyoneInTheChapter(page);
+    await expect(MAIN(page).getByText(ANY_HIDES_IN_HQ)).toHaveCount(0);
+    await expect(formSays(page, KEPT_FROM_OUTSIDE)).toHaveCount(0);
+    await expect(formSays(page, WILL_BE_SEEN)).toHaveCount(0);
+
+    await page.getByLabel("Title").fill(renamed);
+    await save(page);
+    await expect(eventPage(page, renamed)).toBeVisible();
+  } finally {
+    await c.remove();
+  }
+});
+
+/** Three weekly dates moved together from the limited calendar to the open one. */
+async function seriesKeptOff(
+  t: string,
+  c: Awaited<ReturnType<typeof openAndLimitedCalendars>>,
+) {
+  const title = `Weekly social ${t}`;
+  const renamed = `${title} for all`;
+  const actor = { memberId: await execId() };
+  const fields = {
+    title,
+    starts: "2030-03-05T18:00",
+    ends: "2030-03-05T20:00",
+    attendCredit: [
+      {
+        requirementId: await makeRequirementNamed(`Service ${t}`),
+        credit: "1h",
+      },
+    ],
+  };
+  const made = await createEvent(getDb(), actor, {
+    ...fields,
+    calendarId: c.limited.id,
+    repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const ids = (
+    await getDb().select().from(events).where(eq(events.title, title))
+  )
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .map((e) => e.id);
+  expect(ids).toHaveLength(3);
+  const moved = await updateEvent(getDb(), actor, {
+    ...fields,
+    id: ids[0]!,
+    calendarId: c.open.id,
+    applyTo: "all",
+  });
+  expect(moved.ok, JSON.stringify(moved)).toBe(true);
+
+  return { ids, title, renamed };
+}
+
+const MANY_TITLE = "Let people outside the chapter see these events?";
+const manyBody = (dates: number) =>
+  `The title, time, place and description of ${dates} dates go on the chapter's public Google calendar. Until now, only some people could see them.`;
+
+const asking = (page: Page, title: string) =>
+  page
+    .getByRole("dialog", { name: title })
+    .or(page.getByRole("alertdialog", { name: title }));
+
+/** Chooses Everyone in the chapter on a date and saves those dates, up to the question. */
+async function saveDatesForEveryone(
+  page: Page,
+  id: string,
+  renamed: string,
+  dates: RegExp,
+  ask: { title: string; body: string },
+) {
+  const whichEvents = page.getByRole("dialog", {
+    name: "Change which events?",
+  });
+  await openEdit(page, id);
+  await onlySomePeople(page);
+  await everyoneInTheChapter(page);
+  await expect(formSays(page, WILL_BE_SEEN)).toBeVisible();
+  await page.getByLabel("Title").filter({ visible: true }).fill(renamed);
+  await save(page);
+  await expect(whichEvents).toBeVisible();
+  await expect(asking(page, ASK_TITLE)).toHaveCount(0);
+  await expect(asking(page, MANY_TITLE)).toHaveCount(0);
+  await click(whichEvents.getByRole("radio", { name: dates }));
+  await click(whichEvents.getByRole("button", { name: "Save changes" }));
+  await expect(
+    asking(page, ask.title).getByText(ask.body, { exact: true }),
+  ).toBeVisible();
+}
+
+test("Confirm a date of a series that came from a calendar for some people asks which events first and then about people outside the chapter, and saves only once confirmed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const { ids, title, renamed } = await seriesKeptOff(t, c);
+    const stored = async () =>
+      Promise.all(
+        ids.map(async (id) => {
+          const event = (await getEvent(getDb(), id))!;
+          return [event.title, event.keepOffPublic];
+        }),
+      );
+    const one = { title: ASK_TITLE, body: ASK_BODY };
+    const two = { title: MANY_TITLE, body: manyBody(2) };
+    const three = { title: MANY_TITLE, body: manyBody(3) };
+    const saveForEveryone = (dates: RegExp, ask: typeof one) =>
+      saveDatesForEveryone(page, ids[1]!, renamed, dates, ask);
+    const cancel = async (question: string) => {
+      await click(
+        asking(page, question).getByRole("button", { name: "Cancel" }),
+      );
+      await expect(asking(page, question)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/edit$/);
+      expect(await stored()).toEqual(Array(3).fill([title, true]));
+    };
+
+    await saveForEveryone(/^This event/, one);
+    await cancel(one.title);
+    await saveForEveryone(/^This and following events/, two);
+    await cancel(MANY_TITLE);
+    await saveForEveryone(/^All events/, three);
+    await shot(page, testInfo, "series-show-outside-question");
+    await cancel(MANY_TITLE);
+
+    await saveForEveryone(/^All events/, three);
+    await click(
+      asking(page, MANY_TITLE).getByRole("button", { name: ASK_SAVE }),
+    );
+    await expect(
+      page.getByText("Saved.").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+    expect(await stored()).toEqual(Array(3).fill([renamed, false]));
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm the question about several dates counts only those people outside the chapter couldn't see, and names the date when that is one", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const { ids, renamed } = await seriesKeptOff(t, c);
+    const change = (id: string, values: Partial<typeof events.$inferInsert>) =>
+      getDb().update(events).set(values).where(eq(events.id, id));
+    const named = {
+      title: "Let people outside the chapter see Tue, Mar 12?",
+      body: ASK_BODY,
+    };
+    const ask = async (dates: RegExp, expected: typeof named) => {
+      await saveDatesForEveryone(page, ids[1]!, renamed, dates, expected);
+      await click(
+        asking(page, expected.title).getByRole("button", { name: "Cancel" }),
+      );
+    };
+
+    // A cancelled date isn't counted.
+    await change(ids[2]!, { cancelledAt: new Date() });
+    await ask(/^All events/, { title: MANY_TITLE, body: manyBody(2) });
+    await ask(/^This and following events/, named);
+
+    // Nor is one people outside the chapter can see already.
+    await change(ids[0]!, { keepOffPublic: false });
+    await ask(/^All events/, named);
+    await shot(page, testInfo, "one-date-named");
+  } finally {
+    await c.remove();
+  }
+});
