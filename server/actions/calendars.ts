@@ -11,7 +11,20 @@ import {
   type Audience,
   type Reach,
 } from "../../lib/audience.ts";
-import { loadReach, reachedMembers, type AudienceRow } from "../audience.ts";
+import {
+  canSeeCalendar,
+  loadReach,
+  reachedMembers,
+  stillInHq,
+  type AudienceRow,
+} from "../audience.ts";
+import {
+  CALENDAR_SHARE_KIND,
+  CALENDAR_UNSHARE_KIND,
+  calendarAddresses,
+  calendarSharing,
+  queueCalendarShare,
+} from "../calendar-sharing.ts";
 import {
   calendarOfEvent,
   eventsToMove,
@@ -49,8 +62,9 @@ import {
   positions,
   roles,
 } from "../db/schema.ts";
+import { addingSettings } from "../google/member-copies.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { canEditCalendar, loadAccess } from "../permissions/check.ts";
+import { can, canEditCalendar, loadAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
 import { listRequirements } from "../requirements.ts";
 import { termIncludingToday } from "../terms.ts";
@@ -74,6 +88,8 @@ const FEATURE = "month-calendar";
 const NAME_ERROR = "Give the calendar a name.";
 const LENGTH_ERROR = "Keep the name to 40 characters or fewer.";
 const MOVE_ERROR = "Choose where its events go.";
+const NO_TYPES = "Choose at least one account type.";
+const NOBODY = "Choose who can see it.";
 
 type Saved = { id: string; name: string };
 type Choice = z.output<typeof audienceChoice>;
@@ -94,7 +110,7 @@ function chosen(input: { audience: Choice }, ctx: z.RefinementCtx) {
     ctx.addIssue({
       code: "custom",
       path: ["audience"],
-      message: "Choose at least one account type.",
+      message: NO_TYPES,
     });
   }
   if (
@@ -106,7 +122,7 @@ function chosen(input: { audience: Choice }, ctx: z.RefinementCtx) {
     ctx.addIssue({
       code: "custom",
       path: ["audience"],
-      message: "Choose who can see it.",
+      message: NOBODY,
     });
   }
 }
@@ -139,7 +155,9 @@ export async function checkCalendarNameFree(
 
 /**
  * The calendar_audiences rows a choice is saved as: none for everyone in the
- * chapter, and the executive board's group for the executive board.
+ * chapter, and the executive board's group for the executive board. Anything
+ * deleted since it was chosen is left out, and a choice with nothing left is
+ * refused, since no rows would mean everyone.
  */
 async function rowsFor(tx: Database, a: Choice): Promise<AudienceRow[]> {
   const row = (r: Partial<AudienceRow>): AudienceRow => ({
@@ -163,15 +181,32 @@ async function rowsFor(tx: Database, a: Choice): Promise<AudienceRow[]> {
       return [row({ groupId: board.id })];
     }
     case "account-types":
-      return a.accountTypeIds.map((accountTypeId) => row({ accountTypeId }));
+      return liveRows(
+        tx,
+        a.accountTypeIds.map((accountTypeId) => row({ accountTypeId })),
+        NO_TYPES,
+      );
     case "custom":
-      return [
-        ...a.accountTypeIds.map((accountTypeId) => row({ accountTypeId })),
-        ...a.groupIds.map((groupId) => row({ groupId })),
-        ...a.positionIds.map((positionId) => row({ positionId })),
-        ...[...new Set(a.memberIds)].map((memberId) => row({ memberId })),
-      ];
+      return liveRows(
+        tx,
+        [
+          ...a.accountTypeIds.map((accountTypeId) => row({ accountTypeId })),
+          ...a.groupIds.map((groupId) => row({ groupId })),
+          ...a.positionIds.map((positionId) => row({ positionId })),
+          ...[...new Set(a.memberIds)].map((memberId) => row({ memberId })),
+        ],
+        NOBODY,
+      );
   }
+}
+
+async function liveRows(tx: Database, rows: AudienceRow[], none: string) {
+  const live = await stillInHq(tx, rows);
+  const left = rows.filter((r) =>
+    live.has((r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId)!),
+  );
+  if (!left.length) throw new InvalidInput("audience", none);
+  return left;
 }
 
 const asAudience = (rows: AudienceRow[]): CalendarAudience =>
@@ -269,42 +304,50 @@ const newAudience = z.object({
 
 /**
  * Renames and recolors a calendar that isn't a requirement's and sets who can
- * see it. Google follows: its new name, and public or private when it goes
- * between everyone in the chapter and some people.
+ * see it. What's left out stays as it is, so a page that's out of date can't
+ * undo who can see it by changing the name. Google follows: its new name, and
+ * public or private when it goes between everyone in the chapter and some
+ * people.
  */
 export const updateCalendar = defineAction({
   name: "calendars.update",
-  input: newAudience
-    .extend({ name, color: z.enum(REQUIREMENT_COLORS) })
-    .superRefine(chosen),
+  input: z
+    .object({
+      calendarId: z.uuid(),
+      name: name.optional(),
+      color: z.enum(REQUIREMENT_COLORS).optional(),
+      audience: audienceChoice.optional(),
+    })
+    .superRefine(({ audience }, ctx) => {
+      if (audience) chosen({ audience }, ctx);
+    }),
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }): Promise<Saved> => {
     const calendar = await ownCalendar(tx, input.calendarId, true);
-    await checkCalendarNameFree(tx, input.name, calendar.id);
+    const newName = input.name ?? calendar.name;
+    if (input.name) await checkCalendarNameFree(tx, input.name, calendar.id);
     const was = (await getCalendar(tx, calendar.id))!.audience;
-    const rows = await rowsFor(tx, input.audience);
+    const rows = input.audience && (await rowsFor(tx, input.audience));
     await tx
       .update(calendars)
-      .set({ name: input.name, color: input.color })
+      .set({ name: newName, color: input.color ?? calendar.color })
       .where(eq(calendars.id, calendar.id));
-    await saveAudience(tx, calendar.id, rows);
+    if (rows) await saveAudience(tx, calendar.id, rows);
     // A subscribed calendar's name, color and audience are HQ's own; HQ never
     // writes to it in Google.
-    if (calendar.subscribedGoogleId) {
-      return { id: calendar.id, name: input.name };
-    }
+    if (calendar.subscribedGoogleId) return { id: calendar.id, name: newName };
     // A calendar made in Google follows even while HQ isn't keeping Google
     // in step, so a private calendar never stays public there.
     if (await googleDeleteNeeded(tx, calendar)) {
-      if (input.name !== calendar.name) {
+      if (newName !== calendar.name) {
         await queueCalendarRename(tx, calendar.id);
       }
-      if ((was === "everyone") !== (rows.length === 0)) {
+      if (rows && (was === "everyone") !== (rows.length === 0)) {
         await queueCalendarSharing(tx, calendar.id);
       }
     }
-    return { id: calendar.id, name: input.name };
+    return { id: calendar.id, name: newName };
   },
   audit: audit("Changed a calendar"),
 });
@@ -552,10 +595,18 @@ const editor = z
   })
   .refine((e) => Object.values(e).filter(Boolean).length === 1);
 
+/** Editors by who they are, each once. */
+const byEditor = (list: z.output<typeof editor>[]) =>
+  new Map(
+    list.map((e) => [e.roleId ?? e.positionId ?? e.groupId ?? e.memberId!, e]),
+  );
+
 /**
  * Who can create, change, cancel and delete a calendar's events, and choose
  * its editors, like sharing a Google calendar: positions, groups, roles and
- * single members. Replaces its editors. Only its editors and whoever has Edit
+ * single members. Replaces its editors, or with `seen`, the ones the page
+ * showed, only adds and removes what differs from those: someone removed since
+ * isn't put back. Only its editors and whoever has Edit
  * all calendars may change them, and a subscribed calendar has none, since
  * its events come from Google.
  */
@@ -564,6 +615,7 @@ export const setCalendarEditors = defineAction({
   input: z.object({
     calendarId: z.uuid(),
     editors: z.array(editor).max(200),
+    seen: z.array(editor).max(200).optional(),
   }),
   // Edit access to the calendar, checked in `run`.
   permission: "any-member",
@@ -588,11 +640,42 @@ export const setCalendarEditors = defineAction({
         "Its events come from Google, so nobody edits them in HQ.",
       );
     }
-    const rows = [
-      ...new Map(
-        input.editors.map((e) => [JSON.stringify(e), e] as const),
-      ).values(),
-    ];
+    const chosenRows = byEditor(input.editors);
+    if (input.seen) {
+      const seen = byEditor(input.seen);
+      const current = byEditor(
+        (
+          await tx
+            .select({
+              roleId: calendarEditors.roleId,
+              positionId: calendarEditors.positionId,
+              groupId: calendarEditors.groupId,
+              memberId: calendarEditors.memberId,
+            })
+            .from(calendarEditors)
+            .where(eq(calendarEditors.calendarId, calendar.id))
+        ).map((r) => ({
+          roleId: r.roleId ?? undefined,
+          positionId: r.positionId ?? undefined,
+          groupId: r.groupId ?? undefined,
+          memberId: r.memberId ?? undefined,
+        })),
+      );
+      // The page doesn't list a deleted group or position, so nobody could
+      // take one off. A removed member is listed, but can't edit anything
+      // anymore, so they go with the next change too.
+      const live = await stillInHq(tx, [...current.values()]);
+      for (const [key, e] of current) {
+        if (!e.roleId && !live.has(key)) current.delete(key);
+      }
+      for (const key of seen.keys()) {
+        if (chosenRows.has(key)) chosenRows.delete(key);
+        else current.delete(key);
+      }
+      // What's left was picked on this page.
+      for (const [key, row] of current) chosenRows.set(key, row);
+    }
+    const rows = [...chosenRows.values()];
     const ids = (key: "roleId" | "positionId" | "groupId" | "memberId") =>
       rows.flatMap((r) => r[key] ?? []);
     const [roleIds, positionIds, groupIds, memberIds] = [
@@ -722,7 +805,7 @@ export const subscribeCalendar = defineAction({
       id: z.uuid().optional(),
       googleId: z
         .string()
-        .max(254)
+        .max(254, ID_ERROR)
         .refine((v) => googleCalendarId(v) === v, ID_ERROR),
       // What the search showed; the first read sets both again.
       googleName: z.string().trim().max(300).optional(),
@@ -795,4 +878,111 @@ export const unsubscribeCalendar = defineAction({
     return { id: calendar.id, name: calendar.name };
   },
   audit: audit("Removed a subscribed calendar"),
+});
+
+// Sharing HQ's own calendars in Google.
+
+const SHARING = "calendar-sharing";
+const SHARE = "share-calendars";
+
+const shareInput = z.object({
+  calendarId: z.uuid(),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.email("Not an email address.").max(254, "Not an email address.")),
+});
+
+/**
+ * One of HQ's own calendars that the member can see. One they can't see
+ * answers as if it didn't exist, so nobody shares it with themselves.
+ */
+async function calendarToShare(db: Database, memberId: string, id: string) {
+  const access = await loadAccess(db, memberId);
+  const calendar = await getCalendar(db, id);
+  if (
+    !calendar ||
+    calendar.subscribed ||
+    !canSeeCalendar(access, { audience: calendar.audience })
+  ) {
+    throw new NotFound("That calendar");
+  }
+  return { access, calendar };
+}
+
+/** Queues a change to who a calendar is shared with, one at a time for each calendar. */
+async function changeSharing(
+  tx: Database,
+  memberId: string,
+  kind: typeof CALENDAR_SHARE_KIND | typeof CALENDAR_UNSHARE_KIND,
+  { calendarId, email }: z.output<typeof shareInput>,
+): Promise<Saved & { queued: boolean }> {
+  await tx
+    .select({ id: calendars.id })
+    .from(calendars)
+    .where(eq(calendars.id, calendarId))
+    .for("update");
+  const { calendar } = await calendarToShare(tx, memberId, calendarId);
+  if (!calendar.googleId) {
+    throw new InvalidInput("", "Google didn't share the calendar. Try again.");
+  }
+  const queued = await queueCalendarShare(tx, kind, calendar.id, email);
+  return { id: calendar.id, name: calendar.name, queued };
+}
+
+/** The audit entry, unless the same request was already waiting. */
+const auditQueued =
+  (summary: string) => (input: unknown, r: Saved & { queued: boolean }) =>
+    r.queued ? audit(summary)(input, r) : null;
+
+/** Shares a calendar with someone by email, in Google, who emails them a link. */
+export const shareCalendar = defineAction({
+  name: "calendars.share",
+  input: shareInput,
+  permission: SHARE,
+  feature: SHARING,
+  run: ({ tx, actor, input }) =>
+    changeSharing(tx, actor.memberId, CALENDAR_SHARE_KIND, input),
+  audit: auditQueued("Shared a calendar"),
+});
+
+/** Stops sharing a calendar with someone in Google. */
+export const unshareCalendar = defineAction({
+  name: "calendars.unshare",
+  input: shareInput,
+  permission: SHARE,
+  feature: SHARING,
+  run: ({ tx, actor, input }) =>
+    changeSharing(tx, actor.memberId, CALENDAR_UNSHARE_KIND, input),
+  audit: auditQueued("Stopped sharing a calendar"),
+});
+
+/**
+ * What the calendar's share screen shows: its public addresses, who it's
+ * shared with for people with "Share calendars", and whether HQ also adds the
+ * member's sign-ups to their Google Calendar. A calendar for some people has
+ * nothing to show anyone else.
+ */
+export const describeCalendarSharing = defineRead({
+  input: z.object({ calendarId: z.uuid() }),
+  permission: "any-member",
+  feature: SHARING,
+  run: async ({ db, actor, input }) => {
+    const { access, calendar } = await calendarToShare(
+      db,
+      actor.memberId,
+      input.calendarId,
+    );
+    const shares = can(access, SHARE);
+    const isPublic = calendar.audience === "everyone";
+    if (!isPublic && !shares) throw new NotFound("That calendar");
+    const adding = await addingSettings(db, actor.memberId);
+    return {
+      public: isPublic,
+      addresses: await calendarAddresses(db, calendar),
+      people: shares ? (await calendarSharing(db, calendar.id)).people : null,
+      adding: adding !== null && adding.on && !adding.stopped,
+    };
+  },
 });

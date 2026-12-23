@@ -19,6 +19,7 @@ export type MenuIcon =
   | "list-ordered"
   | "folder"
   | "megaphone"
+  | "newspaper"
   | "shopping-bag"
   | "inbox"
   | "calendar-clock"
@@ -102,11 +103,13 @@ export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
   "/groups",
 ]);
 
+type OrWith = { anyOf: readonly Permission[]; feature: Feature };
+
 type Entry = MenuItem & {
   /** Shown when the member has any of these. None: everyone. */
   anyOf?: readonly Permission[];
   /** Also shown for any of these permissions while this other feature is on. */
-  orWith?: { anyOf: readonly Permission[]; feature: Feature };
+  orWith?: OrWith | readonly OrWith[];
   /** Also shown to a calendar's editors, who make events on it. */
   orEditor?: true;
   adminOnly?: boolean;
@@ -209,9 +212,11 @@ export function buildMenu(
           (!e.anyOf ||
             e.anyOf.some(access.can) ||
             (!!e.orEditor && !!access.editsCalendars) ||
-            (!!e.orWith &&
-              access.isOn(e.orWith.feature) &&
-              e.orWith.anyOf.some(access.can)) ||
+            [e.orWith ?? []]
+              .flat()
+              .some(
+                (o) => access.isOn(o.feature) && o.anyOf.some(access.can),
+              ) ||
             (!!e.orBudgets && access.isOn("ledger") && !!access.seesBudgets)),
       )
       .map(({ label, href, icon }) => ({ label, href, icon })),
@@ -440,6 +445,9 @@ export function parentOf(
     pathname,
   );
   if (checkIn) return { label: "Event", href: checkIn[1]! };
+  // One member's answers to a task's form go back to the task's table.
+  const submission = /^(\/tasks\/[^/]+\/members)\/[^/]+$/.exec(pathname);
+  if (submission) return { label: "Who's done", href: submission[1]! };
   const parents = pages.filter(
     (p) => p.href !== "/" && pathname.startsWith(`${p.href}/`),
   );

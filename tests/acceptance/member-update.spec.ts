@@ -15,7 +15,21 @@ import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { grantOnly } from "./invitations-helpers";
 import { openTable, TABLE } from "./officer-table-helpers";
-import { csv, csvFile, main, next } from "./people-import-helpers";
+import {
+  csv,
+  chooseFile,
+  csvFile,
+  expectEmptyFirstStep,
+  expectHydrated,
+  expectSameDocument,
+  holdPageFetches,
+  main,
+  markDocument,
+  next,
+  pressAndAwaitReply,
+  pressRenewingSession,
+  queuedKindsFor,
+} from "./people-import-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -24,6 +38,8 @@ needsDatabase();
 const UPDATE = "/members/update";
 const NEW_PEOPLE = "New people from a spreadsheet";
 const FROM_LIST = "Update members from HQ's list";
+// The whole name, so members called "Importer" something are never matched.
+const IMPORT = /^Import$/;
 
 async function officerWith(...permissions: string[]) {
   const officer = await makeMember({
@@ -118,6 +134,146 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   expect(await phoneOf(member.id)).toBe("(619) 555-0142");
 });
 
+test("Confirm Back pressed on the changes while HQ is fetching the page again returns to choosing a file with the chosen file still there", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember({ lastName: `Returned${tag()}` });
+  const officer = await officerWith("manage-the-roster");
+  const fileName = `members-${tag()}.csv`;
+  await signIn(context, officer.email);
+  await page.goto(UPDATE);
+  await expectStep(page, 1, "Choose a file");
+  await page.locator('input[type="file"]').setInputFiles(
+    csvFile(
+      csv([
+        ["HQ ID", "Phone"],
+        [member.id, "(619) 555-0143"],
+      ]),
+      fileName,
+    ),
+  );
+  await expect(main(page).getByText(fileName)).toBeVisible();
+
+  await markDocument(page);
+  const release = await holdPageFetches(page, UPDATE);
+  await pressRenewingSession(page, UPDATE, "Check changes");
+  await expectStep(page, 2, "Check changes");
+  await next(page, "Back");
+  await release();
+
+  await expectStep(page, 1, "Choose a file");
+  // The page can still go wrong just after the held fetch is answered, so go
+  // round to the server once more: a reloaded page has no file to send.
+  await pressAndAwaitReply(page, UPDATE, "Check changes");
+  await expectStep(page, 2, "Check changes");
+  await expect(main(page)).toContainText("(619) 555-0143");
+  await expectSameDocument(page);
+  await next(page, "Back");
+  await expectStep(page, 1, "Choose a file");
+  await expect(main(page).getByText(fileName)).toBeVisible();
+  await shot(page, testInfo, "update members file kept");
+  expect(await phoneOf(member.id)).toBeNull();
+});
+
+test("Confirm Back after an update shows an empty first step, and a second file updated in the same visit sends its invitation too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  // One member for each file, neither with an email yet, so each new address
+  // sets off an invitation.
+  const fileFor = async (which: string) => {
+    const member = await makeMember({
+      lastName: `${which}${tag()}`,
+      email: null,
+    });
+    const name = `${which}-${tag()}.csv`;
+    const text = csv([
+      ["HQ ID", "Email"],
+      [member.id, `${which}-${tag()}@example.test`],
+    ]);
+    return { id: member.id, name, file: csvFile(text, name) };
+  };
+  const first = await fileFor("first");
+  const second = await fileFor("second");
+  const officer = await officerWith("manage-the-roster", "edit-member-details");
+  const updateFrom = async (file: ReturnType<typeof csvFile>) => {
+    await chooseFile(page, file);
+    await next(page, "Check changes");
+    await expectStep(page, 2, "Check changes");
+    await next(page, "Update 1 member");
+    await click(
+      page.getByRole("dialog").getByRole("button", { name: "Update 1 member" }),
+    );
+    await expect(main(page).getByText("1 member updated")).toBeVisible();
+  };
+  const expectEmailed = async (id: string) =>
+    expect(
+      await queuedKindsFor(id),
+      "the member's invitation is queued to be emailed",
+    ).toEqual(["invite-email-batch"]);
+
+  await signIn(context, officer.email);
+  await page.goto(UPDATE);
+  await expectStep(page, 1, "Choose a file");
+  await updateFrom(first.file);
+  await expectEmailed(first.id);
+
+  const empty = {
+    path: UPDATE,
+    steps: 3,
+    submit: "Check changes",
+    oldFile: first.name,
+  };
+  await page.goBack();
+  await expectEmptyFirstStep(page, empty);
+  await shot(page, testInfo, "update members back after done");
+  await page.goBack();
+  await expectEmptyFirstStep(page, empty);
+
+  await updateFrom(second.file);
+  await expectEmailed(second.id);
+});
+
+test("Confirm Forward to the changes of an update after a refresh shows the first step, ready for a file", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember({ lastName: `Refreshed${tag()}` });
+  const officer = await officerWith("manage-the-roster");
+  const fileName = `members-${tag()}.csv`;
+  await signIn(context, officer.email);
+  await page.goto(UPDATE);
+  await expectStep(page, 1, "Choose a file");
+  await chooseFile(
+    page,
+    csvFile(
+      csv([
+        ["HQ ID", "Phone"],
+        [member.id, "(619) 555-0144"],
+      ]),
+      fileName,
+    ),
+  );
+  await next(page, "Check changes");
+  await expectStep(page, 2, "Check changes");
+  await next(page, "Back");
+  await expectStep(page, 1, "Choose a file");
+
+  await page.reload();
+  await expectStep(page, 1, "Choose a file");
+  await expectHydrated(page.getByRole("button", { name: "Check changes" }));
+  await page.goForward();
+  await expectEmptyFirstStep(page, {
+    path: UPDATE,
+    steps: 3,
+    submit: "Check changes",
+    oldFile: fileName,
+  });
+  await shot(page, testInfo, "update members forward after refresh");
+});
+
 test("Confirm Membership's Import asks which kind for someone who may do both", async ({
   context,
   page,
@@ -129,7 +285,7 @@ test("Confirm Membership's Import asks which kind for someone who may do both", 
   await signIn(context, officer.email);
   await page.goto(TABLE);
 
-  await click(control(main(page), "Import"));
+  await click(control(main(page), IMPORT));
   const choice = (name: string) =>
     page
       .getByRole("menuitem", { name })
@@ -159,7 +315,7 @@ test("Confirm someone without Manage the roster is refused Update members from H
 
   // With only the other kind of import, the button goes straight there.
   await page.goto(TABLE);
-  await click(control(main(page), "Import"));
+  await click(control(main(page), IMPORT));
   await expect(page).toHaveURL(/\/members\/import$/);
 });
 
@@ -207,8 +363,14 @@ test("Confirm without JavaScript both import pages say importing needs JavaScrip
   for (const path of [UPDATE, "/members/import"]) {
     await page.goto(path);
     // Found by tag: text locators skip everything inside <noscript>.
-    const note = page.locator("noscript p");
-    await expect(note).toBeVisible();
+    // Every signed-in page also carries a note for content that never arrives.
+    // It stays off a page that did arrive, so the member reads only one.
+    await expect(page.locator("noscript p[data-never-arrived]")).toHaveCSS(
+      "display",
+      "none",
+    );
+    const note = page.locator("noscript p").filter({ visible: true });
+    await expect(note, "one note").toHaveCount(1);
     await expect(note).toContainText("Importing needs JavaScript.");
   }
   await shot(page, testInfo, "import needs javascript");

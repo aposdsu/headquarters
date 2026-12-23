@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { EarlyForm } from "@/components/early-form";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Toaster } from "@/components/ui/toaster";
-import { within15s } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import {
   daysIn,
   FieldByKind,
@@ -38,7 +39,12 @@ function useStep(nextPath: string) {
   const show = (found: Errors) => {
     setErrors(found);
     const first = Object.keys(found).find((id) => found[id]);
-    if (first) document.getElementById(first)?.focus();
+    const field = first && document.getElementById(first);
+    if (field) {
+      // Focus alone can leave it behind a phone's fixed button bar.
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    }
     return Boolean(first);
   };
 
@@ -90,16 +96,15 @@ function StepForm({
 }) {
   const router = useRouter();
   return (
-    <form
-      method="post"
+    <EarlyForm
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
-      {/* Placeholder copy. Saving needs JavaScript, so say so instead of
-          letting the button do nothing. */}
+      {/* Saving needs JavaScript, so say so instead of letting the button do
+          nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
           Joining HQ needs JavaScript. Turn it on in your browser to continue.
@@ -115,7 +120,7 @@ function StepForm({
         cancelLabel="Back"
       />
       <Toaster />
-    </form>
+    </EarlyForm>
   );
 }
 
@@ -193,7 +198,7 @@ export function AboutForm({ member }: { member: Member }) {
       {text("middleName", "Middle name", "additional-name", true)}
       {text("lastName", "Last name", "family-name")}
       {text("preferredFirstName", "Preferred first name", "nickname", true)}
-      <Field id="pronouns" label="Pronouns" optional error={errors.pronouns}>
+      <Field id="pronounChoice" label="Pronouns" optional>
         {(props) => (
           <select
             {...props}
@@ -204,7 +209,7 @@ export function AboutForm({ member }: { member: Member }) {
               if (PRONOUNS.includes(pronouns)) setPronouns("");
               clear("pronouns");
             }}
-            className={fieldClass(errors.pronouns)}
+            className={fieldClass()}
           >
             <option value="">Choose your pronouns</option>
             {PRONOUNS.map((p) => (
@@ -217,15 +222,18 @@ export function AboutForm({ member }: { member: Member }) {
         )}
       </Field>
       {choice === OTHER_PRONOUNS && (
-        <Field id="ownPronouns" label="Your pronouns">
+        <Field id="pronouns" label="Your pronouns" error={errors.pronouns}>
           {(props) => (
             <input
               {...props}
               value={pronouns}
-              onChange={(e) => setPronouns(e.target.value)}
+              onChange={(e) => {
+                setPronouns(e.target.value);
+                clear("pronouns");
+              }}
               placeholder="For example, ze/zir"
               autoComplete="off"
-              className={fieldClass()}
+              className={fieldClass(errors.pronouns)}
             />
           )}
         </Field>
@@ -236,15 +244,17 @@ export function AboutForm({ member }: { member: Member }) {
 
 export function ContactForm({
   member,
+  whoSees,
   last,
 }: {
   member: Member;
+  /** Who sees each, when it isn't every member. */
+  whoSees: { phone: string | null; email: string | null };
   /** There's no chapter step after this one. */
   last: boolean;
 }) {
   const { errors, clear, busy, save } = useStep("/welcome/details");
   const [phone, setPhone] = useState(member.phone);
-  const [email, setEmail] = useState(member.email);
   return (
     <StepForm
       submit={last ? "Go to HQ" : "Add chapter details"}
@@ -255,13 +265,17 @@ export function ContactForm({
           {
             // Placeholder copy, not yet worded by the designer.
             phone: need(phone, "Enter your phone number."),
-            email: need(email, "Enter your email."),
           },
-          () => contact({ phone, email }),
+          () => contact({ phone }),
         )
       }
     >
-      <Field id="phone" label="Phone" error={errors.phone}>
+      <Field
+        id="phone"
+        label="Phone"
+        hint={`${whoSees.phone ?? "Every member can see it"}.`}
+        error={errors.phone}
+      >
         {(props) => (
           <input
             {...props}
@@ -276,18 +290,18 @@ export function ContactForm({
           />
         )}
       </Field>
-      <Field id="email" label="Email" error={errors.email}>
+      <Field
+        id="email"
+        label="Email"
+        hint={`You sign in with this${whoSees.email ? `. ${whoSees.email}` : ", and every member can see it"}. You can change it later in Settings, under Account.`}
+      >
         {(props) => (
           <input
             {...props}
             type="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              clear("email");
-            }}
-            autoComplete="email"
-            className={fieldClass(errors.email)}
+            value={member.email}
+            disabled
+            className={cn(fieldClass(), "bg-canvas-subtle")}
           />
         )}
       </Field>

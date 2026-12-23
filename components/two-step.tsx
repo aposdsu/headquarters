@@ -3,12 +3,15 @@
 import { ChevronDown, KeyRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import { BackupCodes, CodeToCopy } from "@/components/codes";
 import { QrCode } from "@/components/qr-code";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { forgetMember } from "@/lib/leave";
+import { pushDeviceHeader } from "@/lib/push-device";
 import { postAuth } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
@@ -83,8 +86,16 @@ type Checked =
     };
 
 /** Checks a code with Better Auth. */
-export async function checkCode(path: string, code: string): Promise<Checked> {
-  const answer = await postAuth(path, { code: code.replace(/\s/g, "") });
+export async function checkCode(
+  path: string,
+  code: string,
+  headers?: Record<string, string>,
+): Promise<Checked> {
+  const answer = await postAuth(
+    path,
+    { code: code.replace(/\s/g, "") },
+    headers,
+  );
   if (answer.ok) return { ok: true };
   const general = failure(answer.status);
   if (general) return { ok: false, flash: general };
@@ -134,6 +145,19 @@ export type CodeMethods = {
 /** The way in a code step opens with. */
 export const firstMode = (methods: CodeMethods): CodeMode =>
   methods.app ? "app" : methods.email ? "email" : "backup";
+
+/**
+ * What a code that didn't work is told. HQ can't tell a used backup code from
+ * a mistyped one, so it never says a code was used: someone locked out would
+ * cross off a good one.
+ */
+export const wrongCodeText = (mode: CodeMode) =>
+  ({
+    app: WRONG_CODE,
+    backup:
+      "That code didn't work. Check it, or try another one: each works once.",
+    email: WRONG_EMAILED,
+  })[mode];
 
 /** The line under the code step's heading. */
 export function codeLine(mode: CodeMode, to?: string) {
@@ -215,14 +239,7 @@ export function CodeStep({
     onFlash(result.flash);
     if (result.codeExpired) setError(EXPIRED_EMAILED);
     if (result.wrong) {
-      // Better Auth doesn't say whether a backup code was used or mistyped.
-      setError(
-        backup
-          ? "That code has already been used."
-          : mode === "email"
-            ? WRONG_EMAILED
-            : WRONG_CODE,
-      );
+      setError(wrongCodeText(mode));
       setCode("");
     }
     input.current?.focus();
@@ -241,7 +258,7 @@ export function CodeStep({
 
   return (
     <>
-      <form method="post" onSubmit={verify} noValidate className={panelClass}>
+      <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         <CodeField
           label={backup ? "Backup code" : "Code"}
           backup={backup}
@@ -258,7 +275,7 @@ export function CodeStep({
         >
           Verify
         </Button>
-      </form>
+      </EarlyForm>
       <div className={cn("mt-4 flex flex-col items-center gap-2", TYPE.small)}>
         {mode === "email" &&
           (wait > 0 ? (
@@ -361,7 +378,8 @@ export function useSetupCode(
     event?.preventDefault();
     if (busy) return;
     setBusy(true);
-    const result = await checkCode(path, code);
+    // Finishing setup signs the other devices out. This one keeps push.
+    const result = await checkCode(path, code, await pushDeviceHeader());
     if (result.ok) {
       onVerified();
       return;
@@ -409,7 +427,7 @@ export function AuthenticatorSetup({
     onFlash,
   );
   return (
-    <form method="post" onSubmit={verify} noValidate className={panelClass}>
+    <EarlyForm onSubmit={verify} noValidate className={panelClass}>
       <AuthenticatorKey uri={uri} />
       <hr className="border-border-default" />
       <p>
@@ -424,7 +442,7 @@ export function AuthenticatorSetup({
       >
         Verify
       </Button>
-    </form>
+    </EarlyForm>
   );
 }
 
@@ -476,7 +494,7 @@ export function EmailedSetup({
   }, [send]);
   return (
     <>
-      <form method="post" onSubmit={verify} noValidate className={panelClass}>
+      <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         {field}
         <Button
           type="submit"
@@ -486,7 +504,7 @@ export function EmailedSetup({
         >
           Verify
         </Button>
-      </form>
+      </EarlyForm>
       <p className={cn("mt-4 text-center", TYPE.small)}>{link}</p>
     </>
   );
@@ -537,9 +555,10 @@ export function SignOutLink({
   onSignedOut: () => void;
 }) {
   async function signOut() {
-    const ended = await postAuth("/sign-out", {});
-    if (ended.ok) onSignedOut();
-    else onFlash(OFFLINE);
+    const ended = await postAuth("/sign-out", {}, await pushDeviceHeader());
+    if (!ended.ok) return onFlash(OFFLINE);
+    await forgetMember();
+    onSignedOut();
   }
   return (
     <p className={cn("mt-4 text-center", TYPE.small)}>

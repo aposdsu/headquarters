@@ -3,16 +3,18 @@ import { Suspense, type ReactNode } from "react";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
+import { dueDay, dueLabel, dueNow } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { dueLabel, getWhatIOwe, unpaid } from "@/server/dues";
+import { getWhatIOwe, leftOn, unpaid, type Charge } from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { getVenmoAccount, listUnpaidOrders } from "@/server/store";
+import { reportBlockError } from "@/server/home-block-errors";
 import {
   chargeMeta,
   DueLabel,
@@ -77,7 +79,8 @@ async function Owed() {
       listUnpaidOrders(db, actor, actor.memberId),
       getVenmoAccount(db),
     ]);
-  } catch {
+  } catch (error) {
+    reportBlockError(error);
     // Only this box failed: the rest of Home still works.
     return box(
       <li className="p-4">
@@ -96,21 +99,17 @@ async function Owed() {
       title: c.name,
       meta: (
         <>
-          <DueLabel dueOn={c.dueOn} today={today} />
-          {c.kind === "late-fee"
-            ? chargeMeta(c)
-            : c.dueOn
-              ? dueText(c.dueOn, today)
-              : `Added ${dayDate(c.addedOn)}`}
+          <DueLabel charge={c} today={today} />
+          {c.kind === "late-fee" ? chargeMeta(c, today) : dueText(c, today)}
         </>
       ),
-      amountCents: c.amountCents - c.paidCents,
+      amountCents: leftOn(c),
       href: "/owe",
     })),
     ...others.map((r) => ({ ...r, href: r.href ?? "/owe" })),
   ];
   const row =
-    "flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover";
+    "flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover focus-inside";
   return box(
     <>
       {rows.length === 0 && <MutedRow>You don&apos;t owe anything.</MutedRow>}
@@ -153,6 +152,9 @@ async function Owed() {
   );
 }
 
-/** The date after a due label, or "Due Fri, Mar 19" without one. */
-const dueText = (dueOn: string, today: string) =>
-  dueLabel(dueOn, today) ? dayDate(dueOn) : `Due ${dayDate(dueOn)}`;
+/** The date after a due label, "Due Fri, Mar 19" without one, or "Due now". */
+const dueText = (c: Charge, today: string) => {
+  if (dueNow(c, today)) return "Due now";
+  const day = dayDate(dueDay(c));
+  return dueLabel(dueDay(c), today) ? day : `Due ${day}`;
+};

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { formatTime, parseTime } from "@/lib/times";
 import { cn } from "@/lib/utils";
+import { ESCAPE_CLOSES_LIST } from "./dialog";
 import { fieldClass } from "./field";
 
 // Time picker: a text field that takes typing ("2pm", "14:30") or a choice
@@ -17,6 +18,9 @@ export const QUARTER_HOURS: TimeOption[] = Array.from(
   { length: 96 },
   (_, i) => ({ minutes: i * 15, label: formatTime(i * 15) }),
 );
+
+/** In pixels, as the list's `w-[200px]`. */
+const LIST_WIDTH = 200;
 
 export function TimePicker({
   id,
@@ -44,6 +48,9 @@ export function TimePicker({
   const text = typing ?? (value === null ? "" : formatTime(value));
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // Whether the list lines up with the field's right edge: it's wider than the
+  // field, so near the window's right edge it would widen the page.
+  const [fromRight, setFromRight] = useState(false);
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -54,10 +61,14 @@ export function TimePicker({
     },
   });
 
+  /** Opens the list at the time the field holds, and returns that row. */
   const show = () => {
     setOpen(true);
     const at = options.findIndex((o) => o.minutes === value);
     setActive(at);
+    const left = field.current?.getBoundingClientRect().left ?? 0;
+    setFromRight(left + LIST_WIDTH > document.documentElement.clientWidth);
+    return at;
   };
 
   // The chosen (or highlighted) time is scrolled into view.
@@ -110,7 +121,7 @@ export function TimePicker({
         value={text}
         onChange={(e) => {
           setTyping(e.target.value);
-          if (!open) setOpen(true);
+          if (!open) show();
         }}
         onFocus={show}
         onClick={() => !open && show()}
@@ -118,21 +129,28 @@ export function TimePicker({
           setOpen(false);
           read();
         }}
+        {...(open && ESCAPE_CLOSES_LIST)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             setOpen(false);
           } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            if (!open) setOpen(true);
-            const step = e.key === "ArrowDown" ? 1 : -1;
-            setActive((a) =>
-              Math.min(options.length - 1, Math.max(0, a + step)),
-            );
+            // Reopened, the list starts again from the time the field holds.
+            const from = open ? active : show();
+            const down = e.key === "ArrowDown";
+            let to = from + (down ? 1 : -1);
+            if (from < 0) {
+              // No row is the field's time, such as 2:07 PM: go to the row
+              // just after it, or just before it.
+              const before = options.filter((o) => o.minutes < (value ?? 0));
+              to = down ? before.length : before.length - 1;
+            }
+            setActive(Math.min(options.length - 1, Math.max(0, to)));
           } else if (e.key === "Enter") {
             e.preventDefault();
-            const typed = text.trim().toLowerCase();
+            const typed = typing?.trim().toLowerCase();
             const highlighted = options[active];
-            // A highlighted row wins only while the text is still its time.
+            // A highlighted row wins unless another time has been typed.
             if (
               open &&
               highlighted &&
@@ -153,7 +171,13 @@ export function TimePicker({
           ref={list}
           id={listId}
           role="listbox"
-          className="absolute top-full left-0 z-50 mt-1 max-h-[264px] w-[200px] overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay"
+          // A list that scrolls is a Tab stop of its own, and this one closes
+          // when its field loses focus, which would leave focus nowhere.
+          tabIndex={-1}
+          className={cn(
+            "absolute top-full z-50 mt-1 max-h-[264px] w-[200px] overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay",
+            fromRight ? "right-0" : "left-0",
+          )}
         >
           {options.map((o, i) => (
             <li

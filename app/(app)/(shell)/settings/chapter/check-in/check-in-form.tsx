@@ -14,7 +14,15 @@ import { saveCheckIn } from "../../actions";
 // Settings › Chapter › Check-in. Checkboxes, not switches: they save with
 // the form's "Save changes".
 
+// Placeholder copy, not yet worded by the designer.
+const FAILED = "Couldn't save your changes. Try again.";
 const NEAR: NearMeters[] = [100, 250, 500];
+/** Stored in meters, said in feet. */
+const NEAR_WORDS: Record<NearMeters, string> = {
+  100: "About 300 feet",
+  250: "About 800 feet",
+  500: "About 1,600 feet",
+};
 
 export function CheckInForm({ saved }: { saved: CheckInSettings }) {
   const [fields, setFields] = useState(saved);
@@ -30,13 +38,23 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
     if (saving) return;
     setSaving(true);
     try {
-      const result = await within15s(saveCheckIn(fields));
+      const changed = (Object.keys(fields) as (keyof CheckInSettings)[]).filter(
+        (key) => fields[key] !== kept[key],
+      );
+      const only = (from: CheckInSettings) =>
+        Object.fromEntries(changed.map((key) => [key, from[key]]));
+      const result = await within15s(
+        saveCheckIn({ ...only(fields), loaded: only(kept) }),
+      );
+      if (!result.ok && result.error === "invalid-input") {
+        toast.error(result.fieldErrors[""]?.[0] ?? FAILED);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       setKept(fields);
       toast.success("Saved.");
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+      toast.error(FAILED);
     } finally {
       setSaving(false);
     }
@@ -100,14 +118,17 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
         <Field
           id="check-in-near"
           label="How near counts"
-          hint="Phones indoors can be a few hundred meters off."
+          hint="Phones indoors can be up to 1,000 feet off."
         >
           {(props) => (
             <Select
               {...props}
               value={String(fields.nearMeters)}
               onChange={(v) => set("nearMeters", Number(v) as NearMeters)}
-              options={NEAR.map((m) => ({ value: String(m), label: `${m} m` }))}
+              options={NEAR.map((m) => ({
+                value: String(m),
+                label: NEAR_WORDS[m],
+              }))}
               className="md:w-[200px]"
             />
           )}

@@ -1,7 +1,11 @@
 "use server";
 
 import { refresh, updateTag } from "next/cache";
-import type { Action, ActionResult } from "@/server/actions/define";
+import {
+  lockLastAdminCheck,
+  type Action,
+  type ActionResult,
+} from "@/server/actions/define";
 import {
   changeChapterSettings,
   setChapterLogo,
@@ -14,6 +18,7 @@ import {
   deleteAccountType,
   editAccountType,
   moveAccountType,
+  readBuildsOnChange,
 } from "@/server/actions/account-types";
 import { setGraduationOrder } from "@/server/actions/graduation";
 import {
@@ -38,7 +43,7 @@ import {
 } from "@/server/actions/profile-fields";
 import { setVenmoAccount } from "@/server/actions/store";
 import { getDb } from "@/server/db";
-import { getTerm } from "@/server/terms";
+import { getTerm, listTerms } from "@/server/terms";
 import { isOn } from "@/server/features/check";
 import { deliverSoon } from "@/server/jobs/outbox";
 import { loadAccess } from "@/server/permissions/check";
@@ -124,6 +129,11 @@ export const editLink = async (input: unknown) => run(editMenuLink, input);
 export const moveLink = async (input: unknown) => run(moveMenuLink, input);
 export const removeLink = async (input: unknown) => run(removeMenuLink, input);
 
+/** A refused term save, with the terms as they are now when it's about one. */
+type TermSave<T> = ActionResult<T> & {
+  terms?: Awaited<ReturnType<typeof listTerms>>;
+};
+
 /**
  * Saves the term form. A new term is created; an existing one has its name
  * and current mark saved (change chapter settings) and its dates (change
@@ -135,8 +145,16 @@ export async function saveTerm(input: unknown) {
   const { termId, ...rest } = fields;
   const actor = await getRequestActor();
   const db = getDb();
+  // When someone else has made a term current since the page opened, the form
+  // asks about that term, so the refusal comes with the terms as they are now.
+  const withTerms = async <T>(result: ActionResult<T>): Promise<TermSave<T>> =>
+    !result.ok &&
+    result.error === "invalid-input" &&
+    result.fieldErrors.replaces
+      ? { ...result, terms: await listTerms(db) }
+      : result;
   if (termId === undefined) {
-    return createTerm(db, actor, rest);
+    return withTerms(await createTerm(db, actor, rest));
   }
   const before = typeof termId === "string" ? await getTerm(db, termId) : null;
   if (!before) return { ok: false, error: "not-found" } as const;
@@ -148,13 +166,21 @@ export async function saveTerm(input: unknown) {
         if (!r.ok) throw new Refused(r);
         return r;
       };
+      // Before the term's row, which saving the name locks: the change of
+      // dates takes them in this order, and two saves at once would otherwise
+      // each hold what the other waits for.
+      await lockLastAdminCheck(tx);
       let last: ActionResult<unknown> = { ok: true, data: null };
-      if (rest.name !== before.name || rest.isCurrent !== before.isCurrent) {
+      if (
+        rest.name !== before.name ||
+        (rest.isCurrent !== undefined && rest.isCurrent !== before.isCurrent)
+      ) {
         last = await step(
           updateTerm(tx, actor, {
             termId,
             name: rest.name,
             isCurrent: rest.isCurrent,
+            replaces: rest.replaces,
           }),
         );
       }
@@ -164,13 +190,14 @@ export async function saveTerm(input: unknown) {
             termId,
             startsOn: rest.startsOn,
             endsOn: rest.endsOn,
+            confirmed: rest.confirmed,
           }),
         );
       }
       return last;
     });
   } catch (error) {
-    if (error instanceof Refused) return error.result;
+    if (error instanceof Refused) return withTerms(error.result);
     throw error;
   }
   return saved;
@@ -184,6 +211,9 @@ export const addAccountType = async (input: unknown) =>
   run(createAccountType, input);
 export const changeAccountType = async (input: unknown) =>
   run(editAccountType, input);
+/** What the form's confirmation lists. Nothing is saved, so nothing refreshes. */
+export const previewBuildsOn = async (input: unknown) =>
+  readBuildsOnChange(getDb(), await getRequestActor(), input);
 export const moveType = async (input: unknown) => run(moveAccountType, input);
 export const saveGraduationOrder = async (input: unknown) =>
   run(setGraduationOrder, input);
@@ -218,6 +248,16 @@ export async function saveEvents(input: unknown) {
     chairCredit,
     closeTaskTo,
   } = (input ?? {}) as Record<string, unknown>;
+  // Only what the page changed, so what someone else changed since stays.
+  const rules = Object.fromEntries(
+    Object.entries({
+      chairsCanEditEvents,
+      cancelAfterStart,
+      closeNeedsApproval,
+      chairCredit,
+      closeTaskTo,
+    }).filter(([, value]) => value !== undefined),
+  );
   const db = getDb();
   const actor = await getRequestActor();
   if (
@@ -232,15 +272,10 @@ export async function saveEvents(input: unknown) {
       if (waitlist !== undefined) {
         await step(saveWaitlistSettings(tx, actor, waitlist));
       }
-      return step(
-        changeChapterSettings(tx, actor, {
-          chairsCanEditEvents,
-          cancelAfterStart,
-          closeNeedsApproval,
-          chairCredit,
-          closeTaskTo,
-        }),
-      );
+      if (Object.keys(rules).length === 0) {
+        return { ok: true, data: null } as const;
+      }
+      return step(changeChapterSettings(tx, actor, rules));
     });
   } catch (error) {
     if (error instanceof Refused) return error.result;

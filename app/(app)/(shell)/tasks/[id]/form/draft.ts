@@ -44,6 +44,7 @@ export type SectionDraft = {
   /** Its saved id, chosen here for a new one. */
   key: string;
   title: string;
+  description: string;
   /** NEXT, SUBMIT or a section's key. */
   next: string;
 };
@@ -54,6 +55,7 @@ export const newSection = (): SectionDraft => ({
   type: "section",
   key: crypto.randomUUID(),
   title: "",
+  description: "",
   next: NEXT,
 });
 
@@ -109,6 +111,7 @@ export function itemsOf(form: {
       type: "section" as const,
       key: s.id,
       title: s.title,
+      description: s.description,
       next: choice(s.nextSectionId, at),
     },
     ...questions.filter((q) => q.sectionId === s.id).map((q) => draft(q, at)),
@@ -152,11 +155,79 @@ export function formOf(items: Item[]) {
           return {
             id: s.key,
             title: s.title,
+            description: s.description,
             nextSectionId: to === SUBMIT ? null : to,
           };
         })
       : [],
     questions,
+  };
+}
+
+/** What tells a box apart from the others: a question's type and title. */
+export const itemName = (item: Item) =>
+  item.type === "question" && item.label.trim()
+    ? `${item.kind} ${item.label.trim()}`
+    : "";
+
+/**
+ * Boxes put together from two versions of a form: a section comes first, and
+ * what went to a section that's gone goes to the next one.
+ */
+export function mended(items: Item[]): Item[] {
+  const at = items.findIndex((x) => x.type === "section");
+  const first = at < 0 ? newSection() : items[at]!;
+  const ordered = [first, ...items.filter((x) => x !== first)];
+  const keys = new Set(sectionsOf(ordered).map((s) => s.key));
+  const there = (choice: string) =>
+    choice === SUBMIT || keys.has(choice) ? choice : NEXT;
+  return ordered.map((x) =>
+    x.type === "section"
+      ? { ...x, next: there(x.next) }
+      : {
+          ...x,
+          options: x.options.map((o) => ({ ...o, goTo: there(o.goTo) })),
+        },
+  );
+}
+
+export type PreviewOption = FormOption & { unfilled?: boolean };
+
+/**
+ * The boxes as members would see the form once saved: text trimmed and repeated
+ * options left out. An option not filled in yet is named by its place, and a
+ * question not saved yet goes by its box's key.
+ */
+export function previewOf(items: Item[]): {
+  sections: FormSection[];
+  questions: FormQuestion[];
+} {
+  const form = formOf(items);
+  const keys = questionsOf(items).map((q) => q.key);
+  return {
+    sections: form.sections.map((s) => ({
+      ...s,
+      title: s.title.trim(),
+      description: s.description.trim(),
+    })),
+    questions: form.questions.map((q, i) => ({
+      ...q,
+      id: keys[i]!,
+      label: q.label.trim(),
+      help: q.help.trim(),
+      options: [
+        ...new Map(
+          q.options
+            .map((o, at): PreviewOption => {
+              const label = o.label.trim();
+              return label
+                ? { ...o, label }
+                : { ...o, label: `Option ${at + 1}`, unfilled: true };
+            })
+            .map((o) => [o.label, o]),
+        ).values(),
+      ],
+    })),
   };
 }
 

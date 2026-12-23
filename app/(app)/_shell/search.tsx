@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchRow, SearchType } from "@/server/search";
 import { ICONS, useShell } from "./nav";
@@ -30,10 +31,11 @@ export const TYPES: readonly { type: SearchType; label: string }[] = [
   { type: "events", label: "Events" },
   { type: "pages", label: "Pages" },
   { type: "announcements", label: "Announcements" },
+  { type: "blog-posts", label: "Blog posts" },
 ];
 const ALL_TYPES = TYPES.map((t) => t.type);
 
-/** On to start: announcements only when asked. */
+/** On to start: announcements and blog posts only when asked. */
 const STARTING_TYPES: readonly SearchType[] = [
   "members",
   "groups",
@@ -41,11 +43,21 @@ const STARTING_TYPES: readonly SearchType[] = [
   "pages",
 ];
 
-/** The choices this member has: announcements only while they're switched on. */
+/** The choices this member has: only while the feature is switched on. */
 export function useSearchTypes() {
-  const { announcements } = useShell();
-  return TYPES.filter((t) => t.type !== "announcements" || announcements);
+  const { announcements, blog } = useShell();
+  return TYPES.filter(
+    (t) =>
+      (t.type !== "announcements" || announcements) &&
+      (t.type !== "blog-posts" || blog),
+  );
 }
+
+/** The types off to start, each as one result, for "1 blog post matches." */
+export const INCLUDE: Partial<Record<SearchType, string>> = {
+  announcements: "announcement",
+  "blog-posts": "blog post",
+};
 
 export const typeLabel = (type: SearchType) =>
   TYPES.find((t) => t.type === type)!.label;
@@ -66,6 +78,7 @@ export const useOpenSearch = () => use(OpenSearch);
 /** Holds Search for the shell, and opens it with / or Ctrl+K (⌘K). */
 export function SearchProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { noteOpener, onCloseAutoFocus } = useReturnFocus();
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -94,8 +107,10 @@ export function SearchProvider({ children }: { children: ReactNode }) {
             aria-describedby={undefined}
             // The field takes focus, not the first chip.
             onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={onCloseAutoFocus}
             className="fixed inset-0 z-50 flex flex-col bg-canvas md:inset-auto md:top-[15vh] md:left-[calc(50%+48px)] md:max-h-[70vh] md:w-[min(640px,calc(100vw-144px))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-default md:shadow-overlay lg:left-1/2 lg:w-[min(640px,calc(100vw-48px))]"
           >
+            {noteOpener}
             <Dialog.Title className="sr-only">Search</Dialog.Title>
             <SearchBox onDone={() => setOpen(false)} />
           </Dialog.Content>
@@ -334,7 +349,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
     );
   } else if (current && !options.length) {
     const wouldMatch = current.filter(
-      (g) => g.type === "announcements" && !types.includes(g.type) && g.total,
+      (g) => g.type in INCLUDE && !types.includes(g.type) && g.total,
     );
     body = (
       <>
@@ -345,14 +360,14 @@ function SearchBox({ onDone }: { onDone: () => void }) {
             className={cn("-mt-6 px-4 pb-6 text-center text-fg-muted", SMALL)}
           >
             {g.total === 1
-              ? "1 announcement matches."
-              : `${g.total} announcements match.`}{" "}
+              ? `1 ${INCLUDE[g.type]} matches.`
+              : `${g.total} ${INCLUDE[g.type]}s match.`}{" "}
             <button
               type="button"
               onClick={() => toggle(g.type)}
               className="text-link hover:underline"
             >
-              Include announcements
+              Include {INCLUDE[g.type]}s
             </button>
           </p>
         ))}

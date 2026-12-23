@@ -1,12 +1,15 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { expectNoDialog } from "./discard-helpers";
 import {
   END_MESSAGE,
   bell,
   closeFilter,
   comeBack,
+  earlierToday,
   filterButton,
   itemRows,
   kindBox,
@@ -17,6 +20,7 @@ import {
   noteMany,
   openFilter,
   openNotifications,
+  openSeededToday,
   pickDate,
   readStates,
   row,
@@ -30,8 +34,7 @@ import {
 // notifications" that applies them. "Kind" is a checkbox each with its count
 // ("Events and sign-ups · 3"), "Only" has "Needs something from me" and
 // "Important, banners and pop-ups", and "From" and "To" are Date pickers. The
-// Blog checkbox only shows while the blog is on and there's no blog switch
-// yet, so its presence isn't tested.
+// Blog checkbox only shows while the blog is on.
 
 needsDatabase();
 
@@ -39,8 +42,12 @@ const spot = ["accept-spot", "decline-spot"] as const;
 
 /** Nine notifications: 3 events, 2 tasks, 1 money, 3 announcements. */
 async function seed(m: Member) {
-  await note(m, { text: "Spot at Trivia.", ago: 60_000, actions: [...spot] });
-  await note(m, { text: "Beach cleanup moved.", ago: 120_000 });
+  await note(m, {
+    text: "Spot at Trivia.",
+    createdAt: earlierToday(1),
+    actions: [...spot],
+  });
+  await note(m, { text: "Beach cleanup moved.", createdAt: earlierToday(2) });
   await note(m, { text: "Yesterday's event.", createdAt: middayAgo(1) });
   const task = {
     category: "tasks",
@@ -50,16 +57,16 @@ async function seed(m: Member) {
   await note(m, {
     ...task,
     text: "Task A.",
-    ago: 180_000,
+    createdAt: earlierToday(3),
     actions: ["mark-done"],
   });
-  await note(m, { ...task, text: "Task B.", ago: 240_000 });
+  await note(m, { ...task, text: "Task B.", createdAt: earlierToday(4) });
   await note(m, {
     category: "money",
     kind: "dues",
     icon: "wallet",
     text: "Dues due.",
-    ago: 300_000,
+    createdAt: earlierToday(5),
   });
   const ann = {
     category: "announcements",
@@ -69,7 +76,7 @@ async function seed(m: Member) {
   await note(m, {
     ...ann,
     text: "Important announcement.",
-    ago: 360_000,
+    createdAt: earlierToday(6),
     announcement: {
       tone: null,
       priority: "important",
@@ -80,7 +87,7 @@ async function seed(m: Member) {
   await note(m, {
     ...ann,
     text: "Plain announcement.",
-    ago: 420_000,
+    createdAt: earlierToday(7),
     announcement: {
       tone: null,
       priority: "standard",
@@ -91,7 +98,7 @@ async function seed(m: Member) {
   await note(m, {
     ...ann,
     text: "Banner announcement.",
-    ago: 480_000,
+    createdAt: earlierToday(8),
     announcement: {
       tone: "warning",
       priority: "standard",
@@ -148,6 +155,7 @@ test("Confirm pressing Filter offers Kind with a count for each kind, Only with 
     await expect(kindBox(page, kind)).toHaveAccessibleName(count);
   for (const kind of ["Attendance and credit", "Members and access", "System"])
     await expect(kindBox(page, kind)).toBeVisible();
+  await expect(kindBox(page, "Blog")).toHaveCount(switchOn("blog") ? 1 : 0);
   await expect(
     page.getByRole("checkbox", { name: /^Needs something from me/ }),
   ).toBeVisible();
@@ -172,10 +180,7 @@ test("Confirm choosing a kind narrows the list, the Filter button counts the fil
   context,
   page,
 }) => {
-  const m = await makeMember();
-  await seed(m);
-  await signIn(context, m.email);
-  await openNotifications(page);
+  await openSeededToday(context, page, seed);
 
   await openFilter(page);
   await kindBox(page, "Tasks").check();
@@ -238,20 +243,24 @@ test("Confirm the Only choices narrow the list to rows that need something or ar
   await shot(page, info, "filter-two-on");
 });
 
-test("Confirm From and To dates narrow the list to those days", async ({
+test("Confirm From and To dates narrow the list to those days, and a phone's filter sheet with a date set closes on Escape without asking", async ({
   context,
   page,
 }) => {
-  const m = await makeMember();
-  await seed(m);
-  await signIn(context, m.email);
-  await openNotifications(page);
+  await openSeededToday(context, page, seed);
 
   await openFilter(page);
   await pickDate(page, "From", new Date());
   await closeFilter(page);
   await expect(row(page, "Yesterday's event.")).toHaveCount(0);
   await expect(row(page, "Spot at Trivia.")).toBeVisible();
+
+  // The panel applies as it goes, so it has nothing unsaved to ask about.
+  if (isPhone(page)) {
+    await openFilter(page);
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+  }
 
   await openFilter(page);
   await control(page, "Clear all").click();

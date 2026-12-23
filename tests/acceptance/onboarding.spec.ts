@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { sessions } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
+import { staticAppName } from "../../lib/reading-page.ts";
 import { markExpired } from "./invitations-helpers";
+import { expectGonePage, expectOnlyTitle } from "./title-helpers";
 import {
   PASSWORD,
   acceptInvitation,
@@ -30,6 +32,8 @@ import {
   test,
 } from "./onboarding-helpers";
 import { click, shot } from "./shell-helpers";
+import { clickReady } from "./events-calendar-helpers";
+import { expectGone, plantDrafts, signOut } from "./sign-out-helpers";
 
 // Accepting an invitation and onboarding, screens. The link is /invite/<token>;
 // onboarding is /welcome/about, /welcome/contact and /welcome/details, with
@@ -54,7 +58,7 @@ test("Confirm opening an invitation link and setting a password makes the person
 }, testInfo) => {
   const invited = await invitePerson();
   await checkBothModes(page, invited.link);
-  await expect(heading(page, /^Join .*HQ$/)).toBeVisible();
+  await expect(heading(page, /^Join .*App$/)).toBeVisible();
   await expect(page.getByText(invited.email)).toBeVisible();
   await expect(passwordField(page)).toHaveAccessibleDescription(/8/);
   await shot(page, testInfo, "invitation");
@@ -95,7 +99,7 @@ test("Confirm the invitation page refuses a password shorter than 8 or longer th
   await expectStep(page, "about");
 });
 
-test("Confirm onboarding asks for names and pronouns, then phone and email, saves them, and only then opens home", async ({
+test("Confirm onboarding asks for names and pronouns, then phone, saves them with the email left as invited, and only then opens home", async ({
   page,
 }, testInfo) => {
   const invited = await invitePerson();
@@ -104,7 +108,7 @@ test("Confirm onboarding asks for names and pronouns, then phone and email, save
 
   // No menu: only the app's name and a way out.
   const header = page.getByRole("banner");
-  await expect(header.getByText(/HQ$/)).toBeVisible();
+  await expect(header.getByText(/App$/)).toBeVisible();
   await expect(buttonOrLink(page, "Sign out")).toBeVisible();
   await expect(button(page, "Open menu")).toHaveCount(0);
   await expect(
@@ -148,9 +152,8 @@ test("Confirm onboarding asks for names and pronouns, then phone and email, save
     onboarding_step: 2,
   });
 
-  const contactEmail = `contact-${invited.email}`;
+  await expect(email(page)).toBeDisabled();
   await phone(page).fill("(619) 555-0134");
-  await email(page).fill(contactEmail);
   await shot(page, testInfo, "onboarding-contact");
   await click(button(page, "Go to HQ"));
 
@@ -159,7 +162,7 @@ test("Confirm onboarding asks for names and pronouns, then phone and email, save
   await shot(page, testInfo, "onboarding-done");
   expect(await memberState(invited.memberId)).toMatchObject({
     phone: "(619) 555-0134",
-    email: contactEmail,
+    email: invited.email,
     onboarding_step: null,
   });
   // Finished for good: home stays home.
@@ -167,7 +170,42 @@ test("Confirm onboarding asks for names and pronouns, then phone and email, save
   await expect(heading(page, "Home")).toBeVisible();
 });
 
-test("Confirm middle name, preferred first name and pronouns can be left empty, but onboarding won't continue while a first name, last name, phone or email is empty", async ({
+test("Confirm the Contact step shows the invited email read only, as the one to sign in with, and the new member can sign out and sign in with it", async ({
+  page,
+}, testInfo) => {
+  const invited = await invitePerson();
+  await acceptInvitation(page, invited.link);
+  await click(button(page, "Add contact details"));
+  await expectStep(page, "contact");
+
+  await expect(email(page)).toHaveAccessibleName("Email");
+  await expect(email(page)).toBeDisabled();
+  await expect(email(page)).toHaveValue(invited.email);
+  await expect(email(page)).toHaveAccessibleDescription(
+    "You sign in with this, and every member can see it. You can change it later in Settings, under Account.",
+  );
+  // The seed lets every member see phone numbers.
+  await expect(phone(page)).toHaveAccessibleDescription(
+    "Every member can see it.",
+  );
+  const shown = await email(page).inputValue();
+  await shot(page, testInfo, "onboarding-contact-email");
+
+  await phone(page).fill("(619) 555-0134");
+  await click(button(page, "Go to HQ"));
+  await expect(heading(page, "Home")).toBeVisible();
+  expect((await memberState(invited.memberId)).email).toBe(shown);
+
+  await signOut(page, "the account menu", invited.lastName);
+  // Signing out loads the screen afresh: what's typed before it's ready is lost.
+  await clickReady(page.getByLabel("Email"));
+  await page.getByLabel("Email").fill(shown);
+  await passwordField(page).fill(PASSWORD);
+  await click(button(page, "Sign in"));
+  await expect(heading(page, "Home")).toBeVisible();
+});
+
+test("Confirm middle name, preferred first name and pronouns can be left empty, but onboarding won't continue while a first name, last name or phone is empty", async ({
   page,
 }, testInfo) => {
   const invited = await invitePerson();
@@ -191,14 +229,9 @@ test("Confirm middle name, preferred first name and pronouns can be left empty, 
   await shot(page, testInfo, "onboarding-required-empty");
   await expectStep(page, "contact");
 
-  await phone(page).fill("(619) 555-0134");
-  await email(page).fill("");
-  await click(button(page, "Go to HQ"));
-  await expect(email(page)).toHaveAttribute("aria-invalid", "true");
-  await expectStep(page, "contact");
   expect((await memberState(invited.memberId)).onboarding_step).toBe(2);
 
-  await email(page).fill(invited.email);
+  await phone(page).fill("(619) 555-0134");
   await click(button(page, "Go to HQ"));
   await expect(heading(page, "Home")).toBeVisible();
   expect(await memberState(invited.memberId)).toMatchObject({
@@ -251,7 +284,9 @@ test("Confirm a member who signs out halfway through onboarding returns to the s
   expect((await memberState(invited.memberId)).pronouns).toBe("ze/zir");
 
   await click(buttonOrLink(page, "Sign out"));
-  await expect(heading(page, "Sign in to APO HQ")).toBeVisible();
+  await expect(heading(page, "Sign in to APO App")).toBeVisible();
+  // Signing out loads the screen afresh: what's typed before it's ready is lost.
+  await clickReady(page.getByLabel("Email"));
   await page.getByLabel("Email").fill(invited.email);
   await passwordField(page).fill(PASSWORD);
   await click(button(page, "Sign in"));
@@ -322,6 +357,40 @@ test("Confirm a used invitation link says it was already used and to ask an offi
   await expect(passwordField(page)).toHaveCount(0);
   await shot(page, testInfo, "invitation-used");
   await click(buttonOrLink(page, "Sign in"));
-  await expect(heading(page, "Sign in to APO HQ")).toBeVisible();
+  await expect(heading(page, "Sign in to APO App")).toBeVisible();
   expect(await accountsFor(invited.email)).toHaveLength(1);
+});
+
+test("Confirm signing out during onboarding removes the drafts already in the browser", async ({
+  page,
+}, testInfo) => {
+  const invited = await invitePerson();
+  await acceptInvitation(page, invited.link);
+  const typed = await plantDrafts(page, invited.memberId);
+
+  await click(buttonOrLink(page, "Sign out"));
+  await expect(heading(page, /^Sign in to /)).toBeVisible();
+  await shot(page, testInfo, "onboarding-signed-out");
+  await expectGone(page, typed);
+});
+
+test("Confirm an invitation link, open or unknown, and an onboarding step each have one tab title of their own", async ({
+  page,
+}) => {
+  // The invitation page goes by the built-in name, not the saved one.
+  const join = `Join ${staticAppName()}`;
+  await page.goto("/invite/nobody-made-this-link");
+  await expect(heading(page, EXPIRED)).toBeVisible();
+  await expectOnlyTitle(page, join);
+
+  const invited = await invitePerson();
+  await openLink(page, invited.link);
+  await expect(heading(page, join)).toBeVisible();
+  await expectOnlyTitle(page, join);
+
+  await acceptInvitation(page, invited.link);
+  await expectOnlyTitle(page, "About you");
+
+  await page.goto("/welcome/not-a-step");
+  await expectGonePage(page);
 });

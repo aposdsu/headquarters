@@ -56,6 +56,8 @@ const LABEL: Record<
 > = {
   bouncing: { text: "Email bounces", variant: "danger" },
   expired: { text: "Expired", variant: "attention" },
+  // Placeholder copy, not yet worded by the designer.
+  "not-sent": { text: "Not sent", variant: "attention" },
   "no-email": { text: "No email", variant: "default" },
   waiting: { text: "Waiting", variant: "default" },
   accepted: { text: "Accepted", variant: "success" },
@@ -159,7 +161,7 @@ export function InvitationsView({
         </Button>
       );
     }
-    if (item.state === "expired") {
+    if (item.state === "expired" || item.state === "not-sent") {
       return (
         <Button
           size="small"
@@ -332,6 +334,7 @@ export function InvitationsView({
                       </p>
                       {(item.state === "bouncing" ||
                         item.state === "expired" ||
+                        item.state === "not-sent" ||
                         item.state === "no-email") && (
                         <div className="mt-2">{action(item)}</div>
                       )}
@@ -341,7 +344,7 @@ export function InvitationsView({
                 ))}
               </ul>
 
-              <div className="relative hidden overflow-x-auto lg:block">
+              <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className={cn("text-fg-muted", TYPE.small)}>

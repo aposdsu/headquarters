@@ -38,7 +38,7 @@ window.DEMO = (function () {
     var keep = { size: S.size, theme: S.theme, role: S.role, route: S.route, params: S.params, stack: S.stack, navMini: S.navMini };
     S = fresh(); for (var k in keep) S[k] = keep[k];
     S.my = {}; D.events.forEach(function (e) { S.my[e.id] = e.my; });
-    D.events.concat(D.past).forEach(function (e) { knowTarget('event:' + e.id); }); // the set's events and links can be opened by address
+    D.events.concat(D.past).forEach(function (e) { knowTarget('event:' + e.id); }); (D.calOnly || []).forEach(function (e) { knowTarget('event:' + e.id); }); // the set's events and links can be opened by address
     D.links.forEach(function (l, i) { knowTarget('link' + i); });
     S.unread = window.TD ? TD.get('unread', 3) : 3;
     if (D.unread != null) S.unread = D.unread;
@@ -56,6 +56,7 @@ window.DEMO = (function () {
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Shared files: a folder two levels down', 'files:flyers'], ['Manage shared files', 'files-manage'], ['Meeting minutes on an event', 'meeting']]],
+    ['Messages (off at launch)', [['Messages', 'messages'], ['A chat', 'messages:jl'], ['Message reports', 'msg-reports'], ['A report', 'msg-report:r1']]],
     ['Announcements and the blog', [['Announcements', 'announcements'], ['Manage announcements', 'ann-manage'], ['New announcement', 'announcement-form'], ['Manage announcements: scheduled', 'ann-scheduled'], ['Pop-ups on opening HQ', 'mustread'], ['Search results page', 'search'], ['Blog: an author’s page', 'blog-author:jl'], ['Blog (built in milestone 4)', 'blog'], ['A blog post', 'blog-post:b1'], ['Write a post', 'blog-editor'], ['A post waiting for approval', 'blog-post:b7'], ['A post sent back', 'blog-editor:b9'], ['Chapter settings: Blog', 'ch-blog']]],
     ['Free time, setup', [['Free time', 'free-time'], ['Create event: when they’re free', 'event-heat'], ['Setup checklist', 'setup'], ['Admin home during setup', 'setup-home']]],
     ['Family tree', [['Family tree', 'family-tree'], ['Everyone in a family', 'family-members'], ['Manage families', 'families'], ['A family', 'family-form']]],
@@ -64,12 +65,12 @@ window.DEMO = (function () {
     ['Money', [['What I owe', 'owe'], ['Money: who owes what', 'money'], ['A member’s account', 'money-member'], ['Setting dues', 'money-dues-form'], ['Late fees', 'money-late-fees'], ['A budget', 'money-budget']]],
     ['Requirements, credit and tasks', [['Manage requirements', 'requirements'], ['New requirement', 'req-form'], ['Edit a requirement', 'req-form-edit'], ['One requirement: progress, credit, targets', 'req'], ['One member on a requirement', 'req-member'], ['Percentage targets', 'req-pct'], ['Chapter settings: Requirements', 'req-settings'], ['Requirements', 'tasks'], ['A task to tick off', 'task'], ['New task', 'task-new'], ['Who’s done (officers)', 'task-members'], ['Leaderboards', 'leaderboards']]],
     ['Members and access', [['Membership', 'members'], ['A member’s profile (officer)', 'profile:jl'], ['Edit someone’s profile', 'mprofile-edit'], ['Graduation order', 'stages'], ['Profile fields', 'profile-fields'], ['A profile field', 'profile-field'], ['Set a new password (after a reset)', 'reset-page'], ['Change sign-in email: the emails', 'email-change-mail'], ['Change sign-in email: the link', 'email-changed']]],
-    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Calendars', 'ch-calendars'], ['Chapter settings: New calendar', 'ch-calendar'], ['Chapter settings: Add subscribed calendar', 'ch-subscribe'], ['Chapter settings: Subscribed calendar', 'ch-subcal'], ['Chapter settings: Google connection', 'ch-google'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
+    ['Chapter and system admin', [['Chapter settings', 'chapter'], ['Chapter settings: General', 'ch-general'], ['Chapter settings: Menu', 'ch-menu'], ['Chapter settings: Terms', 'ch-terms'], ['Chapter settings: What carries over to a new term', 'ch-start'], ['Chapter settings: Account types', 'ch-types'], ['Chapter settings: Profile fields', 'profile-fields'],['Chapter settings: Calendars', 'ch-calendars'], ['Chapter settings: New calendar', 'ch-calendar'], ['Chapter settings: Add subscribed calendar', 'ch-subscribe'], ['Chapter settings: Subscribed calendar', 'ch-subcal'], ['Chapter settings: Google connection', 'ch-google'], ['Audit log', 'audit'], ['Help', 'help'], ['Report a bug', 'bug']]],
     ['System admin login', [['System page', 'sys:system'], ['Stored files', 'sys:files'], ['Admins', 'sys:admins'], ['Feature switches', 'sys:switches'], ['A feature switch', 'sys:fswitch:blog'], ['Settings', 'sys:sysset']]],
     ['APOonline features', [['New event: volunteering and extra credit (People)', 'event-form'], ['Event: Volunteer to chair', 'ev-volunteer'], ['Close event: chair and driver credit', 'close:p1'], ['Your settings: This week’s events', 'set-notifications'], ['The Sunday email', 'week-email'], ['Leaderboards: grouped by PNM class', 'lb-classes'], ['Groups and positions: empty positions', 'groups'], ['Assign positions', 'groups-assign'], ['Profile fields: National ID, Graduation class', 'profile-fields'], ['Edit profile', 'profile-edit']]]
   ];
   var PLACEHOLDER = {
-    link0: ['Chapter website', 'external-link'], link1: ['National APO site', 'external-link'], link2: ['Service hour form', 'external-link']
+    link0: ['Chapter website', 'external-link'], link1: ['Discord', 'external-link'], link2: ['Service hour form', 'external-link']
   };
   // A sidebar link (the chapter's own, from data.js or a test data set) opens the placeholder page with its name.
   function ph(r) { if (PLACEHOLDER[r]) return PLACEHOLDER[r]; var m = /^link(\d+)$/.exec(r); return m && D.links[+m[1]] ? [D.links[+m[1]], 'external-link'] : null; }
@@ -78,6 +79,8 @@ window.DEMO = (function () {
     var e = D.events.filter(function (x) { return x.id === id; })[0];
     var p = D.past.filter(function (x) { return x.id === id; })[0];
     if (p) return id === 'p1' ? (S.closed ? 'closed' : 'to-close') : 'closed';
+    var only = (D.calOnly || []).filter(function (x) { return x.id === id; })[0];
+    if (!e && only) return only.my === 'notopen' ? 'notopen' : 'none';
     if (!e) return null; // not in this test data set: the event page says it doesn't exist
     var my = S.my[id];
     if (S.loading === id) return 'loading';
@@ -89,14 +92,14 @@ window.DEMO = (function () {
   function evMerge(st, x, keepOverlay) { for (var k in x || {}) if (keepOverlay || k !== 'overlay') st[k] = x[k]; return st; }
   function screen() {
     var r = S.route, p = S.params, ov = S.overlay;
-    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, inSetup: !!D.inSetup };
+    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, msgs: S.msgs = S.msgs || /^(messages|msg-reports?)$/.test(r), dock: S.dock, navMini: S.navMini, inSetup: !!D.inSetup };
     var id = r, st = {};
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
       case 'home': st = evMerge({ order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }, S.rs.home); break; // + My progress's sort (S.rs.home.psort, pmenu)
-      case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' || ov === 'calmine' || ov === 'calfits' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto, sug: S.cal.sug }; break;
+      case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' || ov === 'calmine' || ov === 'calfits' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto, sug: S.cal.sug, gives: p.id || null }; break;
       case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]);
-        var evd = D.events.filter(function (x) { return x.id === p.id; })[0]; if (evd && evd.cancelled) st.cancelled = true; // an event's own state (test data: Edge cases)
+        var evd = D.events.concat(D.calOnly || []).filter(function (x) { return x.id === p.id; })[0]; if (evd && evd.cancelled) st.cancelled = true; // an event's own state (test data: Edge cases)
         break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'settings': st = { tf: S.set.tf, push: S.set.push, gc: S.gc !== 'none', rec: S.set.rec, google: S.set.google, flash: S.set.flash }; break;
@@ -105,13 +108,14 @@ window.DEMO = (function () {
       case 'set-codes': st = { ticked: S.set.ticked }; break;
       case 'set-tfsetup': st = { fresh: p.id === 'new' }; break;
       case 'set-notifications': st = { push: S.set.push, over: S.set.over }; break;
-      case 'set-privacy': st = { rec: S.set.rec }; break;
+      case 'set-privacy': st = evMerge({ rec: S.set.rec }, S.rs['set-privacy']); break;
       case 'unsubscribe': st = { state: S.set.unsub, kind: S.set.unsubKind }; break;
       case 'roster': st = evMerge({ tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }, S.rs.roster); break; // S.rs.roster: the List or Cards view (rs:roster:view)
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = evMerge({ overlay: ov === 'crop' ? 'crop' : null }, S.rs['profile-edit']); break; // + who-can-see menus (members.js)
       case 'notifications': st = evMerge({ read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.nt.snap }, S.rs.notifications); break; // snap: new this visit; S.rs: the filter (this visit only)
       case 'files': case 'files-manage': st = evMerge({ folder: p.id || '' }, S.rs[r], true); break; // comms.js draws them; files:<folder> opens a folder (Kingsley, 2026-12-09)
+      case 'messages': case 'msg-report': st = evMerge({}, S.rs[r], true); st.id = p.id; break; // messages.js: the list, or a conversation; one report
       case 'blog-post': st = evMerge({}, S.rs['blog-post'], true); st.id = p.id; break; // blog.js: one post (go() resets its state for another post)
       case 'blog-editor': st = evMerge({}, S.rs['blog-editor'], true); st.id = p.id || ''; break;
       case 'blog-author': st = evMerge({}, S.rs['blog-author'], true); st.id = p.id; break; // an author's page // a new post, or blog-editor:<id> to edit one
@@ -268,6 +272,7 @@ window.DEMO = (function () {
     if (r === 'bug') { S.overlay = 'bug'; S.rs.bug = S.rs.bug || {}; render(true); return; } // Report a bug opens over the page
     // The Calendar is part of Events now: old calendar links open Events, calview:<view> in that view.
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
+    if (r === 'events' && id === 'your-sign-ups') { S.cal.show = 'signed'; S.cal.view = 'list'; id = null; } // a progress row's "Signed up for enough", while behind
     if (r === 'calendar') { if (!S.cal.view || S.cal.view === 'list') S.cal.view = 'month'; r = 'events'; }
     // The jump list's Edit event (and its address): the event form, filled in.
     if (r === 'ev' && id === 'edit-form') { S.rs['event-form'] = { mode: 'edit' }; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); r = 'event-form'; id = null; }
@@ -277,10 +282,11 @@ window.DEMO = (function () {
     if (r === 'mustread') { S.mr = { i: 0 }; r = 'home'; } // the demo's "Pop-ups on opening HQ": home, with the pop-up window over it
     if (r === 'ann-scheduled') { S.rs['ann-manage'] = { tab: 'scheduled' }; r = 'ann-manage'; } // Manage announcements on its Scheduled tab
     if (r === 'search' && !S.rs.search) S.rs.search = { q: window.TD ? TD.get('search.q', 'an') : 'an' }; // the jump list's Search results page: a search to start from
+    if ((r === 'messages' || r === 'msg-report') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a conversation's own state
     if ((r === 'blog-post' || r === 'blog-editor') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a post's own state (an open menu, a dialog, the editor's fields)
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
     if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
-    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
+    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'ss-messages', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (opt.pop) S.stack.pop();
     else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
@@ -528,7 +534,7 @@ window.DEMO = (function () {
         if (hit) { hit.scrollIntoView({ block: 'center' }); var fc = hit.querySelector('input, textarea, [contenteditable], .inp.error, .inp, .ta') || hit; if (!/^(INPUT|TEXTAREA|BUTTON|A)$/.test(fc.tagName) && !fc.isContentEditable) fc.setAttribute('tabindex', '-1'); fc.focus(); }
         return;
       }
-      // Form edits: they're kept until the form's Save (the graduation order saves with its group's "Save changes").
+      // Form edits: they're kept until the form's Save (the graduation order saves as it changes).
       case 'dx-drop': x.drop.push(dxLab(el)); return;
       case 'dx-move': x.moves.push(dxLab(el)); return;
     }
@@ -565,6 +571,8 @@ window.DEMO = (function () {
       case 'pop-close': S.mr = null; break; // Close: every pop-up in the window is seen
       case 'pop-stay': return; // a click on the backdrop doesn't close the pop-up window
       case 'mr-got': S.mr = null; break;
+      // Messages (messages.js): msg:<command>[:<value>]
+      case 'msg': if (window.MSGS && window.MSGS.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // The chapter blog (blog.js): blog:<command>[:<value>]
       case 'blog': if (window.BLOG && window.BLOG.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // A row opens the details panel (tablet and desktop): panel:<page>:<row id>; Up and Down send the next row's.
@@ -684,7 +692,7 @@ window.DEMO = (function () {
         S.cal.date = window.CAL.step(cv, S.cal.date, k === 'calnext' ? 1 : -1); if (cv === 'month') S.cal.sel = window.CAL.selFor(S.cal.date);
         S.cal.early = false; S.cal.pop = S.cal.dayPop = null; break;
       }
-      case 'calshow': S.cal.show = v; S.cal.pop = S.cal.dayPop = null; break;
+      case 'calshow': S.cal.show = v; S.params = {}; S.cal.pop = S.cal.dayPop = null; break;
       case 'calearly': S.cal.early = true; break;
       case 'calsum': S.cal.sumHidden = !S.cal.sumHidden; break;
       case 'caltoday': S.cal.early = false; S.cal.date = window.CAL.TODAY; S.cal.sel = window.CAL.TODAY; S.cal.pop = S.cal.dayPop = null; break;
@@ -692,7 +700,7 @@ window.DEMO = (function () {
       case 'calcals': S.overlay = 'cals'; break;
       // Your sign-ups and Fits your free time (tablets): the button opens its list, again closes it; its Show on calendar chooses that Show and closes it.
       case 'callist': S.overlay = S.overlay === 'cal' + v ? null : 'cal' + v; break;
-      case 'callistshow': S.cal.show = v; S.cal.pop = S.cal.dayPop = null; S.overlay = null; break;
+      case 'callistshow': S.cal.show = v; S.params = {}; S.cal.pop = S.cal.dayPop = null; S.overlay = null; break;
       case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
       case 'calshowall': S.cal.hidden = []; break;
       case 'calclear': S.cal.hidden = []; S.cal.show = 'all'; break; // the filter panel's Clear all
@@ -905,6 +913,11 @@ window.DEMO = (function () {
     // #demo/<screen> opens that screen (a link, or Back and Forward); plain #demo shows the current one and names it.
     if (!fromHash()) { syncHash(true); render(true); }
   }
+  // Messages runs in an iframe (messages.html) and says when a link in it leaves Messages, or its small window closes.
+  window.addEventListener('message', function (e) {
+    var d = e.data && e.data.hqMessages, f = d && Array.prototype.filter.call(document.querySelectorAll('#device .ms-live'), function (x) { return x.contentWindow === e.source; })[0];
+    if (f && window.MSGS) window.MSGS.heard(d, S, { go: go, render: function () { render(true); } });
+  });
   function toolbar() {
     return U.segs([['Phone', 'smartphone'], ['Tablet', 'tablet'], ['Desktop', 'monitor']], ['phone', 'tablet', 'desktop'].indexOf(S.size), { act: 'demo-size', aria: 'Width', alwaysIcon: true });
   }

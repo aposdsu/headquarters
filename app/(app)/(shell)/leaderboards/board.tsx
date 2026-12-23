@@ -200,6 +200,8 @@ export function Board({
           </DialogPrimitive.Trigger>
           <DialogContent
             title="Filter the leaderboard"
+            // Each choice applies at once, so there's nothing to discard.
+            changed={false}
             footer={
               <div className="flex items-center gap-2">
                 <Button variant="invisible" className="w-auto!" onClick={clear}>
@@ -749,6 +751,9 @@ function ClassCombobox({
         <ul
           id="leaderboard-class-options"
           role="listbox"
+          // A list that scrolls is a Tab stop of its own, and this one closes
+          // when its field loses focus, which would leave focus nowhere.
+          tabIndex={-1}
           aria-label="PNM classes"
           className="mt-1 max-h-48 overflow-auto rounded-md border border-border-default bg-canvas p-1"
         >

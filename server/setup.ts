@@ -1,8 +1,15 @@
-import { count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, or } from "drizzle-orm";
 import { listAccountTypes } from "./account-types.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
-import { auditLog, chapterSettings, invitations, roles } from "./db/schema.ts";
+import {
+  auditLog,
+  chapterSettings,
+  grants,
+  invitations,
+  roles,
+} from "./db/schema.ts";
 import { listGroups, type GroupRow } from "./groups.ts";
 import { loadMemberNames } from "./members/name.ts";
 import {
@@ -10,7 +17,13 @@ import {
   PERMISSIONS,
   type Permission,
 } from "./permissions/list.ts";
-import { termForToday } from "./terms.ts";
+import { setupGaps, type Gap } from "./setup-gaps.ts";
+import { listTerms } from "./terms.ts";
+import {
+  includesDay,
+  noPermissionsToday,
+  officersTerm,
+} from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
@@ -42,12 +55,26 @@ export type SetupStep = {
   locked: boolean;
   /** What was set up, for a done step. */
   summary: string | null;
+  /** The Terms step's term to open and make current, while none is. */
+  unmarked?: Named;
+  /** Something to know about a done step, such as when it takes effect. */
+  note?: string;
 };
 
 export type SetupProgress = {
   steps: SetupStep[];
   /** `by` is the name of whoever finished, when HQ knows it. */
   finished: null | { at: Date; by: string | null };
+  /**
+   * The term the starting permissions are for, while it's still ahead: they
+   * wait for its first day.
+   */
+  startsLater: null | { name: string; startsOn: string };
+  /**
+   * Once setup is finished: what the executive board and the Treasurer can't
+   * do in this term and the next, for each term with something missing.
+   */
+  gaps: Gap[];
 };
 
 export type Named = { id: string; name: string };
@@ -113,6 +140,47 @@ export async function leaders(
   };
 }
 
+/**
+ * The term finishing setup gives the starting permissions for: the one today
+ * is in, or the next to start. Never one that's over, even when it's still
+ * marked current, since setup is finished once and nobody would ever get them.
+ */
+export async function startingTerm(db: Database) {
+  const { timeZone } = await getChapterSettings(db);
+  return officersTerm(await listTerms(db), chapterToday(timeZone));
+}
+
+/**
+ * The terms that the executive board, a position in it or the Treasurer has
+ * a role for: who finishing setup gives the starting roles to.
+ */
+async function termsWithRoles(
+  db: Database,
+  board: GroupRow | undefined,
+  treasurerId: string | undefined,
+): Promise<Set<string>> {
+  const positionIds = [
+    ...(board?.positions.map((p) => p.id) ?? []),
+    ...(treasurerId ? [treasurerId] : []),
+  ];
+  if (!board && !positionIds.length) return new Set();
+  const rows = await db
+    .selectDistinct({ termId: grants.termId })
+    .from(grants)
+    .where(
+      and(
+        eq(grants.needsApproval, false),
+        or(
+          board && eq(grants.groupId, board.id),
+          positionIds.length
+            ? inArray(grants.positionId, positionIds)
+            : undefined,
+        ),
+      ),
+    );
+  return new Set(rows.map((r) => r.termId));
+}
+
 /** Changes that count as an admin having looked over the roles. */
 const ROLE_CHANGES = [
   "roles.create",
@@ -127,7 +195,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     settings,
     savedName,
     finishedAt,
-    term,
+    terms,
     types,
     groups,
     [invited],
@@ -137,7 +205,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     getChapterSettings(db),
     row(db, "name"),
     row(db, FINISHED_ROW),
-    termForToday(db),
+    listTerms(db),
     listAccountTypes(db),
     listGroups(db, null),
     db.select({ n: count() }).from(invitations),
@@ -152,6 +220,54 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
   // The Testers group comes with HQ, so an empty one isn't the chapter's own.
   const own = groups.filter((g) => !g.isTesters || g.positions.length > 0);
   const positions = groups.reduce((n, g) => n + g.positions.length, 0);
+
+  const today = chapterToday(settings.timeZone);
+  const term = terms.find((t) => t.isCurrent);
+  // The term to make current while none is: the one that includes today, then
+  // the next to start, then the last one (the list is newest first).
+  const toMark = term
+    ? undefined
+    : (terms.filter((t) => t.endsOn >= today).at(-1) ?? terms[0]);
+  const note =
+    term &&
+    noPermissionsToday(
+      term,
+      terms.filter((t) => t !== term),
+      today,
+    );
+  // Before finishing, the term it would be for. After, the grants say which
+  // term has the roles: terms and their dates can have changed since.
+  let starting = officersTerm(terms, today);
+  let gaps: Gap[] = [];
+  if (finishedAt !== undefined) {
+    const withRoles = await termsWithRoles(
+      db,
+      groups.find((g) => g.isExecutiveBoard),
+      treasurer?.id,
+    );
+    gaps = await setupGaps(db, {
+      terms,
+      today,
+      groups,
+      treasurerId: treasurer?.id,
+      starting: startingPermissions(),
+    });
+    const finishedOn = formatChapterTime(
+      new Date(finishedAt),
+      settings.timeZone,
+      "yyyy-MM-dd",
+    );
+    // From the day it was finished on, the first term with roles is the one
+    // that got them, so a later break doesn't say they're still to start.
+    starting = officersTerm(
+      terms.filter((t) => withRoles.has(t.id)),
+      finishedOn,
+    );
+  }
+  const startsLater =
+    starting && starting.startsOn > today
+      ? { name: starting.name, startsOn: starting.startsOn }
+      : null;
 
   const step = (
     key: StepKey,
@@ -172,7 +288,12 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
         ? null
         : `${settings.name} · ${timeZoneSummary(settings.timeZone)}`,
     ),
-    step("terms", term ? `${term.name} · current` : null),
+    // The mark, not the dates: requirements are empty until a term has it.
+    {
+      ...step("terms", term ? `${term.name} · current` : null),
+      ...(toMark && { unmarked: { id: toMark.id, name: toMark.name } }),
+      ...(note && { note }),
+    },
     step(
       "account-types",
       types.length ? types.map((t) => t.name).join(", ") : null,
@@ -198,7 +319,9 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     }),
   ];
 
-  if (finishedAt === undefined) return { steps, finished: null };
+  if (finishedAt === undefined) {
+    return { steps, finished: null, startsLater, gaps };
+  }
   const [entry] = await db
     .select({ memberId: auditLog.actorMemberId })
     .from(auditLog)
@@ -208,7 +331,12 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
   const by = entry?.memberId
     ? (await loadMemberNames(db, [entry.memberId])).get(entry.memberId)?.name
     : undefined;
-  return { steps, finished: { at: new Date(finishedAt), by: by ?? null } };
+  return {
+    steps,
+    finished: { at: new Date(finishedAt), by: by ?? null },
+    startsLater,
+    gaps,
+  };
 }
 
 /**
@@ -262,6 +390,74 @@ function inWords(permissions: readonly Permission[]): string {
       return i === 0 ? label : label[0].toLowerCase() + label.slice(1);
     })
     .join(", ");
+}
+
+/** What finishing gives the executive board and the Treasurer. */
+function startingPermissions() {
+  const to = (who: "board" | "treasurer") =>
+    STARTING_ROLES.filter((r) => r.to === who).flatMap((r) => r.permissions);
+  return { board: to("board"), treasurer: to("treasurer") };
+}
+
+/** A term whose officers can't work yet, or this one with positions to fill. */
+export type TermToReady = {
+  id: string;
+  name: string;
+  startsOn: string;
+  started: boolean;
+  gap: Gap;
+  /** Positions nobody holds, by name: only in the term today is in. */
+  empty: string[];
+};
+
+/**
+ * What the home page asks officers to put right, once setup is finished (the
+ * caller checks): for the term today is in and each one that can't wait,
+ * soonest first.
+ */
+export async function termsToReady(db: Database): Promise<TermToReady[]> {
+  const [{ timeZone }, terms] = await Promise.all([
+    getChapterSettings(db),
+    listTerms(db),
+  ]);
+  const today = chapterToday(timeZone);
+  const running = terms.find((t) => includesDay(t, today));
+  const groups = await listGroups(db, running?.id ?? null);
+  const { treasurer } = await leaders(db, groups);
+  const gaps = await setupGaps(db, {
+    terms,
+    today,
+    groups,
+    treasurerId: treasurer?.id,
+    starting: startingPermissions(),
+    forHome: true,
+  });
+  const empty = running
+    ? groups.flatMap((g) =>
+        g.positions.filter((p) => !p.holderIds.length).map((p) => p.name),
+      )
+    : [];
+  return terms
+    .toSorted((a, b) => a.startsOn.localeCompare(b.startsOn))
+    .flatMap((term) => {
+      const gap = gaps.find((g) => g.id === term.id && g.soon);
+      const unfilled = term.id === running?.id ? empty : [];
+      if (!gap && !unfilled.length) return [];
+      return {
+        id: term.id,
+        name: term.name,
+        startsOn: term.startsOn,
+        started: term.startsOn <= today,
+        gap: gap ?? {
+          id: term.id,
+          name: term.name,
+          soon: true,
+          nobody: [],
+          missing: [],
+        },
+        empty: unfilled,
+      };
+    });
 }
 
 export type StartingGrant = { name: string; kind: string; what: string };

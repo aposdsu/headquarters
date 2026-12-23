@@ -30,6 +30,8 @@
 //         always read their own. Someone else's needs "set-requirements" or
 //         "add-credit-by-hand" (the officers who already open a
 //         requirement's pages); otherwise "forbidden". Switch off: "not-found".
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -480,5 +482,177 @@ describe("Events a member is signed up for", () => {
     // Only the event still on counts, and nothing was counted as credit.
     expect(await signedUp()).toBe(1 * H);
     expect((await w.rowFor(m.id, service.id)).term).toBe(0);
+  });
+});
+
+/**
+ * A member who owes 15h, with 8h counted halfway through the term (so on
+ * pace), and a way to sign them up for events. An event dated before
+ * September 11 has ended and isn't closed.
+ */
+async function eightOfFifteen(counted = 8 * H) {
+  const w = await world();
+  await w.insert(w.s.featureSwitches, { name: "events", state: "everyone" });
+  const service = await w.requirement({}, [w.term], 15 * H);
+  const m = await w.member();
+  await w.credit(service.id, m.id, counted);
+  const organiser = await w.grantedOnly("edit-all-calendars");
+  const actor = { memberId: organiser.id };
+  const events = await load("@root/server/actions/events.ts");
+  const signedUpFor = async (day: string, credit: string) => {
+    const r = await events.createEvent(w.db, actor, {
+      title: `Cleanup on September ${day}`,
+      starts: `2027-09-${day}T14:00`,
+      ends: `2027-09-${day}T18:00`,
+      organiserId: organiser.id,
+      attendCredit: [{ requirementId: service.id, credit }],
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    await w.insert(w.s.eventSignUps, { eventId: r.data.id, memberId: m.id });
+    return r.data.id as string;
+  };
+
+  /** The member's own row as their screens show it. */
+  const ownRow = async () => {
+    const { ProgressRows } = await load(
+      "@root/app/(app)/(shell)/requirements/progress-rows.tsx",
+    );
+    const html = renderToStaticMarkup(
+      createElement(
+        "ul",
+        null,
+        createElement(ProgressRows, {
+          rows: await w.progress(m.id),
+          own: true,
+        }),
+      ),
+    );
+    return {
+      // The text between the tags.
+      text: html
+        .split(/<[^>]*>/)
+        .join("")
+        .replace(/\s+/g, " "),
+      bar: /role="img" aria-label="([^"]*)"/.exec(html)?.[1],
+      // Each link's address and accessible name.
+      links: [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map((a) => ({
+        href: /href="([^"]*)"/.exec(a[1]!)?.[1],
+        name:
+          /aria-label="([^"]*)"/.exec(a[1]!)?.[1] ??
+          a[2]!.split(/<[^>]*>/).join(""),
+      })),
+    };
+  };
+
+  return { ...w, service, m, actor, signedUpFor, ownRow };
+}
+
+describe("Events that have ended and aren't closed", () => {
+  it("Confirm an ended event's hours wait to be counted, apart from those signed up for, until closing it makes them done", async () => {
+    const w = await eightOfFifteen();
+    const ended = await w.signedUpFor("09", "3h");
+    await w.signedUpFor("14", "2h");
+    const figures = async () => {
+      const row = await w.rowFor(w.m.id, w.service.id);
+      return {
+        term: row.term,
+        waiting: row.waiting,
+        signedUp: row.signedUp,
+        status: row.status,
+      };
+    };
+    expect(await figures()).toEqual({
+      term: 8 * H,
+      waiting: 3 * H,
+      signedUp: 2 * H,
+      status: "on-pace",
+    });
+
+    const closing = await load("@root/server/actions/closing.ts");
+    for (const r of [
+      await closing.saveDecisions(w.db, w.actor, {
+        eventId: ended,
+        decisions: [{ memberId: w.m.id, decision: "approved", drove: false }],
+      }),
+      await closing.closeEvent(w.db, w.actor, { eventId: ended }),
+    ]) {
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    expect(await figures()).toEqual({
+      term: 11 * H,
+      waiting: 0,
+      signedUp: 2 * H,
+      status: "on-pace",
+    });
+  });
+
+  it("Confirm the member's own row and its bar say what's waiting to be counted, before what's signed up", async () => {
+    const w = await eightOfFifteen();
+    await w.signedUpFor("09", "3h");
+    await w.signedUpFor("14", "2h");
+    const row = await w.ownRow();
+    expect(row.text).toContain(
+      "8h of 15h done · 3h waiting to be counted · 2h signed up",
+    );
+    expect(row.bar).toBe(
+      "53%, on pace, 3h waiting to be counted, 2h signed up",
+    );
+  });
+});
+
+describe("What's left to sign up for", () => {
+  it("Confirm it is measured against the whole term's amount, less what's done, waiting and signed up", async () => {
+    const w = await eightOfFifteen();
+    // On pace with 8h, and still 7h short of the term's 15h.
+    const before = await w.ownRow();
+    expect(before.text).toContain("7h more to sign up for");
+    expect(before.text).not.toContain("Signed up for enough");
+
+    await w.signedUpFor("09", "3h");
+    await w.signedUpFor("14", "2h");
+    const partly = await w.ownRow();
+    expect(partly.text).toContain("2h more to sign up for");
+    expect(partly.text).not.toContain("Signed up for enough");
+
+    await w.signedUpFor("15", "2h");
+    const enough = await w.ownRow();
+    expect(enough.text).toContain("Signed up for enough");
+    expect(enough.text).not.toContain("more to sign up for");
+  });
+});
+
+describe("The way from a progress row to more events", () => {
+  it("Confirm what's left to sign up for is a link to the events that give that requirement's credit, named with the requirement", async () => {
+    const w = await eightOfFifteen();
+    expect((await w.ownRow()).links).toEqual([
+      {
+        href: `/events?credit=${w.service.id}`,
+        name: "7h more to sign up for, Service",
+      },
+    ]);
+  });
+
+  it("Confirm Signed up for enough is a link to the member's sign-ups while behind, plain text on pace, and Done for this term is never a link", async () => {
+    const behind = await eightOfFifteen(1 * H);
+    for (const day of ["14", "15", "16"]) await behind.signedUpFor(day, "5h");
+    const row = await behind.ownRow();
+    expect(row.text).toContain("Signed up for enough");
+    expect(row.links).toEqual([
+      {
+        href: "/events?show=signed-up",
+        name: "Signed up for enough, Service",
+      },
+    ]);
+
+    const onPace = await eightOfFifteen();
+    await onPace.signedUpFor("14", "4h");
+    await onPace.signedUpFor("15", "4h");
+    const fine = await onPace.ownRow();
+    expect(fine.text).toContain("Signed up for enough");
+    expect(fine.links).toEqual([]);
+
+    const met = await (await eightOfFifteen(15 * H)).ownRow();
+    expect(met.text).toContain("Done for this term");
+    expect(met.links).toEqual([]);
   });
 });

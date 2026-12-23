@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fullAppName } from "../lib/app-name.ts";
 import {
   DOMAIN,
   DOMAIN_ERROR,
@@ -18,7 +19,7 @@ export const CLOSE_TASK_TO = [
 ] as const;
 
 export type ChapterSettings = {
-  /** Shown as "[name] HQ" (appName). */
+  /** Shown in the app's name (appName). */
   name: string;
   /** An IANA time zone, such as "America/New_York". Dates show in it. */
   timeZone: string;
@@ -181,9 +182,9 @@ export async function getChapterSettings(
   return settings;
 }
 
-/** The app's name: "[chapter name] HQ". */
+/** The app's name, from the chapter's name in settings. */
 export function appName(settings: Pick<ChapterSettings, "name">): string {
-  return `${settings.name} HQ`;
+  return fullAppName(settings.name);
 }
 
 // The text color on the chapter's color; in lib so the browser can use it too.

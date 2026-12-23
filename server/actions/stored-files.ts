@@ -1,5 +1,6 @@
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
+import { forgetImages } from "../blog/remove.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
   eventFiles,
@@ -86,7 +87,7 @@ const deleteRecords = defineSystemAction({
         throw new InvalidInput("fileIds", "Remove it from the profile.");
       }
       if (f.kind === "logo" && f.key === logoFileKey) {
-        throw new InvalidInput("fileIds", "Change it in Chapter settings.");
+        throw new InvalidInput("fileIds", "Change it in Settings.");
       }
     }
 
@@ -139,6 +140,7 @@ const deleteRecords = defineSystemAction({
       deleted.push({ id: `unrecorded:${row.key}`, name: row.key });
       objects.push({ bucket: row.bucket, key: row.key });
     }
+    await forgetImages(tx, files);
     return { count: deleted.length, bytes, deleted, objects };
   },
   audit: (_input, { deleted }) =>

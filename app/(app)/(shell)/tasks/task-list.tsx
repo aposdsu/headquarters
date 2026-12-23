@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronRight, CircleCheck, ListChecks, Zap } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  FileText,
+  ListChecks,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,12 +18,12 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { TaskState } from "@/server/tasks";
 import { tick, untick } from "./actions";
-import { STATE_LABEL } from "./state-label";
+import { ANSWERS_LABEL, STATE_LABEL } from "./state-label";
 
 // The Tasks section of Requirements: To do, Done and Closed, each a box of
 // task rows. A row's checkbox ticks the task off at once, with Undo; the rest
-// of the row opens the task. The dues task ticks itself off and a hand-over
-// is done on its own page, so neither row has a checkbox.
+// of the row opens the task. The dues task ticks itself off, and a hand-over
+// and a form are done on their own page, so none of them has a checkbox.
 
 export type TaskRowView = {
   id: string;
@@ -28,6 +35,10 @@ export type TaskRowView = {
   auto?: boolean;
   /** A position's hand-over, done on its page, so its row has no checkbox. */
   handOver?: boolean;
+  /** Done by a form, so its row has no checkbox. */
+  form?: boolean;
+  /** Where the form's answers stand once they're sent. */
+  answers?: "submitted" | "sent-back";
   /** Where the row goes when that isn't the task's own page. */
   href?: string;
 };
@@ -50,6 +61,40 @@ export function TaskTabs({
   tasks: Record<TabValue, TaskRowView[]>;
 }) {
   const [tab, setTab] = useState<TabValue>("todo");
+  return (
+    <>
+      <UnderlineTabs
+        label="Tasks"
+        tabs={[
+          { value: "todo", label: "To do", count: tasks.todo.length },
+          { value: "done", label: "Done", count: tasks.done.length },
+          { value: "closed", label: "Closed", count: tasks.closed.length },
+        ]}
+        value={tab}
+        onChange={setTab}
+        className="mb-4 border-b border-border-default"
+      />
+      <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
+        <TaskItems rows={tasks[tab]} empty={EMPTY[tab]} />
+      </ul>
+    </>
+  );
+}
+
+/**
+ * A list's task rows, or its one empty row. A row's checkbox ticks the task
+ * off or reopens it.
+ */
+export function TaskItems({
+  rows,
+  empty = EMPTY.todo,
+  halfWidth,
+}: {
+  rows: TaskRowView[];
+  empty?: string;
+  /** In one of two columns, where a tablet's is as narrow as a phone. */
+  halfWidth?: boolean;
+}) {
   // A tick shows at once; the page's fresh lists replace it once it's saved.
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
 
@@ -78,51 +123,37 @@ export function TaskTabs({
     });
   }
 
-  const rows = tasks[tab];
-  return (
-    <>
-      <UnderlineTabs
-        label="Tasks"
-        tabs={[
-          { value: "todo", label: "To do", count: tasks.todo.length },
-          { value: "done", label: "Done", count: tasks.done.length },
-          { value: "closed", label: "Closed", count: tasks.closed.length },
-        ]}
-        value={tab}
-        onChange={setTab}
-        className="mb-4 border-b border-border-default"
-      />
-      <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-        {rows.length === 0 ? (
-          <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
-            {EMPTY[tab]}
-          </li>
+  if (rows.length === 0) {
+    return (
+      <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
+        {empty}
+      </li>
+    );
+  }
+  return rows.map((t) => (
+    <TaskRow
+      key={t.id}
+      task={t}
+      href={t.href}
+      halfWidth={halfWidth}
+      lead={
+        t.auto ? (
+          <AutoLead done={t.state === "done"} />
+        ) : t.handOver ? (
+          <PageLead icon={ListChecks} done={t.state === "done"} />
+        ) : t.form ? (
+          <PageLead icon={FileText} done={t.state === "done"} />
         ) : (
-          rows.map((t) => (
-            <TaskRow
-              key={t.id}
-              task={t}
-              href={t.href}
-              lead={
-                t.auto ? (
-                  <AutoLead done={t.state === "done"} />
-                ) : t.handOver ? (
-                  <HandOverLead done={t.state === "done"} />
-                ) : (
-                  <Checkbox
-                    label={t.title}
-                    checked={ticked[t.id] ?? t.state === "done"}
-                    onCheckedChange={(done) => void change(t, done)}
-                    disabled={t.state === "closed"}
-                  />
-                )
-              }
-            />
-          ))
-        )}
-      </ul>
-    </>
-  );
+          <Checkbox
+            label={t.title}
+            checked={ticked[t.id] ?? t.state === "done"}
+            onCheckedChange={(done) => void change(t, done)}
+            disabled={t.state === "closed"}
+          />
+        )
+      }
+    />
+  ));
 }
 
 /** A task done automatically: its mark, or a check once it's done. */
@@ -139,14 +170,14 @@ function AutoLead({ done }: { done: boolean }) {
 }
 
 /**
- * A hand-over, done on its page: its mark, or a check once it's done. It's
- * decorative, since the row's metadata line says it in words.
+ * A hand-over or a form, done on its page: its mark, or a check once it's
+ * done. It's decorative, since the rest of the row says where it stands.
  */
-function HandOverLead({ done }: { done: boolean }) {
+function PageLead({ icon: Icon, done }: { icon: LucideIcon; done: boolean }) {
   return done ? (
     <CircleCheck aria-hidden className="size-4 text-done-fg" />
   ) : (
-    <ListChecks aria-hidden className="size-4 text-fg-muted" />
+    <Icon aria-hidden className="size-4 text-fg-muted" />
   );
 }
 
@@ -155,25 +186,37 @@ export function TaskRow({
   task,
   lead,
   href = `/tasks/${task.id}`,
+  halfWidth,
 }: {
   task: TaskRowView;
   lead: React.ReactNode;
   href?: string;
+  /** In one of two columns, where a tablet's is as narrow as a phone. */
+  halfWidth?: boolean;
 }) {
-  const label = STATE_LABEL[task.state];
+  const label =
+    task.answers && task.state !== "done" && task.state !== "closed"
+      ? ANSWERS_LABEL[task.answers]
+      : STATE_LABEL[task.state];
   const leadBox = (
     <span className="flex h-11 w-5 shrink-0 items-center justify-center lg:h-12">
       {lead}
     </span>
   );
-  const grid =
-    "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4 md:grid-cols-[minmax(0,1fr)_auto_auto]";
-  // One status label: on its own line under the metadata on phones, on the
-  // right from tablets up.
+  const grid = cn(
+    "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4",
+    halfWidth
+      ? "lg:grid-cols-[minmax(0,1fr)_auto_auto]"
+      : "md:grid-cols-[minmax(0,1fr)_auto_auto]",
+  );
+  // One status label: on its own line under the metadata where the row is
+  // narrow, otherwise on the right.
   const body = (
     <>
       <span className="col-start-1 row-start-1 min-w-0">
-        <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
+        <span className={cn("block wrap-anywhere", TYPE.itemTitle)}>
+          {task.title}
+        </span>
         <span className={cn("block text-fg-muted", TYPE.small)}>
           {task.meta}
         </span>
@@ -181,25 +224,35 @@ export function TaskRow({
       {label && (
         <StatusLabel
           variant={label.variant}
-          className="col-start-1 row-start-2 mt-2 justify-self-start md:col-start-2 md:row-start-1 md:mt-0"
+          className={cn(
+            "col-start-1 row-start-2 mt-2 justify-self-start",
+            halfWidth
+              ? "lg:col-start-2 lg:row-start-1 lg:mt-0"
+              : "md:col-start-2 md:row-start-1 md:mt-0",
+          )}
         >
           {label.text}
         </StatusLabel>
       )}
       <ChevronRight
         aria-hidden
-        className="col-start-2 row-span-2 row-start-1 size-4 text-fg-muted md:col-start-3 md:row-span-1"
+        className={cn(
+          "col-start-2 row-span-2 row-start-1 size-4 text-fg-muted",
+          halfWidth
+            ? "lg:col-start-3 lg:row-span-1"
+            : "md:col-start-3 md:row-span-1",
+        )}
       />
     </>
   );
-  // A hand-over's row has nothing to tick, so the whole row is one link.
-  if (task.handOver) {
+  // With nothing to tick, the whole row is one link.
+  if (task.handOver || task.form) {
     return (
       <li className="border-border-muted not-first:border-t">
         <Link
           href={href}
           prefetch={false}
-          className="flex items-start gap-3 pl-4 hover:bg-control-hover"
+          className="flex items-start gap-3 pl-4 focus-inside hover:bg-control-hover"
         >
           {leadBox}
           <span className={grid}>{body}</span>
@@ -213,7 +266,7 @@ export function TaskRow({
       <Link
         href={href}
         prefetch={false}
-        className={cn(grid, "hover:bg-control-hover")}
+        className={cn(grid, "focus-inside hover:bg-control-hover")}
       >
         {body}
       </Link>

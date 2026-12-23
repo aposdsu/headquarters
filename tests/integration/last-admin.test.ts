@@ -110,6 +110,7 @@ it("refuses to end the term early when that ends the only grant of Change permis
       termId: ids.term,
       startsOn: "2027-01-19",
       endsOn: "2027-02-01",
+      confirmed: true,
     }),
   ).toEqual(refusal);
   expect(await t.db.select().from(auditLog)).toEqual([]);

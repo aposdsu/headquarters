@@ -1,8 +1,9 @@
-// The maths and the canvas work behind cropping a profile photo. The crop is
-// a circle of diameter `d` (in screen pixels) over the photo; what's inside
-// it is saved. A crop is the photo's zoom (1 is just covering the circle,
-// 4 is four times that) and the point of the photo under the circle's centre,
-// in the photo's own pixels, so it survives the stage being resized.
+// The maths and the canvas work behind cropping a photo. The crop is a frame
+// `d` (in screen pixels) over the photo: a circle's diameter, or a rectangle's
+// size. What's inside it is saved. A crop is the photo's zoom (1 is just
+// covering the frame, 4 is four times that) and the point of the photo under
+// the frame's centre, in the photo's own pixels, so it survives the stage
+// being resized.
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 4;
@@ -16,25 +17,33 @@ export const PHOTO_QUALITY = 0.92;
 
 export type Crop = { zoom: number; cx: number; cy: number };
 export type Size = { width: number; height: number };
+/** A circle's diameter, or a rectangle's size, in screen pixels. */
+export type Frame = number | Size;
 
-/** Photo pixels to screen pixels: the photo just covers the circle at zoom 1. */
-export const scaleOf = (crop: Crop, photo: Size, d: number) =>
-  (d / Math.min(photo.width, photo.height)) * crop.zoom;
+const sizeOf = (d: Frame): Size =>
+  typeof d === "number" ? { width: d, height: d } : d;
 
-/** Keeps the zoom in range and the circle inside the photo, so no edge is empty. */
-export function clampCrop(crop: Crop, photo: Size, d: number): Crop {
+/** Photo pixels to screen pixels: the photo just covers the frame at zoom 1. */
+export function scaleOf(crop: Crop, photo: Size, d: Frame) {
+  const { width, height } = sizeOf(d);
+  return Math.max(width / photo.width, height / photo.height) * crop.zoom;
+}
+
+/** Keeps the zoom in range and the frame inside the photo, so no edge is empty. */
+export function clampCrop(crop: Crop, photo: Size, d: Frame): Crop {
   const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, crop.zoom));
-  const half = d / scaleOf({ ...crop, zoom }, photo, d) / 2;
-  const within = (v: number, side: number) =>
+  const scale = scaleOf({ ...crop, zoom }, photo, d);
+  const { width, height } = sizeOf(d);
+  const within = (v: number, side: number, half: number) =>
     Math.min(side - half, Math.max(half, v));
   return {
     zoom,
-    cx: within(crop.cx, photo.width),
-    cy: within(crop.cy, photo.height),
+    cx: within(crop.cx, photo.width, width / scale / 2),
+    cy: within(crop.cy, photo.height, height / scale / 2),
   };
 }
 
-/** Just covering the circle, centred. */
+/** Just covering the frame, centred. */
 export const startCrop = (photo: Size): Crop => ({
   zoom: MIN_ZOOM,
   cx: photo.width / 2,
@@ -47,7 +56,7 @@ export function moveBy(
   dx: number,
   dy: number,
   photo: Size,
-  d: number,
+  d: Frame,
 ): Crop {
   const scale = scaleOf(crop, photo, d);
   return clampCrop(
@@ -58,7 +67,7 @@ export function moveBy(
 }
 
 /**
- * Zooms to `zoom` around a point given in screen pixels from the circle's
+ * Zooms to `zoom` around a point given in screen pixels from the frame's
  * centre, so the part of the photo under that point stays under it.
  */
 export function zoomAround(
@@ -67,7 +76,7 @@ export function zoomAround(
   px: number,
   py: number,
   photo: Size,
-  d: number,
+  d: Frame,
 ): Crop {
   const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
   const before = scaleOf(crop, photo, d);
@@ -85,8 +94,17 @@ export function zoomAround(
 
 /** The square of the photo, in its own pixels, that's inside the circle. */
 export function squareInCircle(crop: Crop, photo: Size, d: number) {
-  const side = d / scaleOf(crop, photo, d);
-  return { x: crop.cx - side / 2, y: crop.cy - side / 2, side };
+  const { x, y, width: side } = areaInFrame(crop, photo, d);
+  return { x, y, side };
+}
+
+/** The part of the photo, in its own pixels, that's inside the frame. */
+export function areaInFrame(crop: Crop, photo: Size, d: Frame) {
+  const scale = scaleOf(crop, photo, d);
+  const frame = sizeOf(d);
+  const width = frame.width / scale;
+  const height = frame.height / scale;
+  return { x: crop.cx - width / 2, y: crop.cy - height / 2, width, height };
 }
 
 /**
@@ -100,13 +118,33 @@ export async function renderSquare(
   d: number,
   pixels: number,
 ): Promise<Blob> {
-  const { x, y, side } = squareInCircle(crop, bitmap, d);
+  return renderFrame(bitmap, crop, d, { width: pixels, height: pixels });
+}
+
+/** What's inside the frame drawn at `saved` size, as `renderSquare` does. */
+export async function renderFrame(
+  bitmap: ImageBitmap,
+  crop: Crop,
+  d: Frame,
+  saved: Size,
+): Promise<Blob> {
+  const { x, y, width, height } = areaInFrame(crop, bitmap, d);
   const canvas = document.createElement("canvas");
-  canvas.width = pixels;
-  canvas.height = pixels;
+  canvas.width = saved.width;
+  canvas.height = saved.height;
   const context = canvas.getContext("2d")!;
   context.imageSmoothingQuality = "high";
-  context.drawImage(bitmap, x, y, side, side, 0, 0, pixels, pixels);
+  context.drawImage(
+    bitmap,
+    x,
+    y,
+    width,
+    height,
+    0,
+    0,
+    saved.width,
+    saved.height,
+  );
   return new Promise((resolve, reject) =>
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error("The canvas made no photo."))),

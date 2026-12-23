@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   max,
+  or,
 } from "drizzle-orm";
 import {
   checkInClosesAt,
@@ -170,6 +171,8 @@ export type EventDetail = {
   signUps: SignUp[];
   /** Guests in the order they were added, those who answered "No" included. */
   guests: Guest[];
+  /** When guests' answers were last read from Google; null if never. */
+  guestAnswersReadAt: Date | null;
   /** Spots in use against the attendance limit: members signed up, and guests. */
   spotsTaken: number;
   /**
@@ -340,6 +343,7 @@ export async function getEvent(
     signedUpIds,
     // The table's check keeps the answer to the four words.
     guests: guests as Guest[],
+    guestAnswersReadAt: event.guestAnswersReadAt,
     spotsTaken: countSpots(
       signedUpIds.length,
       guests.map((g) => ({ declined: g.answer === "no" })),
@@ -402,6 +406,47 @@ export async function upcomingWithChairCredit(db: Database) {
     .from(events)
     .innerJoin(eventChairCredits, eq(eventChairCredits.eventId, events.id))
     .where(and(gt(events.startsAt, now()), countsTowardProgress))
+    .orderBy(asc(events.startsAt), asc(events.id));
+}
+
+/**
+ * The events still to come that the member is signed up for or waiting for a
+ * spot at, soonest first. One that has started is part of their history.
+ */
+export async function upcomingPlaces(
+  db: Database,
+  memberId: string,
+): Promise<{ id: string; title: string; startsAt: Date }[]> {
+  return db
+    .select({ id: events.id, title: events.title, startsAt: events.startsAt })
+    .from(events)
+    .where(
+      and(
+        gt(events.startsAt, now()),
+        countsTowardProgress,
+        or(
+          inArray(
+            events.id,
+            db
+              .select({ id: eventSignUps.eventId })
+              .from(eventSignUps)
+              .where(
+                and(
+                  eq(eventSignUps.memberId, memberId),
+                  isNull(eventSignUps.cancelledAt),
+                ),
+              ),
+          ),
+          inArray(
+            events.id,
+            db
+              .select({ id: eventWaitlist.eventId })
+              .from(eventWaitlist)
+              .where(eq(eventWaitlist.memberId, memberId)),
+          ),
+        ),
+      ),
+    )
     .orderBy(asc(events.startsAt), asc(events.id));
 }
 

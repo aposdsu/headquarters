@@ -25,7 +25,7 @@ export async function makePosition(options: {
   outgoing: Person[];
 }) {
   const t = tag();
-  const name = `Treasurer ${t}`;
+  const name = `Bookkeeper ${t}`;
   const group = await one(
     "insert into groups (name) values ($1) returning id",
     [`Hand-over ${t}`],

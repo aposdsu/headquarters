@@ -29,7 +29,7 @@ export type Person = { id: string; name: string; last: string; email: string };
 /** A test's own world: members of one account type, families and links. */
 export async function world() {
   const t = tag();
-  const type = await makeAccountType(`Tree type ${t}`);
+  const type = await makeAccountType(`Tree ${t}`);
 
   /** A member named "<first> <first>son<tag>", in the Fall 2026 PNM class unless told. */
   async function person(

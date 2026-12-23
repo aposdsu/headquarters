@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
@@ -9,11 +10,13 @@ import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getCalendarView } from "@/server/actions/calendar-view";
 import {
+  daysBetween,
   periodFor,
   viewEntries,
   type ViewName,
 } from "@/server/calendar-period";
 import { loadCalendarView, type Show } from "@/server/calendar-view";
+import { loadCreditEvents } from "@/server/credit-events";
 import { deliverSoon } from "@/server/jobs/outbox";
 import { queueStaleReads } from "@/server/subscribed-calendars";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -24,17 +27,21 @@ import { isOn } from "@/server/features/check";
 import { refreshBusyTimes } from "@/server/google/busy-times";
 import { can, editsACalendar } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import type { Requirement } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
+import { capFigure } from "../requirements/figures";
 import { EventsCalendar } from "./events-calendar";
 import { SummaryProvider, SummaryToggle } from "./summary-toggle";
 
 // The Events page: every chapter event the member can see, as a list or, with
 // `month-calendar` on, on a calendar (Day, Week and Month), with their own
 // Google events beside them, read from Google as they look. The view, the
-// period and Show are in the address; the view and Show are remembered.
+// period and Show are in the address; the view and Show are remembered. With a
+// requirement in the address, it's the list of the events the member can still
+// sign up for that give its credit, and nothing is remembered.
 export const instant = false;
 
-type Params = { view?: string; date?: string; show?: string };
+type Params = { view?: string; date?: string; show?: string; credit?: string };
 type Props = { searchParams: Promise<Params> };
 
 const VIEWS: readonly ViewName[] = ["list", "day", "week", "month"];
@@ -57,6 +64,11 @@ export default async function EventsPage({ searchParams }: Props) {
   // Without calendar reading the column has no free time box.
   const reading =
     !!access && column && (await isOn(getDb(), "calendar-reading", access));
+  // Without month views there is only the list; with them, an address that
+  // names no view waits for the browser to open the member's last one.
+  const params = column ? await searchParams : null;
+  const asked =
+    params && !params.credit ? VIEWS.find((v) => v === params.view) : "list";
   return (
     <SummaryProvider hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}>
       <Page
@@ -84,6 +96,24 @@ export default async function EventsPage({ searchParams }: Props) {
           )
         }
       >
+        {/* Outside the Suspense: what streams in needs a script to appear. */}
+        <noscript>
+          <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+            {asked === "list" ? (
+              "Changing the view or date, filtering and showing earlier days need JavaScript. Turn it on in your browser to use them."
+            ) : (
+              <>
+                {asked
+                  ? "Changing the view or date and filtering need JavaScript. Turn it on in your browser to use them, or"
+                  : "The calendar needs JavaScript. Turn it on in your browser, or"}{" "}
+                <Link href="/events?view=list" className="text-link underline">
+                  see events in a list
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        </noscript>
         <Suspense fallback={<ListSkeleton />}>
           <EventsBody searchParams={searchParams} />
         </Suspense>
@@ -108,6 +138,19 @@ function ListSkeleton() {
   );
 }
 
+/** "May 14", for a day written "2027-05-14". */
+const shortDay = (day: string) =>
+  formatChapterTime(new Date(`${day}T00:00:00Z`), "UTC", "MMM d");
+
+/** How an officer could add its credit, where no event gives it; null when they can't. */
+function handCreditLine(r: Requirement): string | null {
+  // A percentage counts events attended, never credit.
+  if (r.blockHandCredit || r.kind === "percentage") return null;
+  const upTo =
+    r.cap === null ? "" : `, up to ${capFigure(r.kind, r.cap)} this term`;
+  return `An officer can also add credit for ${r.name.toLocaleLowerCase()} outside the chapter${upTo}.`;
+}
+
 async function EventsBody({ searchParams }: Props) {
   await connection();
   const db = getDb();
@@ -125,10 +168,20 @@ async function EventsBody({ searchParams }: Props) {
   // page lists only the member's own Google events.
   const chapter = await isOn(db, "events", access);
 
+  // One requirement's events. A requirement they don't owe, or any while its
+  // switch or Events is off, opens Events as they left it.
+  const credit =
+    typeof params.credit === "string" &&
+    chapter &&
+    (await isOn(db, "requirements", access))
+      ? await loadCreditEvents(db, access, params.credit)
+      : null;
+  if (params.credit && !credit) redirect("/events");
+
   // Without a view in the address the browser picks the member's last one
   // for its kind of screen.
   const asked = VIEWS.find((v) => v === params.view);
-  const view: ViewName = months ? (asked ?? "list") : "list";
+  const view: ViewName = months && !credit ? (asked ?? "list") : "list";
   const remembered = months
     ? {
         phone: await getCalendarView(db, access.memberId, "phone"),
@@ -140,13 +193,22 @@ async function EventsBody({ searchParams }: Props) {
     SHOWS[jar.get(SHOW_COOKIE)?.value ?? ""] ??
     "all";
   // Fits your free time reads the member's Google Calendar.
-  const show: Show = wanted === "fits" && !reading ? "all" : wanted;
-  const date = isCalendarDate(params.date ?? "") ? params.date! : today;
-  const period = periodFor(view, date, timeZone);
+  const show: Show = credit || (wanted === "fits" && !reading) ? "all" : wanted;
+  const date =
+    credit || !isCalendarDate(params.date ?? "") ? today : params.date!;
+  const period = credit
+    ? {
+        from: credit.from,
+        to: credit.to,
+        title: `${credit.firstDay === today ? "Today" : shortDay(credit.firstDay)} to ${shortDay(credit.lastDay)}`,
+        days: daysBetween(credit.firstDay, credit.lastDay),
+      }
+    : periodFor(view, date, timeZone);
   const data = await loadCalendarView(db, access.memberId, {
     from: period.from,
     to: period.to,
     show,
+    only: credit?.eventIds,
   });
 
   // Opening Events is using HQ: keep the busy times behind the free-time heat
@@ -165,6 +227,8 @@ async function EventsBody({ searchParams }: Props) {
     });
   }
 
+  const sharingOn = await isOn(db, "calendar-sharing", access);
+  const canShare = can(access, "share-calendars");
   const colorable = (requirementId: boolean) =>
     months &&
     can(access, requirementId ? "set-requirements" : "manage-calendars");
@@ -174,7 +238,13 @@ async function EventsBody({ searchParams }: Props) {
   return (
     <EventsCalendar
       view={view}
-      chooseView={months && !asked ? remembered : null}
+      chooseView={months && !asked && !credit ? remembered : null}
+      credit={
+        credit && {
+          name: credit.requirement.name,
+          byHand: handCreditLine(credit.requirement),
+        }
+      }
       months={months}
       reading={reading}
       date={date}
@@ -195,12 +265,19 @@ async function EventsBody({ searchParams }: Props) {
             ? viewEntries(data.lists.fits, timeZone)
             : null,
       }}
+      askFirstHint={data.askFirstHint}
       calendars={data.calendars.map((c) => ({
         id: c.id,
         name: c.name,
         color: c.color,
         hidden: c.hidden,
         canColor: colorable(requirementCalendars.has(c.id)),
+        // One for some people has no public address, so its share screen has
+        // something only for people who can share it.
+        sharing:
+          sharingOn && !c.subscribed && (c.forEveryone || canShare)
+            ? { canShare }
+            : null,
         subscribed: c.subscribed,
       }))}
       google={data.google}

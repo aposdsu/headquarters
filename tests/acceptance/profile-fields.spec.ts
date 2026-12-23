@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -19,6 +19,7 @@ import {
   makeBoardOfficer,
   makeField,
   profileBody,
+  uncovered,
 } from "./profile-fields-helpers";
 
 // Profile fields, screens: the settings list and form, how fields show on
@@ -330,18 +331,30 @@ test("Confirm a field the chapter decides has no select on Edit profile and says
   ).toBeVisible();
 });
 
-test("Confirm a member edits a field they may edit and it is saved and audited, while a field only officers edit is disabled for them and open to an officer who manages the roster", async ({
+test("Confirm a member edits a field they may edit and it is saved and audited, while a field only officers edit is disabled for them and open to an officer who manages the roster, and a long-text field shows all 3 of its lines", async ({
   context,
   page,
 }) => {
   const t = tag();
   const free = await makeField("Free");
   const locked = await makeField("Locked", { whoEdits: "only-officers" });
+  const long = await makeField("Story", { kind: "paragraph" });
   const me = await makeMember({ lastName: `Editor${t}`, signIn: true });
   const roster = await makeOfficer(`Keeper${t}`);
 
   await signIn(context, me.email);
   await page.goto(editPath(me.id));
+  const box = page.getByRole("textbox", { name: long.name, exact: true });
+  // Every line shows, with nothing to scroll inside the box.
+  await box.fill("One\nTwo\nThree");
+  const heights = await box.evaluate(({ scrollHeight, clientHeight }) => ({
+    scrollHeight,
+    clientHeight,
+  }));
+  expect(
+    heights.scrollHeight,
+    `3 lines take ${heights.scrollHeight}px and the box shows ${heights.clientHeight}px`,
+  ).toBeLessThanOrEqual(heights.clientHeight);
   await page
     .getByRole("textbox", { name: free.name, exact: true })
     .fill(`edited-${t}`);
@@ -392,4 +405,97 @@ test("Confirm nobody can edit Registered on APOonline or Last signed in to APOon
     await page.goto(profilePath(me.id));
     expect(await bodyText(page)).not.toMatch(/APOonline ID/i);
   }
+});
+
+test("Confirm a member who saves a too-long answer from a field hidden behind the Save changes bar on Edit profile is brought to the field and its message, with what they typed kept", async ({
+  context,
+  page,
+}, testInfo) => {
+  const field = await makeField("Motto");
+  const me = await makeMember({ lastName: `Long${tag()}`, signIn: true });
+  const typed = "a".repeat(2001);
+
+  await signIn(context, me.email);
+  await page.goto(editPath(me.id));
+  const input = page.getByRole("textbox", { name: field.name, exact: true });
+  await input.fill(typed);
+  // The field goes to the very bottom of the window: still inside it, so
+  // focusing it alone doesn't scroll, but under the bars fixed there on phones.
+  // Scrolled by distance, as a member scrolls by hand: scrollIntoView would
+  // stop above the bars, which the page's scroll padding leaves room for.
+  await input.evaluate((el) =>
+    window.scrollBy({
+      top: el.getBoundingClientRect().bottom - window.innerHeight,
+      behavior: "instant",
+    }),
+  );
+  if (isPhone(page)) {
+    await expect
+      .poll(
+        () =>
+          input.evaluate((el) =>
+            Math.abs(el.getBoundingClientRect().bottom - window.innerHeight),
+          ),
+        { message: "the field is at the bottom of the window" },
+      )
+      .toBeLessThanOrEqual(1);
+    expect(await uncovered(input), "hidden before saving").toBe(false);
+  }
+  await click(page.getByRole("button", { name: /^Save/ }));
+
+  const message = page.getByText("Keep it to 200 characters or fewer.");
+  await expect(message).toBeVisible();
+  await expect
+    .poll(() => uncovered(message), { message: "the message is on screen" })
+    .toBe(true);
+  expect(await uncovered(input), "the field is on screen").toBe(true);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(typed);
+  await shot(page, testInfo, "edit-profile-too-long");
+});
+
+test("Confirm half a birthday, or a preferred first name or own pronouns that are too long, saved from the bottom of Edit profile, brings the member to that box and its message", async ({
+  context,
+  page,
+}) => {
+  const me = await makeMember({ lastName: `Half${tag()}`, signIn: true });
+  await signIn(context, me.email);
+  await page.goto(editPath(me.id));
+
+  /** Saves from the foot of the page and expects to be taken to the refusal. */
+  async function refusedFromBelow(box: Locator, text: string) {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    if (isPhone(page)) await expect(box).not.toBeInViewport();
+    await click(page.getByRole("button", { name: /^Save/ }));
+    await expect(box).toBeFocused();
+    const message = page.getByText(text);
+    await expect
+      .poll(() => uncovered(message), { message: `"${text}" is on screen` })
+      .toBe(true);
+    expect(await uncovered(box), "the box is on screen").toBe(true);
+  }
+
+  // A month with no day.
+  const month = page.getByLabel("Month", { exact: true });
+  await month.selectOption({ index: 3 });
+  const chosen = await month.inputValue();
+  await refusedFromBelow(month, "Choose both the month and the day.");
+  await expect(month).toHaveValue(chosen);
+
+  await month.selectOption({ index: 0 });
+  const preferred = page.getByLabel(/^Preferred first name/);
+  const typed = "a".repeat(51);
+  await preferred.fill(typed);
+  await refusedFromBelow(
+    preferred,
+    "Keep the preferred first name to 50 characters or fewer.",
+  );
+  await expect(preferred).toHaveValue(typed);
+
+  await preferred.fill("");
+  await page.getByLabel(/^Pronouns/).selectOption({ label: "Something else" });
+  const own = page.getByLabel(/^Your pronouns/);
+  await own.fill("a".repeat(41));
+  await refusedFromBelow(own, "Keep your pronouns to 40 characters or fewer.");
+  await expect(own).toHaveValue("a".repeat(41));
 });

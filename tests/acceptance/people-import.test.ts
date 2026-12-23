@@ -20,6 +20,17 @@
 //                          counts the rows that import (ready and no-email),
 //                          `noEmail` the ones among them without an email.
 //                          Saves nothing and writes no audit entry.
+//                          Each row also has `warnings`, a list of sentences,
+//                          empty unless the row would be imported and someone
+//                          else has its name, ignoring letter case and extra
+//                          spaces: a member who isn't removed, or another row
+//                          that would be imported. A warning changes no result
+//                          or count and blocks nothing in the preview.
+//                          Each row also has `nameInHq`, true when the row would
+//                          add someone and a member in HQ who isn't removed has
+//                          its name (never for a name only another row has).
+//                          And `toCheck`, true for exactly the rows with either
+//                          same-name warning, never for another warning alone.
 //                          A row with several problems shows the first of:
 //                          missing name, bad email, duplicate. A name is missing
 //                          when empty or when it has fewer than two words (the
@@ -35,6 +46,19 @@
 //                          "197 people"; no audit entry when nothing was imported.
 //                          Input { id: uuid (made once per import), rows: { id:
 //                          uuid, name, email }[] (1 to 1000), accountTypeId }.
+//                          A row may carry what the preview showed for it:
+//                          `nameInHq`, and `wouldImport`, true when it promised
+//                          to add or update someone. The whole import is refused
+//                          with "invalid-input" and fieldErrors.changed, and
+//                          nothing is saved, queued or audited, when a row that
+//                          would add someone now has the name of a member in HQ
+//                          and wasn't sent with `nameInHq: true`, or a row sent
+//                          with `wouldImport: true` would now neither add nor
+//                          update anyone, or a row sent with `wouldImport:
+//                          false` would now be added. The data also has `madeBefore`, how
+//                          many of the sent rows an earlier try of the same rows
+//                          already made: they never count as a change, and
+//                          `imported` is only what this call added.
 //                          Re-checks every row with the preview's rules, imports
 //                          the rows that are ready or have no email, skips the
 //                          rest, and returns { imported, withoutEmail, skipped }
@@ -70,6 +94,18 @@
 //     cleared) but nothing is queued.
 //   feature "invitations" also covers "/members/import".
 //
+// Holding invitations until launch: only in production (VERCEL_ENV, read when
+// the action runs), an import or a bulk update run before January 1, 2027
+// 00:00 in the chapter's time zone saves each invitation as sent at that
+// moment, expiring 7 days after it, and nothing is emailed until then.
+// importPeople's data gains invitationsOn: "2027-01-01" on every such run,
+// even one that makes no invitations (a retry after a timeout still says the
+// day), and null otherwise. Inviting one person by hand still sends at once.
+// previewPeopleImport's data gains invitationsFrom: { at, timeZone } on every
+// such run, so a wrong time zone is noticed before anyone presses Import: `at`
+// is that moment as an ISO string and `timeZone` the chapter's zone ("UTC"
+// when none is saved). It's null otherwise.
+//
 // Terms (the chapter's time zone is America/Los_Angeles):
 //   current term 2027-01-19 .. 2027-05-14
 // "Today" is pinned to 2027-02-10 (20:00 UTC).
@@ -95,6 +131,7 @@ const BATCH = "invite-email-batch";
 const BIG = 180_000;
 const ENV_KEYS = [
   "APP_SWITCHES",
+  "VERCEL_ENV",
   "BETTER_AUTH_URL",
   "GOOGLE_TOKEN_ENCRYPTION_KEY",
   "GOOGLE_INTERNAL_CLIENT_ID",
@@ -107,6 +144,7 @@ let savedEnv: Record<string, string | undefined> = {};
 beforeEach(() => {
   savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   delete process.env.APP_SWITCHES;
+  delete process.env.VERCEL_ENV;
   process.env.BETTER_AUTH_URL = APP_URL;
   process.env.GOOGLE_TOKEN_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   process.env.GOOGLE_INTERNAL_CLIENT_ID = "internal-client-id";
@@ -208,7 +246,12 @@ const decodeRaw = (body: string | null) =>
 
 // --- the world ---------------------------------------------------------------
 
-type Row = { name: string; email: string };
+type Row = {
+  name: string;
+  email: string;
+  nameInHq?: boolean;
+  wouldImport?: boolean;
+};
 type IdRow = Row & { id: string };
 
 /** n people with two-word names and their own addresses. */
@@ -530,6 +573,213 @@ describe("Previewing a spreadsheet before anything is saved", () => {
     ]);
   });
 
+  it("Confirm the preview warns about a row whose name someone in HQ or another row already has, so a person without an email isn't added twice unnoticed, without blocking the import", async () => {
+    const w = await world();
+    const IN_HQ =
+      "Same name as someone already in HQ. Check they aren't the same person.";
+    const IN_FILE =
+      "Same name as another row. Check they aren't the same person.";
+    const warnings = (r: any) => r.data.rows.map((x: any) => x.warnings);
+
+    // A file is imported, then the same people are previewed again, as when
+    // the officer chooses a file whose import saved after the page gave up.
+    const file = [
+      { name: "Nia Nobody", email: "" },
+      { name: "Pat Waiting", email: "pat@example.test" },
+    ];
+    expect((await w.importIt(withIds(file))).ok).toBe(true);
+    const again = await w.preview(file);
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    expect(results(again)).toEqual(["no-email", "duplicate"]);
+    expect(warnings(again)).toEqual([[IN_HQ], []]);
+    expect(again.data.rows.map((x: any) => x.toCheck)).toEqual([true, false]);
+    expect(again.data).toMatchObject({ ready: 1, noEmail: 1, wontImport: 1 });
+
+    await w.db.insert(w.s.members).values({
+      firstName: "Rae",
+      lastName: "Removed",
+      email: "rae@example.test",
+      removedAt: PINNED,
+    });
+    const mixed = await w.preview([
+      { name: "  jORDAN    lee ", email: "other.jordan@example.test" },
+      { name: "New Person", email: "" },
+      { name: "Sam Twin", email: "" },
+      { name: " sam   TWIN", email: "sam@example.test" },
+      { name: "Rae Removed", email: "" },
+    ]);
+    expect(results(mixed)).toEqual([
+      "ready",
+      "no-email",
+      "no-email",
+      "ready",
+      "no-email",
+    ]);
+    expect(warnings(mixed)).toEqual([[IN_HQ], [], [IN_FILE], [IN_FILE], []]);
+    expect(mixed.data.rows.map((x: any) => x.toCheck)).toEqual([
+      true,
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(mixed.data.rows.map((x: any) => x.nameInHq)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(mixed.data).toMatchObject({ ready: 5, noEmail: 3, wontImport: 0 });
+
+    // Two people can share a name: the warned row is still added, once the
+    // officer has been shown that the name is in HQ.
+    const second = await w.importIt(withIds([{ ...file[0]!, nameInHq: true }]));
+    expect(second.data).toMatchObject({
+      imported: 1,
+      withoutEmail: 1,
+      skipped: 0,
+    });
+    expect(
+      (await w.members()).filter(
+        (m: any) => m.firstName === "Nia" && m.lastName === "Nobody",
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("Confirm saving from an out-of-date preview is refused and changes nothing when a name has since been added to HQ or a promised row can no longer be imported, and works once the officer has been shown the new preview", async () => {
+    const w = await world();
+    const file = [
+      { name: "Nia Nobody", email: "" },
+      { name: "Pat Waiting", email: "pat@example.test" },
+    ];
+    const shown = (r: any) => r.data.rows.map((x: any) => x.nameInHq);
+    // The rows as the page saves them: with what its preview showed.
+    const asShown = (rows: IdRow[], r: any): IdRow[] =>
+      rows.map((row, i) => ({
+        ...row,
+        nameInHq: r.data.rows[i].nameInHq,
+        wouldImport: ["ready", "no-email"].includes(r.data.rows[i].result),
+      }));
+
+    // The file is read twice, so with different row ids, and both previews are
+    // made before either is saved.
+    const [first, second] = [withIds(file), withIds(file)];
+    const previews = [await w.preview(first), await w.preview(second)];
+    for (const r of previews) {
+      expect(shown(r)).toEqual([false, false]);
+      expect(r.data.rows.map((x: any) => x.toCheck)).toEqual([false, false]);
+      expect(r.data.rows.map((x: any) => x.warnings)).toEqual([[], []]);
+    }
+    const saved = await w.importIt(asShown(first, previews[0]));
+    expect(saved.data, JSON.stringify(saved)).toMatchObject({
+      imported: 2,
+      madeBefore: 0,
+    });
+
+    const before = await w.snapshot();
+    const [noEmail, withEmail] = asShown(second, previews[1]);
+    for (const rows of [
+      [noEmail!, withEmail!],
+      // The name alone refuses this one,
+      [noEmail!],
+      // and the address that is now taken refuses this one.
+      [{ ...withEmail!, nameInHq: true }],
+    ]) {
+      expect(await w.importIt(rows)).toMatchObject({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { changed: [expect.any(String)] },
+      });
+      expect(await w.snapshot()).toEqual(before);
+    }
+
+    const again = await w.preview(second);
+    expect(shown(again)).toEqual([true, false]);
+    expect(again.data.rows[0].warnings).toEqual([
+      "Same name as someone already in HQ. Check they aren't the same person.",
+    ]);
+    const after = await w.importIt(asShown(second, again));
+    expect(after.data, JSON.stringify(after)).toMatchObject({
+      imported: 1,
+      skipped: 1,
+      madeBefore: 0,
+    });
+    expect(await w.memberById(second[0]!.id)).toMatchObject({
+      firstName: "Nia",
+      lastName: "Nobody",
+    });
+
+    // The other way round: a row the preview said wouldn't import could be
+    // added by the time it's saved, because its address has been freed.
+    const freed = withIds([
+      { name: "Dee Freed", email: "jordan.lee@example.test" },
+    ]);
+    const old = await w.preview(freed);
+    expect(results(old)).toEqual(["duplicate"]);
+    await w.client.query("update members set email = $2 where id = $1", [
+      w.jordan.id,
+      "jordan.moved@example.test",
+    ]);
+    const untouched = await w.snapshot();
+    expect(await w.importIt(asShown(freed, old))).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: { changed: [expect.any(String)] },
+    });
+    expect(await w.snapshot()).toEqual(untouched);
+
+    const fresh = await w.preview(freed);
+    expect(results(fresh)).toEqual(["ready"]);
+    const added = await w.importIt(asShown(freed, fresh));
+    expect(added.data, JSON.stringify(added)).toMatchObject({ imported: 1 });
+  });
+
+  it("Confirm a name shared only between rows of the file never refuses the import, and a retry of an import that saved succeeds, adds nobody and says how many it had made", async () => {
+    const w = await world();
+    const rows = withIds([
+      { name: "Sam Twin", email: "", wouldImport: true },
+      { name: "sam  twin", email: "", wouldImport: true },
+      { name: "Nia Nobody", email: "nia@example.test", wouldImport: true },
+    ]);
+    const preview = await w.preview(rows);
+    expect(preview.data.rows.map((x: any) => x.nameInHq)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    const importId = randomUUID();
+    const r = await w.importIt(rows, { id: importId });
+    expect(r.data, JSON.stringify(r)).toMatchObject({
+      imported: 3,
+      madeBefore: 0,
+    });
+
+    const before = await w.snapshot();
+    const retry = await w.importIt(rows, { id: importId });
+    expect(retry, JSON.stringify(retry)).toMatchObject({
+      ok: true,
+      data: { imported: 0, madeBefore: 3 },
+    });
+    expect((await w.snapshot()).members).toBe(before.members);
+
+    // A row that wouldn't import, because an earlier row of the same file has
+    // its address, still wouldn't once that row has been saved.
+    const twice = withIds([
+      { name: "Uma Once", email: "uma@example.test", wouldImport: true },
+      { name: "Uma Again", email: "uma@example.test", wouldImport: false },
+    ]);
+    const id = randomUUID();
+    expect((await w.importIt(twice, { id })).data).toMatchObject({
+      imported: 1,
+      skipped: 1,
+    });
+    expect(await w.importIt(twice, { id })).toMatchObject({
+      ok: true,
+      data: { imported: 0, madeBefore: 1 },
+    });
+  });
+
   it("Confirm the preview saves nothing, queues nothing and writes no audit entry", async () => {
     const w = await world();
     const before = await w.snapshot();
@@ -585,7 +835,13 @@ describe("Importing the people", () => {
 
     const r = await w.importIt(rows);
     expect(r.ok, JSON.stringify(r)).toBe(true);
-    expect(r.data).toEqual({ imported: 3, withoutEmail: 1, skipped: 4 });
+    expect(r.data).toEqual({
+      imported: 3,
+      withoutEmail: 1,
+      skipped: 4,
+      madeBefore: 0,
+      invitationsOn: null,
+    });
 
     const members = await w.members();
     expect(members).toHaveLength(before + 3);
@@ -660,7 +916,13 @@ describe("Importing the people", () => {
       ]),
     );
     expect(none.ok, JSON.stringify(none)).toBe(true);
-    expect(none.data).toEqual({ imported: 0, withoutEmail: 0, skipped: 2 });
+    expect(none.data).toEqual({
+      imported: 0,
+      withoutEmail: 0,
+      skipped: 2,
+      madeBefore: 0,
+      invitationsOn: null,
+    });
     expect(await w.auditRows()).toHaveLength(1);
   });
 
@@ -676,7 +938,13 @@ describe("Importing the people", () => {
     ]);
     const before = (await w.members()).length;
     const r = await w.importIt(rows);
-    expect(r.data).toEqual({ imported: 1, withoutEmail: 0, skipped: 5 });
+    expect(r.data).toEqual({
+      imported: 1,
+      withoutEmail: 0,
+      skipped: 5,
+      madeBefore: 0,
+      invitationsOn: null,
+    });
     expect(await w.members()).toHaveLength(before + 1);
     expect(await w.memberById(rows[0]!.id)).toBeTruthy();
     expect(await w.outboxRows()).toHaveLength(1);
@@ -870,7 +1138,13 @@ describe("Importing the people", () => {
 
       const r = await w.importIt(withIds(rows));
       expect(r.ok, JSON.stringify(r).slice(0, 300)).toBe(true);
-      expect(r.data).toEqual({ imported: 1000, withoutEmail: 0, skipped: 0 });
+      expect(r.data).toEqual({
+        imported: 1000,
+        withoutEmail: 0,
+        skipped: 0,
+        madeBefore: 0,
+        invitationsOn: null,
+      });
       expect(await w.list()).toHaveLength(1000);
       const batches = await w.batchRows();
       expect(batches).toHaveLength(40);
@@ -891,7 +1165,13 @@ describe("Sending 200 invitations through the outbox in batches", () => {
       const id = randomUUID();
       const r = await w.importIt(rows, { id });
       expect(r.ok, JSON.stringify(r)).toBe(true);
-      expect(r.data).toEqual({ imported: 200, withoutEmail: 0, skipped: 0 });
+      expect(r.data).toEqual({
+        imported: 200,
+        withoutEmail: 0,
+        skipped: 0,
+        madeBefore: 0,
+        invitationsOn: null,
+      });
 
       const batches = await w.batchRows();
       expect(batches).toHaveLength(8);
@@ -955,7 +1235,7 @@ describe("Sending 200 invitations through the outbox in batches", () => {
         (await w.list()).map((x: any) => [x.email as string, x.id as string]),
       );
       for (const mail of mails) {
-        expect(mail.h.subject).toBe("Join APO HQ");
+        expect(mail.h.subject).toBe("Join APO App");
         expect(mail.h.from).toContain(SENDING);
         expect(mail.text).toContain("Priya Raman");
         expect(mail.token, mail.to).toBeTruthy();
@@ -1114,7 +1394,7 @@ describe("Adding an email to a person who has none", () => {
     await w.deliver();
     expect(w.delivered).toEqual(["nia@example.test"]);
     const mail = w.mails()[0]!;
-    expect(mail.h.subject).toBe("Join APO HQ");
+    expect(mail.h.subject).toBe("Join APO App");
     expect(mail.token).toBeTruthy();
     expect((await w.lib.findInvitationByToken(w.db, mail.token!))?.id).toBe(
       (await w.byName("Nia Nobody")).id,
@@ -1173,8 +1453,10 @@ describe("Adding an email to a person who has none", () => {
     expect(await w.singleRows()).toHaveLength(queuedBefore + 2);
 
     await w.deliver();
+    // Liam's old address had his invitation, so it's told that it moved.
     expect(w.delivered.slice(sentBefore).sort()).toEqual([
       "liam.new@example.test",
+      "liam.patel@example.test",
       "nia@example.test",
     ]);
     const mails = w.mails();
@@ -1274,5 +1556,282 @@ describe("The invitations feature switch and the import page", () => {
     expect(list.featureForPath("/members/update")).toBe("invitations");
     expect(list.featureForPath("/members/invitations")).toBe("invitations");
     expect(list.featureForPath("/members")).toBe("roster");
+  });
+});
+
+// --- holding invitations until launch ----------------------------------------
+
+/** Midnight starting January 1 where the chapter is. */
+const LAUNCH = new Date("2027-01-01T08:00:00Z");
+const BEFORE_LAUNCH = new Date(LAUNCH.getTime() - 1000);
+const DECEMBER = new Date("2026-12-22T20:00:00Z");
+const WEEK_AFTER_LAUNCH = new Date(LAUNCH.getTime() + 7 * DAY);
+
+/**
+ * The chapter in its own time zone, or with none saved, on the production site
+ * with invitations on.
+ */
+async function productionWorld(
+  at: Date,
+  timeZone: string | null = "America/Los_Angeles",
+) {
+  const w = await world();
+  // Saved straight to the table: changing it through the action also queues
+  // other work that these tests have no queue service to deliver.
+  if (timeZone) {
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "timeZone", value: timeZone });
+  }
+  // December and January 1 fall between terms, when a term's roles give no
+  // permissions, so the officers who act here are admins too.
+  await w.db
+    .insert(w.s.admins)
+    .values([{ memberId: w.inviter.id }, { memberId: w.editor.id }]);
+  // Production has every feature off until it's switched on.
+  process.env.VERCEL_ENV = "production";
+  await w.setSwitch("everyone");
+  w.clock.pinClock(at);
+
+  const datesOf = async (memberId: string) => {
+    const i = (await w.invitationRows()).find(
+      (row: any) => row.memberId === memberId,
+    );
+    return { sentAt: i.sentAt, expiresAt: i.expiresAt };
+  };
+  /** Each email Gmail took, with whether its link opens for that person now. */
+  const received = async () =>
+    Promise.all(
+      w.mails().map(async (m: ReturnType<typeof parse>) => ({
+        to: m.to,
+        until: /This link works until (.+?)\. If/.exec(m.text)?.[1],
+        link: (await w.lib.readInvitationLink(w.db, m.token!)).state,
+      })),
+    );
+  return { ...w, datesOf, received };
+}
+
+const HELD = { sentAt: LAUNCH, expiresAt: WEEK_AFTER_LAUNCH };
+/** An email sent at launch: its link opens, and works for a week from January 1. */
+const launchEmail = (to: string) => ({ to, until: "Fri, Jan 8", link: "open" });
+const byAddress = (a: { to?: string }, b: { to?: string }) =>
+  a.to!.localeCompare(b.to!);
+
+describe("Holding the import's invitations until launch", () => {
+  it("Confirm a production import in December emails nobody until January 1, then emails each person once with a link that works for a week from that day", async () => {
+    const w = await productionWorld(DECEMBER);
+    const rows = withIds(people(30));
+    const id = randomUUID();
+    const r = await w.importIt(rows, { id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data).toEqual({
+      imported: 30,
+      withoutEmail: 0,
+      skipped: 0,
+      madeBefore: 0,
+      invitationsOn: "2027-01-01",
+    });
+    // Sent again after a timeout: it makes nothing, and still says the day.
+    expect((await w.importIt(rows, { id })).data).toMatchObject({
+      imported: 0,
+      madeBefore: 30,
+      invitationsOn: "2027-01-01",
+    });
+    for (const row of [rows[0]!, rows[29]!]) {
+      expect(await w.datesOf(row.id)).toEqual(HELD);
+    }
+
+    // Up to the last second of December 31 nothing goes out, and waiting
+    // isn't a failure that uses up the row's attempts.
+    const queued = await w.batchRows();
+    for (const at of [DECEMBER, BEFORE_LAUNCH]) {
+      w.clock.pinClock(at);
+      expect(await w.deliver()).toMatchObject({ failed: 0 });
+      expect(w.delivered).toEqual([]);
+      const rowsNow = await w.batchRows();
+      expect(rowsNow).toHaveLength(2);
+      for (const b of rowsNow) {
+        expect(b).toMatchObject({ doneAt: null, attempts: 0 });
+        expect(b.payload).toEqual(
+          queued.find((q: { id: string }) => q.id === b.id).payload,
+        );
+        for (const i of b.payload.invitations) expect(i.token).toBeTruthy();
+      }
+    }
+
+    w.clock.pinClock(LAUNCH);
+    expect(await w.deliver()).toMatchObject({ failed: 0 });
+    expect((await w.received()).sort(byAddress)).toEqual(
+      rows.map((x) => launchEmail(x.email)).sort(byAddress),
+    );
+    await w.deliver();
+    expect(w.delivered).toHaveLength(30);
+  });
+
+  it("Confirm a held invitation stays held when an officer resends it, corrects its email or adds the missing one, while someone invited by hand gets theirs at once", async () => {
+    const w = await productionWorld(DECEMBER);
+    const rows = withIds([
+      { name: "Rae Resent", email: "rae@example.test" },
+      { name: "Cal Corrected", email: "cal.typo@example.test" },
+      { name: "Ada Added", email: "" },
+      { name: "Eli Edited", email: "" },
+    ]);
+    const [resent, corrected, added, edited] = rows;
+    expect((await w.importIt(rows)).ok).toBe(true);
+
+    const invitationId = async (memberId: string) =>
+      (await w.invitationRows()).find((i: any) => i.memberId === memberId).id;
+    for (const r of [
+      await w.invites.resendInvitation(w.db, w.as(w.inviter), {
+        invitationId: await invitationId(resent!.id),
+      }),
+      await w.invites.changeInvitationEmail(w.db, w.as(w.inviter), {
+        memberId: corrected!.id,
+        email: "cal@example.test",
+      }),
+      await w.invites.changeInvitationEmail(w.db, w.as(w.inviter), {
+        memberId: added!.id,
+        email: "ada@example.test",
+      }),
+      await w.memberActions.changeMemberEmail(w.db, w.as(w.editor), {
+        memberId: edited!.id,
+        email: "eli@example.test",
+      }),
+    ]) {
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+
+    // A tester invited by hand, and invited again, hears at once.
+    const tester = await w.invites.inviteMember(w.db, w.as(w.inviter), {
+      firstName: "Tess",
+      lastName: "Tester",
+      email: "tess@example.test",
+      accountTypeId: w.pnm.id,
+    });
+    expect(tester.ok, JSON.stringify(tester)).toBe(true);
+    await w.deliver();
+    expect(w.delivered).toEqual(["tess@example.test"]);
+    expect(await w.datesOf(tester.data.id)).toEqual({
+      sentAt: DECEMBER,
+      expiresAt: new Date(DECEMBER.getTime() + 7 * DAY),
+    });
+    const again = await w.invites.resendInvitation(w.db, w.as(w.inviter), {
+      invitationId: await invitationId(tester.data.id),
+    });
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    expect(await w.deliver()).toMatchObject({ failed: 0 });
+    expect(w.delivered).toEqual(["tess@example.test", "tess@example.test"]);
+
+    for (const row of rows) {
+      expect(await w.datesOf(row.id), row.name).toEqual(HELD);
+    }
+    w.clock.pinClock(LAUNCH);
+    // Not counting failures here: the bounce checks the tester's emails
+    // scheduled are due by now, and the fake Google doesn't answer them.
+    await w.deliver();
+    await w.deliver();
+    expect((await w.received()).slice(2).sort(byAddress)).toEqual(
+      ["ada", "cal", "eli", "rae"].map((n) => launchEmail(`${n}@example.test`)),
+    );
+  });
+
+  it("Confirm invitations go out at once from January 1 in production, and at any time anywhere else", async () => {
+    const w = await productionWorld(LAUNCH);
+    const onTheDay = withIds([
+      { name: "Jan First", email: "jan@example.test" },
+    ]);
+    expect((await w.importIt(onTheDay)).data).toEqual({
+      imported: 1,
+      withoutEmail: 0,
+      skipped: 0,
+      madeBefore: 0,
+      invitationsOn: null,
+    });
+    expect((await w.datesOf(onTheDay[0]!.id)).sentAt).toEqual(LAUNCH);
+    await w.deliver();
+    expect(w.delivered).toEqual(["jan@example.test"]);
+
+    // A preview deployment, then a developer's computer, both in December.
+    w.clock.pinClock(DECEMBER);
+    for (const [env, address, name] of [
+      ["preview", "pre@example.test", "Pre View"],
+      [undefined, "dev@example.test", "Dee Cember"],
+    ] as const) {
+      if (env) process.env.VERCEL_ENV = env;
+      else delete process.env.VERCEL_ENV;
+      const rows = withIds([{ name, email: address }]);
+      expect((await w.importIt(rows)).data).toMatchObject({
+        imported: 1,
+        invitationsOn: null,
+      });
+      expect((await w.datesOf(rows[0]!.id)).sentAt).toEqual(DECEMBER);
+      await w.deliver();
+      expect(w.delivered.at(-1)).toBe(address);
+    }
+  });
+});
+
+describe("Saying when the invitations will go out, before importing", () => {
+  it("Confirm a production preview in December names the moment and time zone the invitations will go out, even with nobody to invite, and the import saves that moment", async () => {
+    const w = await productionWorld(DECEMBER);
+    const from = {
+      at: "2027-01-01T08:00:00.000Z",
+      timeZone: "America/Los_Angeles",
+    };
+    const before = await w.snapshot();
+
+    const nobody = await w.preview([{ name: "Solo", email: "" }]);
+    expect(nobody.data).toMatchObject({ ready: 0, invitationsFrom: from });
+    const rows = withIds(people(2));
+    const shown = await w.preview(
+      rows.map(({ name, email }) => ({ name, email })),
+    );
+    expect(shown.data.invitationsFrom).toEqual(from);
+    expect(await w.snapshot()).toEqual(before);
+
+    expect((await w.importIt(rows)).ok).toBe(true);
+    for (const row of rows) {
+      expect((await w.datesOf(row.id)).sentAt.toISOString()).toBe(
+        shown.data.invitationsFrom.at,
+      );
+    }
+  });
+
+  it("Confirm with no time zone saved the preview says UTC, and that midnight is when the import's invitations are saved to go", async () => {
+    const w = await productionWorld(DECEMBER, null);
+    const rows = withIds(people(1));
+    const shown = await w.preview(
+      rows.map(({ name, email }) => ({ name, email })),
+    );
+    expect(shown.data.invitationsFrom).toEqual({
+      at: "2027-01-01T00:00:00.000Z",
+      timeZone: "UTC",
+    });
+
+    expect((await w.importIt(rows)).ok).toBe(true);
+    expect((await w.datesOf(rows[0]!.id)).sentAt.toISOString()).toBe(
+      shown.data.invitationsFrom.at,
+    );
+  });
+
+  it("Confirm the preview names no date from January 1 in production, or anywhere else", async () => {
+    const w = await productionWorld(BEFORE_LAUNCH);
+    const fromAt = async (at: Date) => {
+      w.clock.pinClock(at);
+      const r = await w.preview([
+        { name: "Ann Archer", email: "ann@example.test" },
+      ]);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data.invitationsFrom;
+    };
+    expect(await fromAt(BEFORE_LAUNCH)).toMatchObject({
+      at: LAUNCH.toISOString(),
+    });
+    expect(await fromAt(LAUNCH)).toBeNull();
+
+    process.env.VERCEL_ENV = "preview";
+    expect(await fromAt(DECEMBER)).toBeNull();
+    delete process.env.VERCEL_ENV;
+    expect(await fromAt(DECEMBER)).toBeNull();
   });
 });

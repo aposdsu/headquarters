@@ -14,7 +14,7 @@
 // *.alone.spec.ts and runs apart from all other specs.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, isNull, like } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   chapterSettings,
@@ -71,6 +71,21 @@ async function reset() {
   const db = getDb();
   await db.delete(googleConnections);
   await db.delete(outbox).where(like(outbox.key, "gconn-%"));
+  // HQ counts every undone row held for an account, and a spec that ran the
+  // outbox earlier, with no account connected, leaves its rows held. They stay
+  // queued, only no longer marked, so a test counts just the work it made.
+  await db
+    .update(outbox)
+    .set({ lastError: null })
+    .where(
+      and(
+        isNull(outbox.doneAt),
+        inArray(outbox.lastError, [
+          waitingError("sending"),
+          waitingError("calendar"),
+        ]),
+      ),
+    );
 }
 
 export const test = base.extend<{ hqGoogle: void }>({

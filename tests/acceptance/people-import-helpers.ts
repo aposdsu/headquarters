@@ -16,7 +16,8 @@
 //   row, with the tabs "All", "Ready" and "Won't import": a table on tablet
 //   and desktop, a list of rows in a box on phones.
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
+import pg from "pg";
 import { getDb } from "../../server/db/index.ts";
 import { expect } from "../support/test";
 import { click } from "./shell-helpers";
@@ -96,6 +97,156 @@ export async function matchColumn(page: Page, column: string, field: string) {
   }
   await click(control);
   await click(page.getByRole("option", { name: field, exact: true }));
+}
+
+/** Presses a button and waits for the reply to the action it sends from `path`. */
+export async function pressAndAwaitReply(
+  page: Page,
+  path: string,
+  name: string,
+) {
+  // Fails at once, naming the button, if the page isn't on the step that has it.
+  await expect(page.getByRole("button", { name })).toBeVisible();
+  const [reply] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" && new URL(r.url()).pathname === path,
+    ),
+    next(page, name),
+  ]);
+  return reply;
+}
+
+/**
+ * Presses a button whose action has to renew the cookie that caches the signed
+ * in session, as the first action does once that cookie has run out (it lasts a
+ * few minutes). Next's router then fetches the page again.
+ */
+export async function pressRenewingSession(
+  page: Page,
+  path: string,
+  name: string,
+) {
+  await page.context().clearCookies({ name: /session_data/ });
+  const reply = await pressAndAwaitReply(page, path, name);
+  expect(
+    await reply.headerValue("set-cookie"),
+    "the action renewed the session's cached cookie",
+  ).toContain("session_data");
+}
+
+/**
+ * Holds every fetch the page at `path` makes of itself, so it is certainly
+ * still unanswered while the test goes on. Returns a function that lets them
+ * through and waits until each is over: answered, failed, or dropped because
+ * the page started loading a new document.
+ */
+export async function holdPageFetches(page: Page, path: string) {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const held: Promise<void>[] = [];
+  await page.route(
+    (url) => url.pathname === path && url.searchParams.has("_rsc"),
+    async (route) => {
+      // Listened for from the start: a fetch can be dropped while it is held,
+      // and then its response never arrives and never fails either.
+      const fetched = route.request();
+      held.push(
+        new Promise<void>((resolve) => {
+          const ended = (r: Request) => {
+            if (r === fetched) resolve();
+          };
+          page.on("requestfinished", ended);
+          page.on("requestfailed", ended);
+          page.on("request", (r) => {
+            if (r.isNavigationRequest() && r.frame() === page.mainFrame())
+              resolve();
+          });
+        }),
+      );
+      await gate;
+      await route.continue();
+    },
+  );
+  return async () => {
+    open();
+    await Promise.all(held);
+  };
+}
+
+/** Marks the document that is open now, to tell it from a reloaded one. */
+export async function markDocument(page: Page) {
+  await page.evaluate(() => {
+    document.documentElement.dataset.sameDocument = "yes";
+  });
+}
+
+export const expectSameDocument = (page: Page) =>
+  expect(page.locator("html"), "the page wasn't reloaded").toHaveAttribute(
+    "data-same-document",
+    "yes",
+  );
+
+/** Waits until React has taken over an element, so that using it reaches the page. */
+export async function expectHydrated(target: Locator) {
+  await expect
+    .poll(
+      () =>
+        target.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated the control" },
+    )
+    .toBe(true);
+}
+
+/**
+ * The first step with nothing chosen: its own address, a file field, no file
+ * that was chosen before, a submit button that can be pressed and no button
+ * that would save. Soft, so a test goes on to show what else is wrong.
+ */
+export async function expectEmptyFirstStep(
+  page: Page,
+  {
+    path,
+    steps,
+    submit,
+    oldFile,
+  }: { path: string; steps: number; submit: string; oldFile: string },
+) {
+  await expect.soft(page.getByText(`Step 1 of ${steps}`)).toBeVisible();
+  await expect.soft(page).toHaveURL(new RegExp(`${path}$`));
+  await expect.soft(page.getByLabel("Choose a file")).toHaveCount(1);
+  await expect.soft(main(page).getByText(oldFile)).toHaveCount(0);
+  await expect.soft(page.getByRole("button", { name: submit })).toBeEnabled();
+  await expect
+    .soft(page.getByRole("button", { name: /^(Import|Update) \d/ }))
+    .toHaveCount(0);
+}
+
+/**
+ * Takes the lock an import holds while it saves, from a connection of the
+ * test's own, so previews and imports wait as they would behind one that is
+ * still saving. It is one lock for the whole database, so only a spec that
+ * runs alone may use this. Returns a function that lets go.
+ */
+export async function holdImportLock() {
+  const client = new pg.Client({
+    connectionString: process.env.DATABASE_URL,
+  });
+  // The database drops a forgotten lock by closing the connection, which
+  // mustn't take the test process with it.
+  client.on("error", () => {});
+  await client.connect();
+  await client.query("set idle_in_transaction_session_timeout = '90s'");
+  await client.query("begin");
+  await client.query("select pg_advisory_xact_lock(hashtext('people-import'))");
+  let held = true;
+  return async () => {
+    if (!held) return;
+    held = false;
+    await client.end();
+  };
 }
 
 /**

@@ -720,10 +720,19 @@ describe("A spot offer and waking hours", () => {
       const label = `${when.zone ?? "America/Los_Angeles"} ${when.at}`;
       expect(await w.queued(), label).toEqual([]);
       const jobs = await w.pushJobs();
+      // trueUntil is when the offer stops being true: the hold's end.
+      const [place] = await w.rows(
+        "select hold_until from event_waitlist where event_id = $1 and member_id = $2",
+        w.eventId,
+        w.ana.memberId,
+      );
       expect(jobs, label).toEqual([
         expect.objectContaining({
           key: `push:${w.id}`,
-          payload: { notificationId: w.id },
+          payload: {
+            notificationId: w.id,
+            trueUntil: new Date(place!.hold_until).toISOString(),
+          },
         }),
       ]);
       expect(new Date(jobs[0]!.run_at).toISOString(), label).toBe(
@@ -878,7 +887,7 @@ function worker(windows: number) {
 
 describe("The service worker", () => {
   const payload = {
-    title: "APO HQ",
+    title: "APO App",
     body: "Beach cleanup is now at De Anza Cove.",
     url: "/notifications/open/abc",
     tag: "abc",
@@ -889,7 +898,7 @@ describe("The service worker", () => {
     await sw.push(payload);
     expect(sw.shown).toEqual([
       {
-        title: "APO HQ",
+        title: "APO App",
         options: expect.objectContaining({ body: payload.body, tag: "abc" }),
       },
     ]);
@@ -905,5 +914,500 @@ describe("The service worker", () => {
       // A window already open may hold a half-filled form.
       expect(sw.moved).toEqual([]);
     }
+  });
+});
+
+// A device stops getting push when its member is signed out on it on purpose.
+// The browser names its own push address in the `x-push-endpoint` header on the
+// requests where HQ has to know which device is asking: /sign-out,
+// /change-password and the two-step code checks. These go through Better Auth's
+// own handler, as the browser calls it, and then send an Urgent announcement,
+// which is pushed whatever a member chose, to see which devices it still reaches.
+
+const APP_ORIGIN = "http://localhost:3000";
+const PASSWORD = "a-long-made-up-password-for-tests";
+const NEW_PASSWORD = "another-long-made-up-password";
+
+describe("Signing a device out of push", () => {
+  let savedAuth: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    savedAuth = {
+      BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
+      BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+    };
+    process.env.BETTER_AUTH_SECRET = "test-secret-0123456789-abcdefghijklmnop";
+    process.env.BETTER_AUTH_URL = APP_ORIGIN;
+  });
+  afterEach(() => {
+    for (const [name, value] of Object.entries(savedAuth)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+
+  let ip = 0;
+
+  async function signingIn() {
+    const w = await world();
+    // Better Auth keeps its own real time for sessions, links and codes.
+    w.clock.unpinClock();
+    const { createAuth } = await load("@root/server/auth.ts");
+    const { createAccount } = await load("@root/server/accounts.ts");
+    const auth = createAuth(w.db);
+
+    let n = 0;
+    /** A member who can sign in. */
+    const person = async () => {
+      const email = `signs-in${++n}@example.test`;
+      const { id: accountId } = await createAccount(w.db, {
+        email,
+        password: PASSWORD,
+        name: `Sam Person${n}`,
+      });
+      const m = await w.insert(w.s.members, {
+        firstName: "Sam",
+        lastName: `Person${n}`,
+        email,
+        accountId,
+      });
+      return { memberId: m.id, accountId: accountId as string, email };
+    };
+
+    const post = (
+      path: string,
+      body: unknown,
+      { cookie = "", device }: { cookie?: string; device?: Subscription } = {},
+    ) =>
+      auth.handler(
+        new Request(`${APP_ORIGIN}/api/auth/${path}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: APP_ORIGIN,
+            "x-forwarded-for": `192.0.2.${++ip}`,
+            cookie,
+            ...(device ? { "x-push-endpoint": device.endpoint } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+      ) as Promise<Response>;
+    // Without the cached session data, so HQ reads the session each time.
+    const cookiesFrom = (res: Response) =>
+      res.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0]!)
+        .filter((c) => !c.endsWith("=") && !/session_data/.test(c))
+        .join("; ");
+    const signIn = async (email: string, password = PASSWORD) => {
+      const res = await post("sign-in/email", { email, password });
+      expect(res.status).toBe(200);
+      return cookiesFrom(res);
+    };
+
+    const devicesOf = async (memberId: string): Promise<string[]> =>
+      (
+        await w.rows(
+          "select endpoint from push_subscriptions where member_id = $1",
+          memberId,
+        )
+      )
+        .map((r) => r.endpoint as string)
+        .sort();
+    const addresses = (...devices: Subscription[]) =>
+      devices.map((d) => d.endpoint).sort();
+
+    /** Sends the member an Urgent announcement; the devices it reaches. */
+    const urgentReaches = async (memberId: string) => {
+      w.pushes.length = 0;
+      await w.sendTo(memberId, {
+        kind: "announcement",
+        announcement: { tone: "urgent" },
+      });
+      await w.deliver();
+      return w.pushes.map((p) => p.endpoint).sort();
+    };
+
+    /** A member with push on for a phone and a laptop, and another member's phone. */
+    const twoDevices = async () => {
+      const member = await person();
+      const other = await person();
+      const here = await w.subscribed(member.memberId, "here");
+      const away = await w.subscribed(member.memberId, "away");
+      const theirs = await w.subscribed(other.memberId, "theirs");
+      return { member, other, here, away, theirs };
+    };
+
+    return {
+      ...w,
+      person,
+      post,
+      cookiesFrom,
+      signIn,
+      devicesOf,
+      addresses,
+      urgentReaches,
+      twoDevices,
+    };
+  }
+  type World = Awaited<ReturnType<typeof signingIn>>;
+
+  // --- signing out -------------------------------------------------------------
+
+  it("Confirm signing out on one device stops its push, an Urgent banner included, and the member's other device and other members still get theirs", async () => {
+    const w = await signingIn();
+    const { member, other, here, away, theirs } = await w.twoDevices();
+    const cookie = await w.signIn(member.email);
+
+    const out = await w.post("sign-out", {}, { cookie, device: here });
+    expect(out.status).toBe(200);
+
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(away));
+    expect(await w.urgentReaches(member.memberId)).toEqual(w.addresses(away));
+    expect(await w.urgentReaches(other.memberId)).toEqual(w.addresses(theirs));
+  });
+
+  it("Confirm signing out removes only the signed-in member's own device, even when the request names another member's", async () => {
+    const w = await signingIn();
+    const { member, other, here, away, theirs } = await w.twoDevices();
+
+    const named = await w.post(
+      "sign-out",
+      {},
+      { cookie: await w.signIn(member.email), device: theirs },
+    );
+    expect(named.status).toBe(200);
+    expect(await w.devicesOf(other.memberId)).toEqual(w.addresses(theirs));
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here, away));
+
+    await w.post(
+      "sign-out",
+      {},
+      { cookie: await w.signIn(member.email), device: here },
+    );
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(away));
+  });
+
+  it("Confirm signing out from a browser that names no push address works as before and removes nothing, and naming one removes it", async () => {
+    const w = await signingIn();
+    const { member, here, away } = await w.twoDevices();
+
+    const out = await w.post(
+      "sign-out",
+      {},
+      { cookie: await w.signIn(member.email) },
+    );
+    expect(out.status).toBe(200);
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here, away));
+
+    await w.post(
+      "sign-out",
+      {},
+      { cookie: await w.signIn(member.email), device: here },
+    );
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(away));
+  });
+
+  // --- changing the password ---------------------------------------------------
+
+  const change = (currentPassword = PASSWORD) => ({
+    currentPassword,
+    newPassword: NEW_PASSWORD,
+    revokeOtherSessions: true,
+  });
+
+  it("Confirm changing the password stops push on every other device, an Urgent banner included, and the device it was changed on still gets it", async () => {
+    const w = await signingIn();
+    const { member, other, here, theirs } = await w.twoDevices();
+    await w.subscribed(member.memberId, "tablet");
+
+    const res = await w.post("change-password", change(), {
+      cookie: await w.signIn(member.email),
+      device: here,
+    });
+    expect(res.status).toBe(200);
+
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here));
+    expect(await w.urgentReaches(member.memberId)).toEqual(w.addresses(here));
+    expect(await w.devicesOf(other.memberId)).toEqual(w.addresses(theirs));
+  });
+
+  it("Confirm changing the password from a browser with no push address of the member's removes all their devices and nobody else's", async () => {
+    const w = await signingIn();
+    const none = await w.twoDevices();
+    const res = await w.post("change-password", change(), {
+      cookie: await w.signIn(none.member.email),
+    });
+    expect(res.status).toBe(200);
+    expect(await w.devicesOf(none.member.memberId)).toEqual([]);
+    expect(await w.devicesOf(none.other.memberId)).toEqual(
+      w.addresses(none.theirs),
+    );
+
+    // Naming someone else's device keeps none of the member's own.
+    const named = await w.twoDevices();
+    await w.post("change-password", change(), {
+      cookie: await w.signIn(named.member.email),
+      device: named.theirs,
+    });
+    expect(await w.devicesOf(named.member.memberId)).toEqual([]);
+    expect(await w.devicesOf(named.other.memberId)).toEqual(
+      w.addresses(named.theirs),
+    );
+  });
+
+  it("Confirm a password change refused for a wrong current password removes nothing, and the same change with the right one does", async () => {
+    const w = await signingIn();
+    const { member, here, away } = await w.twoDevices();
+    const cookie = await w.signIn(member.email);
+
+    const refused = await w.post("change-password", change("not-my-password"), {
+      cookie,
+      device: here,
+    });
+    expect(refused.status).toBe(400);
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here, away));
+
+    await w.post("change-password", change(), { cookie, device: here });
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here));
+  });
+
+  // --- setting up two-step sign-in ---------------------------------------------
+
+  type Kind = "app" | "email";
+
+  /** The code an authenticator app shows for the key in an otpauth link. */
+  async function appCode(uri: string, ahead = 0) {
+    const { totpCode } = await load("@root/server/totp.ts");
+    const bits = [...new URL(uri).searchParams.get("secret")!]
+      .map((c) =>
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+          .indexOf(c)
+          .toString(2)
+          .padStart(5, "0"),
+      )
+      .join("");
+    const key = Buffer.from(
+      (bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)),
+    ).toString("utf8");
+    return totpCode(key, Date.now() + ahead) as string;
+  }
+
+  async function emailedCode(w: World, accountId: string): Promise<string> {
+    const [row] = await w.rows(
+      "select payload from outbox where kind <> 'push' and payload->>'accountId' = $1 and payload->>'code' is not null order by created_at desc",
+      accountId,
+    );
+    return row!.payload.code;
+  }
+
+  const wrong = (code: string) => (code === "000000" ? "111111" : "000000");
+
+  /** Signs the member in and starts setting up two-step sign-in, up to the code. */
+  async function startSetup(
+    w: World,
+    member: { email: string; accountId: string },
+    kind: Kind,
+  ) {
+    const { saveTwoStepSettings } = await load("@root/server/two-step.ts");
+    await saveTwoStepSettings(w.db, {
+      everyone: "optional",
+      admins: "optional",
+      app: kind === "app",
+      email: kind === "email",
+    });
+    let cookie = await w.signIn(member.email);
+    let uri = "";
+    if (kind === "app") {
+      const res = await w.post(
+        "two-step/setup",
+        { password: PASSWORD },
+        { cookie },
+      );
+      expect(res.status).toBe(200);
+      uri = (await res.json()).totpURI;
+    } else {
+      const res = await w.post("two-factor/send-otp", {}, { cookie });
+      expect(res.status).toBe(200);
+    }
+    const code =
+      kind === "app"
+        ? await appCode(uri)
+        : await emailedCode(w, member.accountId);
+    const path =
+      kind === "app" ? "two-factor/verify-totp" : "two-factor/verify-otp";
+    /** Sends a setup code from this signed-in browser. */
+    const verify = async (typed: string, device?: Subscription) => {
+      const res = await w.post(path, { code: typed }, { cookie, device });
+      if (res.ok) cookie = w.cookiesFrom(res) || cookie;
+      return res;
+    };
+    return { code, uri, verify };
+  }
+
+  for (const [kind, name] of [
+    ["app", "an authenticator app"],
+    ["email", "emailed codes"],
+  ] as const) {
+    it(`Confirm finishing two-step sign-in setup with ${name} stops push on every other device and keeps it on this one`, async () => {
+      const w = await signingIn();
+      const { member, other, here, theirs } = await w.twoDevices();
+      const { code, verify } = await startSetup(w, member, kind);
+
+      expect((await verify(code, here)).status).toBe(200);
+
+      expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here));
+      expect(await w.urgentReaches(member.memberId)).toEqual(w.addresses(here));
+      expect(await w.devicesOf(other.memberId)).toEqual(w.addresses(theirs));
+    });
+
+    it(`Confirm a wrong code while setting up with ${name} removes nothing, and the right one does`, async () => {
+      const w = await signingIn();
+      const { member, here, away } = await w.twoDevices();
+      const { code, verify } = await startSetup(w, member, kind);
+
+      expect((await verify(wrong(code), here)).ok).toBe(false);
+      expect(await w.devicesOf(member.memberId)).toEqual(
+        w.addresses(here, away),
+      );
+
+      expect((await verify(code, here)).status).toBe(200);
+      expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here));
+    });
+
+    it(`Confirm an ordinary code check while signing in with ${name} removes nothing`, async () => {
+      const w = await signingIn();
+      const member = await w.person();
+      const setup = await startSetup(w, member, kind);
+      expect((await setup.verify(setup.code)).status).toBe(200);
+      // Turned on again on both devices after setup.
+      const here = await w.subscribed(member.memberId, "here");
+      const away = await w.subscribed(member.memberId, "away");
+
+      const first = await w.post("sign-in/email", {
+        email: member.email,
+        password: PASSWORD,
+      });
+      expect(await first.json()).toMatchObject({ twoFactorRedirect: true });
+      const cookie = w.cookiesFrom(first);
+      let code: string;
+      if (kind === "app") {
+        // The next code, since the one used to set up isn't taken twice.
+        code = await appCode(setup.uri, 30_000);
+      } else {
+        const sent = await w.post("two-factor/send-otp", {}, { cookie });
+        expect(sent.status).toBe(200);
+        code = await emailedCode(w, member.accountId);
+      }
+      const path =
+        kind === "app" ? "two-factor/verify-totp" : "two-factor/verify-otp";
+      const res = await w.post(path, { code }, { cookie, device: here });
+      expect(res.status).toBe(200);
+
+      expect(await w.devicesOf(member.memberId)).toEqual(
+        w.addresses(here, away),
+      );
+    });
+  }
+
+  it("Confirm finishing two-step sign-in setup from a browser with no push address removes all the member's devices", async () => {
+    const w = await signingIn();
+    const { member, other, theirs } = await w.twoDevices();
+    const { code, verify } = await startSetup(w, member, "app");
+
+    expect((await verify(code)).status).toBe(200);
+
+    expect(await w.devicesOf(member.memberId)).toEqual([]);
+    expect(await w.devicesOf(other.memberId)).toEqual(w.addresses(theirs));
+  });
+
+  // --- reset links and forced resets -------------------------------------------
+
+  /** Asks for a reset link and returns the token in it. */
+  async function resetToken(w: World, email: string, accountId: string) {
+    const asked = await w.post("request-password-reset", {
+      email,
+      redirectTo: "/reset-password",
+    });
+    expect(asked.status).toBe(200);
+    const [row] = await w.rows(
+      "select payload from outbox where payload->>'accountId' = $1 and payload->>'url' is not null order by created_at desc",
+      accountId,
+    );
+    return new URL(row!.payload.url).pathname.split("/").pop()!;
+  }
+  const reset = (w: World, token: string) =>
+    w.post("reset-password", { newPassword: NEW_PASSWORD, token });
+
+  it("Confirm setting a new password from a reset link stops push on all the member's devices and nobody else's", async () => {
+    const w = await signingIn();
+    const { member, other, theirs } = await w.twoDevices();
+    const token = await resetToken(w, member.email, member.accountId);
+
+    expect((await reset(w, token)).status).toBe(200);
+
+    expect(await w.devicesOf(member.memberId)).toEqual([]);
+    expect(await w.urgentReaches(member.memberId)).toEqual([]);
+    expect(await w.devicesOf(other.memberId)).toEqual(w.addresses(theirs));
+  });
+
+  it("Confirm an expired or already used reset link removes nothing, while a working one does", async () => {
+    const w = await signingIn();
+    const { member, here, away } = await w.twoDevices();
+    const expired = await resetToken(w, member.email, member.accountId);
+    await w.db.update(w.s.verifications).set({ expiresAt: new Date(0) });
+
+    expect((await reset(w, expired)).status).toBe(400);
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here, away));
+
+    const token = await resetToken(w, member.email, member.accountId);
+    expect((await reset(w, token)).status).toBe(200);
+    expect(await w.devicesOf(member.memberId)).toEqual([]);
+
+    // Turned on again since; the same link a second time changes nothing.
+    const again = await w.subscribed(member.memberId, "again");
+    expect((await reset(w, token)).status).toBe(400);
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(again));
+  });
+
+  it("Confirm an officer forcing a password reset stops push on all the member's devices, and a refused one removes nothing", async () => {
+    const w = await signingIn();
+    const { member, other, here, away, theirs } = await w.twoDevices();
+    // Grants count only in the term that includes today.
+    w.clock.pinClock(NOW);
+    const term = await w.insert(w.s.terms, {
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    });
+    for (const name of ["force-password-reset", "roster"])
+      await w.insert(w.s.featureSwitches, { name, state: "everyone" });
+    const officer = await w.person();
+    const role = await w.insert(w.s.roles, { name: "Resetter" });
+    await w.insert(w.s.rolePermissions, {
+      roleId: role.id,
+      permission: "force-a-password-reset",
+    });
+    await w.insert(w.s.grants, {
+      roleId: role.id,
+      termId: term.id,
+      memberId: officer.memberId,
+    });
+    const { forcePasswordReset } = await load(
+      "@root/server/actions/members.ts",
+    );
+    const force = (actor: { memberId: string }) =>
+      forcePasswordReset(w.db, actor, { memberId: member.memberId });
+
+    expect(await force(other)).toMatchObject({
+      ok: false,
+      error: "forbidden",
+    });
+    expect(await w.devicesOf(member.memberId)).toEqual(w.addresses(here, away));
+
+    expect(await force(officer)).toMatchObject({ ok: true });
+    expect(await w.devicesOf(member.memberId)).toEqual([]);
+    expect(await w.urgentReaches(member.memberId)).toEqual([]);
+    expect(await w.devicesOf(other.memberId)).toEqual(w.addresses(theirs));
   });
 });

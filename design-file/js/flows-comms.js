@@ -16,8 +16,8 @@
       lanes: [
         { label: 'An officer posts one', steps: [
           st('ann-manage', {}, 'Manage announcements', 'Each says when it was posted and who it’s for. It’s in the Officer group.', 'Taps <b>New announcement</b>', 'New announcement', DK),
-          st('announcement-form', { noFile: true }, 'New announcement', 'The text first. The image is optional.', 'Chooses a flyer', 'choose files', DK),
-          st('announcement-form', {}, 'Ready to post', 'An image needs a description for screen readers. The audience says “Covers 70 members”.', 'Taps <b>Post announcement</b>', 'Post announcement', DK),
+          st('announcement-form', { noFile: true }, 'New announcement', 'The text first. The image is optional.', 'Chooses a flyer', 'choose one', DK),
+          st('announcement-form', {}, 'Ready to post', 'An image needs a description for screen readers. The audience says “Covers all 615 members.”', 'Taps <b>Post</b>', 'Post', DK),
           st('ann-manage', { posted: true }, 'Posted', 'Back on Manage announcements with the toast “Posted.”, the new one at the top. The members it’s for are notified.', null, null, DK)] },
         { label: 'A member reads it', steps: [
           st('notifications', {}, 'Notifications', 'The bell opens this page: “Diego Flores posted an announcement.”', 'Taps the notification', 'Diego Flores', M),
@@ -27,7 +27,7 @@
         { label: 'For some account types only', steps: [
           st('announcement-form', { audOpen: true }, 'Who it’s for', 'Everyone is the start. The list offers Some account types and Something else….', 'Chooses <b>Some account types</b>', 'Some account types', DK),
           st('announcement-form', { aud: 'types' }, 'Some account types', 'A checkbox per account type, Actives ticked to start. Half actives, Leave of absence and Bad standing build on Actives, so they show ticked and locked: “Covers 63 members”.', 'Ticks <b>PNMs</b>', 'PNMs', DK),
-          st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'PNMs, and everyone who builds on them', 'Actives shows “Included with PNMs”, and Half actives, Leave of absence and Bad standing, which are under both ticked types, show “Included with Actives and PNMs”: “Covers 84 members”. The row will say “PNMs and the types that build on them”. To leave a type out, Something else… offers groups, positions, members and saved filters.', null, null, DK)] },
+          st('announcement-form', { aud: 'types', types: 'act,pnm' }, 'PNMs, and everyone who builds on them', 'Actives shows “Included with PNMs”, and Half actives, Leave of absence and Bad standing, which are under both ticked types, show “Included with Actives and PNMs”: “Covers 84 members”. The row will say “PNMs, Actives, Associates and 3 more”. To leave a type out, Something else… offers groups, positions and single members.', null, null, DK)] },
         { label: 'Pasting a link', steps: [
           st('announcement-form', { lp: 'loading' }, 'A link pasted on its own line', 'A skeleton card under the text while HQ reads the page. Pasted inside a sentence, or with Shift held, it would stay a plain link.', null, null, DK),
           st('announcement-form', { lp: 'drive' }, 'Its preview card', 'The file’s name, kind and thumbnail.', 'Presses <b>Backspace</b> straight away', null, DK),
@@ -41,16 +41,16 @@
       lanes: [
         { label: 'An officer posts one', steps: [
           st('announcement-form', {}, 'New announcement', 'Both extras are collapsed: off.', 'Opens <b>Show a banner</b>', 'Show a banner', o({ id: 'ax' }, DK)),
-          st('announcement-form', { bn: true }, 'A banner', 'Text, tone and its window, with the banner as members will see it.', 'Opens <b>Show a pop-up</b>', 'Show a pop-up when members open HQ', DK),
-          st('announcement-form', { bn: true, pop: true }, 'A pop-up too', 'Its title and text, and a small rendition of the window.', 'Taps <b>Post</b>', 'Post', DK),
+          st('announcement-form', { bn: true }, 'A banner', 'Text, tone and its window, with the banner as members will see it.', 'Opens <b>Show a pop-up</b>', 'Show a pop-up when members open HQ', o(DK, { scroll: 420 })),
+          st('announcement-form', { bn: true, pop: true }, 'A pop-up too', 'Its title and text, and a small rendition of the window.', 'Taps <b>Post</b>', 'Post', o(DK, { scroll: 980 })),
           st('ann-manage', { posted: true, postedBn: 'warning', postedPop: true }, 'Posted', 'The row carries “Banner” and “Pop-up”.', null, null, DK)] },
         { label: 'Scheduling it', from: 'ax', act: 'Opens the <b>Post</b> menu', steps: [
-          st('announcement-form', { postMenu: true }, 'Post now or Schedule…', null, 'Taps <b>Schedule…</b>', 'Schedule…', DK),
-          st('announcement-form', { overlay: 'sched', tp: 'schedT' }, 'Quarter-hours only', '“Posts at the time you pick.”', 'Taps <b>Schedule</b>', 'Schedule', DK),
+          st('announcement-form', { postMenu: true }, 'Post now or Schedule…', null, 'Taps <b>Schedule…</b>', 'Schedule…', o(DK, { scroll: 160 })),
+          st('announcement-form', { overlay: 'sched', tp: 'schedT' }, 'Quarter-hours only', '“Posts at the time you pick.”', 'Picks a time, taps <b>Schedule</b>', null, DK),
           st('ann-manage', { tab: 'scheduled' }, 'Scheduled', 'Edit or Post now from its row.', null, null, DK)] },
         { label: 'A member opens HQ', steps: [
           st('popupsHome', { i: 0 }, 'News from the chapter', 'Every unseen pop-up in one window, latest first.', 'Taps <b>Next</b>', 'Next', M),
-          st('popupsHome', { i: 1 }, '2 of 2', 'Close, the x or Escape closes it, and both are seen.', 'Taps <b>Close</b>', 'Close', M),
+          st('popupsHome', { i: 1 }, '2 of 2', 'Close, the x or Escape closes it, and both are seen.', 'Taps <b>Close</b>', 'Close', { role: 'member', hitLast: true }),
           st('homeUrgent', {}, 'Banners', 'One area pages through the live banners, latest first.', 'Taps the x', null, M),
           st('homeUrgent', { off: 'df|2h ago' }, 'The next banner', 'A closed banner doesn’t come back.', null, null, M)] }
       ] },
@@ -61,15 +61,15 @@
       lanes: [
         { label: 'A member writes one', steps: [
           st('blog', {}, 'Blog', 'A news feed with the featured post first.', 'Taps <b>New post</b>', 'New post', M),
-          st('blog-editor', { as: 'member' }, 'New post', 'Drafts save by themselves.', 'Taps <b>Submit for approval</b>', 'Submit for approval', M),
-          st('blog', { tab: 'drafts' }, 'Your drafts', '“Sent for approval.”', null, null, M)] },
+          st('blog-editor', { as: 'member' }, 'New post', 'Drafts save by themselves.', 'Writes it, taps <b>Submit for approval</b>', 'Submit for approval', M),
+          st('blog', { tab: 'drafts', sentNew: true, toast: U.toast('Sent for approval.') }, 'Your drafts', 'The new post is first, with “Waiting for approval”.', null, null, M)] },
         { label: 'A publisher approves it', steps: [
-          st('notifications', {}, 'Notifications', '“Zoe Martinez submitted My first service project for approval.”', 'Taps it', 'Zoe Martinez', o({ id: 'bp' }, DK)),
-          st('blog-post', { id: 'b7' }, 'The post, waiting', 'Approve and publish, or Send back…', 'Taps <b>Approve and publish</b>', 'Approve and publish', DK),
-          st('blog', {}, 'Published', 'It’s in the feed; members are notified.', null, null, DK)] },
+          st('notifications', {}, 'Notifications', '“Zoe Martinez submitted My first service project for approval.”', 'Taps it', 'Zoe Martinez', o({ scroll: 330 }, DK)),
+          st('blog-post', { id: 'b7' }, 'The post, waiting', 'Approve and publish, or Send back…', 'Taps <b>Approve and publish</b>', 'Approve and publish', o({ id: 'bp' }, DK)),
+          st('blog', { published: 'b7', toast: U.toast('Published. Zoe Martinez and members were notified.') }, 'Published', 'It’s in the feed; members are notified.', null, null, DK)] },
         { label: 'Or sends it back', from: 'bp', act: 'Taps <b>Send back…</b>', steps: [
-          st('blog-post', { id: 'b7', overlay: 'sendback' }, 'A note to the author', 'Required.', 'Taps <b>Send back</b>', 'Send back', DK),
-          st('blog-editor', { id: 'b9' }, 'The author’s editor', 'The note sits above the fields.', null, null, M)] },
+          st('blog-post', { id: 'b7', overlay: 'sendback' }, 'A note to the author', 'Required.', 'Writes the note, taps <b>Send back</b>', 'Send back', o({ hitLast: true }, DK)),
+          st('blog-editor', { id: 'b9' }, 'The author’s editor', 'The note sits above the fields. Drawn with another post that was sent back.', null, null, M)] },
         { label: 'Reading one', steps: [
           st('blog-post', { id: 'b1' }, 'A post', 'Likes, comments, share, then previous, next and related posts.', 'Taps the author', 'Jordan Lee', M),
           st('blog-author', { id: 'jl' }, 'The author’s page', 'Their bio and their posts.', null, null, M)] }
@@ -80,7 +80,7 @@
       intro: 'Search looks in members, groups, events and pages to start. Announcements and blog posts are searched on their own pages, or when turned on.',
       lanes: [
         { label: 'Looking further', steps: [
-          st('searchOpen', { q: 'bank card' }, 'Nothing matches', 'But an announcement would: “1 announcement matches. Include announcements”.', 'Taps <b>Include announcements</b>', 'Include announcements', M),
+          st('searchOpen', { q: 'spring' }, 'Nothing matches', 'But announcements and blog posts would: “2 announcements match. Include announcements”.', 'Taps <b>Include announcements</b>', 'Include announcements', M),
           st('searchOpen', { q: 'spring', types: ['members', 'groups', 'events', 'pages', 'ann'] }, 'Announcements on', 'Their own group. The last row opens every result.', 'Taps <b>See all results</b>', 'See all results', M),
           st('search', { q: 'spring', types: 'members,groups,events,pages,ann' }, 'Search results', 'Grouped, 5 a group, with filters and sorting.', null, null, M)] }
       ] },
@@ -116,19 +116,19 @@
           st('meeting', { overlay: 'mcheck', mcheck: 'checking' }, 'Checking the Doc', 'Usually under 2 seconds. The buttons wait.'),
           st('meeting', { overlay: 'mcheck', mcheck: 'ok' }, 'Every check passed', 'A Google Doc, owned by aposdsu.org, open to anyone with the link.', 'Taps <b>Link minutes</b>'),
           st('meeting', { overlay: 'mcheck', mcheck: 'linking' }, 'Linking…'),
-          st('meeting', { minutes: 'linked-linker', toastText: 'Minutes linked. 52 members were notified.' }, 'Linked', 'The Minutes box is on the event page.', null, null, { id: 'lk' })] },
+          st('meeting', { minutes: 'linked-linker', toastText: 'Minutes linked. 615 members were notified.' }, 'Linked', 'The Minutes box is on the event page.', null, null, { id: 'lk' })] },
         { label: 'Not a Google Doc', from: 'ml', act: 'Picks a PDF', steps: [
           st('meeting', { overlay: 'mcheck', mcheck: 'doc' }, 'Minutes have to be a Google Doc', null, 'Taps <b>Pick another file</b>', 'Pick another file', { next: 'Google’s picker opens again.' })] },
         { label: 'Not open to anyone with the link', from: 'ml', act: 'Picks the Doc', steps: [
           st('meeting', { overlay: 'mcheck', mcheck: 'link' }, 'Only people given access can open it', 'HQ can turn it on, as for shared files.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
           st('meeting', { overlay: 'mcheck', mcheck: 'turning' }, 'Turning on…', null, 'Google says yes'),
-          st('meeting', { overlay: 'mcheck', mcheck: 'turned' }, 'Turned on by HQ', 'The check turns green, and Link minutes appears.', 'Taps <b>Link minutes</b>', 'Link minutes')] },
+          st('meeting', { overlay: 'mcheck', mcheck: 'turned' }, 'Link sharing is on', 'The check turns green, and says it stays on if they cancel. Link minutes appears.', 'Taps <b>Link minutes</b>', 'Link minutes')] },
         { label: 'A member opens them', steps: [
           st('meeting', { minutes: 'linked' }, 'Minutes', 'Linked by Alex Kim, with when the Doc was last updated.', 'Taps the minutes', 'Chapter meeting minutes', { role: 'member', next: 'The Doc opens in Google, in a new tab.' })] },
         { label: 'Changing them', from: 'lk', act: 'Taps the minutes’ “…”', steps: [
           st('meeting', { minutes: 'linked-linker', overlay: 'mmenu' }, 'Their menu', null, 'Taps <b>Change minutes…</b>, picks another Doc', 'Change minutes'),
           st('meeting', { minutes: 'linked-linker', overlay: 'mcheck', mcheck: 'ok' }, 'Change minutes', 'The same checks, and a line naming the minutes it replaces.', 'Taps <b>Link these minutes</b>', 'Link these minutes'),
-          st('meeting', { minutes: 'linked-linker', toastText: 'Minutes changed. 52 members were notified.' }, 'Changed')] },
+          st('meeting', { minutes: 'linked-linker', toastText: 'Minutes changed. 615 members were notified.' }, 'Changed')] },
         { label: 'Unlinking them', from: 'lk', act: 'Opens the menu, taps <b>Unlink…</b>', steps: [
           st('meeting', { minutes: 'linked-linker', overlay: 'munlink' }, 'Unlink the minutes?', 'The Doc stays in Google Drive, and nobody is notified.', 'Taps <b>Unlink</b>', 'Unlink'),
           st('meeting', {}, 'Not linked', 'Toast: “Minutes unlinked.”')] },
@@ -157,9 +157,9 @@
         { label: 'It asks people to sign in', from: 'fc', act: 'A sign-in page answers', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'signin', afurl: 'https://onedrive.live.com/private/budget.xlsx' }, 'It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again. Add file stays disabled.')] },
         { label: 'Their own Drive file, not shared', from: 'fc', act: 'Only people given access can open it', steps: [
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'private', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Only people given access can open it.', 'HQ can turn on link sharing.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'private', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Only people given access can open it.', 'Turning on link sharing lets anyone with the link view it, in the chapter or not.', 'Taps <b>Turn on link sharing</b>', 'Turn on link sharing'),
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'linking', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turning on…', 'HQ sets it to “Anyone with the link can view”.', 'Google says yes'),
-          st('files-manage', { overlay: 'add', afm: 'link', afl: 'linked', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Turned on by HQ', 'The row turns green; the name field and Add file appear.', 'Taps <b>Add file</b>', 'Add file')] },
+          st('files-manage', { overlay: 'add', afm: 'link', afl: 'linked', aff: 'priv', afurl: 'https://docs.google.com/document/d/1pRiv8/edit' }, 'Link sharing is on', 'The row turns green, and says it stays on if they cancel. The name field and Add file appear.', 'Taps <b>Add file</b>', 'Add file')] },
         { label: 'Nothing there', from: 'fc', act: 'The page answers 404', steps: [
           st('files-manage', { overlay: 'add', afm: 'link', afl: 'missing', afurl: 'https://www.dropbox.com/s/404/agenda.pdf' }, 'That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.')] },
         { label: 'No answer', from: 'fc', act: 'The site doesn’t answer', steps: [
@@ -190,7 +190,7 @@
           st('files-manage', {}, 'Shared files', null, 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add' }, 'Add file, on Upload', 'The drop area (on phones, Choose file).', 'Chooses a file on the device', null, { id: 'fu' }),
           st('files-manage', { overlay: 'add', afu: 'progress', afp: 45 }, 'Uploading… 45%', 'Add file waits for the upload.', 'The upload finishes', null, { id: 'fp' }),
-          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” is also its name in Drive.', 'Taps <b>Add file</b>', 'Add file'),
+          st('files-manage', { overlay: 'add', afu: 'done' }, 'Uploaded to the chapter’s Drive', '“Name in HQ” starts as the file’s name.', 'Taps <b>Add file</b>', 'Add file'),
           st('files-manage', { overlay: 'add', afu: 'adding' }, 'Adding…', null, 'It’s added'),
           st('files-manage', { uploaded: true, upToast: 'added' }, 'Added', 'At the top of the list. Every member gets a notification.', null, null, { id: 'fd' })] },
         { label: 'Switching to Link', from: 'fp', act: 'Taps <b>Link</b>', steps: [
@@ -210,7 +210,7 @@
           st('files-manage', { uploaded: 'earlier', overlay: 'upload', ver: true, up: 'done' }, 'New version of Spring formal flyer', 'No name field. Members aren’t notified again.', 'Taps <b>Update file</b>', 'Update file'),
           st('files-manage', { uploaded: 'earlier', newver: true, upToast: 'updated' }, 'Updated', '“Updated. The link stays the same.” The row says Updated Mar 15.')] },
         { label: 'Removing an uploaded file', steps: [
-          st('files-manage', { uploaded: 'earlier', overlay: 'removeup' }, 'Remove Spring formal flyer?', 'It stays in HQ shared files in the chapter’s Drive.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] }
+          st('files-manage', { uploaded: 'earlier', overlay: 'removeup' }, 'Remove Spring formal flyer?', 'It stays in the chapter’s Drive, where anyone with its link can still open it.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] }
       ] },
 
     /* ---------- Shared files: previewing ---------- */
@@ -228,7 +228,7 @@
           st('files', { role: 'member', overlay: 'preview', pv: 'f3' }, 'A full-screen sheet', 'Previous, the open button and Next sit at the bottom.', null, null, { role: 'member', size: 'phone' })] },
         { label: 'With “manage shared files”', steps: [
           st('files-manage', { overlay: 'preview', pv: 'f2', pvm: true }, 'The preview’s … (Manage shared files)', 'The row’s menu, as a popover under the button.', 'Taps <b>Rename…</b>', 'Rename'),
-          st('files-manage', { overlay: 'rename' }, 'Rename file', null)] },
+          st('files-manage', { folder: 'rush', overlay: 'rename' }, 'Rename file', null)] },
         { label: 'No preview', from: 'pn', act: 'Opens Bylaws, which has no preview', steps: [
           st('files', { role: 'member', overlay: 'preview', pv: 'f6' }, 'There’s no preview of this file.', 'The open button is the empty state’s button. Next is disabled on the last file.', null, null, M)] }
       ] },
@@ -238,20 +238,20 @@
       intro: 'Renaming and removing change only HQ’s list. The file in Drive stays as it is. A daily check marks files that Google can’t open anymore.',
       lanes: [
         { label: 'Renaming a file', steps: [
-          st('files-manage', { overlay: 'rowmenu' }, 'A file’s menu', 'From the file’s “…”.', 'Taps <b>Rename…</b>', 'Rename', { id: 'rm' }),
-          st('files-manage', { overlay: 'rename' }, 'Rename file', 'The name in Drive doesn’t change.', 'Taps <b>Save</b>', 'Save', { id: 'rn', next: 'Toast: “Renamed.”' })] },
+          st('files-manage', { folder: 'rush', overlay: 'rowmenu' }, 'A file’s menu', 'From the file’s “…”.', 'Taps <b>Rename…</b>', 'Rename', { id: 'rm' }),
+          st('files-manage', { folder: 'rush', overlay: 'rename' }, 'Rename file', 'The name in Drive doesn’t change.', 'Taps <b>Save</b>', 'Save', { id: 'rn', next: 'Toast: “Renamed.”' })] },
         { label: 'The name is left empty', from: 'rn', act: 'Empties the name, taps <b>Save</b>', steps: [
-          st('files-manage', { overlay: 'rename', renameErr: true }, 'Give the file a name')] },
+          st('files-manage', { folder: 'rush', overlay: 'rename', renameErr: true }, 'Give the file a name')] },
         { label: 'Removing a file', from: 'rm', act: 'Taps <b>Remove…</b>', steps: [
-          st('files-manage', { overlay: 'remove' }, 'Remove Rush week schedule?', 'It stays in Google Drive, and nobody is notified.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] },
+          st('files-manage', { folder: 'rush', overlay: 'remove' }, 'Remove Rush week schedule?', 'It stays in Google Drive, where anyone with its link can still open it.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] },
         { label: 'A file stops opening', steps: [
           st('files-manage', { filter: true }, 'Files that no longer open', 'From the notification, or the filter.', 'Taps the file’s “…”', 'More for Service partner contacts'),
-          st('files-manage', { overlay: 'gonemenu' }, 'Its menu', '“Open in Google Drive” comes first, to fix its sharing.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive', { next: 'Once it opens again, the next check clears the mark. Or “Remove…” takes it off the list.' })] },
+          st('files-manage', { folder: 'service', overlay: 'gonemenu' }, 'Its menu', '“Open in Google Drive” comes first, to fix its sharing.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive', { next: 'Once it opens again, the next check clears the mark. Or “Remove…” takes it off the list.' })] },
         { label: 'Finding a file', steps: [
           st('files', { overlay: 'sort' }, 'Sort', 'Date added, newest first, to start.', 'Closes it, searches “minutes”'),
           st('files', { q: 'minutes', nomatch: true }, 'No files match', null, 'Taps <b>Clear search</b>', 'Clear search')] },
         { label: 'Filters that find nothing', steps: [
-          st('files', { filterEmpty: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters')] },
+          st('files', { fkind: 7 }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters')] },
         { label: 'Large icons', steps: [
           st('files', { view: 'grid' }, 'Large icons', 'Each member’s choice of view is kept.')] },
         { label: 'A member opens a file', steps: [
@@ -270,12 +270,12 @@
       intro: 'The email’s page shows delivery as copies go out. Sending carries on if the officer leaves. Addresses that bounce are skipped and listed.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('email-sent', { state: 'sending', toast: 'sending' }, 'Still sending', '40 of 68 sent, with a bar.', 'The copies finish going out', null, { id: 'es' }),
+          st('email-sent', { state: 'sending', toast: 'sending' }, 'Still sending', '40 of 82 sent, with a bar.', 'The copies finish going out', null, { id: 'es' }),
           st('email-sent', {}, 'Sent, 2 skipped', 'Their email bounces, so HQ didn’t send to them.', 'Taps <b>Correct them in Membership</b>', 'Correct them in Membership', { scroll: SKIPPED }),
           st('members', { qBounce: true }, 'The officer table: Email bounces', 'The link opens the officer table filtered to Email bounces, with Noah and Grace, the two skipped. Their addresses are corrected in its cells.', null, null, { next: 'Then the officer emails them directly.' })] },
         { label: 'Nobody skipped', steps: [st('email-sent', { noskip: true }, 'Sent to everyone')] },
         { label: 'Gmail’s daily limit is reached', from: 'es', act: 'Gmail stops for the day', steps: [
-          st('email-sent', { state: 'limit' }, 'Daily limit reached', 'HQ sends the other 28 tomorrow from 8:00 AM. Nobody gets a second copy.')] },
+          st('email-sent', { state: 'limit' }, 'Daily limit reached', 'HQ sends the other 42 on Tue, Mar 16 from 8:00 AM. Nobody gets a second copy.')] },
         { label: 'Gmail can’t be reached', from: 'es', act: 'The Google connection breaks', steps: [
           st('email-sent', { state: 'nogmail' }, 'HQ can’t reach Gmail', 'It keeps trying. Admins see it on the System page.')] },
         { label: 'Coming back later', steps: [
@@ -322,18 +322,18 @@
       ] },
 
     /* ---------- Settings itself ---------- */
-    { page: P, id: 'com-settings', title: 'Finding Your settings, and privacy', who: ['Every member'], ref: 'Layout › Member settings › Getting there; Privacy',
-      intro: 'Your settings is the member’s own account: Account, Notifications, Google Calendar and Privacy. It’s never called plain Settings, and never shares the Chapter settings icon. The account menu has it on every size: from the avatar on phones and tablets, and from the account button at the bottom of the sidebar on desktop. On phones and tablets, More has it too.',
+    { page: P, id: 'com-settings', title: 'Finding Settings, and privacy', who: ['Every member'], ref: 'Layout › Member settings › Getting there; Privacy',
+      intro: 'Settings is one page. Under You: Account, Notifications, Google Calendar and Privacy. People who can change something for the chapter also see Chapter groups under it. The account menu has it on every size: from the avatar on phones and tablets, and from the account button at the bottom of the sidebar on desktop. On phones and tablets, More has it too.',
       lanes: [
         { label: 'On desktop', steps: [
           st('home', {}, 'Home', 'The account button sits at the bottom of the sidebar: avatar, name and arrows.', 'Clicks the account button', 'Alex Kim', MD),
-          st('overlay', { kind: 'account' }, 'The account menu', 'It opens upward from the account button.', 'Clicks <b>Your settings</b>', 'Your settings', MD),
-          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Your settings opens Account', 'The sub-navigation lists each group.', 'Taps <b>Notifications</b>', 'Notifications', MD),
+          st('overlay', { kind: 'account' }, 'The account menu', 'It opens upward from the account button.', 'Clicks <b>Settings</b>', 'Settings', o(MD, { hitLast: true })),
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Settings opens Account', 'The sub-navigation lists each group.', 'Taps <b>Notifications</b>', 'Notifications', MD),
           st('set-notifications', { push: 'on', member: true }, 'Notifications', null, 'Taps <b>Privacy</b>', 'Privacy', MD),
           st('set-privacy', {}, 'Privacy', null, null, null, MD)] },
         { label: 'On a phone', steps: [
-          st('overlay', { kind: 'more' }, 'More', 'Your settings comes before Help.', 'Taps <b>Your settings</b>', 'Your settings', M),
-          st('settings', { push: 'on' }, 'Your settings', 'Each group with its summary line.', null, null, M)] },
+          st('overlay', { kind: 'more' }, 'More', 'Settings comes before Help.', 'Taps <b>Settings</b>', 'Settings', M),
+          st('settings', { push: 'on' }, 'Settings', 'Each group with its summary line.', null, null, M)] },
         { label: 'Turning off recordings', steps: [
           st('set-privacy', {}, 'Record my visits: on', 'Names, numbers and anything typed show as blank blocks.', 'Turns the switch off', null, M),
           st('set-privacy', { rec: false, toast: U.toast('Saved.') }, 'Off', 'HQ still sends error reports, without names or anything typed.', null, null, M)] }
@@ -348,42 +348,39 @@
           st('set-account', { google: 'connecting', tf: 'optional', emailCodes: true }, 'Connecting…', 'Google’s own screen opens.', 'Chooses the account on Google’s screen', null, { role: 'member', id: 'gg' }),
           st('set-account', { google: 'connected', tf: 'optional', emailCodes: true, toast: U.toast('Connected.') }, 'Connected', 'Toast: “Connected.” The Email row is no longer a link.', null, 'Disconnect', { role: 'member', id: 'gok' })] },
         { label: 'Cancelled on Google’s screen', from: 'gg', act: 'Cancels', steps: [
-          st('set-account', { google: 'none', flash: 'cancelled' }, 'Google wasn’t connected', null, null, null, M)] },
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'cancelled' }, 'Google wasn’t connected', null, null, null, M)] },
         { label: 'A Google account with a different email', from: 'gg', act: 'Chooses sam.kim@gmail.com', steps: [
-          st('set-account', { google: 'none', tf: 'off', flash: 'mismatch' }, 'Uses a different email', 'Choose the matching account, or change the email first.', null, null, M)] },
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'mismatch' }, 'Uses a different email', 'Choose the matching account, or change the email first.', null, null, M)] },
         { label: 'Another member already connected it', from: 'gg', act: 'Chooses that account', steps: [
-          st('set-account', { google: 'none', flash: 'taken' }, 'Connected to another HQ account', null, null, null, M)] },
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'taken' }, 'Connected to another HQ account', null, null, null, M)] },
         { label: 'Google refused or failed', from: 'gg', act: 'Google says no', steps: [
-          st('set-account', { google: 'none', flash: 'failed' }, 'Couldn’t connect to Google', null, 'Taps <b>Try again</b>', 'Try again', M)] },
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'failed' }, 'Couldn’t connect to Google', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'Disconnecting', from: 'gok', act: 'Taps <b>Disconnect…</b>', steps: [
-          st('set-account', { google: 'connected', overlay: 'gdisc' }, 'Disconnect Google sign-in?', 'Google Calendar stays connected.', 'Taps <b>Disconnect</b>', null, { role: 'member', next: 'Back to “Not connected”, with the toast “Disconnected.”' })] },
-        { label: 'Connected, with no password set', steps: [
-          st('set-account', { google: 'nopass', tf: 'off' }, 'No Disconnect button', 'A password comes first, so they can still sign in.', 'Taps <b>Set a password</b>', 'Set a password', M),
-          st('set-password', { mode: 'set' }, 'Set a password', 'No Current password field.', 'Taps <b>Set password</b>', 'Set password', { role: 'member', next: 'Back to Account, where “Disconnect…” shows.' })] }
+          st('set-account', { google: 'connected', tf: 'optional', emailCodes: true, overlay: 'gdisc' }, 'Disconnect Google sign-in?', 'Google Calendar stays connected.', 'Taps <b>Disconnect</b>', 'Disconnect', { role: 'member', hitLast: true, next: 'Back to “Not connected”, with the toast “Disconnected.”' })] }
       ] },
 
     /* ---------- Two-step sign-in ---------- */
-    { page: P, id: 'com-twostep', title: 'Two-step sign-in from Your settings', who: ['Every member'], ref: 'Layout › Member settings › Account › Two-step sign-in',
+    { page: P, id: 'com-twostep', title: 'Two-step sign-in from Settings', who: ['Every member'], ref: 'Layout › Member settings › Account › Two-step sign-in',
       intro: 'The system admin decides for the whole chapter: Off (no box), Optional (each member chooses) or Required (it can’t be turned off). Changing anything asks for the password.',
       lanes: [
         { label: 'Setting it up (Optional)', steps: [
           st('set-account', { google: 'none', tf: 'off' }, 'Two-step sign-in: Off', 'A member who signs in with a password.', 'Taps <b>Set up two-step sign-in</b>', 'Set up two-step sign-in', M),
           st('set-account', { google: 'none', tf: 'off', overlay: 'tfsetup', pw: 'typed' }, 'Password first', 'Changing two-step sign-in always asks for the password.', 'Types the password, taps <b>Continue</b>', 'Continue', o(M, { hitLast: true })),
-          st('set-tfsetup', { fresh: true }, 'Set up two-step sign-in', 'Scan the code, then type the 6-digit code.', 'Taps <b>Verify</b>', 'Verify', { role: 'member', id: 'tv', next: 'Back to Account, where the box reads On.' })] },
+          st('set-tfsetup', { fresh: true }, 'Set up two-step sign-in', 'Add HQ to the authenticator app, then type the 6-digit code it shows.', 'Taps <b>Verify</b>', 'Verify', { role: 'member', id: 'tv', next: 'Back to Account, where the box reads On.' })] },
         { label: 'Wrong code', from: 'tv', act: 'Types an old code', steps: [
           st('set-tfsetup', { fresh: true, wrong: true }, 'That code didn’t work', 'Try the newest code in the app.', null, null, M)] },
         { label: 'Changing the authenticator app', steps: [
-          st('set-account', { google: 'connected', tf: 'required' }, 'On, and required', 'It can’t be turned off.', 'Taps <b>Change</b>', null, M),
+          st('set-account', { google: 'connected', tf: 'required' }, 'On, and required', 'It can’t be turned off.', 'Taps <b>Change</b>', 'Change', o(M, { hitN: 2 })),
           st('set-account', { google: 'connected', overlay: 'tfchange' }, 'Password first', 'The current app keeps working until the new one is set up.', 'Types the password, taps <b>Continue</b>', 'Continue', M),
           st('set-tfsetup', {}, 'Change authenticator app', null, 'Taps <b>Verify</b>', 'Verify', { role: 'member', next: 'Back to Account, with the toast “Authenticator app changed.”' })] },
         { label: 'New backup codes', steps: [
           st('set-account', { google: 'connected', tf: 'low', bounce: true }, '2 of 10 left', 'The count turns attention-colored beside the button that fixes it.', 'Taps <b>Make new codes…</b>, types the password, confirms', 'Make new codes', { role: 'member', id: 'nc' }),
-          st('set-codes', {}, 'Save your new backup codes', 'Done waits until the box is ticked.', 'Ticks “I’ve saved my backup codes”', null, M),
+          st('set-codes', {}, 'Save your new backup codes', 'Done waits until the box is ticked.', 'Ticks “I’ve saved my backup codes”', 'I’ve saved my backup codes', M),
           st('set-codes', { ticked: true }, 'Ticked', null, 'Taps <b>Done</b>', 'Done', { role: 'member', next: 'Back to Account, with the toast “New backup codes saved.”' })] },
         { label: 'Wrong password', from: 'nc', act: 'Types the wrong password', steps: [
           st('set-account', { google: 'connected', tf: 'low', overlay: 'tfcodes', pw: 'wrong' }, 'That’s not your password', 'The field is emptied.', null, null, M)] },
         { label: 'Turning it off (Optional only)', steps: [
-          st('set-account', { google: 'connected', tf: 'optional', overlay: 'tfoff', pw: 'typed' }, 'Turn off two-step sign-in?', 'The app and backup codes stop working.', 'Taps <b>Turn off</b>', null, M),
+          st('set-account', { google: 'connected', tf: 'optional', overlay: 'tfoff', pw: 'typed' }, 'Turn off two-step sign-in?', 'The app and backup codes stop working.', 'Taps <b>Turn off</b>', 'Turn off', o(M, { hitLast: true })),
           st('set-account', { google: 'connected', tf: 'off', toast: U.toast('Two-step sign-in turned off.') }, 'Off', null, null, null, M)] },
         { label: 'The system admin turned it off', steps: [
           st('set-account', { google: 'none', tf: 'sysoff' }, 'No two-step box', 'What members set up is kept in case it’s turned back on.', null, null, M)] }
@@ -394,7 +391,7 @@
       intro: 'Changing the password signs the member out on their other devices. A field with an error is emptied; the others keep what was typed.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('set-account', { google: 'connected', tf: 'required' }, 'Your settings › Account', null, 'Taps <b>Password</b>', 'Password', M),
+          st('set-account', { google: 'connected', tf: 'required' }, 'Settings › Account', null, 'Taps <b>Password</b>', 'Password', M),
           st('set-password', {}, 'Change password', null, 'Fills it in, taps <b>Change password</b>', 'Change password', { role: 'member', id: 'pw' }),
           st('set-password', { filled: true, saving: true }, 'Changing…', null, null, null, M),
           st('set-account', { google: 'connected', toast: U.toast('Password changed. You’re signed out on your other devices.') }, 'Back to Account', null, null, null, M)] },
@@ -417,14 +414,14 @@
         { label: 'Changing them', steps: [
           st('money', { tab: 'dues' }, 'Dues and fees', null, 'Taps <b>Edit</b>', 'Edit', DK),
           st('money-dues-form', {}, 'Spring 2027 dues', 'Actives changed to $90.00, and Leave of absence to 0.00. Half actives and Bad standing follow Actives.', 'Taps <b>Save dues</b>', 'Save dues', o(DK, { id: 'df' })),
-          st('money-dues-form', { overlay: 'confirm' }, 'Change Spring 2027 dues?', 'Lists only what changes, including the types that follow Actives. Payments stay, and changed dues keep their own amount.', 'Taps <b>Change dues</b>', 'Change dues', DK)] },
+          st('money-dues-form', { overlay: 'confirm' }, 'Change Spring 2027 dues?', 'Lists only what changes, including the types that follow Actives, and how many had paid in full. Payments stay, and changed dues keep their own amount.', 'Taps <b>Change dues</b>', 'Change dues', DK)] },
         { label: 'Something’s missing', from: 'df', act: 'Taps <b>Save dues</b>', steps: [
           st('money-dues-form', { errors: true }, 'Fix 2 problems', 'A due date, and an amount in dollars and cents.', null, null, DK)] },
         { label: 'Turning on late fees', steps: [
           st('money', { tab: 'dues' }, 'Dues and fees', null, 'Taps <b>Late fees</b>', 'Late fees', DK),
           st('money-late-fees', { hitCheck: true }, 'Late fees: off', 'For dues only.', 'Ticks “Add a late fee automatically”', null, DK),
           st('money-late-fees', { on: true }, 'Amount and grace period', 'The line says when the fee is added.', 'Taps <b>Save changes</b>', 'Save changes', o(DK, { id: 'lf' })),
-          st('money-late-fees', { on: true, overlay: 'confirm' }, 'Turn on late fees?', '14 members owe Spring 2027 dues now.', 'Taps <b>Turn on late fees</b>', 'Turn on late fees', DK),
+          st('money-late-fees', { on: true, overlay: 'confirm' }, 'Turn on late fees?', '7 members owe Spring 2027 dues now.', 'Taps <b>Turn on late fees</b>', 'Turn on late fees', DK),
           st('money', { tab: 'dues', lateOn: true }, 'Late fees on', 'Toast: “Saved.”', null, null, DK)] },
         { label: 'This term’s grace period has ended', from: 'lf', act: 'Turns them on after the grace period ended', steps: [
           st('money-late-fees', { on: true, passed: true }, 'Starts with the next dues', 'Late fees never go back in time.', null, null, DK)] }
@@ -439,15 +436,16 @@
           st('money', { tab: 'dues', noTicket: true, overlay: 'fee' }, 'Add fee', 'Spring formal ticket, $40.00, for the Spring formal guests group: 23 members.', 'Taps <b>Add fee for 23 members</b>', 'Add fee for 23 members', o(DK, { next: 'Toast: “Added Spring formal ticket for 23 members.”' }))] },
         { label: 'Changing its amount', steps: [
           st('money', { tab: 'dues', overlay: 'editfee' }, 'Edit fee', 'From the fee’s “…”. It changes for everyone who has it.', 'Changes it to $45.00, taps <b>Save fee</b>', 'Save fee', DK),
-          st('money', { tab: 'dues', overlay: 'changefee' }, 'Change Spring formal ticket to $45.00?', '23 members will owe $5.00 more.', 'Taps <b>Change fee</b>', 'Change fee', DK)] },
+          st('money', { tab: 'dues', overlay: 'changefee' }, 'Change Spring formal ticket to $45.00?', '23 members will owe $5.00 more, 19 of them after paying in full.', 'Taps <b>Change fee</b>', 'Change fee', DK)] },
         { label: 'Removing it', steps: [
-          st('money', { tab: 'dues', overlay: 'removefee' }, 'Remove Spring formal ticket?', '23 members won’t owe it.', 'Taps <b>Remove fee</b>', 'Remove fee', DK)] },
+          st('money', { tab: 'dues', photo: true, menu: 'fee0' }, 'Chapter photo', 'Nobody has paid it yet.', 'Taps <b>Remove fee…</b>', 'Remove fee', o(DK, { scroll: 160 })),
+          st('money', { tab: 'dues', photo: true, overlay: 'removefee' }, 'Remove Chapter photo?', '12 members won’t owe it.', 'Taps <b>Remove fee</b>', 'Remove fee', DK)] },
         { label: 'A fee for one member', steps: [
           st('money-member', {}, 'Jordan Lee’s account', null, 'Taps <b>Add fee</b>', 'Add fee', DK),
           st('money-member', { overlay: 'fee' }, 'Add fee', 'Jordan Lee is already chosen.', 'Taps <b>Add fee</b>', null, DK)] },
         { label: 'Lowering or removing a fee someone has paid toward', steps: [
-          st('money', { tab: 'dues', overlay: 'editfee', feeAmt: '20.00' }, 'Edit fee', 'Hannah Park has paid $40.00 toward the Spring formal ticket.', 'Changes it to $20.00, taps <b>Save fee</b>', 'Save fee', o(DK, { id: 'fp' })),
-          st('money', { tab: 'dues', overlay: 'editfeepaid' }, 'Refused under the amount', '“Hannah Park has paid $40.00 toward Spring formal ticket. Enter $40.00 or more, or change that payment first.” Nothing changes.', null, null, DK)] },
+          st('money', { tab: 'dues', overlay: 'editfee', feeAmt: '20.00' }, 'Edit fee', '19 members have paid $40.00 toward the Spring formal ticket.', 'Changes it to $20.00, taps <b>Save fee</b>', 'Save fee', o(DK, { id: 'fp' })),
+          st('money', { tab: 'dues', overlay: 'editfeepaid' }, 'Refused under the amount', '“19 members have paid up to $40.00 toward Spring formal ticket. Enter $40.00 or more, or change those payments first.” Nothing changes.', null, null, DK)] },
         { label: 'Removing it instead', from: 'fp', act: 'Taps <b>Remove fee…</b> from the fee’s “…”', steps: [
           st('money', { tab: 'dues', overlay: 'removefeepaid' }, 'Spring formal ticket can’t be removed', 'A refusing dialog in place of the confirmation, with only a Close button.', null, null, DK)] },
         { label: 'Removing one member’s fee', steps: [
@@ -482,11 +480,11 @@
       lanes: [
         { label: 'Adding an entry', steps: [
           st('money', { tab: 'ledger' }, 'The ledger', 'Net and totals follow the filters.', 'Taps <b>Add entry</b>', 'Add entry', o(DK, { id: 'lg' })),
-          st('money', { tab: 'ledger', overlay: 'entryfresh' }, 'Add entry', 'Nothing chosen to start.', 'Taps <b>Money out</b>', 'Money out', DK),
+          st('money', { tab: 'ledger', overlay: 'entryfresh' }, 'Add entry', 'Nothing chosen to start.', 'Taps <b>Money out</b>', 'Money out', o(DK, { id: 'ef' })),
           st('money', { tab: 'ledger', overlay: 'entryout' }, 'Money out', 'A budget is optional.', 'Taps <b>Add entry</b>', 'Add entry', o(DK, { id: 'eo', hitLast: true, next: 'Toast: “Added.”' }))] },
-        { label: 'Going over a budget', from: 'eo', act: 'Picks Fellowship Committee', steps: [
+        { label: 'Going over a budget', from: 'eo', act: 'Types 145.00, picks VP Leadership', steps: [
           st('money', { tab: 'ledger', overlay: 'entryover' }, 'Going over a budget', 'A warning under the select. It can still be saved.', null, null, DK)] },
-        { label: 'A new category', from: 'eo', act: 'Picks “New category…”', steps: [
+        { label: 'A new category', from: 'ef', act: 'Taps <b>Money in</b>, picks “New category…”', steps: [
           st('money', { tab: 'ledger', overlay: 'newcat' }, 'New category', 'A text field, with “Choose from the list”.', null, null, DK)] },
         { label: 'Fixing an entry', from: 'lg', act: 'Taps a row', steps: [
           st('money', { tab: 'ledger', overlay: 'editentry' }, 'Edit entry', null, 'Taps <b>Save entry</b>', 'Save entry', o(DK, { next: 'Toast: “Saved.”' }))] },
@@ -494,9 +492,9 @@
           st('money', { tab: 'ledger', overlay: 'delentry' }, 'Delete this entry?', 'It comes off the ledger and its budget.', 'Taps <b>Delete entry</b>', 'Delete entry', o(DK, { next: 'Toast: “Deleted.”' }))] },
         { label: 'Filtering and downloading', steps: [
           st('money', { tab: 'ledger', filtered: true }, 'Filtered by category', null, 'Taps <b>Download CSV</b>', 'Download CSV', DK),
-          st('money', { tab: 'ledger', filtered: true, toast: U.toast('Downloaded ledger-2027-01-19-to-2027-05-14.csv.') }, 'Downloaded', 'Every entry that matches, not only the page shown.', null, null, DK)] },
+          st('money', { tab: 'ledger', filtered: true, toast: U.toast('Downloaded ledger-2027-01-26-to-2027-05-14.csv.') }, 'Downloaded', 'Every entry that matches, not only the page shown.', null, null, DK)] },
         { label: 'Nothing matches', steps: [
-          st('money', { tab: 'ledger', nomatch: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
+          st('money', { tab: 'ledger', filtered: true, cat: 'Supplies', dates: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
         { label: 'Nothing recorded yet', steps: [
           st('money', { tab: 'ledger', empty: true }, 'Nothing in the ledger yet', null, null, null, DK)] }
       ] },
@@ -512,7 +510,7 @@
           st('money', { tab: 'budgets', overlay: 'budgetdup' }, 'Already has a Spring 2027 budget', null, 'Taps <b>Open it</b>', 'Open it', DK)] },
         { label: 'Spending from a budget', from: 'bg', act: 'Taps <b>Service Committee</b>', steps: [
           st('money-budget', {}, 'Service Committee', 'Spending against it, with a Total row.', 'Taps <b>Record spending</b>', 'Record spending', o(DK, { id: 'bd' })),
-          st('money-budget', { overlay: 'record' }, 'Money out, this budget chosen', null, 'Taps <b>Add entry</b>', 'Add entry', o(DK, { next: 'Toast: “Added.”' }))] },
+          st('money-budget', { overlay: 'record' }, 'Money out, this budget chosen', null, 'Fills it in, taps <b>Record spending</b>', 'Record spending', o(DK, { hitLast: true, next: 'Toast: “Added.”' }))] },
         { label: 'Over budget', from: 'bg', act: 'Taps <b>Fellowship Committee</b>', steps: [
           st('money-budget', { over: true }, 'Over budget', 'The label says so, and the facts say how much over.', null, null, DK)] },
         { label: 'Who can see it', from: 'bd', act: 'Taps <b>Change</b> under Who can see this', steps: [
@@ -537,11 +535,11 @@
           st('store-item-form', { mode: 'new' }, 'New item', 'Blank to start: name, sizes and prices, and “Show in the store”.', 'Fills it in, taps <b>Create item</b>', 'Create item', DK)] },
         { label: 'Marking an order paid', from: 'si', act: 'Taps <b>Orders</b>', steps: [
           st('store-orders', {}, 'Orders not paid', 'Jordan Lee’s service polo, order 1041, is second.', 'Taps <b>Mark paid</b> on Jordan’s order', 'Mark paid', o(DK, { id: 'so', hitN: 2 })),
-          st('store-orders', { markedPaid: true }, 'Marked paid', 'The order drops out of Not paid, and Jordan is notified. Undo lasts 8 seconds.', null, null, DK)] },
+          st('store-orders', { markedPaid: true }, 'Marked paid', 'The order drops out of Not paid. Undo lasts 8 seconds, and Jordan is notified once it’s gone.', null, null, DK)] },
         { label: 'Several at once', from: 'so', act: 'Ticks three orders', steps: [
           st('store-orders', { selected: true }, 'Three selected', null, 'Taps <b>Mark paid</b>', 'Mark paid', DK)] },
         { label: 'Cancelling an order', from: 'so', act: 'Opens the “…” on Alex Kim’s order, taps <b>Cancel order…</b>', steps: [
-          st('store-orders', { overlay: 'cancel' }, 'Cancel Alex Kim’s order 1042?', 'Red “Cancel order” and “Keep order”, so two buttons never both say Cancel.', 'Taps <b>Cancel order</b>', 'Cancel order', DK)] }
+          st('store-orders', { overlay: 'cancel', which: '1042' }, 'Cancel Alex Kim’s order 1042?', 'Red “Cancel order” and “Keep order”, so two buttons never both say Cancel.', 'Taps <b>Cancel order</b>', 'Cancel order', DK)] }
       ] },
 
     /* ---------- Offline and errors ---------- */
@@ -554,7 +552,7 @@
         { label: 'A page fails to load', steps: [
           st('errors', { kind: 'failed', title: 'Members', nav: 'roster' }, 'HQ couldn’t load this page', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'One box fails', steps: [
-          st('home', { taskFail: true }, 'Couldn’t load your tasks', 'The rest of the page works.', 'Taps <b>Try again</b>', 'Try again', M)] },
+          st('home', { taskFail: true }, 'Couldn’t load your tasks', 'The rest of the page works.', 'Taps <b>Try again</b>', 'Try again', o(M, { scroll: 960 }))] },
         { label: 'An action fails', steps: [
           st('toastDemo', { error: true }, 'Couldn’t sign you up', 'An error toast stays until dismissed. The button is back to normal.', null, null, M)] },
         { label: 'Something goes wrong in HQ', steps: [

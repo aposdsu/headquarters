@@ -2,8 +2,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { shortDate } from "../../lib/term-dates.ts";
-import { seedTerms, seedTermsOn } from "../../server/db/seed.ts";
-import { chapterToday } from "../../server/chapter-time.ts";
+import { seedGroups, seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -17,8 +16,11 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
+import { seededTerms } from "./seeded-terms-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Groups, positions and the executive board, screens. Making a group, adding
 // positions, assigning holders on Assign positions, the empty-positions
@@ -41,7 +43,6 @@ needsDatabase();
 
 // The seed moves the current term's last day (and, once it has to, next term) so
 // that term covers today.
-const seeded = seedTermsOn(chapterToday("America/Los_Angeles"));
 const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
 
 const dialog = (page: Page) =>
@@ -229,7 +230,7 @@ test("Confirm positions with nobody this term get a warning on Groups and positi
   await signIn(context, SEEDED.admin);
   const t = tag();
   const holder = await makeMember({ lastName: `Dd${t}`, signIn: true });
-  const position = `Treasurer ${t}`;
+  const position = `Bookkeeper ${t}`;
   const url = await groupWith(page, `Warn ${t}`, [position]);
 
   await page.goto("/groups");
@@ -370,13 +371,45 @@ test("Confirm deleting a position with holders says what changes first, holders 
   await deleteGroup(page, url);
 });
 
-test("Confirm marking a group as the executive board shows who stops and who starts being an officer before it saves, and cancelling changes nothing", async ({
+test("Confirm marking a group as the executive board shows who stops and who starts being an officer before it saves, and cancelling changes nothing, and Escape there on a new group asks before dropping it", async ({
   context,
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   const t = tag();
   const name = `Candidate ${t}`;
+
+  // A new group's form is behind the confirmation, so closing there asks.
+  const fresh = `Newcomers ${t}`;
+  await page.goto("/groups");
+  await click(
+    main(page)
+      .getByRole("button", { name: "New group" })
+      .or(main(page).getByRole("link", { name: "New group" }))
+      .first(),
+  );
+  const draft = dialog(page);
+  const draftName = draft.getByLabel("Name");
+  const board = draft.getByLabel("This is the executive board");
+  const question = draft.getByText(`Make ${fresh} the executive board?`);
+  await draftName.fill(fresh);
+  await board.check();
+  await click(draft.getByRole("button", { name: "Create group" }));
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(question).toBeVisible();
+  // Its Cancel still goes back to the form, which still asks.
+  await click(draft.getByRole("button", { name: "Cancel" }));
+  await expect(draftName).toHaveValue(fresh);
+  await expect(board).toBeChecked();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(
+    main(page).getByRole("link", { name: new RegExp(fresh) }),
+  ).toHaveCount(0);
+
   const url = await groupWith(page, name, [`Lead ${t}`]);
 
   await click(page.getByRole("button", { name: "Edit group" }).first());
@@ -460,6 +493,7 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   context,
   page,
 }, testInfo) => {
+  const { spring2027 } = await seededTerms();
   await signIn(context, SEEDED.admin);
   const t = tag();
   const early = await makeMember({ lastName: `Ee${t}`, signIn: true });
@@ -472,18 +506,42 @@ test("Confirm an admin adds a member to a position's next term holders from its 
   ).toBeVisible();
   await expect(
     page.getByText(
-      `They get the position's permissions when the hand-over is done, or on ${monthDay(seeded.spring2027.startsOn)}.`,
+      `They get the position's permissions when the hand-over is done, or on ${monthDay(spring2027.startsOn)}.`,
     ),
   ).toBeVisible();
   await expect(
     page.getByText("No one holds this position in Spring 2027."),
   ).toBeVisible();
 
-  await click(page.getByRole("button", { name: "Add holders" }).last());
+  const addHolders = page.getByRole("button", { name: "Add holders" }).last();
   const picker = dialog(page);
+  const choose = async () => {
+    await picker.getByRole("combobox").fill(early.lastName);
+    await click(
+      picker.getByRole("option", { name: new RegExp(early.lastName) }),
+    );
+  };
+
+  // With nobody chosen there's nothing to ask about.
+  await click(addHolders);
   await expect(picker).toContainText("Add holders for Spring 2027");
-  await picker.getByRole("combobox").fill(early.lastName);
-  await click(picker.getByRole("option", { name: new RegExp(early.lastName) }));
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await click(addHolders);
+  await choose();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(picker.getByRole("combobox")).toBeFocused();
+  await expect(
+    picker.getByRole("button", { name: "Add 1 holder" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await click(addHolders);
+  await choose();
   await click(picker.getByRole("button", { name: "Add 1 holder" }));
   await expect(picker).toBeHidden();
 
@@ -610,7 +668,8 @@ test("Confirm a holder of the position without permission to manage groups sees 
 // positions and holders straight to the database and remove them at the end.
 
 const NEXT_TERM = seedTerms.spring2027.id;
-const NEXT_LABEL = `Spring 2027, from ${monthDay(seeded.spring2027.startsOn)}`;
+const nextLabel = async () =>
+  `Spring 2027, from ${monthDay((await seededTerms()).spring2027.startsOn)}`;
 
 const insertId = async (sql: string, values: unknown[]) =>
   (await getDb().$client.query(`${sql} returning id`, values)).rows[0]
@@ -671,7 +730,7 @@ test("Confirm a holder's own profile links this term's position to its page with
   const box = positionsBox(page);
   await expect(box.getByRole("listitem")).toHaveText([
     new RegExp(`${now}.*${group} · Fall 2026`),
-    new RegExp(`${next}.*${group} · ${NEXT_LABEL}`),
+    new RegExp(`${next}.*${group} · ${await nextLabel()}`),
   ]);
   for (const [i, name] of [now, next].entries()) {
     const row = box.getByRole("link", { name: new RegExp(name) });
@@ -774,7 +833,7 @@ test("Confirm another member's profile shows their positions as plain rows to so
   const box = positionsBox(page);
   await expect(box.getByRole("listitem")).toHaveText([
     new RegExp(names[0]!),
-    new RegExp(`${names[1]}.*${NEXT_LABEL}`),
+    new RegExp(`${names[1]}.*${await nextLabel()}`),
   ]);
   await expect(box.getByRole("link")).toHaveCount(0);
   await shot(page, testInfo, "other-profile-plain-rows");
@@ -818,4 +877,368 @@ test("Confirm a profile has a Positions box for a position held only next term, 
   await expect(positionsBox(page)).toHaveCount(0);
   await shot(page, testInfo, "no-positions-box");
   await made.remove();
+});
+
+test("Confirm removing a holder says what they lose this term, or that nothing changes this term for next term's, and cancelling keeps them", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const [now, next] = [
+    await makeMember({ lastName: `Hn${t}` }),
+    await makeMember({ lastName: `Hx${t}` }),
+  ];
+  const position = `Steward ${t}`;
+  const url = await groupWith(page, `Holders ${t}`, [position]);
+  const id = await positionId(position);
+  await getDb().$client.query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3), ($1, $4, $5)",
+    [id, now.id, THIS_TERM, next.id, seedTerms.spring2027.id],
+  );
+  await openPosition(page, url, position);
+
+  const asks = async (lastName: string, description: string) => {
+    const name = `Pat ${lastName}`;
+    await click(page.getByRole("button", { name: `Remove ${name}` }));
+    const confirm = dialog(page);
+    await expect(
+      confirm.getByText(`Remove ${name} from ${position}?`),
+    ).toBeVisible();
+    await expect(confirm.getByText(description)).toBeVisible();
+    await shot(page, testInfo, `remove-holder-${lastName.slice(0, 2)}`);
+    await click(confirm.getByRole("button", { name: "Cancel" }));
+    await expect(confirm).toBeHidden();
+  };
+  await asks(
+    now.lastName,
+    `They lose what ${position} gives them now, and their profile no longer shows they held it in Fall 2026.`,
+  );
+  await asks(
+    next.lastName,
+    `They won't hold ${position} in Spring 2027. Nothing changes this term.`,
+  );
+  const { rows } = await getDb().$client.query(
+    "select member_id from position_holders where position_id = $1",
+    [id],
+  );
+  expect(rows).toHaveLength(2);
+  await deleteGroup(page, url);
+});
+
+test("Confirm Assign positions asks before an unsaved choice is left behind by changing the term or cancelling, and changes term at once with nothing changed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const person = await makeMember({ lastName: `Uu${t}`, signIn: true });
+  const position = `Scribe ${t}`;
+  const url = await groupWith(page, `Unsaved ${t}`, [position]);
+  const id = await positionId(position);
+
+  await page.goto("/groups/assign");
+  const term = page.getByRole("combobox", { name: "Term", exact: true });
+  const chooseTerm = async (name: string) => {
+    await click(term);
+    await click(page.getByRole("option", { name, exact: true }));
+  };
+  const chosen = main(page).getByRole("button", {
+    name: `Remove Pat ${person.lastName}`,
+  });
+  const leave = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: "Leave without saving?" });
+  const keepEditing = async () => {
+    await expect(leave).toContainText("Your changes won't be saved.");
+    await expect(leave.getByRole("button", { name: "Leave" })).toBeVisible();
+    await click(leave.getByRole("button", { name: "Keep editing" }));
+    await expect(leave).toBeHidden();
+    await expect(term).toContainText("Fall 2026");
+    await expect(chosen).toBeVisible();
+  };
+
+  // Nothing changed: the other term opens straight away.
+  await chooseTerm("Spring 2027");
+  await expect(page).toHaveURL(new RegExp(`term=${seedTerms.spring2027.id}`));
+  await expect(leave).toHaveCount(0);
+  await chooseTerm("Fall 2026");
+  await expect(page).toHaveURL(new RegExp(`term=${THIS_TERM}`));
+
+  await pick(page, position, person.lastName);
+  await chooseTerm("Spring 2027");
+  await shot(page, testInfo, "leave-without-saving");
+  await keepEditing();
+  await expect(page).toHaveURL(new RegExp(`term=${THIS_TERM}`));
+
+  await click(page.getByRole("button", { name: "Cancel", exact: true }));
+  await keepEditing();
+
+  await chooseTerm("Spring 2027");
+  await click(leave.getByRole("button", { name: "Leave" }));
+  await expect(page).toHaveURL(new RegExp(`term=${seedTerms.spring2027.id}`));
+  await expect(term).toContainText("Spring 2027");
+  await expect(chosen).toHaveCount(0);
+  const { rows } = await getDb().$client.query(
+    "select 1 from position_holders where position_id = $1",
+    [id],
+  );
+  expect(rows).toEqual([]);
+  await deleteGroup(page, url);
+});
+
+const saveQuestion = (page: Page) =>
+  page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: "Save positions?" });
+
+test("Confirm taking people off positions this term asks before saving, saying who comes off and who stops being an officer, and cancelling saves nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const { $client } = getDb();
+  const t = tag();
+  const [plain, officer, stays] = [
+    await makeMember({ lastName: `Pl${t}`, signIn: true }),
+    await makeMember({ lastName: `Of${t}`, signIn: true }),
+    await makeMember({ lastName: `St${t}`, signIn: true }),
+  ];
+  const position = `Usher ${t}`;
+  const [envoy, herald] = [`Envoy ${t}`, `Herald ${t}`];
+  const url = await groupWith(page, `Off ${t}`, [position]);
+  const id = await positionId(position);
+  const board: string[] = [];
+  try {
+    // Two positions of this test's own in the executive board, taken away
+    // again however the test ends.
+    for (const name of [envoy, herald]) {
+      const { rows } = await $client.query(
+        "insert into positions (group_id, name) values ($1, $2) returning id",
+        [seedGroups.executiveBoard.id, name],
+      );
+      board.push(rows[0].id as string);
+    }
+    for (const [held, member] of [
+      [id, plain],
+      [board[0], officer],
+      [board[0], stays],
+      [board[1], stays],
+    ] as const) {
+      await $client.query(
+        "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+        [held, member.id, THIS_TERM],
+      );
+    }
+    const holds = async () =>
+      (
+        await $client.query(
+          "select 1 from position_holders where position_id = any($1)",
+          [[id, ...board]],
+        )
+      ).rows.length;
+    const chip = (lastName: string) =>
+      main(page).getByRole("button", { name: `Remove Pat ${lastName}` });
+
+    await page.goto("/groups/assign");
+    await click(chip(plain.lastName));
+    await click(chip(officer.lastName));
+    // Picking someone already chosen takes them off: they keep the other one.
+    await pick(page, herald, stays.lastName);
+    await expect(chip(stays.lastName)).toHaveCount(1);
+    await click(page.getByRole("button", { name: "Save positions" }));
+
+    const confirm = saveQuestion(page);
+    await expect(confirm).toContainText(
+      "They lose what the position gives them now, and their profile no longer shows they held it in Fall 2026.",
+    );
+    const rows = confirm.getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    const off = (lastName: string, from: string) =>
+      rows.filter({ hasText: `Pat ${lastName} comes off ${from}` });
+    await expect(off(officer.lastName, envoy)).toContainText(
+      "Stops being an officer",
+    );
+    for (const row of [
+      off(plain.lastName, position),
+      off(stays.lastName, herald),
+    ]) {
+      await expect(row).toBeVisible();
+      await expect(row).not.toContainText("Stops being an officer");
+    }
+    await shot(page, testInfo, "save-positions-question");
+
+    await click(confirm.getByRole("button", { name: "Cancel" }));
+    await expect(confirm).toBeHidden();
+    await expect(chip(plain.lastName)).toHaveCount(0);
+    await expect(chip(officer.lastName)).toHaveCount(0);
+    expect(await holds()).toBe(4);
+
+    await click(page.getByRole("button", { name: "Save positions" }));
+    await click(confirm.getByRole("button", { name: "Save positions" }));
+    await expect(page.getByText("Saved.")).toBeVisible();
+    expect(await holds()).toBe(1);
+  } finally {
+    await $client.query(
+      "delete from position_holders where position_id = any($1)",
+      [board],
+    );
+    await $client.query("delete from positions where id = any($1)", [board]);
+  }
+  await deleteGroup(page, url);
+});
+
+test("Confirm Assign positions saves without asking when people are only added, or only another term changes", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const [next, added] = [
+    await makeMember({ lastName: `Nx${t}`, signIn: true }),
+    await makeMember({ lastName: `Ad${t}`, signIn: true }),
+  ];
+  const position = `Porter ${t}`;
+  const url = await groupWith(page, `Quiet ${t}`, [position]);
+  const id = await positionId(position);
+  const { $client } = getDb();
+  await $client.query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+    [id, next.id, seedTerms.spring2027.id],
+  );
+  const holders = async () =>
+    (
+      await $client.query(
+        "select member_id from position_holders where position_id = $1",
+        [id],
+      )
+    ).rows.map((r) => (r as { member_id: string }).member_id);
+  const save = async () => {
+    await click(page.getByRole("button", { name: "Save positions" }));
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(saveQuestion(page)).toHaveCount(0);
+  };
+
+  await page.goto(`/groups/assign?term=${seedTerms.spring2027.id}`);
+  await click(
+    main(page).getByRole("button", { name: `Remove Pat ${next.lastName}` }),
+  );
+  await save();
+  expect(await holders()).toEqual([]);
+
+  await page.goto("/groups/assign");
+  await pick(page, position, added.lastName);
+  await save();
+  expect(await holders()).toEqual([added.id]);
+  await deleteGroup(page, url);
+});
+
+test("Confirm following a link in the app with an unsaved choice on Assign positions asks first, and Leave opens that page", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const person = await makeMember({ lastName: `Ln${t}`, signIn: true });
+  const position = `Courier ${t}`;
+  const url = await groupWith(page, `Linked ${t}`, [position]);
+  const id = await positionId(position);
+  await page.goto("/groups/assign");
+  await pick(page, position, person.lastName);
+
+  // Phones have the app bar's way back; desktop has the sidebar.
+  const [away, address] = isPhone(page)
+    ? [
+        page
+          .getByRole("banner")
+          .getByRole("link", { name: "Groups and positions" }),
+        /\/groups$/,
+      ]
+    : [
+        page.getByRole("link", { name: "Members", exact: true }).first(),
+        /\/members$/,
+      ];
+  const leave = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: "Leave without saving?" });
+
+  await click(away);
+  await expect(leave).toContainText("Your changes won't be saved.");
+  await shot(page, testInfo, "leave-by-a-link");
+  await click(leave.getByRole("button", { name: "Keep editing" }));
+  await expect(leave).toBeHidden();
+  await expect(page).toHaveURL(/\/groups\/assign/);
+  await expect(
+    main(page).getByRole("button", { name: `Remove Pat ${person.lastName}` }),
+  ).toBeVisible();
+
+  await click(away);
+  await click(leave.getByRole("button", { name: "Leave" }));
+  await expect(page).toHaveURL(address);
+  const { rows } = await getDb().$client.query(
+    "select 1 from position_holders where position_id = $1",
+    [id],
+  );
+  expect(rows).toEqual([]);
+  await deleteGroup(page, url);
+});
+
+test("Confirm an executive board position's page underlines its group in the line saying its holders are officers", async ({
+  context,
+  page,
+}) => {
+  // Only read: other specs rely on the seeded executive board as it is.
+  const { rows } = await getDb().$client.query(
+    `select p.id, p.group_id, g.name from positions p
+       join groups g on g.id = p.group_id
+       where g.is_executive_board and g.deleted_at is null and p.deleted_at is null
+       order by p.name limit 1`,
+  );
+  const [seat] = rows as { id: string; group_id: string; name: string }[];
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${seat!.group_id}/positions/${seat!.id}`);
+  await expect(
+    page.getByText(`${seat!.name} · makes its holders officers`),
+  ).toBeVisible();
+  await expectUnderlined(
+    page,
+    page
+      .locator("p", { hasText: "makes its holders officers" })
+      .getByRole("link", { name: seat!.name, exact: true }),
+  );
+});
+
+test("Confirm an ordinary position's page underlines its group's name only under the pointer", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const { $client } = getDb();
+  const [group] = (
+    await $client.query("insert into groups (name) values ($1) returning id", [
+      `Gardeners ${t}`,
+    ])
+  ).rows as { id: string }[];
+  const [position] = (
+    await $client.query(
+      "insert into positions (group_id, name) values ($1, $2) returning id",
+      [group!.id, `Waterer ${t}`],
+    )
+  ).rows as { id: string }[];
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${group!.id}/positions/${position!.id}`);
+  const link = page
+    .locator("p")
+    .getByRole("link", { name: `Gardeners ${t}`, exact: true });
+  await page.mouse.move(0, 0);
+  await expect(link).toHaveCSS("text-decoration-line", "none");
+  if (!isPhone(page)) {
+    await link.hover();
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+  }
 });

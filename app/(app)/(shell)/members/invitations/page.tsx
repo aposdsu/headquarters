@@ -46,13 +46,18 @@ export default async function InvitationsPage() {
     email: r.email,
     state: r.state,
     bounced: r.bouncedAt ? `Bounced ${day(r.bouncedAt)}` : null,
-    sent: r.state === "no-email" ? `Imported ${day(r.sentAt)}` : day(r.sentAt),
+    sent:
+      r.state === "no-email"
+        ? `Imported ${day(r.createdAt)}`
+        : r.state === "not-sent"
+          ? "—"
+          : day(r.sentAt),
     ends:
       r.state === "accepted" && r.acceptedAt
         ? `Accepted ${day(r.acceptedAt)}`
         : r.state === "expired"
           ? `Expired ${day(r.expiresAt)}`
-          : r.state === "no-email"
+          : r.state === "no-email" || r.state === "not-sent"
             ? "—"
             : day(r.expiresAt),
   }));

@@ -15,7 +15,6 @@ import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
-import { NeedsJavaScript } from "../../needs-javascript";
 import { CheckInScreen, type Person } from "./screen";
 
 // The organiser's check-in screen: the changing QR code members scan while
@@ -86,22 +85,31 @@ export default async function CheckInPage({
               `Check-in opens at ${first.data.opens}`
       }
     >
-      <NeedsJavaScript />
+      <noscript>
+        <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
+          The check-in screen needs JavaScript. Turn it on in your browser to
+          show the code and check people in.
+        </p>
+      </noscript>
       {noTypedCode && (
-        <div className="mb-6 flex flex-col items-start gap-2">
-          <Flash variant="attention" className="self-stretch">
-            Nobody can scan this over a call. Turn on the typed code in Edit
-            event, or check people in by hand.
-          </Flash>
-          {event && canEditEvent(access, event) && (
-            <Link
-              href={`/events/${id}/edit`}
-              className={buttonClass("default", "small")}
-            >
-              Edit event
-            </Link>
-          )}
-        </div>
+        <Flash
+          variant="attention"
+          className="mb-6 noscript:hidden"
+          action={
+            event &&
+            canEditEvent(access, event) && (
+              <Link
+                href={`/events/${id}/edit`}
+                className={buttonClass("default", "small")}
+              >
+                Edit event
+              </Link>
+            )
+          }
+        >
+          Nobody can scan this over a call. Turn on the typed code in Edit
+          event, or check people in by hand.
+        </Flash>
       )}
       <CheckInScreen
         eventId={id}

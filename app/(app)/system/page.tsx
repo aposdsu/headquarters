@@ -192,7 +192,7 @@ async function Boxes() {
                   TYPE.small,
                 )}
               >
-                An admin reconnects it in Chapter settings.
+                An admin reconnects it in Settings › Google connection.
               </p>
             )
           }
@@ -212,7 +212,7 @@ async function Boxes() {
       </div>
       <Box id="usage" title="Usage elsewhere">
         {[
-          ["PostHog", "Errors and recordings", "https://eu.posthog.com"],
+          ["PostHog", "Errors and recordings", "https://us.posthog.com"],
           ["Vercel", "Hosting", "https://vercel.com/dashboard"],
         ].map(([name, note, href]) => (
           <a
@@ -220,7 +220,7 @@ async function Boxes() {
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between gap-2 border-t border-border-muted px-4 py-3 first:border-t-0 hover:bg-control-hover"
+            className="flex items-center justify-between gap-2 border-t border-border-muted px-4 py-3 focus-inside first:border-t-0 hover:bg-control-hover"
           >
             <span>
               <span className={cn("block", TYPE.itemTitle)}>{name}</span>
@@ -324,17 +324,35 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           danger: true,
           text: "Sending account disconnected",
         };
+      case "sending-wrong-account":
+        return {
+          href: "#google-sending",
+          danger: true,
+          text: "Sending account connected as the wrong account",
+        };
       case "calendar-disconnected":
         return {
           href: "#google-calendar",
           danger: true,
           text: "Calendar account disconnected",
         };
+      case "calendar-wrong-account":
+        return {
+          href: "#google-calendar",
+          danger: true,
+          text: "Calendar account connected as the wrong account",
+        };
       case "files-disconnected":
         return {
           href: "#google-files",
           danger: true,
           text: "Files account disconnected",
+        };
+      case "files-wrong-account":
+        return {
+          href: "#google-files",
+          danger: true,
+          text: "Files account connected as the wrong account",
         };
       case "google-unreadable":
         return { href: "#google", text: "Couldn't read the Google connection" };
@@ -354,7 +372,7 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           <li key={i.text}>
             <a
               href={i.href}
-              className="inline-block py-0.5 text-link underline"
+              className="inline-block py-0.5 align-top text-link underline"
             >
               {i.text}
             </a>

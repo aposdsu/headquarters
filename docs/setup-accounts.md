@@ -43,6 +43,11 @@ As a Workspace admin, in the Google Admin console:
    1. **R2 › Create bucket**. Name `<slug>-backups`, location **Automatic**, storage class **Standard**. Leave public access and the `r2.dev` address off: the bucket stays private.
    2. In the bucket, open **Settings › Object lifecycle rules › Add rule**. Name it `Delete after 30 days`, apply it to every object (no prefix), and set it to delete objects 30 days after upload. Save. Keep the default rule that ends unfinished uploads after 7 days.
    3. **R2 › Manage API tokens › Create Account API token**. Name it `<slug>-backups`, with permission **Object Read & Write**, **Apply to specific buckets only**: `<slug>-backups`, and no expiry. Copy the **Access Key ID** and **Secret Access Key** straight into the GitHub secrets in section 10: the secret is shown once. This token is separate from the app's own, so the app can never read or delete backups, and the backup can't touch the files buckets.
+9. **The files buckets.** The app keeps its files in `<slug>-files` for the live site and `<slug>-files-dev` for previews:
+   1. **R2 › Create bucket** for each, with location **Automatic** and storage class **Standard**. Leave public access and the `r2.dev` address off: the app shares files through links that expire.
+   2. Make the app's token as in step 7, with permission **Object Read & Write** on these two buckets only. Its keys go into Vercel (section 10).
+   3. Browsers may upload to a bucket only from an address it allows. In `<slug>-files`, open **Settings › CORS Policy › Add CORS policy › JSON**, replace what's there with what `node scripts/storage-cors.ts` prints, and click **Save**. It allows only the live address in `agency.json` (`production_url`). If that address changes, do this step again.
+   4. Don't use that rule on `<slug>-files-dev`: it allows only the live site. To try uploads from a preview or your own computer, give that bucket a rule of its own with that address.
 
 ## 3. Neon (the database)
 
@@ -72,6 +77,7 @@ As a Workspace admin, in the Google Admin console:
    - **Organization › Members**: invite the maintainer's own login as Admin, and anyone else who should watch recordings as Member.
    - **Personal API keys** (under your account's settings): create one named `<slug>-sourcemaps`, scoped to this project, with only **Error tracking: Write**. It goes into Vercel as `POSTHOG_API_KEY`, and the project's number from **Settings › Project** as `POSTHOG_PROJECT_ID`, both for Production. Each production build uses them to upload source maps, so errors point to the right line of code.
 9. Later, once the site is live: pick the 3 heat map pages, and the channel for error alerts.
+10. Then check that errors arrive: signed in as the system admin on the live site, open `/system/error-check` and press each button. Each one causes one error on purpose and changes nothing. It should show in PostHog under **Error tracking** within a few minutes, named "Error check: ...".
 
 ## 5. Upstash (background jobs)
 
@@ -137,7 +143,7 @@ What your computer needs, and when:
 - **PostHog:** none.
 - **HQ's Google accounts:** none. Tests use a fake Google (`tests/acceptance/fake-google.ts`).
 
-In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses `APP_SWITCHES`, a test-only setting (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
+In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses the test-only settings, such as `APP_SWITCHES` and `APP_TEST_PAGES` (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
 
 The names, decided 2026-12-09 so keys can go in before the code that reads them. They're each provider's usual names. Code reads these names and no others; a ticket that needs a new one adds it here and to `.env.example` in the same pull request.
 
@@ -145,7 +151,7 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 |---|---|---|---|---|
 | `DATABASE_URL` | Pooled database address | Neon › project › **Connect**, pooling on | `<slug>` | `<slug>-dev` |
 | `DATABASE_URL_UNPOOLED` | Direct database address, for migrations | Neon › **Connect**, pooling off | `<slug>` | `<slug>-dev` |
-| `BETTER_AUTH_SECRET` | Signs session cookies. Changing it signs everyone out | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | Yes |
+| `BETTER_AUTH_SECRET` | Signs session cookies, and marks the APOonline ID of a deleted account. Changing it signs everyone out, and an APOonline import stops recognising people whose accounts were deleted: its preview warns when a row has the same name as one of them, so check those rows before importing | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | Yes |
 | `BETTER_AUTH_URL` | The app's address, for sign-in links and cookies | The production address; for Preview, leave it unset and Better Auth uses the address of the request | Yes | No |
 | `NEON_API_KEY` | Reads the database's compute hours for the System page and the hours alert | Neon › project settings › **API keys**, a key for the production project only | Yes | No |
 | `NEON_PROJECT_ID` | Which project the hours alert watches | Neon › production project › **Settings** | Yes | No |
@@ -157,7 +163,7 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 | `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` | Fixed for US Cloud | Yes | No |
 | `POSTHOG_API_KEY` | Personal key that uploads source maps at each production build (secret) | PostHog › your account › **Personal API keys**, scoped to the project with only Error tracking: Write | Yes | No: only production builds upload |
 | `POSTHOG_PROJECT_ID` | Which PostHog project the source maps go to | PostHog › **Settings › Project**, the project's number | Yes | No |
-| `CHAPTER_NAME` | The chapter's short name; the app is called "<name> HQ" on the About page and privacy notice. Type **Config** | Your choice, such as `APO` | Yes: the live site won't build without it | Yes, the same value |
+| `CHAPTER_NAME` | The chapter's short name; the app is called "<name> App" on the About page and privacy notice. Type **Config** | Your choice, such as `APO` | Yes: the live site won't build without it | Yes, the same value |
 | `CHAPTER_CONTACT_EMAIL` | The address the About page and privacy notice give for questions and deletion requests. Type **Config** | The support Google Group (decision 22 in the Decisions needed issue) | Yes: the live site won't build without it | Yes, the same value |
 | `GOOGLE_INTERNAL_CLIENT_ID`, `GOOGLE_INTERNAL_CLIENT_SECRET` | The internal project's OAuth client, which HQ's own accounts (`notifications@`, `calendar@`) connect through. The id isn't secret (type **Config**); the secret is | Google Cloud › project `aposdsu-app-internal` › **APIs & Services › Credentials** › the Web application OAuth client (the secret is shown once). Under **Authorized redirect URIs** add `https://app.<domain>/api/google/callback` (and `http://localhost:3000/api/google/callback` for your own computer). Under **Authorized JavaScript origins** add `https://app.<domain>` (and `http://localhost:3000`), and enable the **Google Picker API** in the project: officers pick shared files with Google's picker, signed in through this client. Without the client, "Continue with Google" on the Google connection screen says it couldn't connect | Yes | No: previews don't send email or change calendars |
 | `GOOGLE_TOKEN_ENCRYPTION_KEY` | Encrypts the refresh tokens of HQ's own Google accounts. Changing it means connecting both accounts again | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | No |

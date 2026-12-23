@@ -1,96 +1,39 @@
-import { randomBytes, randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { pushSubscriptions } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 import { makeMember, type Member } from "./notifications-helpers";
+import {
+  PASSWORD,
+  makeMember as makePasswordMember,
+} from "./google-sign-in-helpers";
+import {
+  OFF_FLASH,
+  PAGE,
+  addDevice,
+  devicesOf,
+  kept,
+  stubPush,
+  turnOn,
+  workerReady,
+} from "./push-notifications-helpers";
+import { expectGone, plantDrafts, storedInBrowser } from "./sign-out-helpers";
 
 // Turning push on and off for a device, under Settings, then Notifications.
-// The sending is in push-notifications.test.ts. A headless browser can't reach
-// a real push service, so the browser's permission prompt and push manager are
-// stand-ins, and the tests read the row HQ saved.
+// Also here: what only a browser can show when a member signs out or changes
+// their password. The sending, and what each way of signing a device out removes,
+// are in push-notifications.test.ts. The stand-ins for the browser's push support
+// are in push-notifications-helpers.ts.
 
 needsDatabase();
 
-const PAGE = "/settings/notifications";
-const OFF_FLASH = "Push goes to devices where you turn it on.";
 const BLOCKED = "This browser blocks notifications from HQ.";
 const IPHONE =
   "To get push on an iPhone or iPad, add HQ to your Home Screen and open it from there.";
 const ON = /Push is on for this device\./;
-
-const newDevice = () => ({
-  endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${randomUUID()}`,
-  p256dh: Buffer.concat([Buffer.from([4]), randomBytes(64)]).toString(
-    "base64url",
-  ),
-  auth: randomBytes(16).toString("base64url"),
-});
-
-/**
- * Stands in for the browser's push support. `answer` is what the member says
- * at the permission prompt. What was granted and subscribed is kept in
- * localStorage, as a browser keeps it across reloads.
- */
-async function stubPush(page: Page, answer: "granted" | "denied" = "granted") {
-  const device = newDevice();
-  await page.addInitScript(
-    ({ answer, endpoint, p256dh, auth }) => {
-      const store = window.localStorage;
-      const permission = () => store.getItem("test-permission") ?? "default";
-      Object.defineProperty(Notification, "permission", {
-        configurable: true,
-        get: permission,
-      });
-      Notification.requestPermission = async () => {
-        store.setItem("test-asked", "yes");
-        store.setItem("test-permission", answer);
-        return answer;
-      };
-      const bytes = (text: string) =>
-        Uint8Array.from(
-          atob(text.replaceAll("-", "+").replaceAll("_", "/")),
-          (c) => c.charCodeAt(0),
-        ).buffer;
-      const subscription = () =>
-        ({
-          endpoint,
-          expirationTime: null,
-          getKey: (name: string) => bytes(name === "p256dh" ? p256dh : auth),
-          toJSON: () => ({
-            endpoint,
-            expirationTime: null,
-            keys: { p256dh, auth },
-          }),
-          unsubscribe: async () => {
-            store.removeItem("test-subscribed");
-            return true;
-          },
-        }) as unknown as PushSubscription;
-      PushManager.prototype.getSubscription = async () =>
-        store.getItem("test-subscribed") ? subscription() : null;
-      PushManager.prototype.subscribe = async (options) => {
-        store.setItem(
-          "test-subscribed",
-          JSON.stringify({
-            visible: options?.userVisibleOnly === true,
-            key: Boolean(options?.applicationServerKey),
-          }),
-        );
-        return subscription();
-      };
-      PushManager.prototype.permissionState = async () =>
-        permission() === "default"
-          ? "prompt"
-          : (permission() as PermissionState);
-    },
-    { answer, ...device },
-  );
-  return device;
-}
 
 const saved = (member: Member) =>
   getDb()
@@ -102,11 +45,6 @@ const saved = (member: Member) =>
     .from(pushSubscriptions)
     .where(eq(pushSubscriptions.memberId, member.memberId));
 
-const kept = (page: Page, key: string) =>
-  page.evaluate((k) => window.localStorage.getItem(k), key);
-
-const turnOn = (page: Page) =>
-  page.getByRole("button", { name: "Turn on push for this device" });
 const turnOff = (page: Page) =>
   page
     .getByRole("link", { name: "Turn it off" })
@@ -275,4 +213,226 @@ test("Confirm Settings says whether push is on for this device", async ({
   await page.goto("/settings");
   await expect(link).toContainText("Push is on for this device");
   await shot(page, info, "settings-push-summary");
+});
+
+// --- signing out ------------------------------------------------------------
+
+const COULD_NOT = "Couldn't sign out. Check your connection and try again.";
+
+/** Signs the member in with push turned on here and on one other device. */
+async function onWithPush(page: Page) {
+  const member = await makeMember();
+  const device = await stubPush(page);
+  const other = await addDevice(member.email);
+  await signIn(page.context(), member.email);
+  await page.goto(PAGE);
+  await click(turnOn(page));
+  await expect
+    .poll(() => devicesOf(member.email))
+    .toEqual([device.endpoint, other.endpoint].sort());
+  await workerReady(page);
+  return { member, device, other };
+}
+
+async function signOutFromAccountMenu(page: Page) {
+  await click(page.getByRole("button", { name: /Nia / }).first());
+  await click(page.getByRole("menuitem", { name: "Sign out" }));
+}
+
+async function signOutFromPhoneMenu(page: Page) {
+  // A page below the top level has a back link where the menu button is, so go
+  // to Home first. That loads the app again, so wait for its service worker.
+  await page.goto("/");
+  await workerReady(page);
+  const menu = await openMenu(page);
+  await click(menu.getByRole("button", { name: "Sign out" }));
+}
+
+const signedOut = (page: Page) =>
+  expect(page.getByLabel("Password", { exact: true })).toBeVisible({
+    timeout: 25_000,
+  });
+
+for (const [menu, signOut] of [
+  ["account menu", signOutFromAccountMenu],
+  ["phone menu", signOutFromPhoneMenu],
+] as const) {
+  test(`Confirm signing out from the ${menu} turns off push on this device, in HQ and in the browser, and clears drafts, and push can be turned on again`, async ({
+    context,
+    page,
+  }, info) => {
+    test.skip(
+      menu === "phone menu" && !isPhone(page),
+      "only phones have the phone menu",
+    );
+    const { member, device, other } = await onWithPush(page);
+    const typed = await plantDrafts(page, member.memberId);
+
+    await signOut(page);
+    await signedOut(page);
+    await expect.poll(() => devicesOf(member.email)).toEqual([other.endpoint]);
+    await expect.poll(() => kept(page, "test-subscribed")).toBe(null);
+    await expectGone(page, typed);
+
+    await signIn(context, member.email);
+    await page.goto(PAGE);
+    await expect(page.getByText(OFF_FLASH)).toBeVisible();
+    await click(turnOn(page));
+    await expect
+      .poll(() => devicesOf(member.email))
+      .toEqual([device.endpoint, other.endpoint].sort());
+    await shot(page, info, "push-on-again-after-sign-out");
+  });
+}
+
+test("Confirm a failed sign-out leaves push on and drafts kept, and signing out once it works turns push off and clears them", async ({
+  page,
+}, info) => {
+  const { member, device, other } = await onWithPush(page);
+  const both = [device.endpoint, other.endpoint].sort();
+  const typed = await plantDrafts(page, member.memberId);
+
+  await page.route("**/api/auth/sign-out", (route) => route.abort());
+  await signOutFromAccountMenu(page);
+  await expect(page.getByText(COULD_NOT)).toBeVisible();
+  await page.goto(PAGE);
+  await expect(status(page)).toBeVisible();
+  expect(await kept(page, "test-subscribed")).not.toBe(null);
+  expect(await devicesOf(member.email)).toEqual(both);
+  for (const text of typed) {
+    expect(await storedInBrowser(page)).toContain(text);
+  }
+  await shot(page, info, "push-still-on-after-failed-sign-out");
+
+  await page.unroute("**/api/auth/sign-out");
+  await workerReady(page);
+  await signOutFromAccountMenu(page);
+  await signedOut(page);
+  await expect.poll(() => devicesOf(member.email)).toEqual([other.endpoint]);
+  await expect.poll(() => kept(page, "test-subscribed")).toBe(null);
+  await expectGone(page, typed);
+});
+
+// Letting go of the subscription in the browser can go wrong on its own.
+for (const trouble of ["fails", "never answers"] as const) {
+  test(`Confirm signing out when ending push in the browser ${trouble} still reaches sign-in, clears drafts and removes the device from HQ`, async ({
+    page,
+  }) => {
+    // Room for HQ to give up on a browser that doesn't answer.
+    test.setTimeout(60_000);
+    const { member, other } = await onWithPush(page);
+    await page.addInitScript((trouble) => {
+      const real = PushManager.prototype.getSubscription;
+      PushManager.prototype.getSubscription = async function () {
+        const current = await real.call(this);
+        if (current)
+          current.unsubscribe = () => {
+            window.localStorage.setItem("test-unsubscribe-tried", "yes");
+            return trouble === "fails"
+              ? Promise.reject(new Error("The push service said no."))
+              : new Promise<never>(() => {});
+          };
+        return current;
+      };
+    }, trouble);
+    // A full load, so the page runs with the browser in trouble.
+    await page.goto(PAGE);
+    await expect(status(page)).toBeVisible();
+    await workerReady(page);
+    const typed = await plantDrafts(page, member.memberId);
+
+    await signOutFromAccountMenu(page);
+    await signedOut(page);
+    expect(await kept(page, "test-unsubscribe-tried")).toBe("yes");
+    await expectGone(page, typed);
+    await expect.poll(() => devicesOf(member.email)).toEqual([other.endpoint]);
+  });
+}
+
+test("Confirm a member with push off on this device signs out as before, and their other device keeps push", async ({
+  context,
+  page,
+}) => {
+  const member = await makeMember();
+  await stubPush(page);
+  const other = await addDevice(member.email);
+  await signIn(context, member.email);
+  await page.goto(PAGE);
+  await expect(turnOn(page)).toBeVisible();
+
+  await signOutFromAccountMenu(page);
+  await signedOut(page);
+  expect(await devicesOf(member.email)).toEqual([other.endpoint]);
+});
+
+// What the browser does when asked about its subscription.
+for (const trouble of [
+  "has no push support",
+  "never answers",
+  "fails",
+] as const) {
+  test(`Confirm a browser that ${trouble} still signs out, removing no device`, async ({
+    context,
+    page,
+  }) => {
+    // Room for HQ to give up on a browser that doesn't answer.
+    test.setTimeout(60_000);
+    const member = await makeMember();
+    await stubPush(page);
+    const other = await addDevice(member.email);
+    await page.addInitScript((trouble) => {
+      if (trouble === "has no push support") {
+        Reflect.deleteProperty(window, "PushManager");
+        Reflect.deleteProperty(window, "Notification");
+        Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
+        return;
+      }
+      PushManager.prototype.getSubscription =
+        trouble === "fails"
+          ? () => Promise.reject(new Error("no answer"))
+          : () => new Promise<never>(() => {});
+    }, trouble);
+    await signIn(context, member.email);
+    await page.goto("/settings");
+
+    await signOutFromAccountMenu(page);
+    await signedOut(page);
+    expect(await devicesOf(member.email)).toEqual([other.endpoint]);
+  });
+}
+
+test("Confirm changing the password keeps push on this device and turns it off on the others", async ({
+  context,
+  page,
+}, info) => {
+  const member = await makePasswordMember({ password: true });
+  const device = await stubPush(page);
+  await addDevice(member.email);
+  // Password changes are limited per client address.
+  await context.setExtraHTTPHeaders({
+    "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
+  });
+  await signIn(context, member.email);
+  await page.goto(PAGE);
+  await click(turnOn(page));
+  await expect.poll(() => devicesOf(member.email)).toHaveLength(2);
+
+  await page.goto("/settings/account/password");
+  await workerReady(page);
+  await page.getByLabel("Current password").fill(PASSWORD);
+  await page
+    .getByLabel("New password", { exact: true })
+    .fill(`${PASSWORD}-new`);
+  await page.getByLabel("Confirm new password").fill(`${PASSWORD}-new`);
+  await click(page.getByRole("button", { name: "Change password" }));
+  await expect(
+    page.getByText(
+      "Password changed. You're signed out on your other devices.",
+    ),
+  ).toBeVisible();
+
+  await expect.poll(() => devicesOf(member.email)).toEqual([device.endpoint]);
+  await page.goto(PAGE);
+  await expect(status(page)).toBeVisible();
+  await shot(page, info, "push-kept-after-password-change");
 });

@@ -55,8 +55,9 @@
 //       on is true from the moment they connect with ADDING_SCOPE granted; calendarId
 //       null means their main calendar; stopped is true once HQ found their access ended
 //     catchUpOffer(db, memberId) -> { count, calendarName } | null: the events they are
-//       signed up for (not cancelled) that start in the current term and aren't in their
-//       Google Calendar yet; null with nothing to add, or while adding is off
+//       signed up for (not cancelled) that start in the term today is in (whichever term
+//       is marked current) and aren't in their Google Calendar yet; null with nothing
+//       to add, or while adding is off
 //     eventInGoogleCalendar(db, memberId, eventId) -> { calendarName } | null: reads the
 //       member's Google calendars; the event is there when a copy HQ added is (by its id), or
 //       an event's iCalUID is "<chapter Google event id>@google.com", or an event's
@@ -352,7 +353,18 @@ async function world({ switchOn = true, adding = true } = {}) {
   const outboxRows = async () =>
     (await db.select().from(s.outbox)) as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+  const markLaterTermCurrent = async () => {
+    await db.update(s.terms).set({ isCurrent: false });
+    await insert(s.terms, {
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-08-14",
+      isCurrent: true,
+    });
+  };
+
   return {
+    markLaterTermCurrent,
     ...t,
     s,
     api,
@@ -942,6 +954,36 @@ describe("Members' own copies of the events they sign up for", () => {
       ids.map((id) => memberEventId(id, member.id)).sort(),
     );
     expect(await member.offer()).toBeNull();
+  });
+
+  it("Confirm the offer goes by the term today is in while a later term is marked current: that term's signed-up event is offered and the marked term's isn't", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember({ connected: false });
+    const today = await w.createEvent(service, { title: "This term" });
+    const later = await w.createEvent(service, {
+      title: "Next term",
+      starts: "2027-07-02T14:00",
+      ends: "2027-07-02T16:00",
+    });
+    for (const id of [today, later]) await member.signUp(id);
+    await w.deliver();
+    await w.markLaterTermCurrent();
+
+    await member.connect();
+    expect(await member.offer()).toEqual({
+      count: 1,
+      calendarName: "Personal",
+    });
+    expect(await member.addAll()).toMatchObject({
+      ok: true,
+      data: { added: 1 },
+    });
+    await w.deliver();
+    const { memberEventId } = await w.memberCopies();
+    expect(Object.keys(member.copies())).toEqual([
+      memberEventId(today, member.id),
+    ]);
   });
 
   it("Confirm turning adding off stops copies, signing up while it's off adds nothing, and turning it back on offers those events", async () => {

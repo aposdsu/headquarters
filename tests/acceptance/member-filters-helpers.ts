@@ -18,8 +18,10 @@ import { getDb } from "../../server/db/index.ts";
 import { positions } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { expect } from "../support/test";
+import { escapeRegExp } from "./shared-files-helpers";
 import { query } from "./officer-table-helpers";
 import { LAST_TERM, THIS_TERM } from "./roster-helpers";
+import { optionTexts } from "./select-helpers";
 import { click, isPhone } from "./shell-helpers";
 
 export const filterButton = (page: Page) =>
@@ -73,6 +75,16 @@ export async function searchIn(page: Page, field: Locator, text: string) {
 export const option = (page: Page, name: string) =>
   page.getByRole("option", { name, exact: true });
 
+/**
+ * The member picker's row for an account type, group, position or saved filter.
+ * Its accessible name is the name and then the row's line, so match the start,
+ * ending at a space so that one name can't match a longer one.
+ */
+export const pickerRow = (page: Page, name: string) =>
+  page.getByRole("option", {
+    name: new RegExp(`^${escapeRegExp(name)}( |$)`),
+  });
+
 /** Chooses each of these in a combobox with search, one after the other. */
 export async function chooseMany(page: Page, label: string, names: string[]) {
   for (const name of names) {
@@ -111,10 +123,7 @@ export async function offered(page: Page, field: Locator) {
   if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
     return (await field.locator("option").allInnerTexts()).map((t) => t.trim());
   }
-  await click(field);
-  const texts = await page.getByRole("option").allInnerTexts();
-  await page.keyboard.press("Escape");
-  return texts.map((t) => t.trim());
+  return optionTexts(field);
 }
 
 export async function makePosition(name: string) {

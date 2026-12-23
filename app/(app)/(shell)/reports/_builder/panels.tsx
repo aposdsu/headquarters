@@ -104,7 +104,7 @@ export function FiltersPanel({
   const typeOf = (key: string) =>
     columns.find((c) => c.key === key)?.type ?? "text";
   return (
-    <div className="flex flex-col gap-3">
+    <div data-kept-with-page className="flex flex-col gap-3">
       {rows.map((row, at) => (
         <div key={at} className="flex flex-wrap items-center gap-2">
           <Select

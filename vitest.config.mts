@@ -2,6 +2,9 @@ import { execFileSync } from "node:child_process";
 import { totalmem } from "node:os";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { requireLocalDatabase } from "./tests/support/local-database.ts";
+
+requireLocalDatabase();
 
 // The tests read the lists built by `pnpm lists`, which `pnpm test` runs first.
 // Run any other way with one missing or out of date, Vitest stops here, saying
@@ -24,9 +27,11 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // Each PGlite database is a Postgres in WebAssembly with its own memory.
-    // One file at a time below 12 GB (an 8 GB laptop also running the e2e
-    // server and browsers runs out otherwise), two on CI's 16 GB runners.
-    maxWorkers: totalmem() < 12 * 2 ** 30 ? 1 : 2,
+    // Four files at a time on CI's 16 GB runners: a sixth faster than two on the
+    // slowest files, with over 2 GB to spare. Elsewhere, one below 12 GB (an
+    // 8 GB laptop also running the e2e server and browsers runs out otherwise)
+    // and two above it.
+    maxWorkers: process.env.CI ? 4 : totalmem() < 12 * 2 ** 30 ? 1 : 2,
     // As in playwright.config.ts: none on a pull request, where a test that
     // only passes on a second try should show, and one in the merge queue, so it
     // doesn't send every queued pull request back to the start. Vitest lists

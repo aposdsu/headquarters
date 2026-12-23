@@ -191,13 +191,17 @@ export function AttendanceTable({
                     <span aria-hidden>
                       <MemberAvatar initials={row.initials} size={24} />
                     </span>
-                    <Link
-                      href={`/members/${row.memberId}`}
-                      prefetch={false}
-                      className="min-w-0 font-semibold text-link hover:underline"
-                    >
-                      {row.name}
-                    </Link>
+                    {row.hasProfile ? (
+                      <Link
+                        href={`/members/${row.memberId}`}
+                        prefetch={false}
+                        className="min-w-0 font-semibold text-link hover:underline"
+                      >
+                        {row.name}
+                      </Link>
+                    ) : (
+                      <span className="min-w-0 font-semibold">{row.name}</span>
+                    )}
                   </span>
                 </th>
                 <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums lg:px-4">

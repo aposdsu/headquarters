@@ -1,27 +1,43 @@
-import { asc } from "drizzle-orm";
+import { and, asc, inArray, isNotNull, or } from "drizzle-orm";
 import {
   familyName,
   indexTree,
   lineName,
   type TreeData,
+  type TreePerson,
 } from "../lib/family-tree.ts";
 import type { Database } from "./db/index.ts";
-import { families, familyLinks, lineFamilies, terms } from "./db/schema.ts";
-import { loadMemberNames } from "./members/name.ts";
+import {
+  families,
+  familyLinks,
+  lineFamilies,
+  members,
+  terms,
+} from "./db/schema.ts";
+import {
+  formerMember,
+  loadNamesOrFormer,
+  memberNameColumns,
+  toMemberName,
+  type MemberName,
+} from "./members/name.ts";
 import { classStart } from "./members/pnm-class.ts";
-import { loadRoster } from "./members/roster.ts";
+import { mayOpenRemoved } from "./members/removal.ts";
+import { loadDetails, loadRoster } from "./members/roster.ts";
+import { loadAccess } from "./permissions/check.ts";
 import type { ProfileViewer } from "./profile-fields.ts";
 
 /**
  * The whole tree for this viewer: everyone as the roster shows them to them,
- * the links, the families and each line's family. A chapter is a few hundred
- * members, so the browser gets all of it and works out each view itself.
+ * those who left the chapter but are still linked, the links, the families and
+ * each line's family. A chapter is a few hundred members, so the browser gets
+ * all of it and works out each view itself.
  */
 export async function loadTree(
   db: Database,
   viewer: ProfileViewer,
 ): Promise<TreeData> {
-  const [roster, links, named, lines, termRows] = await Promise.all([
+  const [roster, links, gone, named, lines, termRows] = await Promise.all([
     loadRoster(db, viewer),
     db
       .select({
@@ -31,6 +47,7 @@ export async function loadTree(
       })
       .from(familyLinks)
       .orderBy(familyLinks.seq),
+    linkedButGone(db),
     db
       .select({ id: families.id, name: families.name })
       .from(families)
@@ -39,22 +56,96 @@ export async function loadTree(
     db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
   ]);
   const starts = new Map(termRows.map((t) => [t.name, t.startsOn]));
+  const startOf = (pnmClass: string | null) =>
+    pnmClass ? classStart(pnmClass, starts) : null;
+  const [classOf, mayOpen] = gone.length
+    ? await Promise.all([
+        loadDetails(
+          db,
+          null,
+          gone.map((m) => m.id),
+        ),
+        loadAccess(db, viewer.memberId).then((a) => mayOpenRemoved(db, a)),
+      ])
+    : [];
+  const here: Unplaced[] = roster.members.map((m) => ({
+    id: m.id,
+    name: m.name,
+    firstName: m.firstName,
+    initials: m.initials,
+    pronouns: m.pronouns,
+    photoUrl: m.photoUrl,
+    status: m.status?.name ?? null,
+    pnmClass: m.pnmClass,
+    classStart: startOf(m.pnmClass),
+  }));
+  const left: Unplaced[] = gone.map((m) => ({
+    id: m.id,
+    name: m.name,
+    firstName: m.firstName,
+    initials: m.initials,
+    pronouns: null,
+    photoUrl: null,
+    status: null,
+    pnmClass: null,
+    // For their place among the others, worked out below and never sent.
+    classStart: startOf(classOf!(m.id).pnmClass),
+    gone: { deleted: m.deleted, profile: mayOpen! && !m.deleted },
+  }));
+  // Ordered here by who everyone is, so the browser needs neither the class of
+  // someone who's gone nor the name of a deleted account to keep them in place.
+  const people = [...here, ...left].sort(byClassThenName).map((p, order) => ({
+    ...p,
+    ...(p.gone && { classStart: null }),
+    ...(p.gone?.deleted && formerMember(p.id)),
+    order,
+  }));
   return {
-    people: roster.members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      firstName: m.firstName,
-      initials: m.initials,
-      pronouns: m.pronouns,
-      photoUrl: m.photoUrl,
-      status: m.status?.name ?? null,
-      pnmClass: m.pnmClass,
-      classStart: m.pnmClass ? classStart(m.pnmClass, starts) : null,
-    })),
+    people,
     links,
     families: named,
     lineFamilies: Object.fromEntries(lines.map((l) => [l.rootId, l.familyId])),
   };
+}
+
+type Unplaced = Omit<TreePerson, "order">;
+
+/** Oldest PNM class first, then by first name. */
+function byClassThenName(a: Unplaced, b: Unplaced): number {
+  return (
+    (a.classStart ?? "9999").localeCompare(b.classStart ?? "9999") ||
+    a.firstName.localeCompare(b.firstName) ||
+    a.name.localeCompare(b.name) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/** Members no longer in the chapter who are still someone's big or little. */
+async function linkedButGone(
+  db: Database,
+): Promise<(MemberName & { deleted: boolean })[]> {
+  const rows = await db
+    .select({ ...memberNameColumns, deletedAt: members.deletedAt })
+    .from(members)
+    .where(
+      and(
+        isNotNull(members.removedAt),
+        or(
+          inArray(
+            members.id,
+            db.select({ id: familyLinks.bigId }).from(familyLinks),
+          ),
+          inArray(
+            members.id,
+            db.select({ id: familyLinks.littleId }).from(familyLinks),
+          ),
+        ),
+      ),
+    );
+  return rows.map((r) => ({
+    ...toMemberName(r),
+    deleted: r.deletedAt !== null,
+  }));
 }
 
 /** A profile's family row: "Phoenix family · Ben Carter's line" and the bigs. */
@@ -77,14 +168,16 @@ export async function profileFamily(
     db.select().from(lineFamilies),
   ]);
   const ids = [memberId, ...links.flatMap((l) => [l.bigId, l.littleId])];
-  const names = await loadMemberNames(db, ids);
+  const names = await loadNamesOrFormer(db, ids);
   const index = indexTree({
     people: [...names.values()].map((m) => ({
       ...m,
+      pronouns: null,
       photoUrl: null,
       status: null,
       pnmClass: null,
       classStart: null,
+      order: 0,
     })),
     links,
     families: named,
@@ -123,7 +216,13 @@ export async function loadMemberFamilies(
     db.select().from(lineFamilies),
   ]);
   const index = indexTree({
-    people: memberIds.map((id) => ({
+    // Everyone linked, so a line stays whole through someone who isn't listed.
+    people: [
+      ...new Set([
+        ...memberIds,
+        ...links.flatMap((l) => [l.bigId, l.littleId]),
+      ]),
+    ].map((id) => ({
       id,
       name: "",
       firstName: "",
@@ -133,6 +232,7 @@ export async function loadMemberFamilies(
       status: null,
       pnmClass: null,
       classStart: null,
+      order: 0,
     })),
     links,
     families: named,

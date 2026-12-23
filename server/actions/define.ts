@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { CHECK_THIS } from "../../lib/refusals.ts";
 import { recordAudit, type AuditActor } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -156,7 +157,9 @@ function parse<S extends z.ZodType>(
   schema: S,
   raw: unknown,
 ): { ok: true; input: z.output<S> } | Refusal {
-  const parsed = schema.safeParse(raw);
+  // A rule's own message wins; without one, plain words instead of the
+  // library's.
+  const parsed = schema.safeParse(raw, { error: () => CHECK_THIS });
   if (parsed.success) return { ok: true, input: parsed.data };
   const { fieldErrors, formErrors } = z.flattenError(parsed.error);
   return {
@@ -285,13 +288,21 @@ async function perform<S extends z.ZodType, T>(
   }
 }
 
+/**
+ * One last-admin check at a time across HQ: otherwise two admins removing each
+ * other at once would each still see the other and both go through. Every
+ * `lastAdminCheck` action takes it before it locks any row, so a transaction
+ * that locks rows and then runs one takes it first too, or they can deadlock.
+ */
+export async function lockLastAdminCheck(tx: Database): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-admin'))`);
+}
+
 async function keepingSomeoneWhoCanChangePermissions<T>(
   tx: Database,
   run: () => Promise<T>,
 ): Promise<T> {
-  // One of these at a time across HQ: otherwise two admins removing each
-  // other at once would each still see the other and both go through.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-admin'))`);
+  await lockLastAdminCheck(tx);
   const before = await whoCanChangePermissions(tx);
   const result = await run();
   if (before.size > 0 && (await whoCanChangePermissions(tx)).size === 0) {

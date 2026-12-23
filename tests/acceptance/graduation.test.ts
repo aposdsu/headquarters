@@ -4,21 +4,23 @@
 // The interface these tests (and the specs) build to:
 //   server/features/list.ts      a switch named "graduation-order"
 //   server/graduation.ts         getGraduationOrder(db) resolves to
-//                                { accountTypeIds: string[],   // in order
-//                                  graduatingTypeId: string | null }
-//                                Deleted types are left out. When none was
-//                                chosen, graduatingTypeId is the last in the
-//                                order (null when the order is empty).
+//                                { accountTypeIds: string[] }, in order,
+//                                deleted types left out
 //   server/actions/graduation.ts
-//     setGraduationOrder(db, actor, { accountTypeIds, graduatingTypeId })
+//     setGraduationOrder(db, actor, { accountTypeIds })
 //         "change-chapter-settings", behind "graduation-order"; replaces the
-//         whole order (an empty list and null are allowed)
-//     graduateMembers(db, actor, { memberIds, termId })
-//         "change-a-members-status", behind "graduation-order"; gives each
-//         member the "Graduating makes members" type for that term (the current
-//         term or a later one) in one transaction, with one audit entry
-//         (recordType "member") for each member who changes. A member already
-//         of that type is left alone. Data: { graduated: string[] } (ids).
+//         whole order (an empty list is allowed)
+//     graduateMembers(db, actor, { termId, members: [{ id, from, to }] })
+//         "change-a-members-status", behind "graduation-order"; `from` and
+//         `to` are the step the officer was shown. Each member moves only if
+//         their status going into the term (the latest one recorded from the
+//         current term up to it) is still `from` and the next type in the
+//         order is still `to`. Everyone else is left as they are, and the call
+//         still answers ok. One transaction, one audit entry (recordType
+//         "member") for each member who moves. Data: { graduated: string[],
+//         skipped: { statusChanged, orderChanged } }: counts of those left,
+//         as statusChanged when their status is no longer `from`, else as
+//         orderChanged when the next type in the order is no longer `to`.
 //     Both are ordinary actions returning ActionResult.
 //   server/actions/officer-table.ts   saveMemberRows also saves a status for
 //                                someone with "change-a-members-status" but
@@ -92,6 +94,8 @@ async function world({ graduationOn = true } = {}) {
   const pnm = await type("Pledge");
   const active = await type("Brother");
   const alumni = await type("Graduate");
+  // A type the chapter leaves out of the graduation order.
+  const outside = await type("Affiliate");
 
   const member = async (typeByTerm: Record<string, string> = {}) => {
     const i = ++n;
@@ -133,6 +137,7 @@ async function world({ graduationOn = true } = {}) {
       action: string;
       recordType: string;
       recordId: string;
+      summary: string;
     }[];
   /** The rows added to the audit log while fn ran. */
   const audited = async (fn: () => Promise<unknown>) => {
@@ -149,7 +154,8 @@ async function world({ graduationOn = true } = {}) {
     pnm,
     active,
     alumni,
-    type,
+    outside,
+    term,
     member,
     officer,
     typeOf,
@@ -168,11 +174,19 @@ async function ordered() {
     await w.actions()
   ).setGraduationOrder(w.db, admin, {
     accountTypeIds: [w.pnm, w.active, w.alumni],
-    graduatingTypeId: w.alumni,
   });
   expect(r.ok, JSON.stringify(r)).toBe(true);
   return { ...w, admin };
 }
+
+/** How many were left where they were, by why. */
+const skipped = (statusChanged = 0, orderChanged = 0) => ({
+  statusChanged,
+  orderChanged,
+});
+
+/** One member as the officer was shown them: the step from one type to the next. */
+const step = (id: string, from: string, to: string) => ({ id, from, to });
 
 describe("the graduation order", () => {
   it("Confirm the graduation-order feature switch is in the list", async () => {
@@ -180,34 +194,22 @@ describe("the graduation order", () => {
     expect(isFeature("graduation-order")).toBe(true);
   });
 
-  it("Confirm an admin can add, remove and move account types in the graduation order and choose what graduating makes members, and it is audited", async () => {
+  it("Confirm an admin can add, remove and move account types in the graduation order, and it is audited", async () => {
     const w = await ordered();
     const { setGraduationOrder } = await w.actions();
     expect(await w.order()).toEqual({
       accountTypeIds: [w.pnm, w.active, w.alumni],
-      graduatingTypeId: w.alumni,
     });
 
     const entries = await w.audited(async () => {
       const r = await setGraduationOrder(w.db, w.admin, {
         accountTypeIds: [w.alumni, w.pnm],
-        graduatingTypeId: w.pnm,
       });
       expect(r.ok, JSON.stringify(r)).toBe(true);
     });
-    expect(await w.order()).toEqual({
-      accountTypeIds: [w.alumni, w.pnm],
-      graduatingTypeId: w.pnm,
-    });
+    expect(await w.order()).toEqual({ accountTypeIds: [w.alumni, w.pnm] });
     expect(entries).toHaveLength(1);
     expect(entries[0]!.actorMemberId).toBe(w.admin.memberId);
-
-    // With nothing chosen, graduating makes members the last in the order.
-    await setGraduationOrder(w.db, w.admin, {
-      accountTypeIds: [w.pnm, w.active],
-      graduatingTypeId: null,
-    });
-    expect((await w.order()).graduatingTypeId).toBe(w.active);
   });
 
   it("Confirm a deleted account type drops out of the graduation order", async () => {
@@ -224,19 +226,13 @@ describe("the graduation order", () => {
     const before = await w.order();
     const exec = await w.officer("change-a-members-status");
     expect(
-      await setGraduationOrder(w.db, exec, {
-        accountTypeIds: [w.active],
-        graduatingTypeId: w.active,
-      }),
+      await setGraduationOrder(w.db, exec, { accountTypeIds: [w.active] }),
     ).toEqual({ ok: false, error: "forbidden" });
     for (const accountTypeIds of [
       [w.pnm, UNKNOWN_ID],
       [w.pnm, w.pnm],
     ]) {
-      const r = await setGraduationOrder(w.db, w.admin, {
-        accountTypeIds,
-        graduatingTypeId: w.pnm,
-      });
+      const r = await setGraduationOrder(w.db, w.admin, { accountTypeIds });
       expect(r.ok, JSON.stringify(accountTypeIds)).toBe(false);
     }
     expect(await w.order()).toEqual(before);
@@ -244,53 +240,237 @@ describe("the graduation order", () => {
 });
 
 describe("graduating members", () => {
-  it("Confirm graduating gives each member the Graduating makes members type for the term, leaves earlier terms alone and skips anyone already of that type", async () => {
+  it("Confirm graduating moves each member one step along the order from their own status, and leaves earlier terms alone", async () => {
     const w = await ordered();
     const officer = await w.officer("change-a-members-status");
     const a = await w.member({ [w.past]: w.pnm, [w.now]: w.active });
     const b = await w.member({ [w.past]: w.pnm, [w.now]: w.pnm });
-    const done = await w.member({ [w.now]: w.alumni });
+    // Already recorded as something else for a later term.
+    const c = await w.member({ [w.now]: w.pnm, [w.later]: w.pnm });
     const { graduateMembers } = await w.actions();
 
     let result;
     const entries = await w.audited(async () => {
       result = await graduateMembers(w.db, officer, {
-        memberIds: [a, b, done],
         termId: w.now,
+        members: [
+          step(a, w.active, w.alumni),
+          step(b, w.pnm, w.active),
+          step(c, w.pnm, w.active),
+        ],
       });
     });
     expect(result).toMatchObject({ ok: true });
-    expect([...result!.data.graduated].sort()).toEqual([a, b].sort());
-    for (const id of [a, b]) {
-      expect(await w.typeOf(id, w.now)).toBe(w.alumni);
-      expect(await w.typeOf(id, w.past)).toBe(w.pnm);
-    }
-    expect(entries.map((e) => e.recordId).sort()).toEqual([a, b].sort());
+    expect([...result!.data.graduated].sort()).toEqual([a, b, c].sort());
+    expect(await w.typeOf(a, w.now)).toBe(w.alumni);
+    // A new member class becomes active, not alumni.
+    expect(await w.typeOf(b, w.now)).toBe(w.active);
+    expect(await w.typeOf(c, w.now)).toBe(w.active);
+    expect(await w.typeOf(c, w.later)).toBe(w.pnm);
+    expect(result!.data.skipped).toEqual(skipped());
+    expect(await w.typeOf(a, w.past)).toBe(w.pnm);
+    expect(await w.typeOf(b, w.past)).toBe(w.pnm);
+    expect(entries.map((e) => e.recordId).sort()).toEqual([a, b, c].sort());
     for (const e of entries) {
       expect(e.recordType).toBe("member");
       expect(e.actorMemberId).toBe(officer.memberId);
     }
   });
 
-  it("Confirm graduating for a later term changes only that term, and an earlier term can't be chosen", async () => {
+  it("Confirm the audit entry for a graduated member names the status they left and the one they moved to", async () => {
     const w = await ordered();
     const officer = await w.officer("change-a-members-status");
+    const a = await w.member({ [w.now]: w.active });
+    const b = await w.member({ [w.now]: w.pnm });
+    const { graduateMembers } = await w.actions();
+
+    const entries = await w.audited(async () => {
+      const r = await graduateMembers(w.db, officer, {
+        termId: w.now,
+        members: [step(a, w.active, w.alumni), step(b, w.pnm, w.active)],
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    });
+    expect(
+      Object.fromEntries(entries.map((e) => [e.recordId, e.summary])),
+    ).toEqual({
+      [a]: "Graduated a member from Brother T to Graduate T",
+      [b]: "Graduated a member from Pledge T to Brother T",
+    });
+  });
+
+  it("Confirm someone at the end of the order, outside it or with no status is left as they are, whatever step is sent for them", async () => {
+    const w = await ordered();
+    const officer = await w.officer("change-a-members-status");
+    const last = await w.member({ [w.now]: w.alumni });
+    const outside = await w.member({ [w.now]: w.outside });
+    // A status from an earlier term only counts for that term.
+    const none = await w.member({ [w.past]: w.pnm });
+    const moves = await w.member({ [w.now]: w.pnm });
+    const { graduateMembers } = await w.actions();
+
+    let result;
+    const entries = await w.audited(async () => {
+      result = await graduateMembers(w.db, officer, {
+        termId: w.now,
+        members: [
+          step(last, w.alumni, w.pnm),
+          step(outside, w.outside, w.pnm),
+          step(none, w.pnm, w.active),
+          step(moves, w.pnm, w.active),
+        ],
+      });
+    });
+    // No status isn't the one shown; for the other two the status still is, and
+    // the order has no such step.
+    expect(result).toMatchObject({
+      ok: true,
+      data: { graduated: [moves], skipped: skipped(1, 2) },
+    });
+    expect(await w.typeOf(last, w.now)).toBe(w.alumni);
+    expect(await w.typeOf(outside, w.now)).toBe(w.outside);
+    expect(await w.typeOf(none, w.now)).toBeUndefined();
+    expect(await w.typeOf(none, w.past)).toBe(w.pnm);
+    expect(await w.typeOf(moves, w.now)).toBe(w.active);
+    expect(entries.map((e) => e.recordId)).toEqual([moves]);
+  });
+
+  it("Confirm nobody moves when their status or the graduation order is no longer what the officer was shown", async () => {
+    const w = await ordered();
+    const officer = await w.officer("change-a-members-status");
+    // Shown as a new member, but active by now.
+    const changed = await w.member({ [w.now]: w.active });
+    const a = await w.member({ [w.now]: w.pnm });
+    const { graduateMembers, setGraduationOrder } = await w.actions();
+    const nobody = (why: ReturnType<typeof skipped>) => ({
+      ok: true,
+      data: { graduated: [], skipped: why },
+    });
+
+    const entries = await w.audited(async () => {
+      // A step that skips one is never the next one.
+      expect(
+        await graduateMembers(w.db, officer, {
+          termId: w.now,
+          members: [step(changed, w.pnm, w.active), step(a, w.pnm, w.alumni)],
+        }),
+      ).toMatchObject(nobody(skipped(1, 1)));
+    });
+    expect(entries).toHaveLength(0);
+
+    // Another admin takes the second step out after the officer looked.
+    for (const accountTypeIds of [[w.pnm, w.alumni], []]) {
+      const saved = await setGraduationOrder(w.db, w.admin, { accountTypeIds });
+      expect(saved.ok, JSON.stringify(saved)).toBe(true);
+      expect(
+        await graduateMembers(w.db, officer, {
+          termId: w.now,
+          members: [step(a, w.pnm, w.active)],
+        }),
+      ).toMatchObject(nobody(skipped(0, 1)));
+    }
+    expect(await w.typeOf(changed, w.now)).toBe(w.active);
+    expect(await w.typeOf(a, w.now)).toBe(w.pnm);
+  });
+
+  it("Confirm a second officer's identical request, and the same officer's repeat, move nobody a second step", async () => {
+    const w = await ordered();
+    const first = await w.officer("change-a-members-status");
+    const second = await w.officer("change-a-members-status");
+    const a = await w.member({ [w.now]: w.pnm });
+    const b = await w.member({ [w.now]: w.active });
+    const { graduateMembers } = await w.actions();
+    const input = {
+      termId: w.now,
+      members: [step(a, w.pnm, w.active), step(b, w.active, w.alumni)],
+    };
+    const r = await graduateMembers(w.db, first, input);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+
+    const entries = await w.audited(async () => {
+      for (const officer of [second, first]) {
+        expect(await graduateMembers(w.db, officer, input)).toMatchObject({
+          ok: true,
+          data: { graduated: [], skipped: skipped(2) },
+        });
+      }
+    });
+    expect(entries).toHaveLength(0);
+    expect(await w.typeOf(a, w.now)).toBe(w.active);
+    expect(await w.typeOf(b, w.now)).toBe(w.alumni);
+  });
+
+  it("Confirm two officers graduating the same people at once move each of them one step, once", async () => {
+    const w = await ordered();
+    const first = await w.officer("change-a-members-status");
+    const second = await w.officer("change-a-members-status");
+    const a = await w.member({ [w.now]: w.pnm });
+    const b = await w.member({ [w.now]: w.active });
+    const { graduateMembers } = await w.actions();
+    const input = {
+      termId: w.now,
+      members: [step(a, w.pnm, w.active), step(b, w.active, w.alumni)],
+    };
+
+    let results: {
+      ok: boolean;
+      data: { graduated: string[]; skipped: ReturnType<typeof skipped> };
+    }[] = [];
+    const entries = await w.audited(async () => {
+      results = await Promise.all([
+        graduateMembers(w.db, first, input),
+        graduateMembers(w.db, second, input),
+      ]);
+    });
+    expect(results.map((r) => r.ok)).toEqual([true, true]);
+    expect(results.map((r) => r.data.graduated.length).sort()).toEqual([0, 2]);
+    expect(results.map((r) => r.data.skipped.statusChanged).sort()).toEqual([
+      0, 2,
+    ]);
+    expect(results.map((r) => r.data.skipped.orderChanged)).toEqual([0, 0]);
+    expect(entries.map((e) => e.recordId).sort()).toEqual([a, b].sort());
+    expect(await w.typeOf(a, w.now)).toBe(w.active);
+    expect(await w.typeOf(b, w.now)).toBe(w.alumni);
+  });
+
+  it("Confirm graduating for a later term starts from the latest status recorded up to it, changes only that term, and an earlier term can't be chosen", async () => {
+    const w = await ordered();
+    const officer = await w.officer("change-a-members-status");
+    const furthest = (await w.term("Spring 2028", "2028-01-18", "2028-05-12"))
+      .id;
     const a = await w.member({ [w.past]: w.pnm, [w.now]: w.active });
+    // Already recorded as active for next fall.
+    const b = await w.member({ [w.now]: w.pnm, [w.later]: w.active });
     const { graduateMembers } = await w.actions();
 
     const r = await graduateMembers(w.db, officer, {
-      memberIds: [a],
       termId: w.later,
+      members: [step(a, w.active, w.alumni)],
     });
-    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r, JSON.stringify(r)).toMatchObject({
+      ok: true,
+      data: { graduated: [a] },
+    });
     expect(await w.typeOf(a, w.later)).toBe(w.alumni);
     expect(await w.typeOf(a, w.now)).toBe(w.active);
 
+    // Nothing is recorded for the furthest term, so the nearest earlier one
+    // counts, not this term's.
+    expect(
+      await graduateMembers(w.db, officer, {
+        termId: furthest,
+        members: [step(b, w.active, w.alumni)],
+      }),
+    ).toMatchObject({ ok: true, data: { graduated: [b] } });
+    expect(await w.typeOf(b, furthest)).toBe(w.alumni);
+    expect(await w.typeOf(b, w.later)).toBe(w.active);
+    expect(await w.typeOf(b, w.now)).toBe(w.pnm);
+
     const refused = await graduateMembers(w.db, officer, {
-      memberIds: [a],
       termId: w.past,
+      members: [step(a, w.pnm, w.active)],
     });
-    expect(refused.ok).toBe(false);
+    expect(refused).toMatchObject({ ok: false, error: "invalid-input" });
     expect(await w.typeOf(a, w.past)).toBe(w.pnm);
   });
 
@@ -303,7 +483,10 @@ describe("graduating members", () => {
     }
     const { graduateMembers } = await w.actions();
     const graduate = () =>
-      graduateMembers(w.db, officer, { memberIds: ids, termId: w.now });
+      graduateMembers(w.db, officer, {
+        termId: w.now,
+        members: ids.map((id) => step(id, w.active, w.alumni)),
+      });
     const types = () => Promise.all(ids.map((id) => w.typeOf(id, w.now)));
 
     // The last member's write fails in the database: nobody may be left changed.
@@ -338,7 +521,7 @@ describe("graduating members", () => {
     // Manage the roster alone isn't enough.
     const officer = await w.officer("manage-the-roster");
     const { graduateMembers } = await w.actions();
-    const input = { memberIds: [a], termId: w.now };
+    const input = { termId: w.now, members: [step(a, w.active, w.alumni)] };
     const entries = await w.audited(async () => {
       expect(await graduateMembers(w.db, officer, input)).toEqual({
         ok: false,
@@ -363,13 +546,13 @@ describe("graduating members", () => {
     const { setGraduationOrder, graduateMembers } = await w.actions();
     const notFound = { ok: false, error: "not-found" };
     expect(
-      await setGraduationOrder(w.db, officer, {
-        accountTypeIds: [w.alumni],
-        graduatingTypeId: w.alumni,
-      }),
+      await setGraduationOrder(w.db, officer, { accountTypeIds: [w.alumni] }),
     ).toEqual(notFound);
     expect(
-      await graduateMembers(w.db, officer, { memberIds: [a], termId: w.now }),
+      await graduateMembers(w.db, officer, {
+        termId: w.now,
+        members: [step(a, w.active, w.alumni)],
+      }),
     ).toEqual(notFound);
     expect(await w.typeOf(a, w.now)).toBe(w.active);
   });

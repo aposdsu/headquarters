@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
@@ -12,7 +12,9 @@ import {
   positionHolders,
   positions,
 } from "../db/schema.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { deliverSoon } from "../jobs/outbox.ts";
+import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { getTerm, termForToday } from "../terms.ts";
@@ -20,6 +22,7 @@ import { syncTransitions } from "../transitions.ts";
 import {
   defineAction,
   InvalidInput,
+  lockLastAdminCheck,
   NotFound,
   type ActionResult,
   type Actor,
@@ -45,43 +48,48 @@ async function currentTerm(tx: Database) {
   return term;
 }
 
-/** Records a member's status for the current term, and the day it changed. */
-export async function recordStatus(
+/**
+ * Records members' statuses for a term, and the day each one changed. Answers
+ * who changed: the caller then brings their dues in step with
+ * `followAccountTypes`, once for everyone it changed.
+ */
+export async function recordStatuses(
   tx: Database,
-  memberId: string,
-  accountTypeId: string,
-) {
-  const term = await currentTerm(tx);
-  const [before] = await tx
-    .select({ accountTypeId: memberAccountTypes.accountTypeId })
+  termId: string,
+  statuses: { memberId: string; accountTypeId: string }[],
+): Promise<string[]> {
+  const memberIds = statuses.map((s) => s.memberId);
+  await lockMembers(tx, memberIds);
+  const rows = await tx
+    .select()
     .from(memberAccountTypes)
     .where(
       and(
-        eq(memberAccountTypes.memberId, memberId),
-        eq(memberAccountTypes.termId, term.id),
+        inArray(memberAccountTypes.memberId, memberIds),
+        eq(memberAccountTypes.termId, termId),
       ),
     );
+  const before = new Map(rows.map((r) => [r.memberId, r.accountTypeId]));
+  const changed = statuses
+    .filter((s) => before.get(s.memberId) !== s.accountTypeId)
+    .map((s) => s.memberId);
+  if (!changed.length) return [];
   await tx
     .insert(memberAccountTypes)
-    .values({
-      memberId,
-      termId: term.id,
-      accountTypeId,
-    })
+    .values(statuses.map((s) => ({ ...s, termId })))
     .onConflictDoUpdate({
       target: [memberAccountTypes.memberId, memberAccountTypes.termId],
-      set: { accountTypeId },
+      set: { accountTypeId: sql`excluded.account_type_id` },
     });
   // The timeline shows the day a type changed part way through a term.
   const today = chapterToday((await getChapterSettings(tx)).timeZone);
-  if (
-    before &&
-    before.accountTypeId !== accountTypeId &&
-    today > (await getTerm(tx, term.id))!.startsOn
-  ) {
+  const partWay = changed.filter((id) => before.has(id));
+  if (partWay.length && today > (await getTerm(tx, termId))!.startsOn) {
     await tx
       .insert(memberAccountTypeChanges)
-      .values({ memberId, termId: term.id, changedOn: today })
+      .values(
+        partWay.map((memberId) => ({ memberId, termId, changedOn: today })),
+      )
       .onConflictDoUpdate({
         target: [
           memberAccountTypeChanges.memberId,
@@ -90,6 +98,20 @@ export async function recordStatus(
         set: { changedOn: today },
       });
   }
+  return changed;
+}
+
+/** `recordStatuses` for one member and the current term: whether it changed. */
+export async function recordStatus(
+  tx: Database,
+  memberId: string,
+  accountTypeId: string,
+): Promise<boolean> {
+  const term = await currentTerm(tx);
+  const changed = await recordStatuses(tx, term.id, [
+    { memberId, accountTypeId },
+  ]);
+  return changed.length > 0;
 }
 
 /** Sets a member's status (their account type) for the current term. */
@@ -111,7 +133,9 @@ export const setMemberStatus = defineAction({
         ),
       );
     if (!type) throw new NotFound("That account type");
-    await recordStatus(tx, member.id, type.id);
+    if (await recordStatus(tx, member.id, type.id)) {
+      await followAccountTypes(tx, [member.id]);
+    }
     return member;
   },
   audit: (_input, member) => ({
@@ -188,8 +212,10 @@ const rowSchema = z.object({
   memberId: z.uuid(),
   status: z.uuid().optional(),
   positionIds: z.array(z.uuid()).optional(),
-  email: z.string().trim().max(254).optional(),
-  answers: z.record(z.uuid(), z.string().max(2000).nullable()).optional(),
+  // How long these may be is each cell's own action's to say, so one that's too
+  // long fails its row and not the whole save.
+  email: z.string().trim().optional(),
+  answers: z.record(z.uuid(), z.string().nullable()).optional(),
 });
 const rowsSchema = z.array(rowSchema).max(2000);
 
@@ -304,6 +330,16 @@ export async function saveMemberRows(
     linked: [],
   };
   await db.transaction(async (tx) => {
+    // A status or positions change takes it, maybe after an earlier row has
+    // locked its member.
+    if (rows.data.some((r) => r.status || r.positionIds)) {
+      await lockLastAdminCheck(tx);
+    }
+    // Together and in one order, so this can't deadlock with a change to dues.
+    await lockMembers(
+      tx,
+      rows.data.filter((r) => r.status).map((r) => r.memberId),
+    );
     for (const row of rows.data) {
       try {
         const sent = await tx.transaction((one) =>
@@ -318,8 +354,15 @@ export async function saveMemberRows(
       }
     }
   });
-  // The actions above asked for delivery before this commit, so ask again.
-  if (result.invited.length || result.linked.length) await deliverSoon();
+  // The actions above asked for delivery before this commit, so ask again. A
+  // status change can tell money officers about a member's dues.
+  if (
+    result.invited.length ||
+    result.linked.length ||
+    rows.data.some((r) => r.status)
+  ) {
+    await deliverSoon();
+  }
   return result;
 }
 

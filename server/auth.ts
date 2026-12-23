@@ -47,6 +47,11 @@ import {
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
 import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
+import {
+  forgetAfterPasswordChange,
+  forgetDevices,
+  forgetSignedOutDevice,
+} from "./notifications/devices.ts";
 import { refuseForcedReset } from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
 import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
@@ -104,8 +109,10 @@ export function authOptions(db: Database) {
       },
       // A new password signs out every device.
       revokeSessionsOnPasswordReset: true,
-      // A new password ends a reset an officer forced.
+      // A new password ends a reset an officer forced, and push on the
+      // devices it signed out.
       onPasswordReset: async ({ user }) => {
+        await forgetDevices(db, user.id);
         await db
           .update(accounts)
           .set({ passwordResetForcedAt: null })
@@ -117,8 +124,9 @@ export function authOptions(db: Database) {
     // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
     disabledPaths: ["/update-user", "/change-email", "/unlink-account"],
     session: {
-      // Pages trust the signed cookie for 5 minutes before asking the
-      // database again, so browsing doesn't keep Neon awake.
+      // The session is read from the signed cookie for 5 minutes, so reading
+      // it needs no query. Finding the member also looks the session's row up,
+      // so an ended session is refused at once.
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     rateLimit: {
@@ -181,9 +189,11 @@ export function authOptions(db: Database) {
         await systemAdminRules(db, ctx);
         await refuseForcedReset(db, ctx);
         await twoStepRules(db, ctx);
+        await forgetSignedOutDevice(db, ctx);
       }),
       after: createAuthMiddleware(async (ctx) => {
         await endPasswordOnlySessions(db, ctx);
+        await forgetAfterPasswordChange(db, ctx);
         return twoStepAfterPassword(db, ctx);
       }),
     },

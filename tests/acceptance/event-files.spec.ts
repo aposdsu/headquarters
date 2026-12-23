@@ -232,7 +232,7 @@ test("Confirm the event form has a Files field with its hint and an Add file but
   await shot(page, testInfo, "files-field");
 });
 
-test("Confirm the Add file dialog opens on Upload with an Upload and Link switch, and Cancel closes it without adding anything", async ({
+test("Confirm the Add file dialog opens on Upload with an Upload and Link switch, says why a video or another wrong kind can't be added, and Cancel closes it without adding anything", async ({
   context,
   page,
 }, testInfo) => {
@@ -246,6 +246,37 @@ test("Confirm the Add file dialog opens on Upload with an Upload and Link switch
   await expect(segment(d, "Link")).toBeVisible();
   await expect(fileInput(page)).toHaveCount(1);
   await shot(page, testInfo, "add-file-dialog");
+
+  // The file window's filter can be switched to show every kind of file.
+  await fileInput(page).setInputFiles({
+    name: "Clip.mp4",
+    mimeType: "video/mp4",
+    buffer: Buffer.from("Not a film."),
+  });
+  await expect(
+    d.getByText("HQ can't use videos. Choose a PNG, JPG or PDF."),
+  ).toBeVisible();
+  await fileInput(page).setInputFiles({
+    name: "Notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Notes."),
+  });
+  await expect(
+    d.getByText("HQ can't use this kind of file. Choose a PNG, JPG or PDF."),
+  ).toBeVisible();
+
+  // A picture the window doesn't take is the wrong kind, however big it is:
+  // a smaller one wouldn't be taken either.
+  await fileInput(page).setInputFiles({
+    name: "Banner.webp",
+    mimeType: "image/webp",
+    buffer: Buffer.alloc(3 * 1024 * 1024),
+  });
+  // Each refused file keeps its row, so this is the text file's words again.
+  await expect(
+    d.getByText("HQ can't use this kind of file. Choose a PNG, JPG or PDF."),
+  ).toHaveCount(2);
+  await expect(d.getByText(/over 2 MB/)).toHaveCount(0);
 
   await fileInput(page).setInputFiles(pdf("Cancelled.pdf"));
   await expect(d.getByText("Cancelled.pdf").first()).toBeVisible();

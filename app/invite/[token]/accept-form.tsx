@@ -1,7 +1,9 @@
 "use client";
 
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useRef, useState } from "react";
 import { panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -38,7 +40,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
       if (result.ok) {
         // A full load, so the new session's cookie is sent; replaces this
         // page, so Back can't return to a used link.
-        window.location.replace("/welcome");
+        window.location.replace(result.next);
         return;
       }
       if (result.error === "not-found") {
@@ -64,8 +66,11 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
           {failed}
         </Flash>
       )}
-      {/* POST, so without JavaScript a password never lands in the address. */}
-      <form method="post" onSubmit={submit} noValidate className={panelClass}>
+      <NeedsJavaScriptNote>
+        Creating your account needs JavaScript. Turn it on in your browser to
+        set a password.
+      </NeedsJavaScriptNote>
+      <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         {/* For password managers: which account this password is for. */}
         <input
           type="email"
@@ -101,7 +106,7 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
           {/* "Creating account…" is placeholder copy. */}
           {busy ? "Creating account…" : "Create account"}
         </Button>
-      </form>
+      </EarlyForm>
     </>
   );
 }

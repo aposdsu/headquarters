@@ -4,6 +4,7 @@ import { Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -155,7 +156,12 @@ export function DeleteGroup({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [refusal, setRefusal] = useState<string>();
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  function toggle(next: boolean) {
+    setRefusal(null);
+    setOpen(next);
+  }
 
   async function remove() {
     setSaving(true);
@@ -168,7 +174,9 @@ export function DeleteGroup({
         setOpen(false);
         router.push("/groups");
       } else if (result.error === "invalid-input") {
-        setRefusal(result.fieldErrors.groupId?.[0] ?? failed);
+        setRefusal(
+          refusalOf(result) ?? result.fieldErrors.groupId?.[0] ?? failed,
+        );
       } else {
         toast.error(failed);
       }
@@ -182,10 +190,10 @@ export function DeleteGroup({
   const n = group.positions.length;
   return (
     <>
-      <Button variant="danger-outline" onClick={() => setOpen(true)}>
+      <Button variant="danger-outline" onClick={() => toggle(true)}>
         Delete group…
       </Button>
-      <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+      <Dialog open={open} onOpenChange={(next) => !saving && toggle(next)}>
         <DialogContent
           title={`Delete ${group.name}?`}
           description={`Its ${plural(n, "position")} go${n === 1 ? "es" : ""} with it. Their holders lose what those positions give them now. Past terms' records keep them.`}
@@ -205,11 +213,7 @@ export function DeleteGroup({
           }
         >
           <Affected rows={[{ label: rows }]} />
-          {refusal && (
-            <p className="mt-3 text-danger-fg" role="alert">
-              {refusal}
-            </p>
-          )}
+          <RefusalFlash className="mt-3">{refusal}</RefusalFlash>
         </DialogContent>
       </Dialog>
     </>

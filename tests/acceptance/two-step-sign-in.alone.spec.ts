@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { accounts } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import {
@@ -19,6 +22,7 @@ import {
   makeAdminMember,
   makeMember,
   memberBrowser,
+  mistypedBackupCode,
   readKey,
   saveBackupCodes,
   setUpFromAccount,
@@ -31,6 +35,21 @@ import {
   wrongCode,
 } from "./two-step-sign-in-helpers";
 import { choose } from "./roster-helpers";
+import {
+  createAccountButton,
+  expectStep,
+  invitePerson,
+  openLink,
+  test as onboardingTest,
+  passwordField,
+} from "./onboarding-helpers";
+import {
+  expectResetDialog,
+  makeResetter,
+  makeTarget,
+  openResetDialog,
+  turnOnTwoStep,
+} from "./two-step-reset-helpers";
 
 // Two-step sign-in for admins and members: the system admin's two settings
 // (Off, Optional or Required, for admins and for everyone) under /system/settings,
@@ -70,9 +89,12 @@ import { choose } from "./roster-helpers";
 // same test uses a backup code.
 needsDatabase();
 
-const SIGN_IN = "Sign in to APO HQ";
+const SIGN_IN = "Sign in to APO App";
 const APP_STEP = "Enter the 6-digit code from your authenticator app.";
 const BAD_CODE = "That code didn't work. Try the newest code in the app.";
+// A used backup code and a mistyped one can't be told apart, so both get this.
+const BAD_BACKUP_CODE =
+  "That code didn't work. Check it, or try another one: each works once.";
 
 test.setTimeout(120_000);
 
@@ -441,7 +463,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
   });
 });
 
-test("Confirm a backup code signs a member in once", async ({
+test("Confirm a backup code signs a member in once, and a mistyped or used one gets the same answer", async ({
   page,
   browser,
   baseURL,
@@ -469,6 +491,13 @@ test("Confirm a backup code signs a member in once", async ({
       await expect(m.getByLabel("Backup code")).toBeVisible();
       await expect(m.getByLabel("Code", { exact: true })).toHaveCount(0);
       await checkAccessibility(m);
+      await m.getByLabel("Backup code").fill(mistypedBackupCode(backupCodes));
+      await click(m.getByRole("button", { name: "Verify" }));
+      await expect(m.getByText(BAD_BACKUP_CODE)).toBeVisible();
+      await expect(m.getByRole("heading", { name: "Home" })).toHaveCount(0);
+      await shot(m, testInfo, "backup-code-mistyped");
+
+      // The right one still works after that.
       await m.getByLabel("Backup code").fill(backupCodes[0]!);
       await click(m.getByRole("button", { name: "Verify" }));
       await expectHome(m);
@@ -476,9 +505,7 @@ test("Confirm a backup code signs a member in once", async ({
       await context.clearCookies();
       await submitPassword(m, member.email);
       await useBackupCode(m, backupCodes[0]!);
-      await expect(
-        m.getByText("That code has already been used."),
-      ).toBeVisible();
+      await expect(m.getByText(BAD_BACKUP_CODE)).toBeVisible();
       await expect(m.getByRole("heading", { name: "Home" })).toHaveCount(0);
       await shot(m, testInfo, "backup-code-used");
 
@@ -486,6 +513,202 @@ test("Confirm a backup code signs a member in once", async ({
       await m.getByLabel("Backup code").fill(backupCodes[1]!);
       await click(m.getByRole("button", { name: "Verify" }));
       await expectHome(m);
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm requiring two-step sign-in for everyone warns who it signs out, and a signed-in member without it signs in again and sets it up", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    // Optional asks nothing, and gives the way to put the settings back.
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: false },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await m.goto("/");
+      await expectHome(m);
+
+      await page.goto(SYSTEM_SETTINGS);
+      await click(
+        page
+          .getByRole("main")
+          .getByRole("link", { name: /Two-step sign-in/ })
+          .first(),
+      );
+      await choose(page, "For everyone", "Required");
+      await choose(page, "For admins", "Required");
+      await click(page.getByRole("button", { name: "Save changes" }));
+      const dialog = page
+        .getByRole("alertdialog")
+        .or(page.getByRole("dialog"))
+        .first();
+      await expect(
+        dialog.getByRole("heading", {
+          name: "Require two-step sign-in for everyone?",
+        }),
+      ).toBeVisible();
+      await expect(
+        dialog.getByText(
+          /^(\d+ members haven't|1 member hasn't) set it up\. HQ signs them out now, and they set it up when they sign in again\.$/,
+        ),
+      ).toBeVisible();
+      await shot(page, testInfo, "require-confirmation");
+      await click(dialog.getByRole("button", { name: "Require it" }));
+      await expect(dialog).toBeHidden();
+
+      // Their next page is the sign-in page.
+      await m.goto("/events");
+      await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
+      await submitPassword(m, member.email);
+      await expect(setupHeading(m)).toBeVisible();
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+// Walks onboarding, so it holds the lock that keeps a test that adds an
+// onboarding question from running beside it.
+onboardingTest(
+  "Confirm when two-step sign-in is required, an invited person who makes their password sets it up without signing in again, then starts onboarding",
+  async ({ page, browser, baseURL }, testInfo) => {
+    await asSystemAdmin(page, async () => {
+      const { restore } = await configure(page, {
+        everyone: "Required",
+        kinds: { authenticator: true, email: false },
+      });
+      try {
+        const invited = await invitePerson();
+        const { page: m, context } = await memberBrowser(
+          browser,
+          page,
+          baseURL!,
+        );
+        await openLink(m, invited.link);
+        await passwordField(m).fill(PASSWORD);
+        await click(createAccountButton(m));
+
+        await expect(m).toHaveURL(/\/two-step\/setup$/);
+        await expect(setupHeading(m)).toBeVisible();
+        await shot(m, testInfo, "invited-setup");
+        // Enters the code, then saves the backup codes.
+        await finishAuthenticatorSetup(m);
+        await expectStep(m, "about");
+        await context.close();
+      } finally {
+        await restore();
+      }
+    });
+  },
+);
+
+test("Confirm the code step tells a member who lost their phone and backup codes who can reset it", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: false },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await expect(
+        m.getByText(
+          "Lost your phone and your backup codes? Ask an officer to reset your two-step sign-in. If the officer can't, ask the system admin.",
+        ),
+      ).toBeVisible();
+      await shot(m, testInfo, "lost-phone-help");
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm when two-step sign-in is required, the reset dialog says they set it up again the next time they sign in", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const officer = await makeResetter();
+  await turnOnTwoStep(officer.accountId);
+  const target = await makeTarget();
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Required",
+      kinds: { authenticator: true, email: false },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, officer.email);
+      await m.goto(`/members/${target.id}`);
+      await openResetDialog(m);
+      await expectResetDialog(
+        m,
+        target.name,
+        "Pat",
+        "They set it up again the next time they sign in.",
+      );
+      await shot(m, testInfo, "reset-two-step-required");
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm the code step offers someone with an authenticator app no emailed code for 24 hours after an officer changes their sign-in email", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      const emailMe = m
+        .getByRole("button", { name: "Email me a code" })
+        .or(m.getByRole("link", { name: "Email me a code" }));
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await expect(emailMe).toBeVisible();
+
+      await getDb()
+        .update(accounts)
+        .set({ emailChangedByOfficerAt: new Date(Date.now() - 60 * 60 * 1000) })
+        .where(eq(accounts.id, member.userId));
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await expect(m.getByText(APP_STEP)).toBeVisible();
+      await expect(emailMe).toHaveCount(0);
+      await shot(m, testInfo, "no-emailed-code-after-email-change");
       await context.close();
     } finally {
       await restore();

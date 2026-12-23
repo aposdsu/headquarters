@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -126,8 +128,10 @@ export function SignInForm() {
           </Flash>
         )
       )}
-      {/* POST, so without JavaScript a password never lands in the address. */}
-      <form method="post" onSubmit={signIn} noValidate className={panelClass}>
+      <NeedsJavaScriptNote>
+        Signing in needs JavaScript. Turn it on in your browser to continue.
+      </NeedsJavaScriptNote>
+      <EarlyForm onSubmit={signIn} noValidate className={panelClass}>
         <Field id="email" label="Email" error={emailError}>
           {(props) => (
             <input
@@ -171,7 +175,7 @@ export function SignInForm() {
           {/* "Signing in…" is placeholder copy. */}
           {busy ? "Signing in…" : "Sign in"}
         </Button>
-      </form>
+      </EarlyForm>
       <GoogleSignInButton
         next={query?.get("next") ?? null}
         onFailed={setFailed}

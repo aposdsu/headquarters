@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { changeDues } from "../../server/actions/dues.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   eventAttendanceDecisions,
@@ -14,7 +15,22 @@ import { seedTerms } from "../../server/db/seed.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { officer, tag } from "./closing-helpers";
-import { arrangeDues, makeTreasurer } from "./dues-helpers";
+import { THIS_TERM, arrangeDues, makeTreasurer } from "./dues-helpers";
+import {
+  NEW,
+  SAVED_URL,
+  addFilter,
+  closePanels,
+  columnHeader,
+  expectAbout,
+  expectUsualCredit,
+  main,
+  openSettings,
+  pickSetting,
+  rows,
+  savedReport,
+  showColumns,
+} from "./report-builder-helpers";
 import { cleanUpFields, makeField } from "./profile-fields-helpers";
 import { addCredit, makeRequirement } from "./reports-helpers";
 import {
@@ -73,115 +89,6 @@ test.afterEach(async () => {
 });
 
 const CUSTOM = "/reports/custom";
-const NEW = "/reports/new";
-const SAVED_URL = /\/reports\/[0-9a-f]{8}-[0-9a-f-]{27}$/;
-
-const main = (page: Page) => page.getByRole("main");
-const rows = (page: Page, text: string) =>
-  main(page).getByRole("table").getByRole("row").filter({ hasText: text });
-const columnHeader = (page: Page, name: string) =>
-  main(page).getByRole("columnheader", { name: new RegExp(`^${name}`) });
-
-/** Closes whatever panels and sheets are open over the report. */
-async function closePanels(page: Page) {
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 500 });
-  }).toPass();
-}
-
-/** Where "Report on" and "Term" are: the page, or the sheet on a phone. */
-async function openSettings(page: Page) {
-  if (!isPhone(page)) return;
-  await click(page.getByRole("button", { name: "Edit", exact: true }));
-  await expect(
-    page.getByRole("dialog", { name: "Report settings" }),
-  ).toBeVisible();
-}
-
-async function pickSetting(
-  page: Page,
-  field: "Report on" | "Term",
-  option: string,
-) {
-  await openSettings(page);
-  await choose(page, field, option);
-  if (isPhone(page)) await closePanels(page);
-}
-
-async function showColumns(page: Page, ...names: string[]) {
-  let panel: Locator;
-  if (isPhone(page)) {
-    await openSettings(page);
-    panel = page.getByRole("dialog", { name: "Report settings" });
-  } else {
-    await click(page.getByRole("button", { name: /^Columns/ }));
-    panel = page.getByRole("dialog");
-  }
-  for (const name of names) {
-    await panel.getByRole("checkbox", { name, exact: true }).check();
-  }
-  await closePanels(page);
-}
-
-/** Adds the filter "<column> contains <value>". */
-async function addFilter(page: Page, column: string, value: string) {
-  await openSettings(page);
-  await click(page.getByRole("button", { name: /^Filter/ }));
-  await click(page.getByRole("button", { name: "Add a filter" }));
-  await choose(page, "Column", column);
-  await choose(page, "Condition", "contains");
-  await page.getByRole("textbox", { name: "Value" }).fill(value);
-  await closePanels(page);
-}
-
-/** A report saved through the action, as `by`; returns its id. */
-async function savedReport(
-  by: { id: string },
-  report: {
-    name: string;
-    search: string;
-    shared?: boolean;
-    columns?: string[];
-    /** Anything else about the definition, over the members defaults. */
-    more?: Record<string, unknown>;
-  },
-) {
-  const actions: Record<string, unknown> = await import(
-    /* @vite-ignore */ "../../server/actions/reports.ts"
-  );
-  const saveReport = actions.saveReport as (
-    ...args: unknown[]
-  ) => Promise<{ ok: boolean; data: { id: string } }>;
-  const before = process.env.APP_SWITCHES;
-  process.env.APP_SWITCHES = "on";
-  try {
-    const r = await saveReport(
-      getDb(),
-      { memberId: by.id },
-      {
-        name: report.name,
-        subject: "members",
-        term: "current",
-        columns: report.columns ?? ["name", "email"],
-        filters: {
-          rows: [
-            { column: "name", condition: "contains", value: report.search },
-          ],
-        },
-        view: "table",
-        shared: report.shared ?? false,
-        ...report.more,
-      },
-    );
-    expect(r.ok, JSON.stringify(r)).toBe(true);
-    return r.data.id;
-  } finally {
-    if (before === undefined) delete process.env.APP_SWITCHES;
-    else process.env.APP_SWITCHES = before;
-  }
-}
-
 const savedBox = (page: Page) =>
   main(page).getByRole("region", { name: /^Saved reports/ });
 const savedRow = (page: Page, name: string) =>
@@ -537,6 +444,97 @@ test("Confirm a report downloads as a CSV of its columns and filters, and only w
   await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(
     0,
   );
+});
+
+test("Confirm a money report shows the note on changed dues on screen and leaves it out of the CSV, saying so to those who can download", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const downloader = await officer(
+    `Down${t}`,
+    "view-reports",
+    "download-csvs",
+    "manage-dues-and-fees",
+  );
+  const plain = await officer(
+    `Plain${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  const type = await makeAccountType(`Note type ${t}`);
+  const treasurer = await makeTreasurer(`Setter${t}`);
+  const member = await makeMember({ lastName: `Noted${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  const note = `Hardship request form ${t}`;
+  const changed = await changeDues(
+    getDb(),
+    { memberId: treasurer.id },
+    { memberId: member.id, termId: THIS_TERM, amount: "45.00", note },
+  );
+  expect(changed.ok, JSON.stringify(changed)).toBe(true);
+  const report = (name: string, columns: string[]) =>
+    savedReport(downloader, {
+      name,
+      search: `Noted${t}`,
+      shared: true,
+      columns,
+      more: {
+        subject: "money",
+        filters: {
+          rows: [
+            { column: "member", condition: "contains", value: `Noted${t}` },
+          ],
+        },
+      },
+    });
+  const id = await report(`Notes ${t}`, ["member", "dues-change-note"]);
+  const noteOnly = await report(`Note only ${t}`, ["dues-change-note"]);
+  const leftOut = main(page).getByText(
+    "Dues change note isn't in the CSV, because a file can be forwarded.",
+  );
+  const noFile = main(page).getByText(
+    "There's no CSV for this report. The dues change note stays on screen, because a file can be forwarded.",
+  );
+  const downloadCsv = page.getByRole("button", {
+    name: "Download CSV",
+    exact: true,
+  });
+
+  await signIn(context, downloader.email);
+  await page.goto(`/reports/${id}`);
+  await expect(columnHeader(page, "Dues change note")).toBeVisible();
+  await expect(rows(page, `Noted${t}`)).toContainText(note);
+  await expect(leftOut).toBeVisible();
+  await expect(noFile).toHaveCount(0);
+  await shot(page, testInfo, "note left out of the CSV");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadCsv),
+  ]);
+  const csv = await readFile(await download.path(), "utf8");
+  expect(csv).toContain("Member");
+  expect(csv).toContain(`Noted${t}`);
+  expect(csv).not.toContain("Dues change note");
+  expect(csv).not.toContain(note);
+
+  // With the note as the only column there is nothing to put in a file.
+  await page.goto(`/reports/${noteOnly}`);
+  await expect(rows(page, note)).toHaveCount(1);
+  await expect(noFile).toBeVisible();
+  await expect(leftOut).toHaveCount(0);
+  await expect(downloadCsv).toHaveCount(0);
+  await shot(page, testInfo, "no CSV for the note alone");
+
+  // Someone who can't download is told nothing about a file.
+  await signInAs(context, plain.email);
+  for (const reportId of [id, noteOnly]) {
+    await page.goto(`/reports/${reportId}`);
+    await expect(rows(page, note)).toHaveCount(1);
+    await expect(downloadCsv).toHaveCount(0);
+    await expect(leftOut).toHaveCount(0);
+    await expect(noFile).toHaveCount(0);
+  }
 });
 
 test("Confirm columns an officer may not see are not offered, and a shared report opens without them", async ({
@@ -1424,4 +1422,55 @@ test("Confirm a screen reader gets a chart's name and its data as a table", asyn
   await expect(value(page, /Sep/)).toHaveText("5");
   await expect(value(page, /Oct/)).toHaveText("1");
   await shot(page, testInfo, "chart with its table");
+});
+
+// A service worker would send the page's requests itself, so one couldn't be
+// held back.
+test.describe("while another kind is still loading", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm a term picked before the new kind's data arrives still ends with that kind's usual columns, and Save enabled", async ({
+    context,
+    page,
+  }) => {
+    const t = tag();
+    const viewer = await officer(`View${t}`, "view-reports");
+    const member = await makeMember({ lastName: `Sub${t}` });
+    const requirement = await makeRequirement(
+      `Last ${t}`,
+      "hours",
+      [],
+      LAST_TERM,
+    );
+    await addCredit(requirement.id, member.id, 60, LAST_TERM);
+    await signIn(context, viewer.email);
+    await page.goto(NEW);
+    await expect(columnHeader(page, "Name")).toBeVisible();
+
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held = 0;
+    await page.route(
+      (url) => url.pathname === NEW,
+      async (route) => {
+        const request = route.request();
+        const firstLoad =
+          held === 0 &&
+          request.method() === "POST" &&
+          (request.postData() ?? "").includes('"credit"');
+        if (firstLoad) {
+          held += 1;
+          await released;
+        }
+        await route.fallback();
+      },
+    );
+    await pickSetting(page, "Report on", "Credit");
+    await expect.poll(() => held, "Credit's data is held back").toBe(1);
+    await pickSetting(page, "Term", seedTerms.spring2026.name);
+    release();
+
+    await expectUsualCredit(page);
+    await expectAbout(page, "Credit", seedTerms.spring2026.name);
+  });
 });

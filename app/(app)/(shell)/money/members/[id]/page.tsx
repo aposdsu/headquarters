@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
+import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
+import { chargeLabel } from "@/lib/due-label";
+import { money } from "@/lib/money";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import {
-  dueLabel,
   chargeKey,
+  duesOverpaid,
   getAccount,
   getMoneyMember,
   historyStart,
@@ -18,6 +21,7 @@ import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { listUnpaidOrders, runsStore } from "@/server/store";
+import { openDuesTaskTerms } from "@/server/tasks";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../../../_shell/page-frame";
 import { DetailGrid } from "../../../groups/parts";
@@ -51,16 +55,16 @@ export default async function MemberAccountPage({ params }: Props) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const term = await termForToday(db);
-  const [person, account, settings, from, profiles, orders] = await Promise.all(
-    [
+  const [person, account, settings, from, profiles, orders, duesTasks] =
+    await Promise.all([
       getMoneyMember(db, id, term?.id ?? null),
       getAccount(db, id),
       getChapterSettings(db),
       historyStart(db, term?.id ?? null),
       isOn(db, "roster", access),
       listUnpaidOrders(db, { memberId: access.memberId }, id),
-    ],
-  );
+      openDuesTaskTerms(db, access),
+    ]);
   const others = storeOrderRows(orders, {
     member: false,
     runsStore: runsStore(access),
@@ -68,7 +72,7 @@ export default async function MemberAccountPage({ params }: Props) {
   if (!person) notFound();
   const today = chapterToday(settings.timeZone);
   const overdue = unpaid(account).some(
-    (c) => dueLabel(c.dueOn, today) === "Overdue",
+    (c) => chargeLabel(c, today) === "Overdue",
   );
   const member = {
     id,
@@ -80,12 +84,27 @@ export default async function MemberAccountPage({ params }: Props) {
     charges: payableCharges(account),
     storeOrder: others.length > 0,
   };
-  // What's left on a payment's charge, besides the payment itself.
+  const overpaid = duesOverpaid(account);
+  // The history goes back to the payments the flash says to change, even when
+  // they're from before last term.
+  const historyFrom = account.payments
+    .filter(
+      (p) =>
+        p.charge?.kind === "dues" &&
+        overpaid.some((o) => o.termId === p.charge!.id),
+    )
+    .reduce((day, p) => (p.paidOn < day ? p.paidOn : day), from);
+  // What's left on a payment's charge, besides the payment itself: below zero
+  // when the charge is paid past, or no longer theirs.
   const editable = (p: Payment) => {
     const toward = p.charge;
     const on =
       toward && account.charges.find((c) => chargeKey(c) === chargeKey(toward));
-    return { ...p, leftCents: on ? on.amountCents - on.paidCents : 0 };
+    return {
+      ...p,
+      leftCents: on ? on.amountCents - on.paidCents : -p.amountCents,
+      hasDuesTask: toward?.kind === "dues" && duesTasks.has(toward.id),
+    };
   };
   // Each term's dues, as Change dues reads them.
   const dues = account.charges.flatMap((c) =>
@@ -98,6 +117,7 @@ export default async function MemberAccountPage({ params }: Props) {
             usualCents: c.usualCents,
             amountCents: c.amountCents,
             paidCents: c.paidCents,
+            hasDuesTask: duesTasks.has(c.termId),
           },
         ]
       : [],
@@ -121,17 +141,30 @@ export default async function MemberAccountPage({ params }: Props) {
       <NeedsJavaScript />
       <DetailGrid
         head={
-          <div className="flex flex-wrap gap-2">
-            {person.status && <StatusLabel>{person.status}</StatusLabel>}
-            {overdue && <StatusLabel variant="danger">Overdue</StatusLabel>}
-          </div>
+          <>
+            <div className="flex flex-wrap gap-2">
+              {person.status && <StatusLabel>{person.status}</StatusLabel>}
+              {overdue && <StatusLabel variant="danger">Overdue</StatusLabel>}
+            </div>
+            {overpaid.length > 0 && (
+              <Flash variant="attention" className="mt-3">
+                {overpaid
+                  .map(
+                    (o) =>
+                      `${person.name} has paid ${money(o.cents)} more toward ${o.name} than they owe.`,
+                  )
+                  .join(" ")}{" "}
+                Give it back outside HQ, then change their payments to match.
+              </Flash>
+            )}
+          </>
         }
         side={
           <AccountSide
             member={member}
             email={person.email}
             status={person.status}
-            profile={profiles ? `/members/${id}` : null}
+            profile={profiles && person.hasProfile ? `/members/${id}` : null}
             today={today}
             changeable={changeable}
             storeCents={others.reduce((sum, r) => sum + r.amountCents, 0)}
@@ -147,7 +180,7 @@ export default async function MemberAccountPage({ params }: Props) {
             />
             <HistoryBox
               account={account}
-              from={from}
+              from={historyFrom}
               officer
               feeMenu={fee}
               changeMenu={(c) => {
