@@ -33,7 +33,7 @@ import {
   type PositionAccount,
 } from "../link-check";
 import { UploadProgress } from "../upload-progress";
-import { useDriveUpload } from "../use-drive-upload";
+import { isStuck, useDriveUpload } from "../use-drive-upload";
 import { pickFromDrive, type PickerSetup } from "@/lib/google-picker";
 
 // Add file: upload a file to the chapter's Drive, or attach a link. A pasted
@@ -102,7 +102,7 @@ function AddFileDialog({
   onClose: () => void;
 }) {
   const [side, setSide] = useState<"upload" | "link">("upload");
-  const { upload, begin, retry, fail, finish, clear, keep } =
+  const { upload, begin, retry, arrived, fail, finish, clear, keep } =
     useDriveUpload(startUpload);
   // One id for this dialog, so a double submit adds one file.
   const [id] = useState(() => crypto.randomUUID());
@@ -172,7 +172,11 @@ function AddFileDialog({
 
   async function add(e: FormEvent) {
     e.preventDefault();
-    if (!canAdd || busy) return;
+    if (canAdd) await save();
+  }
+
+  async function save() {
+    if (busy) return;
     if (!name.trim()) {
       setNameError("Give the file a name.");
       return;
@@ -217,10 +221,11 @@ function AddFileDialog({
   // A file HQ takes is on its way or there, so it can be named.
   const sending =
     !cant &&
-    ["uploading", "ready", "stopped", "unavailable"].includes(upload.state);
+    ["uploading", "ready", "stopped", "unavailable", "too-fast"].includes(
+      upload.state,
+    );
   // Nothing left to do but close it.
-  const over =
-    cant || upload.state === "not-set-up" || upload.state === "not-working";
+  const over = cant || isStuck(upload);
 
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
@@ -315,7 +320,12 @@ function AddFileDialog({
           {!cant && upload.state !== "empty" && (
             <UploadProgress
               upload={upload}
-              onRetry={() => void retry()}
+              // A file that's all in Drive only needs adding.
+              onRetry={() =>
+                void (upload.state === "too-fast" && arrived()
+                  ? save()
+                  : retry())
+              }
               onChoose={chooseUpload}
             />
           )}

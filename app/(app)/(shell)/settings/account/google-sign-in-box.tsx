@@ -10,6 +10,7 @@ import { Button, wrapsLabel } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { useInsideAnotherApp } from "@/lib/in-app-browser";
 import { cn, saved } from "@/lib/utils";
 import { connectGoogleSignIn, disconnectGoogle } from "./actions";
 
@@ -89,6 +90,7 @@ export function GoogleSignInBox({
   hasPassword: boolean;
   calendarConnected: boolean;
 }) {
+  const insideAnApp = useInsideAnotherApp();
   return (
     <section
       aria-labelledby="sign-in-with-google"
@@ -116,6 +118,12 @@ export function GoogleSignInBox({
               Connect your Google account to sign in with it instead of your
               password.
             </p>
+            {insideAnApp && (
+              <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+                Google may not work inside this app. Open HQ in Safari or Chrome
+                to connect it.
+              </p>
+            )}
             <form action={connectGoogleSignIn} className="mt-2">
               <ConnectButton className={cn(wrapsLabel, "w-full lg:w-auto")}>
                 Continue with Google

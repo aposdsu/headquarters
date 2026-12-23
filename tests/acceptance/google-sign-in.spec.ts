@@ -60,6 +60,13 @@ const SCOPES = ["email", "openid", "profile"];
 
 const withGoogleButton = (page: Page) => button(page, "Sign in with Google");
 
+/** A link opened inside Instagram: its browser names the app. */
+const IN_APP =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 360.0.0.0";
+/** The start of both lines about it. */
+const MAY_NOT_WORK = "Google may not work inside this app.";
+const top = async (l: Locator) => (await l.boundingBox())!.y;
+
 test("Confirm a signed-in member connects Google from Settings, Account, and the account shows it connected", async ({
   page,
   context,
@@ -83,6 +90,8 @@ test("Confirm a signed-in member connects Google from Settings, Account, and the
     ),
   ).toBeVisible();
   await expect(button(box, "Disconnect…")).toHaveCount(0);
+  // An ordinary browser is told nothing about apps.
+  await expect(page.getByText(MAY_NOT_WORK)).toHaveCount(0);
   await shot(page, info, "google-not-connected");
 
   await click(button(box, "Continue with Google"));
@@ -180,7 +189,50 @@ test("Confirm the sign-in page offers Sign in with Google below Sign in and an o
   await expect(or).toBeVisible();
   expect(await y(or)).toBeGreaterThan(await y(signInButton));
   expect(await y(google)).toBeGreaterThan(await y(or));
+  await expect(page.getByText(MAY_NOT_WORK)).toHaveCount(0);
   await shot(page, info, "sign-in-with-google-button");
+});
+
+test.describe("inside another app", () => {
+  test.use({ userAgent: IN_APP });
+
+  test("Confirm a browser inside another app is told Google may not work there, above the Google buttons on Settings, Account and the sign-in page, and they still work", async ({
+    page,
+    context,
+  }, info) => {
+    const m = await makeMember({ password: true });
+    await signIn(context, m.email);
+
+    await page.goto(ACCOUNT);
+    const box = googleBox(page);
+    const connectHint = box.getByText(
+      `${MAY_NOT_WORK} Open HQ in Safari or Chrome to connect it.`,
+    );
+    const connectButton = button(box, "Continue with Google");
+    await expect(connectHint).toBeVisible();
+    expect(await top(connectHint)).toBeLessThan(await top(connectButton));
+    await shot(page, info, "in-app-settings-account");
+    await click(connectButton);
+    await throughGoogle(page, m.address);
+    await expect(page.getByText("Connected.", { exact: true })).toBeVisible();
+
+    await context.clearCookies();
+    await page.goto("/");
+    await expectSignInScreen(page);
+    const signInHint = page.getByText(
+      `${MAY_NOT_WORK} Open HQ in Safari or Chrome, or use your password.`,
+    );
+    const google = withGoogleButton(page);
+    await expect(signInHint).toBeVisible();
+    expect(await top(signInHint)).toBeGreaterThan(
+      await top(page.getByText("or", { exact: true })),
+    );
+    expect(await top(signInHint)).toBeLessThan(await top(google));
+    await shot(page, info, "in-app-sign-in");
+    await click(google);
+    await throughGoogle(page, m.address);
+    await expectHome(page);
+  });
 });
 
 test("Confirm a member with Google connected chooses Sign in with Google on the sign-in page and is signed in", async ({
