@@ -1221,6 +1221,12 @@
 .app-ui .mn-ptools .btn { flex: 1; }
 .app-ui .mn-ptools + .chips { margin-top: -4px; }
 .app-ui .tbl td.mn-what { min-width: 180px; }
+/* What and Amount: two columns that fit every phone, the note at most 4 lines (DESIGN.md › Table page › One thing that happened and one figure) */
+.app-ui .mn-two { width: 100%; }
+.app-ui .mn-two td:first-child { overflow-wrap: anywhere; }
+.app-ui .mn-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+/* A text column on a table that scrolls: as wide as its longest text, up to 240px with its 32px of padding */
+.app-ui .mn-txt { width: max-content; max-width: 208px; }
 .app-ui .mn-kind { font-weight: 400; margin-left: 4px; }
 .app-ui .mn-budget { align-items: center; }
 .app-ui .mn-budget .pbar { margin: 10px 0 8px; }
