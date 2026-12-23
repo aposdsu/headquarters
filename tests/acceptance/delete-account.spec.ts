@@ -39,6 +39,12 @@ import {
   personRow,
 } from "./closing-helpers";
 import { deleteAccountByOfficer, withSwitches } from "./delete-account-helpers";
+import {
+  arrangeDues,
+  arrangeFee,
+  makeAccountType,
+  makeTreasurer,
+} from "./dues-helpers";
 import { openFilter } from "./events-calendar-helpers";
 import { execMemberId, makeAudienceEvent } from "./events-helpers";
 import { grantOnly } from "./invitations-helpers";
@@ -652,9 +658,10 @@ test("Confirm a deleted account's name is plain text on the attendance report, t
     await expect(
       money.page.getByRole("heading", { name: goesName, level: 1 }),
     ).toBeVisible();
+    // Nothing new can be charged to a deleted account.
     await expect(
       main(money.page).getByRole("button", { name: "Add fee" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       money.page.getByRole("link", { name: "View profile" }),
     ).toHaveCount(0);
@@ -1055,4 +1062,72 @@ test("Confirm a calendar that a group and a deleted account could see is listed 
   } finally {
     await removeCalendar(calendar.id);
   }
+});
+
+test("Confirm a deleted account's money page can still record a payment and lower dues, with no Add fee and no Put back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Deleted dues type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const goes = await makeMember({ lastName: `Owing${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await arrangeFee(treasurer, {
+    name: `Formal ${t}`,
+    amount: "15.00",
+    memberIds: [goes.id],
+  });
+  const { changeDues } = await import("../../server/actions/dues.ts");
+  const changed = await changeDues(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      memberId: goes.id,
+      termId: THIS_TERM,
+      amount: "45.00",
+      note: "Request form",
+    },
+  );
+  expect(changed.ok, JSON.stringify(changed)).toBe(true);
+  await deleteAccountByOfficer(goes.id);
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${goes.id}`);
+  await expect(
+    page.getByRole("button", { name: "Record payment" }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Change dues…" }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add fee" })).toHaveCount(0);
+
+  const row = main(page)
+    .getByText("Dues changed", { exact: true })
+    .locator("xpath=ancestor::li[1]");
+  await click(row.getByRole("button").first());
+  await expect(
+    page.getByRole("menuitem", { name: "Change dues again…" }),
+  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Put back/ })).toHaveCount(0);
+  await shot(page, testInfo, "deleted account money page");
+  // The page behind an open menu is hidden, so it closes before the test ends.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+});
+
+test("Confirm a removed member's money page still offers Add fee, since they can be restored", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const removed = await makeRemoved(`Kept${t}`, treasurer.id);
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${removed.id}`);
+  await expect(
+    main(page).getByRole("button", { name: "Add fee" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "removed member money page");
 });

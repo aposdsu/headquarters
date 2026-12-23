@@ -6,7 +6,9 @@
 // Google's side, with Google's paths:
 //   GET  /o/oauth2/v2/auth             the consent screen (a "Google account" field, "Allow", "Cancel")
 //   POST /token                        authorization_code and refresh_token grants
-//   POST /revoke                       revokes a refresh token
+//   POST /revoke                       given a refresh or access token, ends every token its account has given
+//        that project (the members' client and the internal one are two projects), as Google does; a token
+//        given afterwards works
 //   GET  /v1/userinfo, /oauth2/v3/userinfo   the signed-in account's email and name
 //   GET  /calendar/v3/users/me/calendarList
 //   GET  /calendar/v3/calendars/{id}/events   with the calendar's name (`summary`),
@@ -156,8 +158,39 @@ const accounts = new Map<string, Account>();
 const codes = new Map<string, string>(); // code -> address
 const codeScopes = new Map<string, string>(); // code -> scopes asked for
 const accessTokens = new Map<string, string>(); // access token -> address
-const refreshTokens = new Map<string, string>(); // refresh token -> address
+/** Whose a token is: the account, and the client (one per Google project) it was given to. */
+type Grant = { address: string; client: string };
+const accessClients = new Map<string, string>(); // access token -> client
+const refreshTokens = new Map<string, Grant>();
 const revokedTokens = new Set<string>();
+
+/**
+ * The refresh token for a new sign-in: "refresh-<address>", with a number after
+ * it once that one has been revoked or belongs to the other project.
+ */
+function newRefreshToken(address: string, client: string): string {
+  const base = `refresh-${address}`;
+  let token = base;
+  for (let n = 2; ; n++) {
+    const taken = refreshTokens.get(token);
+    if (!revokedTokens.has(token) && (!taken || taken.client === client)) break;
+    token = `${base}~${n}`;
+  }
+  refreshTokens.set(token, { address, client });
+  return token;
+}
+
+/** Ends every token the account has given this project. */
+function endGrants({ address, client }: Grant) {
+  for (const [token, grant] of refreshTokens)
+    if (grant.address === address && grant.client === client)
+      revokedTokens.add(token);
+  for (const [token, owner] of accessTokens)
+    if (owner === address && accessClients.get(token) === client) {
+      accessTokens.delete(token);
+      accessClients.delete(token);
+    }
+}
 
 const account = (address: string): Account => {
   let a = accounts.get(address);
@@ -823,13 +856,14 @@ const server = createServer(async (req, res) => {
         grantedScope = codeScopes.get(form.get("code") ?? "") ?? grantedScope;
         codes.delete(form.get("code") ?? "");
         if (!address) return send(res, 400, { error: "invalid_grant" });
-        refresh = `refresh-${address}`;
-        refreshTokens.set(refresh, address);
+        refresh = newRefreshToken(address, clientId ?? "");
       } else if (grant === "refresh_token") {
         // A token the tests stored directly (refresh-<address>) was never issued here, but is good until revoked.
         address =
-          refreshTokens.get(refresh) ?? /^refresh-(.+)$/.exec(refresh)?.[1];
-        if (address) refreshTokens.set(refresh, address);
+          refreshTokens.get(refresh)?.address ??
+          /^refresh-(.+)$/.exec(refresh)?.[1];
+        if (address && !refreshTokens.has(refresh))
+          refreshTokens.set(refresh, { address, client: clientId ?? "" });
         if (!address || revokedTokens.has(refresh))
           return send(res, 400, {
             error: "invalid_grant",
@@ -839,6 +873,7 @@ const server = createServer(async (req, res) => {
       const a = account(address);
       const access = `access-${address}-${++a.tokenCalls}`;
       accessTokens.set(access, address);
+      accessClients.set(access, clientId ?? "");
       return send(res, 200, {
         access_token: access,
         expires_in: 3599,
@@ -851,10 +886,15 @@ const server = createServer(async (req, res) => {
     }
     if (path === "/revoke" && method === "POST") {
       const token = new URLSearchParams(await readBody(req)).get("token") ?? "";
-      const address = refreshTokens.get(token);
-      if (!address) return send(res, 400, { error: "invalid_token" });
-      revokedTokens.add(token);
-      account(address).revoked.push(token);
+      const owner = accessTokens.get(token);
+      const grant =
+        refreshTokens.get(token) ??
+        (owner
+          ? { address: owner, client: accessClients.get(token) ?? "" }
+          : undefined);
+      if (!grant) return send(res, 400, { error: "invalid_token" });
+      endGrants(grant);
+      account(grant.address).revoked.push(token);
       return send(res, 200, {});
     }
 

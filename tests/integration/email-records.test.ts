@@ -85,7 +85,6 @@ it("deletes the work that sent old emails, gives up what never went, and leaves 
     "recent",
     "share",
     "stop",
-    "weekly-done",
   ]);
 });
 

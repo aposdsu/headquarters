@@ -219,6 +219,7 @@ describe("Background work is the same as before", () => {
         "google-event",
         "google-event-attendees",
         "group-email",
+        "invitations-open",
         "invite-email",
         "invite-email-batch",
         "member-event-copies",

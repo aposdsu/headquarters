@@ -10,6 +10,10 @@ function fakeGoogle(env: Env): string | null {
     : null;
 }
 
+/** Whether this server talks to a fake Google, which has no limits to keep to. */
+export const usesFakeGoogle = (env: Env = process.env) =>
+  fakeGoogle(env) !== null;
+
 /** `url` as given, or the same path and query on the fake Google in tests. */
 export function googleUrl(url: string, env: Env = process.env): string {
   const fake = fakeGoogle(env);

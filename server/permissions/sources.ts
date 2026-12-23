@@ -8,6 +8,7 @@ import {
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import type { Holder } from "../roles.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { listTerms, termForToday } from "../terms.ts";
 import { loadAccess, type Source } from "./check.ts";
 import { PERMISSIONS, type Permission } from "./list.ts";
@@ -99,6 +100,7 @@ export async function loadPermissionSources(db: Database, memberId: string) {
     memberId,
     ...overrides.flatMap((o) => o.setByMemberId ?? []),
   ]);
+  const called = await loadPositionNames(db);
   const byId = <T extends { id: string }>(rows: T[]) =>
     new Map(rows.map((r) => [r.id, r]));
   const positionOf = byId(held);
@@ -117,7 +119,7 @@ export async function loadPermissionSources(db: Database, memberId: string) {
       return [
         {
           kind: "override",
-          positionName: positionOf.get(s.positionId)!.name,
+          positionName: called.get(s.positionId)!,
           setBy: (o.setByMemberId && names.get(o.setByMemberId)?.name) || null,
           setAt: o.setAt,
         },
@@ -130,7 +132,7 @@ export async function loadPermissionSources(db: Database, memberId: string) {
           ? {
               kind: s.kind,
               id: s.positionId!,
-              name: positionOf.get(s.positionId!)!.name,
+              name: called.get(s.positionId!)!,
             }
           : s.kind === "account-type"
             ? {

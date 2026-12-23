@@ -4,6 +4,7 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { buttonClass } from "@/components/ui/button";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { seesProfilesToFix } from "@/server/missing-fields";
 import { can } from "@/server/permissions/check";
 import { listSavedReports, seesMoney } from "@/server/report-builder";
 import { getRequestAccess } from "@/server/request";
@@ -52,7 +53,12 @@ export async function CustomReports({ term }: { term?: string }) {
         )
       }
     >
-      <ReportsTabs current="custom" builder={builder} term={term} />
+      <ReportsTabs
+        current="custom"
+        builder={builder}
+        profiles={seesProfilesToFix(access)}
+        term={term}
+      />
       <div className="flex flex-col gap-4">
         <ReadyMade builder={builder} money={money} />
         {saved && (

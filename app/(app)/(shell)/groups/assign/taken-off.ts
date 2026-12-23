@@ -50,7 +50,7 @@ export function takenOff(
           return {
             memberId,
             positionId: p.id,
-            position: p.name,
+            position: p.called,
             stopsBeingOfficer,
             losesNow,
           };

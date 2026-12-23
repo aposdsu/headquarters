@@ -554,14 +554,22 @@ describe("telling a member they're behind", () => {
 
   it("counts a meeting that's waiting as attended, by the same rule as any other day", async () => {
     const meetings = await requirement("percentage", 75, "Meetings");
-    await event(meetings, 1, { endedAgo: 2 * MINUTE });
-    await event(meetings, 1);
+    const missed = await event(meetings, 1, { endedAgo: 72 * H * MINUTE });
+    await decide(missed, "rejected");
+    await close(missed);
+    await event(meetings, 1, { endedAgo: 48 * H * MINUTE });
+    await event(meetings, 1, { endedAgo: 24 * H * MINUTE });
+    const last = await event(meetings, 1, { endedAgo: 2 * MINUTE });
     await event(meetings, 1, { endedAgo: -24 * H * MINUTE, signedUp: false });
     await event(meetings, 1, { endedAgo: -48 * H * MINUTE, signedUp: false });
-    // 3 of the 4 are needed, over half of those left. With the 2 that are
-    // waiting it's 1 of the 2 left, which isn't.
+    // 0 of the 1 held so far. With the 3 that are waiting it's 3 of 4, which
+    // is 75%.
     expect((await row(meetings)).status).toBe("behind");
     expect(await told()).toEqual([]);
+    // Without one of them it's 2 of 3, which isn't enough.
+    ok(await cancelEvent(t.db, officer, { id: last }));
+    expect((await row(meetings)).status).toBe("behind");
+    expect(await told()).toHaveLength(1);
   });
 
   it("names a requirement they can't meet any more, and who can help", async () => {

@@ -13,6 +13,7 @@ import {
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import {
+  bookHeldInvitations,
   heldUntil,
   importSendTime,
   INVITE_BATCH_KIND,
@@ -644,6 +645,7 @@ export const importPeople = defineAction({
           },
         });
       }
+      await bookHeldInvitations(tx);
     }
     return {
       imported: people.length,

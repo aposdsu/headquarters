@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
@@ -105,13 +106,10 @@ export function TaskItems({
       if (!result.ok) {
         toast.error(result.error === "closed" ? CLOSED : FAILED);
       } else if (done && !undo) {
-        toast.success("Marked done.", {
-          duration: 8000,
-          action: {
-            label: "Undo",
-            onClick: () => void change(task, false, true),
-          },
-        });
+        toast.success(
+          "Marked done.",
+          withUndo(() => void change(task, false, true)),
+        );
       }
     } catch {
       toast.error(FAILED);

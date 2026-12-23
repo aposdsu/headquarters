@@ -31,6 +31,30 @@ export function monthFrom(date: string, n: number) {
   return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)));
 }
 
+/** The days Month draws: whole weeks from the Sunday on or before the first, six of them, or five when the sixth is all next month. */
+export function monthDays(date: string) {
+  const start = sundayOf(monthFrom(date, 0));
+  const days = Array.from({ length: 42 }, (_, i) => shiftDays(start, i));
+  return days[35]! >= monthFrom(date, 1) ? days.slice(0, 35) : days;
+}
+
+/**
+ * The first and last day whose entries a phone's Day or Month has. Both have the
+ * ones on either side too, so a swipe brings in one that's already drawn. For
+ * Day that's the weeks on either side: the week strip marks each day that
+ * has anything on, and swipes a week at a time.
+ */
+export function loadedDays(view: "day" | "month", date: string) {
+  if (view === "day") {
+    const sunday = sundayOf(date);
+    return { first: shiftDays(sunday, -7), last: shiftDays(sunday, 13) };
+  }
+  return {
+    first: monthDays(monthFrom(date, -1))[0]!,
+    last: monthDays(monthFrom(date, 1)).at(-1)!,
+  };
+}
+
 /** Previous and Next from the period of `view` that holds `date`. List and Month step by month. */
 export function stepsFrom(view: StepView, date: string) {
   if (view === "day")

@@ -1,6 +1,6 @@
 // Percentage requirements, server code: which events count, how many the member
-// attended, how many they still need of those left, and who is behind or can't
-// meet it. The screens are in percentage-progress.spec.ts and
+// attended, how many they still need of those left, and who is behind (under the
+// required percentage of the meetings held so far) or can't meet it. The screens are in percentage-progress.spec.ts and
 // percentage-progress.alone.spec.ts. Vitest + PGlite.
 //
 // The interface these tests build to (written before any code):
@@ -15,8 +15,10 @@
 //         "excused" decisions count. total is every counted event, attended
 //         the done ones decided "approved", left the counted ones not done
 //         (ended ones waiting to be closed or approved included). needed is
-//         total x percent, rounded up. behind: still needs more than half of
-//         those left. cantMeet: still needs more than are left.
+//         total x percent, rounded up. behind: attended less than the percentage
+//         of the meetings held so far (total minus left), so nobody is behind
+//         before the first one is done. cantMeet: still needs more than are
+//         left.
 //     memberProgress(...) has a row for a percentage requirement the member
 //       owes, with status "behind", "on-pace", "met" or "cant-meet".
 //   server/actions/chapter-settings.ts  changeChapterSettings accepts
@@ -221,23 +223,23 @@ describe("Percentage requirement progress", () => {
         total: 12,
         left: 8,
         needed: 9,
-        behind: true,
+        behind: false,
         cantMeet: false,
       }),
     );
     expect(await w.row()).toEqual(
-      expect.objectContaining({ kind: "percentage", status: "behind" }),
+      expect.objectContaining({ kind: "percentage", status: "on-pace" }),
     );
   });
 
-  it("Confirm a member who needs 2 of the last 3 meetings is behind", async () => {
+  it("Confirm a member under the required percentage of the meetings held so far is behind while they can still make it up", async () => {
     const w = await world();
-    await w.events(7, w.attended);
-    await w.events(2, w.missed);
+    await w.events(6, w.attended);
+    await w.events(3, w.missed);
     await w.events(3);
     expect(await w.figures()).toEqual(
       expect.objectContaining({
-        attended: 7,
+        attended: 6,
         needed: 9,
         left: 3,
         behind: true,
@@ -247,28 +249,166 @@ describe("Percentage requirement progress", () => {
     expect((await w.row()).status).toBe("behind");
   });
 
-  it("Confirm a member who needs 1 of the last 5 meetings, or exactly half of those left, isn't behind", async () => {
+  it("Confirm nobody is behind before the first meeting is done, however many the term still asks for", async () => {
+    for (const percent of [75, 100]) {
+      const w = await world(percent);
+      await w.events(12);
+      // One closed and waiting for its approval isn't held yet either.
+      await w.events(1, { state: "waiting" });
+      expect(await w.figures()).toEqual(
+        expect.objectContaining({ total: 13, left: 13, behind: false }),
+      );
+      expect((await w.row()).status).toBe("on-pace");
+    }
+  });
+
+  it("Confirm a member who missed the only meeting held so far is behind", async () => {
+    // A low target too, where what's still needed is a small part of what's left.
+    for (const percent of [75, 25]) {
+      const w = await world(percent);
+      await w.events(1, w.missed);
+      await w.events(11);
+      expect(await w.figures()).toEqual(
+        expect.objectContaining({ attended: 0, left: 11, behind: true }),
+      );
+      expect((await w.row()).status).toBe("behind");
+    }
+  });
+
+  it("Confirm a member who attended the only meeting held so far isn't behind", async () => {
     const w = await world();
-    await w.events(11, w.attended);
-    await w.events(5);
+    await w.events(1, w.attended);
+    await w.events(11);
+    expect(await w.figures()).toEqual(
+      expect.objectContaining({ attended: 1, left: 11, behind: false }),
+    );
+    expect((await w.row()).status).toBe("on-pace");
+  });
+
+  it("Confirm a member who has attended every meeting so far isn't behind, even needing more than half of those left", async () => {
+    const w = await world();
+    await w.events(3, w.attended);
+    await w.events(9);
+    // 9 of 12 are needed: 6 of the 9 left.
     expect(await w.figures()).toEqual(
       expect.objectContaining({
-        attended: 11,
-        needed: 12,
-        left: 5,
+        attended: 3,
+        needed: 9,
+        left: 9,
         behind: false,
-        cantMeet: false,
       }),
     );
     expect((await w.row()).status).toBe("on-pace");
+  });
 
-    // 8 meetings, 6 needed, 4 attended: 2 of the 4 left is half, not more.
-    const half = await world();
-    await half.events(4, half.attended);
-    await half.events(4);
-    expect(await half.figures()).toEqual(
-      expect.objectContaining({ needed: 6, left: 4, behind: false }),
-    );
+  it("Confirm a member at exactly the required percentage of the meetings held so far isn't behind, and one just under it is", async () => {
+    const { against } = await load("server/attendance.ts");
+    // 1000 meetings held and 1000 left: 749 is 74.9% of them, 750 is 75%.
+    const at = (attended: number) =>
+      against(75, { total: 2000, attended, left: 1000 }).behind;
+    expect(at(749), "74.9% of those held").toBe(true);
+    expect(at(750), "75% of those held").toBe(false);
+    // Exactly 56% of 25, which dividing the percentage first would miss.
+    expect(
+      against(56, { total: 50, attended: 14, left: 25 }).behind,
+      "exactly 56% of those held",
+    ).toBe(false);
+  });
+
+  it("Confirm the share of meetings attended so far isn't rounded before it's compared with the required percentage", async () => {
+    // 2 of the 3 held is 66.7%.
+    for (const [percent, behind] of [
+      [67, true],
+      [66, false],
+    ] as const) {
+      const w = await world(percent);
+      await w.events(2, w.attended);
+      await w.events(1, w.missed);
+      await w.events(3);
+      expect((await w.figures()).behind, `${percent}% required`).toBe(behind);
+      expect((await w.row()).status, `${percent}% required`).toBe(
+        behind ? "behind" : "on-pace",
+      );
+    }
+  });
+
+  it("Confirm excused meetings are left out of the meetings held so far", async () => {
+    const w = await world();
+    await w.events(3, w.attended);
+    await w.events(1, w.missed);
+    const toExcuse = await w.event(w.missed);
+    await w.events(7);
+    // 3 of 5 held is 60%.
+    expect((await w.row()).status).toBe("behind");
+
+    // Excused from one, 3 of 4 is 75%.
+    await w.db
+      .insert(w.s.eventAttendanceDecisions)
+      .values({ eventId: toExcuse.id, memberId: w.me.id, decision: "excused" });
+    expect((await w.figures()).behind).toBe(false);
+    expect((await w.row()).status).toBe("on-pace");
+  });
+
+  it("Confirm a required percentage changed partway through the term moves who is behind the next time it's read, both ways", async () => {
+    const w = await world();
+    await w.events(3, w.attended);
+    await w.events(1, w.missed);
+    await w.events(8);
+    const require = (amount: number) =>
+      w.db
+        .update(w.s.requirementTargets)
+        .set({ amount })
+        .where(eq(w.s.requirementTargets.requirementId, w.meetings.id));
+    expect((await w.row()).status).toBe("on-pace");
+
+    await require(80);
+    expect((await w.figures()).behind).toBe(true);
+    expect((await w.row()).status).toBe("behind");
+
+    await require(70);
+    expect((await w.figures()).behind).toBe(false);
+    expect((await w.row()).status).toBe("on-pace");
+  });
+
+  it("Confirm the requirement's progress table and its behind count go by the meetings held so far", async () => {
+    const w = await world();
+    const under = await w.member();
+    const all = await w.member();
+    const held = [];
+    for (let i = 0; i < 4; i++) held.push(await w.event({ state: "done" }));
+    await w.events(8);
+    // Of the 4 held: 3 is the required 75%, 2 is under it, 4 is all of them.
+    for (const [who, count] of [
+      [w.me, 3],
+      [under, 2],
+      [all, 4],
+    ] as const) {
+      for (const e of held.slice(0, count)) {
+        await w.db
+          .insert(w.s.eventAttendanceDecisions)
+          .values({ eventId: e.id, memberId: who.id, decision: "approved" });
+      }
+    }
+    const { requirementProgress, behindCounts } =
+      await load("server/progress.ts");
+    const rows = await requirementProgress(w.db, {
+      requirementId: w.meetings.id,
+      termId: w.term.id,
+    });
+    expect(
+      Object.fromEntries(
+        rows.map((r: { memberId: string; status: string }) => [
+          r.memberId,
+          r.status,
+        ]),
+      ),
+    ).toEqual({
+      [w.me.id]: "on-pace",
+      [under.id]: "behind",
+      [all.id]: "on-pace",
+    });
+    const counts = await behindCounts(w.db, w.term.id, [w.meetings.id]);
+    expect(counts.get(w.meetings.id)).toBe(1);
   });
 
   it("Confirm a member who needs more meetings than are left can't meet it, and one who needs every one left still can", async () => {
@@ -283,6 +423,7 @@ describe("Percentage requirement progress", () => {
         cantMeet: true,
       }),
     );
+    // Can't meet is said in place of Behind.
     expect((await w.row()).status).toBe("cant-meet");
 
     const just = await world();

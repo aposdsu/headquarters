@@ -1,4 +1,15 @@
-import { and, eq, inArray, notExists, sql, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lte,
+  notExists,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
+import { timeZoneSummary } from "../../lib/time-zones.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -16,7 +27,10 @@ import {
   terms,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { loadPositionNames } from "../position-names.ts";
+import { termToCopy } from "../term-source.ts";
 import { can, type Access } from "./check.ts";
+import { holdersOf } from "./last-admin.ts";
 import type { Permission } from "./list.ts";
 
 // Who can change permissions, and through what: an admin, a grant of their
@@ -30,9 +44,10 @@ const GIVES: Permission = "change-permissions";
  * The grants that have the permission, and the statuses, each with the term
  * it's for. A status has it from any it builds on.
  */
-const carriers = (today: string) => sql`
+const carriers = (today: string, copied?: string) => sql`
   open_terms as (
     select ${terms.id} as id from ${terms} where ${terms.endsOn} >= ${today}
+      ${copied ? sql`or ${terms.id} = ${copied}` : sql``}
   ),
   giving as (
     select ${grants.id} as id, ${grants.termId} as term_id,
@@ -67,18 +82,26 @@ const isOpen = (termId: SQLWrapper) =>
  * permission in any such term, because a finished hand-over gives next term's
  * holders what it has this term. What's held in an ended term counts by what
  * it gave then, and so does a position handed over from one. Removing or restoring someone doesn't turn on those.
- * An override that takes the permission away counts like one that adds it.
+ * An override that takes the permission away counts like one that adds it. The
+ * term the next start copies counts as one that hasn't ended, except with
+ * `openOnly`, which goes by the dates alone.
  */
-export async function permissionGivings(db: Database): Promise<Set<string>> {
+export async function permissionGivings(
+  db: Database,
+  { openOnly = false } = {},
+): Promise<Set<string>> {
+  // What a term has that hasn't started yet, it's about to get from this one.
+  const copied = openOnly ? undefined : await termToCopy(db);
+  const from = typeof copied === "object" ? copied.id : undefined;
   const heldIn = positionHolders.termId;
   const typeIn = memberAccountTypes.termId;
   const { rows } = (await db.execute(sql`
-    with recursive ${carriers(await today(db))},
+    with recursive ${carriers(await today(db), from)},
     held as (
       select ${admins.memberId} as member_id, 'admin' as by, true as open
       from ${admins}
       union all
-      select member_id, 'grant ' || id, true from giving
+      select member_id, 'grant ' || id || ' ' || term_id, true from giving
       where member_id is not null and ${isOpen(sql`term_id`)}
       union all
       select ${positionHolders.memberId},
@@ -119,11 +142,72 @@ export async function permissionGivings(db: Database): Promise<Set<string>> {
     select held.member_id || ' ' || held.by ||
       case when ${members.removedAt} is not null and held.open
         then ' removed' else '' end as line
-    from held join ${members} on ${members.id} = held.member_id`)) as {
+    from held join ${members} on ${members.id} = held.member_id
+    ${openOnly ? sql`where held.open` : sql``}`)) as {
     rows: { line: string }[];
   };
   return new Set(rows.map((r) => r.line));
 }
+
+/** What a term's dates, and what day it is, decide about who can change permissions. */
+export type TermGivings = {
+  /** Who can today, and everything that lets someone in a term that hasn't ended. */
+  lines: Set<string>;
+  /**
+   * Today's term's last day, when anyone in that term can today, or anyone it
+   * has handed a position over to.
+   */
+  until: string | null;
+};
+
+export async function termGivings(db: Database): Promise<TermGivings> {
+  const day = await today(db);
+  const holders = await holdersOf(db, GIVES);
+  const open = await permissionGivings(db, { openOnly: true });
+  const [term] = await db
+    .select({ id: terms.id, endsOn: terms.endsOn })
+    .from(terms)
+    .where(and(lte(terms.startsOn, day), gte(terms.endsOn, day)));
+  const handedOver = term
+    ? await db
+        .select({
+          positionId: positionTransitions.positionId,
+          termId: positionTransitions.toTermId,
+        })
+        .from(positionTransitions)
+        .where(
+          and(
+            eq(positionTransitions.fromTermId, term.id),
+            isNotNull(positionTransitions.completedAt),
+          ),
+        )
+    : [];
+  const inIt = [...open]
+    .map((line) => line.split(" "))
+    .some(
+      ([id, by, heldId, termId]) =>
+        holders.has(id!) &&
+        (termId === term?.id ||
+          (by === "position" &&
+            handedOver.some(
+              (h) => h.positionId === heldId && h.termId === termId,
+            ))),
+    );
+  return {
+    lines: new Set([...open, ...[...holders].map((id) => `${id} today`)]),
+    until: term && inIt ? term.endsOn : null,
+  };
+}
+
+/**
+ * Whether a change to a term alters who can change permissions, now or in a
+ * term that hasn't ended. An earlier last day for today's term does, since they
+ * lose it sooner; a later one only lets them carry on.
+ */
+export const termGivingsDiffer = (before: TermGivings, after: TermGivings) =>
+  before.lines.size !== after.lines.size ||
+  [...before.lines].some((line) => !after.lines.has(line)) ||
+  (before.until !== null && after.until !== null && after.until < before.until);
 
 /** The statuses that let whoever has them now change permissions, id to name. */
 export async function givingStatuses(
@@ -133,6 +217,35 @@ export async function givingStatuses(
     sql`with recursive ${carriers(await today(db))} select ${accountTypes.id} as id, ${accountTypes.name} as name from ${accountTypes} where ${accountTypes.id} in (select id from giving_types where ${isOpen(sql`term_id`)})`,
   )) as { rows: { id: string; name: string }[] };
   return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+/**
+ * Which of these positions give their holders the permission in any of these
+ * terms, or in one that hasn't ended. An override counts whichever way it goes.
+ */
+export async function givesPermissions(
+  db: Database,
+  positionIds: string[],
+  termIds: string[],
+): Promise<string[]> {
+  if (!positionIds.length) return [];
+  const { rows } = (await db.execute(sql`
+    with recursive ${carriers(await today(db))}
+    select ${positions.id} as id from ${positions}
+    where ${inArray(positions.id, positionIds)} and (
+      exists (
+        select 1 from ${positionOverrides}
+        where ${positionOverrides.positionId} = ${positions.id}
+          and ${positionOverrides.permission} = ${GIVES}
+      ) or exists (
+        select 1 from giving
+        where (giving.position_id = ${positions.id}
+            or giving.group_id = ${positions.groupId})
+          and (${isOpen(sql`giving.term_id`)}
+            or ${inArray(sql`giving.term_id`, termIds)})
+      )
+    )`)) as { rows: { id: string }[] };
+  return rows.map((r) => r.id);
 }
 
 /** The people `after` has a line for that `before` doesn't. */
@@ -224,6 +337,16 @@ export type RefusalPlace = "save" | "assign-positions" | "import" | "row";
 const only = (what: string, why: string) =>
   `Only someone who can change permissions can ${what}, because ${why}.`;
 
+const WHO_ELSE = "it changes who else can";
+const ASK_AN_ADMIN = "Ask an admin to do it.";
+
+/** Why someone can't save a term's dates, or choose a time zone where it's another day. */
+export const TERM_REFUSAL = {
+  dates: `${only("save these dates", "they change who else can")}\n${ASK_AN_ADMIN}`,
+  timeZone: (zone: string) =>
+    `${only(`choose ${timeZoneSummary(zone)} now`, "it's a different day there and that changes who else can")}\n${ASK_AN_ADMIN}`,
+};
+
 /** Why statuses such as "Active" can't be given or taken away. */
 export const statusRefusal = (names: string[]) =>
   only(
@@ -241,13 +364,13 @@ export async function giversOnly(
   causes: GivingCauses,
   place: RefusalPlace,
 ): Promise<string> {
-  const say = (why: string, ask = "Ask an admin to do it.") =>
+  const say = (why: string, ask = ASK_AN_ADMIN) =>
     `${only("do this", why)}${place === "row" ? "" : `\n${ask}`}`;
   const knows = (what: keyof typeof KNOWS) =>
     causes[what].length > 0 && KNOWS[what].some((p) => can(access, p));
 
   if (causes.people.length > 0) {
-    if (!knows("people")) return say("it changes who else can");
+    if (!knows("people")) return say(WHO_ELSE);
     const names = await loadMemberNames(db, causes.people);
     const who = listed([...names.values()].map((m) => m.name).sort());
     return say(
@@ -288,13 +411,13 @@ export async function giversOnly(
       );
     }
   }
-  return say("it changes who else can");
+  return say(WHO_ELSE);
 }
 
 /** Their names, leaving out any that take the permission away: they don't let anyone. */
 async function lettingPositions(db: Database, ids: string[]) {
   const rows = await db
-    .select({ name: positions.name })
+    .select({ id: positions.id })
     .from(positions)
     .where(
       and(
@@ -313,5 +436,6 @@ async function lettingPositions(db: Database, ids: string[]) {
         ),
       ),
     );
-  return [...new Set(rows.map((r) => r.name))].sort();
+  const called = await loadPositionNames(db);
+  return rows.map((r) => called.get(r.id)!).sort();
 }

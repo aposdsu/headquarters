@@ -31,6 +31,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { jobWorkSource } from "./job-work-source.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -107,6 +108,7 @@ async function world(options: { switchOff?: boolean } = {}) {
         email: `${name.toLowerCase()}@example.test`,
       })
       .returning();
+    await acceptInvitation(db, m);
     return { memberId: m.id as string };
   };
   const ana = await makeMember("Ana");

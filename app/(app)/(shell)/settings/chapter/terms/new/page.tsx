@@ -1,9 +1,11 @@
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { switchedOn, termToCopy } from "@/server/term-source";
 import { listTerms } from "@/server/terms";
 import { NoPermission } from "../../../frame";
 import { TermForm } from "../term-form";
@@ -21,6 +23,7 @@ export default async function NewTermPage() {
     listTerms(db),
     getChapterSettings(db),
   ]);
+  const from = (await switchedOn(db)) && (await termToCopy(db));
   return (
     <TermForm
       term={null}
@@ -29,6 +32,8 @@ export default async function NewTermPage() {
       canRename
       canChangeDates={can(access, "change-term-dates")}
       usage={[]}
+      reviews={await isOn(db, "start-a-term", access)}
+      carries={from && from !== "deleted" ? "new" : null}
     />
   );
 }

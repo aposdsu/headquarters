@@ -1,16 +1,18 @@
 import { Plus } from "lucide-react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { isCalendarDate } from "@/lib/calendar-steps";
+import { saysPhone } from "@/lib/device";
 import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getCalendarView } from "@/server/actions/calendar-view";
 import {
   daysBetween,
+  entriesFor,
   periodFor,
   viewEntries,
   type ViewName,
@@ -198,15 +200,16 @@ async function EventsBody({ searchParams }: Props) {
     credit || !isCalendarDate(params.date ?? "") ? today : params.date!;
   const period = credit
     ? {
-        from: credit.from,
-        to: credit.to,
         title: `${credit.firstDay === today ? "Today" : shortDay(credit.firstDay)} to ${shortDay(credit.lastDay)}`,
         days: daysBetween(credit.firstDay, credit.lastDay),
       }
     : periodFor(view, date, timeZone);
+  // Only a phone swipes to the days on either side, so only it gets them early.
+  const around = saysPhone((await headers()).get("user-agent") ?? "");
   const data = await loadCalendarView(db, access.memberId, {
-    from: period.from,
-    to: period.to,
+    ...(credit
+      ? { from: credit.from, to: credit.to }
+      : entriesFor(view, date, timeZone, around)),
     show,
     only: credit?.eventIds,
   });
@@ -248,6 +251,7 @@ async function EventsBody({ searchParams }: Props) {
       months={months}
       reading={reading}
       date={date}
+      around={around}
       today={today}
       now={formatChapterTime(now(), timeZone, "yyyy-MM-dd'T'HH:mm")}
       show={show}

@@ -40,6 +40,7 @@ import { canSeeEvent, suggestionColumns, suggestionOf } from "./events.ts";
 import { FEATURES, type Feature } from "./features/list.ts";
 import { seesAnyBudget } from "./budgets.ts";
 import { buildMenu, type MenuIcon } from "./menu.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { termForToday } from "./terms.ts";
 import {
   memberNameColumns,
@@ -530,7 +531,7 @@ async function dateWindow(
 }
 
 async function findGroups(db: Database, text: string): Promise<Found[]> {
-  const [groupRows, positionRows] = await Promise.all([
+  const [groupRows, positionRows, called] = await Promise.all([
     db
       .select({ id: groups.id, name: groups.name })
       .from(groups)
@@ -552,6 +553,7 @@ async function findGroups(db: Database, text: string): Promise<Found[]> {
         ),
       )
       .orderBy(asc(positions.name)),
+    loadPositionNames(db, { deleted: false }),
   ]);
   return [
     ...groupRows.map((g) => ({
@@ -564,7 +566,7 @@ async function findGroups(db: Database, text: string): Promise<Found[]> {
     })),
     ...positionRows.map((p) => ({
       key: `position:${p.id}`,
-      label: p.name,
+      label: called.get(p.id) ?? p.name,
       href: `/groups/${p.groupId}/positions/${p.id}`,
       detail: "Position",
       icon: "network" as const,

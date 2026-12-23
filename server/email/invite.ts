@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
-import { now } from "../clock.ts";
+import { now, pause } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { invitations, members, outbox } from "../db/schema.ts";
 import {
@@ -15,6 +15,7 @@ import {
 } from "../invitations.ts";
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { Refusals } from "./refusals.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
 // The email with an invitation's link, queued by the invitation actions.
@@ -107,11 +108,22 @@ async function emailInvitation(
 }
 
 export function sendInvitationEmail(send: Send = sendEmails): Handler {
-  return async ({ payload, db }) => {
+  return async ({ payload, db, lastTry }) => {
     const { invitationId, sendId, token } = Payload.parse(payload);
     if (!token) return;
     const key = `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`;
-    await emailInvitation(db, send, key, { invitationId, token });
+    try {
+      await emailInvitation(db, send, key, { invitationId, token });
+    } catch (error) {
+      const refusals = new Refusals(db, {
+        kind: INVITE_EMAIL_KIND,
+        jobKey: key,
+        lastTry,
+      });
+      await refusals.pass(error);
+      await refusals.finish();
+      await markNotSent(db, token, null);
+    }
     await forgetToken(db, key, { invitationId, sendId });
   };
 }
@@ -124,19 +136,33 @@ const BatchPayload = z.object({
 /**
  * One outbox row holds a batch of an import's invitations: one step per
  * person, so a retry after a failure emails only the people not yet reached.
+ * Someone whose email Gmail still refuses at the last try shows as not sent.
  */
 export function sendInvitationBatch(send: Send = sendEmails): Handler {
-  return async ({ payload, step, db }) => {
+  return async ({ payload, step, db, lastTry }) => {
     const { batchId, invitations: batch } = BatchPayload.parse(payload);
     // One job key for the whole batch, so Gmail's failure notices are checked
     // once for it and not once for every person.
     const jobKey = `${INVITE_BATCH_KIND}:${batchId}`;
+    const refusals = new Refusals(db, {
+      kind: INVITE_EMAIL_KIND,
+      jobKey,
+      lastTry,
+    });
+    const refused: string[] = [];
     for (const { invitationId, token } of batch) {
       if (!token) continue;
-      await step(emailStep(invitationId), () =>
-        emailInvitation(db, send, jobKey, { invitationId, token }),
-      );
+      try {
+        await step(emailStep(invitationId), () =>
+          emailInvitation(db, send, jobKey, { invitationId, token }),
+        );
+      } catch (error) {
+        await refusals.pass(error);
+        refused.push(token);
+      }
     }
+    await refusals.finish();
+    for (const token of refused) await markNotSent(db, token, null);
     await db
       .update(outbox)
       .set({
@@ -154,6 +180,23 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
           sql`${outbox.payload}->>'batchId' = ${batchId}`,
         ),
       );
+  };
+}
+
+const OpenPayload = z.object({ due: z.iso.datetime() });
+
+/**
+ * The moment held invitations are due. Their own rows send them, after this
+ * one in the same delivery. QStash's clock can be a moment ahead, and one that
+ * looked too early would leave them until the daily sweep, so it waits.
+ */
+export function openInvitations(
+  sleep: (ms: number) => Promise<void> = pause,
+): Handler {
+  return async ({ payload }) => {
+    const { due } = OpenPayload.parse(payload);
+    const early = new Date(due).getTime() - now().getTime();
+    if (early > 0) await sleep(early);
   };
 }
 

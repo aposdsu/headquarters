@@ -396,7 +396,7 @@ test("Confirm the Position, Last signed in, Email bounces and Two-step sign-in o
   await closePanel(page);
   await expect.poll(listed).toEqual([B]);
   await expect(
-    page.getByRole("button", { name: "Only Email bounces, remove" }),
+    page.getByRole("button", { name: "Email bounces, remove" }),
   ).toBeVisible();
   await clear();
 
@@ -411,6 +411,14 @@ test("Confirm the Position, Last signed in, Email bounces and Two-step sign-in o
   await closePanel(page);
   await expect.poll(listed).not.toContain(N);
   await expect.poll(listed).toContain(F);
+  const twoStep = page.getByRole("button", {
+    name: "Two-step sign-in off, remove",
+    exact: true,
+  });
+  await expect(twoStep).toHaveText("Two-step sign-in off");
+  await expect(
+    page.getByRole("button", { name: /^Filter/ }),
+  ).toHaveAccessibleName(/^Filter\s*1$/);
 
   panel = await openPanel(page, "Filter");
   await pick(panel.getByRole("combobox", { name: "Position" }), `Chair ${t}`);
@@ -442,13 +450,13 @@ test("Confirm each filter chip's accessible name is its visible text followed by
     exact: true,
   });
   const only = page.getByRole("button", {
-    name: "Only Email bounces, remove",
+    name: "Email bounces, remove",
     exact: true,
   });
   await expect(status).toBeVisible();
   await expect(only).toBeVisible();
   await expect(status).toContainText(`Status ${type.name}`);
-  await expect(only).toContainText("Only Email bounces");
+  await expect(only).toHaveText("Email bounces");
   await checkAccessibility(page);
 
   await expect(row(page, full(`In${t}`))).toHaveCount(0);

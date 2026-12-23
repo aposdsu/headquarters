@@ -52,6 +52,7 @@ export const NOTIFICATION_ICONS = [
   "calendar-check",
   "calendar-clock",
   "calendar-plus",
+  "calendar-range",
   "calendar-x",
   "car",
   "check-check",

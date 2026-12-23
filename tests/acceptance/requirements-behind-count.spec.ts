@@ -22,8 +22,8 @@ import { SEEDED, needsDatabase, shot } from "./shell-helpers";
 // Choices the tests pin down:
 // - A member who can no longer meet a requirement ("Can't meet") is behind,
 //   and worse, so the count includes them, as Reports' "Behind on" does. That
-//   status only exists for percentage requirements, whose rules are still
-//   being decided, so no fixture here depends on it.
+//   status only exists for percentage requirements, which the percentage
+//   progress tests cover, so no fixture here depends on it.
 // - The count is of the members the requirement's progress table lists:
 //   members still in the chapter who owe it or have credit on it. A removed
 //   member, or someone who owes nothing and has no credit, is not counted.

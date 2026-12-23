@@ -119,6 +119,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { readMessage } from "./mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -172,7 +173,7 @@ async function world() {
       firstName: "Test",
       lastName: `Person${++n}`,
       email: `person${n}@example.test`,
-    });
+    }).then((m) => acceptInvitation(db, m));
   const grantedOnly = async (...permissions: string[]) => {
     const m = await member();
     const role = await insert(s.roles, { name: `Role ${m.id}` });
@@ -2106,8 +2107,8 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     await db.delete(s.auditLog);
 
     const person = async () => (await w.member()) as Person;
-    const crowd = async (n: number) =>
-      (await db
+    const crowd = async (n: number) => {
+      const people = (await db
         .insert(s.members)
         .values(
           Array.from({ length: n }, (_, i) => ({
@@ -2117,6 +2118,9 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
           })),
         )
         .returning()) as Person[];
+      for (const person of people) await acceptInvitation(db, person);
+      return people;
+    };
     const signUp = (eventId: string, memberIds: string[]) =>
       memberIds.length
         ? db
@@ -3528,6 +3532,49 @@ describe("Saving an event from a form that's out of date", () => {
     expect(r.ok, JSON.stringify(r)).toBe(false);
     expect(r.fieldErrors["changed.audience"]?.[0]).toContain(
       "Who can see it: nobody chosen, since the group was deleted.",
+    );
+  });
+
+  it("Confirm the note on who can see it and who can sign up names a position with its group when another has the same name, and just the name of one nobody else has", async () => {
+    const w = await editors();
+    const position = async (group: string, name: string) => {
+      const [g] = await w.db
+        .insert(w.s.groups)
+        .values({ name: group })
+        .returning();
+      const [p] = await w.db
+        .insert(w.s.positions)
+        .values({ groupId: g!.id, name })
+        .returning();
+      return p!.id as string;
+    };
+    const east = await position("East House", "Warden");
+    await position("West House", "Warden");
+    const porter = await position("North House", "Porter");
+    const positions = (...positionIds: string[]) => ({
+      accountTypeIds: [],
+      groupIds: [],
+      positionIds,
+    });
+    const id = await w.make();
+    const stale = w.openForm(w.ben, id);
+    await w.saved(
+      w.openForm(
+        w.priya,
+        id,
+      )({
+        whoCanSee: positions(east, porter),
+        whoCanSignUp: positions(east),
+      }),
+    );
+
+    const r = await stale({
+      whoCanSee: w.types(await w.accountType("Active", 1)),
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(false);
+    // The two under "Who can see it" keep no order of their own.
+    expect(r.fieldErrors["changed.audience"]?.[0]).toMatch(
+      /Who can see it: (Warden \(East House\), Porter|Porter, Warden \(East House\))\. Who can sign up: Warden \(East House\)\./,
     );
   });
 

@@ -47,9 +47,14 @@ export const waitingError = (account: Account) =>
 
 /** The chapter settings that say which address each account must be (the code never names them). */
 const ADDRESS_SETTING = { sending: "sendingEmail", calendar: "calendarEmail" };
-const ADDRESS_SETTINGS = Object.values(ADDRESS_SETTING);
+// The files account's address is only taken out and put back: a test that
+// needs one sets it.
+const ADDRESS_SETTINGS = [...Object.values(ADDRESS_SETTING), "filesEmail"];
 
-/** Puts both expected addresses in the chapter's settings, or (null) takes them out. */
+/**
+ * Puts the sending and calendar addresses in the chapter's settings, or (false)
+ * none. The files account is left with no address either way.
+ */
 export async function setAddresses(on: boolean) {
   const db = getDb();
   await db

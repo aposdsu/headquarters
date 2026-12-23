@@ -267,9 +267,12 @@ export function ChangeDuesDialog({
 export function DuesChangeMenu({
   member,
   dues,
+  canPutBack,
 }: {
   member: Who;
   dues: ChangeableDues;
+  /** Not for a deleted account, whose dues can't go up. */
+  canPutBack: boolean;
 }) {
   const [changing, setChanging] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -311,9 +314,11 @@ export function DuesChangeMenu({
           <DropdownMenuItem onSelect={() => setChanging(true)}>
             Change dues again…
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setConfirm(true)}>
-            Put back to {back}…
-          </DropdownMenuItem>
+          {canPutBack && (
+            <DropdownMenuItem onSelect={() => setConfirm(true)}>
+              Put back to {back}…
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <ChangeDuesDialog

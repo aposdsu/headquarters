@@ -1,7 +1,9 @@
-import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
+import { inOrder } from "./priority.ts";
 import { appUrl, getQStash, type QStashClient } from "./qstash.ts";
 
 // The outbox: work outside HQ is written as a row in the same
@@ -18,6 +20,8 @@ export type Handler = (work: {
   payload: unknown;
   step: Step;
   db: Database;
+  /** If this fails too, the row is left to the daily sweep. */
+  lastTry?: boolean;
 }) => Promise<void>;
 
 /** What carries out each kind of work, by the row's `kind`. */
@@ -46,15 +50,47 @@ export const DELIVERY_MAX_ATTEMPTS = 5;
 
 export const DELIVER_PATH = "/api/jobs/deliver";
 
-// A delivery holds a row this long; past it, a delivery that died is assumed
-// gone and another may take the row over.
-const CLAIM_MS = 10 * 60 * 1000;
+/**
+ * How long Vercel lets the job routes run before it stops them: their own
+ * `maxDuration`, which has to be a number written in each route's file.
+ */
+export const ROUTE_LIMIT_MS = 300 * 1000;
+
+// A delivery holds a row this long: longer than it can run, so past it that
+// delivery has died and another may take the row over.
+const CLAIM_MS = ROUTE_LIMIT_MS + 60 * 1000;
 
 // QStash's clock and ours can differ by a moment, so a job counts as due this
 // close to its slot when the call is its own. Otherwise that call could find
 // it not yet due, and it would wait for the next sweep. Any other call waits
 // for the slot itself, so a deadline never passes early.
 const DUE_EARLY_MS = 60 * 1000;
+
+/** No time is left in this delivery. The row carries on in the next one. */
+class OutOfTime extends Waiting {}
+
+// The delivery running now: when it stops, for work that takes many calls,
+// and whether it has got anything done.
+type Delivery = { until?: Date; progress: boolean };
+const running = new AsyncLocalStorage<Delivery>();
+
+/**
+ * Stops the row here when this delivery has no time left for another call,
+ * or won't have after waiting `waitMs`. Another delivery then carries on, so
+ * work that calls this between people has to skip the ones it already reached.
+ */
+export function stopIfOutOfTime(waitMs = 0): void {
+  const until = running.getStore()?.until;
+  if (until && now().getTime() + waitMs >= until.getTime()) {
+    throw new OutOfTime("Carries on in the next delivery.");
+  }
+}
+
+/** Says part of a row's work is done for good, such as one of many emails. */
+export function madeProgress(): void {
+  const delivery = running.getStore();
+  if (delivery) delivery.progress = true;
+}
 
 // Transactions that queued work, so defineAction knows to ask for a delivery
 // once they commit.
@@ -101,11 +137,19 @@ export async function deliverSoon(
 /**
  * Moves scheduled jobs whose slot has come to the outbox, then carries out
  * every pending row, oldest first. A row whose work fails stays pending and
- * counts in `failed`; it never stops the rows after it.
+ * counts in `failed`; it never stops the rows after it. The rows someone is
+ * waiting for go first, and emails to many people last (priority.ts).
  *
  * `forJob` is the key of the scheduled job QStash is calling for, if any.
  * `maxAttempts` leaves rows that have failed that often to the daily sweep,
  * so one broken row can't make every delivery fail and spend QStash retries.
+ * Without it, the rows left to the sweep go before everything else, and when
+ * the time runs out the rest of them get their tries back, so the deliveries
+ * after it carry on with them.
+ * `limitMs` is how long to go on starting work. `more` says it ran out after
+ * getting something done, and `heldUntil` when the last hold ends of the rows
+ * other deliveries have: the caller asks for another delivery for either. One
+ * that got nothing done doesn't ask, or it would go on asking all day.
  */
 export async function processOutbox(
   db: Database,
@@ -113,12 +157,24 @@ export async function processOutbox(
   {
     maxAttempts = Infinity,
     forJob,
-  }: { maxAttempts?: number; forJob?: string } = {},
-): Promise<{ processed: number; failed: number }> {
+    limitMs,
+  }: { maxAttempts?: number; forJob?: string; limitMs?: number } = {},
+): Promise<{
+  processed: number;
+  failed: number;
+  more?: true;
+  heldUntil?: Date;
+}> {
+  const until =
+    limitMs === undefined ? undefined : new Date(now().getTime() + limitMs);
   await queueDueJobs(db, forJob);
 
   const pending = await db
-    .select({ id: outbox.id })
+    .select({
+      id: outbox.id,
+      kind: outbox.kind,
+      leftToSweep: sql<boolean>`${outbox.attempts} >= ${DELIVERY_MAX_ATTEMPTS}`,
+    })
     .from(outbox)
     .where(
       and(
@@ -132,11 +188,25 @@ export async function processOutbox(
 
   let processed = 0;
   let failed = 0;
-  for (const { id } of pending) {
+  let heldUntil: Date | undefined;
+  const delivery: Delivery = { until, progress: false };
+  const rows = inOrder(pending);
+  // The first row the time ran out on.
+  let stoppedAt: number | undefined;
+  for (const [i, { id }] of rows.entries()) {
+    if (until && now() >= until) {
+      stoppedAt ??= i;
+      break;
+    }
     // Taking the row in one statement means only one delivery can hold it.
     const [row] = await db
       .update(outbox)
-      .set({ claimedUntil: new Date(now().getTime() + CLAIM_MS) })
+      .set({
+        claimedUntil: new Date(now().getTime() + CLAIM_MS),
+        // A hold still there when it ended was a delivery that died: one try,
+        // so a row that stops every delivery is left to the sweep too.
+        attempts: sql`${outbox.attempts} + (${outbox.claimedUntil} is not null)::int`,
+      })
       .where(
         and(
           eq(outbox.id, id),
@@ -145,7 +215,16 @@ export async function processOutbox(
         ),
       )
       .returning();
-    if (!row) continue;
+    if (!row) {
+      const [other] = await db
+        .select({ until: outbox.claimedUntil })
+        .from(outbox)
+        .where(and(eq(outbox.id, id), isNull(outbox.doneAt)));
+      if (other?.until && (!heldUntil || other.until > heldUntil)) {
+        heldUntil = other.until;
+      }
+      continue;
+    }
 
     const done = new Set(row.doneSteps);
     const step: Step = async (name, fn) => {
@@ -156,21 +235,31 @@ export async function processOutbox(
         .set({ doneSteps: sql`array_append(${outbox.doneSteps}, ${name})` })
         .where(eq(outbox.id, id));
       done.add(name);
+      delivery.progress = true;
     };
 
     try {
       const handler = handlers[row.kind];
       if (!handler) throw new Error(`Nothing carries out "${row.kind}".`);
-      await handler({ payload: row.payload, step, db });
+      await running.run(delivery, () =>
+        handler({
+          payload: row.payload,
+          step,
+          db,
+          lastTry: row.attempts + 1 >= DELIVERY_MAX_ATTEMPTS,
+        }),
+      );
       await db
         .update(outbox)
         .set({ doneAt: now(), claimedUntil: null })
         .where(eq(outbox.id, id));
       processed++;
+      delivery.progress = true;
     } catch (error) {
       // Not a failure: retrying can't help until then, and an answer of
       // 500 would only spend QStash's retries.
       if (error instanceof Waiting) {
+        if (error instanceof OutOfTime) stoppedAt ??= i;
         await db
           .update(outbox)
           .set({ lastError: error.message, claimedUntil: null })
@@ -205,7 +294,25 @@ export async function processOutbox(
         .where(eq(outbox.id, id));
     }
   }
-  return { processed, failed };
+  const more =
+    stoppedAt !== undefined && delivery.progress ? (true as const) : undefined;
+  const left = rows.slice(stoppedAt).filter((r) => r.leftToSweep);
+  if (more && left.length > 0) {
+    await db
+      .update(outbox)
+      .set({ attempts: 0 })
+      .where(
+        and(
+          inArray(
+            outbox.id,
+            left.map((r) => r.id),
+          ),
+          isNull(outbox.doneAt),
+          isNull(outbox.claimedUntil),
+        ),
+      );
+  }
+  return { processed, failed, more, heldUntil };
 }
 
 async function queueDueJobs(db: Database, forJob?: string): Promise<void> {

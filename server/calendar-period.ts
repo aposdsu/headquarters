@@ -2,6 +2,8 @@ import { TZDate } from "@date-fns/tz";
 import type { ChapterEntry, Entry } from "./calendar-view.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import {
+  loadedDays,
+  monthDays,
   monthFrom,
   shiftDays as shift,
   stepsFrom,
@@ -34,16 +36,19 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const format = (d: Date, pattern: string) =>
   formatChapterTime(d, "UTC", pattern);
 
+/** The moment the day starts in the chapter's time zone. */
+function midnight(d: string, timeZone: string) {
+  const [y, m, dd] = d.split("-").map(Number);
+  return new TZDate(y!, m! - 1, dd!, timeZone);
+}
+
 /** The period of `view` that holds `date`. */
 export function periodFor(
   view: ViewName,
   date: string,
   timeZone: string,
 ): Period {
-  const at = (d: string) => {
-    const [y, m, dd] = d.split("-").map(Number);
-    return new TZDate(y!, m! - 1, dd!, timeZone);
-  };
+  const at = (d: string) => midnight(d, timeZone);
   const first = `${date.slice(0, 7)}-01`;
   const nextMonth = monthFrom(date, 1);
   const steps = stepsFrom(view, date);
@@ -72,11 +77,7 @@ export function periodFor(
     };
   }
   if (view === "month") {
-    // Six weeks from the Sunday on or before the first.
-    const start = shift(first, -day(first).getUTCDay());
-    const days = Array.from({ length: 42 }, (_, i) => shift(start, i));
-    // Five weeks when the sixth is all next month.
-    const shown = days[35]! >= nextMonth ? days.slice(0, 35) : days;
+    const shown = monthDays(date);
     return {
       from: at(shown[0]!),
       to: at(shift(shown[shown.length - 1]!, 1)),
@@ -93,6 +94,25 @@ export function periodFor(
     title: month,
     ...steps,
     days,
+  };
+}
+
+/**
+ * The moments whose entries `view` needs. With `around`, Day and Month have the
+ * ones on either side too, for a phone to swipe to.
+ */
+export function entriesFor(
+  view: ViewName,
+  date: string,
+  timeZone: string,
+  around: boolean,
+): { from: Date; to: Date } {
+  if (!around || (view !== "day" && view !== "month"))
+    return periodFor(view, date, timeZone);
+  const { first, last } = loadedDays(view, date);
+  return {
+    from: midnight(first, timeZone),
+    to: midnight(shift(last, 1), timeZone),
   };
 }
 
@@ -154,7 +174,15 @@ function hourLabel(d: Date, timeZone: string) {
 
 /** The entries in the chapter's wall-clock time. */
 export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
-  return entries.map((e, i) => {
+  const seen = new Map<string, number>();
+  /** The same event keeps its key whatever else is loaded with it. */
+  const googleKey = (e: Entry) => {
+    const same = `google:${e.starts.toISOString()}:${e.ends.toISOString()}:${e.calendarName}:${e.title}`;
+    const nth = seen.get(same) ?? 0;
+    seen.set(same, nth + 1);
+    return `${same}:${nth}`;
+  };
+  return entries.map((e) => {
     // A Google all-day event's dates are midnight UTC; a chapter one's are
     // the chapter's midnights.
     const wall = (d: Date) =>
@@ -175,7 +203,7 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
     return {
       key:
         chapter?.eventId ??
-        (theirs ? `subscribed:${theirs.copyId}` : `google:${i}:${e.title}`),
+        (theirs ? `subscribed:${theirs.copyId}` : googleKey(e)),
       kind: e.kind,
       eventId: chapter?.eventId ?? null,
       title: e.title,

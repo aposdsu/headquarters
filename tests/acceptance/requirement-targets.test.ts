@@ -718,8 +718,9 @@ describe("How many more a change leaves behind", () => {
     });
     const id = made.data.id as string;
     await w.set({ [w.active.id]: "25" }, id);
-    await w.withType(w.active.id);
-    // Two meetings missed and two still to come.
+    const m = await w.withType(w.active.id);
+    // One meeting attended, one missed and two still to come: fine on 25%, and
+    // 100% can't be reached.
     for (const [day, closed] of [
       ["2027-01-25", true],
       ["2027-01-26", true],
@@ -742,9 +743,62 @@ describe("How many more a change leaves behind", () => {
         requirementId: id,
         amount: 1,
       });
+      if (day === "2027-01-25") {
+        await w.db
+          .insert(w.s.eventAttendanceDecisions)
+          .values({ eventId: e.id, memberId: m.id, decision: "approved" });
+      }
     }
-    const r = await describeChange(w, { id, targets: active(w, "75") });
+    const r = await describeChange(w, { id, targets: active(w, "100") });
     expect(r.moreBehind).toBe(1);
+  });
+
+  it("Confirm a new required percentage counts who would be under it over the meetings held so far", async () => {
+    const w = await world();
+    const made = await w.actions.createRequirement(w.db, w.actor, {
+      name: "Meetings",
+      kind: "percentage",
+    });
+    const id = made.data.id as string;
+    await w.set({ [w.active.id]: "75" }, id);
+    const m = await w.withType(w.active.id);
+    // 3 of the 4 held attended, which is 75%, and 8 still to come.
+    for (let i = 0; i < 12; i++) {
+      const closed = i < 4;
+      const startsAt = new Date(
+        closed
+          ? `2027-01-${25 + i}T18:00:00Z`
+          : `2027-04-${String(i).padStart(2, "0")}T18:00:00Z`,
+      );
+      const at = closed ? startsAt : null;
+      const e = await w.insert(w.s.events, {
+        title: "Meeting",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: at,
+        closeApprovedAt: at,
+      });
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: e.id,
+        kind: "attending",
+        position: 0,
+        requirementId: id,
+        amount: 1,
+      });
+      if (i < 3) {
+        await w.db
+          .insert(w.s.eventAttendanceDecisions)
+          .values({ eventId: e.id, memberId: m.id, decision: "approved" });
+      }
+    }
+    const moreBehind = async (amount: string) =>
+      (await describeChange(w, { id, targets: active(w, amount) })).moreBehind;
+
+    expect(await moreBehind("80")).toBe(1);
+    expect(await moreBehind("70")).toBe(0);
+
+    await w.set({ [w.active.id]: "80" }, id);
+    expect(await moreBehind("75")).toBe(-1);
   });
 
   it("Confirm a new cap reports the old and new cap, whose counted credit changes and who becomes behind, and saves nothing", async () => {

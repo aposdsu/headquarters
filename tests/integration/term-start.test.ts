@@ -28,7 +28,6 @@ import {
   memberAccountTypes,
   members,
   notifications,
-  outbox,
   positionHolders,
   positions,
   rolePermissions,
@@ -178,7 +177,7 @@ it("is one of the daily tasks, before the ones that read the term today is in", 
   expect(dailyTasks[0]).toBe(startDueTerms);
 });
 
-it("gives an officer who carries on their permissions from midnight, and tells nobody", async () => {
+it("gives an officer who carries on their permissions from midnight, and tells only an admin that nobody reviewed it", async () => {
   const fall = await addFall();
   const seesReports = async () =>
     can(await loadAccess(t.db, ids.officer), "view-reports");
@@ -187,8 +186,9 @@ it("gives an officer who carries on their permissions from midnight, and tells n
   expect(await seesReports()).toBe(false);
   at("2027-08-23T07:00:00Z");
   expect(await seesReports()).toBe(true);
-  expect(await t.db.select().from(notifications)).toEqual([]);
-  expect(await t.db.select().from(outbox)).toEqual([]);
+  expect(await t.db.select().from(notifications)).toMatchObject([
+    { memberId: ids.admin, kind: "term-started-unreviewed" },
+  ]);
 });
 
 it("puts the new term's dues on the list of everyone who owes them", async () => {
@@ -311,6 +311,7 @@ it("skips a term that never began when a later one is made current in a break", 
       termId: next.id,
       isCurrent: true,
       replaces: ids.spring,
+      starts: true,
     }),
   );
   const [start] = await t.db
@@ -352,9 +353,20 @@ it("still asks which term stops being current before one added late starts", asy
     ok: false,
     fieldErrors: { replaces: [expect.any(String)] },
   });
+  // Starting it can't be undone, so that's asked too.
+  expect(
+    await createTerm(t.db, actor(), { ...late, replaces: ids.spring }),
+  ).toMatchObject({
+    ok: false,
+    fieldErrors: { starts: ["Fall 2027 would start as soon as you save."] },
+  });
   expect(await t.db.select().from(terms)).toHaveLength(1);
   const { id } = await done(
-    createTerm(t.db, actor(), { ...late, replaces: ids.spring }),
+    createTerm(t.db, actor(), {
+      ...late,
+      replaces: ids.spring,
+      starts: true,
+    }),
   );
   expect(await t.db.select().from(termStarts)).toMatchObject([
     { termId: id, carriedBecause: "created", carriedByMemberId: ids.admin },

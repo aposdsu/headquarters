@@ -147,6 +147,7 @@ async function world(at: string = PINNED) {
   return {
     ...t,
     s,
+    insert,
     term,
     actions,
     tasks,
@@ -442,5 +443,41 @@ describe("Who may create tasks, and the tasks switch", () => {
       expect(r.error).toBe("not-found");
     }
     expect(await w.db.select().from(w.s.tasks)).toHaveLength(1);
+  });
+});
+
+describe("Positions in who a task is for", () => {
+  it("Confirm the officer's task list writes a position with its group when another has the same name, even when only one is chosen, and just the name of one nobody else in the chapter has", async () => {
+    const w = await world();
+    const position = async (group: string, name: string, more = {}) => {
+      const g = await w.insert(w.s.groups, { name: group });
+      const p = await w.insert(w.s.positions, {
+        groupId: g.id,
+        name,
+        ...more,
+      });
+      return p.id as string;
+    };
+    const east = await position("East House", "Warden");
+    await position("West House", "Warden");
+    // A deleted one of the same name isn't another one in the chapter.
+    await position("Old House", "Fellowship Chair", {
+      deletedAt: new Date(PINNED),
+    });
+    const forWords = async (title: string, positionIds: string[]) => {
+      const id = await w.made({ title, audience: { positionIds } });
+      const listed = await w.tasks.listManagedTasks(w.db, w.term.id, {
+        setBy: w.creator.id,
+        dues: false,
+        forms: false,
+      });
+      return listed.find((t: { id: string }) => t.id === id)!
+        .audience as string;
+    };
+
+    expect(await forWords("One warden", [east])).toBe("Warden (East House)");
+    expect(await forWords("The chair", [w.position.id])).toBe(
+      "Fellowship Chair",
+    );
   });
 });

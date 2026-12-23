@@ -19,6 +19,7 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -87,6 +88,7 @@ async function world() {
       lastName: `Person${++n}`,
       email: `person${n}@example.test`,
     });
+    await acceptInvitation(db, m);
     return { memberId: m.id };
   };
   const ana = await member();

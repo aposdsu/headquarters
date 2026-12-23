@@ -26,7 +26,7 @@ const payload = z.object({
 
 /** The handler for "notification-email" rows; tests pass the fake Google's `deps`. */
 export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
-  return async ({ payload: raw, db }) => {
+  return async ({ payload: raw, db, lastTry }) => {
     const { notificationId, subject, details, trueUntil } = payload.parse(raw);
     // Sent already.
     if (!subject) return;
@@ -78,6 +78,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
       {
         db,
         jobKey: `notification-email:${notificationId}`,
+        lastTry,
         emails: [
           notificationEmail({
             memberId: row.memberId,
@@ -104,6 +105,9 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
   };
 }
 
+/** The kind a notification's email is recorded as, whatever it says. */
+export const NOTIFICATION_EMAIL = "notification";
+
 /** A notification as an email: its sentence, and a link into HQ. */
 export function notificationEmail(input: {
   memberId: string;
@@ -121,7 +125,7 @@ export function notificationEmail(input: {
   const open = appUrl(input.path);
   const setting = settingFor(kind);
   return {
-    kind: "notification",
+    kind: NOTIFICATION_EMAIL,
     to,
     subject,
     text: `${plainText(parts)}\n\n${details.map((d) => `${d}\n`).join("")}${details.length ? "\n" : ""}Open in ${app}: ${open}`,

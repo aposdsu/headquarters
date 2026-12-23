@@ -42,6 +42,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -1130,5 +1131,53 @@ describe("Which old addresses an invitation had reached", () => {
     expect(
       await w.lib.findInvitationByToken(w.db, w.mails()[0]!.token!),
     ).not.toBeNull();
+  });
+});
+
+describe("Before an invitation is accepted", () => {
+  it("Confirm someone who hasn't accepted gets the invitation by email but no notice, which waits for them in HQ", async () => {
+    const w = await world();
+    await w.invite();
+    const liam = (await w.memberByEmail("liam.patel@example.test"))!;
+    const { sendNotification } = await load(
+      "@root/server/notifications/send.ts",
+    );
+    const moved = (key: string) =>
+      sendNotification(w.db, {
+        key,
+        memberId: liam.id,
+        category: "events",
+        kind: "event-moved",
+        icon: "clock",
+        text: [{ text: "Beach cleanup is now at De Anza Cove." }],
+        href: "/events",
+        email: { subject: "Beach cleanup moved" },
+      });
+    const noticeEmails = async () =>
+      (await w.outboxRows()).filter(
+        (r: any) => r.kind === "notification-email",
+      );
+
+    await moved("before-accepting");
+    expect(await noticeEmails()).toEqual([]);
+    expect(await w.deliver()).toMatchObject({ failed: 0 });
+    expect(w.mails().map((m: any) => [m.to, m.h.subject])).toEqual([
+      ["liam.patel@example.test", "Join APO App"],
+    ]);
+
+    const { listNotifications } = await load(
+      "@root/server/notifications/read.ts",
+    );
+    const { NO_FILTERS } = await load("@root/server/notifications/model.ts");
+    const { items } = await listNotifications(w.db, liam.id, {
+      filters: NO_FILTERS,
+      timeZone: "America/Los_Angeles",
+    });
+    expect(items).toHaveLength(1);
+
+    // Once accepted, the same notice is emailed too.
+    await acceptInvitation(w.db, liam);
+    await moved("after-accepting");
+    expect(await noticeEmails()).toHaveLength(1);
   });
 });

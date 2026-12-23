@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { within15s } from "@/lib/utils";
@@ -29,19 +30,17 @@ export async function removeSavedLink(
     return void toast.error(failed);
   }
   onChange?.(false);
-  toast("Link removed.", {
-    action: {
-      label: "Undo",
-      onClick: async () => {
-        await checkEventLink(file.href);
-        const back = await addFilesToEvent({
-          eventId,
-          files: [{ type: "link", url: file.href }],
-        });
-        if (back.ok) onChange?.(true);
-      },
-    },
-  });
+  toast(
+    "Link removed.",
+    withUndo(async () => {
+      await checkEventLink(file.href);
+      const back = await addFilesToEvent({
+        eventId,
+        files: [{ type: "link", url: file.href }],
+      });
+      if (back.ok) onChange?.(true);
+    }),
+  );
 }
 
 // Removing a saved upload from an event deletes it, so it's confirmed first.

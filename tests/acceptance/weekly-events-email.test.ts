@@ -41,6 +41,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
 import { jobWorkSource } from "./job-work-source.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -243,6 +244,7 @@ async function world(opts: { notifications?: SwitchState } = {}) {
       email,
       ...extra,
     });
+    await acceptInvitation(db, m);
     if (typeId)
       await insert(s.memberAccountTypes, {
         memberId: m.id,

@@ -17,6 +17,7 @@ import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { readMessage } from "./mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function load(specifier: string): Promise<any> {
@@ -103,7 +104,7 @@ async function world() {
       firstName,
       lastName,
       email: `person${n}@example.test`,
-    });
+    }).then((m: any) => acceptInvitation(db, m));
   };
   const granted = async (permission: string, name?: string) => {
     const m = await member(name);

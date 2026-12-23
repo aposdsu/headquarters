@@ -81,9 +81,12 @@ function stopped({ account, waiting: n }: AccountRow): string | null {
 export function GoogleConnection({
   rows,
   cameBack,
+  canAddAddress = false,
 }: {
   rows: AccountRow[];
   cameBack: CameBack;
+  /** The form for the accounts' addresses is under the box. */
+  canAddAddress?: boolean;
 }) {
   const router = useRouter();
   // The toast once, then the address loses its `?result=`.
@@ -147,7 +150,11 @@ export function GoogleConnection({
         </h3>
         <ul>
           {rows.map((row) => (
-            <AccountItem key={row.account} row={row} />
+            <AccountItem
+              key={row.account}
+              row={row}
+              canAddAddress={canAddAddress}
+            />
           ))}
         </ul>
       </section>
@@ -155,17 +162,27 @@ export function GoogleConnection({
   );
 }
 
-function AccountItem({ row }: { row: AccountRow }) {
+function AccountItem({
+  row,
+  canAddAddress,
+}: {
+  row: AccountRow;
+  canAddAddress: boolean;
+}) {
   const { label, does, Icon } = ABOUT[row.account];
   const stops = stopped(row);
+  const hasButton =
+    (row.state !== "connected" || row.reconnect) && !!row.address;
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-b border-border-muted px-4 py-3 last:border-b-0 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-start">
       <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
       <div className="min-w-0">
         <p className={ITEM_TITLE}>{label}</p>
-        {/* Placeholder copy, not yet worded by the designer. */}
         <p className={cn(SMALL, "truncate text-fg-muted")}>
-          {row.address ?? "No address set yet."}
+          {row.address ??
+            (canAddAddress
+              ? "No address yet. Add it below."
+              : "No address yet.")}
         </p>
         <p className={cn(SMALL, "text-fg-muted")}>{does}</p>
         {row.state === "connected" && (
@@ -193,9 +210,7 @@ function AccountItem({ row }: { row: AccountRow }) {
         className={cn(
           "col-start-3 row-start-1",
           // Far right when there is no button beside it.
-          row.state === "connected" &&
-            !row.reconnect &&
-            "lg:col-start-4 lg:justify-self-end",
+          !hasButton && "lg:col-start-4 lg:justify-self-end",
         )}
       >
         {row.state === "connected" ? (
@@ -205,10 +220,12 @@ function AccountItem({ row }: { row: AccountRow }) {
         ) : row.state === "wrong-account" ? (
           <StatusLabel variant="danger">Wrong account</StatusLabel>
         ) : (
-          <StatusLabel>Not connected</StatusLabel>
+          <StatusLabel>
+            {row.address ? "Not connected" : "Not set up"}
+          </StatusLabel>
         )}
       </div>
-      {(row.state !== "connected" || row.reconnect) && row.address && (
+      {hasButton && (
         <ConnectForm
           account={row.account}
           className="col-span-2 col-start-2 row-start-2 md:justify-self-start lg:col-span-1 lg:col-start-4 lg:row-start-1"

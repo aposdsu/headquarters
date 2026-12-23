@@ -74,7 +74,8 @@ const FILE_BROKEN: Kind = ["A file you shared stopped opening", true, true];
 const TO_CLOSE: Kind = ["An event is waiting for you to close it", true, false];
 const FORM: Kind = ["A form is waiting for your approval", true, false];
 const SUGGESTED: Kind = ["An event is suggested", true, false];
-const GATED = [SUGGESTION, FILE_BROKEN, TO_CLOSE, FORM, SUGGESTED];
+const NEW_TERM: Kind = ["A new term needs you", true, true];
+const GATED = [SUGGESTION, FILE_BROKEN, TO_CLOSE, FORM, SUGGESTED, NEW_TERM];
 const OFFICERS = [TO_CLOSE, FORM, SUGGESTED];
 
 const GROUPS = [
@@ -140,6 +141,7 @@ test("Confirm notification settings list every kind with Push and Email starting
     "manage-shared-files",
     "edit-all-calendars",
     "approve-form-answers",
+    "change-chapter-settings",
   ]);
   await signIn(context, m.email);
   await open(page);
@@ -159,7 +161,11 @@ test("Confirm notification settings list every kind with Push and Email starting
   for (const name of [...GROUPS, "For officers"])
     await expect(group(page, name)).toBeVisible();
 
-  for (const kind of [...EVERYONE, ...GATED]) {
+  // A new term's kind is only listed while terms are started with a review.
+  const termReview = switchOn("start-a-term");
+  const gated = GATED.filter((kind) => kind !== NEW_TERM || termReview);
+  if (!termReview) await expect(box(page, NEW_TERM, "Push")).toHaveCount(0);
+  for (const kind of [...EVERYONE, ...gated]) {
     const [label, push, email] = kind;
     for (const [channel, on] of [
       ["Push", push],

@@ -20,7 +20,7 @@ import { sendEmails, type Email } from "./send.ts";
 
 export const GROUP_EMAIL_KIND = "group-email";
 
-/** The email's id, and the members it goes to, fixed when it was sent. */
+/** The email's id, and a batch of the members it goes to, fixed when it was sent. */
 export const groupEmailPayload = z.object({
   id: z.uuid(),
   memberIds: z.array(z.uuid()),
@@ -90,17 +90,20 @@ export function groupEmailCopy(input: {
 }
 
 /**
- * Sends one group email's copies. They all go under one job key, so a retry
- * skips everyone already emailed; members removed since it was sent get none.
+ * Sends a batch of one group email's copies. Every batch goes under one job
+ * key, so a retry skips everyone already emailed; members removed since it was sent get none.
  */
 export function groupEmailHandlers(
   deps: { google?: GoogleDeps } = {},
 ): Handlers {
   return {
-    [GROUP_EMAIL_KIND]: async ({ payload, db }) => {
+    [GROUP_EMAIL_KIND]: async ({ payload, db, lastTry }) => {
       const { id, memberIds } = groupEmailPayload.parse(payload);
       const emails = await groupEmailCopies(db, id, memberIds);
-      await sendEmails({ db, jobKey: groupEmailKey(id), emails }, deps.google);
+      await sendEmails(
+        { db, jobKey: groupEmailKey(id), emails, lastTry },
+        deps.google,
+      );
     },
   };
 }

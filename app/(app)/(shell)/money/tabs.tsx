@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect } from "react";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { opening } from "./totals";
 
 // The Money page's tabs, kept in the address (?tab=) so a tab can be shared
 // and survives a reload. With one tab, there's no tab row.
@@ -17,6 +19,10 @@ export function MoneyTabs({
 }) {
   const router = useRouter();
   const params = useSearchParams();
+  // It has opened, so the next visit to Money starts from the first tab again.
+  useEffect(() => {
+    opening.tab = null;
+  }, [value]);
   if (tabs.length < 2) return null;
   return (
     <UnderlineTabs
@@ -24,6 +30,7 @@ export function MoneyTabs({
       tabs={tabs}
       value={value}
       onChange={(tab) => {
+        opening.tab = tab;
         const next = new URLSearchParams(params);
         // Budgets has an address of its own; the other tabs are Money's.
         if (tab === "who-owes" || tab === "budgets") next.delete("tab");

@@ -15,6 +15,7 @@ import {
 import { isOn, switchState } from "./features/check.ts";
 import { loadMemberNames, type MemberName } from "./members/name.ts";
 import { loadAccess } from "./permissions/check.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { taskAudience, taskToday } from "./tasks.ts";
 import { termIncludingToday } from "./terms.ts";
 
@@ -185,7 +186,8 @@ export async function transitionsOn(
  */
 export async function syncTransition(
   tx: Database,
-  position: { id: string; name: string },
+  /** `called` names its task: see `loadPositionNames`. */
+  position: { id: string; called: string },
   termId: string,
 ): Promise<boolean> {
   const pair = await transitionTerms(tx);
@@ -247,7 +249,7 @@ export async function syncTransition(
     const [task] = await tx
       .insert(tasks)
       .values({
-        title: `Hand over ${position.name}`,
+        title: `Hand over ${position.called}`,
         termId: pair.from.id,
         dueOn: pair.from.endsOn,
         how: "transition",
@@ -282,7 +284,7 @@ export async function syncTransitions(
 ) {
   if (changed.length === 0 || !(await transitionsOn(tx, byMemberId))) return;
   const live = await tx
-    .select({ id: positions.id, name: positions.name })
+    .select({ id: positions.id })
     .from(positions)
     .where(
       and(
@@ -293,11 +295,16 @@ export async function syncTransitions(
         isNull(positions.deletedAt),
       ),
     );
+  const called = await loadPositionNames(tx);
   const pairs = new Set(changed.map((c) => `${c.positionId} ${c.termId}`));
   for (const pair of pairs) {
     const [positionId, termId] = pair.split(" ");
-    const position = live.find((p) => p.id === positionId);
-    if (position) await syncTransition(tx, position, termId);
+    if (!live.some((p) => p.id === positionId)) continue;
+    await syncTransition(
+      tx,
+      { id: positionId, called: called.get(positionId)! },
+      termId,
+    );
   }
 }
 
@@ -319,7 +326,6 @@ const rowColumns = {
   id: positionTransitions.id,
   taskId: positionTransitions.taskId,
   positionId: positionTransitions.positionId,
-  positionName: positions.name,
   groupId: positions.groupId,
   accountEmail: positions.accountEmail,
   fromTermId: positionTransitions.fromTermId,
@@ -349,11 +355,17 @@ export async function lockTransition(
     )
     .for("update", { of: positionTransitions });
   if (!row) return null;
-  const [people, done] = await Promise.all([
+  const [people, done, called] = await Promise.all([
     peopleIn(tx, row.positionId, row.fromTermId, row.toTermId),
     stepsDone(tx, row.id).then((s) => new Set(s.keys())),
+    loadPositionNames(tx),
   ]);
-  return { ...row, people, done };
+  return {
+    ...row,
+    positionName: called.get(row.positionId)!,
+    people,
+    done,
+  };
 }
 
 /** The steps done so far, with who did each and when. */
@@ -445,6 +457,8 @@ export type Transition = {
 export async function loadTransition(
   db: Database,
   where: { taskId: string } | { positionId: string; toTermId: string },
+  /** Read once by whoever loads several. */
+  positionNames?: Map<string, string>,
 ): Promise<Transition | null> {
   const [row] = await db
     .select(rowColumns)
@@ -459,9 +473,10 @@ export async function loadTransition(
           ),
     );
   if (!row) return null;
-  const [people, done, termRows, today] = await Promise.all([
+  const [people, done, called, termRows, today] = await Promise.all([
     peopleIn(db, row.positionId, row.fromTermId, row.toTermId),
     stepsDone(db, row.id),
+    positionNames ?? loadPositionNames(db),
     db
       .select({
         id: terms.id,
@@ -501,7 +516,7 @@ export async function loadTransition(
     taskId: row.taskId,
     position: {
       id: row.positionId,
-      name: row.positionName,
+      name: called.get(row.positionId)!,
       groupId: row.groupId,
       accountEmail: row.accountEmail,
     },

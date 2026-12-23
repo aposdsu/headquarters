@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -161,12 +162,10 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
                         <DropdownMenuItem
                           onSelect={async () => {
                             if (await share(r, false)) {
-                              toast.success("Only you can see it now.", {
-                                action: {
-                                  label: "Undo",
-                                  onClick: () => void share(r, true),
-                                },
-                              });
+                              toast.success(
+                                "Only you can see it now.",
+                                withUndo(() => void share(r, true)),
+                              );
                             }
                           }}
                         >

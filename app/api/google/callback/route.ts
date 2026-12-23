@@ -7,6 +7,7 @@ import {
   CONNECT_COOKIE,
   expectedAddress,
   finishConnect,
+  giveBackAccess,
   GOOGLE_PAGE,
   WRONG_ACCOUNT_COOKIE,
 } from "@/server/google/connect";
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
 
   const address = await expectedAddress(db, account);
   if (!address) return back("failed");
-  const result = await finishConnect({
+  const result = await finishConnect(db, {
     code,
     redirectUri: appUrl(CALLBACK_PATH),
     account,
@@ -75,7 +76,14 @@ export async function GET(request: Request) {
     refreshToken: result.refreshToken,
     scopes: result.scopes,
   });
-  if (!saved.ok) return back("failed");
+  if (!saved.ok) {
+    // Such as when the address changed meanwhile.
+    await giveBackAccess(db, {
+      email: result.email,
+      token: result.refreshToken,
+    });
+    return back("failed");
+  }
   // What was waiting for this account goes out now.
   if (saved.data.waiting > 0) await deliverSoon();
   return back("connected", {

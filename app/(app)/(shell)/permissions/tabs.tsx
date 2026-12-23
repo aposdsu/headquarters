@@ -81,10 +81,13 @@ export function GrantsTab({
   terms,
   termId,
   grants,
+  carries,
 }: {
   terms: { id: string; name: string }[];
   termId: string;
   grants: Grant[];
+  /** HQ is still to start the term, with what's ticked for it. */
+  carries: boolean;
 }) {
   const router = useRouter();
   const desktop = useMedia(DESKTOP, false);
@@ -116,7 +119,11 @@ export function GrantsTab({
       <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
         {grants.length === 0 ? (
           <p className="px-4 py-3 text-fg-muted">
-            {termName ? `No grants in ${termName}.` : "No grants."}
+            {!termName
+              ? "No grants."
+              : carries
+                ? `No grants in ${termName} yet. What's ticked in What carries over starts with it.`
+                : `No grants in ${termName}.`}
           </p>
         ) : desktop ? (
           <table className="w-full text-left">

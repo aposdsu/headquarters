@@ -624,7 +624,10 @@ describe("Parallel migrations: catching clashes", () => {
     expect(condition, "the job runs for both events").not.toContain(
       "event_name",
     );
-    expect(job("ci").match(/needs:.*$/m)?.[0]).toMatch(/\bquick\b/);
+    // The list may be on one line or run over several.
+    expect(job("ci").match(/^ {4}needs:\s*(\[[^\]]*\]|.*)/m)?.[1]).toMatch(
+      /\bquick\b/,
+    );
 
     // What's checked is what the run checked out, the merged result, against
     // the commit it was merged onto: main's for a pull request, the queue's

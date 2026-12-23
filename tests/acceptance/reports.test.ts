@@ -2252,6 +2252,60 @@ describe("The chapter's progress on each requirement", () => {
     expect(members).toEqual({ owing: 2, behind: 1, onPace: 1, met: 0 });
   });
 
+  it("Confirm Member progress, Who's behind and Overview's counts have a member behind on a percentage only under it over the meetings held so far", async () => {
+    const w = await progressWorld();
+    const attendance = await w.requirement("Attendance", "percentage", [
+      [w.active.id, 75],
+    ]);
+    const all = await w.member("Ada", "All", w.active.id);
+    const at = await w.member("Ona", "Attarget", w.active.id);
+    const under = await w.member("Una", "Under", w.active.id);
+    // Of the 4 held: Ada went to all, Ona to 3 (the required 75%), Una to 2.
+    for (let i = 1; i <= 4; i++) {
+      await meeting(w, `2027-02-0${i}`, attendance.id, {
+        closed: true,
+        attended: [all, ...(i <= 3 ? [at] : []), ...(i <= 2 ? [under] : [])],
+      });
+    }
+    for (let i = 1; i <= 8; i++) {
+      await meeting(w, `2027-04-0${i}`, attendance.id, { closed: false });
+    }
+    const reader = await w.officer(
+      "Rae",
+      "Reader",
+      "view-reports",
+      "download-csvs",
+    );
+
+    const report = await w.report(reader.id);
+
+    const by = (id: string) => report.members.find((m) => m.memberId === id)!;
+    for (const [who, status, behindOn] of [
+      [all, "on-pace", 0],
+      [at, "on-pace", 0],
+      [under, "behind", 1],
+    ] as const) {
+      expect(by(who.id).progress[attendance.id]).toMatchObject({ status });
+      expect(by(who.id).behindOn).toBe(behindOn);
+    }
+    const { whosBehind } = await load("@root/lib/whos-behind.ts");
+    expect((whosBehind(report) as Any[]).map((r) => r.memberId)).toEqual([
+      under.id,
+    ]);
+    const chapter = await chapterProgressOf(report);
+    expect(chapter.requirements).toMatchObject([
+      { owing: 3, onPace: 2, behind: 1, cantMeet: 0 },
+    ]);
+    expect(chapter.members).toEqual({
+      owing: 3,
+      behind: 1,
+      onPace: 2,
+      met: 0,
+    });
+    const behind = await w.file(reader, { filters: { show: "behind" } });
+    expect(behind.names).toEqual(["Una Under"]);
+  });
+
   it("Confirm a percentage requirement's average is over the events done so far, member by member, and there is none before any is done", async () => {
     const w = await progressWorld();
     const attendance = await w.requirement("Attendance", "percentage", [

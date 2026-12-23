@@ -4,10 +4,13 @@
 // - the specs of every app folder it changes, and of shared files such as the
 //   Button, from .github/e2e-map.json;
 // - the specs that import a file it changes.
+// What doesn't fit on the runners is left to the merge queue, the specs least
+// related to the change first.
 //
 // Usage: node scripts/e2e-specs.ts [base]
 // Compares HEAD with base (default HEAD~1, the base of a pull request's merge
-// commit). In CI it writes `specs` and `shards` to the step's outputs.
+// commit; scripts/stack-base.ts finds the one for a stacked pull request). In CI
+// it writes `specs`, `shards` and how many were `left` to the step's outputs.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
@@ -32,7 +35,9 @@ const feature = (spec: string) =>
     .replace(/(\.alone)?(\.switches-off)?\.spec\.ts$/, "");
 
 /**
- * The specs of the app folders these files are in. The longest folder in the
+ * The specs of the app folders these files are in, the closest to the change
+ * first: a folder with few features says more about each of them, so every file
+ * gives its folder's features an equal share of one. The longest folder in the
  * map wins. One ending in `/.` covers only the files directly in that folder,
  * so a new folder beside them is reported instead of borrowing their specs.
  * The map can also name one file, for one shared by pages all over the app.
@@ -42,11 +47,15 @@ export function mappedSpecs(
   map: Record<string, string[]>,
   specs: string[],
 ): { specs: string[]; unmapped: string[] } {
-  const features = new Set<string>();
+  const closeness = new Map<string, number>();
+  const pick = (names: string[]) => {
+    for (const name of names)
+      closeness.set(name, (closeness.get(name) ?? 0) + 1 / names.length);
+  };
   const unmapped: string[] = [];
   for (const file of changed) {
     if (Object.hasOwn(map, file)) {
-      for (const name of map[file]) features.add(name);
+      pick(map[file]);
       continue;
     }
     if (!file.startsWith("app/")) continue;
@@ -55,15 +64,21 @@ export function mappedSpecs(
     while (folder !== "." && !Object.hasOwn(map, folder))
       folder = dirname(folder);
     if (folder === ".") unmapped.push(dirname(file));
-    else for (const name of map[folder]) features.add(name);
+    else pick(map[folder]);
   }
+  const score = (spec: string) => closeness.get(feature(spec)) ?? 0;
   return {
-    specs: sorted(specs.filter((spec) => features.has(feature(spec)))),
+    specs: sorted(specs.filter((spec) => closeness.has(feature(spec)))).sort(
+      (a, b) => score(b) - score(a),
+    ),
     unmapped: sorted(unmapped),
   };
 }
 
-/** Runs as much as fits on MAX_SHARDS runners, and leaves the rest to the merge queue. */
+/**
+ * Runs as much as fits on MAX_SHARDS runners, and leaves the rest to the merge
+ * queue. `mapped` is in the order to take them when they don't all fit.
+ */
 export function planSpecs({
   own,
   mapped,
@@ -75,20 +90,33 @@ export function planSpecs({
   importers: string[];
   tests: Record<string, number>;
 }): { specs: string[]; shards: number; left: string[] } {
-  const all = sorted([...own, ...mapped, ...importers]);
-  for (const specs of [all, sorted([...own, ...mapped]), sorted(own)]) {
-    // Specs that run alone run one test at a time, so each test counts as two
-    // of the others, which run several at a time.
-    const load = specs.reduce(
-      (sum, spec) =>
-        sum + (tests[spec] ?? 0) * (spec.includes(".alone.") ? 2 : 1),
-      0,
+  // Specs that run alone run one test at a time, so each test counts as two of
+  // the others, which run several at a time.
+  const shardsFor = (specs: string[]) =>
+    Math.ceil(
+      specs.reduce(
+        (sum, spec) =>
+          sum + (tests[spec] ?? 0) * (spec.includes(".alone.") ? 2 : 1),
+        0,
+      ) / TESTS_PER_SHARD,
     );
-    const shards = Math.ceil(load / TESTS_PER_SHARD);
-    if (shards <= MAX_SHARDS)
-      return { specs, shards, left: all.filter((s) => !specs.includes(s)) };
+  const fits = (specs: string[]) => shardsFor(specs) <= MAX_SHARDS;
+
+  const all = sorted([...own, ...mapped, ...importers]);
+  let specs = all;
+  if (!fits(all)) {
+    specs = sorted(own);
+    if (!fits(specs)) return { specs: [], shards: 0, left: all };
+    for (const spec of mapped) {
+      const more = sorted([...specs, spec]);
+      if (fits(more)) specs = more;
+    }
   }
-  return { specs: [], shards: 0, left: all };
+  return {
+    specs,
+    shards: shardsFor(specs),
+    left: all.filter((spec) => !specs.includes(spec)),
+  };
 }
 
 /** How many tests each spec has, over every project, as Playwright lists them. */
@@ -178,7 +206,7 @@ function main(base: string) {
     const shards = Array.from({ length: plan.shards }, (_, i) => i + 1);
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `specs=${plan.specs.join(" ")}\nshards=${JSON.stringify(shards)}\n`,
+      `specs=${plan.specs.join(" ")}\nshards=${JSON.stringify(shards)}\nleft=${plan.left.length}\n`,
     );
   }
 }

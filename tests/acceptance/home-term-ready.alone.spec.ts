@@ -6,6 +6,7 @@ import { getDb } from "../../server/db/index.ts";
 import { seedGroups, seedPositions, seedTerms } from "../../server/db/seed.ts";
 import { defaultPermissions } from "../../server/permissions/list.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, test, expect } from "../support/test";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
@@ -52,6 +53,9 @@ const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL) return;
   release = await holdSetupState(testInfo);
+  // HQ remembers the term that last ran. A term of an earlier test's, deleted
+  // since, would leave nothing to carry over.
+  await sql("delete from chapter_settings where name = 'lastTerm'");
   today = chapterToday((await getChapterSettings(getDb())).timeZone);
 
   const [days] = await sql<NonNullable<typeof movedTerm>>(
@@ -86,6 +90,7 @@ async function fillPositions(termId: string) {
 test.afterEach(async () => {
   if (!release) return;
   try {
+    await sql("delete from chapter_settings where name = 'lastTerm'");
     await sql(
       "delete from position_holders where term_id = any($1) or member_id = any($2) or position_id = any($3)",
       [made.terms, made.members, made.positions],
@@ -611,4 +616,210 @@ test("Confirm Customize home doesn't list a term's box", async ({
   await expect(dialog.getByRole("switch", { name: /ready/i })).toHaveCount(0);
   await expect(dialog.getByText(/Get .+ ready/)).toHaveCount(0);
   await click(dialog.getByRole("button", { name: "Done" }));
+});
+
+test.describe("With Start a new term on", () => {
+  test.skip(
+    !switchOn("start-a-term"),
+    "Start a new term is switched off in this run.",
+  );
+
+  const REVIEW = "Nobody has reviewed what carries over";
+  const review = (termId: string) => `/settings/chapter/terms/${termId}/start`;
+  const NEW = "/settings/chapter/terms/new";
+
+  /** A term HQ is to start, or one it leaves alone. */
+  async function recorded(startsIn: number, leftAlone: string | null = null) {
+    const term = await addTerm(startsIn);
+    await sql(
+      "insert into term_starts (term_id, settled_at, left_alone_because) values ($1, now(), $2)",
+      [term.id, leftAlone],
+    );
+    return term;
+  }
+  const reviewed = (termId: string) =>
+    sql(
+      "update term_starts set reviewed_at = now(), reviewed_from_term_id = $2 where term_id = $1",
+      [termId, THIS_TERM],
+    );
+
+  async function openSetup(page: Page) {
+    await page.goto("/setup");
+    await expect(
+      main(page)
+        .getByText("Setup is finished.", { exact: false })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+  }
+
+  test("Confirm a term whose officers will carry over has no warning on Home or the setup checklist, only that nobody has reviewed it, within 14 days", async ({
+    context,
+    page,
+  }) => {
+    const term = await recorded(20);
+    await asAdmin(context, page);
+    await expect(header(page, term.name)).toHaveCount(0);
+
+    await sql("update terms set starts_on = $2, ends_on = $3 where id = $1", [
+      term.id,
+      addDays(today, 14),
+      addDays(today, 22),
+    ]);
+    await openHome(page);
+    await expectRow(
+      page,
+      review(term.id),
+      REVIEW,
+      "It starts by itself, with last term's officers",
+    );
+    await expect(links(page, assign(term.id))).toHaveCount(0);
+    await expect(links(page, grants(term.id))).toHaveCount(0);
+    await openSetup(page);
+    await expect(
+      main(page).getByText(new RegExp(`(in|for) ${escape(term.name)}\\b`)),
+    ).toHaveCount(0);
+
+    await reviewed(term.id);
+    await openHome(page);
+    await expect(header(page, term.name)).toHaveCount(0);
+  });
+
+  test("Confirm unticking the executive board brings the warning back on Home and the setup checklist", async ({
+    context,
+    page,
+  }) => {
+    const term = await recorded(10);
+    await sql(
+      `insert into term_start_choices (term_id, position_id, member_id, carry)
+       select $1, h.position_id, h.member_id, false
+         from position_holders h
+         join positions p on p.id = h.position_id
+         join groups g on g.id = p.group_id and g.is_executive_board
+        where h.term_id = $2`,
+      [term.id, THIS_TERM],
+    );
+    await reviewed(term.id);
+    await asAdmin(context, page);
+    await expectRow(
+      page,
+      assign(term.id),
+      "Nobody is on the executive board or holds Treasurer yet",
+      NAME_SOMEONE,
+    );
+    await openSetup(page);
+    await expect(
+      main(page)
+        .getByText(
+          `Nobody is on the executive board or holds Treasurer in ${term.name} yet.`,
+        )
+        .filter({ visible: true }),
+    ).toBeVisible();
+  });
+
+  test("Confirm a term HQ leaves alone says who is missing, and nothing about reviewing it", async ({
+    context,
+    page,
+  }) => {
+    const term = await recorded(10, "chosen");
+    await asAdmin(context, page);
+    await expectRow(
+      page,
+      assign(term.id),
+      "Nobody is on the executive board or holds Treasurer yet",
+      NAME_SOMEONE,
+    );
+    await expect(links(page, review(term.id))).toHaveCount(0);
+    await expect(main(page).getByText(REVIEW)).toHaveCount(0);
+  });
+
+  test("Confirm only someone with Change chapter settings is shown that a term hasn't been reviewed", async ({
+    context,
+    page,
+  }) => {
+    const term = await recorded(10);
+    const officer = await member(`Ch${tag()}`);
+    const organiser = await member(`Or${tag()}`);
+    await give(THIS_TERM, ["change-chapter-settings"], "member_id", officer.id);
+    await give(
+      THIS_TERM,
+      ["manage-groups-and-positions"],
+      "member_id",
+      organiser.id,
+    );
+    await signIn(context, officer.email);
+    await openHome(page);
+    await expect(links(page, review(term.id))).toHaveCount(1);
+
+    await context.clearCookies();
+    await signIn(context, organiser.email);
+    await openHome(page, { canFix: false });
+    await expect(links(page, review(term.id))).toHaveCount(0);
+  });
+
+  /** Fall 2026 as the last term, ending that many days from today. */
+  async function lastTermEndsIn(days: number) {
+    const [fall] = await sql<NonNullable<typeof movedThisTerm>>(
+      `select starts_on::text as "startsOn", ends_on::text as "endsOn"
+         from terms where id = $1`,
+      [THIS_TERM],
+    );
+    movedThisTerm ??= fall;
+    await sql("update terms set starts_on = $2, ends_on = $3 where id = $1", [
+      seedTerms.spring2027.id,
+      "2026-06-01",
+      "2026-07-30",
+    ]);
+    await sql("update terms set ends_on = $2 where id = $1", [
+      THIS_TERM,
+      addDays(today, days),
+    ]);
+  }
+
+  test("Confirm from 30 days before the last term ends, Home says to add the next one, to those who can", async ({
+    context,
+    page,
+  }) => {
+    const name = seedTerms.fall2026.name;
+    const box = main(page).getByText("Add the next term", { exact: true });
+    await lastTermEndsIn(31);
+    await asAdmin(context, page);
+    await expect(box).toHaveCount(0);
+
+    await lastTermEndsIn(30);
+    await openHome(page);
+    await expect(box).toBeVisible();
+    await expect(
+      main(page).getByText(`${name} ends ${monthDay(addDays(today, 30))}`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expectRow(
+      page,
+      NEW,
+      `There's no term after ${name}`,
+      "Only admins have their permissions until the next one starts",
+    );
+
+    const organiser = await member(`Or${tag()}`);
+    await give(
+      THIS_TERM,
+      ["manage-groups-and-positions"],
+      "member_id",
+      organiser.id,
+    );
+    await context.clearCookies();
+    await signIn(context, organiser.email);
+    await openHome(page, { canFix: false });
+    await expect(box).toHaveCount(0);
+
+    await lastTermEndsIn(-1);
+    await context.clearCookies();
+    await asAdmin(context, page);
+    await expect(
+      main(page).getByText(`${name} ended ${monthDay(addDays(today, -1))}`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
 });

@@ -530,3 +530,37 @@ describe("Late fees and payments toward one charge", () => {
     expect(a.owedCents).toBe(9100);
   });
 });
+
+/** Deletes a member's account through the action, as someone who may. */
+async function erase(w: Awaited<ReturnType<typeof world>>, memberId: string) {
+  process.env.BETTER_AUTH_SECRET ??= "test-secret-0123456789-abcdefghijklmnop";
+  process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
+  const eraser = await w.grantedOnly("delete-an-account", "change-permissions");
+  await w.db
+    .insert(w.s.featureSwitches)
+    .values({ name: "remove-members", state: "everyone" })
+    .onConflictDoNothing();
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  const members = await load("@root/server/actions/members.ts");
+  const r = await members.deleteAccount(
+    w.db,
+    { memberId: eraser.id },
+    { memberId },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+describe("Late fees after an account is deleted", () => {
+  it("Confirm the daily late fee work adds nothing for a member whose account was deleted, while another who hasn't paid gets one", async () => {
+    const w = await world();
+    const deleted = await w.member(w.actives.id);
+    const late = await w.member(w.actives.id);
+    await w.on();
+    await erase(w, deleted.id);
+
+    await w.runOn(FEE_DAY);
+    expect(await w.lateCharges(deleted.id)).toEqual([]);
+    expect((await w.account(deleted.id)).owedCents).toBe(8500);
+    expect(await w.lateCharges(late.id)).toHaveLength(1);
+  });
+});

@@ -21,6 +21,7 @@ import {
   listGrants,
   listRoles,
 } from "@/server/roles";
+import { whatWillCarry } from "@/server/term-start";
 import { listTerms, termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
 import { plural } from "../groups/parts";
@@ -155,6 +156,11 @@ export default async function PermissionsPage({
                   ? 1
                   : (reach.get(holderKey(g.holder))?.length ?? 0),
             }))}
+            carries={
+              !!term &&
+              !grants.length &&
+              (await whatWillCarry(db, [term.id])).length > 0
+            }
           />
         )}
       </div>

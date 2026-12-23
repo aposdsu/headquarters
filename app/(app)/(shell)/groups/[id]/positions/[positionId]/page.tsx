@@ -21,7 +21,9 @@ import { can } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listGrants, listRoles } from "@/server/roles";
+import { whoCarriesOn } from "@/server/term-start";
 import { listTerms, termForToday, termIncludingToday } from "@/server/terms";
+import { carriesOnLine } from "../../../carries-on";
 import { loadTransition } from "@/server/transitions";
 import { Page } from "../../../../../_shell/page-frame";
 import { grantLine } from "../../../../permissions/parts";
@@ -115,11 +117,12 @@ export default async function PositionPage({ params }: Props) {
       ? await loadTransition(db, { positionId: position.id, toTermId: next.id })
       : null;
   // The grants that reach the position: its own, and its group's.
-  const reaching = termGrants.filter(
-    (g) =>
-      (g.holder.kind === "position" && g.holder.id === position.id) ||
-      (g.holder.kind === "group" && g.holder.id === group.id),
-  );
+  const reaching = termGrants.flatMap((g) => {
+    if (g.holder.kind === "group" && g.holder.id === group.id) return g;
+    if (g.holder.kind !== "position" || g.holder.id !== position.id) return [];
+    // This page says whose position it is.
+    return { ...g, holder: { ...g.holder, name: position.name } };
+  });
   const givenBy: Record<string, string> = {};
   for (const g of reaching) {
     const role = allRoles.find((r) => r.id === g.roleId);
@@ -138,6 +141,8 @@ export default async function PositionPage({ params }: Props) {
   // Once a hand-over is done, next term's holders have the position's
   // permissions in place of this term's, and between terms nobody has them.
   const handedOver = Boolean(transition?.completedAt);
+  const carriesOn =
+    manage && next ? (await whoCarriesOn(db, next.id))[position.id] : undefined;
   const running = term?.id === (await termIncludingToday(db))?.id;
 
   const facts = [
@@ -214,6 +219,7 @@ export default async function PositionPage({ params }: Props) {
                     : `They get the position's permissions on ${day(next.startsOn)}. ${term.name} holders keep theirs until ${day(term.endsOn)}.`)
                 }
                 holders={people(nextIds)}
+                nobody={carriesOn && carriesOnLine(carriesOn)}
                 members={members}
                 removed={
                   handedOver && running

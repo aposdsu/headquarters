@@ -4,6 +4,7 @@ import { Check, Folder } from "lucide-react";
 import { RadioGroup as RadioPrimitive } from "radix-ui";
 import { useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
@@ -63,13 +64,12 @@ export async function moveTo(
   const wrong = await send(item, to);
   if (wrong) return wrong;
   const name = places.find((p) => p.id === to)?.name ?? TOP;
-  toast.success(`Moved ${item.name} to ${name}.`, {
-    action: {
-      label: "Undo",
-      onClick: () =>
-        void send(item, item.parentId).then((e) => e && toast.error(e)),
-    },
-  });
+  toast.success(
+    `Moved ${item.name} to ${name}.`,
+    withUndo(
+      () => void send(item, item.parentId).then((e) => e && toast.error(e)),
+    ),
+  );
   return null;
 }
 

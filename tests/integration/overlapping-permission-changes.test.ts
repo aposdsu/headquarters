@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { removeAdmin } from "@/server/actions/admins.ts";
+import { changeChapterSettings } from "@/server/actions/chapter-settings.ts";
 import type { ActionResult } from "@/server/actions/define.ts";
 import { addHolders } from "@/server/actions/groups.ts";
 import { importPeople } from "@/server/actions/import-people.ts";
@@ -9,7 +10,11 @@ import { changeInvitationEmail } from "@/server/actions/invitations.ts";
 import { changeMemberEmail, removeMember } from "@/server/actions/members.ts";
 import { saveMemberRows } from "@/server/actions/officer-table.ts";
 import { removeGrant } from "@/server/actions/roles.ts";
-import { changeTermDates } from "@/server/actions/terms.ts";
+import {
+  changeTermDates,
+  createTerm,
+  updateTerm,
+} from "@/server/actions/terms.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
@@ -107,6 +112,7 @@ describeOnPostgres("Overlapping requests", () => {
     ]);
     const officers = await role("Runs the roster", [
       "change-a-members-status",
+      "change-chapter-settings",
       "change-term-dates",
       "edit-member-details",
       "invite-and-import-members",
@@ -297,6 +303,14 @@ describeOnPostgres("Overlapping requests", () => {
         { ok: false, error: "forbidden" },
       ],
       [
+        "the time zone",
+        () =>
+          changeChapterSettings(t.db, w.olive, {
+            timeZone: "America/Los_Angeles",
+          }),
+        { ok: false, error: "forbidden" },
+      ],
+      [
         "an import",
         () => importPeople(t.db, w.olive, people(plain!.id)),
         { ok: false, error: "forbidden" },
@@ -404,6 +418,101 @@ describeOnPostgres("Overlapping requests", () => {
     });
     expect(await t.db.select().from(positionHolders)).toEqual([]);
     expect(await give("other@example.test")).toMatchObject({ ok: true });
+  });
+
+  it("makes no term current for someone removed, or without the permission, once it's their turn", async () => {
+    const next = {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-14",
+    };
+    const [later] = await t.db
+      .insert(terms)
+      .values({
+        name: "Spring 2028",
+        startsOn: "2028-01-18",
+        endsOn: "2028-05-12",
+      })
+      .returning();
+    const current = { isCurrent: true, replaces: w.spring };
+    const saves: [string, () => Promise<unknown>][] = [
+      ["a new term", () => createTerm(t.db, w.olive, { ...next, ...current })],
+      [
+        "one already there",
+        () => updateTerm(t.db, w.olive, { termId: later!.id, ...current }),
+      ],
+    ];
+    const [mine] = await t.db
+      .select()
+      .from(grants)
+      .where(eq(grants.id, w.olives));
+    for (const [what, save] of saves) {
+      const [taken, without] = await inTurn(
+        () => removeGrant(t.db, w.ada, { grantId: w.olives }),
+        save,
+      );
+      expect(taken, what).toMatchObject({ ok: true });
+      expect(without, what).toEqual({ ok: false, error: "forbidden" });
+      await t.db.insert(grants).values(mine!);
+
+      const [removed, refused] = await inTurn(
+        () => removeMember(t.db, w.ada, w.olive),
+        save,
+      );
+      expect(removed, what).toMatchObject({ ok: true });
+      expect(refused, what).toEqual({ ok: false, error: "forbidden" });
+      await t.db
+        .update(members)
+        .set({ removedAt: null })
+        .where(eq(members.id, w.olive.memberId));
+    }
+    const all = await t.db.select().from(terms);
+    expect(all.filter((term) => term.isCurrent).map((term) => term.id)).toEqual(
+      [w.spring],
+    );
+    expect(all).toHaveLength(2);
+  });
+
+  it("goes by who a term lets change permissions once it's their turn", async () => {
+    const [past] = await t.db
+      .insert(terms)
+      .values({
+        name: "Fall 2026",
+        startsOn: "2026-08-24",
+        endsOn: "2026-12-14",
+      })
+      .returning();
+    const [grant] = await t.db.select().from(grants);
+    await t.db.insert(grants).values({
+      roleId: grant!.roleId,
+      termId: past!.id,
+      positionId: w.head,
+    });
+    const [added, moved] = await inTurn(
+      () =>
+        addHolders(t.db, w.ada, {
+          positionId: w.head,
+          termId: past!.id,
+          memberIds: [w.pat],
+        }),
+      () =>
+        changeTermDates(t.db, w.olive, {
+          termId: past!.id,
+          startsOn: "2027-08-23",
+          endsOn: "2027-12-14",
+        }),
+    );
+    expect(added).toMatchObject({ ok: true });
+    expect(moved).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": [
+          expect.stringContaining(
+            "Only someone who can change permissions can save these dates",
+          ),
+        ],
+      },
+    });
   });
 
   it("says an import is still saving, whichever of its locks is held", async () => {

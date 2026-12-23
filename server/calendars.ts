@@ -434,15 +434,11 @@ export const calendarOfEvent = sql<
   string | null
 >`coalesce(${events.calendarId}, ${calendars.id})`;
 
-/**
- * How the events on a calendar, past ones included, would show if it were
- * public in Google: how many people outside the chapter could see though only
- * some people can in HQ, and how many would stay hidden from them.
- */
-export async function countIfPublic(
+/** The events on a calendar, past ones included, without cancelled ones and suggestions. */
+export async function eventIdsOn(
   db: Database,
   calendarId: string,
-): Promise<{ onlySomeInHq: number; stayHidden: number }> {
+): Promise<string[]> {
   const found = await eventsWithCalendar(db).where(
     and(
       eq(calendarOfEvent, calendarId),
@@ -450,18 +446,25 @@ export async function countIfPublic(
       isNull(events.suggestionState),
     ),
   );
+  return found.map((e) => e.eventId);
+}
+
+/**
+ * How these events would show on a calendar that's public in Google: how many
+ * people outside the chapter could see though only some people can in HQ, and
+ * how many would stay hidden from them.
+ */
+export async function countIfPublic(
+  db: Database,
+  eventIds: string[],
+): Promise<{ onlySomeInHq: number; stayHidden: number }> {
   const on = await db
     .select({
       keepOffPublic: events.keepOffPublic,
       whoCanSee: events.whoCanSee,
     })
     .from(events)
-    .where(
-      inArray(
-        events.id,
-        found.map((e) => e.eventId),
-      ),
-    );
+    .where(inArray(events.id, eventIds));
   const shown = on.filter((event) => mayBeOnGoogle(event, true));
   return {
     onlySomeInHq: shown.filter((event) => event.whoCanSee !== null).length,

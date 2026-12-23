@@ -3,6 +3,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { eventReminderNow } from "../event-reminders.ts";
 import { taskReminderNow } from "../task-reminders.ts";
+import { termReminderNow } from "../term-notices.ts";
 import { tellSpotGone } from "../waitlist.ts";
 import type { NotificationKind } from "./kinds.ts";
 import type { TextPart } from "./model.ts";
@@ -50,6 +51,8 @@ const AGAIN: Partial<Record<NotificationKind, SayAgain>> = {
   "event-reminder": (db, about) => eventReminderNow(db, about),
   "task-due": (db, about) => taskReminderNow(db, about),
   "falling-behind": (db, about) => termEndWordsNow(db, about),
+  "term-review-due": (db, about) => termReminderNow(db, about),
+  "no-next-term": (db, about) => termReminderNow(db, about),
   // The offer is over. That's news of its own, in HQ and by whichever way they
   // chose, so someone who has only one of the two on hears it too.
   "spot-opened": async (db, about, { trueUntil }) => {

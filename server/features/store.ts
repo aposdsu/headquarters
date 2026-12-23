@@ -6,9 +6,9 @@ import {
   featureSwitches,
   groups,
   members,
-  positions,
 } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { loadPositionNames } from "../position-names.ts";
 
 // Reading and writing the switch rows, shared by the Feature switches page's
 // actions and the developers' command.
@@ -39,13 +39,11 @@ export async function loadAudience(
       accountTypeId: featureSwitchAudience.accountTypeId,
       memberId: featureSwitchAudience.memberId,
       group: groups.name,
-      position: positions.name,
       type: accountTypes.name,
       member: memberNameColumns,
     })
     .from(featureSwitchAudience)
     .leftJoin(groups, eq(groups.id, featureSwitchAudience.groupId))
-    .leftJoin(positions, eq(positions.id, featureSwitchAudience.positionId))
     .leftJoin(
       accountTypes,
       eq(accountTypes.id, featureSwitchAudience.accountTypeId),
@@ -54,6 +52,7 @@ export async function loadAudience(
     .where(
       switchName ? eq(featureSwitchAudience.switchName, switchName) : undefined,
     );
+  const called = await loadPositionNames(db);
   return rows.map((r): AudienceEntry => {
     const { switchName } = r;
     if (r.groupId) {
@@ -64,7 +63,7 @@ export async function loadAudience(
         switchName,
         kind: "position",
         id: r.positionId,
-        name: r.position!,
+        name: called.get(r.positionId)!,
       };
     }
     if (r.accountTypeId) {

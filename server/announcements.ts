@@ -9,11 +9,7 @@ import {
   type BannerTone,
   type Priority,
 } from "../lib/announcements.ts";
-import {
-  reachedLine,
-  type Chosen,
-  type OfferedType,
-} from "../lib/included-types.ts";
+import { reachedLine, type OfferedType } from "../lib/included-types.ts";
 import type { Actor } from "./actions/define.ts";
 import { reachedMembers, reachesMember, typesInOrder } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
@@ -23,7 +19,6 @@ import {
   announcementDismissals,
   announcements,
   groups,
-  positions,
   storedFiles,
 } from "./db/schema.ts";
 import type { LinkPreview } from "./links/preview.ts";
@@ -31,6 +26,7 @@ import { keptPreviews } from "./links/previews.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { signDownload } from "./storage/client.ts";
 import { termIncludingToday } from "./terms.ts";
 
@@ -57,21 +53,16 @@ export async function audienceMembers(
 async function audienceNames(
   db: Database,
   memberIds: readonly string[],
-): Promise<{ names: Map<string, Chosen>; types: OfferedType[] }> {
+): Promise<{ names: Map<string, string>; types: OfferedType[] }> {
   const [types, allGroups, allPositions, people] = await Promise.all([
     typesInOrder(db),
     db.select({ id: groups.id, name: groups.name }).from(groups),
-    db
-      .select({ id: positions.id, name: positions.name, group: groups.name })
-      .from(positions)
-      .innerJoin(groups, eq(groups.id, positions.groupId)),
+    loadPositionNames(db),
     loadMemberNames(db, memberIds),
   ]);
-  const names = new Map<string, Chosen>();
-  for (const g of allGroups) names.set(g.id, { name: g.name });
-  for (const { id, name, group } of allPositions)
-    names.set(id, { name, group });
-  for (const [id, m] of people) names.set(id, { name: m.name });
+  const names = new Map(allPositions);
+  for (const g of allGroups) names.set(g.id, g.name);
+  for (const [id, m] of people) names.set(id, m.name);
   return { names, types };
 }
 
