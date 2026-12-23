@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  CHAPTER_SETTING_DEFAULTS,
   CHAPTER_SETTING_LABELS,
   type ChapterSettingName,
   chapterSettingsSchema,
@@ -10,9 +11,17 @@ import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
 import { importSendTime, moveHeldInvitations } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { readObjectStart } from "../storage/client.ts";
 import { removeStoredFile } from "../storage/files.ts";
-import { defineAction, InvalidInput } from "./define.ts";
+import {
+  changingTerm,
+  defineAction,
+  InvalidInput,
+  lockLastAdminCheck,
+} from "./define.ts";
+
+const PERMISSION = "change-chapter-settings";
 
 /** Changes one or more chapter settings. Null puts a setting back to its default. */
 export const changeChapterSettings = defineAction({
@@ -20,8 +29,12 @@ export const changeChapterSettings = defineAction({
   input: chapterSettingsSchema
     .partial()
     .refine((s) => Object.keys(s).length > 0, "Change at least one setting."),
-  permission: "change-chapter-settings",
-  run: async ({ tx, input }) => {
+  permission: PERMISSION,
+  run: async ({ tx, actor, input }) => {
+    // The time zone decides what day it is, and so which term's officers have
+    // their permissions.
+    const zone = "timeZone" in input;
+    if (zone) await lockLastAdminCheck(tx);
     const entries = Object.entries(input) as [
       ChapterSettingName,
       string | boolean | number | null,
@@ -32,21 +45,29 @@ export const changeChapterSettings = defineAction({
       value === null ? [] : [{ name, value: String(value) }],
     );
     const held = await importSendTime(tx);
-    if (cleared.length) {
-      await tx
-        .delete(chapterSettings)
-        .where(inArray(chapterSettings.name, cleared));
-    }
-    if (saved.length) {
-      await tx
-        .insert(chapterSettings)
-        .values(saved)
-        .onConflictDoUpdate({
-          target: chapterSettings.name,
-          set: { value: sql`excluded.value` },
-        });
-    }
-    if ("timeZone" in input) {
+    const refusal = TERM_REFUSAL.timeZone(
+      input.timeZone ?? CHAPTER_SETTING_DEFAULTS.timeZone,
+    );
+    const write = async () => {
+      if (cleared.length) {
+        await tx
+          .delete(chapterSettings)
+          .where(inArray(chapterSettings.name, cleared));
+      }
+      if (saved.length) {
+        await tx
+          .insert(chapterSettings)
+          .values(saved)
+          .onConflictDoUpdate({
+            target: chapterSettings.name,
+            set: { value: sql`excluded.value` },
+          });
+      }
+    };
+    await (zone
+      ? changingTerm(tx, actor, PERMISSION, refusal, write)
+      : write());
+    if (zone) {
       if (held.invitationsOn) await moveHeldInvitations(tx, held.sentAt);
       // Moves the daily sweep to 6:00 am in the new zone. A new key each
       // time: the handler reads the zone when it runs, so repeats are harmless.
@@ -75,7 +96,7 @@ export const changeChapterSettings = defineAction({
 export const setReplyAddress = defineAction({
   name: "chapter-settings.set-reply-address",
   input: chapterSettingsSchema.pick({ contactEmail: true }),
-  permission: "change-chapter-settings",
+  permission: PERMISSION,
   feature: "chapter-setup",
   run: async ({ tx, input }) => {
     const { contactEmail: before } = await getChapterSettings(tx);
@@ -140,7 +161,7 @@ async function storedFileAt(tx: Database, key: string | undefined) {
 export const setChapterLogo = defineAction({
   name: "chapter-settings.set-logo",
   input: z.object({ fileId: z.uuid().nullable() }),
-  permission: "change-chapter-settings",
+  permission: PERMISSION,
   feature: "chapter-setup",
   run: async ({ tx, actor, input }) => {
     const [current] = await tx

@@ -24,9 +24,9 @@ type Question = {
  */
 export function useAddressCheck(): {
   ask: (people: AddressToCheck[]) => Promise<boolean>;
-  withCheck: <T>(
-    send: (checked: AddressToCheck[]) => Promise<ActionResult<T>>,
-  ) => Promise<ActionResult<T> | null>;
+  withCheck: <R extends ActionResult<unknown>>(
+    send: (checked: AddressToCheck[]) => Promise<R>,
+  ) => Promise<R | null>;
   question: ReactNode;
 } {
   const [asking, setAsking] = useState<Question | null>(null);
@@ -42,8 +42,8 @@ export function useAddressCheck(): {
       }),
     );
 
-  async function withCheck<T>(
-    send: (checked: AddressToCheck[]) => Promise<ActionResult<T>>,
+  async function withCheck<R extends ActionResult<unknown>>(
+    send: (checked: AddressToCheck[]) => Promise<R>,
   ) {
     const checked: AddressToCheck[] = [];
     for (;;) {

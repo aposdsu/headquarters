@@ -29,12 +29,12 @@ import {
   inChapter,
   loadChoices,
   startsTicked,
-  termBefore,
   type Because,
   type LeftAlone,
   type Named,
   type Term,
 } from "./term-start.ts";
+import { termToCopy } from "./term-source.ts";
 
 // What carries over to a term, for the page where officers review it before it
 // starts and see it afterwards. Before, it's worked out by the same code that
@@ -189,8 +189,16 @@ export async function loadTermReview(
   if (comesFirst(before, today)) {
     return { state: "another-first", term, first: before.term };
   }
-  const from = await termBefore(db, term);
+  const from = await termToCopy(db);
   if (!from) return { state: "none" };
+  if (from === "deleted") {
+    return {
+      state: "left-alone",
+      term,
+      because: "source-deleted",
+      begun: term.startsOn <= today,
+    };
+  }
   return {
     state: "carries",
     carryOver: await willCarryOver(db, term, from, start),
@@ -539,16 +547,20 @@ export async function loadReviewRows(
     db,
     all.flatMap(({ start }) => start?.reviewedByMemberId ?? []),
   );
+  const copied = await termToCopy(db);
   const rows = new Map<string, ReviewRow>();
   for (const [i, { term, start }] of all.entries()) {
-    const state = pageFor(term, start, all[i - 1]?.term, today);
+    let state = pageFor(term, start, all[i - 1]?.term, today);
     if (!state) continue;
     const before = all[i - 1]!;
     let from: Named | undefined;
     if (state !== "waiting") {
       from = all.find((t) => t.term.id === start?.fromTermId)?.term;
     } else if (!comesFirst(before, today)) {
-      from = await termBefore(db, term);
+      // Nothing to carry over, so it has no page either.
+      if (!copied) continue;
+      if (copied === "deleted") state = "left-alone";
+      else from = copied;
     }
     const by = start?.reviewedByMemberId;
     rows.set(term.id, {

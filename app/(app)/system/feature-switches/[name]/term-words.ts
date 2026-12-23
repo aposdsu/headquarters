@@ -70,6 +70,7 @@ export function termLine(term: SwitchOnTerm): string {
     "began-while-off": "it began while this was off",
     // Placeholder copy, not yet worded by the designer.
     first: "there's no term before it",
+    "source-deleted": "the term it would carry over was deleted",
   }[term.because!];
   return `Left as it is: ${why}`;
 }

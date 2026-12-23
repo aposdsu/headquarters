@@ -19,6 +19,10 @@ export function leftAloneLine(
       ? `Nothing carried over to ${term.name}. That was chosen when HQ began doing this. ${setUp}.`
       : `Nothing carries over to ${term.name}. That was chosen when HQ began doing this. ${setUp}, before it starts on ${dayDate(term.startsOn)}.`;
   }
+  if (because === "source-deleted") {
+    // Placeholder copy, not yet worded by the designer.
+    return `Nothing ${begun ? "carried" : "carries"} over to ${term.name}, because the term it would carry over was deleted. ${setUp}.`;
+  }
   const why =
     because === "began-while-off"
       ? "HQ wasn't starting terms by itself when it began"

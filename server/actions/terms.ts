@@ -6,13 +6,18 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { terms } from "../db/schema.ts";
+import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { termUsage } from "../term-records.ts";
+import { rememberTerm } from "../term-source.ts";
 import { afterTermChange } from "../term-start.ts";
 import {
+  changingTerm,
   defineAction,
+  defineRead,
   InvalidInput,
   lockLastAdminCheck,
   NotFound,
+  type Actor,
 } from "./define.ts";
 
 // Terms. Naming a term and making
@@ -23,6 +28,9 @@ import {
 // a term ends its officers' permissions at once, and needs a yes first.
 
 export { termUsage };
+
+const PERMISSION = "change-chapter-settings";
+const DATES = "change-term-dates";
 
 const day = z.iso.date("Enter a date.");
 const termName = z
@@ -130,23 +138,34 @@ export const createTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   // What it writes there is HQ starting the term: it carries over only what
-  // last term's holders had, as the admin who switched that on allowed.
-  // Anything else added here that writes them has to be checked.
+  // last term's holders had, as the admin who switched that on allowed. Their own
+  // change to the term goes through `changingTerm`, and anything else added here
+  // that writes them has to be checked.
   permissionGiversCheck: false,
   run: async ({ tx, actor, input }) => {
     await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
-    const [term] = await tx
-      .insert(terms)
-      .values({
-        name: input.name,
-        startsOn: input.startsOn,
-        endsOn: input.endsOn,
-      })
-      .returning({ id: terms.id, name: terms.name });
-    // First, so it can refuse: starting a term makes it current without asking.
-    if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
+    const add = async () => {
+      const [made] = await tx
+        .insert(terms)
+        .values({
+          name: input.name,
+          startsOn: input.startsOn,
+          endsOn: input.endsOn,
+        })
+        .returning({ id: terms.id, name: terms.name });
+      // First, so it can refuse: starting a term makes it current without asking.
+      if (input.isCurrent) await makeCurrent(tx, made.id, input.replaces);
+      return made;
+    };
+    const term = await changingTerm(
+      tx,
+      actor,
+      PERMISSION,
+      TERM_REFUSAL.dates,
+      add,
+    );
     await afterTermChange(tx, term.id, "created", actor.memberId);
     if (input.isCurrent) {
       await afterTermChange(tx, term.id, "made-current", actor.memberId);
@@ -167,8 +186,9 @@ export const updateTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   // What it writes there is HQ starting the term: it carries over only what
-  // last term's holders had, as the admin who switched that on allowed.
-  // Anything else added here that writes them has to be checked.
+  // last term's holders had, as the admin who switched that on allowed. Their own
+  // change to the term goes through `changingTerm`, and anything else added here
+  // that writes them has to be checked.
   permissionGiversCheck: false,
   run: async ({ tx, actor, input }) => {
     if (input.isCurrent) await lockTerms(tx);
@@ -188,7 +208,14 @@ export const updateTerm = defineAction({
     // The current term stays current until another is made current: with
     // none, requirements would be empty.
     if (input.isCurrent === true) {
-      await makeCurrent(tx, term.id, input.replaces);
+      await changingTerm(
+        tx,
+        actor,
+        PERMISSION,
+        // The mark by itself changes nobody's permissions, so this never shows.
+        TERM_REFUSAL.dates,
+        () => makeCurrent(tx, term.id, input.replaces),
+      );
       if (!term.isCurrent) {
         await afterTermChange(tx, term.id, "made-current", actor.memberId);
       }
@@ -204,6 +231,43 @@ export const updateTerm = defineAction({
   audit: audit("Changed a term"),
 });
 
+type NewDates = { termId: string; startsOn: string; endsOn: string };
+
+async function setDates(tx: Database, actor: Actor, input: NewDates) {
+  const { termId, startsOn, endsOn } = input;
+  await checkDates(tx, startsOn, endsOn, termId);
+  await changingTerm(tx, actor, DATES, TERM_REFUSAL.dates, () =>
+    tx.update(terms).set({ startsOn, endsOn }).where(eq(terms.id, termId)),
+  );
+}
+
+/** Thrown to undo what was only tried. */
+class Undo extends Error {}
+
+/**
+ * Why these dates would be refused for changing who can change permissions, or
+ * null. The form reads it before it asks anything about them. Nothing's saved.
+ */
+export const readDatesRefusal = defineRead({
+  input: z.object({ termId: z.uuid(), startsOn: day, endsOn: day }),
+  permission: DATES,
+  feature: "chapter-setup",
+  run: async ({ db, actor, input }): Promise<string | null> => {
+    try {
+      return await db.transaction(async (tx) => {
+        await lockLastAdminCheck(tx);
+        await setDates(tx, actor, input);
+        throw new Undo();
+      });
+    } catch (error) {
+      if (error instanceof Undo) return null;
+      if (!(error instanceof InvalidInput)) throw error;
+      // Dates that are wrong in themselves are the save's to refuse.
+      return error.field === "" ? error.message : null;
+    }
+  },
+});
+
 export const changeTermDates = defineAction({
   name: "terms.change-dates",
   input: z.object({
@@ -213,11 +277,12 @@ export const changeTermDates = defineAction({
     /** They were told officers lose their permissions today, and said yes. */
     confirmed: z.boolean().optional(),
   }),
-  permission: "change-term-dates",
+  permission: DATES,
   feature: "chapter-setup",
   // What it writes there is HQ starting the term: it carries over only what
-  // last term's holders had, as the admin who switched that on allowed.
-  // Anything else added here that writes them has to be checked.
+  // last term's holders had, as the admin who switched that on allowed. Their own
+  // change to the term goes through `changingTerm`, and anything else added here
+  // that writes them has to be checked.
   permissionGiversCheck: false,
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
@@ -232,7 +297,8 @@ export const changeTermDates = defineAction({
       .where(eq(terms.id, input.termId))
       .for("update");
     if (!term) throw new NotFound("That term");
-    await checkDates(tx, input.startsOn, input.endsOn, term.id);
+    // Before the question below, so nobody answers one and is then refused.
+    await setDates(tx, actor, input);
     const today = chapterToday((await getChapterSettings(tx)).timeZone);
     if (!input.confirmed && leavesToday(term, input, today)) {
       throw new InvalidInput(
@@ -240,10 +306,6 @@ export const changeTermDates = defineAction({
         `${term.name} won't include today, so officers lose their permissions as soon as you save.`,
       );
     }
-    await tx
-      .update(terms)
-      .set({ startsOn: input.startsOn, endsOn: input.endsOn })
-      .where(eq(terms.id, term.id));
     await afterTermChange(tx, term.id, "dates-changed", actor.memberId);
     return term;
   },
@@ -256,7 +318,9 @@ export const deleteTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
+    await rememberTerm(tx);
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })
       .from(terms)
