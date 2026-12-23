@@ -1004,7 +1004,7 @@ test("Confirm Membership's table scrolls inside its box, never the whole page, o
   }
 });
 
-test("Confirm a row whose positions someone else changed meanwhile is marked and keeps their change, while the other rows save", async ({
+test("Confirm a row whose positions someone else changed meanwhile says what they hold now while the other rows save, and saving again saves the officer's choice over it", async ({
   page,
 }, testInfo) => {
   test.skip(isPhone(page), DESKTOP_ONLY);
@@ -1044,6 +1044,17 @@ test("Confirm a row whose positions someone else changed meanwhile is marked and
   await expect(
     page.getByText("1 row wasn't saved. Everything else was."),
   ).toBeVisible();
+  const now = `They hold Given ${t} now.`;
+  await expect(
+    row(page, full(`Cla${t}`)).getByText(
+      `Their positions changed meanwhile. ${now}`,
+    ),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("link", {
+      name: `${full(`Cla${t}`)}: their positions changed meanwhile. ${now}`,
+    }),
+  ).toBeVisible();
   await expect(
     row(page, full(`Cla${t}`)).locator('[aria-invalid="true"]'),
   ).not.toHaveCount(0);
@@ -1054,10 +1065,21 @@ test("Confirm a row whose positions someone else changed meanwhile is marked and
   await expect
     .poll(async () => (await memberNow(other.id)).phone)
     .toBe("619-555-0199");
-  expect(
-    await query(
+  const held = () =>
+    query(
       "select position_id from position_holders where member_id = $1 and position_id = any($2)",
       [clashed.id, [mine!.id, theirs!.id]],
-    ),
-  ).toEqual([{ position_id: theirs!.id }]);
+    );
+  expect(await held()).toEqual([{ position_id: theirs!.id }]);
+
+  // The officer's choice is still in the cell.
+  await expect(
+    (await cell(page, full(`Cla${t}`), "Position")).getByRole("button", {
+      name: `Remove Picked ${t}`,
+    }),
+  ).toBeVisible();
+  await click(saveButton(page));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit table" })).toBeVisible();
+  expect(await held()).toEqual([{ position_id: mine!.id }]);
 });
