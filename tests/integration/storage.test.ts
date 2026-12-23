@@ -98,7 +98,7 @@ it("keeps a file's object when its deletion couldn't be saved", async () => {
   expect((await getDownloadLink(w.db, me, { fileId })).ok).toBe(true);
 });
 
-it("keeps task uploads to the uploader and admins", async () => {
+it("keeps every kind but the ones shown all over HQ to its uploader, and task uploads to admins too", async () => {
   const w = await world();
   const [owner, other, admin] = [
     await w.member(),
@@ -131,8 +131,16 @@ it("keeps task uploads to the uploader and admins", async () => {
   expect((await open(admin)).ok).toBe(true);
   expect(await open(other)).toEqual({ ok: false, error: "not-found" });
 
+  // A photo shows all over HQ. Any other kind is its uploader's: the page it's
+  // on knows who may see it.
+  const photo = await w.upload(owner, "profile-photo");
+  expect((await getDownloadLink(w.db, other, { fileId: photo })).ok).toBe(true);
   const flyer = await w.upload(owner, "announcement-image");
-  expect((await getDownloadLink(w.db, other, { fileId: flyer })).ok).toBe(true);
+  expect((await getDownloadLink(w.db, owner, { fileId: flyer })).ok).toBe(true);
+  expect(await getDownloadLink(w.db, other, { fileId: flyer })).toEqual({
+    ok: false,
+    error: "not-found",
+  });
 });
 
 it("confirms only a finished upload, by its uploader, and counts confirmed bytes", async () => {

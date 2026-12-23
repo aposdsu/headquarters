@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, like, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { refusal, UPLOAD_TYPES } from "../../lib/uploads.ts";
 import { now } from "../clock.ts";
@@ -216,6 +216,37 @@ export async function getDownloadLink(
   actor: Actor | null,
   raw: unknown,
 ): Promise<ActionResult<{ url: string }>> {
+  return linkTo(db, actor, raw);
+}
+
+/** The same for a file sent with this task's form; any other isn't found. */
+export async function getTaskFileLink(
+  db: Database,
+  actor: Actor | null,
+  taskId: string,
+  raw: unknown,
+): Promise<ActionResult<{ url: string }>> {
+  if (!z.uuid().safeParse(taskId).success) {
+    return { ok: false, error: "not-found" };
+  }
+  return linkTo(
+    db,
+    actor,
+    raw,
+    and(
+      eq(storedFiles.kind, "task-upload"),
+      // It belongs to the task and the member who sent it.
+      like(storedFiles.belongsToId, `${taskId.toLowerCase()}:%`),
+    ),
+  );
+}
+
+async function linkTo(
+  db: Database,
+  actor: Actor | null,
+  raw: unknown,
+  only?: SQL,
+): Promise<ActionResult<{ url: string }>> {
   if (!actor) return { ok: false, error: "not-signed-in" };
   const parsed = fileId.safeParse(raw);
   if (!parsed.success) {
@@ -235,6 +266,7 @@ export async function getDownloadLink(
       and(
         eq(storedFiles.id, parsed.data.fileId),
         isNull(storedFiles.deletedAt),
+        only,
       ),
     );
   if (!file || !(await canSee(db, actor, file))) {
@@ -259,8 +291,13 @@ async function closesEvent(db: Database, memberId: string, eventId: string) {
   });
 }
 
-// Who can open what. Task uploads are private to the member and whoever
-// approves form answers.
+/** What shows to every member all over HQ, so any of them may open it. */
+const OPEN_KINDS: readonly string[] = ["profile-photo", "store-photo", "logo"];
+
+// Who can open what: the open kinds for everyone, and any other kind only for
+// its uploader, unless it says otherwise here. A page that shows one to more
+// people (an event's files, an announcement's image) checks who they are and
+// signs its own link.
 async function canSee(
   db: Database,
   actor: Actor,
@@ -270,24 +307,21 @@ async function canSee(
     belongsToId: string | null;
   },
 ): Promise<boolean> {
-  // A check-in photo is for its sender and whoever can close its event.
+  // Only HQ makes these, and they have addresses of their own.
+  if (file.kind === "blog-public") return false;
+  if (OPEN_KINDS.includes(file.kind)) return true;
+  if (file.uploadedBy === actor.memberId) return true;
+  // A check-in photo is also for whoever can close its event.
   if (file.kind === "check-in-photo") {
-    if (file.uploadedBy === actor.memberId) return true;
     return (
       (await isAdmin(db, actor)) ||
       (!!file.belongsToId &&
         (await closesEvent(db, actor.memberId, file.belongsToId)))
     );
   }
+  // A task upload is also for whoever approves form answers.
   if (file.kind === "task-upload") {
-    return (
-      file.uploadedBy === actor.memberId ||
-      can(await loadAccess(db, actor.memberId), "approve-form-answers")
-    );
+    return can(await loadAccess(db, actor.memberId), "approve-form-answers");
   }
-  // A post's readers get its images' links with the post, so a link by id is
-  // only for the uploader. The public copies have their own addresses.
-  if (file.kind === "blog-image") return file.uploadedBy === actor.memberId;
-  if (file.kind === "blog-public") return false;
-  return true;
+  return false;
 }

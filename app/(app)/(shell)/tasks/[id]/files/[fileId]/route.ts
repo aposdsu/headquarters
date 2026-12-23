@@ -1,4 +1,4 @@
-import { getDownloadLink } from "@/server/actions/files";
+import { getTaskFileLink } from "@/server/actions/files";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
@@ -13,11 +13,13 @@ export async function GET(
   _request: Request,
   { params }: RouteContext<"/tasks/[id]/files/[fileId]">,
 ) {
-  const { fileId } = await params;
+  const { id, fileId } = await params;
   const access = await getRequestAccess();
   const db = getDb();
   if (!access || !(await isOn(db, "form-builder", access))) return notFound();
-  const link = await getDownloadLink(db, await getRequestActor(), { fileId });
+  const link = await getTaskFileLink(db, await getRequestActor(), id, {
+    fileId,
+  });
   if (!link.ok) return notFound();
   return new Response(null, {
     status: 302,
