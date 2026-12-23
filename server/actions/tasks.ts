@@ -50,7 +50,11 @@ import {
   SUBMIT,
   type Answers,
 } from "../task-form-model.ts";
-import { notifyTaskAdded } from "../task-notices.ts";
+import {
+  matchTaskButtons,
+  notifyTaskAdded,
+  removeTaskButtons,
+} from "../task-notices.ts";
 import { timeTaskReminders } from "../task-reminders.ts";
 import {
   DELETE_UPLOADS,
@@ -296,6 +300,7 @@ export const updateTask = defineAction({
     // members approved when it was a form before are done, even if they
     // unticked it since.
     if (task.how === "form" && before.how !== "form") {
+      await removeTaskButtons(tx, task.id);
       const approved = await approvedFor(tx, task.id);
       await tx.delete(taskCompletions).where(
         and(
@@ -398,6 +403,7 @@ export async function tickTaskDone(
     .values({ taskId: task.id, memberId })
     .onConflictDoNothing()
     .returning({ taskId: taskCompletions.taskId });
+  await matchTaskButtons(tx, task.id, memberId, true);
   return { id: task.id, title: task.title, changed: added.length > 0 };
 }
 
@@ -435,6 +441,7 @@ export const markTaskNotDone = defineAction({
         ),
       )
       .returning({ taskId: taskCompletions.taskId });
+    await matchTaskButtons(tx, task.id, actor.memberId, false);
     return { id: task.id, title: task.title, changed: removed.length > 0 };
   },
   audit: (_input, task) =>
