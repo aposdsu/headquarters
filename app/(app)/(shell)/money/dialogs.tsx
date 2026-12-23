@@ -3,6 +3,7 @@
 import { Ellipsis } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { MoneyInput } from "@/components/money-field";
 import {
   MemberPicker,
@@ -267,20 +268,16 @@ export function PaymentDialog({
           const done = result.data.duesTask === "done";
           toast.success(
             `Recorded ${money(cents)} toward ${chosen?.name} from ${who.name}.${done ? " Their dues task is done." : ""}`,
-            {
-              duration: 8000,
-              action: {
-                label: "Undo",
-                onClick: () =>
-                  void removing(
-                    () => removePayment({ paymentId: id }),
-                    (removed) =>
-                      removed.duesTask === "open"
-                        ? "Removed. Their dues task is open again."
-                        : "Removed.",
-                  ),
-              },
-            },
+            withUndo(
+              () =>
+                void removing(
+                  () => removePayment({ paymentId: id }),
+                  (removed) =>
+                    removed.duesTask === "open"
+                      ? "Removed. Their dues task is open again."
+                      : "Removed.",
+                ),
+            ),
           );
         }
         setSaving(false);

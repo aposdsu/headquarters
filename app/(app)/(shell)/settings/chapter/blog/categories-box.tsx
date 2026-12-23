@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
@@ -72,10 +73,10 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
       // A category that posts used can't get them back, so only an empty one has Undo.
       if (category.posts) toast.success("Deleted.");
       else {
-        toast("Deleted.", {
-          duration: 8000,
-          action: { label: "Undo", onClick: () => void undo(category) },
-        });
+        toast(
+          "Deleted.",
+          withUndo(() => void undo(category)),
+        );
       }
       setOpen(undefined);
     }

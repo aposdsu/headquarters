@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { Kbd } from "@/components/ui/kbd";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchRow, SearchType } from "@/server/search";
@@ -460,14 +461,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
             )}
           />
         </label>
-        <kbd
-          className={cn(
-            "mr-2 hidden rounded-[4px] border border-border-default px-1.5 py-0.5 font-sans text-fg-muted lg:block",
-            SMALL,
-          )}
-        >
-          Esc
-        </kbd>
+        <Kbd className="mr-2 hidden lg:block">Esc</Kbd>
         <Dialog.Close
           aria-label="Close"
           className="hidden size-10 items-center justify-center rounded-md text-fg-default hover:bg-control-hover md:flex lg:hidden"

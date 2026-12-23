@@ -3,6 +3,7 @@
 import { CircleAlert, Check, Info, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent as Press } from "react";
 import { Toaster as Sonner, toast } from "sonner";
+import { notePresses } from "./undo";
 
 /** The focus ring, 2px wide, and 2px to spare. */
 const RING_ROOM = 4;
@@ -56,8 +57,9 @@ const keepFocus = (event: Press) => event.preventDefault();
 
 // The library opens a stack, and stops its toasts from leaving, only while a
 // pointer is over it. The keyboard needs both too, so focus coming in or going
-// is passed on as a pointer doing the same.
-function useOpenForKeyboard() {
+// is passed on as a pointer doing the same. Alt+T goes to the newest toast's
+// button, and Escape or the toast going puts focus back where it was.
+function useKeyboard() {
   const area = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = area.current!;
@@ -97,11 +99,56 @@ function useOpenForKeyboard() {
       subtree: true,
       attributeFilter: ["data-removed"],
     });
+    // Enter held on a toast's button, which goes with its toast. Focus is back
+    // on the page by the time the key repeats, and would press what's there.
+    let heldHere = false;
+    const pressed = (e: KeyboardEvent) => {
+      const focused = document.activeElement;
+      const here = focused instanceof HTMLElement && el.contains(focused);
+      if (e.key === "Enter") {
+        if (!e.repeat) heldHere = here;
+        else if (heldHere) e.preventDefault();
+      }
+      if (here && e.key === "Escape") {
+        // Only the toasts' Escape, so a menu or dialog behind them stays.
+        e.stopPropagation();
+        focused.blur();
+      }
+      // By where the key is: on a Mac it types another character with Option.
+      if (e.code !== "KeyT" || !e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const button = [
+        ...el.querySelectorAll<HTMLElement>(
+          "[data-sonner-toast][data-visible=true][data-removed=false]",
+        ),
+      ]
+        .map(
+          (t) =>
+            t.querySelector<HTMLElement>("[data-action]") ??
+            t.querySelector<HTMLElement>("[data-close-button]"),
+        )
+        .find(Boolean);
+      if (!button) return;
+      e.preventDefault();
+      // Behind another toast it's hidden until the stack opens, which focus
+      // does, and what's hidden can't take focus.
+      button.style.visibility = "visible";
+      button.addEventListener(
+        "blur",
+        () => button.style.removeProperty("visibility"),
+        { once: true },
+      );
+      button.focus();
+    };
+    const stopNoting = notePresses();
+    window.addEventListener("keydown", pressed, true);
     el.addEventListener("focusin", entered);
     el.addEventListener("focusout", left);
     el.addEventListener("mouseleave", pointerLeft);
     return () => {
       changes.disconnect();
+      stopNoting();
+      window.removeEventListener("keydown", pressed, true);
       el.removeEventListener("focusin", entered);
       el.removeEventListener("focusout", left);
       el.removeEventListener("mouseleave", pointerLeft);
@@ -110,16 +157,21 @@ function useOpenForKeyboard() {
   return area;
 }
 
+/** Alt+T is handled above: the library's own only opens the stack. */
+const NO_HOTKEY: string[] = [];
+
 // Toast (sonner): bottom of the screen on phones, 8px above the tab bar or
 // action bar; bottom right on tablet and desktop. 4 seconds; errors stay until
 // dismissed.
 export function Toaster() {
   const bars = useBottomBars();
-  const area = useOpenForKeyboard();
+  const area = useKeyboard();
   return (
     <div ref={area} className="contents" onMouseDownCapture={keepFocus}>
       <Sonner
         position="bottom-right"
+        hotkey={NO_HOTKEY}
+        customAriaLabel="Notifications Alt+T"
         duration={4000}
         offset={bars ? { bottom: bars + 8, right: 24 } : 24}
         mobileOffset={{

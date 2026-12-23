@@ -4,6 +4,7 @@ import { ChevronRight, Minus, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -126,14 +127,13 @@ export function PositionPermissions({
     try {
       const result = await within15s(removeOverride({ overrideId: o.id }));
       if (result.ok) {
-        toast.success("Override removed.", {
-          action: {
-            label: "Undo",
+        toast.success(
+          "Override removed.",
+          withUndo(
             // Placeholder copy, not yet worded by the designer.
-            onClick: () =>
-              void undo(o, "Couldn't put the override back. Try again."),
-          },
-        });
+            () => void undo(o, "Couldn't put the override back. Try again."),
+          ),
+        );
       } else toastRefusal(result, failed);
     } catch {
       toast.error(failed);
