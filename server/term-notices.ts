@@ -16,7 +16,13 @@ import {
   reviewText,
 } from "./notifications/new-term.ts";
 import { switchedOn, termToCopy } from "./term-source.ts";
-import { canCopy, whyAlone, type LeftAlone, type Term } from "./term-start.ts";
+import {
+  canCopy,
+  isReviewed,
+  whyAlone,
+  type LeftAlone,
+  type Term,
+} from "./term-start.ts";
 
 // Reminders about a new term, worked out from the terms each day, so a review
 // saved, a date moved or a term added needs nothing undone.
@@ -58,12 +64,9 @@ export async function termsComingUp(db: Database): Promise<ComingUp> {
     const listed =
       before && (before.term.startsOn <= today || before.start?.carriedAt);
     const waits =
-      start?.settledAt &&
-      !start.leftAloneBecause &&
-      !start.carriedAt &&
-      !start.reviewedAt;
+      start?.settledAt && !start.leftAloneBecause && !start.carriedAt;
     if (!canCopy(term.id, from) || !listed || !waits) return [];
-    return term.startsOn > today
+    return term.startsOn > today && !isReviewed(start, from.id)
       ? { term, from: from.name, days: daysBetween(today, term.startsOn) }
       : [];
   });

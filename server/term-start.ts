@@ -135,6 +135,20 @@ export type SwitchOnTerm = {
 };
 
 /**
+ * Whether someone reviewed what carries over from this term. A review saved
+ * while another was the one to copy listed other officers, so it doesn't count.
+ */
+export const isReviewed = (
+  start: Pick<
+    typeof termStarts.$inferSelect,
+    "reviewedAt" | "reviewedFromTermId"
+  >,
+  fromId: string | null | undefined,
+): boolean =>
+  start.reviewedAt !== null &&
+  (start.reviewedFromTermId === null || start.reviewedFromTermId === fromId);
+
+/**
  * What HQ does with the terms there are, soonest first, for the question asked
  * before the switch goes on for everyone. The first time, whoever turns it on
  * chooses for each one still ahead. After that a term added while it was off
@@ -187,7 +201,8 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
         because,
         settledOn:
           settledAt && formatChapterTime(settledAt, timeZone, "yyyy-MM-dd"),
-        ticked: daysAway > DAYS_SOON || !!start?.reviewedAt,
+        ticked:
+          daysAway > DAYS_SOON || (!!start && isReviewed(start, last?.id)),
         daysAway,
         people,
         statuses: Number(statuses),
@@ -669,7 +684,7 @@ async function startTerm(
   await timeStart(tx, termId, null);
   await followAccountTypes(tx, gotStatus);
   for (const entry of audit) await recordAudit(tx, HQ, entry, at);
-  if (!start.reviewedAt) {
+  if (!isReviewed(start, from.id)) {
     const { timeZone } = await getChapterSettings(tx);
     const { waking } = await getWaitlistSettings(tx);
     await tellStartedUnreviewed(tx, term, byMemberId, { waking, timeZone });

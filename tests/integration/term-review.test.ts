@@ -601,7 +601,16 @@ it("says why nothing carries over once the term it would copy is deleted", async
     begun: false,
   });
   expect((await loadReviewRows(t.db)).get(ids.fall)?.state).toBe("left-alone");
-  expect(await untick(ids.historian)).toMatchObject({ ok: false });
+  // A page opened before that is told why, not that the term has started.
+  expect(await untick(ids.historian)).toEqual({
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: {
+      fromTermId: [
+        "The term Fall 2027 would carry over was deleted. Your choices weren't saved.",
+      ],
+    },
+  });
 });
 
 it("tells the officers of a term that started without a review, who can change settings only from midnight", async () => {
@@ -784,4 +793,48 @@ it("doesn't push that a term started once the switch has been turned off overnig
   process.env.APP_SWITCHES = "on";
   await push();
   expect(sent).toHaveLength(1);
+});
+
+it("doesn't count a review saved for one term once another is the one carried over", async () => {
+  expect(await untick(ids.historian)).toMatchObject({ ok: true });
+  const reviewed = async () =>
+    (await loadReviewRows(t.db)).get(ids.fall)!.reviewed;
+  expect(await reviewed()).toMatchObject({ by: "Olive Park" });
+  const [summer] = await t.db
+    .insert(terms)
+    .values({
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-08-01",
+    })
+    .returning();
+  const [active] = await t.db.select().from(accountTypes);
+  await t.db.insert(memberAccountTypes).values({
+    memberId: ids.maya,
+    termId: summer.id,
+    accountTypeId: active.id,
+  });
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "lastTerm", value: summer.id })
+    .onConflictDoUpdate({
+      target: chapterSettings.name,
+      set: { value: summer.id },
+    });
+  pinClock(new Date("2027-08-10T19:00:00Z"));
+  expect(await reviewed()).toBeNull();
+  // Officers are asked again at home, and told if nobody does.
+  const home = (await termsToReady(t.db)).find((r) => r.id === ids.fall);
+  expect(home?.unreviewed).toBe(true);
+  await t.db.insert(admins).values({ memberId: ids.olive });
+  await start();
+  expect(await t.db.select().from(notifications)).toMatchObject([
+    { kind: "term-started-unreviewed", memberId: ids.olive },
+  ]);
+  expect(await reviewed()).toBeNull();
+  // So the record says nobody reviewed it, and names no one's choices.
+  expect(await record()).toMatchObject({
+    from: { name: "Summer 2027" },
+    reviewed: null,
+  });
 });

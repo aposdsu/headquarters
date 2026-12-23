@@ -13,6 +13,7 @@ import {
 } from "../../server/db/schema.ts";
 import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { grantOnly } from "./invitations-helpers";
 import { makeMember, tag } from "./roster-helpers";
@@ -168,6 +169,11 @@ test("Confirm an admin creates a term with a start and end date, sees it listed 
   await shot(page, testInfo, "terms-form");
   await click(page.getByRole("button", { name: "Create term" }));
 
+  // A term that starts later opens its review of what carries over.
+  if (switchOn("start-a-term")) {
+    await expect(page).toHaveURL(/\/settings\/chapter\/terms\/[^/]+\/start$/);
+    await page.goto(TERMS);
+  }
   await expect(page).toHaveURL(/\/settings\/chapter\/terms$/);
   const created = row(page, name);
   await expect(created).toContainText(`Jan 10 – May 20, ${year}`);
