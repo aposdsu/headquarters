@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   completeWords,
   rowLine,
+  signInLines,
   stepWords,
 } from "../../app/(app)/(shell)/tasks/[id]/transition.tsx";
 import type { Transition } from "@/server/transitions.ts";
@@ -90,10 +91,16 @@ describe("the position account's steps", () => {
     );
   });
 
-  it("say nothing about who stays when nobody does", () => {
+  it("say nothing about who stays when nobody does, and who to ask for the password", () => {
     const h = joining();
     h.someoneLeft = true;
+    const signIn = "Do these signed in to treasurer@example.test.";
+    expect(signInLines(h)).toEqual([signIn]);
     h.people.staying = [];
+    expect(signInLines(h)).toEqual([
+      signIn,
+      "If nobody can give you its password, ask an admin for a new one.",
+    ]);
     expect(stepWords(h, "two-step").description).toBe(
       "Remove the phone of anyone who no longer holds Treasurer.",
     );
