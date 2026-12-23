@@ -108,7 +108,7 @@ export function DeleteDialog({
     >
       <DialogContent
         title={`Delete ${name}'s account?`}
-        description="This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history."
+        description="This can't be undone. HQ deletes their personal details and keeps their name only in the chapter's own records."
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}
         footer={
@@ -155,7 +155,7 @@ export function DeleteDialog({
             <Change
               icon={User}
               title="Former member everywhere else"
-              detail="The family tree, shared reports and their profile page"
+              detail="The family tree, their profile and reports they shared"
             />
             {offer.blog && <BlogChange {...offer.blog} />}
           </ul>
