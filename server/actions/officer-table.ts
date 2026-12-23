@@ -214,10 +214,11 @@ export const setMemberPositions = defineAction({
         changedSince(inChapter(ids), inChapter(input.loaded), now).length > 0
       ) {
         const called = await loadPositionNames(tx);
-        throw new InvalidInput(
-          "positionIds",
-          holdsNow(now.positions.map((id) => called.get(id)!)),
-        );
+        const line = holdsNow(now.positions.map((id) => called.get(id)!));
+        throw new InvalidInput("positionIds", line, {
+          positionIds: [line],
+          [HOLDS]: now.positions,
+        });
       }
     }
     // Deleted positions keep their holders; only live ones are replaced.
@@ -264,7 +265,7 @@ const rowSchema = z.object({
   memberId: z.uuid(),
   status: z.uuid().optional(),
   positionIds: z.array(z.uuid()).optional(),
-  // The positions the table showed them holding, sent with `positionIds`.
+  // The positions they held when these were chosen, sent with `positionIds`.
   loadedPositionIds: z.array(z.uuid()).optional(),
   // How long these may be is each cell's own action's to say, so one that's too
   // long fails its row and not the whole save.
@@ -280,6 +281,8 @@ export type RowFailure = {
   message: string;
   /** Not saved until these addresses are checked: ask, then save it again. */
   check?: AddressToCheck[];
+  /** The positions they hold now, when someone else changed them meanwhile. */
+  holds?: string[];
 };
 export type SaveRowsResult = {
   saved: string[];
@@ -299,6 +302,9 @@ export type SaveRowsResult = {
 // as the app does.
 const ALL_OF_THEM = new Intl.ListFormat("en-GB");
 
+/** Beside that refusal's message, the ids of the positions they hold now. */
+const HOLDS = "holds";
+
 /** A row's positions that someone else changed, with what they are now. */
 const holdsNow = (positions: string[]) =>
   `Their positions changed meanwhile. They hold ${
@@ -311,9 +317,18 @@ const GONE = "This can't be changed any more. Reload the page.";
 
 class Refused extends Error {
   readonly failure: Omit<RowFailure, "memberId">;
-  constructor(field: string, message: string, check?: AddressToCheck[]) {
+  constructor(
+    field: string,
+    message: string,
+    { check, holds }: Pick<RowFailure, "check" | "holds"> = {},
+  ) {
     super(message);
-    this.failure = { field, message, ...(check && { check }) };
+    this.failure = {
+      field,
+      message,
+      ...(check && { check }),
+      ...(holds && { holds }),
+    };
   }
 }
 
@@ -340,11 +355,10 @@ async function saveRow(
     if (result.ok) return result.data;
     if (result.error === "invalid-input") {
       const [key, messages] = Object.entries(result.fieldErrors)[0]!;
-      throw new Refused(
-        field === "answers" ? key : field,
-        messages[0]!,
-        result.check,
-      );
+      throw new Refused(field === "answers" ? key : field, messages[0]!, {
+        check: result.check,
+        holds: result.fieldErrors[HOLDS],
+      });
     }
     throw new Refused(field, result.error === "forbidden" ? FORBIDDEN : GONE);
   }

@@ -19,7 +19,11 @@ import {
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { loadOfficerTable } from "@/server/members/table.ts";
-import { toRow } from "@/server/members/table-view.ts";
+import {
+  chosenFrom,
+  chosenFromAfter,
+  toRow,
+} from "@/server/members/table-view.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { profileViewer } from "@/server/profile-fields.ts";
 import { createTestDb } from "../support/db.ts";
@@ -292,6 +296,63 @@ it("saves the table's choice over what the refused row said, once the page has r
   expect(await w.holdersOf(chair)).toEqual([maya]);
   expect(await w.holdersOf(treasurer)).toEqual([maya]);
   expect(await w.holdersOf(secretary)).toEqual([]);
+});
+
+it("doesn't undo someone else's change when the first save failed on another cell", async () => {
+  const { chair, treasurer, maya, sam } = w;
+  await t.db
+    .update(members)
+    .set({ email: "sam@example.test" })
+    .where(eq(members.id, sam));
+  const read = async () => {
+    const access = await loadAccess(t.db, w.otto.memberId);
+    const table = await loadOfficerTable(
+      t.db,
+      access,
+      await profileViewer(t.db, access),
+    );
+    return {
+      columns: table.columns,
+      row: table.members.find((m) => m.id === maya)!,
+    };
+  };
+  const { columns, row } = await read();
+  const position = [chair, treasurer].join(",");
+  let from = chosenFrom({}, row, "position");
+  const save = async (email: string) => {
+    const result = (await saveMemberRows(t.db, w.otto, [
+      toRow(maya, { email, position }, columns, from[maya]),
+    ]))!;
+    from = chosenFromAfter(from, result.failed);
+    return result;
+  };
+
+  // Olive takes Maya off Chair after Otto chose, and his save fails on the
+  // email, which someone else has.
+  await setMemberPositions(t.db, w.olive, { memberId: maya, positionIds: [] });
+  expect((await save("sam@example.test")).failed).toMatchObject([
+    { field: "email" },
+  ]);
+  // The page has read the table again, and shows her change beside his choice.
+  from = chosenFrom(from, (await read()).row, "position");
+
+  expect((await save("maya@example.test")).failed).toEqual([
+    {
+      memberId: maya,
+      field: "position",
+      message: "Their positions changed meanwhile. They hold none now.",
+      holds: [],
+    },
+  ]);
+  expect(await w.holdersOf(chair)).toEqual([]);
+
+  // Told what Maya holds now, he saves his choice over it.
+  expect(await save("maya@example.test")).toMatchObject({
+    saved: [maya],
+    failed: [],
+  });
+  expect(await w.holdersOf(chair)).toEqual([maya]);
+  expect(await w.holdersOf(treasurer)).toEqual([maya]);
 });
 
 describeOnPostgres("Two saves of one position at the same moment", () => {

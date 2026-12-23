@@ -530,7 +530,39 @@ export function changedCells(
   return changed;
 }
 
-/** One row as the save action takes it, with the positions it showed them holding. */
+/**
+ * The positions each member held when an officer began choosing others, by
+ * member. The page can be read again while a choice waits to be saved, and what
+ * it shows then isn't what the choice was made from.
+ */
+export type ChosenFrom = Record<string, string[]>;
+
+/** Keeps what a member's choice is made from, the first time a cell changes. */
+export const chosenFrom = (
+  from: ChosenFrom,
+  member: Pick<TableMember, "id" | "positionIds">,
+  column: string,
+): ChosenFrom =>
+  column !== "position" || member.id in from
+    ? from
+    : { ...from, [member.id]: member.positionIds };
+
+/**
+ * After a save: a row that wasn't saved keeps what its choice was made from,
+ * or, once it was refused for that, what the refusal said they hold now.
+ */
+export const chosenFromAfter = (
+  from: ChosenFrom,
+  failed: readonly { memberId: string; holds?: string[] }[],
+): ChosenFrom =>
+  Object.fromEntries(
+    failed.flatMap((f) => {
+      const next = f.holds ?? from[f.memberId];
+      return next ? [[f.memberId, next]] : [];
+    }),
+  );
+
+/** One row as the save action takes it, with the positions it was chosen from. */
 export function toRow(
   memberId: string,
   cells: Record<string, string>,
