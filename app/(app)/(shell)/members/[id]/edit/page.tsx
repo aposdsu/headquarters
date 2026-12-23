@@ -1,3 +1,4 @@
+import { KeptPage } from "@/components/kept-page";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -6,6 +7,7 @@ import { requireFeature } from "@/server/features/page";
 import { loadProfile } from "@/server/members/roster";
 import { audienceNames, canEdit } from "@/server/profile-fields";
 import { isOn } from "@/server/features/check";
+import { notFoundOrKept } from "@/server/kept-page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
 import { signInEmail } from "../../show-profile";
@@ -24,15 +26,17 @@ export default async function EditProfilePage({
   const viewer = await getRequestViewer();
   if (!viewer || (viewer.memberId !== id && !viewer.managesRoster)) {
     return (
-      <Page title="Edit profile" width="form">
-        <NoPermission />
-      </Page>
+      <KeptPage lost="not-allowed">
+        <Page title="Edit profile" width="form">
+          <NoPermission />
+        </Page>
+      </KeptPage>
     );
   }
   const db = getDb();
   const profile = await loadProfile(db, id, viewer);
   // A removed member's profile can't be edited until they're restored.
-  if (!profile || profile.removed) notFound();
+  if (!profile || profile.removed) return notFoundOrKept();
   const names = await audienceNames(
     db,
     profile.fields.map((f) => ({ ...f, shownTo: f.visibility })),
@@ -54,34 +58,36 @@ export default async function EditProfilePage({
   const stored = (v: string): Choice =>
     v === "private" ? "only-me" : (v as Choice);
   return (
-    <Page title="Edit profile" width="form">
-      <EditProfileForm
-        memberId={profile.id}
-        initials={profile.initials}
-        name={profile.name}
-        photoUrl={profile.photoUrl}
-        firstName={profile.firstName}
-        isSelf={isSelf}
-        signsIn={signIn !== null}
-        changer={changer}
-        preferredFirstName={profile.preferredFirstName ?? ""}
-        fields={profile.fields
-          .filter((f) => f.key !== "name")
-          .map((f) => ({
-            id: f.id,
-            key: f.key,
-            name: f.name,
-            kind: f.kind,
-            options: f.options,
-            value: f.value ?? "",
-            choice: f.choice && stored(f.choice),
-            visibility: stored(f.visibility),
-            whoDecides: f.whoDecides,
-            whoEdits: f.whoEdits,
-            editable: canEdit(f, profile.id, viewer),
-            audienceName: names[f.id],
-          }))}
-      />
-    </Page>
+    <KeptPage>
+      <Page title="Edit profile" width="form">
+        <EditProfileForm
+          memberId={profile.id}
+          initials={profile.initials}
+          name={profile.name}
+          photoUrl={profile.photoUrl}
+          firstName={profile.firstName}
+          isSelf={isSelf}
+          signsIn={signIn !== null}
+          changer={changer}
+          preferredFirstName={profile.preferredFirstName ?? ""}
+          fields={profile.fields
+            .filter((f) => f.key !== "name")
+            .map((f) => ({
+              id: f.id,
+              key: f.key,
+              name: f.name,
+              kind: f.kind,
+              options: f.options,
+              value: f.value ?? "",
+              choice: f.choice && stored(f.choice),
+              visibility: stored(f.visibility),
+              whoDecides: f.whoDecides,
+              whoEdits: f.whoEdits,
+              editable: canEdit(f, profile.id, viewer),
+              audienceName: names[f.id],
+            }))}
+        />
+      </Page>
+    </KeptPage>
   );
 }

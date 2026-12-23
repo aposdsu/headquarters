@@ -18,6 +18,8 @@ import {
   type FieldControlProps,
 } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
 import { saveProfile } from "../../actions";
@@ -120,6 +122,8 @@ export function EditProfileForm({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const focusWrong = useRefusedField();
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave({ record: true });
 
   const setValue = (id: string, value: string) => {
     setValues((v) => ({ ...v, [id]: value }));
@@ -170,6 +174,8 @@ export function EditProfileForm({
         .map((f) => [f.id, choices[f.id]!]),
     );
     setSaving(true);
+    clear();
+    keep();
     try {
       const result = await within15s(
         saveProfile({
@@ -181,10 +187,13 @@ export function EditProfileForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        showLatest();
         router.push(`/members/${memberId}`);
         return;
       }
-      if (result.error === "invalid-input") {
+      if (refuse(result)) {
+        setErrors({});
+      } else if (result.error === "invalid-input") {
         const next = Object.fromEntries(
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]]),
         );
@@ -297,6 +306,8 @@ export function EditProfileForm({
           your changes.
         </p>
       </noscript>
+      <KeptNotice thing="member" busy={saving} />
+      {why}
       <div className="flex flex-col gap-4">
         <PhotoField
           memberId={memberId}

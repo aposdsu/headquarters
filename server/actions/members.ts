@@ -984,7 +984,8 @@ export const saveProfileAnswers = defineAction({
     const fields = new Map((await listProfileFields(tx)).map((f) => [f.id, f]));
     const field = (id: string) => {
       const f = fields.get(id);
-      if (!f) throw new NotFound("That field");
+      // Deleted since the form was opened, so it says so on that field.
+      if (!f) throw new InvalidInput(id, "This field isn't in HQ anymore.");
       return f;
     };
 
