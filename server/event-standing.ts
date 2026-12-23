@@ -23,9 +23,30 @@ export type MemberStanding = {
   full: boolean;
   /** Their place in line, or the spot held for them, while the list moves. */
   waiting: Waiting | null;
+  /** They're in line, and could sign up now without waiting. */
+  roomNow: boolean;
   /** It has a waiting list that people can still join. */
   hasWaitlist: boolean;
 };
+
+/**
+ * Whether the member could sign up right now. The waiting list can pass
+ * someone over while they can't see the event, so they can still be in line
+ * for one with room.
+ */
+export function canSignUpNow(
+  access: Access,
+  event: Parameters<typeof mayJoinEvent>[1] &
+    Parameters<typeof signUpWindow>[0] &
+    Parameters<typeof isFull>[0],
+  at: Date,
+): boolean {
+  return (
+    signUpWindow(event, at).state === "open" &&
+    !isFull(event) &&
+    mayJoinEvent(access, event)
+  );
+}
 
 export function memberStanding(
   access: Access,
@@ -45,6 +66,7 @@ export function memberStanding(
   waitlist: WaitlistEntry[] | null,
   at: Date,
 ): MemberStanding {
+  const waiting = waitlist && waitingOn(event, waitlist, access.memberId, at);
   return {
     cancelled: event.cancelled,
     over: at >= event.ends,
@@ -52,7 +74,8 @@ export function memberStanding(
     signedUp: event.signedUpIds.includes(access.memberId),
     window: signUpWindow(event, at),
     full: isFull(event),
-    waiting: waitlist && waitingOn(event, waitlist, access.memberId, at),
+    waiting,
+    roomNow: waiting?.kind === "waiting" && canSignUpNow(access, event, at),
     hasWaitlist:
       waitlist !== null &&
       !event.cancelled &&
@@ -65,7 +88,8 @@ export type FirstStanding =
   | { is: "cancelled" | "over" | "not-for-you" | "signed-up" | "locked" }
   | { is: "not-open"; opensAt: Date }
   | { is: "held" }
-  | { is: "waiting"; place: number }
+  /** `room` is there when they could sign up now. */
+  | { is: "waiting"; place: number; room?: true }
   | { is: "full"; hasWaitlist: boolean }
   | { is: "can-sign-up" };
 
@@ -80,7 +104,10 @@ export function firstStanding(standing: MemberStanding): FirstStanding {
   if (standing.signedUp) return { is: "signed-up" };
   if (window.state === "locked") return { is: "locked" };
   if (waiting?.kind === "held") return { is: "held" };
-  if (waiting) return { is: "waiting", place: waiting.place };
+  if (waiting) {
+    const room = standing.roomNow || undefined;
+    return { is: "waiting", place: waiting.place, room };
+  }
   if (standing.full) return { is: "full", hasWaitlist: standing.hasWaitlist };
   return { is: "can-sign-up" };
 }
