@@ -1,10 +1,13 @@
+import { APIError, type createAuthMiddleware } from "better-auth/api";
 import { and, eq, ne } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import { sessions } from "./db/schema.ts";
-import { forgetDevices } from "./notifications/devices.ts";
+import { forgetDevices, thisDevice } from "./notifications/devices.ts";
 
 // The one place HQ ends sessions, so everything that has to stop with them
 // always does.
+
+type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
 /** A browser that stays signed in, by its session's id or token, and its own push address. */
 export type KeptBrowser = {
@@ -33,4 +36,40 @@ export async function endSessions(
       ),
     );
   await forgetDevices(tx, accountId, device);
+}
+
+/**
+ * Signs an account out everywhere but in the browser asking, which Better Auth
+ * has just given a new session. Push stops there too when it doesn't say which
+ * device it is.
+ */
+export async function endOtherSessions(
+  db: Database,
+  ctx: HookContext,
+  made: { user: { id: string }; session: { token: string } },
+) {
+  await db.transaction((tx) =>
+    endSessions(tx, made.user.id, {
+      token: made.session.token,
+      device: thisDevice(ctx),
+    }),
+  );
+}
+
+/**
+ * Better Auth's after hook: changing the password signs the other devices out.
+ * Better Auth has deleted their sessions by then, and this stops what goes
+ * with them.
+ */
+export async function endSessionsAfterPasswordChange(
+  db: Database,
+  ctx: HookContext,
+) {
+  if (ctx.path !== "/change-password") return;
+  const { revokeOtherSessions } = (ctx.body ?? {}) as Record<string, unknown>;
+  const made = ctx.context.newSession;
+  // A refused change can still renew the session, which looks like a new one.
+  if (!revokeOtherSessions || !made) return;
+  if (ctx.context.returned instanceof APIError) return;
+  await endOtherSessions(db, ctx, made);
 }

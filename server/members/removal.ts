@@ -21,11 +21,11 @@ import {
   members,
   positionHolders,
   pushSubscriptions,
-  sessions,
   terms,
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { can, type Access } from "../permissions/check.ts";
+import { endSessions } from "../sessions.ts";
 import { statusesNotCarried } from "../term-start.ts";
 import { syncTransitions } from "../transitions.ts";
 import { addressesToStopSharing } from "./addresses.ts";
@@ -97,12 +97,11 @@ export async function removeFromChapter(
     .update(members)
     .set({ removedAt: now(), removedByMemberId: byMemberId })
     .where(eq(members.id, member.id));
+  // By member, so push stops for someone with no account too.
   await tx
     .delete(pushSubscriptions)
     .where(eq(pushSubscriptions.memberId, member.id));
-  if (member.accountId) {
-    await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
-  }
+  if (member.accountId) await endSessions(tx, member.accountId);
   await stopSharingWith(tx, await addressesToStopSharing(tx, member));
 }
 
