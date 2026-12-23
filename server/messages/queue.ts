@@ -4,11 +4,13 @@ import { id, line } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { closeConnections, sendChat, sendMembers } from "./jobs.ts";
 import { messagesService } from "./service.ts";
 
 // What HQ has to tell the messages service, queued with the change itself.
 // A copy of HQ with no service queues nothing. Each job reads the state as it
-// is when it's sent, so nothing here holds a name or a device.
+// is when it's sent, so nothing here holds a name or a device. Each is also
+// tried once as soon as the change commits.
 
 export const MESSAGES_CHAT = "messages-chat";
 export const MESSAGES_MEMBER = "messages-member";
@@ -32,23 +34,36 @@ const queue = async (
   kind: string,
   payload: unknown,
   key: string = crypto.randomUUID(),
+  tryNow?: (db: Database) => Promise<void>,
 ) => {
   if (!messagesService()) return;
-  await queueSideEffect(tx, { key: `${kind}:${key}`, kind, payload });
+  await queueSideEffect(tx, { key: `${kind}:${key}`, kind, payload }, tryNow);
 };
 
-/** Sends a chat's whole state, with the gray lines of this change. */
+/** How long a try waits for the service before it's left to a delivery. */
+export const TRY_MS = 5_000;
+
+/**
+ * Sends a chat's whole state, with the gray lines of this change. `tryNow` is
+ * false for a caller that sends it itself and waits for the answer.
+ */
 export const queueChat = (
   tx: Database,
   chat: { id: string; version: number },
   lines: Line[] = [],
-) =>
-  queue(
+  { tryNow = true } = {},
+) => {
+  const payload = { chatId: chat.id, lines } satisfies z.input<
+    typeof chatPayload
+  >;
+  return queue(
     tx,
     MESSAGES_CHAT,
-    { chatId: chat.id, lines } satisfies z.input<typeof chatPayload>,
+    payload,
     chatKey(chat),
+    tryNow ? (db) => sendChat(db, payload, { timeoutMs: TRY_MS }) : undefined,
   );
+};
 
 const chatKey = (chat: { id: string; version: number }) =>
   `${chat.id}:${chat.version}`;
@@ -69,6 +84,7 @@ export async function queueMembers(
     MESSAGES_MEMBER,
     { memberIds: [...memberIds] } satisfies z.input<typeof memberPayload>,
     key,
+    (db) => sendMembers(db, memberIds, { timeoutMs: TRY_MS }),
   );
 }
 
@@ -79,14 +95,15 @@ export async function queueAccessEnded(
   key?: string,
 ) {
   if (memberIds.length === 0) return;
+  const endedAt = now().getTime();
   await queue(
     tx,
     MESSAGES_ACCESS,
-    {
-      memberIds: [...memberIds],
-      endedAt: now().getTime(),
-    } satisfies z.input<typeof accessPayload>,
+    { memberIds: [...memberIds], endedAt } satisfies z.input<
+      typeof accessPayload
+    >,
     key,
+    () => closeConnections(memberIds, endedAt, { timeoutMs: TRY_MS }),
   );
 }
 

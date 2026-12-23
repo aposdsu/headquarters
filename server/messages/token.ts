@@ -5,10 +5,8 @@ import type { Database } from "../db/index.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { whoMayUse } from "./access.ts";
 import { sendMember } from "./jobs.ts";
+import { TRY_MS } from "./queue.ts";
 import { messagesService } from "./service.ts";
-
-/** How long a browser waits for the service to hear of its member. */
-const TELL_MS = 5_000;
 
 /**
  * What a member's browser connects to the messages service with: where it is,
@@ -33,7 +31,7 @@ export async function messagesToken(
   // The service lets in only someone whose state it has. Sending it each time
   // means nothing that was missed keeps them out, and their name and devices
   // are the newest.
-  const state = await sendMember(db, memberId, { timeoutMs: TELL_MS });
+  const state = await sendMember(db, memberId, { timeoutMs: TRY_MS });
   if (!state?.mayUse) return null;
   return {
     address: service.address,

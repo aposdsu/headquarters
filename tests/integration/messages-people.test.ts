@@ -498,6 +498,30 @@ it("follows a switch changed from the command line, where there's no service to 
   }
 });
 
+it("tells the service as soon as a change is saved, with nothing to deliver it, and leaves the job when that fails", async () => {
+  await switchTo("everyone");
+  await switchTo("everyone", [], "push-notifications");
+  const a = await person();
+  const actor = { memberId: a };
+  const device = (name: string) => ({
+    endpoint: `https://fcm.googleapis.com/${name}`,
+    keys: { p256dh: "key", auth: "auth" },
+  });
+  const held = () => service.held.member(a)?.devices.length;
+  await subscribePush(t.db, actor, device("one"));
+  await vi.waitFor(async () => {
+    expect(held()).toBe(1);
+    expect(await queued("messages-member")).toEqual([]);
+  });
+
+  service.answerCalls("fail");
+  expect((await subscribePush(t.db, actor, device("two"))).ok).toBe(true);
+  expect(await queued("messages-member")).toHaveLength(1);
+  service.answerCalls("answer");
+  await deliver();
+  expect(held()).toBe(2);
+});
+
 it("follows the day a term begins or ends by its dates alone", async () => {
   const c = await chapter();
   const [spring, fall] = [await person(), await person()];

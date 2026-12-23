@@ -17,7 +17,7 @@ import {
   makeChat,
 } from "../messages/chats.ts";
 import { sendChat } from "../messages/jobs.ts";
-import { chatJobKey } from "../messages/queue.ts";
+import { chatJobKey, TRY_MS } from "../messages/queue.ts";
 import { messagesService } from "../messages/service.ts";
 import { defineAction, InvalidInput, NotFound, type Action } from "./define.ts";
 
@@ -39,8 +39,6 @@ const refuse = (why: StartRefusal, words: string) =>
   new InvalidInput(why, words);
 
 const STARTED_AN_HOUR = 20;
-/** How long whoever started a chat waits for the service to have it. */
-const TELL_MS = 5_000;
 
 export type StartedChat = {
   id: string;
@@ -165,7 +163,7 @@ async function tellNow(db: Database, job: string) {
     .where(row);
   if (!queued) return;
   try {
-    await sendChat(db, queued.payload, { timeoutMs: TELL_MS });
+    await sendChat(db, queued.payload, { timeoutMs: TRY_MS });
   } catch {
     // The job is still there, and tries until it works.
     return;

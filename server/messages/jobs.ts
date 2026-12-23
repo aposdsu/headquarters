@@ -63,19 +63,32 @@ export async function sendMember(
   return body;
 }
 
-export const memberJob: Handler = async ({ payload, step, db }) => {
-  const { memberIds } = memberPayload.parse(payload);
-  serviceNow();
+type EachStep = (name: string, fn: () => Promise<void>) => Promise<void>;
+const everyStep: EachStep = (_name, fn) => fn();
+
+/** Sends these members' states, one after another. */
+export async function sendMembers(
+  db: Database,
+  memberIds: readonly string[],
+  { timeoutMs, step = everyStep }: { timeoutMs?: number; step?: EachStep } = {},
+) {
   for (const memberId of new Set(memberIds)) {
     stopIfOutOfTime();
     await step(`member:${memberId}`, async () => {
-      await sendMember(db, memberId);
+      await sendMember(db, memberId, { timeoutMs });
     });
   }
-};
+}
 
-export const accessJob: Handler = async ({ payload, step }) => {
-  const { memberIds, endedAt } = accessPayload.parse(payload);
+export const memberJob: Handler = ({ payload, step, db }) =>
+  sendMembers(db, memberPayload.parse(payload).memberIds, { step });
+
+/** Closes whatever connections these members opened before `endedAt`. */
+export async function closeConnections(
+  memberIds: readonly string[],
+  endedAt: number,
+  { timeoutMs, step = everyStep }: { timeoutMs?: number; step?: EachStep } = {},
+) {
   const service = serviceNow();
   const ids = [...new Set(memberIds)];
   for (let i = 0; i < ids.length; i += LIMITS.membersInACall) {
@@ -83,9 +96,15 @@ export const accessJob: Handler = async ({ payload, step }) => {
     await step(`close:${i}`, async () => {
       await callMessages(service, "close", {
         body: { memberIds: ids.slice(i, i + LIMITS.membersInACall), endedAt },
+        timeoutMs,
       });
     });
   }
+}
+
+export const accessJob: Handler = ({ payload, step }) => {
+  const { memberIds, endedAt } = accessPayload.parse(payload);
+  return closeConnections(memberIds, endedAt, { step });
 };
 
 /** The room photos and files may take, in gigabytes, until the system admin sets it. */

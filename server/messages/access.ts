@@ -133,7 +133,9 @@ export async function tellEveryone(db: Database): Promise<void> {
   if (!messagesService()) return;
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   // One job for all of them, and one a day however often the sweep runs.
-  await queueMembers(db, [...(await whoMayUse(db))], `everyone:${today}`);
+  await db.transaction(async (tx) => {
+    await queueMembers(tx, [...(await whoMayUse(tx))], `everyone:${today}`);
+  });
 }
 
 const compare = (before: ReadonlySet<string>, after: ReadonlySet<string>) => ({
