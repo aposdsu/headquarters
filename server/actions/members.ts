@@ -48,6 +48,7 @@ import {
 import { correctedBy } from "../members/address-check.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
+import { queueMembers, queueResend } from "../messages/queue.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
@@ -772,6 +773,7 @@ export const restoreMember = defineAction({
         member.id,
         input.accountTypeId,
       );
+      await queueResend(tx, [member.id]);
     }
     return {
       id: member.id,
@@ -885,6 +887,9 @@ export const deleteAccount = defineAction({
         deletedByMemberId: actor.memberId,
       })
       .where(eq(members.id, member.id));
+    // Every chat they were in is sent again, without their name.
+    await queueMembers(tx, [member.id]);
+    await queueResend(tx, [member.id], { every: true });
     return { id: member.id, name, changed: true };
   },
   // Only the name: nothing deleted is written down again here.

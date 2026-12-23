@@ -1,5 +1,18 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { waitUntil } from "@vercel/functions";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  is,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
+import { PgTransaction } from "drizzle-orm/pg-core";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
@@ -103,14 +116,24 @@ export function queuedWorkIn(tx: object): boolean {
   return queuedIn.has(tx);
 }
 
+type Try = (db: Database) => Promise<void>;
+// What each transaction queued that's also tried as soon as it commits.
+const triedIn = new WeakMap<object, { key: string; run: Try }[]>();
+
 /**
  * Queue work outside HQ inside the caller's transaction, so it exists only if
  * the change commits. Queueing a key that's already there is ignored; the
  * answer says whether this call queued it.
+ *
+ * `tryNow` is the same work, tried once as soon as the change commits and the
+ * request is answered: for what can't wait for a delivery, and a copy of HQ
+ * with no QStash. The row stays for the next delivery if that fails, so it must
+ * be safe to do twice. Only for a transaction that `deliverQueued` follows.
  */
 export async function queueSideEffect(
   tx: Database,
   work: { key: string; kind: string; payload: unknown },
+  tryNow?: Try,
 ): Promise<boolean> {
   const queued = await tx
     .insert(outbox)
@@ -118,23 +141,89 @@ export async function queueSideEffect(
     .onConflictDoNothing()
     .returning({ id: outbox.id });
   queuedIn.add(tx);
+  if (tryNow && queued.length > 0) {
+    const tries = triedIn.get(tx) ?? [];
+    triedIn.set(tx, [...tries, { key: work.key, run: tryNow }]);
+  }
   return queued.length > 0;
+}
+
+/**
+ * Sends out what a transaction queued, once it has committed. One inside
+ * another (`db` is itself a transaction) isn't saved yet and can still be
+ * undone, so the outer one takes over what it queued: whatever runs an action
+ * inside a transaction has to call this for that transaction too.
+ */
+export async function deliverQueued(db: Database, tx: object): Promise<void> {
+  if (!queuedWorkIn(tx)) return;
+  const tries = triedIn.get(tx);
+  if (is(db, PgTransaction)) {
+    queuedIn.add(db);
+    if (tries) triedIn.set(db, [...(triedIn.get(db) ?? []), ...tries]);
+    return;
+  }
+  // Outside any delivery this was called from, which has rows of its own to time.
+  if (tries) waitUntil(running.exit(() => tryInTurn(db, tries)));
+  await deliverSoon();
+}
+
+/** Failed tries after which the rest are left to a delivery. */
+const TRIES_FAILED = 3;
+
+async function tryInTurn(
+  db: Database,
+  tries: readonly { key: string; run: Try }[],
+): Promise<void> {
+  let failed = 0;
+  for (const { key, run } of tries) {
+    try {
+      await run(db);
+      await db
+        .update(outbox)
+        .set({ doneAt: now() })
+        .where(and(eq(outbox.key, key), isNull(outbox.doneAt)));
+    } catch {
+      // The row is still there, and a delivery reports what keeps failing. One
+      // that's refused doesn't stop the rest, but a service that's down does.
+      if (++failed === TRIES_FAILED) return;
+    }
+  }
 }
 
 /**
  * Ask QStash to call the delivery route now. Called after a commit, so if it
  * fails the change still stands and the work waits for the next delivery or
- * the daily sweep.
+ * the daily sweep. Answers whether QStash took it.
  */
 export async function deliverSoon(
   qstash: QStashClient | null = getQStash(),
-): Promise<void> {
-  if (!qstash) return;
+): Promise<boolean> {
+  if (!qstash) return false;
   try {
     await qstash.publish({ url: appUrl(DELIVER_PATH), body: {} });
+    return true;
   } catch (error) {
     logError("Couldn't ask QStash for a delivery", error);
+    return false;
   }
+}
+
+/**
+ * A transaction outside any action, such as in Better Auth's hooks, or around
+ * several of them. What it queued goes out once it has committed and the request
+ * is answered.
+ */
+export async function transactionThenDeliver<T>(
+  db: Database,
+  work: (tx: Database) => Promise<T>,
+): Promise<T> {
+  let committed: object | undefined;
+  const result = await db.transaction((tx) => {
+    committed = tx;
+    return work(tx);
+  });
+  if (committed) waitUntil(deliverQueued(db, committed));
+  return result;
 }
 
 /**

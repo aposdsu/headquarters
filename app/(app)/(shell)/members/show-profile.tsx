@@ -112,6 +112,9 @@ export async function showProfile(memberId: string | null) {
   return (
     <MemberProfile
       permissionsHref={permissionsHref}
+      canMessage={
+        other && !profile.removed && (await isOn(db, "messages", access))
+      }
       family={
         access && (await isOn(getDb(), "family-tree", access))
           ? ((await profileFamily(getDb(), profile.id, access.memberId)) ??

@@ -4491,7 +4491,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Icons after the name:** `pin`, `bell-off`, `ban` (someone you blocked), `archive`, each with a word for screen readers.
 - **Order:** pinned chats first, then the rest, each with the latest message first. Only a message moves a chat: never a reaction, an edit, a vote, a pin, a new name or someone joining. The list never reorders under a finger.
 - **Time:** "2:14 PM" today, "Yesterday", the weekday within a week ("Sat"), then "Mar 10".
-- **Filters** (buttons, 36px high with a 44px target): All, Unread, Groups, once there are more than 8 chats. Archived joins them while something is archived, with how many are unread. Under Unread, "Mark all read", with Undo; it leaves archived chats alone.
+- **Filters** (buttons, 36px high with a 44px target): All, Unread, Groups, once there are more than 8 chats. Archived joins them while something is archived, with how many are unread. Under Unread, "Mark all read", with Undo; it leaves archived chats alone. Empty: "Nothing unread." and "You aren't in any groups."
 - **Swipes** (phones only): right shows Unread and Pin, left shows Mute and Archive, 76px each. Past 55% of the width, Unread or Archive happens at once. The first is `accent-emphasis`, the rest dark gray. Press and hold on phones and tablets, or the "…" button on desktop, opens the same choices with words, and Delete chat.
 - **Search** filters chats and people as you type. "People" lists members you haven't written to. It finds archived chats too. Nothing: "No chats or people match "{search}"."
 - 30 load at a time as the list scrolls, with two skeleton rows at the bottom.
@@ -4510,7 +4510,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Bubbles:** 19px radius, 6px on the inner corners of a run, 8px 13px padding, 16px text, no border. Yours are `accent-emphasis` with white text on the right, others' `control-hover` on the left, up to 78% of the width and 440px. A side and a fill both say whose it is, and a screen reader hears the name first.
 - **Runs:** messages from one person within 5 minutes sit 2px apart. In a group, the name is above the first and a 30px photo beside the last. Two people with one first name show their full names. Tapping the photo opens that person: Message, View profile, Block, and for group admins Make a group admin and Remove.
 - **Day and time** in the middle after an hour's gap: "Today 2:30 PM", "Fri, Mar 12 4:02 PM". While scrolling, the day floats at the top for a moment.
-- **What happened** is a centred `fg-muted` line: "Hannah Park added Aisha Mohammed", "Grace Liu left", "You named the group Spring formal", "Noah Williams pinned a message", "Noah Williams cancelled the event".
+- **What happened** is a centred `fg-muted` line: "Hannah Park added Aisha Mohammed", "Grace Liu left", "You named the group Spring formal", "Noah Williams pinned a message", "Noah Williams cancelled the event". Also "removed the group's name", "changed the description", "changed the photo", "made Grace Liu a group admin" ("made Grace Liu and Maya Chen group admins"), "Grace Liu is no longer a group admin", "unpinned a message", "let new people see earlier messages", "stopped new people from seeing earlier messages", "changed the event's time" (or "place", or "time and place") and "put the event back on". When HQ did it, or can't say who: "The description was changed", "The event's time changed".
 - **The time of any message:** tapping it on a phone or tablet, with "Options" beside it; swiping the chat left shows them all; pointing at it on desktop.
 - **What a message holds:** words, emoji, photos, files, one link's card, an event or a poll. Line breaks are kept. More than about 900 characters folds, with "Read more". Web addresses open in a new tab, email addresses the email app, and US phone numbers written with spaces, dots, dashes or parentheses the phone app. Nothing else is formatted.
 - **One to three emoji and nothing else** show at 40px with no bubble.
@@ -4528,7 +4528,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - On desktop Enter sends and Shift+Enter starts a new line. On phones and tablets the keyboard's return key starts a new line. On desktop, the up arrow in an empty box edits your last message.
 - **What's above the box** (an edit, a reply, photos, a link's card, an error) never covers the last message: the chat moves up with it.
 - **Commands:** "/" lists `/silent`, `/poll` and `/event`. What follows is kept: "/poll Pizza?" fills in the question. Pressing and holding Send also offers "Send without a notification?", "People see it when they next open HQ. It still shows as unread."
-- **The message shows at once** with "Sending…" under it. After 15 seconds: "Not sent." in `danger-fg` with "Try again" and "Delete", which has Undo. Trying again never sends it twice.
+- **The message shows at once** with "Sending…" under it. After 15 seconds: "Not sent." in `danger-fg` with "Try again" and "Delete", which says "Deleted. It was never sent." with Undo. Trying again never sends it twice.
 - **What was typed is kept** for that chat, with its reply, photos and unfinished edit, until it's sent, the tab closes or the member signs out.
 - **Limits,** above the box in `danger-fg`:
   - "Messages can be up to 2,000 characters. This one is 2,143.", and Send is off.
@@ -4561,12 +4561,14 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - HQ reads the page once, when the link is pasted, and everyone sees that copy, so the other site never learns who looked. HQ keeps no count of which sites are shared.
 
 **Event cards**
-- `plus` › Event, `/event`, or pasting an event's link adds the event: "Share an event" lists upcoming ones, soonest first, with a search. The link itself isn't shown.
-- A bordered card, 300px at most: the title, which opens the event, the date and time, the place (the first and "+1 more"), "14 of 20 spots" or "14 signed up", and what it counts for ("Service · 3 hours"), each with its 16px icon. "Overlaps Study night" in `attention-fg` when it does. No picture: HQ's events have none.
+- `plus` › Event, `/event`, or pasting an event's link adds the event: "Share an event" lists upcoming ones, soonest first, with a search. The link itself isn't shown. Until its title has been read, the one above the box says "Event".
+  - **The list's states:** skeleton rows ("Loading events…" for screen readers); "No upcoming events."; "No upcoming events match "{search}"."; and "Couldn't load the events." with "Try again".
+- A bordered card, 300px at most: the title, which opens the event, the date and time, the place (the first and "+1 more"), "14 of 20 spots" or "14 signed up", and what it counts for ("Service · 3 hours"; several, "Service · 3 hours, Fellowship · 1"), each with its 16px icon. "Overlaps Study night" in `attention-fg` when it does. No picture: HQ's events have none.
 - **At the bottom,** where the member stands: a default "Sign up" button; "You're signed up" with `circle-check` in `success-fg`; "This event is full" with "Join the waiting list"; "A spot is held for you" with "Accept or decline"; "You're 4th in line"; "Sign-ups open Tue, Mar 16 at 5:00 PM"; "Sign-ups are locked"; "Only some people can sign up"; "This event is over"; or a danger "Cancelled" label by the title and no line. When more than one is true, the first of these wins: cancelled, over, only some people (unless they're signed up), not open yet, signed up, locked, held, waiting, full.
 - **Signing up** takes one tap: "Signed up.", with Undo. If the event has a chat, the card then has "Join chat". Nobody is added by signing up, unless they turned on "Join an event's chat when I sign up" (Settings): then it's "Signed up. You're in its chat too." and the card has "Open chat". With no chat it has "View event".
-- It's close to what's true now, not what was true when it was sent, and is read again when it comes on screen if the last reading is 5 minutes old. Signing up always checks again. Failed: the event page's own reason, or "Couldn't sign you up. Check your connection and try again."
-- **An event only some people can see:** the sender is told, "Only some people in this chat can see this event. The others get just the link." Someone who can't see it gets the link, and nothing says why. An event waiting for approval has no card for anyone.
+- It's close to what's true now, not what was true when it was sent, and is read again when it comes on screen if the last reading is 5 minutes old. Signing up always checks again. Failed: the event page's own reason; "You can't sign up for this event right now." when HQ says no without one, and the card is read again; or, with no answer, "Couldn't sign you up. Check your connection and try again."
+- **While it loads,** three skeleton bars in the card's box ("Loading the event…" for screen readers).
+- **An event only some people can see:** the sender is told, "Only some people in this chat can see this event. The others get just the link." When HQ can't tell: "Couldn't check who in this chat can see this event. Anyone who can't gets just the link." Neither stops the message. Someone who can't see it gets the link, and nothing says why. An event waiting for approval has no card for anyone.
 
 **An event's chat**
 - It's made by the switch in the event's form (The create-event form › Event chat), has the event's name, and "View event" on its page. There's no Edit and no Add people. The organiser and chairs are in it from the start, marked "Organiser".
@@ -4618,13 +4620,13 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **New message** (a dialog; a sheet on phones)
 - Search members, over "New group" and everyone from A to Z, with their position or account type. Choosing a person opens the chat at once. Nothing is sent, and they see nothing, until the first message.
-- **New group:** a checkbox on each row, the chosen ones as chips on top, "Group name" (optional, up to 60 characters; its placeholder is the first names), and "Start group", from two people on. The others see the group once someone writes in it.
+- **New group:** a checkbox on each row, the chosen ones as chips on top, "Group name" (optional, up to 60 characters; its placeholder is the first names), and "Start group", from two people on (with one, "Choose at least one more person."). The others see the group once someone writes in it. **Only the members scroll:** the chosen people and the search stay at the top, and the group name and any note stay above the button, so ticking someone never moves the row under a finger and nothing said there scrolls away.
 - **The same people have one chat** (Kingsley, 2026-12-22: "There should never be duplicate chats with the same people in it"). Choosing people who already share one says "You already have a chat with these people", and the button opens it. An event's chat doesn't count.
 - **Everyone in the chapter** is the first row while the whole chapter's chat exists, and opens it.
 - **"New chapter chat"** is under New group for people who can make one (The chapter's chats).
 - **Above the button:** "Maya Chen can't be added to this group.", whatever the reason, so it never says who blocked whom; "A group can have 40 people, you included." when a limit is set, with the other rows off once it's reached. Someone you blocked is off, with "You blocked Maya. Unblock them to add them."
 - **More than 20 new chats in an hour:** "You've started a lot of chats. Wait an hour and try again."
-- Nobody matches: "No members match "{search}"." Failed: the toast "Couldn't start the chat. Try again."
+- Nobody matches: "No members match "{search}"." The members don't load: "Couldn't load the members." with "Try again". Failed: the toast "Couldn't start the chat. Try again."
 
 **A chat's page** (from its header)
 - The photo at 104px, the name, "6 people" or the person's position, the group's description, and "Muted until 4:20 PM". Then Search, Mute ("Muted" while it is), and Profile for one person.
@@ -4717,7 +4719,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **Loading and failing** follow Components › Loading and Error states: 7 skeleton rows for the list, 4 skeleton bubbles for a chat, "Still loading…" after 10 seconds, then "Couldn't load your messages." or "Couldn't load this chat." with "Check your connection." and "Try again". Failed actions use a toast that stays until it's dismissed: "Couldn't delete the message. Try again.", "Couldn't save your change. Try again.", "Couldn't add your reaction. Try again.", "Couldn't save your vote. Try again.", "Couldn't leave the group. Try again.", "Couldn't block Jordan. Try again.", "Couldn't send the report. Try again."
 
 **How it moves** (the exceptions to Motion, because people go in and out of chats all day)
-- A chat, and its page, slide in from the right in 300ms, and follow a finger dragged from the left edge.
+- A chat, and its page, slide in from the right in 300ms, and follow a finger dragged from the left edge, anywhere down it, the header and the box included. What it goes back to shows underneath as it slides. Pinching to zoom still works everywhere.
 - A photo grows from where it was. Your message rises from the box in 240ms. A swiped row or message follows the finger, and the phone gives a short buzz where it takes effect.
 - The three typing dots are the only thing that moves by itself.
 - **Every swipe and press has a button that does the same.** With reduce motion on, nothing slides, grows or fades.
@@ -4727,7 +4729,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Small controls keep a 44px place to tap on phones and tablets: the x on a photo, a chosen person, a reaction, a text button.
 - Opening a chat puts focus in the box on desktop, and on the chat's name on phones, so the keyboard doesn't cover it.
 - Every message's options can be reached with Tab, the arrow keys move through them, and Escape closes them and returns to the message.
-- At 200% text the names get a line of their own. On a phone turned sideways the whole list scrolls.
+- At 200% text the names get a line of their own. When the list would be under 240px at normal text size (480px at 200%), a tablet shows one thing at a time, as a phone does. On a phone turned sideways the whole list scrolls.
 - Without JavaScript the page says "Messages need JavaScript. Turn it on in your browser to read and send them."
 
 **Don't**

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { recordAudit } from "../audit-record.ts";
 import type { Database } from "../db/index.ts";
 import { members, notificationChoices } from "../db/schema.ts";
+import { membersChanged } from "../messages/access.ts";
 import {
   CHANNELS,
   SETTING_IDS,
@@ -61,6 +62,7 @@ export const setNotificationChoice = defineAction({
   feature: "notifications",
   run: async ({ tx, actor, input }) => {
     await save(tx, actor.memberId, input.kind, input.channel, input.on);
+    await membersChanged(tx, [actor.memberId]);
     return { memberId: actor.memberId };
   },
   audit: (_input, { memberId }) =>

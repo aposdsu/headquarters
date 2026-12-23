@@ -1323,6 +1323,9 @@ describe("The stand-in messages service", () => {
     /** Ben is removed, and then the group changes without him. */
     async function changedAfterBenWasRemoved(changes: Partial<ChatState>) {
       const service = await world();
+      // Written in, so it's a chat Ben has on his list and hears about.
+      service.write({ chatId: CHAT, from: ANA, text: "Who's driving?" });
+      await vi.advanceTimersByTimeAsync(MINUTE);
       const ben = await screen(service, BEN);
       const out = person(BEN, "Ben Baker", {
         inChat: false,
@@ -1369,6 +1372,8 @@ describe("The stand-in messages service", () => {
 
     it("Confirm someone who left a group no longer has it on their list", async () => {
       const service = await world();
+      service.write({ chatId: CHAT, from: ANA, text: "Who's driving?" });
+      await vi.advanceTimersByTimeAsync(MINUTE);
       const people = [
         person(ANA, "Ana Able", { isAdmin: true }),
         person(BEN, "Ben Baker", {
@@ -1460,6 +1465,324 @@ describe("The stand-in messages service", () => {
         "chat",
       );
       expect(texts(open.items)).toEqual(["First time", "Welcome back"]);
+    });
+  });
+
+  describe("before anyone has written in a new chat", () => {
+    const ana = person(ANA, "Ana Able", { isAdmin: true });
+    const ben = person(BEN, "Ben Baker");
+    const cal = person(CAL, "Cal Cole");
+
+    type Tab = Awaited<ReturnType<typeof screen>>;
+    const gray = (key: string, more: Record<string, unknown>) =>
+      ({ key, at: Date.now(), byMemberId: ANA, ...more }) as unknown as Line;
+    const linesTo = ({ events }: Tab) =>
+      events.flatMap((e) =>
+        e.type === "message" && e.item.kind === "line" ? [e.item.line] : [],
+      );
+    const changesTo = ({ events }: Tab) =>
+      events.filter((e) => e.type === "changed");
+    const listOf = async (tab: Tab) =>
+      expectEvent(await tab.ask({ type: "list" }), "list");
+    const nothing = {
+      chats: [],
+      more: false,
+      unread: 0,
+      archived: 0,
+      archivedUnread: 0,
+    };
+
+    it.each(["direct", "group"] as const)(
+      "Confirm a new %s chat nobody has written in is on the list of whoever started it, and of nobody else in it",
+      async (kind) => {
+        const service = await world();
+        const starter = await screen(service, ANA);
+        const other = await screen(service, BEN);
+        await putChat(
+          service,
+          chat({
+            version: 2,
+            kind,
+            name: kind === "group" ? "Ride share" : null,
+            startedBy: ANA,
+          }),
+        );
+        await settle();
+        expect(other.events).toEqual([]);
+
+        const mine = await listOf(starter);
+        expect(mine.chats.map((c) => c.chatId)).toEqual([CHAT]);
+        expect(await listOf(other)).toMatchObject(nothing);
+      },
+    );
+
+    it("Confirm only whoever started a new chat is told of it, its new name, its new people and its gray lines", async () => {
+      const service = await world();
+      const starter = await screen(service, ANA);
+      const inIt = await screen(service, BEN);
+      const addedToIt = await screen(service, CAL);
+      const put = (version: number, more: Partial<ChatState>, lines: Line[]) =>
+        putChat(
+          service,
+          chat({ version, startedBy: ANA, ...more }),
+          lines,
+          OTHER_CHAT,
+        );
+      const named = gray("named", { what: "named", value: "Spring formal" });
+      const added = gray("added", { what: "added", memberIds: [CAL] });
+
+      await put(1, {}, []);
+      await put(2, { name: "Spring formal" }, [named]);
+      await put(3, { name: "Spring formal", people: [ana, ben, cal] }, [added]);
+      await settle();
+
+      expect(inIt.events).toEqual([]);
+      expect(addedToIt.events).toEqual([]);
+      expect(linesTo(starter)).toEqual([named, added]);
+      const last = expectEvent(changesTo(starter).at(-1), "changed");
+      expect(last).toMatchObject({
+        chatId: OTHER_CHAT,
+        chat: { name: "Spring formal", size: 3 },
+      });
+      expect(last.people?.map((p) => p.memberId).sort()).toEqual([
+        ANA,
+        BEN,
+        CAL,
+      ]);
+    });
+
+    it("Confirm a new chat whose starter HQ no longer knows is kept from everyone in it", async () => {
+      const service = await world();
+      const first = await screen(service, ANA);
+      const second = await screen(service, BEN);
+      await putChat(service, chat({ version: 2, name: "Spring formal" }), [
+        gray("named", { what: "named", value: "Spring formal" }),
+      ]);
+      await settle();
+
+      for (const tab of [first, second]) {
+        expect(tab.events).toEqual([]);
+        expect(await listOf(tab)).toMatchObject(nothing);
+      }
+    });
+
+    it("Confirm anyone in a new chat can open it and write in it, whether or not they started it", async () => {
+      for (const startedBy of [ANA, undefined]) {
+        const service = await world();
+        await putChat(service, chat({ version: 2, startedBy }));
+        const other = await screen(service, BEN);
+
+        const open = expectEvent(
+          await other.ask({ type: "open", chatId: CHAT }),
+          "chat",
+        );
+        expect(open.chat.chatId).toBe(CHAT);
+        expect(open.items).toEqual([]);
+        // Opening it isn't writing in it, so it stays kept from them.
+        const from = other.events.length;
+        await putChat(
+          service,
+          chat({ version: 3, startedBy, name: "Spring formal" }),
+        );
+        await settle();
+        expect(other.events.slice(from)).toEqual([]);
+        expect(await listOf(other)).toMatchObject(nothing);
+
+        expectEvent(await other.ask(say("Leaving at eight")), "sent");
+        const mine = await listOf(other);
+        expect(mine.chats.map((c) => c.chatId)).toEqual([CHAT]);
+      }
+    });
+
+    it("Confirm the first message brings a new chat to everyone in it, who then have it listed and are told of its changes", async () => {
+      const service = await world();
+      const people = [ana, ben, cal];
+      await putChat(service, chat({ version: 2, startedBy: ANA, people }));
+      const starter = await screen(service, ANA);
+      const writer = await screen(service, BEN);
+      const other = await screen(service, CAL);
+
+      const hello = say("Leaving at eight");
+      expectEvent(await writer.ask(hello), "sent");
+      for (const tab of [starter, other]) {
+        expect(tab.received()).toMatchObject([
+          { id: hello.messageId, from: BEN, text: "Leaving at eight" },
+        ]);
+      }
+      for (const tab of [starter, writer, other]) {
+        const list = await listOf(tab);
+        expect(list.chats.map((c) => c.chatId)).toEqual([CHAT]);
+      }
+
+      const named = gray("named", { what: "named", value: "Spring formal" });
+      await putChat(
+        service,
+        chat({ version: 3, startedBy: ANA, people, name: "Spring formal" }),
+        [named],
+      );
+      await settle();
+      for (const tab of [starter, writer, other]) {
+        expect(changesTo(tab).at(-1)).toMatchObject({
+          chatId: CHAT,
+          chat: { name: "Spring formal" },
+        });
+        expect(linesTo(tab)).toEqual([named]);
+      }
+    });
+
+    it.each([
+      { who: "whoever started it", writer: ANA },
+      { who: "someone else", writer: BEN },
+    ])(
+      "Confirm a first message from $who sends the whole chat, just before it, to each tab of everyone who wasn't told of it",
+      async ({ writer }) => {
+        const service = await world();
+        const people = [ana, ben, cal];
+        await putChat(service, chat({ version: 2, startedBy: ANA, people }));
+        const tabs: { memberId: string; sends: boolean; tab: Tab }[] = [];
+        for (const memberId of [ANA, BEN, CAL]) {
+          for (const first of [true, false]) {
+            tabs.push({
+              memberId,
+              sends: first && memberId === writer,
+              tab: await screen(service, memberId),
+            });
+          }
+        }
+        const sender = tabs.find((t) => t.sends)!.tab;
+        const typesSince = (tab: Tab, from: number) =>
+          tab.events.slice(from).map((e) => e.type);
+
+        const hello = say("Leaving at eight");
+        expectEvent(await sender.ask(hello), "sent");
+
+        for (const { memberId, sends, tab } of tabs) {
+          // Whoever started it has had the chat all along.
+          const isNew = memberId !== ANA;
+          const got = typesSince(tab, 0);
+          if (sends) {
+            expect(got.sort()).toEqual(isNew ? ["changed", "sent"] : ["sent"]);
+          } else {
+            expect(got).toEqual(isNew ? ["changed", "message"] : ["message"]);
+          }
+          if (!isNew) continue;
+          const changed = expectEvent(changesTo(tab)[0], "changed");
+          expect(changed).toMatchObject({
+            chatId: CHAT,
+            messages: [],
+            people: null,
+            chat: {
+              chatId: CHAT,
+              last: { id: hello.messageId },
+              you: { unread: memberId === writer ? 0 : 1 },
+            },
+          });
+          expectToFitTheContract(tab.events);
+          // The whole chat, as their list has it.
+          expect((await listOf(tab)).chats).toEqual([changed.chat]);
+        }
+
+        const before = tabs.map(({ tab }) => tab.events.length);
+        expectEvent(await sender.ask(say("From the north lot")), "sent");
+        tabs.forEach(({ sends, tab }, i) => {
+          expect(typesSince(tab, before[i])).toEqual([
+            sends ? "sent" : "message",
+          ]);
+        });
+      },
+    );
+
+    it("Confirm someone added after the first message, who can't read it, has the chat listed and is told of its changes", async () => {
+      const service = await world();
+      await putChat(service, chat({ version: 2, startedBy: ANA }));
+      const starter = await screen(service, ANA);
+      expectEvent(await starter.ask(say("Before Dee")), "sent");
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      const later = await screen(service, DEE);
+      const people = [
+        ana,
+        ben,
+        person(DEE, "Dee Diaz", {
+          periods: [{ from: Date.now(), until: null }],
+        }),
+      ];
+
+      await putChat(service, chat({ version: 3, startedBy: ANA, people }));
+      await settle();
+      expect(changesTo(later).at(-1)).toMatchObject({ chatId: CHAT });
+      const list = await listOf(later);
+      expect(list.chats.map((c) => c.chatId)).toEqual([CHAT]);
+      const open = expectEvent(
+        await later.ask({ type: "open", chatId: CHAT }),
+        "chat",
+      );
+      expect(open.items).toEqual([]);
+
+      await putChat(
+        service,
+        chat({ version: 4, startedBy: ANA, people, name: "Spring formal" }),
+      );
+      await settle();
+      expect(changesTo(later).at(-1)).toMatchObject({
+        chatId: CHAT,
+        chat: { name: "Spring formal" },
+      });
+    });
+
+    it.each([
+      {
+        what: "an event's chat",
+        more: {
+          kind: "event",
+          event: { kind: "event", id: uid(201) },
+        } satisfies Partial<ChatState>,
+      },
+      {
+        what: "a chapter chat",
+        more: {
+          kind: "chapter",
+          settings: FULL.settings,
+        } satisfies Partial<ChatState>,
+      },
+    ])(
+      "Confirm $what shows to its people before anyone writes in it",
+      async ({ more }) => {
+        const service = await world();
+        const inIt = await screen(service, BEN);
+        const named = gray("named", { what: "named", value: "Ride share" });
+        await putChat(service, chat(more), [named], OTHER_CHAT);
+        await settle();
+
+        expect(changesTo(inIt).at(-1)).toMatchObject({ chatId: OTHER_CHAT });
+        expect(linesTo(inIt)).toEqual([named]);
+        const list = await listOf(inIt);
+        expect(list.chats.map((c) => c.chatId)).toEqual([OTHER_CHAT]);
+      },
+    );
+
+    it("Confirm who started a chat isn't in anything a browser is sent", async () => {
+      // Dee isn't among its people, so her id could only come from there.
+      for (const startedBy of [ANA, DEE]) {
+        const service = await world();
+        await putChat(service, chat({ version: 2, startedBy }));
+        const first = await screen(service, ANA);
+        const second = await screen(service, BEN);
+        expectEvent(await first.ask(say("Leaving at eight")), "sent");
+        await putChat(
+          service,
+          chat({ version: 3, startedBy, name: "Spring formal" }),
+          [gray("named", { what: "named", value: "Spring formal" })],
+        );
+        await settle();
+        for (const tab of [first, second]) {
+          await listOf(tab);
+          await tab.ask({ type: "open", chatId: CHAT });
+          const told = JSON.stringify(tab.events);
+          expect(told).not.toContain("startedBy");
+          expect(told).not.toContain(DEE);
+          expectToFitTheContract(tab.events);
+        }
+      }
     });
   });
 
@@ -1581,6 +1904,7 @@ describe("The stand-in messages service", () => {
 
     it("Confirm a line with a new key is saved even beside an old state, and one sent again isn't doubled", async () => {
       const service = await world();
+      service.write({ chatId: CHAT, from: ANA, text: "Who's driving?" });
       const ben = await screen(service, BEN);
       const added: Line = {
         key: "added",
@@ -1611,7 +1935,11 @@ describe("The stand-in messages service", () => {
         await ben.ask({ type: "open", chatId: CHAT }),
         "chat",
       );
-      expect(open.items).toHaveLength(2);
+      expect(open.items.map((item) => item.kind)).toEqual([
+        "message",
+        "line",
+        "line",
+      ]);
       expectToFitTheContract(ben.events);
     });
 
@@ -1820,6 +2148,8 @@ describe("The messages preference", () => {
     expect(
       await savePreference(db, me, { name: "messages", value }),
     ).toMatchObject({ ok: false, error: "not-found" });
+    expect(await db.select().from(schema.memberPreferences)).toEqual([]);
+    expect(await db.select().from(schema.auditLog)).toEqual([]);
     await db
       .insert(schema.featureSwitches)
       .values({ name: "messages", state: "everyone", changedAt: new Date() });

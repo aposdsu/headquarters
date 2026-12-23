@@ -29,7 +29,8 @@ import {
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
 import type { Feature } from "../features/list.ts";
-import { deliverSoon, queuedWorkIn } from "../jobs/outbox.ts";
+import { deliverQueued } from "../jobs/outbox.ts";
+import { keepingAccessInStep } from "../messages/access.ts";
 
 // Every change in HQ is an action: it checks who is asking,
 // their input and their permission, then does its work and writes one audit
@@ -365,15 +366,26 @@ export function defineSystemAction<S extends z.ZodType, T>(
 /** Step 4 on: the work and its audit entry in one transaction, and its refusals. */
 async function perform<S extends z.ZodType, T>(
   db: Database,
-  spec: Pick<ActionSpec<S, T>, "name" | "audit" | "lastAdminCheck">,
+  spec: Pick<
+    ActionSpec<S, T>,
+    "name" | "audit" | "lastAdminCheck" | "permissionGiversCheck"
+  >,
   actor: AuditActor,
   input: z.output<S>,
-  run: (tx: Database) => Promise<T>,
+  runs: (tx: Database) => Promise<T>,
   guard?: false | ((tx: Database, work: () => Promise<T>) => Promise<T>),
 ): Promise<ActionResult<T>> {
+  // Those two checks mark the work that decides who holds what, and so who has
+  // a feature through a position, a group or a status, or can sign in at all.
+  // Inside the lock they take, so nobody else's change is missed.
+  const run =
+    spec.lastAdminCheck || spec.permissionGiversCheck !== undefined
+      ? (tx: Database) => keepingAccessInStep(tx, () => runs(tx))
+      : runs;
   try {
-    let queued = false;
+    let committed: object | undefined;
     const data = await db.transaction(async (tx) => {
+      committed = tx;
       const work = () =>
         spec.lastAdminCheck
           ? keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
@@ -384,11 +396,10 @@ async function perform<S extends z.ZodType, T>(
       for (const entry of entries) {
         await recordAudit(tx, actor, { action: spec.name, ...entry }, at);
       }
-      queued = queuedWorkIn(tx);
       return result;
     });
     // Work queued in the outbox goes out once the change has committed.
-    if (queued) await deliverSoon();
+    if (committed) await deliverQueued(db, committed);
     return { ok: true, data };
   } catch (error) {
     if (error instanceof NotFound) return { ok: false, error: "not-found" };

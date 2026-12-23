@@ -7,8 +7,9 @@
     "lists": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../../scripts/lists.ts",
     "dev": "pnpm run lists && wrangler dev --env-file example.vars",
     "lint": "node ../../node_modules/eslint/bin/eslint.js .",
-    "typecheck": "pnpm run lists && wrangler types --env-file example.vars && node ../../node_modules/typescript/bin/tsc --noEmit",
+    "typecheck": "pnpm run lists && wrangler types --env-file example.vars && node ../../node_modules/typescript/bin/tsc --noEmit && node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.node.json",
     "test": "pnpm run lists && vitest run",
+    "load": "pnpm run lists && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON load/run.ts",
     "browsers": "pnpm run lists && node ../../node_modules/@playwright/test/cli.js install --only-shell chromium firefox webkit && node ../../node_modules/@playwright/test/cli.js test"
   },
   "devDependencies": {

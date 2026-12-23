@@ -17,6 +17,7 @@ import {
   ListOrdered,
   Mail,
   Megaphone,
+  MessageSquare,
   Network,
   Newspaper,
   ScrollText,
@@ -67,6 +68,7 @@ export const ICONS: Record<MenuIcon, LucideIcon> = {
   shield: Shield,
   "toggle-right": ToggleRight,
   settings: Settings,
+  "message-square": MessageSquare,
 };
 
 const ShellContext = createContext<Shell | null>(null);
