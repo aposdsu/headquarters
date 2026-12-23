@@ -298,8 +298,10 @@ export function MemberRows({
         {others.map((l) => (
           <li key={l.bigId} className={muted}>
             Also {l.official ? "a" : "unofficially a"} little of{" "}
-            {index.people.get(l.bigId)!.name} (
-            {familyName(index.familyOf(l.bigId))}).
+            {index.people.get(l.bigId)!.name}
+            {!index.data.linesOnly &&
+              ` (${familyName(index.familyOf(l.bigId))})`}
+            .
           </li>
         ))}
       </ul>
@@ -321,7 +323,13 @@ export function FamilyLines({
   return (
     <>
       <ListBox
-        label={scope === "none" ? "Lines in No family" : `Lines in the ${name}`}
+        label={
+          index.data.linesOnly
+            ? "Lines"
+            : scope === "none"
+              ? "Lines in No family"
+              : `Lines in the ${name}`
+        }
         count={lines.length}
       >
         {lines.length === 0 && (

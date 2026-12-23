@@ -114,7 +114,8 @@ export async function showProfile(memberId: string | null) {
       permissionsHref={permissionsHref}
       family={
         access && (await isOn(getDb(), "family-tree", access))
-          ? await profileFamily(getDb(), profile.id)
+          ? ((await profileFamily(getDb(), profile.id, access.memberId)) ??
+            undefined)
           : undefined
       }
       forceReset={forceReset}

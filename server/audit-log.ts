@@ -7,6 +7,8 @@ import {
   isNull,
   like,
   lt,
+  ne,
+  notLike,
   or,
   type SQL,
 } from "drizzle-orm";
@@ -16,6 +18,7 @@ import { chapterDayStart } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { auditLog } from "./db/schema.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
+import { familySight } from "./family-sight.ts";
 import { isOn } from "./features/check.ts";
 import { can, loadAccess } from "./permissions/check.ts";
 import {
@@ -101,6 +104,14 @@ export async function listAuditLog(
   const { timeZone } = await getChapterSettings(db);
   const kind = KINDS.find((k) => k.value === q.kind);
   const where: SQL[] = [];
+  // Someone families or lines are hidden from isn't shown changes to them, nor
+  // that there's anything hidden.
+  const sight = await familySight(db, actor.memberId);
+  if (!sight.families) where.push(notLike(auditLog.action, "families.%"));
+  if (!sight.lines) where.push(notLike(auditLog.action, "family-tree.%"));
+  if (!sight.families || !sight.lines) {
+    where.push(ne(auditLog.action, "chapter-settings.set-what-pnms-see"));
+  }
   if (q.personId === SYSTEM_ADMIN) {
     where.push(or(eq(auditLog.actorKind, "system-admin"), legacySystemAdmin)!);
   } else if (q.personId === HQ || q.personId === DEVELOPER) {
