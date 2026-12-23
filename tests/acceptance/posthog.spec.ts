@@ -126,6 +126,10 @@ async function standInForPostHog(page: Page): Promise<string[]> {
         ? {
             supportedCompression: ["gzip-js"],
             hasFeatureFlags: false,
+            // No tap is counted until the answer says whether taps are off, and
+            // what was tapped goes as one text, which the app cleans.
+            autocapture_opt_out: false,
+            elementsChainAsString: true,
             autocaptureExceptions: true,
             // As when PostHog's own settings turn its Logs feature on.
             logs: { captureConsoleLogs: true },

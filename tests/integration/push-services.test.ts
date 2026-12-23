@@ -26,7 +26,12 @@ import {
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const NOW = new Date("2027-02-10T20:00:00Z");
-const later = (ms: number) => pinClock(new Date(NOW.getTime() + ms));
+/** Sets the app's clock, and the computer's, which web-push checks tokens by. */
+function setTime(time: Date) {
+  pinClock(time);
+  vi.setSystemTime(time);
+}
+const later = (ms: number) => setTime(new Date(NOW.getTime() + ms));
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let services: ReturnType<typeof fakePushServices>;
@@ -51,7 +56,8 @@ function signWith(pair: { publicKey: string; privateKey: string }) {
 
 beforeEach(async () => {
   t = await createTestDb();
-  pinClock(NOW);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  setTime(NOW);
   // A new pair each time, so no test finds another's token.
   keys = generateVAPIDKeys();
   signWith(keys);
@@ -132,9 +138,7 @@ const tokensAt = (service: string) =>
   ).size;
 
 it("uses one signed token for each push service for hours, and none that lasts 24", async () => {
-  // Made by the real time, which is what the services check it against.
-  const at = (time: string) => vi.setSystemTime(new Date(time));
-  vi.useFakeTimers({ toFake: ["Date"] });
+  const at = (time: string) => setTime(new Date(time));
   at("2027-02-10T20:10:00Z");
   await device("one");
   await device("two");

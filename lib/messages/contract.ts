@@ -101,6 +101,12 @@ const newPoll = z.object({
   many: z.boolean(),
 });
 
+/**
+ * A message. When its chat is the one open in the tab that sends it, that also
+ * marks the chat read up to it, as "read" does. One sent from anywhere else,
+ * such as after waiting offline, leaves what came in meanwhile unread, because
+ * nobody has had that on screen.
+ */
 const send = z
   .object({
     type: z.literal("send"),

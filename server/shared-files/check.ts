@@ -15,7 +15,7 @@ import {
   type LinkedFile,
 } from "../links/check.ts";
 import { takeRead } from "../links/previews.ts";
-import { readableUrl } from "../links/reader.ts";
+import { readableUrl } from "../../lib/links/address.ts";
 import { memberName } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { loadPositionNames } from "../position-names.ts";

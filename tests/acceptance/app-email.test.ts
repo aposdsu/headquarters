@@ -471,7 +471,7 @@ describe("Gmail's daily limit", () => {
       expect(await w.send.emailsSentToday(w.db)).toBe(0);
 
       // Before the next try Gmail isn't asked again.
-      w.clock.pinClock(new Date("2027-02-10T20:14:00Z"));
+      w.clock.pinClock(new Date("2027-02-10T20:13:00Z"));
       await w.deliver();
       expect(asked()).toBe(1);
 

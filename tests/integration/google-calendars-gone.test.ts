@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { eq, ne } from "drizzle-orm";
+import { eq, ne, sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createCalendar, deleteCalendar } from "@/server/actions/calendars.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
@@ -19,6 +19,8 @@ import {
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
+import { shownKinds } from "@/server/notifications/preferences.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import {
   allowMoving,
   createFakeCalendarApi,
@@ -253,6 +255,26 @@ it("makes it again once Google has said so on three days, and tells who manages 
   expect(await told()).toHaveLength(1);
 });
 
+it("has a row in notification settings for who manages calendars, while HQ's Google calendars are on", async () => {
+  const shows = async (memberId: string) =>
+    (await shownKinds(t.db, await loadAccess(t.db, memberId))).includes(
+      "google-calendars-missing",
+    );
+  const officer = await calendarOfficer();
+  const [other] = await t.db
+    .insert(s.members)
+    .values({ firstName: "Noah", lastName: "Kim" })
+    .returning();
+  expect(await shows(officer)).toBe(true);
+  expect(await shows(other!.id)).toBe(false);
+  await t.db
+    .update(s.featureSwitches)
+    .set({ state: "off" })
+    .where(eq(s.featureSwitches.name, "google-calendars"));
+  clearSwitchCache();
+  expect(await shows(officer)).toBe(false);
+});
+
 it("makes it again at once when Google says it was deleted", async () => {
   await calendarsFor("Service", "Leadership");
   instead.set("Service", DELETED);
@@ -358,6 +380,82 @@ it("takes calendars from before HQ kept who made them as made by one account", a
   expect(made).toBe(4);
 });
 
+const makers = async () =>
+  Object.fromEntries(
+    (await t.db.select().from(s.calendars)).map((c) => [
+      c.name,
+      c.googleMadeBy,
+    ]),
+  );
+const forgetMakers = () => t.db.update(s.calendars).set({ googleMadeBy: null });
+
+it("keeps the connected account as the maker of the calendars it owns", async () => {
+  await calendarsFor("Service", "Leadership");
+  await forgetMakers();
+  asReader.add("Leadership");
+  await check(1);
+  expect(await makers()).toEqual({
+    Service: "calendar@example.test",
+    Leadership: null,
+  });
+  asReader.clear();
+  await check(2);
+  expect(await makers()).toEqual({
+    Service: "calendar@example.test",
+    Leadership: "calendar@example.test",
+  });
+});
+
+it("leaves calendars without a maker so while another without one is missing, since only they say it's gone", async () => {
+  await calendarsFor("Service", "Leadership");
+  await forgetMakers();
+  instead.set("Service", NOT_FOUND);
+  for (const n of [1, 2]) await check(n);
+  expect(await makers()).toEqual({ Service: null, Leadership: null });
+  day(3);
+  await checkGoogleCalendars(t.db, deps());
+  instead.clear();
+  await deliver();
+  expect(made).toBe(3);
+  await check(4);
+  expect(await makers()).toEqual({
+    Service: "calendar@example.test",
+    Leadership: "calendar@example.test",
+  });
+});
+
+it("leaves them so while one deleted in HQ without a maker can't be found either", async () => {
+  await deletedWhileMissing();
+  await forgetMakers();
+  await t.db
+    .update(s.outbox)
+    .set({ payload: sql`${s.outbox.payload} - 'googleMadeBy'` })
+    .where(eq(s.outbox.kind, CALENDAR_DELETE_KIND));
+  for (const n of [1, 2]) await check(n);
+  expect(await makers()).toEqual({ Service: null });
+  await sweep(3);
+  expect(await deletesLeft()).toBe(0);
+  await check(4);
+  expect(await makers()).toEqual({ Service: "calendar@example.test" });
+});
+
+it("goes by the new account once calendars are handed over to it", async () => {
+  await calendarsFor("Service", "Leadership");
+  await connect("new@example.test");
+  await check(1);
+  expect(await makers()).toEqual({
+    Service: "new@example.test",
+    Leadership: "new@example.test",
+  });
+  instead.set("Service", NOT_FOUND);
+  for (const n of [2, 3]) await check(n);
+  day(4);
+  await checkGoogleCalendars(t.db, deps());
+  instead.clear();
+  await deliver();
+  expect(made).toBe(3);
+});
+
 /** A calendar for everyone, deleted in HQ while Google can't find it. */
 async function deletedWhileMissing() {
   await calendarsFor("Service");
@@ -390,13 +488,25 @@ it("keeps trying to delete a calendar Google can't find, tells who manages calen
   for (const n of [1, 2]) await sweep(n);
   expect(await deletesLeft()).toBe(1);
   expect(await told()).toEqual([
-    "HQ couldn't delete Rush from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it finds it again. Until then, ask an admin to check in Google Calendar that it's gone.",
+    "HQ couldn't delete Rush from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it turns up again. Until then, ask an admin to look for Rush in Google Calendar, and to delete it there if they find it.",
   ]);
   instead.clear();
   await sweep(3);
   expect(api.calendar("Rush")).toBeUndefined();
   expect(await deletesLeft()).toBe(0);
   expect(await t.db.select().from(s.googleCalendarsMissing)).toEqual([]);
+});
+
+it("tells of one deleted before HQ kept its name with the work", async () => {
+  await deletedWhileMissing();
+  await t.db
+    .update(s.outbox)
+    .set({ payload: sql`${s.outbox.payload} - 'name' - 'googleMadeBy'` })
+    .where(eq(s.outbox.kind, CALENDAR_DELETE_KIND));
+  await sweep(1);
+  expect(await told()).toEqual([
+    "HQ couldn't delete a calendar from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it turns up again. Until then, ask an admin to look for it in Google Calendar, and to delete it there if they find it.",
+  ]);
 });
 
 it("stops trying to delete it once Google has said on three days that it isn't there", async () => {

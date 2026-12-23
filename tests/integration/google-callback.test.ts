@@ -175,7 +175,7 @@ it("leaves the access alone when the connected sending account signs in for the 
 it("leaves the access alone when a connected account reconnects without every permission, and its connection still works", async () => {
   await connect(SENDING);
   const revoked = google({ scope: "openid email" });
-  expect(await comeBack()).toBe("failed");
+  expect(await comeBack()).toBe("missing-permission");
   expect(revoked).toEqual([]);
   expect(await sendEmail()).toEqual({ id: "sent" });
 });
