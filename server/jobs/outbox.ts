@@ -51,6 +51,18 @@ export type Handlers = Record<string, Handler>;
 export class Waiting extends Error {}
 
 /**
+ * Work its service asked to be left until a time. The row is held until then,
+ * so no delivery tries it before, and a delivery is asked for once that's over.
+ */
+export class LeftUntil extends Waiting {
+  readonly until: Date;
+  constructor(until: Date, message: string) {
+    super(message);
+    this.until = until;
+  }
+}
+
+/**
  * Work the service it's for refuses, where asking again soon won't help but
  * another day may. The row is left to the daily sweep at once, and isn't
  * reported as a failure each time.
@@ -279,6 +291,8 @@ export async function transactionThenDeliver<T>(
  * getting something done, and `heldUntil` when the last hold ends of the rows
  * other deliveries have: the caller asks for another delivery for either. One
  * that got nothing done doesn't ask, or it would go on asking all day.
+ * `waits` are the times rows were left until just now, for the caller to ask for
+ * a delivery after each. Later ones that find those rows held don't ask again.
  * `notTaken` says work asked for another delivery and QStash didn't take it.
  */
 export async function processOutbox(
@@ -300,6 +314,7 @@ export async function processOutbox(
   failed: number;
   more?: true;
   heldUntil?: Date;
+  waits?: Date[];
   notTaken?: true;
 }> {
   const until =
@@ -327,6 +342,7 @@ export async function processOutbox(
   let processed = 0;
   let failed = 0;
   let heldUntil: Date | undefined;
+  const waits: Date[] = [];
   const delivery: Delivery = { until, progress: false };
   const rows = inOrder(pending);
   // The first row the time ran out on.
@@ -358,7 +374,15 @@ export async function processOutbox(
         .select({ until: outbox.claimedUntil })
         .from(outbox)
         .where(and(eq(outbox.id, id), isNull(outbox.doneAt)));
-      if (other?.until && (!heldUntil || other.until > heldUntil)) {
+      // One held for longer than a delivery can is waiting for its time, and
+      // the delivery that left it has asked for the next.
+      const isWaiting =
+        other?.until && other.until.getTime() > now().getTime() + CLAIM_MS;
+      if (
+        other?.until &&
+        !isWaiting &&
+        (!heldUntil || other.until > heldUntil)
+      ) {
         heldUntil = other.until;
       }
       continue;
@@ -399,9 +423,11 @@ export async function processOutbox(
       // 500 would only spend QStash's retries.
       if (error instanceof Waiting) {
         if (error instanceof OutOfTime) stoppedAt ??= i;
+        const until = error instanceof LeftUntil ? error.until : null;
+        if (until) waits.push(until);
         await db
           .update(outbox)
-          .set({ lastError: error.message, claimedUntil: null })
+          .set({ lastError: error.message, claimedUntil: until })
           .where(eq(outbox.id, id));
         continue;
       }
@@ -453,7 +479,14 @@ export async function processOutbox(
         ),
       );
   }
-  return { processed, failed, more, heldUntil, notTaken: delivery.notTaken };
+  return {
+    processed,
+    failed,
+    more,
+    heldUntil,
+    ...(waits.length > 0 && { waits }),
+    notTaken: delivery.notTaken,
+  };
 }
 
 async function queueDueJobs(db: Database, forJob?: string): Promise<void> {

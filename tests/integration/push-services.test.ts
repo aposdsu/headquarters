@@ -4,6 +4,7 @@ import { generateVAPIDKeys } from "web-push";
 import { subscribePush } from "@/server/actions/push.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import * as s from "@/server/db/schema.ts";
+import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createPushHandler } from "@/server/notifications/push.ts";
 import { loadPushStatus } from "@/server/notifications/push-refusals.ts";
 import { loadPushSetup } from "@/server/notifications/push-setup.ts";
@@ -364,6 +365,66 @@ it.each([
   ]);
   expect(await devices()).toHaveLength(2);
   expect(await look()).toEqual([]);
+});
+
+it("leaves a push until the time its service asks for, without holding up the member's other devices", async () => {
+  await device("one");
+  await device("two");
+  const notify = async (key: string) =>
+    sendNotification(t.db, {
+      key,
+      memberId: member,
+      category: "events",
+      kind: "event-moved",
+      icon: "clock",
+      text: [{ text: "Beach cleanup moved." }],
+      href: "/events",
+    });
+  const deliver = () =>
+    processOutbox(t.db, {
+      push: createPushHandler(undefined, errors),
+      "notification-email": async () => {},
+    });
+  // Only what's sent here.
+  await t.db.delete(s.outbox);
+  const wait = (after: string) =>
+    services.answers.set("/one", {
+      ...ANSWERS.tooMany,
+      headers: { "retry-after": after },
+    });
+  const inMinutes = (n: number) => new Date(NOW.getTime() + n * MINUTE);
+
+  wait("600");
+  await notify("first");
+  expect(await deliver()).toMatchObject({ failed: 0, waits: [inMinutes(10)] });
+  expect(services.taken.map((p) => p.path)).toEqual(["/two"]);
+
+  // A date is a way to say it too. The first is held, and not asked for again.
+  wait(inMinutes(30).toUTCString());
+  await notify("second");
+  const second = await deliver();
+  expect(second).toMatchObject({ failed: 0, waits: [inMinutes(30)] });
+  expect(second.heldUntil).toBeUndefined();
+  expect(services.asked).toHaveLength(4);
+
+  // Before then nothing is asked again.
+  services.answers.clear();
+  later(3 * MINUTE);
+  expect(await deliver()).toEqual({ processed: 0, failed: 0 });
+  expect(services.asked).toHaveLength(4);
+
+  later(11 * MINUTE);
+  expect(await deliver()).toMatchObject({ processed: 1 });
+  later(31 * MINUTE);
+  expect(await deliver()).toMatchObject({ processed: 1 });
+  // Each device got each once.
+  expect(services.taken.map((p) => p.path).sort()).toEqual([
+    "/one",
+    "/one",
+    "/two",
+    "/two",
+  ]);
+  expect(reported).toEqual([]);
 });
 
 it.each([ANSWERS.tooMany, { status: 500 }, { status: 503 }])(

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
+import { believedWait, retryAfterTime } from "../retry-after.ts";
 import type { Database } from "../db/index.ts";
 import { deliverSoon, Waiting } from "../jobs/outbox.ts";
 import {
@@ -657,30 +658,25 @@ const DetailedAnswer = z.object({
 const detailsOf = (json: unknown) =>
   DetailedAnswer.safeParse(json).data?.error.details ?? [];
 
-/** The longest wait believed: Gmail's limit runs over a day. */
-const LONGEST_WAIT_MS = 24 * 60 * 60 * 1000;
-
 /**
  * When Google says to ask again. Its page says these answers carry a time but
  * not where, so each place its services are known to put one is read: the
  * standard header, the message, and the details.
  */
 function retryTime({ headers, json }: Answer): Date | null {
-  const at = now().getTime();
   const header = headers.get("retry-after") ?? "";
   const message = ErrorAnswer.safeParse(json).data?.error.message ?? "";
   const delay = detailsOf(json).find((d) => d.retryDelay)?.retryDelay ?? "";
-  const times = [
-    /^\d+$/.test(header) ? at + Number(header) * 1000 : Date.parse(header),
+  return believedWait([
+    retryAfterTime(header),
     Date.parse(
       /retry after (\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d))/i.exec(
         message,
       )?.[1] ?? "",
     ),
-    at + Number(/^(\d+(?:\.\d+)?)s$/.exec(delay)?.[1] ?? NaN) * 1000,
-  ];
-  const time = times.find((t) => t > at && t <= at + LONGEST_WAIT_MS);
-  return time === undefined ? null : new Date(time);
+    now().getTime() +
+      Number(/^(\d+(?:\.\d+)?)s$/.exec(delay)?.[1] ?? NaN) * 1000,
+  ]);
 }
 
 const ADDRESS = /[^\s"'<>:,;]+@[^\s"'<>:,;]+/g;

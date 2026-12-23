@@ -108,14 +108,19 @@ export async function jobCallsToday(db: Database): Promise<number> {
 
 /**
  * Asks for a delivery for what this one leaves: at once when it ran out of
- * time or work asked for one in vain, or once another delivery's hold on a row
- * has ended, since one that died never finishes it. False when QStash couldn't
- * be asked.
+ * time or work asked for one in vain, once another delivery's hold on a row
+ * has ended, since one that died never finishes it, or once the time a row was
+ * left until has come. False when QStash couldn't be asked.
  */
 async function askForTheRest(
   qstash: QStashClient,
   after: "delivery" | "sweep",
-  { more, heldUntil, notTaken }: Awaited<ReturnType<typeof processOutbox>>,
+  {
+    more,
+    heldUntil,
+    waits = [],
+    notTaken,
+  }: Awaited<ReturnType<typeof processOutbox>>,
 ): Promise<boolean> {
   try {
     if (more || notTaken) {
@@ -127,7 +132,11 @@ async function askForTheRest(
         deduplicationId: `more-${after}-${Math.floor(now().getTime() / 60_000)}`,
       });
     }
-    if (heldUntil) await askAfter(qstash, heldUntil);
+    const times = heldUntil ? [heldUntil, ...waits] : waits;
+    // Rows left until much the same time go in one delivery.
+    for (const mark of new Set(times.map(markAfter))) {
+      await askAt(qstash, mark);
+    }
     return true;
   } catch (error) {
     logError("Couldn't ask QStash for another delivery", error);
@@ -143,7 +152,8 @@ async function askInCaseThisDies(request: Request, qstash: QStashClient) {
   if (Number(request.headers.get("upstash-retried")) < QSTASH_RETRIES) return;
   try {
     // Every hold it takes ends within two of its own limits.
-    await askAfter(qstash, new Date(now().getTime() + 2 * ROUTE_LIMIT_MS));
+    const at = new Date(now().getTime() + 2 * ROUTE_LIMIT_MS);
+    await askAt(qstash, markAfter(at));
   } catch (error) {
     logError("Couldn't ask QStash for a later delivery", error);
   }
@@ -151,12 +161,15 @@ async function askInCaseThisDies(request: Request, qstash: QStashClient) {
 
 const ASK_EVERY_MS = 5 * 60 * 1000;
 
+/** The next 5-minute mark after `at`. */
+const markAfter = (at: Date) =>
+  (Math.floor(at.getTime() / ASK_EVERY_MS) + 1) * ASK_EVERY_MS;
+
 /**
- * A delivery at the next 5-minute mark after `at`. Deliveries that find the
- * same row held ask for the same one, which QStash sends once.
+ * A delivery at this mark. Deliveries that find the same row held ask for the
+ * same one, which QStash sends once.
  */
-async function askAfter(qstash: QStashClient, at: Date) {
-  const mark = (Math.floor(at.getTime() / ASK_EVERY_MS) + 1) * ASK_EVERY_MS;
+async function askAt(qstash: QStashClient, mark: number) {
   await qstash.publish({
     url: appUrl(DELIVER_PATH),
     body: {},

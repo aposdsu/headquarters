@@ -7,9 +7,14 @@ import type { Database } from "../db/index.ts";
 import { notifications, pushSubscriptions } from "../db/schema.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import { isOn } from "../features/check.ts";
-import { transactionThenDeliver, type Handler } from "../jobs/outbox.ts";
+import {
+  LeftUntil,
+  transactionThenDeliver,
+  type Handler,
+} from "../jobs/outbox.ts";
 import { membersChanged } from "../messages/access.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { believedWait, retryAfterTime } from "../retry-after.ts";
 import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
 import { plainText, pushStep, refusedStep, type TextPart } from "./model.ts";
@@ -173,7 +178,7 @@ export function createPushHandler(
             });
           } catch (error) {
             const refusal = refusalOf(error);
-            if (refusal === null) throw error;
+            if (refusal === null) throw asksToWait(error) ?? error;
             await step(refusedStep(id), async () => {});
             if (refusal === "gone") {
               await db.delete(pushSubscriptions).where(device);
@@ -217,7 +222,13 @@ export function createPushHandler(
         failures.push(error);
       }
     }
-    if (failures.length > 0) throw failures[0];
+    if (failures.length === 0) return;
+    // Nothing is tried again before the last of the times they asked for.
+    const waits = failures.filter((f) => f instanceof LeftUntil);
+    throw (
+      waits.toSorted((a, b) => b.until.getTime() - a.until.getTime())[0] ??
+      failures[0]
+    );
   };
 }
 
@@ -247,6 +258,19 @@ async function pushIsOn(db: Database, memberId: string): Promise<boolean> {
   return (
     (await isOn(db, "notifications", access)) &&
     (await isOn(db, "push-notifications", access))
+  );
+}
+
+/** The wait a push service asks for, when it says it's getting too many or is down. */
+function asksToWait(error: unknown): LeftUntil | null {
+  const { statusCode, headers } = (error ?? {}) as {
+    statusCode?: unknown;
+    headers?: Record<string, string | undefined>;
+  };
+  const until = believedWait([retryAfterTime(headers?.["retry-after"] ?? "")]);
+  return (
+    until &&
+    new LeftUntil(until, `A push service answered ${statusCode}: try later.`)
   );
 }
 
