@@ -566,10 +566,13 @@ it("opens a calendar only once its events have their latest details", async () =
 
 it("doesn't open a calendar while an earlier write to it is still on its way", async () => {
   const board = await calendar("Board", onlyMe());
-  const id = await event(board);
   await settle();
+  // Its first write there names no version for Google to check, so whenever it
+  // lands it replaces what's there.
+  const made = await createEvent(t.db, actor, input(board, "Draft title"));
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const { id } = made.data;
   // Google takes this write and answers only much later.
-  await edit(id, board, "Draft title");
   let landLater: Call["send"] | null = null;
   meddle = ({ method, path, body, send }) => {
     if (landLater || method !== "PUT" || !path.includes("/events/")) return;
@@ -598,6 +601,28 @@ it("doesn't open a calendar while an earlier write to it is still on its way", a
   await settle();
   expect(isPublic("Board")).toBe(true);
   expect(new Set(publicTitles)).toEqual(new Set(["Final title"]));
+});
+
+it("has Google refuse an older write that lands after a newer one", async () => {
+  const board = await calendar("Board", onlyMe());
+  const id = await event(board);
+  await settle();
+  await edit(id, board, "Draft title");
+  let landLater: Call["send"] | null = null;
+  meddle = ({ method, path, send }) => {
+    if (landLater || method !== "PUT" || !path.includes("/events/")) return;
+    landLater = send;
+    throw new DOMException("No answer", "TimeoutError");
+  };
+  await deliver();
+  expect(landLater).not.toBeNull();
+
+  await edit(id, board, "Final title");
+  await settle();
+  expect(titleOf(id)).toBe("Final title");
+  // It was for the version before the final one.
+  expect((await landLater!()).status).toBe(412);
+  expect(titleOf(id)).toBe("Final title");
 });
 
 it("holds the opening for a write that went to the calendar an event is leaving", async () => {
