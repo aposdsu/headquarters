@@ -571,7 +571,7 @@ test("Confirm signing out in one tab closes every tab's connection, clears what 
 
   const one = here.page;
   const two = await here.context.newPage();
-  const tabs = [watch(one), watch(two)];
+  const tabs = [await gate(one), await gate(two)];
   const typed = [
     `Typed in one ${randomUUID()}`,
     `Typed in two ${randomUUID()}`,
@@ -580,13 +580,24 @@ test("Confirm signing out in one tab closes every tab's connection, clears what 
   await box(two, carol.name).fill(typed[1]!);
   await openChat(one, first.id, bob.name);
   await box(one, bob.name).fill(typed[0]!);
-  await one.goto("/");
-  await expect.poll(() => tabs[0]!.open()).toBe(1);
-  expect(tabs[1]!.open()).toBe(1);
+  // To Home inside the app, so the tab keeps the one connection it has.
+  if (isPhone(one)) {
+    await click(one.getByRole("button", { name: /^Back/ }));
+  }
+  await follow(one, "Home");
+  await expect(one).toHaveURL((url) => url.pathname === "/");
+  for (const tab of tabs) {
+    expect(tab.attempts).toHaveLength(1);
+    expect(tab.open()).toBe(1);
+    expect(tab.closedByPage()).toBe(0);
+  }
 
+  // The service closes a signed-out session's connections too. Kept from these
+  // tabs, so that only their own closing counts.
+  for (const tab of tabs) tab.deafen();
   await signOutHere(one, alice.lastName);
   await expect(signInHeading(two)).toBeVisible();
-  for (const tab of tabs) await expect.poll(tab.open).toBe(0);
+  for (const tab of tabs) await expect.poll(tab.closedByPage).toBe(1);
   for (const page of [one, two]) {
     await expectGone(page, typed);
     await expectNotOnScreen(page, [...typed, "Private words from Bob"]);
@@ -622,9 +633,7 @@ async function endedUnderPage(
   const asked = tokens.length;
   line.say({ type: "ended", askAgainAt: Date.now() });
   await line.drop(4001);
-  await advanceUntil(a.page, () =>
-    a.page.getByText(SIGNED_OUT_BAND, { exact: true }).first().isVisible(),
-  );
+  await advanceUntil(a.page, () => shown(a.page, SIGNED_OUT_BAND).isVisible());
   return { alice, bob, chat, a, typed, tokens, asked, line };
 }
 
@@ -704,7 +713,7 @@ test("Confirm a page with the list, the count and a chat has one connection, kep
   const chat = await liveChat(alice, bob);
   await liveChat(alice, carol);
   const a = await browserFor(browser, testInfo, alice);
-  const mine = watch(a.page);
+  const mine = await gate(a.page);
   await openChat(a.page, chat.id, bob.name);
   await switchTo(a.page, carol.name);
   if (isPhone(a.page)) {
@@ -714,7 +723,8 @@ test("Confirm a page with the list, the count and a chat has one connection, kep
   await expect(a.page).toHaveURL(/\/events/);
   await follow(a.page, "Messages");
   await expect(row(a.page, bob.name)).toBeVisible();
-  expect(mine.sockets).toHaveLength(1);
+  expect(mine.attempts).toHaveLength(1);
+  expect(mine.closedByPage()).toBe(0);
   expect(mine.open()).toBe(1);
 });
 
@@ -731,6 +741,9 @@ test("Confirm when someone is back in a chat they were out of, the open chat is 
   await openChat(a.page, chat.id, chat.groupName);
   const b = await browserFor(browser, testInfo, bob);
   await openChat(b.page, chat.id, chat.groupName);
+  // Only whoever started a chat hears of it before anything is written there.
+  await send(a.page, chat.groupName, "Is everyone here?");
+  await expect(said(b.page, "Is everyone here?")).toBeVisible();
 
   await changePeople(chat.id, {
     remove: { memberIds: [bob.id], how: "removed" },
@@ -789,9 +802,9 @@ async function closesAndComesBack(
   await expect(said(kept.page, "After the change")).toBeVisible();
   expect(line.open()).toBe(1);
 
-  await expect(
-    gone.page.getByText(SIGNED_OUT_BAND, { exact: true }).first(),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(shown(gone.page, SIGNED_OUT_BAND)).toBeVisible({
+    timeout: 20_000,
+  });
   expect(other.open()).toBe(0);
   await expect(said(gone.page, "After the change")).toHaveCount(0);
 }
@@ -827,12 +840,17 @@ test("Confirm after confirming a new email this browser waits and connects again
 
 /**
  * Which of HQ's own bars and the menu rail a tap would land on: whichever is
- * drawn, on screen and with nothing over it.
+ * drawn, on screen and with nothing over it. A chat's message box is marked as
+ * a bottom bar too, so the tab bar is found by its name as well.
  */
 const barsInReach = (page: Page) =>
   page.evaluate(() =>
     ["data-app-bar", "data-rail", "data-bottom-bar"].filter((mark) => {
-      const bar = document.querySelector(`[${mark}]`);
+      const bar = document.querySelector(
+        mark === "data-bottom-bar"
+          ? "nav[data-bottom-bar][aria-label='Main pages']"
+          : `[${mark}]`,
+      );
       if (!bar) return false;
       const box = bar.getBoundingClientRect();
       if (!box.width || !box.height) return false;
