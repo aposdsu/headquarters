@@ -16,6 +16,7 @@ import {
   type Column,
   type TableMember,
 } from "@/server/members/table-view";
+import { sentOrHeld } from "../../invitations-go-out";
 import { saveCheckedRows } from "../save-rows";
 import { CellEditor } from "../cell-editor";
 
@@ -60,7 +61,9 @@ export function EditMember({
       const [failed] = result.failed;
       if (failed) return setFailure(failed);
       for (const address of result.invited) {
-        toast.success(`Invitation sent to ${address}.`);
+        toast.success(
+          sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
+        );
       }
       for (const address of result.linked) {
         toast.success(`Link sent to ${address}.`);

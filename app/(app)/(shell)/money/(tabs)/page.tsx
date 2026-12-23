@@ -16,19 +16,19 @@ import { copyableFields } from "@/server/reports";
 import { getRequestAccess } from "@/server/request";
 import { termForToday } from "@/server/terms";
 import { loadWhoOwes } from "@/server/who-owes";
-import { Page } from "../../_shell/page-frame";
-import { NoPermission } from "../settings/frame";
-import { budgetChoices } from "./budgets/choices";
-import { BudgetList } from "./budgets/list";
-import { DuesAndFees } from "./dues-and-fees";
-import { HeaderAction } from "./header-action";
-import { TotalsShapes } from "./loading-shape";
-import { Ledger } from "./ledger";
-import { PeriodTitle } from "./period";
-import { MoneyTabs, type MoneyTab } from "./tabs";
-import { TotalsLayout, TotalsProvider, TotalsToggle } from "./totals";
-import { WhoOwes } from "./who-owes";
-import { NeedsJavaScript } from "./needs-javascript";
+import { Page } from "../../../_shell/page-frame";
+import { NoPermission } from "../../settings/frame";
+import { budgetChoices } from "../budgets/choices";
+import { BudgetList } from "../budgets/list";
+import { DuesAndFees } from "../dues-and-fees";
+import { HeaderAction } from "../header-action";
+import { TotalsShapes } from "../loading-shape";
+import { Ledger } from "../ledger";
+import { PeriodTitle } from "../period";
+import { MoneyTabs, type MoneyTab } from "../tabs";
+import { TotalsLayout, TotalsProvider, TotalsToggle } from "../totals";
+import { WhoOwes } from "../who-owes";
+import { NeedsJavaScript } from "../needs-javascript";
 
 // Money, with the term in the title for every tab: Who owes what and Dues
 // and fees for anyone with "Manage dues and fees", the Ledger for anyone with

@@ -19,7 +19,7 @@ const RECORD = [
   "app/(app)/(shell)/events/form-data.ts › loadFormData",
   "app/(app)/(shell)/groups/[id]/positions/[positionId]/page.tsx › PositionPage",
   "app/(app)/(shell)/groups/assign/page.tsx › AssignPage",
-  "app/(app)/(shell)/money/page.tsx › MoneyPage",
+  "app/(app)/(shell)/money/(tabs)/page.tsx › MoneyPage",
   "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustments",
   "server/actions/check-in.ts › checkInScreen",
   "server/actions/events.ts › describeEventCancel",

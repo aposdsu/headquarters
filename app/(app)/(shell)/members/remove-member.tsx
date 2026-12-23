@@ -3,7 +3,7 @@
 import {
   Briefcase,
   Calendar,
-  CalendarX2,
+  CalendarX,
   ListChecks,
   MapPin,
   Undo2,
@@ -263,7 +263,7 @@ export function ChangesBox({
 /** A facts row for each thing removing them ends, and what they still owe. */
 function Changes({ impact }: { impact: RemovalImpact }) {
   const { positions, events, tasks } = removalLines(impact);
-  const keeps = keepsCalendarsLine(impact.keepsCalendars);
+  const keeps = keepsCalendarsLine(impact.keepsCalendars, "remove them");
   const owed = typeof impact.owedCents === "number" ? impact.owedCents : null;
   return (
     <ul className="divide-y divide-border-muted">
@@ -282,12 +282,11 @@ function Changes({ impact }: { impact: RemovalImpact }) {
           detail="Leaves Who owes what. It comes back if they're restored."
         />
       )}
-      {/* Placeholder copy, not yet worded by the designer. */}
       {impact.losesCalendars && (
         <Change
-          icon={CalendarX2}
-          title="Google stops sharing the chapter's calendars with them"
-          detail="Restoring them doesn't share them again."
+          icon={CalendarX}
+          title="Loses the Google calendars shared with them"
+          detail="If they're restored, someone has to share them again."
         />
       )}
       {keeps && <Change icon={Calendar} {...keeps} />}

@@ -43,6 +43,116 @@ type Part = {
   approvedAt: Date | null;
 };
 
+const PART = {
+  id: events.id,
+  linkId: events.linkId,
+  endsAt: events.endsAt,
+  closedAt: events.closedAt,
+  approvedAt: events.closeApprovedAt,
+};
+
+const key = (r: { eventId: string; memberId: string }) =>
+  `${r.eventId}:${r.memberId}`;
+
+/**
+ * Who is signed up for these events, what closers have decided about those on
+ * their closing lists, and whether a member missed one.
+ */
+async function whoWasThere(
+  db: Database,
+  ids: readonly string[],
+  memberIds?: readonly string[],
+) {
+  const at = now();
+  const only = (memberId: AnyPgColumn) =>
+    memberIds ? inArray(memberId, [...memberIds]) : undefined;
+  const signUps = await db
+    .select({ eventId: eventSignUps.eventId, memberId: eventSignUps.memberId })
+    .from(eventSignUps)
+    .where(
+      and(
+        inArray(eventSignUps.eventId, [...ids]),
+        isNull(eventSignUps.cancelledAt),
+        only(eventSignUps.memberId),
+      ),
+    );
+  // Closing lists these too, signed up or not.
+  const checkIns = await db
+    .select({
+      eventId: eventCheckIns.eventId,
+      memberId: eventCheckIns.memberId,
+    })
+    .from(eventCheckIns)
+    .where(
+      and(
+        inArray(eventCheckIns.eventId, [...ids]),
+        only(eventCheckIns.memberId),
+      ),
+    );
+  const chairs = (await getChapterSettings(db)).chairCredit
+    ? await db
+        .select({
+          eventId: eventChairCredits.eventId,
+          memberId: eventChairCredits.memberId,
+        })
+        .from(eventChairCredits)
+        .where(
+          and(
+            inArray(eventChairCredits.eventId, [...ids]),
+            only(eventChairCredits.memberId),
+          ),
+        )
+    : [];
+  const decisions = await db
+    .select()
+    .from(eventAttendanceDecisions)
+    .where(
+      and(
+        inArray(eventAttendanceDecisions.eventId, [...ids]),
+        only(eventAttendanceDecisions.memberId),
+      ),
+    );
+  const listed = new Set([...signUps, ...checkIns, ...chairs].map(key));
+  // Closing counts only the decisions on people still on its list.
+  const decided = new Map(
+    decisions.filter((d) => listed.has(key(d))).map((d) => [key(d), d]),
+  );
+
+  /** They weren't at a part, so the set gives them nothing. */
+  const missed = (p: Part, memberId: string) => {
+    const spot = key({ eventId: p.id, memberId });
+    if (!p.closedAt) return p.endsAt <= at && !listed.has(spot);
+    const decision = decided.get(spot)?.decision;
+    return decision !== "approved" && decision !== "excused";
+  };
+  return { signUps, decided, missed };
+}
+
+/**
+ * The linked sets among these that can't give a member credit any more,
+ * because they missed a part: a closer turned them down, or a part is over
+ * and they were never on its list.
+ */
+export async function setsMissed(
+  db: Database,
+  memberId: string,
+  linkIds: readonly string[],
+): Promise<Set<string>> {
+  if (linkIds.length === 0) return new Set();
+  const parts = await db
+    .select(PART)
+    .from(events)
+    .where(and(inArray(events.linkId, [...linkIds]), countsTowardProgress));
+  const { missed } = await whoWasThere(
+    db,
+    parts.map((p) => p.id),
+    [memberId],
+  );
+  return new Set(
+    parts.flatMap((p) => (p.linkId && missed(p, memberId) ? p.linkId : [])),
+  );
+}
+
 /**
  * What's uncounted for each member on each requirement, as a lookup, for
  * these members or everyone: a fixed number of queries however many
@@ -60,16 +170,9 @@ export async function uncountedCredit(
   if (requirementIds.length === 0) return lookup;
 
   const at = now();
-  const part = {
-    id: events.id,
-    linkId: events.linkId,
-    endsAt: events.endsAt,
-    closedAt: events.closedAt,
-    approvedAt: events.closeApprovedAt,
-  };
   const lines = await db
     .select({
-      ...part,
+      ...PART,
       kind: eventCredits.kind,
       position: eventCredits.position,
       requirementId: eventCredits.requirementId,
@@ -96,7 +199,7 @@ export async function uncountedCredit(
   const linkIds = [...new Set(lines.flatMap((l) => l.linkId ?? []))];
   const linked: Part[] = linkIds.length
     ? await db
-        .select(part)
+        .select(PART)
         .from(events)
         .where(and(inArray(events.linkId, linkIds), countsTowardProgress))
     : [];
@@ -111,66 +214,7 @@ export async function uncountedCredit(
   }
   const ids = [...new Set([...own.keys(), ...linked.map((p) => p.id)])];
 
-  const only = (memberId: AnyPgColumn) =>
-    memberIds ? inArray(memberId, [...memberIds]) : undefined;
-  const signUps = await db
-    .select({ eventId: eventSignUps.eventId, memberId: eventSignUps.memberId })
-    .from(eventSignUps)
-    .where(
-      and(
-        inArray(eventSignUps.eventId, ids),
-        isNull(eventSignUps.cancelledAt),
-        only(eventSignUps.memberId),
-      ),
-    );
-  // Closing lists these too, signed up or not.
-  const checkIns = await db
-    .select({
-      eventId: eventCheckIns.eventId,
-      memberId: eventCheckIns.memberId,
-    })
-    .from(eventCheckIns)
-    .where(
-      and(inArray(eventCheckIns.eventId, ids), only(eventCheckIns.memberId)),
-    );
-  const chairs = (await getChapterSettings(db)).chairCredit
-    ? await db
-        .select({
-          eventId: eventChairCredits.eventId,
-          memberId: eventChairCredits.memberId,
-        })
-        .from(eventChairCredits)
-        .where(
-          and(
-            inArray(eventChairCredits.eventId, ids),
-            only(eventChairCredits.memberId),
-          ),
-        )
-    : [];
-  const decisions = await db
-    .select()
-    .from(eventAttendanceDecisions)
-    .where(
-      and(
-        inArray(eventAttendanceDecisions.eventId, ids),
-        only(eventAttendanceDecisions.memberId),
-      ),
-    );
-  const key = (r: { eventId: string; memberId: string }) =>
-    `${r.eventId}:${r.memberId}`;
-  const listed = new Set([...signUps, ...checkIns, ...chairs].map(key));
-  // Closing counts only the decisions on people still on its list.
-  const decided = new Map(
-    decisions.filter((d) => listed.has(key(d))).map((d) => [key(d), d]),
-  );
-
-  /** They weren't at a part, so the set gives them nothing. */
-  const missed = (p: Part, memberId: string) => {
-    const spot = key({ eventId: p.id, memberId });
-    if (!p.closedAt) return p.endsAt <= at && !listed.has(spot);
-    const decision = decided.get(spot)?.decision;
-    return decision !== "approved" && decision !== "excused";
-  };
+  const { signUps, decided, missed } = await whoWasThere(db, ids, memberIds);
   const add = (
     memberId: string,
     e: Part,

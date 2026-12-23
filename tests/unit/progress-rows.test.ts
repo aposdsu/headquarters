@@ -137,10 +137,10 @@ describe("what counts while hand credit is blocked", () => {
 
   it("says credit already added by hand still counts, up to the cap", () => {
     expect(line({ hasHandCredit: true, cap: 5 * H })).toBe(
-      "Events only. Credit already added by hand counts up to 5h.",
+      "Counts: events that give Service credit. What officers added by hand before still counts, up to 5h.",
     );
     expect(line({ hasHandCredit: true })).toBe(
-      "Events only. Credit already added by hand still counts.",
+      "Counts: events that give Service credit. What officers added by hand before still counts.",
     );
   });
 

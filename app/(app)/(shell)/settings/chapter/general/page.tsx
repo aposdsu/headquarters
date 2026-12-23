@@ -33,11 +33,13 @@ export default async function GeneralPage() {
     <GeneralForm
       saved={{
         name: settings.name,
+        contactEmail: settings.contactEmail ?? "",
         timeZone: settings.timeZone,
         color: settings.color,
         workspaceDomain: domain ?? "",
         progressSoFar: settings.progressSoFar,
       }}
+      sendingEmail={settings.sendingEmail}
       requirements={requirements}
       accountsOnDomain={accounts?.count ?? 0}
       logoUrl={await chapterLogoUrl(settings.logoFileKey)}
