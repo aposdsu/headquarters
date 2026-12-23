@@ -31,7 +31,6 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   accountTypes,
-  featureSwitches,
   grants,
   groups,
   memberAccountTypes,
@@ -48,7 +47,6 @@ import {
   termStarts,
 } from "./db/schema.ts";
 import { followAccountTypes } from "./dues-tasks.ts";
-import { defaultState, forcedSwitch } from "./features/check.ts";
 import { getGraduationOrder } from "./graduation.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import type { Handlers } from "./jobs/outbox.ts";
@@ -56,7 +54,12 @@ import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
 import { lockMembers } from "./members/lock.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
-import { rememberTerm, termToCopy, waitingToStart } from "./term-source.ts";
+import {
+  rememberTerm,
+  switchedOn,
+  termToCopy,
+  waitingToStart,
+} from "./term-source.ts";
 import { termIncludingToday } from "./terms.ts";
 
 // Starting a term. Statuses, positions, given roles and requirements are kept
@@ -70,28 +73,12 @@ import { termIncludingToday } from "./terms.ts";
 // then, or that they chose to leave, is left alone for good, whatever its
 // dates, mark or holders become.
 
-const FEATURE = "start-a-term";
 const KIND = "term-start";
 
 export type Term = typeof terms.$inferSelect;
 export type Because = NonNullable<
   (typeof termStarts.$inferSelect)["carriedBecause"]
 >;
-
-/**
- * Whether HQ starts terms by itself. It has to be on for everyone, because a
- * job has no member to check. Read each time, not from the list each server
- * keeps for a minute, so turning it off stops it at once.
- */
-async function switchedOn(db: Database): Promise<boolean> {
-  const forced = forcedSwitch(FEATURE);
-  if (forced !== null) return forced;
-  const [row] = await db
-    .select({ state: featureSwitches.state })
-    .from(featureSwitches)
-    .where(eq(featureSwitches.name, FEATURE));
-  return (row?.state ?? defaultState()) === "everyone";
-}
 
 /** 11:45 pm on the day before its first day, in the chapter's time zone. */
 const nightBefore = (term: Pick<Term, "startsOn">, timeZone: string) =>
@@ -178,8 +165,10 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
     const settledAt = start?.settledAt ?? null;
     const because = ((): LeftAlone | null => {
       if (start?.leftAloneBecause) return start.leftAloneBecause;
-      if (settledAt) return daysAway <= 0 ? "began-while-off" : null;
+      const ran = last?.id === term.id;
+      if (settledAt) return daysAway <= 0 || ran ? "began-while-off" : null;
       if (daysAway <= 0 || term.isCurrent) return "under-way";
+      if (ran) return "began-while-off";
       return i === 0 && !last ? "first" : null;
     })();
     // One still ahead runs before this one does.
@@ -486,6 +475,22 @@ async function keepDecided(
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+type Copied = Awaited<ReturnType<typeof termToCopy>>;
+
+/** Why there's nothing to carry over to a term, or null when there is. */
+function whyAlone(termId: string, from: Copied): LeftAlone | null {
+  if (!from) return "first";
+  if (from === "deleted") return "source-deleted";
+  // It ran already, filled in by hand, and was then moved ahead.
+  return from.id === termId ? "began-while-off" : null;
+}
+
+const canCopy = (
+  termId: string,
+  from: Copied,
+): from is Exclude<Copied, "deleted" | undefined> =>
+  whyAlone(termId, from) === null;
+
 /**
  * Starts a term, once, if its night has come or someone made it current:
  * carries last term's records over and marks it current. Its dates are read
@@ -518,11 +523,12 @@ async function startTerm(
   if (because !== "made-current" && !(await isDue(tx, term))) return;
   await rememberTerm(tx);
   const from = await termToCopy(tx);
-  if (!from) return;
-  if (from === "deleted") {
+  if (!canCopy(termId, from)) {
+    // Until its night comes, another term can still run before it.
+    if (!(await isDue(tx, term))) return;
     await tx
       .update(termStarts)
-      .set({ leftAloneBecause: "source-deleted" })
+      .set({ leftAloneBecause: whyAlone(termId, from) })
       .where(eq(termStarts.termId, termId));
     return timeStart(tx, termId, null);
   }
@@ -599,7 +605,7 @@ async function carryRequirementsEarly(
     .where(eq(termStarts.termId, term.id))
     .for("update");
   const from = await termToCopy(tx);
-  if (start.requirementsCarriedAt || !from || from === "deleted") return;
+  if (start.requirementsCarriedAt || !canCopy(term.id, from)) return;
   const at = now();
   const audit = await carryRequirements(
     tx,

@@ -7,6 +7,7 @@ import {
   changeTermDates,
   createTerm,
   deleteTerm,
+  updateTerm,
 } from "@/server/actions/terms.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
@@ -176,6 +177,20 @@ const changesPermissions = async (memberId: string) =>
 const headGives = (termId: string) =>
   t.db.insert(grants).values({ roleId: w.giving, termId, positionId: w.head });
 
+const turn = (state: "off" | "everyone") =>
+  t.db
+    .update(featureSwitches)
+    .set({ state })
+    .where(eq(featureSwitches.name, "start-a-term"));
+/** HQ is to carry this one over, and hasn't. */
+const notStarted = (termId: string) =>
+  t.db
+    .update(termStarts)
+    .set({ carriedAt: null, fromTermId: null })
+    .where(eq(termStarts.termId, termId));
+const remember = (termId: string) =>
+  t.db.insert(chapterSettings).values({ name: "lastTerm", value: termId });
+
 describe("The term a new one carries over", () => {
   const BEFORE_OLD: Dates = ["2026-01-20", "2026-05-15"];
   for (const [what, next, to] of [
@@ -280,14 +295,68 @@ describe("The term a new one carries over", () => {
     expect(await addHolders(t.db, w.admin, named)).toMatchObject(ok);
   });
 
+  it("is one filled in by hand while HQ started none", async () => {
+    await notStarted(w.spring);
+    await remember(w.old);
+    await turn("off");
+    await morning("2027-02-11");
+    pinClock(new Date("2027-06-01T20:00:00Z"));
+    await turn("everyone");
+    const id = await add("Next", FALL, w.admin);
+    await morning(FALL[0]);
+    expect(await startOf(id)).toMatchObject({ fromTermId: w.spring });
+    expect(await changesPermissions(w.lou)).toBe(false);
+  });
+
+  it("is never the new one itself, when it ran by hand and was moved ahead", async () => {
+    await notStarted(w.spring);
+    await turn("off");
+    await morning("2027-02-11");
+    await move(w.spring, FALL, w.admin);
+    await turn("everyone");
+    await morning(FALL[0]);
+    expect(await startOf(w.spring)).toMatchObject({
+      leftAloneBecause: "began-while-off",
+      carriedAt: null,
+    });
+  });
+
+  it("is one that had nothing to carry over and was filled in by hand", async () => {
+    await notStarted(w.spring);
+    await t.db.delete(positionHolders);
+    await t.db.delete(grants);
+    await morning("2027-02-11");
+    expect(await startOf(w.spring)).toMatchObject({
+      leftAloneBecause: "first",
+      carriedAt: null,
+    });
+    await headGives(w.spring);
+    const id = await add("Next", FALL, w.admin);
+    await morning(FALL[0]);
+    expect(await startOf(id)).toMatchObject({ fromTermId: w.spring });
+  });
+
+  it("isn't given up on when a term with nothing to carry over is made current early", async () => {
+    await t.db.delete(positionHolders);
+    await t.db.delete(grants);
+    pinClock(new Date("2027-06-01T20:00:00Z"));
+    const id = await add("Next", FALL, w.admin);
+    expect(
+      await updateTerm(t.db, w.admin, {
+        termId: id,
+        isCurrent: true,
+        replaces: w.spring,
+      }),
+    ).toMatchObject(ok);
+    expect(await startOf(id)).toMatchObject({
+      leftAloneBecause: null,
+      carriedAt: null,
+    });
+  });
+
   it("isn't an empty one that was added by mistake and deleted", async () => {
     await morning("2027-02-10");
     await move(w.spring, ["2027-01-19", "2027-02-10"], w.admin);
-    const turn = (state: "off" | "everyone") =>
-      t.db
-        .update(featureSwitches)
-        .set({ state })
-        .where(eq(featureSwitches.name, "start-a-term"));
     await turn("off");
     pinClock(new Date("2027-02-12T20:00:00Z"));
     const mistake = await add("Oops", ["2027-02-12", "2027-02-20"], w.admin);
