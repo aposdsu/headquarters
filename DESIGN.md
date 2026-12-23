@@ -2258,6 +2258,11 @@ Where HQ already knows (the only admin's row on the Admins tab), it says so befo
   - an incoming holder's tick finishes the hand-over on its own, so nobody reads "Waiting for…" an outgoing holder, and the success flash is "Hand-over done. Grace Liu has Treasurer's permissions now.";
   - admins and the executive board can still complete it for them: "Complete the hand-over without Grace Liu?", "Grace Liu gets Treasurer's permissions now, before Fall 2027 starts. Nobody loses theirs. This is recorded in the audit log.", with no warning about outgoing holders;
   - if the term ends first: "Spring 2027 ended before the hand-over was done. Grace Liu's permissions start on Aug 24."
+- **When the last outgoing holder has already gone** (taken off the position, or out of the chapter, before an incoming holder ticked): there's no outgoing side, as above, but whoever left still knows the account's password. So the account box keeps its title, its info flash, its four steps and their count ("Finish the account steps first.", "2 of 4 account steps done"), without naming who left:
+  - "Change the backup phone number" as it is; "Change the backup email" · "Use your own email.";
+  - "Turn on 2-Step Verification on your phone" · "Remove the phone of anyone who no longer holds Treasurer, and leave Ethan Nguyen's.";
+  - "Change the password" · "Then anyone who no longer holds Treasurer can't sign in. Give the new one to Ethan Nguyen, in person." Someone always holds it in both terms here: with nobody left in it, there's no hand-over;
+  - Complete it for them asks as when nobody leaves, and keeps the attention flash while steps are left: "The account steps aren't all done, so someone who no longer holds Treasurer may still be able to sign in to treasurer@aposdsu.org."
 
 **Phones, tablets and desktop.** Every page above follows its pattern's rules (list, detail, form, confirmation) with nothing extra. Two notes:
 - **Position page on desktop:** main column with the five boxes, the right column with the facts box and secondary actions only.
