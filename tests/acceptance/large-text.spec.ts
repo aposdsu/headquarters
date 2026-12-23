@@ -15,7 +15,13 @@ import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
-import { makePublisher, makeWriter, openFeed, seedPost } from "./blog-helpers";
+import {
+  makePublisher,
+  makeWriter,
+  openFeed,
+  searchPosts,
+  seedPost,
+} from "./blog-helpers";
 import { endedEvent, officer } from "./closing-helpers";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { execMemberId } from "./events-helpers";
@@ -2638,7 +2644,79 @@ test("Confirm a tablet's blog card keeps its words at least 200px wide and clear
   expect
     .soft(overlaps(words, await boxOf(cover)), "the cover covers the words")
     .toBe(false);
+
+  await expectAtLeast(searchPosts(page), 160, "the search box");
+  const tools = await feedTools(page);
+  expect.soft(overlapping(tools), "search, Filter and Sort").toEqual([]);
+  const list = await boxOf(card);
+  for (const [name, at] of tools) {
+    expect
+      .soft(at.right, `${name} ends inside the post list`)
+      .toBeLessThanOrEqual(list.right + 1);
+  }
   await expectOnPage(page, "blog card");
+});
+
+/** The feed's search box, Filter and Sort, each with its box. */
+async function feedTools(page: Page): Promise<[name: string, rect: Rect][]> {
+  const filter = main(page).getByRole("button", { name: /^Filter/ });
+  const sort = main(page).getByRole("button", { name: /^Sort/ });
+  return [
+    ["search", await boxOf(searchPosts(page))],
+    ["Filter", await boxOf(filter)],
+    ["Sort", await boxOf(sort)],
+  ];
+}
+
+test("Confirm the blog's search, Filter and Sort sit on one line in that order at normal size, with and without a filter on", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  test.skip(!switchOn("blog"), "The blog is switched off in this run");
+  test.setTimeout(120_000);
+  await signIn(context, SEEDED.admin);
+
+  for (const width of [320, 390, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const address of ["/blog", "/blog?readers=public"]) {
+      const where = `${address} at ${width}px`;
+      await page.goto(address);
+      // From a tablet up, Sort says its order in words once the page knows its width.
+      await expect(
+        main(page).getByRole("button", { name: /^Sort/ }),
+      ).toHaveAccessibleName(width < 768 ? "Sort, Newest" : "Sort: Newest");
+      if (address !== "/blog") {
+        await expect(
+          main(page).getByRole("button", { name: /^Filter/ }),
+        ).toContainText("1");
+      }
+      const [search, filter, sort] = (await feedTools(page)).map(
+        ([, at]) => at,
+      );
+      for (const [name, at] of [
+        ["Filter", filter!],
+        ["Sort", sort!],
+      ] as const) {
+        expect
+          .soft(
+            Math.abs(middle(at) - middle(search!)),
+            `${where}: ${name} is on the search box's line`,
+          )
+          .toBeLessThanOrEqual(1);
+      }
+      expect
+        .soft(filter!.left, `${where}: Filter is after search`)
+        .toBeGreaterThanOrEqual(search!.right - 1);
+      expect
+        .soft(sort!.left, `${where}: Sort is after Filter`)
+        .toBeGreaterThanOrEqual(filter!.right - 1);
+      expect
+        .soft(sort!.right, `${where}: Sort is inside the window`)
+        .toBeLessThanOrEqual(width + 1);
+    }
+  }
+  await shot(page, testInfo, "blog-tools-1280");
 });
 
 test("Confirm a tablet's subscribed calendar shows each of its details at least 200px wide with the page's text at 200%", async ({
@@ -2839,7 +2917,13 @@ test("Confirm on a tablet at 200% New account type fits the page, Add subscribed
   expect(made.ok).toBe(true);
   await signIn(context, SEEDED.admin);
   await page.setViewportSize(TABLET);
-  const window = { left: 0, top: -10_000, right: TABLET.width, bottom: 10_000 };
+  // Only the sides count: a long list above can put a control any distance down.
+  const sides = {
+    left: 0,
+    top: -Infinity,
+    right: TABLET.width,
+    bottom: Infinity,
+  };
 
   await page.goto("/settings/chapter/account-types/new");
   const builds = main(page).getByRole("combobox", { name: "Builds on" });
@@ -2847,7 +2931,7 @@ test("Confirm on a tablet at 200% New account type fits the page, Add subscribed
   await enlarge(page, "page");
   await shot(page, testInfo, "large-new-account-type");
   expect
-    .soft(inside(await boxOf(builds), window), "Builds on is on the page")
+    .soft(inside(await boxOf(builds), sides), "Builds on is on the page")
     .toBe(true);
   await expectOnPage(page, "new account type");
 
@@ -2860,7 +2944,7 @@ test("Confirm on a tablet at 200% New account type fits the page, Add subscribed
   await shot(page, testInfo, "large-calendars");
   expect.soft(await cutShort(add), "Add subscribed calendar").toEqual([]);
   expect
-    .soft(inside(await boxOf(add), window), "the button is on the page")
+    .soft(inside(await boxOf(add), sides), "the button is on the page")
     .toBe(true);
   await expectOnPage(page, "calendars");
 
