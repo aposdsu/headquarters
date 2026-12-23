@@ -47,7 +47,7 @@ async function inviteContent({ params }: PageProps<"/invite/[token]">) {
     return (
       <AuthScreen
         heading="You already have an account"
-        line="Sign in with the email your invitation went to."
+        line="Sign in with your email. It's the one your invitation went to, unless you've changed it since."
       >
         <Link
           href="/"

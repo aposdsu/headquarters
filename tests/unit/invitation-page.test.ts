@@ -26,7 +26,9 @@ async function page(state: "used" | "expired") {
 it("sends someone who has an account to sign in, not to an officer who can't invite them again", async () => {
   const html = await page("used");
   expect(html).toContain("You already have an account");
-  expect(html).toContain("Sign in with the email your invitation went to.");
+  expect(html).toContain(
+    "Sign in with your email. It's the one your invitation went to, unless you've changed it since.",
+  );
   expect(html).toMatch(/<a[^>]*href="\/"[^>]*>Sign in<\/a>/);
   expect(html).toMatch(
     /<a[^>]*href="\/forgot-password"[^>]*>Forgot password\?<\/a>/,
