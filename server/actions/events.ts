@@ -25,7 +25,7 @@ import {
 } from "../../lib/check-in-times.ts";
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
-import { CHANGED_SINCE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
+import { CHANGED_MEANWHILE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
 import { ALREADY_LISTED, requirementTwice } from "../../lib/event-credit.ts";
 import { EVENT_REMINDERS } from "../../lib/event-reminder.ts";
 import {
@@ -1118,7 +1118,7 @@ export const updateEvent = withCheckedLinks(
         : null;
       const refused = Object.keys(merged?.refused ?? {});
       if (merged && refused.length) {
-        throw new InvalidInput(refused[0]!, CHANGED_SINCE, merged.refused);
+        throw new InvalidInput(refused[0]!, CHANGED_MEANWHILE, merged.refused);
       }
       const input = { ...sent, ...merged?.fields };
       const organiserId =

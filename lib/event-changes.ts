@@ -24,17 +24,22 @@ export type EventPart = (typeof EVENT_PARTS)[number];
 
 /** The error key for a part someone else changed since the form opened. */
 export const changedKey = (part: EventPart) => `changed.${part}`;
+/** Beside it, who changed it: their name, "Someone else" or "You". */
+export const changedByKey = (part: EventPart) => `by.${part}`;
 
-/** What refusing those says first, before each part. */
-export const CHANGED_SINCE = "This has changed since you opened it.";
-export const RELOAD_TO_SEE = `${CHANGED_SINCE} Reload the page to see it.`;
+export const RELOAD_TO_SEE =
+  "This has changed since you opened it. Reload the page to see it.";
+/** What the form says first, before each part to choose for. */
+export const CHANGED_MEANWHILE =
+  "This changed while you had it open, so nothing was saved.";
 
-/** The parts refused because someone else changed them, each with who and to what. */
-export function changedParts(
-  fieldErrors: Record<string, string[]>,
-): { part: EventPart; said: string }[] {
+/** A part both people changed: what it is now, and who changed it. */
+export type Clash = { part: EventPart; said: string; by: string };
+
+export function changedParts(fieldErrors: Record<string, string[]>): Clash[] {
   return EVENT_PARTS.flatMap((part) => {
     const said = fieldErrors[changedKey(part)]?.[0];
-    return said ? [{ part, said }] : [];
+    const by = fieldErrors[changedByKey(part)]?.[0];
+    return said && by ? [{ part, said, by }] : [];
   });
 }

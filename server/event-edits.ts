@@ -8,6 +8,7 @@ import {
 import { CLOSES_LABELS, OPENS_LABELS } from "../lib/check-in-times.ts";
 import { formatDuration, parseDuration } from "../lib/duration.ts";
 import {
+  changedByKey,
   changedKey,
   EVENT_PARTS,
   type EventPart,
@@ -444,74 +445,112 @@ async function whatChanged(
     const who = LOGGED_ELSEWHERE[part]?.some((a) => deleted.has(a))
       ? "Someone else"
       : one;
+    const [did, now = ""] = await changeWords(
+      tx,
+      event,
+      part,
+      timeZone,
+      nameOf,
+    );
     out[changedKey(part)] = [
-      `${who} ${await changeWords(tx, event, part, timeZone, nameOf)}`,
+      `${who} ${did}${who === "You" ? " in another window" : ""}.${now && ` ${now}`}`,
     ];
+    out[changedByKey(part)] = [who];
   }
   return out;
 }
 
-// Placeholder copy, not yet worded by the designer: every sentence below.
+/** What was done to the part, and, where that doesn't say it, how it is now. */
 async function changeWords(
   tx: Database,
   event: EventDetail,
   part: EventPart,
   timeZone: string,
   nameOf: (id: string | null) => string | null,
-): Promise<string> {
-  const at = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d, h:mm a");
+): Promise<[did: string, now?: string]> {
+  const at = (d: Date) =>
+    `${formatChapterTime(d, timeZone, "EEE, MMM d")} at ${formatChapterTime(d, timeZone, "h:mm a")}`;
   switch (part) {
     case "title":
-      return `changed the title to ${event.title}.`;
+      return [`changed it to "${event.title}"`];
     case "times":
-      return `changed the date and time to ${timesInWords(event, timeZone)}.`;
+      return [`changed it to ${timesInWords(event, timeZone)}`];
     case "locations":
-      return event.locations.length
-        ? `changed the location to ${event.locations.map((l) => (l.note ? `${l.text} (${l.note})` : l.text)).join(", ")}.`
-        : "took off the location.";
+      return [
+        event.locations.length
+          ? `changed it to ${event.locations.map((l) => (l.note ? `${l.text} (${l.note})` : l.text)).join(", ")}`
+          : "took it off",
+      ];
     case "description":
-      return event.descriptionHtml
-        ? "changed the description."
-        : "took off the description.";
+      return [event.descriptionHtml ? "changed it" : "took it off"];
     case "attendCredit":
-      return `changed the credit for attending to ${await creditInWords(tx, event, event.attendCredit)}.`;
     case "driverCredit":
-      return event.driverCredit.length
-        ? `changed the credit for drivers to ${await creditInWords(tx, event, event.driverCredit)}.`
-        : "took off the credit for drivers.";
-    case "organiser":
-      return `changed the organiser to ${nameOf(event.organiserId) ?? "nobody"}.`;
+      return [
+        event[part].length
+          ? `changed it to ${await creditInWords(tx, event, event[part])}`
+          : "took it off",
+      ];
+    case "organiser": {
+      const name = nameOf(event.organiserId);
+      return [name ? `changed it to ${name}` : "took them off"];
+    }
     case "chairs":
       return event.chairIds.length
-        ? `changed the event chairs or their credit. The chairs are now ${event.chairIds.map((id) => nameOf(id) ?? "").join(", ")}.`
-        : "took off the event chairs.";
-    case "volunteerChairs":
-      return event.volunteerChairs === null
-        ? "turned off volunteering to chair."
-        : `changed how many members can volunteer to chair to ${event.volunteerChairs}.`;
+        ? [
+            "changed the chairs or their credit",
+            `They're now ${listed(event.chairIds.flatMap((id) => nameOf(id) ?? []))}.`,
+          ]
+        : ["took them off"];
+    case "volunteerChairs": {
+      const n = event.volunteerChairs;
+      return [
+        n === null
+          ? "turned it off"
+          : `changed it to ${n} ${n === 1 ? "member" : "members"}`,
+      ];
+    }
     case "attendanceLimit":
-      return event.attendanceLimit === null
-        ? "took off the attendance limit."
-        : `changed the attendance limit to ${event.attendanceLimit}.`;
+      return [
+        event.attendanceLimit === null
+          ? "took it off"
+          : `changed it to ${event.attendanceLimit}`,
+      ];
     case "signUps":
-      return `changed when sign-ups open and lock. They open ${
-        event.signUpsOpenAt ? at(event.signUpsOpenAt) : "at once"
-      } and lock ${
-        event.signUpsLockAt ? at(event.signUpsLockAt) : "when the event ends"
-      }.`;
+      return [
+        "changed when they open and lock",
+        `${event.signUpsOpenAt ? `They open ${at(event.signUpsOpenAt)}` : "They're open from the start"} and lock ${
+          event.signUpsLockAt ? at(event.signUpsLockAt) : "when the event ends"
+        }.`,
+      ];
     case "audience": {
       const [see, sign, calendar] = await audienceInWords(tx, event);
-      return `changed who can see it, who can sign up or its calendar. Who can see it: ${see}. Who can sign up: ${sign}. Calendar: ${calendar}.`;
+      return [
+        "changed it",
+        `Who can see it: ${see}. Who can sign up: ${sign}. Calendar: ${calendar}.`,
+      ];
     }
     case "checkIn":
-      return `changed check-in. It opens ${lower(OPENS_LABELS[event.checkInOpens])} and closes ${lower(CLOSES_LABELS[event.checkInCloses])}.`;
+      return [
+        "changed when it opens and closes",
+        `It opens ${lower(OPENS_LABELS[event.checkInOpens])} and closes ${
+          event.checkInCloses === "at-end"
+            ? "when the event ends"
+            : lower(CLOSES_LABELS[event.checkInCloses])
+        }.`,
+      ];
     case "typedCode":
-      return `turned the typed check-in code ${event.offersTypedCode ? "on" : "off"}.`;
+      return [`turned it ${event.offersTypedCode ? "on" : "off"}`];
     case "reminder":
-      return `changed the reminder to ${lower(REMINDER_CHOICES.find((c) => c.value === event.reminder)!.label)}.`;
+      return [
+        event.reminder === "none"
+          ? "turned it off"
+          : `changed it to ${lower(REMINDER_CHOICES.find((c) => c.value === event.reminder)!.label)}`,
+      ];
   }
 }
 
+const listed = (names: string[]) =>
+  new Intl.ListFormat("en-US", { type: "conjunction" }).format(names);
 const lower = (words: string) => words[0]!.toLowerCase() + words.slice(1);
 
 /** "Tue, Mar 2, 7:00–9:30 PM", or the dates of an all-day event. */
@@ -537,7 +576,6 @@ async function creditInWords(
   event: EventDetail,
   rows: EventDetail["attendCredit"],
 ): Promise<string> {
-  if (!rows.length) return "nothing";
   const kinds = await kindsOf(tx, event);
   const named = new Map(
     (
@@ -565,20 +603,20 @@ async function audienceInWords(tx: Database, event: EventDetail) {
   // One after another: inside a transaction they share one connection.
   const names = async (a: Audience) => {
     const found: string[] = [];
-    for (const [table, ids] of [
-      [accountTypes, a.accountTypeIds],
-      [groups, a.groupIds],
-      [positions, a.positionIds],
+    for (const [table, name, ids] of [
+      [accountTypes, accountTypes.pluralName, a.accountTypeIds],
+      [groups, groups.name, a.groupIds],
+      [positions, positions.name, a.positionIds],
     ] as const) {
       if (!ids.length) continue;
       const rows = await tx
-        .select({ name: table.name })
+        .select({ name })
         .from(table)
         .where(inArray(table.id, ids));
       found.push(...rows.map((r) => r.name));
     }
     // Everything chosen has been deleted.
-    return found.join(", ") || "nobody";
+    return found.join(", ") || "Nobody";
   };
   const [shown] = (await withoutDeleted(tx, [event])) as [EventDetail];
   const [calendar] = event.calendarId
@@ -588,13 +626,11 @@ async function audienceInWords(tx: Database, event: EventDetail) {
         .where(eq(calendars.id, event.calendarId))
     : [];
   return [
-    shown.whoCanSee === "everyone"
-      ? "everyone in the chapter"
-      : await names(shown.whoCanSee),
+    shown.whoCanSee === "everyone" ? "Everyone" : await names(shown.whoCanSee),
     shown.whoCanSignUp === "everyone-who-can-see"
-      ? "everyone who can see it"
+      ? "Everyone who can see it"
       : await names(shown.whoCanSignUp),
-    calendar?.name ?? "none",
+    calendar?.name ?? "None",
   ] as const;
 }
 

@@ -4,6 +4,7 @@ import { addDays, format, parse as parseDate } from "date-fns";
 import { CircleAlert, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
+  Fragment,
   useEffect,
   useId,
   useMemo,
@@ -50,9 +51,10 @@ import {
 } from "@/lib/audience";
 import { ALREADY_LISTED, requirementTwice } from "@/lib/event-credit";
 import {
-  CHANGED_SINCE,
+  CHANGED_MEANWHILE,
   changedParts,
   EVENT_PARTS,
+  type Clash,
   type EventPart,
 } from "@/lib/event-changes";
 import {
@@ -317,26 +319,35 @@ const VALUES_OF: Record<EventPart, readonly (keyof EventValues)[]> = {
   reminder: ["reminder"],
 };
 
-// Placeholder copy, not yet worded by the designer.
-const PART_WORDS: Record<EventPart, string> = {
-  title: "title",
-  times: "date and time",
-  locations: "location",
-  description: "description",
-  attendCredit: "credit for attending",
-  driverCredit: "credit for drivers",
-  organiser: "organiser",
-  chairs: "event chairs",
-  volunteerChairs: "volunteering to chair",
-  attendanceLimit: "attendance limit",
-  signUps: "sign-up times",
-  audience: "calendar and who can see it",
-  checkIn: "check-in",
-  typedCode: "typed check-in code",
-  reminder: "reminder",
+/** Each part's name, and the field or group of fields it's in. */
+const PARTS: Record<EventPart, { name: string; at: string }> = {
+  title: { name: "Title", at: "event-title" },
+  times: { name: "Date and time", at: "event-times" },
+  locations: { name: "Location", at: "event-location" },
+  description: { name: "Description", at: "event-description" },
+  attendCredit: { name: "Credit for attending", at: "event-attendCredit" },
+  driverCredit: { name: "Credit for drivers", at: "event-driverCredit" },
+  organiser: { name: "Organiser", at: "event-organiser" },
+  chairs: { name: "Event chairs", at: "event-chairs-field" },
+  volunteerChairs: { name: "Volunteer to chair", at: "event-volunteer" },
+  attendanceLimit: { name: "Attendance limit", at: "event-attendanceLimit" },
+  signUps: { name: "Sign-ups", at: "event-signUps" },
+  audience: { name: "Who it's for", at: "event-whoCanSee" },
+  checkIn: { name: "Check-in", at: "event-checkInOpens" },
+  typedCode: { name: "Typed code", at: "event-typedCode" },
+  reminder: { name: "Reminder", at: "event-reminder" },
 };
-const list = (words: string[]) =>
-  new Intl.ListFormat("en-US", { type: "conjunction" }).format(words);
+
+/** Focuses a field by its id, or the first control of a group of them. */
+function focusField(id: string) {
+  const at = document.getElementById(id);
+  const control =
+    "input, textarea, select, button, [contenteditable=true], [tabindex='0']";
+  (at?.matches(control)
+    ? at
+    : at?.querySelector<HTMLElement>(control)
+  )?.focus();
+}
 
 /** What the form showed when it opened, and when that was. */
 type Loaded = { values: EventValues; at: number };
@@ -717,9 +728,11 @@ function FormBody({
   }));
   // Parts someone else changed too, each until the member picks one.
   const [clash, setClash] = useState<{
-    parts: { part: EventPart; said: string }[];
+    parts: Clash[];
     theirs: Loaded;
   } | null>(null);
+  // Every one of those is chosen, and nothing is saved yet.
+  const [chosen, setChosen] = useState(false);
   // Parts the last refused save brought up to date.
   const [caughtUp, setCaughtUp] = useState<EventPart[]>([]);
   const [checked, setChecked] = useState(false);
@@ -731,6 +744,8 @@ function FormBody({
   // Comes back with what was typed after signing in again: what's typed was
   // changed from this, not from the event as it is by then.
   const loadedRef = useRef<HTMLSpanElement>(null);
+  /** The last toast offering Undo, which goes with the save. */
+  const undo = useRef<string | number | undefined>(undefined);
   useKeptControl(loadedRef, {
     label: "What the event showed",
     get: () => loaded,
@@ -1014,6 +1029,10 @@ function FormBody({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
+    if (clash) {
+      document.getElementById("event-clash")?.focus();
+      return;
+    }
     const found = check(values);
     setChecked(true);
     setRefused({});
@@ -1240,7 +1259,7 @@ function FormBody({
    * each part both people changed waits for a choice.
    */
   function catchUp(
-    parts: { part: EventPart; said: string }[],
+    parts: Clash[],
     now: Loaded & { choices: AudienceChoice[] },
   ) {
     // By what can be chosen now: a group made or deleted since counts the same
@@ -1259,7 +1278,8 @@ function FormBody({
       values = withPart(values, theirs, part);
     }
     setLoaded({ values, at: loaded.at });
-    setCaughtUp(updated);
+    setCaughtUp(parts.length ? [] : updated);
+    setChosen(false);
     setClash(
       parts.length ? { parts, theirs: { values: theirs, at: now.at } } : null,
     );
@@ -1267,10 +1287,24 @@ function FormBody({
   }
 
   /** Settles a part both changed. Either way the member has now seen theirs. */
-  function settle(part: EventPart, keep: "mine" | "theirs") {
+  function settle({ part, by }: Clash, keep: "mine" | "theirs") {
     if (!clash) return;
     const { theirs } = clash;
-    if (keep === "theirs") show(theirs.values, part);
+    if (keep === "theirs") {
+      const typed = valuesNow();
+      show(theirs.values, part);
+      const whose =
+        by === "You"
+          ? // Placeholder copy, not yet worded by the designer.
+            "your change from the other window"
+          : by === "Someone else"
+            ? "someone else's change"
+            : `${by}'s change`;
+      undo.current = toast(`${PARTS[part].name} now has ${whose}.`, {
+        action: { label: "Undo", onClick: () => show(typed, part) },
+      });
+    }
+    const at = clash.parts.findIndex((p) => p.part === part);
     const parts = clash.parts.filter((p) => p.part !== part);
     setLoaded((l) => ({
       values: withPart(l.values, theirs.values, part),
@@ -1278,10 +1312,12 @@ function FormBody({
       at: parts.length ? l.at : theirs.at,
     }));
     setClash(parts.length ? { ...clash, parts } : null);
-    // The buttons go with the part.
+    setChosen(!parts.length);
+    // The row goes, so on to the next one, or to what the message now says.
+    const next = parts[at] ?? parts[0];
     requestAnimationFrame(() =>
       document
-        .getElementById(parts.length ? "event-clash" : "event-title")
+        .getElementById(next ? `event-clash-${next.part}` : "event-clash")
         ?.focus(),
     );
   }
@@ -1323,13 +1359,15 @@ function FormBody({
             suggested || resubmitted
               ? "Submitted for approval."
               : keptOwn > 0
-                ? // Placeholder copy, not yet worded by the designer.
-                  `Saved. ${keptOwn} ${keptOwn === 1 ? "date keeps its" : "dates keep their"} own, narrower choice of who can see it.`
+                ? keptOwn === 1
+                  ? "Saved. 1 date still shows to fewer people, as it was set."
+                  : `Saved. ${keptOwn} dates still show to fewer people, as they were set.`
                 : saved
                   ? "Saved."
                   : "Event created.",
           );
         }
+        if (undo.current !== undefined) toast.dismiss(undo.current);
         router.push(`/events/${result.data.id}`);
         onSaved();
         return;
@@ -1420,23 +1458,33 @@ function FormBody({
         noValidate
         className="pb-[69px] lg:pb-0"
       >
-        {problems.length > 1 && (
+        {problems.length > 1 && !caughtUp.length && (
           <Flash variant="danger" className="mb-4">
             <span className="block font-semibold">
               Fix {problems.length} problems before saving.
             </span>
-            <ul className="mt-1 list-disc pl-5">
-              {problems.map(([key, message]) => (
-                <li key={key}>
-                  <a
-                    href={`#${fieldFor(key)}`}
-                    className="inline-block py-3 underline md:py-0.5"
-                  >
-                    {message}
-                  </a>
-                </li>
+            <ProblemList problems={problems} />
+          </Flash>
+        )}
+        {caughtUp.length > 0 && (
+          <Flash variant="danger" className="mb-4">
+            <span
+              id="event-clash"
+              tabIndex={-1}
+              className="block font-semibold"
+            >
+              {CHANGED_MEANWHILE}
+            </span>
+            <span className="block">
+              What you typed is still here. These now show the latest:{" "}
+              {caughtUp.map((part, i) => (
+                <Fragment key={part}>
+                  {i > 0 && ", "}
+                  <PartLink part={part} onOpen={() => setTab("details")} />
+                </Fragment>
               ))}
-            </ul>
+            </span>
+            {problems.length > 0 && <ProblemList problems={problems} />}
           </Flash>
         )}
         {errors[""] && (
@@ -1445,53 +1493,65 @@ function FormBody({
           </Flash>
         )}
         <span ref={loadedRef} hidden />
-        {(clash || caughtUp.length > 0) && (
+        {clash && (
           <Flash variant="danger" className="mb-4">
-            {/* Placeholder copy, not yet worded by the designer, except the
-                first sentence. */}
             <span
               id="event-clash"
               tabIndex={-1}
               className="block font-semibold"
             >
-              {CHANGED_SINCE}
+              {CHANGED_MEANWHILE}
             </span>
-            {caughtUp.length > 0 && (
-              <span className="block">
-                The form now shows the latest{" "}
-                {list(caughtUp.map((part) => PART_WORDS[part]))}.
-              </span>
-            )}
             <span className="block">
-              {clash
-                ? "What you typed is still here. Choose which to keep, then save again."
-                : "What you typed is still here."}
+              What you typed is still here. Choose which to keep.
             </span>
-            <ul className="mt-2 flex flex-col gap-3 empty:hidden">
-              {clash?.parts.map(({ part, said }) => (
-                <li key={part} className="flex flex-col gap-2">
-                  <span id={`event-clash-${part}`} className="wrap-anywhere">
-                    {said}
-                  </span>
-                  <span className="flex flex-wrap gap-2">
-                    <Button
-                      size="small"
-                      aria-describedby={`event-clash-${part}`}
-                      onClick={() => settle(part, "theirs")}
-                    >
-                      Use theirs
-                    </Button>
-                    <Button
-                      size="small"
-                      aria-describedby={`event-clash-${part}`}
-                      onClick={() => settle(part, "mine")}
-                    >
-                      Keep mine
-                    </Button>
-                  </span>
-                </li>
-              ))}
+            <ul className="mt-3 flex flex-col gap-3">
+              {clash.parts.map((c) => {
+                const { name } = PARTS[c.part];
+                const [use, keep] =
+                  c.by === "You"
+                    ? ["Use that", "Keep this"]
+                    : ["Use theirs", "Keep mine"];
+                return (
+                  <li
+                    key={c.part}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span className="min-w-0 flex-[1_1_240px] wrap-anywhere">
+                      <PartLink
+                        part={c.part}
+                        onOpen={() => setTab("details")}
+                      />
+                      : {c.said}
+                    </span>
+                    <span className="flex gap-2">
+                      <Button
+                        id={`event-clash-${c.part}`}
+                        size="small"
+                        aria-label={`${use} for ${name}`}
+                        onClick={() => settle(c, "theirs")}
+                      >
+                        {use}
+                      </Button>
+                      <Button
+                        size="small"
+                        aria-label={`${keep} for ${name}`}
+                        onClick={() => settle(c, "mine")}
+                      >
+                        {keep}
+                      </Button>
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
+          </Flash>
+        )}
+        {chosen && (
+          <Flash variant="info" className="mb-4">
+            <span id="event-clash" tabIndex={-1} className="block">
+              Nothing is saved yet. Save when you&apos;re ready.
+            </span>
           </Flash>
         )}
 
@@ -1528,7 +1588,10 @@ function FormBody({
             <FieldError id="event-title-error">{errors.title}</FieldError>
           )}
 
-          <div className="mt-4 flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+          <div
+            id="event-times"
+            className="mt-4 flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center"
+          >
             <TimeRow label="Starts">
               <DatePicker
                 label="Start"
@@ -1918,18 +1981,21 @@ function FormBody({
                 }
               >
                 {() => (
-                  <MemberPicker
-                    members={people}
-                    chosen={chosenPeople.map((p) => p.id)}
-                    onChange={changeChairs}
-                    label="Event chairs"
-                    title="Event chairs"
-                  />
+                  <div id="event-chairs-field">
+                    <MemberPicker
+                      members={people}
+                      chosen={chosenPeople.map((p) => p.id)}
+                      onChange={changeChairs}
+                      label="Event chairs"
+                      title="Event chairs"
+                    />
+                  </div>
                 )}
               </Field>
               <div>
                 <label className="flex min-h-11 items-start gap-2 md:min-h-0">
                   <input
+                    id="event-volunteer"
                     type="checkbox"
                     checked={volunteer}
                     onChange={(e) => edit(setVolunteer)(e.target.checked)}
@@ -2007,6 +2073,7 @@ function FormBody({
                 )}
               </Field>
               <DateAndTime
+                id="event-signUps"
                 label="Sign-ups open"
                 optional
                 hint="Leave it empty to open them as soon as you save."
@@ -2250,7 +2317,44 @@ function TimeRow({
 }
 
 /** A date field filling the row and a 112px time field, for sign-ups opening and locking. */
+/** A part's name, as a link to its field on Event details. */
+function PartLink({ part, onOpen }: { part: EventPart; onOpen: () => void }) {
+  const { name, at } = PARTS[part];
+  return (
+    <a
+      href={`#${at}`}
+      onClick={(e) => {
+        e.preventDefault();
+        onOpen();
+        requestAnimationFrame(() => focusField(at));
+      }}
+      className="underline"
+    >
+      {name}
+    </a>
+  );
+}
+
+/** Each problem as a link to its field. */
+function ProblemList({ problems }: { problems: [string, string][] }) {
+  return (
+    <ul className="mt-1 list-disc pl-5">
+      {problems.map(([key, message]) => (
+        <li key={key}>
+          <a
+            href={`#${fieldFor(key)}`}
+            className="inline-block py-3 underline md:py-0.5"
+          >
+            {message}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function DateAndTime({
+  id,
   label,
   optional = false,
   hint,
@@ -2260,6 +2364,7 @@ function DateAndTime({
   bad,
   today,
 }: {
+  id?: string;
   label: string;
   optional?: boolean;
   hint: string;
@@ -2272,6 +2377,7 @@ function DateAndTime({
   const hintId = useId();
   return (
     <div
+      id={id}
       role="group"
       aria-labelledby={`${hintId}-label`}
       aria-describedby={hintId}
@@ -2368,7 +2474,12 @@ function CreditList({
       ]
     : options;
   return (
-    <div ref={box} role="group" aria-labelledby={`${id}-label`}>
+    <div
+      ref={box}
+      id={`event-${list.key}`}
+      role="group"
+      aria-labelledby={`${id}-label`}
+    >
       <p className="font-semibold">
         <span id={`${id}-label`}>{list.label}</span>
         {"optional" in list && (
