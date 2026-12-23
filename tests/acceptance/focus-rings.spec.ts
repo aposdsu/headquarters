@@ -918,6 +918,34 @@ const opacityOf = (target: Locator) =>
   });
 
 /**
+ * Where the folder's icon, its handle and its name are, from the tile's own
+ * corner and read together: focusing or hovering a tile can scroll the page.
+ */
+const placesInTile = (tile: Locator, name: string) =>
+  tile.evaluate((li, name) => {
+    const corner = li.getBoundingClientRect();
+    const place = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      return {
+        x: box.x - corner.x,
+        y: box.y - corner.y,
+        width: box.width,
+        height: box.height,
+      };
+    };
+    const label = [...li.querySelectorAll("*")].find(
+      (el) => !el.firstElementChild && el.textContent === name,
+    )!;
+    return {
+      icon: place(li.querySelector("svg.lucide-folder")!),
+      handle: place(
+        li.querySelector("svg.lucide-grip-vertical")!.parentElement!,
+      ),
+      name: place(label),
+    };
+  }, name);
+
+/**
  * A folder's handle is drawn where its icon is: only one of the two shows, and
  * the name beside them stays put.
  */
@@ -925,24 +953,26 @@ async function expectHandleInIconsPlace(page: Page, name: string) {
   const tile = entries(page, name, "icons");
   const icon = kindIcon(tile, "folder");
   const handle = kindIcon(tile, "grip-vertical").locator("xpath=..");
-  const label = tile.getByText(name, { exact: true });
   const showing = async () => [await opacityOf(icon), await opacityOf(handle)];
 
   await page.mouse.move(0, 0);
   await expect.poll(showing, { message: "at rest" }).toEqual([1, 0]);
-  const place = (await icon.boundingBox())!;
-  const named = (await label.boundingBox())!;
-  expect([place.width, place.height]).toEqual([20, 20]);
+  const rest = await placesInTile(tile, name);
+  expect([rest.icon.width, rest.icon.height]).toEqual([20, 20]);
 
   const expectSwapped = async (on: string) => {
     await expect.poll(showing, { message: on }).toEqual([0, 1]);
-    const box = (await handle.boundingBox())!;
+    const now = await placesInTile(tile, name);
     for (const side of ["x", "y", "width", "height"] as const) {
-      expect(Math.abs(box[side] - place[side]), `${on}: ${side}`).toBeLessThan(
-        0.5,
-      );
+      expect(
+        Math.abs(now.handle[side] - rest.icon[side]),
+        `${on}: the handle's ${side}`,
+      ).toBeLessThan(0.5);
+      expect(
+        Math.abs(now.name[side] - rest.name[side]),
+        `${on}: the name's ${side}`,
+      ).toBeLessThan(0.5);
     }
-    expect(await label.boundingBox(), `${on}: the name`).toEqual(named);
   };
 
   const control = tileControl(page, name);
