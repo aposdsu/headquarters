@@ -1,0 +1,454 @@
+import type { Page } from "@playwright/test";
+import { createRequirement } from "../../server/actions/requirements.ts";
+import { createStoreItem } from "../../server/actions/store.ts";
+import { deleteTask } from "../../server/actions/tasks.ts";
+import { getDb } from "../../server/db/index.ts";
+import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import { execMemberId } from "./events-helpers";
+import {
+  changedFlash,
+  expectChangedNotice,
+  loadLatest,
+  pressRenewing,
+  takeTheLatest,
+} from "./keep-unsaved-work-helpers";
+import { THIS_TERM, makeMember, tag } from "./roster-helpers";
+import { SEEDED, click, needsDatabase } from "./shell-helpers";
+import {
+  ENDED_ON_SERVER,
+  expectSignedOut,
+  makeMember as makeSignedOutMember,
+  startSession,
+  useOwnClientAddress,
+} from "./signed-out-helpers";
+import {
+  byId,
+  makeFormTask,
+  makeOfficer,
+  newAudience,
+  sendAnswers,
+  type Person,
+} from "./task-forms-helpers";
+import { solidPng } from "./test-files";
+
+// What someone typed stays when their save is refused, even when the reply
+// brings back a newer page: on a requirement, a task's form and a store item.
+// Each test makes its own records and nothing seeded is changed.
+
+needsDatabase();
+
+const NO_PERMISSION = "You don't have permission to do that.";
+const gone = (thing: string) => `This ${thing} isn't in HQ anymore.`;
+
+const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
+  (await getDb().$client.query(text, values)).rows as T[];
+
+const field = (page: Page, label: string) =>
+  page.getByLabel(label, { exact: true });
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+
+// ---- A requirement ------------------------------------------------------------
+
+const KIND_REFUSED = /how it's counted can't change/i;
+const COUNT_SHOWN = "Like 6 interviews.";
+
+/** Credit added by hand, so how it's counted can't change. */
+async function requirementWithCredit() {
+  const name = `Kept ${tag()}`;
+  const made = await createRequirement(
+    getDb(),
+    { memberId: await execMemberId() },
+    { name, kind: "hours" },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const id = made.data.id;
+  const member = await makeMember({ lastName: `Credit${tag()}` });
+  await sql(
+    `insert into credits (requirement_id, term_id, member_id, amount)
+       select requirement_id, term_id, $2, 60 from requirement_terms
+        where requirement_id = $1`,
+    [id, member.id],
+  );
+  return { id, name, path: `/requirements/${id}` };
+}
+
+async function chooseKind(page: Page, option: string) {
+  const kind = field(page, "How it's counted");
+  if ((await kind.evaluate((el) => el.tagName)) === "SELECT") {
+    await kind.selectOption({ label: option });
+    return;
+  }
+  await click(kind);
+  await page.getByRole("option", { name: new RegExp(`^${option}`) }).click();
+}
+
+/** A part typed in, and a change of counting that the server refuses. */
+async function typeRefusedRequirement(page: Page) {
+  await click(button(page, "Add a part"));
+  await field(page, "Part 1").fill("Campus");
+  await chooseKind(page, "A count");
+}
+
+async function saveRefusedRequirement(page: Page) {
+  await pressRenewing(page, button(page, "Save changes"));
+  // It may first ask who the change affects.
+  const ask = page.getByRole("dialog", { name: /Save new required amounts/ });
+  if (await ask.isVisible()) {
+    await pressRenewing(page, ask.getByRole("button", { name: /^Save/ }));
+  }
+}
+
+async function expectRequirementKept(page: Page) {
+  await expect(page.getByText(KIND_REFUSED)).toBeVisible();
+  await expect(field(page, "Part 1")).toHaveValue("Campus");
+  await expect(page.getByText(COUNT_SHOWN)).toBeVisible();
+}
+
+test("Confirm a requirement changed by someone else keeps what was typed when its save is refused, and Load the latest shows theirs", async ({
+  context,
+  page,
+}) => {
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  const theirs = `Renamed ${tag()}`;
+  await sql("update requirements set name = $2 where id = $1", [r.id, theirs]);
+  await typeRefusedRequirement(page);
+  await saveRefusedRequirement(page);
+
+  await expectRequirementKept(page);
+  await expect(field(page, "Name")).toHaveValue(r.name);
+  await expectChangedNotice(page);
+
+  await takeTheLatest(page);
+  await expect(field(page, "Name")).toHaveValue(theirs);
+  await expect(field(page, "Part 1")).toHaveCount(0);
+  await expect(page.getByText(COUNT_SHOWN)).toHaveCount(0);
+});
+
+test("Confirm a refused save of a requirement nobody else changed keeps what was typed with no notice, and it saves once corrected", async ({
+  context,
+  page,
+}) => {
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await typeRefusedRequirement(page);
+  await saveRefusedRequirement(page);
+
+  await expectRequirementKept(page);
+  await expect(changedFlash(page)).toHaveCount(0);
+
+  await chooseKind(page, "Hours and minutes");
+  await click(button(page, "Save changes"));
+  await expect(page).toHaveURL(new RegExp(`${r.path}$`));
+  await page.goto(`${r.path}/edit`);
+  await expect(field(page, "Part 1")).toHaveValue("Campus");
+});
+
+test("Confirm a requirement deleted by someone else keeps what was typed to copy, says it's gone, and its address is then not found", async ({
+  context,
+  page,
+}) => {
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  const typed = `Typed ${tag()}`;
+  await field(page, "Name").fill(typed);
+  await sql("delete from requirements where id = $1", [r.id]);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  await expect(page.getByText(gone("requirement"))).toBeVisible();
+  await expect(field(page, "Name")).toHaveValue(typed);
+  await expect(loadLatest(page)).toHaveCount(0);
+
+  const response = await page.goto(`${r.path}/edit`);
+  expect(response?.status()).toBe(404);
+});
+
+test("Confirm signing out elsewhere while a requirement is open still brings up You're signed out, with what was typed kept", async ({
+  context,
+  page,
+}) => {
+  await useOwnClientAddress(context);
+  const officer = await makeSignedOutMember("set-requirements");
+  const r = await requirementWithCredit();
+  await startSession(context, officer);
+  await page.goto(`${r.path}/edit`);
+  const typed = `Typed ${tag()}`;
+  await field(page, "Name").fill(typed);
+  await ENDED_ON_SERVER.end(context, officer);
+  await click(button(page, "Save changes"));
+
+  const dialog = await expectSignedOut(page);
+  await click(dialog.getByRole("button", { name: "Not now" }));
+  await expect(field(page, "Name")).toHaveValue(typed);
+});
+
+// ---- A task's form -------------------------------------------------------------
+
+/** A form that one member has answered, so removing a question asks first. */
+async function answeredForm() {
+  const officer = await makeOfficer();
+  const { member } = await newAudience();
+  const task = await makeFormTask({
+    officer,
+    members: [member as Person],
+    questions: [
+      { kind: "short", label: "Full name" },
+      { kind: "short", label: "Notes" },
+    ],
+  });
+  await sendAnswers(
+    task.id,
+    member,
+    byId(task.questions, { "Full name": "Ann Lee", Notes: "None" }),
+  );
+  return { officer, task, path: `/tasks/${task.id}` };
+}
+
+const question = (page: Page, number: number) =>
+  page.getByRole("region", { name: `Question ${number}`, exact: true });
+
+const questionText = (page: Page, number: number) =>
+  question(page, number).getByRole("textbox", {
+    name: "Question",
+    exact: true,
+  });
+
+/** Opens a question's box, where it shows closed. */
+async function openQuestion(page: Page, number: number, label: string) {
+  const row = page.getByRole("button", {
+    name: new RegExp(`${number}\\. ${label}`),
+  });
+  await expect(questionText(page, number).or(row).first()).toBeVisible();
+  if (!(await questionText(page, number).isVisible())) await click(row);
+  await expect(questionText(page, number)).toHaveValue(label);
+}
+
+/** Renames the second question and removes the first, which has an answer. */
+async function typeAskedForm(page: Page) {
+  await openQuestion(page, 2, "Notes");
+  await questionText(page, 2).fill("More notes");
+  await openQuestion(page, 1, "Full name");
+  await click(question(page, 1).getByRole("button", { name: "More" }));
+  await click(page.getByRole("menuitem", { name: "Delete" }));
+}
+
+const askedToRemove = (page: Page) =>
+  page.getByRole("dialog", { name: "Save this form?" });
+
+/** The form as typed: one question, with its new words. */
+async function expectFormKept(page: Page) {
+  await openQuestion(page, 1, "More notes");
+  await expect(question(page, 2)).toHaveCount(0);
+}
+
+test("Confirm a task's form changed by someone else keeps the edits and its question about answers, and Load the latest shows theirs", async ({
+  context,
+  page,
+}) => {
+  const { officer, task, path } = await answeredForm();
+  await signIn(context, officer.email);
+  await page.goto(`${path}/form`);
+  await typeAskedForm(page);
+  await sql(
+    "update task_questions set label = 'Legal name' where task_id = $1 and label = 'Full name'",
+    [task.id],
+  );
+  await pressRenewing(page, button(page, "Save form"));
+
+  await expect(askedToRemove(page)).toBeVisible();
+  await click(askedToRemove(page).getByRole("button", { name: "Cancel" }));
+  await expectFormKept(page);
+  await expectChangedNotice(page);
+
+  await takeTheLatest(page);
+  await openQuestion(page, 1, "Legal name");
+  await openQuestion(page, 2, "Notes");
+});
+
+test("Confirm a task's form nobody else changed keeps the edits through its question about answers with no notice, and saves once agreed", async ({
+  context,
+  page,
+}) => {
+  const { officer, path } = await answeredForm();
+  await signIn(context, officer.email);
+  await page.goto(`${path}/form`);
+  await typeAskedForm(page);
+  await pressRenewing(page, button(page, "Save form"));
+
+  await expect(askedToRemove(page)).toBeVisible();
+  await expect(changedFlash(page)).toHaveCount(0);
+  await click(askedToRemove(page).getByRole("button", { name: "Cancel" }));
+  await expectFormKept(page);
+
+  await click(button(page, "Save form"));
+  await click(
+    askedToRemove(page).getByRole("button", {
+      name: "Save and remove answers",
+    }),
+  );
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+  await page.goto(`${path}/form`);
+  await expectFormKept(page);
+});
+
+test("Confirm a task deleted by someone else keeps its form's edits to copy, says it's gone, and its address is then not found", async ({
+  context,
+  page,
+}) => {
+  const { officer, task, path } = await answeredForm();
+  await signIn(context, officer.email);
+  await page.goto(`${path}/form`);
+  await openQuestion(page, 2, "Notes");
+  await questionText(page, 2).fill("More notes");
+  const deleted = await deleteTask(
+    getDb(),
+    { memberId: officer.id },
+    { id: task.id },
+  );
+  expect(deleted.ok, JSON.stringify(deleted)).toBe(true);
+  await pressRenewing(page, button(page, "Save form"));
+
+  await expect(page.getByText(gone("task"))).toBeVisible();
+  await expect(questionText(page, 2)).toHaveValue("More notes");
+  await expect(loadLatest(page)).toHaveCount(0);
+
+  const response = await page.goto(`${path}/form`);
+  expect(response?.status()).toBe(404);
+});
+
+// ---- A store item --------------------------------------------------------------
+
+const PHOTO_REFUSED = "Upload the photo again.";
+
+async function storeItem() {
+  const manager = await makeMember({
+    lastName: `Store${tag()}`,
+    signIn: true,
+  });
+  const db = getDb();
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Store ${tag()}` })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "manage-the-store" });
+  await db
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: manager.id });
+  const name = `Kept scarf ${tag()}`;
+  const made = await createStoreItem(
+    db,
+    { memberId: manager.id },
+    { name, sizes: [{ size: "M", price: "35.00" }] },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  return { manager, id: made.data.id, name, path: `/store/${made.data.id}` };
+}
+
+const uploads = (memberId: string) =>
+  sql(
+    `select id from stored_files where uploaded_by = $1
+        and kind = 'store-photo' and confirmed_at is not null`,
+    [memberId],
+  );
+
+/** Chooses a photo and waits for it to arrive. */
+async function addPhoto(page: Page, memberId: string) {
+  const before = (await uploads(memberId)).length;
+  await page.locator('input[type="file"][aria-label="Photo"]').setInputFiles({
+    name: "scarf.png",
+    mimeType: "image/png",
+    buffer: solidPng(400, 400),
+  });
+  await expect
+    .poll(async () => (await uploads(memberId)).length)
+    .toBe(before + 1);
+  await expect(button(page, "Change photo")).toBeVisible();
+}
+
+/** A description and a new photo whose upload HQ then no longer has. */
+async function typeRefusedItem(page: Page, memberId: string) {
+  await field(page, "Description").fill("Warm and striped.");
+  await addPhoto(page, memberId);
+  await sql(
+    "update stored_files set confirmed_at = null where uploaded_by = $1",
+    [memberId],
+  );
+}
+
+async function expectItemKept(page: Page) {
+  await expect(page.getByText(PHOTO_REFUSED)).toBeVisible();
+  await expect(field(page, "Description")).toHaveValue("Warm and striped.");
+}
+
+test("Confirm a store item changed by someone else keeps what was typed when its save is refused, and Load the latest shows theirs", async ({
+  context,
+  page,
+}) => {
+  const item = await storeItem();
+  await signIn(context, item.manager.email);
+  await page.goto(`${item.path}/edit`);
+  const theirs = `Renamed scarf ${tag()}`;
+  await sql("update store_items set name = $2 where id = $1", [
+    item.id,
+    theirs,
+  ]);
+  await typeRefusedItem(page, item.manager.id);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  await expectItemKept(page);
+  await expect(field(page, "Name")).toHaveValue(item.name);
+  await expectChangedNotice(page);
+
+  await takeTheLatest(page);
+  await expect(field(page, "Name")).toHaveValue(theirs);
+  await expect(field(page, "Description")).toHaveValue("");
+});
+
+test("Confirm a refused save of a store item nobody else changed keeps what was typed with no notice, and it saves once corrected", async ({
+  context,
+  page,
+}) => {
+  const item = await storeItem();
+  await signIn(context, item.manager.email);
+  await page.goto(`${item.path}/edit`);
+  await typeRefusedItem(page, item.manager.id);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  await expectItemKept(page);
+  await expect(changedFlash(page)).toHaveCount(0);
+
+  await addPhoto(page, item.manager.id);
+  await click(button(page, "Save changes"));
+  await expect(page).toHaveURL(new RegExp(`${item.path}$`));
+  await page.goto(`${item.path}/edit`);
+  await expect(field(page, "Description")).toHaveValue("Warm and striped.");
+});
+
+test("Confirm someone whose permission was taken away keeps what was typed and is told why, and opening the page again refuses them", async ({
+  context,
+  page,
+}) => {
+  const item = await storeItem();
+  await signIn(context, item.manager.email);
+  await page.goto(`${item.path}/edit`);
+  await field(page, "Description").fill("Warm and striped.");
+  await sql("delete from grants where member_id = $1", [item.manager.id]);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  await expect(page.getByText(NO_PERMISSION)).toBeVisible();
+  await expect(field(page, "Description")).toHaveValue("Warm and striped.");
+
+  await page.goto(`${item.path}/edit`);
+  await expect(
+    page.getByText("You don't have permission to see this."),
+  ).toBeVisible();
+  await expect(field(page, "Description")).toHaveCount(0);
+});
