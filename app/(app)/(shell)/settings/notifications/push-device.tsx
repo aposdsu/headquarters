@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
@@ -63,16 +63,27 @@ function useDeviceState(endpoints: string[]) {
   return [state, setState] as const;
 }
 
-async function subscribe(publicKey: string): Promise<boolean> {
+/** What subscribing needs, which takes a moment to get. */
+async function prepare() {
   const { pushManager } = await within15s(navigator.serviceWorker.ready);
+  return { pushManager, before: await pushManager.getSubscription() };
+}
+
+async function subscribe(
+  publicKey: string,
+  { pushManager, before }: Awaited<ReturnType<typeof prepare>>,
+): Promise<boolean> {
   // One left by another member, or made with an older key, can't be reused.
-  await (await pushManager.getSubscription())?.unsubscribe();
+  await before?.unsubscribe();
   const made = await pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: publicKey,
   });
   const { endpoint, keys } = made.toJSON();
-  if (await saved(turnOnPush({ endpoint, keys }))) return true;
+  const replaces = before?.endpoint;
+  if (await saved(turnOnPush({ endpoint, keys, publicKey, replaces }))) {
+    return true;
+  }
   await made.unsubscribe();
   return false;
 }
@@ -98,6 +109,15 @@ export function PushDevice({
 }) {
   const [state, setState] = useDeviceState(endpoints);
   const [busy, setBusy] = useState(false);
+  // Safari wants the browser's question and the subscription straight from the
+  // press, so what subscribing needs is ready before it.
+  const ready = useRef<ReturnType<typeof prepare>>(undefined);
+  useEffect(() => {
+    if (state !== "off") return;
+    ready.current = prepare();
+    // The press tries again, and says so if that fails too.
+    ready.current.catch(() => {});
+  }, [state]);
 
   /** One change at a time; a failure says so and leaves things as they were. */
   async function run(change: () => Promise<boolean>) {
@@ -112,7 +132,8 @@ export function PushDevice({
     if (answer === "denied") setState("blocked");
     // Closing the browser's question without an answer changes nothing.
     if (answer !== "granted") return true;
-    if (!(await subscribe(publicKey))) return false;
+    const prepared = await (ready.current ?? prepare()).catch(prepare);
+    if (!(await subscribe(publicKey, prepared))) return false;
     setState("on");
     toast.success("Push is on for this device.");
     return true;
