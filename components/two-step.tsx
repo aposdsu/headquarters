@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 export const WRONG_CODE =
   "That code didn't work. Try the newest code in the app.";
 export const TOO_MANY = "Too many tries. Try again in a few minutes.";
+const TOO_MANY_CODES = "Too many wrong codes. Wait 15 minutes and try again.";
 // Placeholder copy, not yet worded by the designer.
 export const OFFLINE = "Couldn't sign in. Check your connection and try again.";
 const WRONG_EMAILED = "That code isn't right. Check the email and try again.";
@@ -100,6 +101,7 @@ export async function checkCode(
     headers,
   );
   if (answer.ok) return { ok: true };
+  if (answer.status === 429) return { ok: false, flash: TOO_MANY_CODES };
   const general = failure(answer.status);
   if (general) return { ok: false, flash: general };
   if (answer.code === "INVALID_TWO_FACTOR_COOKIE") {
