@@ -7,6 +7,7 @@ import { getDb } from "../../server/db/index.ts";
 import {
   calendarAudiences,
   calendars,
+  events,
   groups,
 } from "../../server/db/schema.ts";
 import { officer, tag } from "./closing-helpers";
@@ -285,29 +286,137 @@ test("Confirm the delete dialog of a calendar only some people can see says the 
   }
 });
 
-test("Confirm opening a calendar only some people can see to everyone says it becomes public in Google and that events from other such calendars stay off it", async ({
+const BECOMES_PUBLIC =
+  "People outside the chapter can then see its events on Google too, past ones included: each one's title, time, place and description.";
+const UNASKED = "This changed while you had it open, so nothing was saved.";
+
+/** Events on a calendar limited to one group: these many seen by only that group, and these many kept off public Google calendars. */
+async function eventsOn(
+  c: Awaited<ReturnType<typeof calendarFor>>,
+  t: string,
+  onlySome: number,
+  hidden: number,
+) {
+  const narrow = {
+    accountTypeIds: [],
+    groupIds: [c.groups[0]!.id],
+    positionIds: [],
+  };
+  for (let i = 0; i < onlySome; i++)
+    await makeAudienceEvent({
+      title: `Narrow ${i} ${t}`,
+      calendarId: c.id,
+      whoCanSee: narrow,
+    });
+  for (let i = 0; i < hidden; i++) {
+    const id = await makeAudienceEvent({
+      title: `Hidden ${i} ${t}`,
+      calendarId: c.id,
+    });
+    await getDb()
+      .update(events)
+      .set({ keepOffPublic: true })
+      .where(eq(events.id, id));
+  }
+}
+
+/** Chooses Everyone in the chapter on a calendar's page and saves, up to the question. */
+async function openToEveryone(page: Page, id: string, name?: string) {
+  await page.goto(`${CALENDARS}/${id}`);
+  if (name) await page.getByLabel("Name").fill(name);
+  await click(
+    main(page).getByRole("combobox", { name: "Who can see it" }).first(),
+  );
+  await click(
+    page.getByRole("option", { name: "Everyone in the chapter" }).first(),
+  );
+  await click(page.getByRole("button", { name: "Save changes" }));
+}
+
+for (const { what, onlySome, hidden, sentences } of [
+  {
+    what: "how many of its events only some people can see in HQ and how many stay hidden",
+    onlySome: 3,
+    hidden: 2,
+    sentences: [
+      "That includes 3 events only some people can see in HQ.",
+      "2 events that came from another calendar only some people can see stay hidden from them.",
+    ],
+  },
+  {
+    what: "of one event of each kind in the singular",
+    onlySome: 1,
+    hidden: 1,
+    sentences: [
+      "That includes 1 event only some people can see in HQ.",
+      "1 event that came from another calendar only some people can see stays hidden from them.",
+    ],
+  },
+  {
+    what: "only that people outside can then see its events, when there are none of either kind",
+    onlySome: 0,
+    hidden: 0,
+    sentences: [],
+  },
+]) {
+  test(`Confirm opening a calendar only some people can see to everyone says ${what}`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const t = tag();
+    const c = await calendarFor(t, [{ deleted: false }]);
+    try {
+      await eventsOn(c, t, onlySome, hidden);
+      await signIn(context, SEEDED.admin);
+      await openToEveryone(page, c.id);
+      await expect(dialog(page)).toContainText(BECOMES_PUBLIC);
+      for (const sentence of sentences)
+        await expect(dialog(page)).toContainText(sentence);
+      if (!sentences.length) {
+        await expect(dialog(page)).not.toContainText("That includes");
+        await expect(dialog(page)).not.toContainText("hidden from them");
+      }
+      await expect(
+        dialog(page).getByRole("button", { name: "Save changes" }),
+      ).toBeVisible();
+      await shot(page, testInfo, `calendar-becomes-public-${onlySome}`);
+      await click(dialog(page).getByRole("button", { name: "Cancel" }));
+      await expect(dialog(page)).toHaveCount(0);
+      expect(await c.groupIds()).toEqual([c.groups[0]!.id]);
+    } finally {
+      await c.remove();
+    }
+  });
+}
+
+test("Confirm a calendar's question that changed while it was open saves nothing, shows the new count and saves when pressed again", async ({
   context,
   page,
 }, testInfo) => {
   const t = tag();
   const c = await calendarFor(t, [{ deleted: false }]);
   try {
+    await eventsOn(c, t, 1, 0);
     await signIn(context, SEEDED.admin);
-    await page.goto(`${CALENDARS}/${c.id}`);
-    await click(
-      main(page).getByRole("combobox", { name: "Who can see it" }).first(),
+    await openToEveryone(page, c.id, `Renamed ${t}`);
+    await expect(dialog(page)).toContainText(
+      "That includes 1 event only some people can see in HQ.",
     );
-    await click(
-      page.getByRole("option", { name: "Everyone in the chapter" }).first(),
+    await eventsOn(c, `later ${t}`, 1, 0);
+
+    const save = dialog(page).getByRole("button", { name: "Save changes" });
+    await click(save);
+    await expect(dialog(page)).toContainText(UNASKED);
+    await expect(dialog(page)).toContainText(
+      "That includes 2 events only some people can see in HQ.",
     );
-    await click(page.getByRole("button", { name: "Save changes" }));
-    await expect(
-      dialog(page).getByText(
-        "It becomes public in Google: anyone with its link can see its events, past ones included. Events that came from another calendar only some people can see stay off it.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await shot(page, testInfo, "calendar-becomes-public");
+    expect(await c.name()).toBe(`Choices ${t}`);
+    expect(await c.groupIds()).toEqual([c.groups[0]!.id]);
+    await shot(page, testInfo, "question-changed-while-open");
+
+    await click(save);
+    await expect.poll(c.name).toBe(`Renamed ${t}`);
+    expect(await c.groupIds()).toEqual([]);
   } finally {
     await c.remove();
   }
@@ -331,6 +440,17 @@ async function openingCalendar(t: string) {
   return {
     id,
     name: made!.name,
+    /** What stopped the last try, and whether Google has the calendar yet. */
+    stopped: (openingHeldBy: "events" | "google" | null, made = true) =>
+      db
+        .update(calendars)
+        .set({
+          openingHeldBy,
+          googleCalendarId: made
+            ? `opening-${t}@group.calendar.google.com`
+            : null,
+        })
+        .where(eq(calendars.id, id)),
     since: (ago: number | null) =>
       db
         .update(calendars)
@@ -344,10 +464,17 @@ async function openingCalendar(t: string) {
 
 const AT_FIRST =
   "Google is opening it to people outside the chapter. That usually takes a few minutes.";
-const PRIVATE_STILL =
-  "HQ couldn't check all its events in Google, so it stays private there. Everyone in the chapter sees it already.";
-const TRIES_AGAIN = `${PRIVATE_STILL} HQ tries again at least once a day.`;
-const STILL_TRYING = `${PRIVATE_STILL} HQ is still trying. Ask the system admin to look into it.`;
+const COULD_NOT_CHECK =
+  "HQ couldn't check all its events in Google, so it stays private there.";
+const REFUSED =
+  "HQ asked Google to make it public and it didn't, so it stays private there.";
+const NOT_MADE = "HQ couldn't make this calendar in Google yet.";
+const NOT_TRIED =
+  "HQ hasn't opened it in Google yet, so it stays private there.";
+const SEEN_INSIDE = "Everyone in the chapter sees it already.";
+const TRIES_AGAIN = "HQ tries again at least once a day.";
+const STILL_TRYING =
+  "HQ is still trying. Ask the system admin to look into it.";
 const NOT_OPEN = "Not open yet";
 
 test("Confirm a calendar Google is still opening says so on its page, then warns there and in the list, until it's open", async ({
@@ -371,31 +498,40 @@ test("Confirm a calendar Google is still opening says so on its page, then warns
     await c.since(3 * MINUTE);
     await openPage();
     await expect(said(AT_FIRST)).toBeVisible();
-    await unsaid(flash, PRIVATE_STILL);
+    await unsaid(flash, SEEN_INSIDE);
     await shot(page, testInfo, "calendar-opening");
     await page.goto(CALENDARS);
     await expect(row()).toBeVisible();
     await expect(row()).not.toContainText(NOT_OPEN);
 
-    for (const [ago, second, other] of [
-      [11 * MINUTE, TRIES_AGAIN, STILL_TRYING],
-      [47 * HOUR, TRIES_AGAIN, STILL_TRYING],
-      [49 * HOUR, STILL_TRYING, TRIES_AGAIN],
+    for (const [ago, last, heldBy, made, middle] of [
+      [11 * MINUTE, TRIES_AGAIN, "events", true, COULD_NOT_CHECK],
+      [11 * MINUTE, TRIES_AGAIN, "google", true, REFUSED],
+      [11 * MINUTE, TRIES_AGAIN, null, true, NOT_TRIED],
+      [11 * MINUTE, TRIES_AGAIN, "events", false, NOT_MADE],
+      [47 * HOUR, TRIES_AGAIN, "events", true, COULD_NOT_CHECK],
+      [49 * HOUR, STILL_TRYING, "events", true, COULD_NOT_CHECK],
+      [49 * HOUR, STILL_TRYING, "google", true, REFUSED],
+      [49 * HOUR, STILL_TRYING, null, true, NOT_TRIED],
+      [49 * HOUR, STILL_TRYING, "google", false, NOT_MADE],
+      [49 * HOUR, STILL_TRYING, null, false, NOT_MADE],
     ] as const) {
       await c.since(ago);
+      await c.stopped(heldBy, made);
       await openPage();
       await expect(said(flash)).toBeVisible();
-      await expect(said(second)).toBeVisible();
-      await unsaid(AT_FIRST, other);
+      await expect(said(`${middle} ${SEEN_INSIDE} ${last}`)).toBeVisible();
+      await unsaid(AT_FIRST);
       await page.goto(CALENDARS);
       await expect(row()).toContainText(NOT_OPEN);
     }
+    await c.stopped("events");
     await openPage();
     await shot(page, testInfo, "calendar-not-open-yet");
 
     await c.since(null);
     await openPage();
-    await unsaid(AT_FIRST, flash, PRIVATE_STILL);
+    await unsaid(AT_FIRST, flash, SEEN_INSIDE);
     await page.goto(CALENDARS);
     await expect(row()).toBeVisible();
     await expect(row()).not.toContainText(NOT_OPEN);
