@@ -23,6 +23,7 @@ import { click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
   eventCredit,
+  execId,
   officer,
   personRow,
   sessionFor,
@@ -1121,26 +1122,26 @@ test("Confirm a Close event page opened before the event's credits changed saves
   const { timeZone } = await getChapterSettings(db);
   const wall = (at: Date) =>
     formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
-  /** Saves the event with these attending credits, under the open page. */
+  /**
+   * Saves the event with these attending credits, under the open page, as the
+   * member who made it: an organiser can't edit their event in every chapter.
+   */
+  const editor = { memberId: await execId() };
   const recredit = async (
     attend: [requirement: { id: string }, credit: string][],
   ) => {
-    const changed = await updateEvent(
-      db,
-      { memberId: organiser.id },
-      {
-        id: ev.id,
-        title: ev.title,
-        starts: wall(event!.startsAt),
-        ends: wall(event!.endsAt),
-        organiserId: organiser.id,
-        attendCredit: attend.map(([r, credit]) => ({
-          requirementId: r.id,
-          credit,
-        })),
-        driverCredit: [{ requirementId: ev.fellowship.id, credit: "1h" }],
-      },
-    );
+    const changed = await updateEvent(db, editor, {
+      id: ev.id,
+      title: ev.title,
+      starts: wall(event!.startsAt),
+      ends: wall(event!.endsAt),
+      organiserId: organiser.id,
+      attendCredit: attend.map(([r, credit]) => ({
+        requirementId: r.id,
+        credit,
+      })),
+      driverCredit: [{ requirementId: ev.fellowship.id, credit: "1h" }],
+    });
     expect(changed.ok, JSON.stringify(changed)).toBe(true);
   };
 
@@ -1168,26 +1169,41 @@ test("Confirm a Close event page opened before the event's credits changed saves
     .getByText(
       "This has changed since you opened it. Reload the page to see it.",
     );
-  /** The refusal shows; then wait for it to go, so the next one is new. */
+  /** The refusal shows, with nothing more saved than before it. */
   const refused = async (stored: Record<string, string> = {}) => {
     await expect(reload.first()).toBeVisible();
     expect(await savedDecisions(ev.id)).toEqual(stored);
-    await page.mouse.move(0, 0);
-    await expect(reload).toHaveCount(0, { timeout: 15_000 });
+  };
+  /** An error stays until it's dismissed, which also makes the next one new. */
+  const dismiss = async () => {
+    await click(
+      page
+        .getByRole("region", { name: /^Notifications/ })
+        .getByRole("button", { name: "Dismiss" }),
+    );
+    await expect(reload).toHaveCount(0);
   };
 
   const sheet = await changeCredit(ev.service.name, "2");
   await refused();
-  await page.keyboard.press("Escape");
+  // Cancel first: nothing outside the sheet can be pressed while it's open.
+  // Cancel rather than Escape, which may ask about what was typed, and by
+  // keyboard, since the toast can lie over it.
+  const cancel = sheet.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeEnabled();
+  await cancel.press("Enter");
   await expect(sheet).toBeHidden();
+  await dismiss();
   await expect(row()).not.toContainText("Credit changed");
 
   await click(rejected());
   await refused();
+  await dismiss();
   await expect(rejected()).not.toBeChecked();
 
   await click(drove());
   await refused();
+  await dismiss();
   await expect(drove()).toBeChecked();
   await expect(approved()).not.toBeChecked();
   await shot(page, testInfo, "credits-changed-since-opened");
