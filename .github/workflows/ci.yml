@@ -185,17 +185,28 @@ jobs:
   # four runners can finish leaves the rest to the merge queue, so a pull request
   # never holds more of the 20 jobs GitHub's free plan runs at once across the
   # whole account.
+  #
+  # A pull request with the line "Builds on #12" is compared with that one, not
+  # with main, so it runs what it changes itself (scripts/stack-base.ts). Its text
+  # is only ever read by that script, from GitHub: never put it in a command here.
   e2e-plan:
     name: e2e (pick specs)
     needs: changes
     if: needs.changes.outputs.docs_only != 'true' && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       specs: ${{ steps.plan.outputs.specs }}
       shards: ${{ steps.plan.outputs.shards }}
+      left: ${{ steps.plan.outputs.left }}
     steps:
+      # Two commits deep: the merge's second parent is the pull request's commit.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -205,9 +216,25 @@ jobs:
       - id: plan
         env:
           BASE: ${{ needs.changes.outputs.base }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          set -euo pipefail
           git fetch --no-tags --depth=1 origin "$BASE"
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$BASE"
+          own="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stack-base.ts "$BASE")"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$own"
+
+  # Only its name matters: a green run would otherwise look as if the specs had
+  # passed.
+  e2e-none:
+    name: "e2e (no browser specs ran: too many, left to the merge queue)"
+    needs: e2e-plan
+    if: needs.e2e-plan.outputs.shards == '[]' && needs.e2e-plan.outputs.left != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: echo "Open e2e (pick specs) for the list. They first run in the merge queue."
 
   e2e-changed:
     name: e2e (changed specs ${{ matrix.shard }}/${{ strategy.job-total }})
@@ -360,11 +387,12 @@ jobs:
   # A skipped job passes only when `changes` found docs, design files and agent
   # settings alone, when it's the screenshot job and `changes` found nothing
   # that draws a component, when it's an end-to-end job meant for the other
-  # event (pull request or merge queue), or when the plan found no specs for the
-  # pull request to run.
+  # event (pull request or merge queue), when the plan found no specs for the
+  # pull request to run, or when it's the job that says too many were found.
   ci:
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
-    needs: [changes, quick, tests, e2e-plan, e2e-changed, e2e, screenshots]
+    needs:
+      [changes, quick, tests, e2e-plan, e2e-none, e2e-changed, e2e, screenshots]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -385,6 +413,7 @@ jobs:
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = screenshots ] && [ "$CHANGES" = success ] && [ "$SCREENSHOTS" != true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e-plan ] && [ "$EVENT" = merge_group ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = e2e-none ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && { [ "$EVENT" = merge_group ] || [ "$SHARDS" = "[]" ]; }; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "$EVENT" != merge_group ]; then continue; fi
             echo "::error::$job didn't pass ($result). Open it above to see why."

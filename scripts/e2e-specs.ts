@@ -7,7 +7,8 @@
 //
 // Usage: node scripts/e2e-specs.ts [base]
 // Compares HEAD with base (default HEAD~1, the base of a pull request's merge
-// commit). In CI it writes `specs` and `shards` to the step's outputs.
+// commit; scripts/stack-base.ts finds the one for a stacked pull request). In CI
+// it writes `specs`, `shards` and how many were `left` to the step's outputs.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
@@ -178,7 +179,7 @@ function main(base: string) {
     const shards = Array.from({ length: plan.shards }, (_, i) => i + 1);
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `specs=${plan.specs.join(" ")}\nshards=${JSON.stringify(shards)}\n`,
+      `specs=${plan.specs.join(" ")}\nshards=${JSON.stringify(shards)}\nleft=${plan.left.length}\n`,
     );
   }
 }
