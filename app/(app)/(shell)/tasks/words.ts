@@ -50,9 +50,15 @@ function eventMeta(
 export function taskMeta(task: OwnTask, timeZone: string): string {
   if (task.event) return eventMeta(task, task.event, timeZone);
   if (task.doneAt) return `Done ${doneDay(task.doneAt, timeZone)}`;
+  if (task.state === "closed") return `Closed ${taskDay(task.closesOn)}`;
+  if (task.answers?.state === "submitted") {
+    return `Sent ${doneDay(task.answers.at, timeZone)}`;
+  }
+  if (task.answers) {
+    const due = task.state === "overdue" ? "Was due" : "Due";
+    return `Sent back ${doneDay(task.answers.at, timeZone)} · ${due} ${taskDay(task.dueOn)}`;
+  }
   switch (task.state) {
-    case "closed":
-      return `Closed ${taskDay(task.closesOn)}`;
     case "overdue":
       return `Was due ${taskDay(task.dueOn)} · Closes ${taskDay(task.closesOn)}`;
     default:
