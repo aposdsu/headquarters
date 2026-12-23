@@ -96,14 +96,16 @@ it("looks again each time it's tried, so connecting again after a failed try is 
   expect(row.payload).toEqual({ connectionId: "first" });
 });
 
-it("always revokes for a deleted account, and never queues its address", async () => {
+it("always revokes for a deleted account, and keeps its address in no queued work, an earlier disconnect's included", async () => {
   await connect("first");
+  await disconnectGoogleCalendar(t.db, { memberId: member.id }, {});
+  await connect("second");
   await t.db.transaction((tx) => forgetGoogleCalendar(tx, member));
-  expect(JSON.stringify((await queued())[0].payload)).not.toContain(
-    GOOGLE_ACCOUNT,
-  );
+  const rows = JSON.stringify(await queued());
+  expect(rows).not.toContain(GOOGLE_ACCOUNT);
+  expect(rows).not.toContain(member.id);
   await run();
-  expect(revoked).toEqual(["token-first"]);
+  expect(revoked.sort()).toEqual(["token-first", "token-second"]);
 });
 
 it("still revokes for work queued without the Google account's id", async () => {

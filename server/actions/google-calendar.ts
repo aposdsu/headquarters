@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   eventSignUps,
@@ -8,6 +8,7 @@ import {
   memberEventCopies,
   memberBusyTimes,
   members,
+  outbox,
   signInMethods,
 } from "../db/schema.ts";
 import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
@@ -74,8 +75,8 @@ export const setGoogleCalendarShown = defineAction({
  *
  * When the Google account may be connected again (`mayReconnect`), the queued
  * work holds its id until it's done, so a new connection is left alone. The id
- * is the account's address, so a deleted account's isn't kept: its access is
- * always revoked.
+ * is the account's address, so a deleted account's isn't kept, from an earlier
+ * disconnect either: its access is always revoked.
  */
 export async function forgetGoogleCalendar(
   tx: Database,
@@ -125,9 +126,20 @@ export async function forgetGoogleCalendar(
       payload: {
         connectionId: connection.id,
         token,
-        ...(mayReconnect && { googleAccountId: connection.googleAccountId }),
+        ...(mayReconnect && {
+          googleAccountId: connection.googleAccountId,
+          disconnectedBy: member.id,
+        }),
       },
     });
+  }
+  if (!mayReconnect) {
+    await tx
+      .update(outbox)
+      .set({
+        payload: sql`${outbox.payload} - 'googleAccountId' - 'disconnectedBy'`,
+      })
+      .where(sql`${outbox.payload}->>'disconnectedBy' = ${member.id}`);
   }
 }
 
