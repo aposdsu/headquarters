@@ -69,6 +69,7 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  accessNow,
   lockLastAdminCheck,
   type Actor,
 } from "./define.ts";
@@ -331,7 +332,7 @@ export const changeMemberEmail = defineAction({
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
     await lockLastAdminCheck(tx);
-    const access = await loadAccess(tx, actor.memberId);
+    const access = await accessNow(tx, actor);
     const [target] = await tx
       .select({
         ...memberNameColumns,
