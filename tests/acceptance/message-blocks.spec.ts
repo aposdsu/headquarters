@@ -473,3 +473,99 @@ test("Confirm Privacy settings says how to block someone when you haven't blocke
   await checkAccessibility(page);
   await shot(page, testInfo, "blocked-settings-empty");
 });
+
+test("Confirm blocking someone takes their words and name off the list at once, and Unblock brings them back", async ({
+  page,
+}, testInfo) => {
+  // Hers is already the last message, and nothing is sent afterwards.
+  await blockInFormal(page, "Maya Chen");
+  await toList(page);
+  const formal = row(page, "Spring formal");
+  await expect(formal).toContainText("Message from someone you blocked");
+  await expect(formal).not.toContainText("The deposit is paid.");
+  await expect(formal).not.toContainText("Maya");
+  await shot(page, testInfo, "blocked-last-message");
+
+  await click(formal);
+  await openAbout(page);
+  await click(personRow(page, "Maya Chen"));
+  await click(button(dialog(page), /^Unblock Maya\b/));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await backToChat(page);
+  await toList(page);
+  await expect(formal).toContainText("The deposit is paid.");
+  await expect(formal).toContainText("Maya");
+  await expect(formal).not.toContainText("Message from someone you blocked");
+});
+
+test("Confirm someone you blocked who is already in the group is listed in Add people as already in it", async ({
+  page,
+}) => {
+  await open(page);
+  await click(rows(page).filter({ hasText: "See you there" }));
+  await openAbout(page);
+  await click(personRow(page, "Grace Liu"));
+  await click(button(dialog(page), /^Block Grace\b/));
+  await click(button(dialog(page), "Block"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await click(button(about(page), "Add people"));
+  await expect(choice(page, "Grace Liu")).toBeDisabled();
+  await expect(choice(page, "Grace Liu")).toContainText("Already in the group");
+});
+
+test("Confirm People you blocked is up to date each time Privacy settings is opened again", async ({
+  context,
+  page,
+}) => {
+  const [me, them] = [await someone(), await someone()];
+  await signIn(context, me.email);
+  await page.goto("/settings/privacy");
+  const people = blockedList(page);
+  const item = people.getByRole("listitem").filter({ hasText: them.name });
+  await expect(people.getByText(NOBODY)).toBeVisible();
+  // Gone if the page is ever loaded again.
+  await page.evaluate(() => Object.assign(window, { stayed: true }));
+
+  /** To Settings by the account menu, so the app keeps the page just left. */
+  const leave = async () => {
+    const name = new RegExp(
+      isPhone(page) ? `account|${me.name}` : me.name,
+      "i",
+    );
+    await click(
+      page
+        .getByRole("button", { name })
+        .or(page.getByRole("link", { name }))
+        .filter({ visible: true })
+        .first(),
+    );
+    await click(page.getByRole("menuitem", { name: "Settings", exact: true }));
+    await expect(page).toHaveURL(/\/settings$/);
+  };
+  const comeBack = async () => {
+    await click(
+      page
+        .getByRole("link", { name: /^Privacy(?! notice)/ })
+        .filter({ visible: true })
+        .first(),
+    );
+    await expect(page).toHaveURL(/\/settings\/privacy$/);
+  };
+
+  await leave();
+  await putBlock(me.id, them.id);
+  await comeBack();
+  await expect(item).toBeVisible();
+  await expect(button(item, /^Unblock/)).toBeVisible();
+
+  await click(button(item, /^Unblock/));
+  await expect(item).toHaveCount(0);
+  await expect.poll(() => blockedBy(me.id)).toEqual([]);
+  await leave();
+  await putBlock(me.id, them.id);
+  await comeBack();
+  await expect(item).toBeVisible();
+  await expect(button(item, /^Unblock/)).toBeVisible();
+  expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+});
