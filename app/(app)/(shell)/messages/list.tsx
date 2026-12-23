@@ -24,7 +24,7 @@ import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
-import { inOrder as chatsInOrder, type Only } from "./model";
+import { asSent, inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
 import {
   CHAT_WIDTHS,
@@ -35,7 +35,7 @@ import {
   StillLoading,
 } from "./states";
 import { useStartChat } from "./use-start-chat";
-import { chatName, lastSays, listTime } from "./words";
+import { chatName, lastSays, listTime, messageSays } from "./words";
 
 // The list of chats: a header, a search, filters once they help, and a row for
 // each chat.
@@ -256,7 +256,7 @@ function More({ onSeen }: { onSeen: () => void }) {
 
 /** What a row says besides its last message: an unsent one, or what's typed. */
 function useOwnWords(chat: ChatView): RowSays | null {
-  const { nav } = useMessages();
+  const { nav, me, says } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const draft = useModel((state) => state.drafts[chat.chatId]);
@@ -265,6 +265,8 @@ function useOwnWords(chat: ChatView): RowSays | null {
       (one) => one.chatId === chat.chatId && one.state !== "sending",
     ),
   );
+  // One without words says what it holds, as it will once it's sent.
+  const unsentWords = unsent ? messageSays(asSent(unsent, me), says) : "";
   const own: { order: number; says: () => RowSays | null }[] = [
     {
       order: 30,
@@ -277,20 +279,20 @@ function useOwnWords(chat: ChatView): RowSays | null {
       order: 40,
       says: () =>
         unsent?.state === "failed"
-          ? { lead: "Not sent:", words: unsent.text, tone: "danger" }
+          ? { lead: "Not sent:", words: unsentWords, tone: "danger" }
           : null,
     },
     {
       order: 50,
       says: () =>
-        unsent ? { words: `Waiting to send: ${unsent.text}` } : null,
+        unsent ? { words: `Waiting to send: ${unsentWords}` } : null,
     },
   ];
   const all = [...own, ...parts.flatMap(({ rowSays }) => rowSays ?? [])].sort(
     (a, b) => a.order - b.order,
   );
-  for (const { says } of all) {
-    const words = says({ chat, ...tools });
+  for (const one of all) {
+    const words = one.says({ chat, ...tools });
     if (words) return words;
   }
   return null;
