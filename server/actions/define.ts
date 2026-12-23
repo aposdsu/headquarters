@@ -1,9 +1,10 @@
-import { sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CHECK_THIS } from "../../lib/refusals.ts";
 import { recordAudit, type AuditActor } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
+import { members } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   lastAdminMessage,
@@ -169,6 +170,11 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   permissionGiversCheck?: true | RefusalPlace;
   /**
+   * How it takes the lock that either check above needs, in place of
+   * `lockLastAdminCheck`, when it can't wait for it without end.
+   */
+  takeTurn?: (tx: Database) => Promise<void>;
+  /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
    * `NotFound` for a record that doesn't exist, `Closed` for one that can't
    * change any more, or `InvalidInput` for input that can't be done now, to
@@ -205,8 +211,6 @@ type Checked<S extends z.ZodType> =
       ok: true;
       actor: Actor;
       input: z.output<S>;
-      /** What the actor may do, when a check already read it. */
-      access: Access | null;
     }
   | Refusal;
 
@@ -256,14 +260,25 @@ async function check<S extends z.ZodType>(
 
   // Refusals happen before the transaction, so they never hold a connection
   // open or change anything.
-  const ownRecord = spec.orOwnRecord?.(input) === actor.memberId;
-  if (spec.permission !== "any-member" && !ownRecord) {
+  if (needsPermission(spec, actor, input)) {
     access ??= await loadAccess(db, actor.memberId);
     if (!can(access, spec.permission)) {
       return { ok: false, error: "forbidden" };
     }
   }
-  return { ok: true, actor, input, access };
+  return { ok: true, actor, input };
+}
+
+/** Whether the action's own permission decides, or anyone may do it to their own record. */
+function needsPermission<S extends z.ZodType>(
+  spec: Pick<ActionSpec<S, unknown>, "permission" | "orOwnRecord">,
+  actor: Actor,
+  input: z.output<S>,
+): spec is typeof spec & { permission: Permission } {
+  return (
+    spec.permission !== "any-member" &&
+    spec.orOwnRecord?.(input) !== actor.memberId
+  );
 }
 
 export function defineAction<S extends z.ZodType, T>(
@@ -272,22 +287,40 @@ export function defineAction<S extends z.ZodType, T>(
   return async (db, actor, raw, options) => {
     const checked = await check(spec, db, actor, raw);
     if (!checked.ok) return checked;
-    const { actor: caller, input, access } = checked;
+    const { actor: caller, input } = checked;
     return perform(
       db,
       spec,
       { memberId: caller.memberId },
       input,
       (tx) => spec.run({ tx, actor: caller, input }),
-      spec.permissionGiversCheck &&
-        ((tx, work) =>
-          keepingWhoGivesPermissions(tx, caller, access, work, {
+      (spec.permissionGiversCheck || spec.lastAdminCheck) &&
+        (async (tx, work) => {
+          await (spec.takeTurn ?? lockLastAdminCheck)(tx);
+          // What they may do can have changed while this waited its turn.
+          const access = await loadAccess(tx, caller.memberId);
+          const [here] = await tx
+            .select({ id: members.id })
+            .from(members)
+            .where(
+              and(eq(members.id, caller.memberId), isNull(members.removedAt)),
+            );
+          if (
+            !here ||
+            (needsPermission(spec, caller, input) &&
+              !can(access, spec.permission))
+          ) {
+            throw new Forbidden();
+          }
+          if (!spec.permissionGiversCheck) return work();
+          return keepingWhoGivesPermissions(tx, access, work, {
             ...options,
             place:
               spec.permissionGiversCheck === true
                 ? "save"
                 : spec.permissionGiversCheck,
-          })),
+          });
+        }),
     );
   };
 }
@@ -322,7 +355,12 @@ export function defineSystemAction<S extends z.ZodType, T>(
       "system-admin",
       input,
       (tx) => spec.run({ tx, input }),
-      spec.permissionGiversCheck && options?.askFirst ? askingFirst : undefined,
+      spec.permissionGiversCheck && options?.askFirst
+        ? async (tx, work) => {
+            await lockLastAdminCheck(tx);
+            return askingFirst(tx, work);
+          }
+        : undefined,
     );
   };
 }
@@ -334,7 +372,7 @@ async function perform<S extends z.ZodType, T>(
   actor: AuditActor,
   input: z.output<S>,
   run: (tx: Database) => Promise<T>,
-  guard?: (tx: Database, work: () => Promise<T>) => Promise<T>,
+  guard?: false | ((tx: Database, work: () => Promise<T>) => Promise<T>),
 ): Promise<ActionResult<T>> {
   try {
     let queued = false;
@@ -383,8 +421,9 @@ async function perform<S extends z.ZodType, T>(
  * One change at a time to who can change permissions: otherwise two admins
  * removing each other at once would each still see the other and both go
  * through. Every `lastAdminCheck` and `permissionGiversCheck` action takes it
- * before it locks any row, so a transaction
- * that locks rows and then runs one takes it first too, or they can deadlock.
+ * before it locks any row, so a transaction that locks rows and then runs one
+ * takes it first too, or they can deadlock. So does correcting the address of
+ * someone with no account, which letting them change permissions asks about.
  */
 export async function lockLastAdminCheck(tx: Database): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-admin'))`);
@@ -409,28 +448,24 @@ async function keepingSomeoneWhoCanChangePermissions<T>(
 
 /**
  * Undoes work that changes who can change permissions, when the actor can't
- * do that themself. The rule is about what the work did, so it holds however
+ * do that themself. The caller holds the lock, and read `access` under it, so
+ * neither can change meanwhile. The rule is about what the work did, so it holds however
  * an action gets there, and work that leaves it as it was goes through.
  */
 async function keepingWhoGivesPermissions<T>(
   tx: Database,
-  actor: Actor,
-  access: Access | null,
+  access: Access,
   work: () => Promise<T>,
-  options: ActionOptions & { place?: RefusalPlace },
+  options: ActionOptions & { place: RefusalPlace },
 ): Promise<T> {
-  await lockLastAdminCheck(tx);
-  const theirs = access ?? (await loadAccess(tx, actor.memberId));
-  if (can(theirs, "change-permissions")) {
+  if (can(access, "change-permissions")) {
     return options.askFirst ? askingFirst(tx, work) : work();
   }
   const before = await permissionGivings(tx);
   const result = await work();
   const causes = await givingCauses(tx, before, await permissionGivings(tx));
   if (causes) {
-    throw new GiversOnly((db) =>
-      giversOnly(db, theirs, causes, options.place ?? "save"),
-    );
+    throw new GiversOnly((db) => giversOnly(db, access, causes, options.place));
   }
   return result;
 }

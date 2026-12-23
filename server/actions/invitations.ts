@@ -18,7 +18,12 @@ import {
 } from "../members/name.ts";
 import { firstEmailRefused } from "../members/sign-in-guard.ts";
 import { loadAccess } from "../permissions/check.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  defineAction,
+  InvalidInput,
+  lockLastAdminCheck,
+  NotFound,
+} from "./define.ts";
 import { insertMember } from "./members.ts";
 
 // Inviting people to join HQ: the member's record is made with their
@@ -163,6 +168,7 @@ export const changeInvitationEmail = defineAction({
   permission: "invite-and-import-members",
   feature: "invitations",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     const [row] = await tx
       .select({
         ...memberNameColumns,

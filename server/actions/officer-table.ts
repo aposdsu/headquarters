@@ -338,23 +338,25 @@ export async function saveMemberRows(
 ): Promise<SaveRowsResult | null> {
   const rows = rowsSchema.safeParse(input);
   if (!actor || !rows.success) return null;
-  // Every change from the table also needs "Manage the roster", whatever else
-  // the row needs, except a status, which its own permission covers.
-  const access = await loadAccess(db, actor.memberId);
-  const manages = can(access, "manage-the-roster");
-  if (!manages && !can(access, "change-a-members-status")) return null;
   const result: SaveRowsResult = {
     saved: [],
     failed: [],
     invited: [],
     linked: [],
   };
-  await db.transaction(async (tx) => {
-    // A status or positions change takes it, maybe after an earlier row has
-    // locked its member.
-    if (rows.data.some((r) => r.status || r.positionIds)) {
+  const allowed = await db.transaction(async (tx) => {
+    // A change of email, status or positions takes it, maybe after an earlier
+    // row has locked its member.
+    if (
+      rows.data.some((r) => r.email !== undefined || r.status || r.positionIds)
+    ) {
       await lockLastAdminCheck(tx);
     }
+    // Every change from the table also needs "Manage the roster", whatever
+    // else the row needs, except a status, which its own permission covers.
+    const access = await loadAccess(tx, actor.memberId);
+    const manages = can(access, "manage-the-roster");
+    if (!manages && !can(access, "change-a-members-status")) return false;
     // Together and in one order, so this can't deadlock with a change to dues.
     await lockMembers(
       tx,
@@ -373,7 +375,9 @@ export async function saveMemberRows(
         result.failed.push({ memberId: row.memberId, ...error.failure });
       }
     }
+    return true;
   });
+  if (!allowed) return null;
   // The actions above asked for delivery before this commit, so ask again. A
   // status change can tell money officers about a member's dues.
   if (
