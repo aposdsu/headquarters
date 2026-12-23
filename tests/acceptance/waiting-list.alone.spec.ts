@@ -10,13 +10,7 @@ import { createRequirement } from "../../server/actions/requirements.ts";
 import { keepEventsSettings } from "./chapter-settings-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
-import {
-  SEEDED,
-  click,
-  control,
-  needsDatabase,
-  shot,
-} from "./shell-helpers";
+import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 
 // The waiting list's chapter setting ("Members can choose Ask me first") and
 // what it adds to the joining dialog. These tests change chapter-wide rows, so
