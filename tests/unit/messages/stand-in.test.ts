@@ -264,3 +264,90 @@ describe("A connection that's lost", () => {
     expect(tab.events.filter((e) => e.type === "sent")).toHaveLength(1);
   });
 });
+
+describe("HQ's calls about reports", () => {
+  async function call(
+    service: StandIn,
+    name: "report" | "remove-reported",
+    body: CallBody<"report"> | CallBody<"remove-reported">,
+  ) {
+    const request = {
+      method: "POST",
+      path: callPath(name, CHATS.jordan),
+      body: JSON.stringify(body),
+    };
+    const response = await service.fetch(
+      `https://messages.test${request.path}`,
+      {
+        ...request,
+        headers: await signCall(STAND_IN_SECRETS, request, Date.now()),
+      },
+    );
+    return response.json();
+  }
+  /** Jordan writes 12 messages, a second apart; answers their ids. */
+  async function twelve(service: StandIn) {
+    const tab = await tabOf(service, jordan);
+    const ids: string[] = [];
+    for (let i = 1; i <= 12; i++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      const said = say(CHATS.jordan, `Number ${i}`);
+      ids.push(said.messageId);
+      await tab.ask(said, "sent");
+    }
+    return ids;
+  }
+
+  it("copies the message and the 10 before it, oldest first", async () => {
+    const service = createStandIn();
+    const ids = await twelve(service);
+    const answer = await call(service, "report", {
+      reportId: crypto.randomUUID(),
+      messageId: ids[11]!,
+      reporterId: maya,
+    });
+    expect(answer.found).toBe(true);
+    expect(answer.messages.map((m: { id: string }) => m.id)).toEqual(
+      ids.slice(1),
+    );
+  });
+
+  it("finds nothing for someone who was never in the chat", async () => {
+    const service = createStandIn();
+    const [messageId] = await twelve(service);
+    expect(
+      await call(service, "report", {
+        reportId: crypto.randomUUID(),
+        messageId: messageId!,
+        reporterId: ryan,
+      }),
+    ).toEqual({ found: false, messages: [] });
+  });
+
+  it("removes a message once, and keeps its words for a report", async () => {
+    const service = createStandIn();
+    const ids = await twelve(service);
+    const messageId = ids[11]!;
+    const tab = await tabOf(service, maya);
+    expect(await call(service, "remove-reported", { messageId })).toEqual({
+      removed: true,
+    });
+    await settle();
+    const changed = tab.events.findLast((e) => e.type === "changed");
+    expect(changed?.messages).toMatchObject([
+      { id: messageId, text: "", gone: "removed" },
+    ]);
+    expect(await call(service, "remove-reported", { messageId })).toEqual({
+      removed: false,
+    });
+    const report = await call(service, "report", {
+      reportId: crypto.randomUUID(),
+      messageId,
+      reporterId: maya,
+    });
+    expect(report.messages.at(-1)).toMatchObject({
+      text: "Number 12",
+      gone: "removed",
+    });
+  });
+});
