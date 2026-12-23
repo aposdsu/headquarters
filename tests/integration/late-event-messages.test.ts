@@ -201,7 +201,7 @@ describe("the Sunday email of the week's events", () => {
     expect(onTime!.text).toContain("Trivia night");
 
     const [late] = await runAt(at("2027-02-09T09:00"));
-    expect(late!.subject).toBe("This week: 1 event you can sign up for");
+    expect(late!.subject).toBe("This week: 1 event");
     expect(late!.text).not.toContain("Study hours");
     expect(late!.text).toContain("Trivia night");
     expect(await runAt(at("2027-02-11T09:00"))).toEqual([]);
