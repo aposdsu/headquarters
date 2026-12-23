@@ -88,9 +88,11 @@ describe("saving the officer table", () => {
         .insert(roles)
         .values({ name: "Roster" })
         .returning({ id: roles.id });
-      await db
-        .insert(rolePermissions)
-        .values({ roleId: role!.id, permission: "manage-the-roster" });
+      // Changing someone's email needs the second permission as well.
+      await db.insert(rolePermissions).values([
+        { roleId: role!.id, permission: "manage-the-roster" },
+        { roleId: role!.id, permission: "edit-member-details" },
+      ]);
       await db
         .insert(grants)
         .values({ roleId: role!.id, termId: term!.id, memberId: officer.id });

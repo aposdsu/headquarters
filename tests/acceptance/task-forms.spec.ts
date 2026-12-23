@@ -153,7 +153,7 @@ test("Confirm an officer creates a task done by a form, builds questions of ever
   await signIn(context, officer.email);
   await page.goto("/tasks/new");
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Due date").fill(inDays(5));
+  await page.getByLabel("Due date", { exact: true }).fill(inDays(5));
   const picker = page.getByRole("combobox", {
     name: /Search account types, groups, positions and members/,
   });
