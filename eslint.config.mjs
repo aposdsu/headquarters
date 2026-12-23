@@ -26,6 +26,30 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    // The shared buttons name a size at each width, so a size set beside one
+    // loses to theirs at every width it doesn't name itself.
+    files: ["app/**/*.tsx", "components/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...[
+          'JSXOpeningElement:has(JSXAttribute[name.name="size"] Literal[value="icon"]) JSXAttribute[name.name="className"]',
+          'CallExpression[callee.name="buttonClass"][arguments.1.value="icon"]',
+        ].map((button) => ({
+          selector: `${button} Literal[value=/(^|\\s)(size|w|h)-/]:not([value=/\\smd:(size|w|h)-.*\\slg:(size|w|h)-/])`,
+          message:
+            "The shared icon button's md: and lg: sizes win over this one. Name all three, such as size-8 md:size-8 lg:size-8.",
+        })),
+        {
+          selector:
+            "Literal[value=/(^|\\s)max-lg:(size|w|h)-/]:not([value=/(^|\\s)md:(max-lg:)?(size|w|h)-/])",
+          message:
+            "A shared button's md: size wins over max-lg: on a tablet. Name it there too, such as max-lg:h-11 md:max-lg:h-11.",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

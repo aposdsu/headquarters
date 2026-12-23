@@ -385,7 +385,7 @@ function OpenBuilder({
         <DownloadCsvButton
           label="Download CSV"
           download={() => download(definition, saved?.id)}
-          className={wide ? undefined : "max-lg:h-11"}
+          className={wide ? undefined : "max-lg:h-11 md:max-lg:h-11"}
         />
       )}
       <Button
