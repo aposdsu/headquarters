@@ -171,11 +171,13 @@ it("says a password changed in Settings was changed, when, and where to reset it
     kind: PASSWORD_CHANGED_KIND,
     to: { name: "Jordan Lee", address: "jordan@example.test" },
     subject: "Your APO App password was changed",
-    text: `Hi Jordan,\n\nYour password was changed on Thu, Mar 18 at 4:12 PM. If that wasn't you, reset it now:\n${BASE}/forgot-password\n`,
+    text: `Hi Jordan,\n\nYour password was changed on Thu, Mar 18 at 4:12 PM. If that wasn't you, reset it now:\n${BASE}/forgot-password\n\nIf the email with the link doesn't come, talk to an officer.\n`,
     footer: "This email is about your APO App account, so it always comes.",
   });
   expect(email!.html).toContain(`href="${BASE}/forgot-password"`);
-  expect(email!.html).toContain("Reset your password");
+  expect(email!.html).toMatch(
+    /Reset your password<\/a><\/p>\n<p>If the email with the link doesn(?:'|&#39;|&apos;)t come, talk to an officer\.<\/p>$/,
+  );
   // Nothing in it, or kept for it, opens the account.
   const kept = JSON.stringify([sent, await rows()]);
   for (const secret of [FIRST, SECOND, "token"])
@@ -255,7 +257,7 @@ it.each(["in Settings", "from a link"])(
     expect(sent[0]).toMatchObject({
       to: { address: p.email },
       subject: "A password was set for your APO App account",
-      text: `Hi Jordan,\n\nA password was set for your APO App account on Thu, Mar 18 at 4:12 PM. You can sign in with it and your email. If that wasn't you, reset it now:\n${BASE}/forgot-password\n`,
+      text: `Hi Jordan,\n\nA password was set for your APO App account on Thu, Mar 18 at 4:12 PM. You can sign in with it and your email. If that wasn't you, reset it now:\n${BASE}/forgot-password\n\nIf the email with the link doesn't come, talk to an officer.\n`,
     });
 
     unpinClock();
@@ -287,6 +289,9 @@ it("greets the system admin's login without a name", async () => {
   expect(sent).toHaveLength(1);
   expect(sent[0]!.to).toEqual({ address: email });
   expect(sent[0]!.text).toMatch(/^Hi,\n\nYour password was changed on /);
+  // Officers can't help with that one.
+  expect(sent[0]!.text).toMatch(/\/forgot-password\n$/);
+  expect(sent[0]!.html).not.toContain("officer");
 });
 
 it("changes no password when the email can't be queued", async () => {

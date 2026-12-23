@@ -17,6 +17,7 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import type { HookContext } from "../sessions.ts";
+import { NO_LINK_EMAIL } from "./password-reset.ts";
 import { escapeHtml, link, sendEmails } from "./send.ts";
 
 // The email telling someone their password was changed, or that one was set for
@@ -133,6 +134,8 @@ export function sendPasswordChangedEmail(
       ? `A password was set for your ${app} account on ${when}. You can sign in with it and your email. If that wasn't you, reset it now:`
       : `Your password was changed on ${when}. If that wasn't you, reset it now:`;
     const reset = appUrl("/forgot-password");
+    // Officers can't help with the system admin's login.
+    const help = memberId ? NO_LINK_EMAIL : null;
     await send({
       db,
       jobKey: jobKey(memberId, changeId),
@@ -143,11 +146,12 @@ export function sendPasswordChangedEmail(
           subject: first
             ? `A password was set for your ${app} account`
             : `Your ${app} password was changed`,
-          text: `${greeting}\n\n${what}\n${reset}\n`,
+          text: `${greeting}\n\n${what}\n${reset}\n${help ? `\n${help}\n` : ""}`,
           html: [
             escapeHtml(greeting),
             escapeHtml(what),
             link(reset, "Reset your password"),
+            ...(help ? [escapeHtml(help)] : []),
           ]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),

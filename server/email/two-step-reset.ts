@@ -12,6 +12,7 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { NO_LINK_EMAIL } from "./password-reset.ts";
 import { escapeHtml, link, sendEmails } from "./send.ts";
 
 // The email telling someone their two-step sign-in was reset, and what to do
@@ -80,13 +81,14 @@ export function sendTwoStepResetEmail(
           kind: TWO_STEP_RESET_KIND,
           to: { name: memberName(member), address: to },
           subject: `Your ${app} two-step sign-in was reset`,
-          text: `${greeting}\n\n${what}\n${signIn}\n\n${warning}\n${newPassword}\n`,
+          text: `${greeting}\n\n${what}\n${signIn}\n\n${warning}\n${newPassword}\n\n${NO_LINK_EMAIL}\n`,
           html: [
             escapeHtml(greeting),
             escapeHtml(what),
             link(signIn, `Sign in to ${app}`),
             escapeHtml(warning),
             link(newPassword, "Reset your password"),
+            escapeHtml(NO_LINK_EMAIL),
           ]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
