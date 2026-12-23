@@ -431,3 +431,66 @@ it("tells an old address once when it's moved, put back and moved again before t
     [INVITE_EMAIL_KIND, NEW],
   ]);
 });
+
+const reasonOf = async (invitationId: string) =>
+  (await listInvitations(t.db)).find((i) => i.id === invitationId)
+    ?.notSentReason;
+
+it("remembers why an invitation wasn't sent, until it's sent again", async () => {
+  const set = (id: string, to: Partial<typeof members.$inferInsert>) =>
+    t.db.update(members).set(to).where(eq(members.id, id));
+  const gone = await held("gone@example.test");
+  const bouncing = await held("bouncing@example.test");
+  const noEmail = await held("none@example.test");
+  const late = await held("late@example.test");
+  const moved = await held("moved@example.test");
+  await set(gone.id, { removedAt: DECEMBER });
+  await set(bouncing.id, { emailBouncedAt: DECEMBER });
+  await set(noEmail.id, { email: null });
+  await t.db
+    .update(invitations)
+    .set({ sentAt: DECEMBER, expiresAt: invitationExpiry(DECEMBER) })
+    .where(eq(invitations.id, late.invitationId));
+  await openHq();
+
+  await set(gone.id, { removedAt: null });
+  await set(bouncing.id, { emailBouncedAt: null });
+  await set(noEmail.id, { email: "none@example.test" });
+  await changeMemberEmail(t.db, corrector, { memberId: moved.id, email: NEW });
+  const all = {
+    removed: gone,
+    bouncing,
+    "no-email": noEmail,
+    expired: late,
+    "email-changed": moved,
+  };
+  for (const [reason, { invitationId }] of Object.entries(all)) {
+    expect(await stateOf(invitationId)).toBe("not-sent");
+    expect(await reasonOf(invitationId)).toBe(reason);
+  }
+
+  // Correcting one that never went keeps why, and nobody is told it moved.
+  sent = [];
+  await changeMemberEmail(t.db, corrector, {
+    memberId: gone.id,
+    email: "gone.lee@example.test",
+  });
+  expect(await reasonOf(gone.invitationId)).toBe("removed");
+  await resendInvitation(t.db, inviter, { invitationId: gone.invitationId });
+  await deliver();
+  expect(sent.map((s) => [s.kind, s.to])).toEqual([
+    [INVITE_EMAIL_KIND, "gone.lee@example.test"],
+  ]);
+  expect(await stateOf(gone.invitationId)).toBe("waiting");
+  expect(await reasonOf(gone.invitationId)).toBeNull();
+});
+
+it("gives no reason for a first address added before the day, and still holds a resend", async () => {
+  const pat = await held(null);
+  await changeMemberEmail(t.db, corrector, { memberId: pat.id, email: NEW });
+  expect(await stateOf(pat.invitationId)).toBe("not-sent");
+  expect(await reasonOf(pat.invitationId)).toBeNull();
+  await resendInvitation(t.db, inviter, { invitationId: pat.invitationId });
+  await openHq();
+  expect(sent.map((s) => s.to)).toEqual([NEW]);
+});
