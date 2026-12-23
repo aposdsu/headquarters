@@ -523,6 +523,30 @@ export async function changingTerm<T>(
   return result;
 }
 
+/** Thrown to undo what was only tried. */
+class Undo extends Error {}
+
+/**
+ * Tries a change and undoes it, whatever happens: why it would be refused as a
+ * whole, or null. For a form that asks something first. A field that's wrong
+ * in itself is the save's to refuse.
+ */
+export async function wouldBeRefused(
+  db: Database,
+  change: (tx: Database) => Promise<unknown>,
+): Promise<string | null> {
+  try {
+    return await db.transaction(async (tx) => {
+      await change(tx);
+      throw new Undo();
+    });
+  } catch (error) {
+    if (error instanceof Undo) return null;
+    if (!(error instanceof InvalidInput)) throw error;
+    return error.field === "" ? error.message : null;
+  }
+}
+
 /**
  * Undoes work that lets someone change permissions whose address is worth
  * checking, so the screen can ask.

@@ -153,6 +153,53 @@ describe("One requirement's events", () => {
   });
 });
 
+describe("The hours in Day and Week", () => {
+  it.each(["day", "week"] as const)(
+    "have a name for screen readers, since they take focus, in %s",
+    (view) => {
+      const days =
+        view === "day"
+          ? ["2027-02-10"]
+          : [7, 8, 9, 10, 11, 12, 13].map(
+              (d) => `2027-02-${String(d).padStart(2, "0")}`,
+            );
+      const html = renderToStaticMarkup(
+        createElement(
+          SummaryProvider,
+          { hidden: true } as ComponentProps<typeof SummaryProvider>,
+          createElement(EventsCalendar, {
+            view,
+            chooseView: null,
+            credit: null,
+            months: true,
+            reading: true,
+            date: "2027-02-10",
+            today: "2027-02-10",
+            now: "2027-02-10T12:00",
+            show: "all",
+            period: { title: "February 2027", days },
+            entries: [],
+            lists: { signedUp: [], fits: null },
+            fitsFirst: null,
+            askFirstHint: null,
+            calendars: [],
+            google: "ok",
+            googleCalendars: [],
+            counts: { signedUp: 0, fits: null },
+          } satisfies ComponentProps<typeof EventsCalendar>),
+        ),
+      );
+      const scrollers = html.match(/<div[^>]*data-scrolls-first[^>]*>/g) ?? [];
+      expect(scrollers.length).toBeGreaterThan(0);
+      for (const tag of scrollers) {
+        expect(tag).toContain('tabindex="0"');
+        expect(tag).toContain('role="group"');
+        expect(tag).toContain('aria-label="Hours"');
+      }
+    },
+  );
+});
+
 describe("Fits your free time without the member's Google Calendar", () => {
   const cantTell =
     "HQ can't tell what fits until it can read your Google Calendar.";

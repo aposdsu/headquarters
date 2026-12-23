@@ -1,6 +1,12 @@
 "use client";
 
-import { FileSpreadsheet, RefreshCw, Upload } from "lucide-react";
+import {
+  Ellipsis,
+  Eye,
+  FileSpreadsheet,
+  RefreshCw,
+  Upload,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -13,11 +19,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
+import type { PnmSight } from "@/server/family-sight";
+import { WhatPnmsSee } from "./what-pnms-see";
 
-// Membership's "Import": new people from a spreadsheet, or updating the
-// members HQ already has from its own list. A menu under the button on
-// tablet and desktop and a sheet on phones; with only one of the two, the
-// button goes straight to it.
+// Membership's "What PNMs see" and "Import": new people from a spreadsheet,
+// or updating the members HQ already has from its own list. Import is a menu
+// under the button on tablet and desktop and a sheet on phones; with only one
+// of the two, the button goes straight to it. On phones, someone who also has
+// What PNMs see gets "…" in place of both, whose sheet names each: an eye or
+// a tray alone can't say what it does.
 
 const ADD = {
   href: "/members/import",
@@ -33,6 +43,9 @@ const UPDATE = {
 /** A 40px icon button on phones, the icon and "Import" from tablet up. */
 const PHONE_ICON = "max-md:size-10 max-md:p-0";
 
+const SHEET_ROW =
+  "flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover";
+
 const inside = (
   <>
     <Upload aria-hidden />
@@ -40,69 +53,130 @@ const inside = (
   </>
 );
 
-export function ImportMenu({ add, update }: { add: boolean; update: boolean }) {
+export function ImportMenu({
+  add,
+  update,
+  pnmsSee,
+}: {
+  add: boolean;
+  update: boolean;
+  /** What PNMs see now, for someone who may change it; null leaves it out. */
+  pnmsSee: PnmSight | null;
+}) {
   const wide = useMedia(TABLET_UP);
   const [open, setOpen] = useState(false);
+  const [pnmsOpen, setPnmsOpen] = useState(false);
   const choices = [...(add ? [ADD] : []), ...(update ? [UPDATE] : [])];
-  if (choices.length === 0) return null;
-  if (choices.length === 1) {
+
+  const imports = () => {
+    if (choices.length === 0) return null;
+    if (choices.length === 1) {
+      return (
+        <Link
+          href={choices[0]!.href}
+          className={cn(buttonClass("default"), PHONE_ICON)}
+        >
+          {inside}
+        </Link>
+      );
+    }
+    if (wide) {
+      return (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button className={PHONE_ICON}>{inside}</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {choices.map(({ href, label, icon: Icon }) => (
+              <DropdownMenuItem key={href} asChild>
+                <Link href={href}>
+                  <Icon aria-hidden />
+                  {label}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      );
+    }
     return (
-      <Link
-        href={choices[0]!.href}
-        className={cn(buttonClass("default"), PHONE_ICON)}
-      >
-        {inside}
-      </Link>
-    );
-  }
-  if (wide) {
-    return (
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button className={PHONE_ICON}>{inside}</Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {choices.map(({ href, label, icon: Icon }) => (
-            <DropdownMenuItem key={href} asChild>
-              <Link href={href}>
-                <Icon aria-hidden />
-                {label}
-              </Link>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  }
-  return (
-    <>
       <Button className={PHONE_ICON} onClick={() => setOpen(true)}>
         {inside}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          title="Import"
-          footer={
-            <DialogClose asChild>
-              <Button>Cancel</Button>
-            </DialogClose>
-          }
+    );
+  };
+
+  return (
+    <>
+      {pnmsSee && wide && (
+        <Button size="control" onClick={() => setPnmsOpen(true)}>
+          <Eye aria-hidden />
+          What PNMs see
+        </Button>
+      )}
+      {pnmsSee && !wide ? (
+        <Button
+          size="icon"
+          aria-label="More for Membership"
+          onClick={() => setOpen(true)}
+          className="max-md:order-last"
         >
-          <ul>
-            {choices.map(({ href, label, icon: Icon }) => (
-              <li key={href}>
-                <Link
-                  href={href}
-                  className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-control-hover"
-                >
-                  <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </DialogContent>
-      </Dialog>
+          <Ellipsis aria-hidden />
+        </Button>
+      ) : (
+        imports()
+      )}
+      {!wide && (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent
+            title={pnmsSee ? "Membership" : "Import"}
+            footer={
+              <DialogClose asChild>
+                <Button>Cancel</Button>
+              </DialogClose>
+            }
+          >
+            <ul>
+              {choices.map(({ href, label, icon: Icon }) => (
+                <li key={href}>
+                  <Link href={href} className={SHEET_ROW}>
+                    <Icon
+                      aria-hidden
+                      className="size-4 shrink-0 text-fg-muted"
+                    />
+                    {label}
+                  </Link>
+                </li>
+              ))}
+              {pnmsSee && (
+                <li>
+                  <button
+                    type="button"
+                    className={SHEET_ROW}
+                    onClick={() => {
+                      setOpen(false);
+                      setPnmsOpen(true);
+                    }}
+                  >
+                    <Eye
+                      aria-hidden
+                      className="size-4 shrink-0 text-fg-muted"
+                    />
+                    What PNMs see
+                  </button>
+                </li>
+              )}
+            </ul>
+          </DialogContent>
+        </Dialog>
+      )}
+      {pnmsSee && (
+        <WhatPnmsSee
+          opensOn={pnmsSee}
+          open={pnmsOpen}
+          onOpenChange={setPnmsOpen}
+        />
+      )}
     </>
   );
 }

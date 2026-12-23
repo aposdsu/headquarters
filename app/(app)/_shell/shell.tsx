@@ -599,9 +599,11 @@ function GoogleWarningBanner() {
   return (
     <Banner
       action={
-        <Link href={GOOGLE_PAGE} className="font-medium text-link">
-          Reconnect
-        </Link>
+        !warning.noLink && (
+          <Link href={GOOGLE_PAGE} className="font-medium text-link">
+            Reconnect
+          </Link>
+        )
       }
     >
       <strong>{warning.lead}</strong> {warning.text}

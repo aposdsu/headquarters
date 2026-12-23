@@ -12,6 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { spotsOf } from "@/lib/counted-words";
 import { within15s } from "@/lib/utils";
 import { addPeople, takeOffList } from "../actions";
 
@@ -133,7 +134,7 @@ export function AddPeople({
               <p className="mt-2 flex items-start gap-2 text-attention-fg">
                 <CircleAlert aria-hidden className="mt-[3px] size-4 shrink-0" />
                 <span>
-                  This puts the event over its limit: {after} of {limit} spots.
+                  This puts the event over its limit: {spotsOf(after, limit)}.
                   Nobody on the waiting list is moved.
                 </span>
               </p>

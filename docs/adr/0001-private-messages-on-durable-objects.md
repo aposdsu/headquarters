@@ -6,7 +6,7 @@
 
 ## In plain English
 
-Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use about a sixth of the free daily allowance.
+Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use less than a fifth of the free daily allowance.
 
 Messages are kept in Cloudflare, apart from HQ's main database, so reading and writing them never uses that database's small free allowance. HQ still decides who is in each chat and what they may do there.
 
@@ -66,7 +66,7 @@ flowchart LR
   T -- a token, people's names, event cards --> H
 ```
 
-**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 17%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
+**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 18%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
 
 What it costs us:
 
@@ -84,6 +84,20 @@ This is the first ticket once the service can send, list and catch up. It brings
 - **It passes if** no message is lost or doubled, 95% arrive within 300 ms, nothing hits a processor or memory limit, and the rows written match this record's count for a message.
 - **Where:** first on an engineer's computer, then on a throwaway copy on Cloudflare that the test makes and removes. That's done before any member has messages, because it uses the account's daily allowance.
 - **The same throwaway copy** settles two facts on one day: whether the daily cut-off counts 20 to 1, and the exact error Cloudflare gives at a limit.
+
+**Measured on 2026-12-23, on an engineer's computer** (Windows, `wrangler dev`, with other work running beside it). It passed:
+
+| | Asked for | Found |
+|---|---|---|
+| Messages lost or doubled | None | None of 231,900 deliveries |
+| Time to arrive, 95% | 300 ms | 43 ms. Half within 22 ms, 99% within 125 ms |
+| Rows written | Within a fifth of the plan | 26,431 against 25,182 planned: 2 for a message, 1 for reading up to one, 3 for each check for lost connections. The rest is messages that also marked a chat read |
+| Lists and searches of 20,000 messages during it | 20 and 20 | All answered |
+
+- It read 1,649,181 rows. Each message looks up everyone who has a tab open, 2 rows each, so rows read grow with the people connected and not with how long a chat is.
+- A list used to read every message sent since someone went, or before they came: 20,009 and 10,013 rows with 5,000 messages. Each person's place now keeps the first and last numbers they can read, and a list reads fewer than 60 rows for such a chat.
+- Two earlier full runs, with more builds and tests running on that computer, passed with 121 ms and 258 ms.
+- This computer enforces none of Cloudflare's limits on processor time or memory. The run on Cloudflare is still to come, and with it the two facts above.
 
 **If it fails:** one hub object for lists, connections and who's online, and one object for each chat's messages. That's about 12,000 requests on a busy day. HQ, the contract and the screens don't change, only the inside of the Worker. That's why everything outside the Worker can be built before the test has passed.
 
@@ -234,7 +248,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 ### Event cards and polls
 
-- **An event card** is only the event's address. The browser asks HQ about the events on screen in one request, and HQ answers with what that member may see now. This is the one part of reading messages that uses HQ's database. It happens when a card comes on screen and the last answer is 5 minutes old, never on a timer.
+- **An event card** holds only which event it is, by its id: an event's address in the words is only a link. The browser asks HQ about the events on screen in one request, and HQ answers with what that member may see now. This is the one part of reading messages that uses HQ's database. It happens when a card comes on screen and the last answer is 5 minutes old, never on a timer.
 - **A poll** is a message whose text is the question. A vote sends everything the member now chooses, so one that repeats does no harm. Everyone in the chat can see who voted for what. A secret vote would still be readable by whoever runs the Worker, so HQ doesn't offer one.
 
 ### Search, mentions and the pinned message
@@ -335,15 +349,16 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 | Messages turning 12 months old | 3,900 |
 | Alarms | 1,000 |
 | Pushes to send, each noted and then cleared | 3,200 |
+| Checks for lost connections every 2 minutes, each noted and then cleared | 1,400 |
 | When each person was last pushed | 800 |
 | Reactions, votes and edits | 500 |
 | Files and links | 300 |
 | Who's in what, from HQ | 500 |
 | Everything else | 500 |
-| **Total** | **about 17,000 (17%)** |
+| **Total** | **about 18,000 (18%)** |
 
 - **Rows read:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
-- **At three times a busy day:** 15% of requests, 51% of rows written, 54% of rows read.
+- **At three times a busy day:** 15% of requests, 55% of rows written, 54% of rows read.
 - **If the daily cut-off turns out to count every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't.
 - **Stored:** 240,000 short messages took 40 MB in a local test, so a year is well under the 1 GB to plan for. Photos and files: about 4 GB in R2 once a year's worth is kept.
 - **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page. The alert starts on, at 60% and 80%.

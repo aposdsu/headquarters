@@ -18,6 +18,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
+import type { PnmSight } from "@/server/family-sight";
 import type { HeldUntil, InvitationState } from "@/server/invitations";
 import { resend } from "./actions";
 import { ImportMenu } from "../import-menu";
@@ -88,6 +89,7 @@ export function InvitationsView({
   members,
   removed,
   held,
+  pnmsSee,
   canUpdate,
 }: {
   items: InvitationItem[];
@@ -100,6 +102,8 @@ export function InvitationsView({
   removed: number | null;
   /** When the invitations still held go out, or null when none is. */
   held: HeldUntil;
+  /** What PNMs see of the family tree, for someone who may change it. */
+  pnmsSee: PnmSight | null;
   /** Whether "Update members from HQ's list" is offered. */
   canUpdate: boolean;
 }) {
@@ -289,7 +293,7 @@ export function InvitationsView({
 
   const invite = (
     <>
-      <ImportMenu add update={canUpdate} />
+      <ImportMenu add update={canUpdate} pnmsSee={pnmsSee} />
       <Button
         variant="primary"
         onClick={() => setInviting(true)}

@@ -113,7 +113,13 @@ export type StandIn = {
   /** Answers HQ's signed calls: give it to HQ's code in place of `fetch`. */
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
   /** Someone else writes, whatever the chat allows. */
-  write(message: { chatId: string; from: string; text: string }): void;
+  write(message: {
+    chatId: string;
+    from: string;
+    text: string;
+    /** The event it shares. */
+    event?: string;
+  }): void;
   /** Sends any event to a member's tabs, for what the stand-in doesn't do itself. */
   tell(memberId: string, event: MessagesEvent): void;
   /** What HQ's calls have left it holding, for tests. */
@@ -196,6 +202,19 @@ export function createStandIn({
     state.kind === "chapter" ||
     state.startedBy === memberId ||
     items.some((item) => item.kind === "message");
+  /** Whether it's on this person's list. One they left isn't, nor one they're out of with nothing to read. */
+  const isListed = (chat: Chat, person: ChatPerson) => {
+    const { kind, startedBy } = chat.state;
+    if (person.leftHow === "left" || !isTold(chat, person.memberId))
+      return false;
+    return (
+      person.inChat ||
+      kind === "event" ||
+      kind === "chapter" ||
+      startedBy === person.memberId ||
+      visible(chat, person).some((item) => item.kind === "message")
+    );
+  };
   /** Who's in it now, which someone who's out of it isn't told. */
   const peopleView = (chat: Chat, viewer: ChatPerson) =>
     viewer.inChat
@@ -447,7 +466,7 @@ export function createStandIn({
   /** Keeps how far this member has read, and tells all their tabs. */
   function readTo(chat: Chat, person: ChatPerson, n: number) {
     chat.read.set(person.memberId, n);
-    tellChat(chat, person);
+    if (isTold(chat, person.memberId)) tellChat(chat, person);
   }
 
   /** Tells all of someone's tabs how a chat is for them now. */
@@ -470,8 +489,7 @@ export function createStandIn({
     const all = [...chats.values()]
       .flatMap((chat) => {
         const person = personIn(chat, memberId);
-        if (!person || person.leftHow === "left") return [];
-        if (!isTold(chat, memberId)) return [];
+        if (!person || !isListed(chat, person)) return [];
         const state = known(chat, person);
         const names = othersIn(state, person).map((p) => p.name);
         return [
@@ -865,11 +883,11 @@ export function createStandIn({
       calls = how;
     },
     fetch: handle,
-    write({ chatId, from, text }) {
+    write({ chatId, from, ...sent }) {
       const chat = chats.get(chatId);
       if (!chat) throw new Error("The stand-in has no chat with that id.");
       const id = crypto.randomUUID();
-      save(chat, { kind: "message", id, at: now(), from, sent: { text } });
+      save(chat, { kind: "message", id, at: now(), from, sent });
     },
     tell(memberId, event) {
       for (const tab of tabsOf(memberId)) tab.tell(event);

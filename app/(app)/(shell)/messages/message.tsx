@@ -19,6 +19,7 @@ import {
   goneSays,
   isOnlyEmoji,
   pieces,
+  type Piece,
   shortName,
 } from "./words";
 
@@ -285,17 +286,23 @@ function Content({
 /** Words in a bubble, for a part that draws a message in its own way too. */
 export function Bubble({
   text,
+  href,
   mine,
   first,
   last,
 }: {
   text: string;
+  /** Where all of it leads, when it's one link. */
+  href?: string;
   mine: boolean;
   first: boolean;
   last: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const start = open ? null : folded(text);
+  const shown: Piece[] = href
+    ? [{ text, href, newTab: true }]
+    : pieces(start ?? text);
   return (
     <div
       className={cn(
@@ -309,7 +316,7 @@ export function Bubble({
           : [!first && "rounded-tl-md", !last && "rounded-bl-md"],
       )}
     >
-      {pieces(start ?? text).map((piece, i) =>
+      {shown.map((piece, i) =>
         piece.href ? (
           <a
             key={i}

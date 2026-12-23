@@ -29,8 +29,8 @@ The system admin login must use two-step sign-in. For admins and members, the sy
 
 ### Limits
 
-- Sign-in, password reset and two-step codes use Better Auth's limits, stored in the database.
-- The firewall's one rate-limit rule covers sign-in and password reset, per IP address, so floods are stopped before they reach the database.
+- Sign-in, password reset and two-step codes have limits on tries, by account and by network address, counted in the database (`server/sign-in-limits.ts`). Members at a meeting share one address, so the limit by address has room for one, and a sign-in that works doesn't count.
+- The firewall's one rate-limit rule covers sign-in and password reset, per IP address, with the same room, so floods are stopped before they reach the database.
 - Bug reports: only signed-in members can file them, at most 5 per member per day.
 
 ### Bug reports through a GitHub App

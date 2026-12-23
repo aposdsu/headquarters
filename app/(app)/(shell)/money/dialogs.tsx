@@ -1,6 +1,7 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { withUndo } from "@/components/ui/undo";
@@ -29,7 +30,7 @@ import { dayDate } from "@/lib/term-dates";
 import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
-import type { PayableCharge } from "@/server/dues";
+import type { PaidToward, PayableCharge } from "@/server/dues";
 import {
   addFee,
   editFee,
@@ -888,6 +889,8 @@ export function FeeMenu({
     members: number;
     deleted?: number;
     addedEarlier?: boolean;
+    /** What's been paid toward it, which holds it; null for nothing. */
+    paid: PaidToward | null;
   };
   /** On a member's account: the change is theirs only. */
   member?: PickableMember;
@@ -895,6 +898,8 @@ export function FeeMenu({
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const { paid } = fee;
   return (
     <>
       <DropdownMenu>
@@ -914,8 +919,26 @@ export function FeeMenu({
         member={member}
         fee={fee}
       />
+      {paid && (
+        <Dialog open={confirm} onOpenChange={setConfirm}>
+          <DialogContent
+            title={`${fee.name} can't be removed`}
+            description={
+              paid.members === 1
+                ? `${paid.name ?? "1 member"} has paid ${money(paid.cents)} toward it. Remove that payment first.`
+                : `${paid.members} members have paid ${money(paid.cents)} toward it. Remove those payments first.`
+            }
+            hideX
+            footer={
+              <DialogClose asChild>
+                <Button>Close</Button>
+              </DialogClose>
+            }
+          />
+        </Dialog>
+      )}
       <Confirm
-        open={confirm}
+        open={confirm && !paid}
         onCancel={() => setConfirm(false)}
         title={`Remove ${fee.name}?`}
         button="Remove fee"
@@ -934,6 +957,10 @@ export function FeeMenu({
             )
           ) {
             setConfirm(false);
+          } else {
+            // Someone may have paid toward it since the page loaded: with that
+            // known, this turns into the dialog saying so.
+            router.refresh();
           }
           setBusy(false);
         }}

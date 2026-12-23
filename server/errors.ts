@@ -4,6 +4,7 @@ import { PostHog, type BeforeSendFn } from "posthog-node";
 import { z } from "zod";
 import { isLive, type PostHogEnv } from "../lib/posthog.ts";
 import { now } from "./clock.ts";
+import { withoutValues } from "./log.ts";
 
 // Server errors go to PostHog from the live site only. What's
 // sent is the error itself and where in HQ it happened, never the request:
@@ -38,16 +39,15 @@ export function createErrorClient(env: PostHogEnv): ErrorClient {
 }
 
 /**
- * Drops the values from a failed database query's message. Drizzle writes
- * them after "params:" (a member's email or name, for example); the query
- * itself only has placeholders, so it stays.
+ * Drops the values from a failed database query's message, as the server's
+ * log does; the query itself only has placeholders, so it stays.
  */
 export const withoutQueryValues: BeforeSendFn = (event) => {
   const exceptions = event.properties?.$exception_list;
   if (Array.isArray(exceptions)) {
     for (const exception of exceptions) {
       if (typeof exception?.value === "string") {
-        exception.value = exception.value.split("\nparams:")[0];
+        exception.value = withoutValues(exception.value);
       }
     }
   }

@@ -4,6 +4,7 @@
     "announcements-banners",
     "announcements-popups",
     "bug-reports",
+    "failed-pages",
     "home-blocks",
     "home-term-ready",
     "notifications-bell-and-opening",
@@ -135,6 +136,7 @@
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
   "app/(app)/(shell)/messages": [
+    "message-event-cards",
     "message-groups",
     "messages-live",
     "messages-page"
@@ -212,6 +214,7 @@
     "bug-reports",
     "chair-credit",
     "chapter-settings",
+    "failed-pages",
     "google-connection",
     "hq-tasks",
     "notifications",
@@ -342,6 +345,7 @@
   "app/(app)/system": [
     "ended-session-links",
     "error-check",
+    "failed-pages",
     "feature-switches-page",
     "loading-screens",
     "shared-files-upload",
@@ -353,7 +357,13 @@
     "two-step-reset"
   ],
   "app/(app)/welcome": ["onboarding"],
-  "app/.": ["about-privacy", "installable-app", "shell-navigation", "sign-in"],
+  "app/.": [
+    "about-privacy",
+    "failed-pages",
+    "installable-app",
+    "shell-navigation",
+    "sign-in"
+  ],
   "app/about": [
     "about-privacy",
     "help-page",
@@ -371,7 +381,7 @@
   "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
-  "app/api/messages": [],
+  "app/api/messages": ["message-event-cards"],
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
@@ -404,7 +414,11 @@
     "uploads",
     "waits-for-switch"
   ],
-  "app/test/components/messages": ["message-groups", "messages-page"],
+  "app/test/components/messages": [
+    "message-event-cards",
+    "message-groups",
+    "messages-page"
+  ],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
   "components/kept-page.tsx": ["keep-unsaved-work", "start-a-term"],

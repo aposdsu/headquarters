@@ -218,7 +218,20 @@ jobs:
         run: |
           grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
           pnpm install --frozen-lockfile
-          pnpm exec playwright install-deps chromium firefox webkit
+          # As root, so that running out of time also stops the apt it started.
+          install() {
+            sudo env "PATH=$PATH" timeout -k 10 "$1" \
+              node_modules/.bin/playwright install-deps chromium firefox webkit
+          }
+          # It takes about 40 seconds. Azure's copy of Ubuntu's packages is
+          # sometimes so slow that it took the whole job's time, and in the merge
+          # queue that drops everyone's work, so then it starts again from Ubuntu's own.
+          if ! install 180; then
+            echo "::warning::The browsers' libraries didn't install in 3 minutes, so they're fetched from Ubuntu's own mirror."
+            sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+            install 420
+          fi
       - name: Run agency.json commands
         run: |
           set -euo pipefail

@@ -5,7 +5,8 @@ import { memberName } from "../members/name.ts";
 import { GoogleConnectionBroken, GoogleNeedsPermission } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { addressIn, GOOGLE_ACCOUNTS, sameAddress } from "./connect.ts";
-import type { GoogleAccount } from "./tokens.ts";
+import { canReadToken, googleKeyWorks, type GoogleAccount } from "./tokens.ts";
+import { cannotBeUsed } from "./warning.ts";
 
 // What the Google connection screen and the admins' warning show about each
 // of HQ's accounts.
@@ -14,8 +15,19 @@ export type AccountStatus = {
   account: GoogleAccount;
   /** The address the account must be signed in as; null until the chapter sets it. */
   address: string | null;
-  /** "wrong-account": connected, but not as `address`. */
-  state: "never" | "connected" | "broken" | "wrong-account";
+  /**
+   * "broken": Google ended HQ's access. "unreadable": its saved token can't be
+   * read, so it has to be connected again. "wrong-account": connected, but not
+   * as `address`. "not-working": the key the tokens are saved with is missing
+   * or malformed, so connecting again wouldn't help.
+   */
+  state:
+    | "never"
+    | "connected"
+    | "broken"
+    | "unreadable"
+    | "wrong-account"
+    | "not-working";
   /** The address it's connected as; null while it never was. */
   connectedAs: string | null;
   connectedAt: Date | null;
@@ -67,7 +79,9 @@ export async function oldestWaiting(
 
 export async function loadGoogleStatus(
   db: Database,
+  env: Record<string, string | undefined> = process.env,
 ): Promise<Record<GoogleAccount, AccountStatus>> {
+  const keyWorks = googleKeyWorks(env);
   const rows = await db
     .select({
       account: googleConnections.account,
@@ -76,6 +90,7 @@ export async function loadGoogleStatus(
       brokenAt: googleConnections.brokenAt,
       refusedAt: googleConnections.refusedAt,
       scopes: googleConnections.scopes,
+      refreshToken: googleConnections.refreshToken,
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
@@ -92,23 +107,29 @@ export async function loadGoogleStatus(
     // refused something it does.
     const missingAccess =
       !!row &&
+      keyWorks &&
       ((row.scopes.length > 0 &&
         GOOGLE_ACCOUNTS[account].scopes.some((s) => !row.scopes.includes(s))) ||
         row.refusedAt !== null);
+    const state = !row
+      ? "never"
+      : !keyWorks
+        ? "not-working"
+        : row.brokenAt
+          ? "broken"
+          : !canReadToken(row.refreshToken, env)
+            ? "unreadable"
+            : wrong
+              ? "wrong-account"
+              : "connected";
     const waiting =
-      row?.brokenAt || wrong || missingAccess
+      cannotBeUsed(state) || missingAccess
         ? await countWaiting(db, account)
         : 0;
     return {
       account,
       address,
-      state: !row
-        ? "never"
-        : row.brokenAt
-          ? "broken"
-          : wrong
-            ? "wrong-account"
-            : "connected",
+      state,
       connectedAs: row?.email ?? null,
       connectedAt: row?.connectedAt ?? null,
       connectedBy:

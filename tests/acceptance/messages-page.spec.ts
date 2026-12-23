@@ -722,7 +722,7 @@ test("Confirm a slow, failed, empty or unopenable list or chat shows its own sta
   await expect(row(page, "Jordan Lee")).toBeVisible();
 });
 
-test("Confirm typing / lists the commands built features offer, and shows nothing when there are none", async ({
+test("Confirm typing / lists the commands built features offer, and no others", async ({
   page,
 }, testInfo) => {
   await open(page, { chat: "jl", commands: "1" });
@@ -734,7 +734,8 @@ test("Confirm typing / lists the commands built features offer, and shows nothin
   await open(page, { chat: "jl" });
   await box(page, "Jordan Lee").pressSequentially("/");
   await expect(box(page, "Jordan Lee")).toHaveValue("/");
-  await expect(page.getByText(/^\/(wave|silent|poll|event)$/)).toHaveCount(0);
+  await expect(page.getByText("/event", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^\/(wave|silent|poll)$/)).toHaveCount(0);
 });
 
 const memberSearch = (page: Page) =>

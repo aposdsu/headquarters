@@ -16,6 +16,7 @@ import { PgTransaction } from "drizzle-orm/pg-core";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { outbox, scheduledJob } from "../db/schema.ts";
+import { logError, logLine } from "../log.ts";
 import { inOrder } from "./priority.ts";
 import { appUrl, getQStash, type QStashClient } from "./qstash.ts";
 
@@ -161,7 +162,8 @@ export async function deliverQueued(db: Database, tx: object): Promise<void> {
     if (tries) triedIn.set(db, [...(triedIn.get(db) ?? []), ...tries]);
     return;
   }
-  if (tries) waitUntil(tryInTurn(db, tries));
+  // Outside any delivery this was called from, which has rows of its own to time.
+  if (tries) waitUntil(running.exit(() => tryInTurn(db, tries)));
   await deliverSoon();
 }
 
@@ -201,7 +203,7 @@ export async function deliverSoon(
     await qstash.publish({ url: appUrl(DELIVER_PATH), body: {} });
     return true;
   } catch (error) {
-    console.error("Couldn't ask QStash for a delivery", error);
+    logError("Couldn't ask QStash for a delivery", error);
     return false;
   }
 }
@@ -373,7 +375,7 @@ export async function processOutbox(
       if (delivery.ranOut) stoppedAt ??= i;
       // Errors from outside services can quote an address, so the log names
       // the row and the details stay in the database.
-      console.error(`Outbox row ${id} (${row.kind}) failed; see last_error.`);
+      logLine(`Outbox row ${id} (${row.kind}) failed; see last_error.`);
       await db
         .update(outbox)
         .set({

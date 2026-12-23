@@ -30,6 +30,7 @@ Private messages run in a small service of their own on Cloudflare (`workers/mes
 | `pnpm --dir workers/messages lint` | ESLint. `pnpm lint` checks its formatting |
 | `pnpm --dir workers/messages typecheck` | Writes the types of its settings from `wrangler.jsonc`, then type checks it |
 | `pnpm --dir workers/messages test` | Its tests, inside Cloudflare's runtime |
+| `pnpm --dir workers/messages load` | The load test: 150 people and 10 messages a second for 5 minutes, then pass or fail with the numbers. Add `--seconds 60` for a shorter look |
 | `pnpm --dir workers/messages browsers` | Connects to it from Chromium, Firefox and WebKit. Downloads them the first time |
 
 CI runs these when the service or `lib/messages/` changed, and always in the merge queue.
@@ -62,7 +63,7 @@ When nobody can sign in to change a feature switch, a developer runs the switch 
 | Command | What it does |
 |---|---|
 | `pnpm finish-deletions` | Says how many deleted accounts there are to go through, for a database on this computer |
-| `pnpm finish-deletions --go-ahead` | Finishes the clean-up for any deleted account. Safe to run again. `BETTER_AUTH_SECRET` must be the one the app uses with that database; it stops before changing anything when it isn't |
+| `pnpm finish-deletions --go-ahead` | Finishes the clean-up for any deleted account. Safe to run again. `BETTER_AUTH_SECRET` must be the one the app uses with that database; it stops before changing anything when it isn't. `CHAPTER_CONTACT_EMAIL` must be the app's too, so that address keeps its calendars; it stops when that's missing |
 | `pnpm switch list` | Prints every switch with its state, who it's on for, and when and by whom it last changed |
 | `pnpm switch <name> off` | Nobody sees the feature |
 | `pnpm switch <name> everyone` | Every member sees it |

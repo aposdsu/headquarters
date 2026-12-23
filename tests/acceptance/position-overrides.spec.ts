@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
-import { main, tag } from "./roster-helpers";
+import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 
 // Overrides on a position, screen. Whether an override really gives or takes
 // away a permission, and the last-admin refusal, are tested in
@@ -90,6 +91,103 @@ test("Confirm an admin adds an override to a position and sees it listed as Adde
     );
     await expect(page.getByText("Override removed.")).toBeVisible();
     await expect(m.getByText("No overrides.")).toBeVisible();
+  } finally {
+    await dropGroup(groupId);
+  }
+});
+
+test("Confirm taking a permission away from a position with an admin in it says that admin still can", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const admin = await makeMember({ firstName: "Maya", lastName: `Chen${t}` });
+  const other = await makeMember({ lastName: `Plain${t}` });
+  const { groupId, url } = await makePosition();
+  const db = getDb().$client;
+  const { rows } = await db.query(
+    "select id, name from positions where group_id = $1",
+    [groupId],
+  );
+  const position = rows[0] as { id: string; name: string };
+  try {
+    await db.query("insert into admins (member_id) values ($1)", [admin.id]);
+    for (const m of [admin, other]) {
+      await db.query(
+        "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+        [position.id, m.id, THIS_TERM],
+      );
+    }
+
+    await page.goto(url);
+    await click(
+      main(page)
+        .getByRole("button", { name: "Add an override" })
+        .or(main(page).getByRole("link", { name: "Add an override" }))
+        .first(),
+    );
+    const add = dialog(page);
+    await add
+      .getByLabel("Permission")
+      .selectOption({ label: "Edit all calendars" });
+    await click(add.getByRole("radio", { name: "Take it away" }));
+    await expect(
+      add.getByText(
+        `1 of ${position.name}'s 2 holders won't be able to edit all calendars. Maya ${admin.lastName} still can, as an admin. This stays for whoever holds ${position.name} next, until someone removes it.`,
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "position-override-admin-holder");
+  } finally {
+    await db.query("delete from admins where member_id = $1", [admin.id]);
+    await db.query("delete from position_holders where position_id = $1", [
+      position.id,
+    ]);
+    await dropGroup(groupId);
+  }
+});
+
+test("Confirm a position shows and offers Manage chapter chats only while private messages are on, an override set earlier included", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const { groupId, url } = await makePosition();
+  try {
+    // Set while messages were on, say, before they were switched off again.
+    await getDb().$client.query(
+      `insert into position_overrides (position_id, permission, effect)
+         select id, 'manage-chapter-chats', 'add' from positions where group_id = $1`,
+      [groupId],
+    );
+    await page.goto(url);
+    const m = main(page);
+    await expect(
+      m.getByRole("heading", { name: "What this position can do" }),
+    ).toBeVisible();
+    if (switchOn("messages")) {
+      await expect(
+        m.getByRole("listitem").filter({ hasText: "Manage chapter chats" }),
+      ).toContainText("Added");
+    } else {
+      await expect(m.getByText("No overrides.")).toBeVisible();
+      await expect(m.getByText("Manage chapter chats")).toHaveCount(0);
+    }
+    await shot(page, testInfo, "position-override-chapter-chats");
+
+    await click(
+      m
+        .getByRole("button", { name: "Add an override" })
+        .or(m.getByRole("link", { name: "Add an override" }))
+        .first(),
+    );
+    const permission = dialog(page).getByLabel("Permission");
+    await expect(
+      permission.locator("option", { hasText: "Email a group" }),
+    ).toHaveCount(1);
+    await expect(
+      permission.locator("option", { hasText: "Manage chapter chats" }),
+    ).toHaveCount(switchOn("messages") ? 1 : 0);
   } finally {
     await dropGroup(groupId);
   }

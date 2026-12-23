@@ -27,6 +27,7 @@ import {
   requirements,
 } from "./db/schema.ts";
 import type { EventDetail } from "./events.ts";
+import { logError } from "./log.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPositionNames } from "./position-names.ts";
 
@@ -482,11 +483,11 @@ async function whatChanged(
           `${who} ${did}${who === "You" ? " in another window" : ""}.${now && ` ${now}`}`,
         ];
       } catch (error) {
-        console.error(`No sentence for a changed ${part}`, error);
+        logError(`No sentence for a changed ${part}`, error);
       }
     }
   } catch (error) {
-    console.error("Couldn't tell who changed an event", error);
+    logError("Couldn't tell who changed an event", error);
   }
   return out;
 }

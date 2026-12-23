@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { messagesService } from "@/server/messages/service";
-import { getRequestActor } from "@/server/request";
+import { getRequestAccess, getRequestActor } from "@/server/request";
+import { EventsOffered } from "./event-cards/offered";
 import { LiveMessages } from "./live";
 import { MadeUpMessages } from "./made-up";
 
@@ -19,9 +21,14 @@ export default async function MessagesLayout({
   await requireFeature("messages");
   const actor = await getRequestActor();
   if (!actor) return null;
-  const { timeZone } = await getChapterSettings(getDb());
+  const db = getDb();
+  const [{ timeZone }, events] = await Promise.all([
+    getChapterSettings(db),
+    getRequestAccess().then((access) => isOn(db, "events", access)),
+  ]);
   return (
     <>
+      <EventsOffered on={events} />
       {messagesService() ? (
         <LiveMessages me={actor.memberId} timeZone={timeZone} />
       ) : (

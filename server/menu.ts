@@ -413,6 +413,15 @@ export function isSignedInPath(pathname: string): boolean {
   );
 }
 
+/** The name of the top-level page at this address, or null for any other page. */
+export const topLevelName = (
+  pathname: string,
+  menu: readonly MenuGroup[],
+): string | null =>
+  [...menu.flatMap((g) => g.items), ...OTHER_TOP_LEVEL].find(
+    ({ href }) => href === pathname,
+  )?.label ?? null;
+
 /**
  * The page this one sits under, for its way back, or null for a top-level
  * page: the deepest top-level page whose address starts this one's.

@@ -6,7 +6,7 @@ import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { canEditEvent, getEvent, runsEvent } from "../events.ts";
 import { checkLinkToAdd, recheckLinkToAdd } from "../links/previews.ts";
 import { loadAccess } from "../permissions/check.ts";
-import { removeStoredFile } from "../storage/files.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import {
   defineAction,
   Forbidden,
@@ -111,7 +111,7 @@ export const removeEventFile = defineAction({
         .from(storedFiles)
         .where(eq(storedFiles.id, file.storedFileId));
       if (stored && !stored.deletedAt) {
-        await removeStoredFile(
+        await removeStoredFileAfterCommit(
           tx,
           stored,
           actor.memberId,
