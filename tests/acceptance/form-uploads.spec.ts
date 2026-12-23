@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  Locator,
+  Page,
+  TestInfo,
+} from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
@@ -797,6 +803,116 @@ test("Confirm a file that approving deleted shows as deleted in the form once th
       question.getByRole("link", { name: new RegExp(s.name) }),
     ).toHaveCount(0);
     await shot(page, testInfo, "deleted-file-in-form");
+  } finally {
+    await tidyUploads(s.task.id);
+  }
+});
+
+/**
+ * The member opens the form holding the file they sent, uploads a replacement
+ * and leaves without sending it. Approving then deletes both files, and the
+ * answers are reopened. The caller has signed the member in.
+ */
+async function replacedThenReopened(
+  page: Page,
+  s: Awaited<ReturnType<typeof sentTranscript>>,
+  type?: () => Promise<void>,
+) {
+  // Leaving with unsent answers may ask first.
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.goto(`/tasks/${s.task.id}/answer`);
+  await type?.();
+  const question = page.getByRole("group", { name: "Transcript", exact: true });
+  const button = (name: string) =>
+    question.getByRole("button", { name, exact: true });
+  await choose(
+    page,
+    () => click(button(`Replace ${s.name}`)),
+    "replacement.pdf",
+  );
+  await expect(button("Remove replacement.pdf")).toBeVisible();
+  await page.goto(`/tasks/${s.task.id}`);
+
+  const actions = await import("../../server/actions/tasks.ts");
+  for (const action of ["approveSubmission", "reopenSubmission"] as const) {
+    const r = await actions[action](
+      getDb(),
+      { memberId: s.officer.id },
+      { taskId: s.task.id, memberId: s.a.member.id },
+    );
+    expect(r).toMatchObject({ ok: true });
+  }
+  const files = await uploads(s.task.id, s.a.member.id);
+  expect(files, "the sent file and its replacement").toHaveLength(2);
+  for (const file of files) expect(file.deletedAt).not.toBeNull();
+
+  await page.goto(`/tasks/${s.task.id}/answer`);
+  return question;
+}
+
+/** The form's file question holds the file that was sent, as deleted. */
+async function expectSentFileDeleted(question: Locator, name: string) {
+  await expect(question).toContainText(name);
+  await expect(question.getByText("Deleted", { exact: true })).toBeVisible();
+  await expect(question.getByText("replacement.pdf")).toHaveCount(0);
+  await expect(
+    question.getByRole("link", { name: new RegExp(name) }),
+  ).toHaveCount(0);
+}
+
+/** "Send answers" goes through, with the file they sent still the answer. */
+async function sendReopened(
+  page: Page,
+  s: Awaited<ReturnType<typeof sentTranscript>>,
+  fullName: string,
+) {
+  await click(page.getByRole("button", { name: "Send answers" }));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${s.task.id}$`));
+  const [name, transcript] = s.task.questions;
+  await expect
+    .poll(async () => (await readSubmissions(s.task.id))[0]?.answers)
+    .toMatchObject({
+      [name!.id]: fullName,
+      [transcript!.id]: { fileId: s.fileId, name: s.name },
+    });
+}
+
+test("Confirm a replacement never sent is gone once approving deleted it, leaving the sent file shown as deleted, and the typed answers are kept and send", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await sentTranscript();
+  try {
+    await signIn(context, s.a.member.email);
+    // An edit left unsent, kept with the replacement.
+    const question = await replacedThenReopened(page, s, () =>
+      page.getByLabel("Full name").fill("Fran again"),
+    );
+    await expectSentFileDeleted(question, s.name);
+    await expect(page.getByLabel("Full name")).toHaveValue("Fran again");
+    await expect(
+      page.getByText(/Your answers from .+ are still here\./),
+    ).toBeVisible();
+    await shot(page, testInfo, "typed answers beside the deleted file");
+    await sendReopened(page, s, "Fran again");
+  } finally {
+    await tidyUploads(s.task.id);
+  }
+});
+
+test("Confirm a replacement uploaded and never sent isn't offered as still here once approving deleted it, and the reopened answers send", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await sentTranscript();
+  try {
+    await signIn(context, s.a.member.email);
+    const question = await replacedThenReopened(page, s);
+    await expectSentFileDeleted(question, s.name);
+    // Nothing else differs from what they sent.
+    await expect(page.getByText(/are still here/)).toHaveCount(0);
+    await shot(page, testInfo, "no replacement in the reopened form");
+    await sendReopened(page, s, "Fran");
   } finally {
     await tidyUploads(s.task.id);
   }

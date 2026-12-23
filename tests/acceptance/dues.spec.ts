@@ -2607,6 +2607,104 @@ test("Confirm editing for everyone a fee added before today says an empty due da
   await expectNoDialog(page);
 });
 
+test("Confirm Remove fee… on a fee with money paid toward it only says why, on a member's account and for everyone who has it, and a fee nobody has paid toward is still removed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const jordan = await makeMember({ firstName: "Jordan", lastName: `Lee${t}` });
+  const hannah = await makeMember({
+    firstName: "Hannah",
+    lastName: `Park${t}`,
+  });
+  const unpaid = await makeMember({ lastName: `Unpaid${t}` });
+  const retreat = `Retreat fee ${t}`;
+  const photo = `Chapter photo ${t}`;
+  const retreatId = await arrangeFee(treasurer, {
+    name: retreat,
+    amount: "50.00",
+    memberIds: [jordan.id, hannah.id, unpaid.id],
+  });
+  const photoId = await arrangeFee(treasurer, {
+    name: photo,
+    amount: "6.00",
+    memberIds: [jordan.id],
+  });
+  const pay = async (memberId: string, amount: string) => {
+    const r = await recordPayment(
+      getDb(),
+      { memberId: treasurer.id },
+      {
+        memberId,
+        charge: { kind: "fee", feeId: retreatId },
+        amount,
+        paidOn: "2026-09-01",
+      },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  };
+  const holders = async (feeId: string) =>
+    (await query("select cents from member_fees where fee_id = $1", [feeId]))
+      .length;
+
+  const openRemove = async (fee: string) => {
+    await click(page.getByRole("button", { name: `More for ${fee}` }));
+    await click(page.getByRole("menuitem", { name: "Remove fee…" }));
+  };
+  /** The dialog that can't remove it: the reason, and "Close" alone. */
+  const expectRefusal = async (why: string, name: string) => {
+    await openRemove(retreat);
+    const refusal = page.getByRole("dialog", {
+      name: `${retreat} can't be removed`,
+    });
+    await expect(refusal.getByText(why, { exact: true })).toBeVisible();
+    await expect(refusal.getByText(/won['’]t owe it/)).toHaveCount(0);
+    await expect(refusal.getByRole("button")).toHaveCount(1);
+    await shot(page, testInfo, name);
+    await click(refusal.getByRole("button", { name: "Close", exact: true }));
+    await expectNoDialog(page);
+  };
+
+  await pay(hannah.id, "40.00");
+  await signIn(context, treasurer.email);
+  await openMoneyByLinks(page, "Dues and fees");
+  await expectRefusal(
+    `Hannah Park${t} has paid $40.00 toward it. Remove that payment first.`,
+    "fee one member paid toward",
+  );
+
+  await pay(jordan.id, "20.00");
+  // On one member's account only that member's payment counts.
+  await page.goto(`/money/members/${jordan.id}`);
+  await expectRefusal(
+    `Jordan Lee${t} has paid $20.00 toward it. Remove that payment first.`,
+    "fee this member paid toward",
+  );
+  await openMoneyByLinks(page, "Dues and fees");
+  await expectRefusal(
+    `2 members have paid $60.00 toward it. Remove those payments first.`,
+    "fee two members paid toward",
+  );
+  expect(await holders(retreatId)).toBe(3);
+
+  // A member who paid nothing can still be let off the same fee.
+  await page.goto(`/money/members/${unpaid.id}`);
+  await openRemove(retreat);
+  const ask = page.getByRole("dialog", { name: `Remove ${retreat}?` });
+  await expect(ask.getByRole("button", { name: "Remove fee" })).toBeVisible();
+  await click(ask.getByRole("button", { name: "Cancel" }));
+  await expectNoDialog(page);
+
+  await page.goto(`/money/members/${jordan.id}`);
+  await openRemove(photo);
+  const remove = page.getByRole("dialog", { name: `Remove ${photo}?` });
+  await expect(remove.getByText(`Jordan Lee${t} won't owe it.`)).toBeVisible();
+  await click(remove.getByRole("button", { name: "Remove fee" }));
+  await expect(page.getByText("Fee removed.")).toBeVisible();
+  expect(await holders(photoId)).toBe(0);
+});
+
 test("Confirm clicking anywhere on a member's row in Who owes what opens their account, with one link on the row and column headers that still sort", async ({
   context,
   page,
