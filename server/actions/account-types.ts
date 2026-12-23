@@ -136,7 +136,7 @@ export const createAccountType = defineAction({
     const types = await lockTypes(tx);
     const id = input.id ?? randomUUID();
     const already = types.find((t) => t.id === id);
-    if (already) return shown(already);
+    if (already) return { ...shown(already), added: false };
     checkFields(types, input);
     const [created] = await tx
       .insert(accountTypes)
@@ -148,9 +148,10 @@ export const createAccountType = defineAction({
         sortOrder: Math.max(0, ...types.map((t) => t.sortOrder)) + 1,
       })
       .returning();
-    return shown(created);
+    return { ...shown(created), added: true };
   },
-  audit: (_input, type) => audit("Added an account type", type),
+  audit: (_input, type) =>
+    type.added ? audit("Added an account type", type) : null,
 });
 
 /**
