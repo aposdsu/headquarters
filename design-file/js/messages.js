@@ -12,13 +12,14 @@
 
   /* ---------- The working screens ---------- */
   var UNREAD = 3; // chats with something new, as the working screens last said
+  var CHATS = ['beach', 'formal', 'chapter', 'trio']; // its group chats; every other chat is named by the member
   function live(ctx, v, s) { return '<iframe class="ms-live" title="Messages" loading="lazy" src="messages.html#v=' + v + (v === 'desk' && !isD(ctx) ? '&r=1' : '') + '&t=' + ctx.theme + '&s=' + encodeURIComponent(s || '') + '"></iframe>'; }
   function unread(ctx) { return ctx && ctx.msgs === 'none' ? 0 : UNREAD; }
   // st: { s: the moment, as in messages.html's address } or { id: a chat }. Phones: the whole screen, its own bars included.
   // Tablets and desktop: inside HQ's own menu. On a tablet the drawing is as wide as the screen, with its rail under HQ's.
   S.messages = function (ctx, st) {
     st = st || {}; ctx.msgs = st.none ? 'none' : true;
-    return { nav: 'messages', width: 'full', noTabs: isP(ctx), noBar: isP(ctx), body: '<div class="ms-page">' + live(ctx, isP(ctx) ? 'phone' : 'desk', st.s || (st.id ? 'person:' + st.id : '')) + '</div>' };
+    return { nav: 'messages', width: 'full', noTabs: isP(ctx), noBar: isP(ctx), body: '<div class="ms-page">' + live(ctx, isP(ctx) ? 'phone' : 'desk', st.s || (st.id ? (CHATS.indexOf(st.id) < 0 ? 'person:' : 'open:') + st.id : '')) + '</div>' };
   };
   // The small window (desktop): a bar on every page but Messages, or the window in its place. ctx.dock: { open, s }.
   function dock(ctx, p) {
@@ -88,10 +89,17 @@
     return false;
   }
   // What the working screens tell the demo: a link that leaves Messages, the small window closing, how many chats are unread.
+  // Only a number and places the demo knows are taken from it, each looked up here, never used as sent.
+  var PLACES = ['home', 'events', 'event', 'tasks', 'owe', 'notifications', 'settings', 'set-privacy', 'set-notifications', 'profile', 'messages'];
+  function known(list, x) { return list.filter(function (y) { return y === x; })[0]; }
   function heard(d, Sx, o) {
-    if (d.unread != null) UNREAD = d.unread;
+    if (typeof d.unread === 'number') UNREAD = Math.max(0, Math.min(999, Math.floor(d.unread)));
     if (d.shut) { Sx.dock = { s: Sx.dock && Sx.dock.s }; o.render(); }
-    if (d.go) { if (/^messages/.test(d.go)) Sx.dock = {}; o.go(d.go); }
+    var to = String(d.go || '').split(':'), page = known(PLACES, to[0]);
+    if (!page) return;
+    var id = page === 'event' ? 'e1' : known(D.members.map(function (m) { return m.id; }).concat(CHATS), to[1]);
+    if (page === 'messages') Sx.dock = {};
+    o.go(page + (id ? ':' + id : ''));
   }
   window.MSGS = { act: act, heard: heard, unread: unread, dock: dock, privacyBox: privacyBox };
 })();
