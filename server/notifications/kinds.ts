@@ -42,7 +42,8 @@ type Row = {
     | "subscribed-calendars"
     | "blog"
     | "dues"
-    | "start-a-term";
+    | "start-a-term"
+    | "messages";
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
@@ -54,6 +55,8 @@ type Row = {
     | "publish-blog-posts"
     | "manage-dues-and-fees"
     | "change-chapter-settings";
+  /** The row shows only to admins and the executive board: who they are, not a permission. */
+  boardOnly?: true;
 };
 
 const ROWS = [
@@ -271,6 +274,18 @@ const ROWS = [
     happenings: ["file-stopped-opening"],
     about: "shared files that stop opening",
     permission: "manage-shared-files",
+  },
+  {
+    id: "message-reported",
+    group: "officers",
+    label: "A member reports a message",
+    push: true,
+    email: true,
+    happenings: ["message-reported"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "reported messages",
+    feature: "messages",
+    boardOnly: true,
   },
   {
     id: "event-to-close",

@@ -3,14 +3,49 @@ import type {
   MessageView,
 } from "../../../lib/messages/contract.ts";
 import { Refused, type Chapter } from "./part.ts";
-import { chatFor, itemsFor, MESSAGE_COLUMNS, type MessageRow } from "./view.ts";
+import {
+  chatFor,
+  goneOf,
+  itemsFor,
+  MESSAGE_COLUMNS,
+  type MessageRow,
+} from "./view.ts";
 import { visible, type Visible } from "./visible.ts";
 
 // What every feature that changes a message needs: finding it, and telling
 // whoever is looking.
 
-export const isGone = (row: MessageRow) =>
-  row.deleted_at !== null || row.removed_at !== null;
+export const isGone = (row: MessageRow) => goneOf(row) !== null;
+
+/** A deleted or removed message is kept out of sight this long, in case someone reports it. */
+const KEPT_MS = 14 * 24 * 60 * 60_000;
+
+/** Whether its words are past keeping, even if nothing has erased them yet. */
+export function wordsErased(row: MessageRow, now: number): boolean {
+  const goneAt = row.removed_at ?? row.deleted_at;
+  return goneAt !== null && now >= goneAt + KEPT_MS;
+}
+
+/**
+ * Takes a message from every screen: deleted by whoever sent it, or removed by
+ * someone else. Its words are erased once nobody can report it any more.
+ */
+export function hideMessage(
+  chapter: Chapter,
+  chatId: string,
+  row: MessageRow,
+  how: "deleted_at" | "removed_at",
+): void {
+  const now = Date.now();
+  chapter.sql.exec(
+    `UPDATE messages SET ${how} = ? WHERE chat_id = ? AND n = ?`,
+    now,
+    chatId,
+    row.n,
+  );
+  chapter.later(now + KEPT_MS, "erase-words", row.id);
+  tellGone(chapter, chatId, { ...row, [how]: now });
+}
 
 /**
  * The message with this id, deleted ones included. Refused as "gone" when
@@ -73,11 +108,7 @@ export function tellChanged(
  * people who are out of the chat too: its words have to leave every screen. The
  * chat goes with it, because it may have been unread.
  */
-export function tellGone(
-  chapter: Chapter,
-  chatId: string,
-  row: MessageRow,
-): void {
+function tellGone(chapter: Chapter, chatId: string, row: MessageRow): void {
   const { sql, connections, tell } = chapter;
   const online = new Set(
     connections.all().map((one) => connections.attached(one).memberId),

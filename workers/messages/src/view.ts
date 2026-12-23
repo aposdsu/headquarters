@@ -30,6 +30,18 @@ export const MESSAGE_COLUMNS =
 const parsed = <T>(value: string | null): T | null =>
   value === null ? null : (JSON.parse(value) as T);
 
+export const goneOf = (
+  row: Pick<MessageRow, "deleted_at" | "removed_at">,
+): MessageView["gone"] =>
+  row.removed_at !== null
+    ? "removed"
+    : row.deleted_at !== null
+      ? "deleted"
+      : null;
+
+export const cardOf = (row: MessageRow) =>
+  parsed<NonNullable<MessageView["card"]>>(row.card);
+
 /** What was said and what happened, as this person sees it. */
 export function itemsFor(
   { fill }: Chapter,
@@ -42,12 +54,7 @@ export function itemsFor(
     if (row.kind === "line")
       return { kind: "line", id, chatId, n, at, line: JSON.parse(row.line!) };
     const from = row.sender_id!;
-    const gone =
-      row.removed_at !== null
-        ? "removed"
-        : row.deleted_at !== null
-          ? "deleted"
-          : null;
+    const gone = goneOf(row);
     return {
       kind: "message",
       id,
@@ -63,7 +70,7 @@ export function itemsFor(
       replyTo: null,
       mentions: [],
       files: [],
-      card: gone ? null : parsed(row.card),
+      card: gone ? null : cardOf(row),
       poll: null,
       reactions: [],
     };

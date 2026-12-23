@@ -1,12 +1,9 @@
 import { LIMITS, type CommandOf } from "../../../../lib/messages/contract.ts";
 import { whyNot } from "../../../../lib/messages/may.ts";
-import { isGone, messageFor, tellChanged, tellGone } from "../changing.ts";
+import { hideMessage, isGone, messageFor, tellChanged } from "../changing.ts";
 import { Refused, type Chapter, type From, type Part } from "../part.ts";
 import { itemsFor, type MessageRow } from "../view.ts";
 import { asked } from "./sending.ts";
-
-/** A deleted message is kept out of sight this long, in case someone reports it. */
-const KEPT_MS = 14 * 24 * 60 * 60_000;
 
 function edit(
   chapter: Chapter,
@@ -61,19 +58,10 @@ function remove(
   { memberId, place }: From<"delete">,
   { chatId, messageId }: CommandOf<"delete">,
 ): void {
-  const { sql } = chapter;
-  const row = messageFor(sql, place, messageId);
+  const row = messageFor(chapter.sql, place, messageId);
   if (row.sender_id !== memberId) throw new Refused("not-allowed");
   if (isGone(row)) return;
-  const now = Date.now();
-  sql.exec(
-    "UPDATE messages SET deleted_at = ? WHERE chat_id = ? AND n = ?",
-    now,
-    chatId,
-    row.n,
-  );
-  chapter.later(now + KEPT_MS, "erase-words", messageId);
-  tellGone(chapter, chatId, { ...row, deleted_at: now });
+  hideMessage(chapter, chatId, row, "deleted_at");
 }
 
 /** Erases everything a deleted message said. Its row stays, so its place does. */

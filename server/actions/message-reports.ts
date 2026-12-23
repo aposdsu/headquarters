@@ -31,6 +31,7 @@ import {
   messagesService,
   ServiceUnavailable,
 } from "../messages/service.ts";
+import { tellReported } from "../notifications/message-reported.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
   defineAction,
@@ -234,9 +235,16 @@ const saveReport = defineAction({
         note: input.note || null,
       })
       .onConflictDoNothing()
-      .returning({ id: messageReports.id });
-    const saved = await withoutValues(report);
-    if (saved.length > 0) return { id: input.id, existing: false };
+      .returning({
+        id: messageReports.id,
+        reportedMemberId: messageReports.reportedMemberId,
+        groupDetails: messageReports.groupDetails,
+      });
+    const [saved] = await withoutValues(report);
+    if (saved) {
+      await tellReported(tx, saved);
+      return { id: saved.id, existing: false };
+    }
     // The same report, sent twice at once.
     const sent = await sentAlready(tx, actor.memberId, input);
     if (!sent) throw new NotFound("That message");
