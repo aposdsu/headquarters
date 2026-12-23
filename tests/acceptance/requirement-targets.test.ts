@@ -18,6 +18,9 @@
 //         changes: one row per account type whose own target changes; from/to
 //         are amounts in the kind's unit (minutes for hours) or null; the row's
 //         members are that type's members this term. Nothing changes: { members: 0, changes: [] }.
+//         keepOwn: how many adjusted members have an account type whose amount
+//         changes (itself or through the type it builds on). They keep their own
+//         amount, so they aren't in members or in any row. Left out when none.
 //     setOverride(db, actor, { requirementId, memberId, amount: string, reason: string })
 //         Current term only. Replaces an earlier override for the same member.
 //         reason is required (fieldErrors.reason), amount is read like a target's (fieldErrors.amount).
@@ -366,6 +369,53 @@ describe("Who a change to required amounts affects", () => {
 
     // Describing saves nothing.
     expect((await w.owes(actives[0]!.id)).amount).toBe(900);
+  });
+
+  it("Confirm adjusted members whose account type's amount changes are left out of the change and counted as keeping their own amount", async () => {
+    const w = await world();
+    await w.set({ [w.pnm.id]: "10", [w.active.id]: "15" });
+    const plain = await w.withType(w.active.id);
+    const adjusted = [
+      await w.withType(w.active.id),
+      await w.withType(w.alumni.id), // builds on Active
+    ];
+    // Adjusted, but nothing changes for their type.
+    const elsewhere = await w.withType(w.pnm.id);
+    const change = async () => {
+      const r = await w.actions.describeTargetChange(w.db, w.actor, {
+        id: w.req,
+        targets: [
+          { accountTypeId: w.pnm.id, amount: "10" },
+          { accountTypeId: w.active.id, amount: "18" },
+        ],
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data;
+    };
+    const adjust = async (memberId: string) => {
+      const r = await w.actions.setOverride(w.db, w.actor, {
+        requirementId: w.req,
+        memberId,
+        amount: "8",
+        reason: "Studying abroad",
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+
+    expect(await change()).not.toHaveProperty("keepOwn");
+    await adjust(elsewhere.id);
+    expect(await change()).not.toHaveProperty("keepOwn");
+
+    await adjust(adjusted[0]!.id);
+    expect((await change()).keepOwn).toBe(1);
+    await adjust(adjusted[1]!.id);
+    const r = await change();
+    expect(r.keepOwn).toBe(2);
+    expect(r.members).toBe(1);
+    expect(r.changes[0].members.map((m: { id: string }) => m.id)).toEqual([
+      plain.id,
+    ]);
+    expect(r.changes[0].following).toEqual([]);
   });
 
   it("Confirm a save that changes nobody's amount affects nobody, and a first amount counts as a change", async () => {

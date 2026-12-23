@@ -94,6 +94,16 @@ import { expectUnderlined } from "./link-underline-helpers";
 needsDatabase();
 
 const MAIN = (page: Page) => page.getByRole("main");
+/**
+ * The task page's box of what was sent. The form just left can still be in the
+ * page for a moment, its text box holding the same words.
+ */
+const answersBox = (page: Page) =>
+  MAIN(page)
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Your answers", exact: true }),
+    });
 
 const FORM_QUESTIONS: Question[] = [
   { kind: "short", label: "Full name", required: true },
@@ -320,8 +330,8 @@ test("Confirm a member opens the task, fills in the form, is stopped and told wh
   const main = MAIN(page);
   await expect(main.getByText("Waiting for approval").first()).toBeVisible();
   await expect(main.getByText("Your answers", { exact: true })).toBeVisible();
-  await expect(main.getByText("Alex Kim")).toBeVisible();
-  await expect(main.getByText("Allergic to cats.")).toBeVisible();
+  await expect(answersBox(page).getByText("Alex Kim")).toBeVisible();
+  await expect(answersBox(page).getByText("Allergic to cats.")).toBeVisible();
   await expect(control(page, "Edit answers").first()).toBeVisible();
   await shot(page, testInfo, "form-sent");
 
@@ -375,8 +385,8 @@ test("Confirm a member edits their answers after sending, the form shows what th
   await click(page.getByRole("button", { name: "Send answers" }));
 
   await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
-  await expect(main.getByText("Second draft.")).toBeVisible();
-  await expect(main.getByText("First draft.")).toHaveCount(0);
+  await expect(answersBox(page).getByText("Second draft.")).toBeVisible();
+  await expect(answersBox(page).getByText("First draft.")).toHaveCount(0);
   await expect(main.getByText("Waiting for approval").first()).toBeVisible();
   await shot(page, testInfo, "form-edited");
 
@@ -1269,8 +1279,8 @@ test("Confirm answers approved while a member was editing them show as approved,
   await expect(
     main.getByText("Approved", { exact: true }).first(),
   ).toBeVisible();
-  await expect(main.getByText(sent)).toBeVisible();
-  await expect(main.getByText(edit)).toHaveCount(0);
+  await expect(answersBox(page).getByText(sent)).toBeVisible();
+  await expect(answersBox(page).getByText(edit)).toHaveCount(0);
   await shot(page, testInfo, "approved-while-editing");
 
   await page.reload();

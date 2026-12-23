@@ -25,7 +25,12 @@ import { forgetStoppedDriver } from "../carpools.ts";
 import { holdDues } from "../dues.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
-import { replaceSentLink, sendAgain } from "../invitations.ts";
+import {
+  invitationMayHaveReached,
+  keepOrReplaceLink,
+  sendAgain,
+  type HeldUntil,
+} from "../invitations.ts";
 import {
   removeStoredFile,
   removeStoredFileAfterCommit,
@@ -42,6 +47,7 @@ import {
   firstEmailRefused,
   givesPermissions,
 } from "../members/sign-in-guard.ts";
+import { correctedBy } from "../members/address-check.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
@@ -52,6 +58,7 @@ import {
   listProfileFields,
   type ProfileField,
 } from "../profile-fields.ts";
+import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
   addressTaken,
@@ -68,6 +75,8 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  accessNow,
+  lockLastAdminCheck,
   type Actor,
 } from "./define.ts";
 import { recordStatuses } from "./officer-table.ts";
@@ -139,6 +148,9 @@ export async function insertMember(
     termId: term.id,
     accountTypeId: type.id,
   });
+  await carryStatusChanges(tx, term.id, [
+    { memberId: input.id, from: undefined, to: type.id },
+  ]);
   await followAccountTypes(tx, [input.id]);
   return member;
 }
@@ -168,6 +180,7 @@ export const addMember = defineAction({
   }),
   permission: "manage-the-roster",
   feature: "roster",
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx
@@ -331,7 +344,8 @@ export const changeMemberEmail = defineAction({
   // Which permission depends on whether the member signs in; checked in run.
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
-    const access = await loadAccess(tx, actor.memberId);
+    await lockLastAdminCheck(tx);
+    const access = await accessNow(tx, actor);
     const [target] = await tx
       .select({
         ...memberNameColumns,
@@ -371,6 +385,7 @@ export const changeMemberEmail = defineAction({
           name: memberName(target),
           waiting: false,
           invited: false,
+          heldUntil: null,
         };
       }
       const held = await emailHeld(
@@ -389,6 +404,7 @@ export const changeMemberEmail = defineAction({
         name: memberName(target),
         waiting: true,
         invited: false,
+        heldUntil: null,
       };
     }
     if (!can(access, "edit-member-details")) throw new Forbidden();
@@ -411,9 +427,15 @@ export const changeMemberEmail = defineAction({
     if (taken) {
       throw new InvalidInput("email", "Another member already has this email.");
     }
+    const changed =
+      target.recordEmail?.toLowerCase() !== input.email.toLowerCase();
     const [member] = await tx
       .update(members)
-      .set({ email: input.email, emailBouncedAt: null })
+      .set({
+        email: input.email,
+        emailBouncedAt: null,
+        ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
+      })
       .where(eq(members.id, input.memberId))
       .returning(memberNameColumns);
     if (!member) throw new NotFound("That member");
@@ -425,6 +447,7 @@ export const changeMemberEmail = defineAction({
       .select({
         id: invitations.id,
         sentAt: invitations.sentAt,
+        expiresAt: invitations.expiresAt,
         tokenHash: invitations.tokenHash,
       })
       .from(invitations)
@@ -435,7 +458,12 @@ export const changeMemberEmail = defineAction({
         ),
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
+    let heldUntil: HeldUntil = null;
     if (pending) {
+      const reached =
+        changed &&
+        target.recordEmail !== null &&
+        (await invitationMayHaveReached(tx, pending, target.recordEmail));
       await queueInvitationMoved(tx, {
         memberId: member.id,
         byMemberId: actor.memberId,
@@ -444,14 +472,21 @@ export const changeMemberEmail = defineAction({
           email: target.recordEmail,
           bouncedAt: target.bouncedAt,
           sentAt: pending.sentAt,
+          expiresAt: pending.expiresAt,
         },
         newEmail: input.email,
       });
-      if (invited) await sendAgain(tx, pending.id, actor.memberId);
-      else if (
-        target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
-      ) {
-        await replaceSentLink(tx, pending);
+      if (invited) {
+        heldUntil = await sendAgain(tx, pending.id, actor.memberId);
+      } else if (changed || target.bouncedAt) {
+        await keepOrReplaceLink(tx, pending, {
+          reached,
+          from: !target.recordEmail
+            ? "no-email"
+            : changed
+              ? "other-address"
+              : "same",
+        });
       }
     }
     return {
@@ -459,6 +494,7 @@ export const changeMemberEmail = defineAction({
       name: memberName(member),
       waiting: false,
       invited,
+      heldUntil,
     };
   },
   // The member's name only, never the address.
@@ -563,6 +599,7 @@ export const removeMember = defineAction({
   permission: "remove-members",
   feature: "remove-members",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     // Nobody removes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
@@ -671,6 +708,7 @@ export const restoreMember = defineAction({
   }),
   permission: "remove-members",
   feature: "remove-members",
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const [member] = await tx
       .select({
@@ -691,6 +729,12 @@ export const restoreMember = defineAction({
         .update(members)
         .set({ removedAt: null, removedByMemberId: null })
         .where(eq(members.id, member.id));
+      // A term that started without them gives them the last status they had.
+      const missed = await statusesNotCarried(tx, { memberId: member.id });
+      if (missed.length) {
+        await tx.insert(memberAccountTypes).values(missed);
+        await followAccountTypes(tx, [member.id]);
+      }
       newStatus = await replaceDeletedStatus(
         tx,
         actor,
@@ -736,6 +780,7 @@ export const deleteAccount = defineAction({
   permission: "delete-an-account",
   feature: "remove-members",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     // Nobody deletes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
@@ -943,7 +988,16 @@ export const saveProfileAnswers = defineAction({
       return f;
     };
 
-    const onMember: Partial<typeof members.$inferInsert> = {};
+    const onMember: Partial<
+      Pick<
+        typeof members.$inferInsert,
+        | "preferredFirstName"
+        | "pronouns"
+        | "phone"
+        | "birthdayMonth"
+        | "birthdayDay"
+      >
+    > = {};
     if (input.preferredFirstName !== undefined) {
       onMember.preferredFirstName = input.preferredFirstName;
     }

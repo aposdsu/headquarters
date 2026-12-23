@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fullAppName } from "./app-name.ts";
 
 // The reading pages (/about, /privacy, /help) are built from the approved text
 // in content/ when the app is built, so they're static and never touch the
@@ -108,7 +109,7 @@ export type ReadingPage = {
 export function staticAppName(
   env: Record<string, string | undefined> = process.env,
 ): string {
-  return `${env.CHAPTER_NAME ?? "[Chapter name]"} HQ`;
+  return fullAppName(env.CHAPTER_NAME ?? "[Chapter name]");
 }
 
 export function readingPage(
@@ -124,7 +125,7 @@ export function readingPage(
     );
 
   let md = readFileSync(path.join(process.cwd(), "content", file), "utf8");
-  if (name) md = md.replaceAll("[Chapter name]", name);
+  md = md.replaceAll("[App name]", staticAppName(env));
   if (contact)
     md = md.replaceAll("[contact address]", `[${contact}](mailto:${contact})`);
   const [body, footer = ""] = md.split("<!-- Footer -->");

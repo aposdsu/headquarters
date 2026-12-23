@@ -517,6 +517,7 @@
   function rcReqRow(q) {
     var top = '<div class="prog-top"><span class="row-title">' + esc(q.k) + '</span><span class="t-small muted tnum">' + esc(q.total) + '</span></div>';
     if (q.kind === 'Counter only') return '<a href="#" class="row row-link rc-req" data-act="rsm:reports:tab=progress|sort=' + esc(q.k) + '"><div class="row-main"><div class="prog-top"><span class="row-title">' + esc(q.k) + '</span></div>' + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(q.total) + '</span></div></div>' + I('chevron-right', 16, 'chev') + '</a>';
+    if (!q.owe) return '<a href="#" class="row row-link rc-req" data-act="rsm:req:tab=targets"><div class="row-main">' + top + '<div class="prog-bot" style="margin-top:4px"><span>Nobody owes it yet</span>' + (q.lim ? '' : '<span style="margin-left:auto;color:var(--link)">Set required amounts</span>') + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
     var bad = q.behind || 0, cant = q.cant || 0, good = q.owe - bad, gp = q.owe ? good / q.owe * 100 : 0;
     var aria = q.k + ': of ' + num(q.owe) + ' members, ' + num(q.met) + ' met, ' + num(good - q.met) + ' on pace, ' + num(bad) + ' behind' + (cant ? ', ' + num(cant) + ' of them can’t meet it' : '');
     var bar = '<div class="cp-bar" role="img" aria-label="' + esc(aria) + '">' + (good ? '<i class="g" style="width:' + gp.toFixed(2) + '%"></i>' : '') + (bad ? '<i class="r" style="width:' + (100 - gp).toFixed(2) + '%"></i>' : '') + '</div>';
@@ -535,7 +536,7 @@
     var base = window.MB_BASE ? window.MB_BASE() : { missing: {}, bounce: {}, email: {}, table: [] };
     var missing = TDg('members.missing', base.missing) || {}, bounce = TDg('members.bounce', base.bounce) || {}, email = TDg('members.email', base.email) || {}, table = TDg('members.table', base.table) || [];
     var last = {}; table.forEach(function (r) { last[r[0]] = r[3]; });
-    var miss = Object.keys(missing).filter(function (id) { return D.member(id) && (missing[id] || []).length; }).map(function (id) { return { m: D.member(id), f: missing[id].map(function (k) { return RC_FIELDS[k] || k; }), last: last[id] || '–' }; });
+    var miss = Object.keys(missing).filter(function (id) { return D.member(id) && D.member(id).type !== 'Alum' && (missing[id] || []).length; }).map(function (id) { return { m: D.member(id), f: missing[id].map(function (k) { return RC_FIELDS[k] || k; }), last: last[id] || '–' }; });
     var bnc = Object.keys(bounce).filter(function (id) { return D.member(id); }).map(function (id, i) { var m = D.member(id); return { m: m, email: email[id] != null && email[id] !== '' ? email[id] : m.email || '', when: 'Mar ' + (3 + (i * 5) % 12) }; });
     var byField = {}; miss.forEach(function (x) { x.f.forEach(function (f) { byField[f] = (byField[f] || 0) + 1; }); });
     return { miss: miss, bounce: bnc, byField: Object.keys(byField).sort(function (a, b) { return byField[b] - byField[a]; }).map(function (f) { return [f, byField[f]]; }) };
@@ -549,6 +550,8 @@
     var c = st.none ? { term: 'Spring 2027', week: 'Week 7 of 16', members: 0, behind: 0, pace: 0, met: 0, reqs: [], weeks: [], events: [['Held', '0'], ['Closed', '0'], ['Waiting to close', '0'], ['Check-ins', '0'], ['Average turnout', '0']], money: { billed: '$0.00', paid: '$0.00', owed: '$0.00', overdueN: '0' } } : rcCard(), d = isD(ctx), t = ctx.size === 'tablet', p = isP(ctx), lim = !!st.limited, sz = bsz(ctx);
     // st.pctStart: the percentage requirement has no counted events this term yet. No average to show, and everyone who owes it is On pace.
     if (st.pctStart) c = Object.assign({}, c, { behind: 9, pace: 75, reqs: c.reqs.map(function (q) { return q.kind === 'Percentage of events' ? Object.assign({}, q, { noneYet: true, total: 'No events done yet', met: 0, behind: 0, cant: 0 }) : q; }) });
+    // st.noowe: the percentage requirement is set for no account type yet, so nobody is behind on it.
+    if (st.noowe) c = Object.assign({}, c, { behind: 9, pace: 75, reqs: c.reqs.map(function (q) { return q.kind === 'Percentage of events' ? Object.assign({}, q, { t: '', owe: 0, met: 0, behind: 0, cant: 0, total: '4 events so far' }) : q; }) });
     var tabs = RC_TABS.filter(function (x) { return !(lim && x[0] === 'profiles'); }), tab = st.tab && tabs.some(function (x) { return x[0] === st.tab; }) ? st.tab : 'overview';
     var noReqs = !c.reqs.length;
     // Header actions: Download CSV (with "Download CSVs") on Member progress and Profiles; New report on Custom reports.
@@ -576,7 +579,7 @@
       var events = rcSum('Events', c.events);
       var moneyBox = lim || !money ? '' : rcSum('Money', [['Billed', money.billed], ['Paid', money.paid], ['Still owed', money.owed, 'strong'], ['Overdue', money.overdueN + (money.overdueN === '1' ? ' member' : ' members')]], rcLinkRow('See who owes what', 'go:money'));
       var pr = st.none ? { miss: [], bounce: [] } : rcProfiles();
-      var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('See who', 'rsm:reports:tab=profiles'));
+      var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members, not counting alumni'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('See who', 'rsm:reports:tab=profiles'));
       if (st.loading) {
         var sk = function (title) { return U.box({ title: title, body: U.skelRows(4) }); };
         reqBox = sk('Requirements'); whoBox = sk('Who’s behind'); weekBox = ''; standing = sk(c.term); events = sk('Events'); moneyBox = lim ? '' : sk('Money'); profBox = lim ? '' : sk('Profiles');
@@ -615,10 +618,10 @@
         body = search + line + boxH; // every member on one page (How a list loads more, rule A)
       }
     } else if (tab === 'profiles') {
-      var pf = rcProfiles(), fix = '<a href="#" data-go="members">Fix in Membership</a>';
+      var pf = rcProfiles(), fix = '<a href="#" data-act="rsm:members:fMiss=any field">Fix in Membership</a>';
       var showF = '<span class="t-small muted">Show</span>' + U.input({ value: 'Any field (' + pf.miss.length + ')', select: true, style: 'flex:none;width:160px', aria: 'Show' });
       var missBody;
-      if (!pf.miss.length) missBody = U.emptyRow('Every profile has the fields your chapter asks for.');
+      if (!pf.miss.length) missBody = U.emptyRow('Everyone except alumni has the fields your chapter asks for.');
       else if (d) missBody = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th><th>Missing</th><th>Account type</th><th>Last signed in</th></tr></thead><tbody>' + pf.miss.slice(0, 10).map(function (x) {
         return '<tr class="link" data-go="profile:' + x.m.id + '"><td class="sticky-col nw"><span class="who">' + U.av(x.m, 24) + '<span class="strong">' + esc(U.name(x.m)) + '</span></span></td><td>' + esc(x.f.join(', ')) + '</td><td class="nw">' + esc(x.m.type) + '</td><td class="nw">' + esc(x.last) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       else missBody = '<div class="row rc-show"><span class="t-small muted">Show</span>' + U.input({ value: 'Any field (' + pf.miss.length + ')', select: true, style: 'flex:1', aria: 'Show' }) + '</div>' + pf.miss.slice(0, 10).map(function (x) { return U.row({ link: true, go: 'profile:' + x.m.id, lead: U.av(x.m, 32), title: '<span class="strong">' + esc(U.name(x.m)) + '</span>', meta: 'Missing: ' + esc(x.f.join(', ')) }); }).join('');
@@ -629,7 +632,8 @@
         return '<tr class="link" data-go="profile:' + x.m.id + '"><td class="sticky-col nw"><span class="who">' + U.av(x.m, 24) + '<span class="strong">' + esc(U.name(x.m)) + '</span></span></td><td class="rc-mail">' + esc(x.email) + '</td><td class="nw">' + esc(x.when) + '</td><td class="nw">' + esc(x.m.type) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       else bBody = pf.bounce.slice(0, 10).map(function (x) { return U.row({ link: true, go: 'profile:' + x.m.id, lead: U.av(x.m, 32), title: '<span class="strong">' + esc(U.name(x.m)) + '</span>', meta: '<span class="rc-mail">' + esc(x.email) + '</span>', extra: '<div class="t-small danger-text">Bounced ' + esc(x.when) + '</div>' }); }).join('');
       if (pf.bounce.length > 10) bBody += rcLinkRow('Show all ' + pf.bounce.length, 'toast:Showing all ' + pf.bounce.length + '.');
-      body = '<div class="stack">' + U.box({ title: 'Missing fields', counter: pf.miss.length, aside: pf.miss.length ? (d ? showF + fix : fix) : '', body: missBody }) + U.box({ title: 'Email bounces', counter: pf.bounce.length, aside: pf.bounce.length ? fix : '', body: bBody }) + '</div>';
+      if (pf.miss.length) missBody = '<div class="row-empty t-small muted" style="padding:12px 16px">Alumni aren’t included.</div>' + missBody;
+      body = '<div class="stack">' + U.box({ title: 'Missing fields', counter: pf.miss.length, aside: pf.miss.length ? (d ? showF + fix : fix) : '', body: missBody }) + U.box({ title: 'Email bounces', counter: pf.bounce.length, aside: pf.bounce.length ? '<a href="#" data-act="rsm:members:qBounce=true">Fix in Membership</a>' : '', body: bBody }) + '</div>';
     } else {
       var ready = [['Attendance across events', 'Who came to each event this term'], ['Who owes what', 'Dues, fees and store orders not paid'], ['Member details', 'Contact details and profile fields you can see']].filter(function (r) { return !(lim && r[0] === 'Who owes what'); });
       // Attendance across events opens its own page, now and once the report view exists; the other two open in the report view.

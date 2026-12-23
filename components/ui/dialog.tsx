@@ -3,12 +3,14 @@
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
+  useEffect,
   useId,
   useRef,
   useState,
   type ComponentProps,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
 import { isDialogChanged } from "@/components/signed-out/fields";
@@ -22,6 +24,7 @@ import { useReturnFocus } from "./return-focus";
 
 /** On a field whose open list Escape closes before the dialog it's in. */
 export const ESCAPE_CLOSES_LIST = { "data-escape-closes-list": "" };
+const OPEN_LIST = "[data-escape-closes-list]";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogClose = DialogPrimitive.Close;
@@ -35,6 +38,7 @@ export function DialogContent({
   hideX = false,
   bodyClassName,
   changed,
+  discardBehind,
   onCloseAutoFocus: own,
   onEscapeKeyDown,
   onInteractOutside,
@@ -57,6 +61,12 @@ export function DialogContent({
    * for a dialog that applies each choice at once or has nothing to save.
    */
   changed?: boolean;
+  /**
+   * For an "Are you sure?" in place of a form with unsaved changes: closes the
+   * form too. Closing the question brings the form back, so only Back, which
+   * would leave the page, asks.
+   */
+  discardBehind?: () => void;
 }) {
   const { noteOpener, onCloseAutoFocus } = useReturnFocus(own);
   const [asking, setAsking] = useState(false);
@@ -64,6 +74,7 @@ export function DialogContent({
   const content = useRef<HTMLDivElement>(null);
   /** The control last used, to go back to after "Keep editing". */
   const lastUsed = useRef<HTMLElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
   /** The link pressed in it, to follow after "Discard". */
   const leaving = useRef<HTMLAnchorElement>(null);
 
@@ -84,12 +95,21 @@ export function DialogContent({
       keepEditing();
       return;
     }
-    // While it saves, the dialog's own rule says whether it can close.
-    if (dialog.querySelector("button[aria-busy=true]")) return;
-    if (!(changed ?? isDialogChanged(dialog))) return;
+    if (!hasUnsaved(dialog)) return;
     e.preventDefault();
     setAsking(true);
   }
+
+  function hasUnsaved(dialog: HTMLElement) {
+    return !isSaving(dialog) && (changed ?? isDialogChanged(dialog));
+  }
+
+  useBack(
+    content,
+    (dialog) =>
+      asking || hasUnsaved(dialog) || (!!discardBehind && !isSaving(dialog)),
+    () => setAsking(true),
+  );
 
   /** A link to another page takes the dialog away too. */
   function onLink(e: MouseEvent<HTMLElement>) {
@@ -117,6 +137,10 @@ export function DialogContent({
           "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-[calc(50%+48px)] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
           !asking && className,
         )}
+        // A sheet that was open over it hands focus back to the dialog.
+        onFocus={(e) => {
+          if (e.target === content.current) keep.current?.focus();
+        }}
         onCloseAutoFocus={(e) => {
           onCloseAutoFocus(e);
           setAsking(false);
@@ -127,7 +151,7 @@ export function DialogContent({
         onEscapeKeyDown={(e) => {
           onEscapeKeyDown?.(e);
           const at = e.target;
-          if (at instanceof Element && at.matches("[data-escape-closes-list]"))
+          if (at instanceof Element && at.matches(OPEN_LIST))
             e.preventDefault();
           onClosing(e);
         }}
@@ -201,11 +225,17 @@ export function DialogContent({
             aria-labelledby={`${id}-question`}
             aria-describedby={`${id}-loss`}
           >
-            <Button autoFocus onClick={keepEditing}>
+            <Button ref={keep} autoFocus onClick={keepEditing}>
               Keep editing
             </Button>
             <DialogPrimitive.Close asChild>
-              <Button variant="danger" onClick={() => leaving.current?.click()}>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  leaving.current?.click();
+                  discardBehind?.();
+                }}
+              >
                 Discard
               </Button>
             </DialogPrimitive.Close>
@@ -214,6 +244,54 @@ export function DialogContent({
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
+}
+
+/** While it saves, the dialog's own rule says whether it can close. */
+const isSaving = (dialog: HTMLElement) =>
+  !!dialog.querySelector("button[aria-busy=true]");
+
+/**
+ * Calls `ask` in place of the browser's Back while `wouldLose` says leaving the
+ * page would lose something, once what's open over the dialog has closed. It's
+ * one press for both, because browsers let a page stop Back only once for each
+ * click or key press. One that doesn't let a page stop it leaves the page.
+ */
+function useBack(
+  content: RefObject<HTMLElement | null>,
+  wouldLose: (dialog: HTMLElement) => boolean,
+  ask: () => void,
+) {
+  const latest = useRef({ wouldLose, ask });
+  useEffect(() => {
+    latest.current = { wouldLose, ask };
+  });
+  useEffect(() => {
+    const back = (e: Event) => {
+      const { navigationType } = e as Event & { navigationType?: string };
+      if (navigationType !== "traverse" || !e.cancelable) return;
+      const dialog = content.current;
+      // Fading out, it's closed already.
+      if (dialog?.dataset.state !== "open") return;
+      if (e.defaultPrevented || !latest.current.wouldLose(dialog)) return;
+      e.preventDefault();
+      // A picker's sheet, a menu, or a list open in one of its fields.
+      const at = document.activeElement;
+      const top = at?.closest("[role=dialog], [role=menu], [role=listbox]");
+      if (at?.matches(OPEN_LIST) || (top && !dialog.contains(top))) {
+        at?.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+      latest.current.ask();
+    };
+    const { navigation } = window as { navigation?: EventTarget };
+    navigation?.addEventListener("navigate", back);
+    return () => navigation?.removeEventListener("navigate", back);
+  }, [content]);
 }
 
 function DialogFooter(props: ComponentProps<"div">) {

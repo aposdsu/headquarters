@@ -45,6 +45,13 @@
     return { bar: green('bar', 'grow') + cancel('bar'), deskFoot: '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' };
   }
   // The confirmation pattern: a 480px dialog on tablet and desktop, a sheet with stacked buttons on phones.
+  // What kept a calendar for everyone from opening in Google (st.why).
+  var WHY_SHUT = {
+    events: 'HQ couldn’t check all its events in Google, so it stays private there.',
+    google: 'Google didn’t open it when HQ asked, so it stays private there.',
+    unmade: 'HQ hasn’t made this calendar in Google yet, so nobody sees it there.',
+    unknown: 'HQ hasn’t opened it in Google yet, so it stays private there.'
+  };
   function confirmIt(ctx, o) {
     var body = (o.top || '') + '<p>' + o.text + '</p>' + (o.extra || '');
     var main = U.btn(o.go, { v: o.green ? 'primary' : 'danger', size: bsz(ctx), act: o.act, disabled: o.disabled });
@@ -186,10 +193,13 @@
     if (st.overlay === 'lose' || st.overlay === 'lose-open') {
       var toAll = who === 'all';
       var lost = ['Diego Flores', 'Hannah Park', 'Marcus Webb', 'Priya Raman', 'Sam Ortiz', 'Tara Nguyen'];
+      // st.again: the answer changed while the question was open
+      if (st.again) lost.push('Zoe Martinez');
       var affected = toAll ? '' : '<div style="margin-top:16px">' + U.box({ body: lost.map(function (n, i) { return U.row({ title: esc(n), meta: i < 2 ? 'Signed up for Exec board meeting · Thu, Mar 18' : 'Active' }); }).join('') }) + '</div>';
       overlay = confirmIt(ctx, { title: 'Change who can see ' + c[1] + '?', green: true, go: 'Save changes', act: 'rsm:ch-calendars:toast=Saved.', cancel: close,
+        top: st.again ? U.flash('danger', 'This changed while you had it open, so nothing was saved.', 'What’s below is the latest. Save again if it still looks right.') + '<div style="height:16px"></div>' : '',
         text: toAll ? 'Everyone in the chapter will see it and its events. People outside the chapter can then see its events on Google too, past ones included: each one’s title, time, place and description. That includes 3 events only some people can see in HQ.'
-          : '6 members can’t see it anymore, and its events leave their calendar. 2 of them are signed up for upcoming events on it: they keep their spot and still see those events.' + (c[3] ? '' : ' It becomes private in Google, so its public link and its events’ public links stop working.'),
+          : lost.length + ' members can’t see it anymore, and its events leave their calendar. 2 of them are signed up for upcoming events on it: they keep their spot and still see those events.' + (c[3] ? '' : ' It becomes private in Google, so its public link and its events’ public links stop working.'),
         extra: affected });
     }
     if (st.overlay === 'delete' || st.overlay === 'delete-pick') {
@@ -212,7 +222,7 @@
         '<p class="t-small muted cl-always">People with Manage calendars change these.</p>';
       return frame(ctx, title, facts + '<div class="cl-gap"></div>' + editBox(ctx, R, c[0], c[1], st), { editor: true, back: 'Calendars', overlay: editOverlay(ctx, R, c[1], st), toast: removedToast(st) });
     }
-    return frame(ctx, title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : eds + del), { back: 'Calendars', flash: st.opening !== 'late' ? null : U.flash('attention', 'People outside the chapter can’t see ' + esc(c[1]) + ' yet.', 'HQ couldn’t check all its events in Google, so it stays private there. Everyone in the chapter sees it already. HQ tries again at least once a day.'), bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? eds + del : ''), overlay: overlay, toast: removedToast(st) });
+    return frame(ctx, title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : eds + del), { back: 'Calendars', flash: st.opening !== 'late' ? null : U.flash('attention', 'People outside the chapter can’t see ' + esc(c[1]) + ' yet.', (WHY_SHUT[st.why] || WHY_SHUT.events) + ' Everyone in the chapter sees it in HQ already. HQ tries again at least once a day.'), bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? eds + del : ''), overlay: overlay, toast: removedToast(st) });
   };
 
   /* ================= A requirement's calendar (its page holds who can edit it) ================= */

@@ -162,7 +162,7 @@ test("Confirm an admin's home page shows how far setup is and the next step, wit
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   await page.goto("/");
-  await expect(shown(page, /^Set up .+ HQ$/)).toBeVisible();
+  await expect(shown(page, /^Set up .+ App$/)).toBeVisible();
   await expect(shown(page, "4 of 5 done")).toBeVisible();
   await expect(
     main(page).getByRole("link", {
@@ -193,12 +193,12 @@ test("Confirm the checklist shows each step, whether it's done, and a link to wh
   await page.goto("/setup");
   const m = main(page);
   await expect(
-    page.getByRole("heading", { name: /^Set up .+ HQ$/ }).first(),
+    page.getByRole("heading", { name: /^Set up .+ App$/ }).first(),
   ).toBeVisible();
   await expect(
     shown(
       page,
-      /Get .+ HQ ready before you invite members\. You can come back to any step\./,
+      /Get .+ App ready before you invite members\. You can come back to any step\./,
     ),
   ).toBeVisible();
   await expect(shown(page, /4 of 5 required steps done/)).toBeVisible();
@@ -836,6 +836,9 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
   await hold(chapter!.position.id);
   await page.reload();
   await expect(shown(page, "Setup is finished.")).toBeVisible();
-  await expect(main(page).getByText(name)).toHaveCount(0);
+  // The Terms step still names the term, so only the notices are looked at.
+  await expect(
+    main(page).getByRole("status").filter({ hasText: name }),
+  ).toHaveCount(0);
   await expect(assignLink(page, term)).toHaveCount(0);
 });

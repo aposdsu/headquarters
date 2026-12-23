@@ -608,32 +608,54 @@ test("Confirm a member without View reports is refused the report builder and sa
   }
 });
 
-test("Confirm Reports pages are titled Reports, with tabs for Member progress and Custom reports", async ({
+test("Confirm Reports opens on Overview, titled Reports with the term, with tabs for Overview, Member progress and Custom reports", async ({
   context,
   page,
 }, testInfo) => {
   const viewer = await officer(`View${tag()}`, "view-reports");
   await signIn(context, viewer.email);
   const title = page.getByRole("heading", { name: "Reports", level: 1 });
-  // One link each: Member progress is a tab, no longer a ready-made row too.
-  const progress = page.getByRole("link", { name: /^Member progress/ });
-  const custom = page.getByRole("link", { name: "Custom reports" });
+  const term = page
+    .getByText(seedTerms.fall2026.name, { exact: true })
+    .filter({ visible: true })
+    .first();
+  const tabs = page.getByRole("navigation", { name: "Reports" });
+  const overview = tabs.getByRole("link", { name: "Overview" });
+  const progress = tabs.getByRole("link", { name: "Member progress" });
+  const custom = tabs.getByRole("link", { name: "Custom reports" });
+  const whosBehind = main(page).getByRole("region", { name: /^Who.s behind/ });
+  const readyMade = main(page).getByRole("link", { name: /^Member details/ });
 
   await page.goto("/reports");
   await expect(title).toBeVisible();
-  await expect(progress).toHaveCount(1);
+  await expect(term).toBeVisible();
+  await expect(tabs.getByRole("link")).toHaveText([
+    "Overview",
+    "Member progress",
+    "Custom reports",
+  ]);
+  await expect(overview).toHaveAttribute("href", "/reports");
+  await expect(overview).toHaveAttribute("aria-current", "page");
   await expect(progress).toHaveAttribute("href", "/reports/progress");
   await expect(custom).toHaveAttribute("href", CUSTOM);
+  await expect(whosBehind).toBeVisible();
+  await expect(readyMade).toHaveCount(0);
+  await shot(page, testInfo, "overview tab");
 
   await click(progress);
   await expect(page).toHaveURL(/\/reports\/progress$/);
   await expect(title).toBeVisible();
+  await expect(term).toBeVisible();
   await shot(page, testInfo, "member progress tab");
 
   await click(custom);
   await expect(page).toHaveURL(new RegExp(`${CUSTOM}$`));
   await expect(title).toBeVisible();
-  await expect(progress).toBeVisible();
+  await expect(readyMade).toBeVisible();
+
+  await click(overview);
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(whosBehind).toBeVisible();
 });
 
 /** Picks in the newest filter row, after any the report already has. */
@@ -665,7 +687,7 @@ test("Confirm the ready-made Who owes what and Member details open in the report
 
   /** Opens a ready-made row and checks the copy it offers to save. */
   const openReady = async (name: string) => {
-    await page.goto("/reports");
+    await page.goto(CUSTOM);
     await click(main(page).getByRole("link", { name: new RegExp(`^${name}`) }));
     await expect(page).toHaveURL(/\/reports\/new\?ready=/);
     await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
@@ -698,7 +720,7 @@ test("Confirm someone who can't see money has no ready-made Who owes what", asyn
 }) => {
   const viewer = await officer(`View${tag()}`, "view-reports");
   await signIn(context, viewer.email);
-  await page.goto("/reports");
+  await page.goto(CUSTOM);
   await expect(
     main(page).getByRole("link", { name: /^Member details/ }),
   ).toBeVisible();

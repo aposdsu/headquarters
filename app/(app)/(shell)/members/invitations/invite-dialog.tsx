@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -42,6 +43,7 @@ export function InviteDialog({
   });
   const [errors, setErrors] = useState<Errors>({});
   const [owner, setOwner] = useState<EmailOwner | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const set = (key: keyof typeof fields) => (value: string) =>
     setFields((f) => ({ ...f, [key]: value }));
@@ -56,6 +58,7 @@ export function InviteDialog({
       found.email = "Enter an email address, like name@example.com.";
     }
     setErrors(found);
+    setRefused(null);
     setOwner(null);
     const first = (["firstName", "lastName", "email"] as const).find(
       (k) => found[k],
@@ -80,6 +83,7 @@ export function InviteDialog({
           email: f.email?.[0],
           accountTypeId: f.accountTypeId?.[0] ?? f.id?.[0],
         });
+        setRefused(refusalOf(result));
         setOwner(result.owner);
       } else {
         throw new Error(result.error);
@@ -168,6 +172,7 @@ export function InviteDialog({
               />
             )}
           </Field>
+          <RefusalFlash>{refused}</RefusalFlash>
         </form>
       </DialogContent>
     </Dialog>

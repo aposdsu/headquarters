@@ -18,7 +18,7 @@ export default function NotFound() {
           finds its record gone after the app's shell was sent. */}
       <title>No longer available</title>
       <CircleAlert aria-hidden className="size-6 text-fg-muted" />
-      <h1 className="text-base leading-6 font-semibold">
+      <h1 tabIndex={-1} className="text-base leading-6 font-semibold">
         This is no longer available
       </h1>
       <p className="text-fg-muted">

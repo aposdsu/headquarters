@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,7 @@ export function AssignForm({
   const [saved, setSaved] = useState<Record<string, string[]>>(initial);
   const [holders, setHolders] = useState<Record<string, string[]>>(initial);
   const [saving, setSaving] = useState(false);
+  const { withCheck, question } = useAddressCheck();
   // Where they were going, while the page asks about unsaved choices.
   const [leaving, setLeaving] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -108,9 +110,12 @@ export function AssignForm({
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't save the positions. Try again.";
     try {
-      const result = await within15s(
-        assignPositions({ termId: term.id, positions: changed }),
+      const result = await withCheck((checked) =>
+        within15s(
+          assignPositions({ termId: term.id, positions: changed }, checked),
+        ),
       );
+      if (!result) return;
       if (result.ok) {
         setSaved(holders);
         setConfirming(false);
@@ -131,6 +136,7 @@ export function AssignForm({
       onSubmit={submit}
       className="flex flex-col gap-6 pb-24 lg:pb-0"
     >
+      {question}
       <div>
         <label htmlFor="assign-term" className="block font-semibold">
           Term

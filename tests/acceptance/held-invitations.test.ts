@@ -155,28 +155,41 @@ async function deliverAt(at: Date) {
 
 /** What Gmail was asked to send, oldest first. */
 function mails() {
-  return google.calls
-    .filter((c) => c.url === SEND)
-    .map((c) => {
-      const raw = Buffer.from(
-        (JSON.parse(c.body ?? "{}") as { raw: string }).raw,
-        "base64url",
-      ).toString("utf8");
-      const plain = Buffer.from(
-        raw
-          .replace(/=\r?\n/g, "")
-          .replace(/=([0-9A-F]{2})/g, (_, h) =>
-            String.fromCharCode(parseInt(h, 16)),
-          ),
-        "latin1",
-      ).toString("utf8");
-      return {
-        to: /^To: .*?([^\s<>"]+@[^\s<>"]+)/m.exec(raw)![1]!,
-        subject: /^Subject: (.*)$/m.exec(raw)![1]!,
-        token: /\/invite\/([A-Za-z0-9_-]+)/.exec(plain)?.[1],
-        text: plain.replace(/\s+/g, " "),
-      };
-    });
+  return google.calls.filter((c) => c.url === SEND).map((c) => read(c.body!));
+}
+/** One message, from what Gmail was handed. */
+function read(body: string) {
+  const raw = Buffer.from(
+    (JSON.parse(body) as { raw: string }).raw,
+    "base64url",
+  ).toString("utf8");
+  const plain = Buffer.from(
+    raw
+      .replace(/=\r?\n/g, "")
+      .replace(/=([0-9A-F]{2})/g, (_, h) =>
+        String.fromCharCode(parseInt(h, 16)),
+      ),
+    "latin1",
+  ).toString("utf8");
+  return {
+    to: /^To: .*?([^\s<>"]+@[^\s<>"]+)/m.exec(raw)![1]!,
+    subject: /^Subject: (.*)$/m.exec(raw)![1]!,
+    token: /\/invite\/([A-Za-z0-9_-]+)/.exec(plain)?.[1],
+    text: plain.replace(/\s+/g, " "),
+  };
+}
+
+/** Delivers what's due while Gmail never answers; returns what it was handed. */
+async function deliverUnanswered(at: Date) {
+  const handed: string[] = [];
+  vi.stubGlobal("fetch", ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) !== SEND) return google.fetch(input, init);
+    handed.push(init!.body as string);
+    return Promise.reject(new TypeError("fetch failed"));
+  }) as typeof fetch);
+  await deliverAt(at);
+  vi.stubGlobal("fetch", google.fetch);
+  return handed.map(read);
 }
 const invitationsSent = () => mails().filter((m) => m.subject.includes(INVITE));
 const noticesSent = () => mails().filter((m) => m.subject.includes(MOVED));
@@ -234,6 +247,69 @@ describe("An address corrected before opening day", () => {
       });
     }
   }
+});
+
+describe("Sending an invitation that's held for opening day", () => {
+  const HELD = { at: OPENS.toISOString(), timeZone: "America/Los_Angeles" };
+  const ways = {
+    "sending it again": async () =>
+      resendInvitation(t.db, inviter, {
+        invitationId: (await invitation()).id,
+      }),
+    "changing its email on the list": async (memberId: string) =>
+      changeInvitationEmail(t.db, inviter, { memberId, email: NEW }),
+  };
+
+  for (const [how, send] of Object.entries(ways)) {
+    it(`Confirm ${how} before the day answers when it goes out, and nothing goes before then`, async () => {
+      const pat = await imported();
+      expect(await send(pat)).toMatchObject({
+        ok: true,
+        data: { heldUntil: HELD },
+      });
+      await deliver();
+      expect(mails()).toHaveLength(0);
+
+      await deliverAt(OPENS);
+      expect(invitationsSent()).toHaveLength(1);
+    });
+
+    it(`Confirm ${how} once HQ has opened answers that nothing is held`, async () => {
+      const pat = await imported();
+      await deliverAt(OPENS);
+      expect(await send(pat)).toMatchObject({
+        ok: true,
+        data: { heldUntil: null },
+      });
+      await deliver();
+      expect(invitationsSent()).toHaveLength(2);
+    });
+  }
+});
+
+describe("Saving an email in the Membership table", () => {
+  const save = async (memberId: string) =>
+    (await saveMemberRows(t.db, inviter, [{ memberId, email: NEW }]))!;
+
+  it("Confirm before opening day the answer says when the new address's invitation goes out", async () => {
+    const pat = await imported();
+    expect(await save(pat)).toMatchObject({
+      invited: [NEW],
+      held: {
+        [NEW]: { at: OPENS.toISOString(), timeZone: "America/Los_Angeles" },
+      },
+    });
+    await deliver();
+    expect(mails()).toHaveLength(0);
+  });
+
+  it("Confirm once HQ has opened the answer holds nothing back", async () => {
+    const pat = await imported();
+    await deliverAt(OPENS);
+    const result = await save(pat);
+    expect(result).toMatchObject({ invited: [NEW] });
+    expect((result as { held?: object }).held ?? {}).toEqual({});
+  });
 });
 
 describe("An invitation that couldn't go out", () => {
@@ -327,6 +403,20 @@ describe("The old address of an invitation moved before opening day", () => {
     await expectWorkingLink(OLD);
   });
 
+  it("Confirm an address moved, put back and moved again is told once", async () => {
+    const pat = await imported();
+    await reached();
+    for (const email of ["wrong@example.test", OLD, NEW]) {
+      expect(await correct["the invitation list"](inviter, pat, email)).toBe(
+        true,
+      );
+    }
+    await deliverAt(OPENS);
+    expect(noticesSent().map((m) => m.to)).toEqual([OLD]);
+    expect(invitationsSent()).toHaveLength(1);
+    await expectWorkingLink(NEW);
+  });
+
   it("Confirm an address moved twice is told once, naming where the invitation goes in the end", async () => {
     const pat = await imported();
     await reached();
@@ -340,5 +430,63 @@ describe("The old address of an invitation moved before opening day", () => {
     expect(noticesSent()[0]!.text).toMatch(/ to l•+@example\.test/);
     expect(invitationsSent()).toHaveLength(1);
     await expectWorkingLink("last@example.test");
+  });
+});
+
+describe("An invitation whose sending was tried", () => {
+  it("Confirm correcting its address, by an officer without invitations, stops the old link, sends the waiting invitation to the new address and tells the old one", async () => {
+    const pat = await imported();
+    const [tried] = await deliverUnanswered(OPENS);
+    expect(tried!.to).toBe(OLD);
+
+    expect(await correct["a profile"](corrector, pat, NEW)).toBe(true);
+    expect((await readInvitationLink(t.db, tried!.token!)).state).toBe(
+      "expired",
+    );
+    expect(await state()).toBe("waiting");
+
+    await deliverAt(new Date(OPENS.getTime() + DAY));
+    expect(invitationsSent()).toHaveLength(1);
+    await expectWorkingLink(NEW);
+    expect(noticesSent().map((m) => m.to)).toEqual([OLD]);
+  });
+});
+
+describe("The same address saved again after a bounce, by an officer without invitations", () => {
+  const bounceAndSaveAgain = async (memberId: string) => {
+    await t.db
+      .update(members)
+      .set({ emailBouncedAt: DECEMBER })
+      .where(eq(members.id, memberId));
+    expect(await correct["a profile"](corrector, memberId, OLD)).toBe(true);
+  };
+
+  it("Confirm one still waiting for the day stays Waiting and goes", async () => {
+    const pat = await imported();
+    await bounceAndSaveAgain(pat);
+    expect(await state()).toBe("waiting");
+
+    await deliverAt(OPENS);
+    expect(invitationsSent()).toHaveLength(1);
+    await expectWorkingLink(OLD);
+  });
+
+  it("Confirm one that had gone out, with nothing left to send, shows as expired, and Resend sends it", async () => {
+    const pat = await imported();
+    await deliverAt(OPENS);
+    pinClock(new Date(OPENS.getTime() + DAY));
+    await bounceAndSaveAgain(pat);
+    expect(await state()).toBe("expired");
+    await deliver();
+    expect(invitationsSent()).toHaveLength(1);
+
+    const { id } = await invitation();
+    expect(
+      await resendInvitation(t.db, inviter, { invitationId: id }),
+    ).toMatchObject({ ok: true });
+    expect(await state()).toBe("waiting");
+    await deliver();
+    expect(invitationsSent()).toHaveLength(2);
+    await expectWorkingLink(OLD);
   });
 });

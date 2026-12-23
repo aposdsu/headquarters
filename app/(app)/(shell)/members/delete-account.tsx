@@ -66,7 +66,8 @@ export function DeleteDialog({
     open && !offer.lastAdmin,
   );
   const impact = typeof answer === "object" ? answer : null;
-  const keeps = impact && keepsCalendarsLine(impact.keepsCalendars, offer);
+  const keeps =
+    impact && keepsCalendarsLine(impact.keepsCalendars, "delete their account");
   // For someone already removed, nothing else here is about what they lose.
   const shown =
     offer.removed && impact ? { ...impact, owedCents: null } : answer;
