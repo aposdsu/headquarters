@@ -17,16 +17,19 @@ if not example.exists():
     print("No .env.example yet. Nothing to check.")
     sys.exit(0)
 
+# utf-8-sig, because Notepad can start a file with a byte order mark.
 required, optional = [], []
 comment = ""
-for line in example.read_text(encoding="utf-8").splitlines():
+for line in example.read_text(encoding="utf-8-sig").splitlines():
     if line.startswith("#"):
         comment = line
-        continue
-    m = re.match(r"^([A-Z][A-Z0-9_]*)=", line)
-    if m:
-        (optional if "optional" in comment.lower() else required).append(m.group(1))
+    elif not line.strip():
+        # A comment covers every variable below it, up to a blank line.
         comment = ""
+    elif m := re.match(r"^([A-Z][A-Z0-9_]*)=", line):
+        # A variable can be listed under more than one feature. It counts once.
+        if m.group(1) not in required + optional:
+            (optional if "optional" in comment.lower() else required).append(m.group(1))
 
 local = {}
 # In this order, so .env.local's value wins, as it does for the app.
@@ -34,10 +37,14 @@ for name in (".env", ".env.local"):
     env_file = root / name
     if not env_file.exists():
         continue
-    for line in env_file.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$", line)
+    for line in env_file.read_text(encoding="utf-8-sig").splitlines():
+        m = re.match(r"^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*)$", line)
         if m:
-            local[m.group(1)] = m.group(2).strip().strip('"').strip("'")
+            value = m.group(2).strip()
+            if value[:1] not in ("'", '"'):
+                # Outside quotes, a # starts a comment.
+                value = re.sub(r"(^|\s)#.*$", "", value).strip()
+            local[m.group(1)] = value.strip('"').strip("'")
 
 wanted = set(sys.argv[1:]) or set(required + optional)
 def is_set(name):
