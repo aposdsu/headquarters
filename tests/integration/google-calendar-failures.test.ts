@@ -4,6 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createCalendar, deleteCalendar } from "@/server/actions/calendars.ts";
 import { createEvent, updateEvent } from "@/server/actions/events.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
+import {
+  appName,
+  CHAPTER_SETTING_DEFAULTS,
+} from "@/server/chapter-settings.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
@@ -206,7 +210,8 @@ async function edit(id: string, calendarId: string | null, title?: string) {
   const r = await updateEvent(t.db, actor, { ...input(calendarId, title), id });
   if (!r.ok) throw new Error(JSON.stringify(r));
 }
-const HQ = "Chapter HQ";
+// What HQ's own private calendar in Google is called.
+const HQ = appName(CHAPTER_SETTING_DEFAULTS);
 const titleOf = (id: string) => String(api.find(googleId(id))!.event.summary);
 
 /** An event that came from another limited calendar, now on Board. */
