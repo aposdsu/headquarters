@@ -13,6 +13,13 @@
     "noEmit": true,
     "paths": { "@/*": ["../../*"] }
   },
-  "include": ["worker-configuration.d.ts", "src", "tests"],
+  "include": [
+    "worker-configuration.d.ts",
+    "src",
+    "tests",
+    "load/worker.ts",
+    "load/judge.ts",
+    "load/gone"
+  ],
   "exclude": ["tests/browsers"]
 }
