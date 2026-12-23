@@ -16,7 +16,10 @@ export async function withSwitches<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Deletes a member's account through the action, as an officer who may. */
+/**
+ * Deletes a member's account through the action, as an officer who may.
+ * Returns that officer's member id.
+ */
 export async function deleteAccountByOfficer(memberId: string) {
   const officer = await makeMember({ lastName: `Eraser${tag()}` });
   await grantOnly(officer.id, "delete-an-account");
@@ -25,4 +28,5 @@ export async function deleteAccountByOfficer(memberId: string) {
     deleteAccount(getDb(), { memberId: officer.id }, { memberId }),
   );
   expect(r.ok, JSON.stringify(r)).toBe(true);
+  return officer.id;
 }
