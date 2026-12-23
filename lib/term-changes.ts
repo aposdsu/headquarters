@@ -46,18 +46,23 @@ function makeCurrent(
   const dated = others.find((t) => includesDay(t, today));
   const ahead = next.startsOn > today;
   const day = monthDay(next.startsOn);
-  // The words for a term that includes today or is over are placeholders, not
-  // yet worded by the designer.
-  const rest = dated
-    ? `Requirements switch to ${name} now. Everything else follows the dates, so it ${ahead ? `switches on ${day}` : `stays on ${dated.name}`}.`
-    : includesDay(next, today)
-      ? `Requirements switch to ${name} now. Everything else follows the dates, so it uses ${name} too.`
-      : ahead
-        ? `HQ switches to ${name} now, and officers get their permissions on ${day}, its first day.`
-        : `HQ switches to ${name} now.`;
+  const over = next.endsOn < today;
+  // Going back to a term that's over is probably a slip, so its end comes first.
+  const ended = over ? `${name} ended on ${monthDay(next.endsOn)}. ` : "";
+  const switches = over ? "switch back" : "switch";
+  let rest: string;
+  if (dated) {
+    rest = `Requirements ${switches} to ${name} now. Everything else follows the dates, so it ${ahead ? `switches on ${day}` : `stays on ${dated.name}`}.`;
+  } else if (over) {
+    rest = `HQ switches back to ${name} now, and only admins have their permissions until a term includes today.`;
+  } else if (ahead) {
+    rest = `HQ switches to ${name} now, and officers get their permissions on ${day}, its first day.`;
+  } else {
+    rest = `Requirements switch to ${name} now. Everything else follows the dates, so it uses ${name} already.`;
+  }
   return {
     title: `Make ${name} the current term?`,
-    description: `${current.name} stops being current. ${rest}`,
+    description: `${ended}${current.name} stops being current. ${rest}`,
     button: "Make current",
     takesAway: false,
     replaces: current.id,

@@ -17,6 +17,18 @@
 //     they stop counting among the people who can change permissions. Their
 //     records (past terms' positions, credit, account types) and name stay.
 //     Restoring lets them sign in again with the password they had.
+//   A status (account type) deleted while they were away: restoreMember
+//     answers "invalid-input" under fieldErrors.accountTypeId and they stay
+//     removed, until it's called with `accountTypeId`, a status that isn't
+//     deleted. That is theirs then in each term that hasn't ended where theirs
+//     was deleted; past terms keep the old one. With none of theirs deleted,
+//     `accountTypeId` isn't needed and is ignored.
+//     Choosing that new status also needs "change-a-members-status": without
+//     it restoreMember answers "invalid-input" under fieldErrors[""], with or
+//     without an `accountTypeId`. With it, a second audit entry records the
+//     change of status.
+//     Restoring someone already restored is ok with data.changed false, writes
+//     nothing and saves no status.
 //   Last-admin: removing the only person who can change permissions is refused
 //     as { ok: false, error: "invalid-input" } with the one message of the
 //     other last-admin refusals, and nothing changes.
@@ -184,9 +196,14 @@ async function world() {
     actions.removeMember(db, actorId ? { memberId: actorId } : null, {
       memberId,
     });
-  const restore = (actorId: string | null, memberId: string) =>
+  const restore = (
+    actorId: string | null,
+    memberId: string,
+    accountTypeId?: string,
+  ) =>
     actions.restoreMember(db, actorId ? { memberId: actorId } : null, {
       memberId,
+      ...(accountTypeId ? { accountTypeId } : {}),
     });
   const canChange = async () => [...(await whoCanChangePermissions(db))];
 
@@ -413,6 +430,179 @@ describe("Restoring a member", () => {
     expect(`${fresh[0].recordName} ${fresh[0].summary}`).toContain(
       "Pat Okafor",
     );
+  });
+});
+
+describe("Restoring a member whose status was deleted", () => {
+  /**
+   * A removed member who had "Gone" in Fall 2026 (over), Spring 2027 (running)
+   * and Summer 2027, and "Kept" in Fall 2027.
+   */
+  async function away(permissions = [PERMISSION, "change-a-members-status"]) {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const officer = await w.grantOnly(...permissions);
+    const target = await w.member("Okafor");
+    const term = (name: string, startsOn: string, endsOn: string) =>
+      w.insert(w.s.terms, { name, startsOn, endsOn });
+    const summer = await term("Summer 2027", "2027-06-01", "2027-07-30");
+    const later = await term("Fall 2027", "2027-08-23", "2027-12-17");
+    const status = (name: string) => w.insert(w.s.accountTypes, { name });
+    const gone = await status("Gone");
+    const kept = await status("Kept");
+    const next = await status("Next");
+    for (const [termId, accountTypeId] of [
+      [w.fall.id, gone.id],
+      [w.spring.id, gone.id],
+      [summer.id, gone.id],
+      [later.id, kept.id],
+    ]) {
+      await w.db.insert(w.s.memberAccountTypes).values({
+        memberId: target.id,
+        termId,
+        accountTypeId,
+      });
+    }
+    expect((await w.remove(officer.id, target.id)).ok).toBe(true);
+    const remove = (id: string) =>
+      w.db
+        .update(w.s.accountTypes)
+        .set({ deletedAt: new Date("2027-02-10T20:00:00Z") })
+        .where(eq(w.s.accountTypes.id, id));
+    const statuses = async () =>
+      Object.fromEntries(
+        (await w.db.select().from(w.s.memberAccountTypes))
+          .filter((r: any) => r.memberId === target.id)
+          .map((r: any) => [r.termId, r.accountTypeId]),
+      );
+    const stillRemoved = async () =>
+      (await w.db.select().from(w.s.members)).find(
+        (m: any) => m.id === target.id,
+      ).removedAt !== null;
+    const had = {
+      [w.fall.id]: gone.id,
+      [w.spring.id]: gone.id,
+      [summer.id]: gone.id,
+      [later.id]: kept.id,
+    };
+    return {
+      ...w,
+      officer,
+      target,
+      summer,
+      gone,
+      kept,
+      next,
+      had,
+      deleteStatus: remove,
+      statuses,
+      stillRemoved,
+    };
+  }
+
+  it("Confirm they stay removed until a status that isn't deleted is chosen", async () => {
+    const w = await away();
+    await w.deleteStatus(w.gone.id);
+    const audit = (await w.auditRows()).length;
+
+    for (const choice of [undefined, w.gone.id]) {
+      const r = await w.restore(w.officer.id, w.target.id, choice);
+      expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+      expect(r.fieldErrors.accountTypeId).toEqual(["Choose a status."]);
+    }
+    expect(await w.stillRemoved()).toBe(true);
+    expect(await w.statuses()).toEqual(w.had);
+    expect(await w.auditRows()).toHaveLength(audit);
+    expect(
+      (await w.signIn(w.target.email, PASSWORD)).status,
+    ).toBeGreaterThanOrEqual(400);
+  });
+
+  it("Confirm without Change a member's status they can't be restored once their status was deleted, whatever status is sent", async () => {
+    const w = await away([PERMISSION]);
+    await w.deleteStatus(w.gone.id);
+    const audit = (await w.auditRows()).length;
+
+    for (const choice of [undefined, w.next.id, w.gone.id]) {
+      const r = await w.restore(w.officer.id, w.target.id, choice);
+      expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+      expect(r.fieldErrors[""]).toEqual([
+        "Their status, Gone, was deleted, and you can't give them another. Ask an admin to restore them.",
+      ]);
+    }
+    expect(await w.stillRemoved()).toBe(true);
+    expect(await w.statuses()).toEqual(w.had);
+    expect(await w.auditRows()).toHaveLength(audit);
+  });
+
+  it("Confirm restoring with a new status writes two entries on the member, and restoring without one writes one", async () => {
+    for (const deleted of [true, false]) {
+      const w = await away();
+      if (deleted) await w.deleteStatus(w.gone.id);
+      const before = new Set((await w.auditRows()).map((a: any) => a.id));
+      const r = await w.restore(
+        w.officer.id,
+        w.target.id,
+        deleted ? w.next.id : undefined,
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      const fresh = (await w.auditRows()).filter((a: any) => !before.has(a.id));
+      expect(fresh.map((a: any) => a.summary).sort()).toEqual(
+        deleted
+          ? ["Changed a member's status to Next", "Restored a removed member"]
+          : ["Restored a removed member"],
+      );
+      for (const entry of fresh) {
+        expect(entry).toMatchObject({
+          actorMemberId: w.officer.id,
+          recordId: w.target.id,
+        });
+      }
+    }
+  });
+
+  it("Confirm restoring someone already restored changes nothing, writes no entry and saves no status sent with it", async () => {
+    const w = await away();
+    await w.deleteStatus(w.gone.id);
+    expect((await w.restore(w.officer.id, w.target.id, w.next.id)).ok).toBe(
+      true,
+    );
+    const statuses = await w.statuses();
+    const audit = (await w.auditRows()).length;
+
+    for (const choice of [undefined, w.kept.id]) {
+      const r = await w.restore(w.officer.id, w.target.id, choice);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(r.data).toMatchObject({ changed: false });
+    }
+    expect(await w.statuses()).toEqual(statuses);
+    expect(await w.auditRows()).toHaveLength(audit);
+  });
+
+  it("Confirm the chosen status replaces the deleted one in each term that hasn't ended, and past terms keep the old one", async () => {
+    const w = await away();
+    await w.deleteStatus(w.gone.id);
+    const r = await w.restore(w.officer.id, w.target.id, w.next.id);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.stillRemoved()).toBe(false);
+    expect(await w.statuses()).toEqual({
+      ...w.had,
+      [w.spring.id]: w.next.id,
+      [w.summer.id]: w.next.id,
+    });
+  });
+
+  it("Confirm with their status still there Remove members is enough to restore them, and a choice sent anyway changes nothing", async () => {
+    for (const sendOne of [false, true]) {
+      const w = await away([PERMISSION]);
+      const r = await w.restore(
+        w.officer.id,
+        w.target.id,
+        sendOne ? w.next.id : undefined,
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(await w.statuses()).toEqual(w.had);
+    }
   });
 });
 

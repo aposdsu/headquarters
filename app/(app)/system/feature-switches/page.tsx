@@ -36,7 +36,7 @@ function Row({ s }: { s: SwitchView }) {
         <Link
           href={`/system/feature-switches/${s.name}`}
           className={cn(
-            "flex items-center gap-3 px-4 py-3 hover:bg-control-hover lg:gap-4",
+            "flex items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover lg:gap-4",
             COLUMNS,
           )}
         >

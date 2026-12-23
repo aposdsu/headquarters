@@ -111,6 +111,7 @@ export function OfficerTableView({
   const desktop = useMedia(DESKTOP);
 
   const [search, setSearch] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [sort, setSort] = useState<{ id: string; direction: 1 | -1 }>({
     id: "status",
@@ -566,6 +567,7 @@ export function OfficerTableView({
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
           />
           <input
+            ref={searchField}
             type="search"
             value={search}
             onChange={(e) => {
@@ -706,7 +708,10 @@ export function OfficerTableView({
                 No members match &ldquo;{search.trim()}&rdquo;.
                 <button
                   type="button"
-                  onClick={() => setSearch("")}
+                  onClick={() => {
+                    setSearch("");
+                    searchField.current?.focus();
+                  }}
                   className="text-link"
                 >
                   Clear search

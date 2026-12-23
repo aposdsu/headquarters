@@ -189,6 +189,8 @@ export function AuditView({
             </button>
             <DialogContent
               title="Filter the audit log"
+              // Each choice applies at once, so there's nothing to discard.
+              changed={false}
               onInteractOutside={(e) => e.preventDefault()}
               footer={
                 <div className="flex items-center gap-2">
@@ -299,7 +301,7 @@ export function AuditView({
                   {r.href ? (
                     <Link
                       href={r.href}
-                      className="flex min-h-11 items-center justify-between gap-2 px-4 py-3"
+                      className="flex min-h-11 items-center justify-between gap-2 px-4 py-3 focus-inside"
                     >
                       <span className="min-w-0">{body}</span>
                       <ChevronRight

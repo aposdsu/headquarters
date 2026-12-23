@@ -196,3 +196,28 @@ test("Confirm the Sort menu offers Most behind first, Most still needed and Name
   await expect(MAIN(page).getByText(aaa!, { exact: true })).toBeVisible();
   expect(await homeY(aaa!)).toBeLessThan(await homeY(zzz!));
 });
+
+test("Confirm what's left to sign up for on Home and Requirements opens Events showing what gives that requirement's credit", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await owing({ suffix: "Way", target: 6000, credit: 60 });
+  await signIn(context, s.member.email);
+  for (const path of ["/", "/tasks"]) {
+    await page.goto(path);
+    const link = MAIN(page).getByRole("link", {
+      name: `99h more to sign up for, ${s.names[0]}`,
+      exact: true,
+    });
+    await expect(link).toBeVisible();
+    await shot(page, testInfo, "sign-up-link");
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/events\\?credit=${s.ids[0]}$`));
+    await expect(
+      MAIN(page).getByRole("link", {
+        name: `Remove filter: gives credit for ${s.names[0]}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
+});

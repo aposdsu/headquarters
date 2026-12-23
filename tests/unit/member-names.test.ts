@@ -1,0 +1,234 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+
+// Once an account is deleted, its name stays only in the chapter's own
+// records. Everywhere else it's "Former member" (loadNamesOrFormer). So each
+// function that turns a member into a name is sorted below, and a new one
+// fails here until someone decides which it is.
+// It looks at whole functions and at names only: a second name in a function
+// that's already listed, and a link to a deleted person's profile, aren't noticed.
+
+/** The chapter's own records: the name stays, as plain text. */
+const RECORD = [
+  "app/(app)/(shell)/admin/audit/page.tsx › AuditLogPage",
+  "app/(app)/(shell)/events/[id]/check-in/page.tsx › CheckInPage",
+  "app/(app)/(shell)/events/[id]/page.tsx › EventPage",
+  "app/(app)/(shell)/events/[id]/page.tsx › minutesOf",
+  "app/(app)/(shell)/events/[id]/suggested-event.tsx › SuggestedEvent",
+  "app/(app)/(shell)/events/form-data.ts › loadFormData",
+  "app/(app)/(shell)/groups/[id]/positions/[positionId]/page.tsx › PositionPage",
+  "app/(app)/(shell)/groups/assign/page.tsx › AssignPage",
+  "app/(app)/(shell)/money/page.tsx › MoneyPage",
+  "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustments",
+  "server/actions/check-in.ts › checkInScreen",
+  "server/actions/events.ts › describeEventCancel",
+  "server/actions/ledger.ts › downloadLedger",
+  "server/announcements.ts › liveBanners",
+  "server/announcements.ts › toViews",
+  "server/closing.ts › getClosingList",
+  "server/closing.ts › listEventsToClose",
+  "server/credit.ts › listCredits",
+  "server/dues.ts › getMoneyMember",
+  "server/dues.ts › loadAccounts",
+  "server/event-tasks.ts › listEventTasks",
+  "server/features/command.ts › listSwitches",
+  "server/features/switches.ts › changeLog",
+  "server/features/switches.ts › loadSwitches",
+  "server/group-email.ts › sentEmails",
+  "server/groups.ts › createdBy",
+  "server/groups.ts › listPositionOverrides",
+  "server/members/roster.ts › loadProfile",
+  "server/members/timeline.ts › loadTimeline",
+  "server/permissions/sources.ts › loadPermissionSources",
+  "server/reports.ts › attendanceReport",
+  "server/roles.ts › holderOf",
+  "server/setup.ts › setupProgress",
+  "server/shared-files/check.ts › checkLink",
+  "server/shared-files/folders.ts › loadFolderTree",
+  "server/shared-files/list.ts › sharedFileAdders",
+  "server/shared-files/list.ts › toRow",
+  "server/shared-files/starred.ts › everyoneStar",
+  "server/storage/listing.ts › listStoredFiles",
+  "server/store.ts › loadOrders",
+  "server/tasks.ts › readSubmissions",
+  "server/tasks.ts › taskFrom",
+  "server/transitions.ts › loadTransition",
+  // Who removed someone, added an admin or connected Google may be gone since.
+  "server/members/removal.ts › listRemoved",
+  "server/roles.ts › listAdmins",
+  "server/google/status.ts › loadGoogleStatus",
+];
+
+/** Only names people who are still in the chapter, or removed but not deleted. */
+const HERE = [
+  "app/(app)/(shell)/announcements/manage/form-data.ts › loadFormData",
+  "app/(app)/(shell)/groups/[id]/page.tsx › GroupPage",
+  "app/(app)/(shell)/groups/page.tsx › GroupsPage",
+  "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustable",
+  "app/(app)/(shell)/requirements/[id]/progress-data.ts › loadProgressTable",
+  "app/(app)/(shell)/settings/chapter/calendars/who-can-see.ts › audienceNames",
+  "app/(app)/_shell/load.ts › loadShell",
+  "app/(app)/system/admins/page.tsx › AdminsPage",
+  "server/actions/calendars.ts › named",
+  "server/actions/requirements.ts › describeTargetChange",
+  "server/actions/tasks.ts › describeAudienceChange",
+  "server/announcements.ts › audienceNames",
+  "server/budgets.ts › budgetAccessChanges",
+  "server/builds-on-change.ts › changedDues",
+  "server/calendar-editors.ts › listCalendarEditors",
+  "server/dues.ts › owesRows",
+  "server/dues.ts › treasurerName",
+  "server/dues.ts › whoOwesReport",
+  "server/email/weekly-events.ts › weeklyEventsHandlers",
+  "server/features/command.ts › candidates",
+  "server/features/store.ts › loadAudience",
+  "server/features/switches.ts › loadSwitchAdmins",
+  "server/group-email.ts › coveredMembers",
+  "server/group-email.ts › getGroupEmail",
+  "server/group-email.ts › groupEmailForm",
+  "server/groups.ts › deleteDetail",
+  "server/invitations.ts › emailOwner",
+  "server/invitations.ts › listInvitations",
+  "server/leaderboard.ts › loadLeaderboards",
+  "server/members/details.ts › loadMemberDetails",
+  "server/members/roster.ts › loadRoster",
+  "server/members/update-plan.ts › planMemberUpdate",
+  "server/profile-fields.ts › loadShownFields",
+  "server/progress.ts › progressReport",
+  "server/report-builder.ts › creditRows",
+  "server/search.ts › findMembers",
+  "server/tasks.ts › audienceNamer",
+  "server/tasks.ts › whosDone",
+];
+
+/** Who is doing it, or what an email, a notification or the audit log says as it happens. */
+const AS_IT_HAPPENS = [
+  "server/actions/admins.ts › nameOf",
+  "server/actions/announcements.ts › publish",
+  "server/actions/blog.ts › sendBackBlogPost",
+  "server/actions/blog.ts › tellPublishers",
+  "server/actions/closing.ts › saveDecisions",
+  "server/actions/closing.ts › tellApprovers",
+  "server/actions/credit.ts › addCredit",
+  "server/actions/credit.ts › deleteCredit",
+  "server/actions/define.ts › keepingSomeoneWhoCanChangePermissions",
+  "server/actions/dues.ts › creditCheck",
+  "server/actions/dues.ts › lockMember",
+  "server/actions/dues.ts › removeFee",
+  "server/actions/dues.ts › removePayment",
+  "server/actions/email-change.ts › cancelEmailChange",
+  "server/actions/email-change.ts › confirm",
+  "server/actions/email-change.ts › request",
+  "server/actions/email-change.ts › resendEmailChange",
+  "server/actions/event-suggestions.ts › tellSuggester",
+  "server/actions/family-tree.ts › names",
+  "server/actions/feature-switches.ts › nameOf",
+  "server/actions/graduation.ts › graduateMembers",
+  "server/actions/invitations.ts › changeInvitationEmail",
+  "server/actions/invitations.ts › inviteMember",
+  "server/actions/invitations.ts › resendInvitation",
+  "server/actions/members.ts › addMember",
+  "server/actions/members.ts › changeMemberEmail",
+  "server/actions/members.ts › deleteAccount",
+  "server/actions/members.ts › forcePasswordReset",
+  "server/actions/members.ts › removeMember",
+  "server/actions/members.ts › removeMemberPhoto",
+  "server/actions/members.ts › restoreMember",
+  "server/actions/members.ts › saveProfileAnswers",
+  "server/actions/members.ts › setMemberPhoto",
+  "server/actions/members.ts › updateProfile",
+  "server/actions/officer-table.ts › named",
+  "server/actions/onboarding.ts › acceptInvitation",
+  "server/actions/onboarding.ts › advance",
+  "server/actions/requirements.ts › adjusted",
+  "server/actions/roles.ts › holderName",
+  "server/actions/shared-files.ts › putInList",
+  "server/actions/tasks.ts › lockSubmission",
+  "server/actions/tasks.ts › reopenSubmission",
+  "server/actions/tasks.ts › sendBackSubmission",
+  "server/actions/tasks.ts › submitForm",
+  "server/actions/timeline.ts › named",
+  "server/actions/two-step.ts › clearTwoStep",
+  "server/actions/waitlist.ts › addToEventList",
+  "server/actions/waitlist.ts › removeFromEventList",
+  "server/blog/publish.ts › tellMembers",
+  "server/dues-tasks.ts › tellOverpaid",
+  "server/email-change.ts › recipient",
+  "server/email/event-cancelled.ts › sendEventCancelledEmails",
+  "server/email/group-email.ts › groupEmailCopies",
+  "server/email/invite.ts › emailInvitation",
+  "server/email/invite.ts › inviterName",
+  "server/email/two-step-reset.ts › sendTwoStepResetEmail",
+  "server/event-edits.ts › whatChanged",
+  "server/late-fees.ts › addLateFees",
+  "server/members/finish-deletions.ts › finishDeletions",
+  "server/notifications/credit.ts › tellCreditChanged",
+  "server/notifications/email.ts › createNotificationEmailHandler",
+  "server/notifications/event-changed.ts › sendEventChangedNotices",
+  "server/suggestions.ts › tellEditors",
+];
+
+/** Checks for a deleted account itself. */
+const FORMER = [
+  "server/blog/read.ts › authorsOf",
+  "server/blog/read.ts › findBlogPosts",
+  "server/blog/read.ts › getAuthor",
+  "server/blog/read.ts › getEditorPost",
+  "server/blog/read.ts › listAuthors",
+  "server/blog/read.ts › listOwnPosts",
+  "server/blog/read.ts › listVersions",
+  "server/blog/read.ts › matching",
+  "server/blog/rebuild.ts › publicPosts",
+  "server/carpools.ts › stoppedDriverName",
+  "server/family-tree.ts › linkedButGone",
+  "server/report-builder.ts › listSavedReports",
+];
+
+/** Puts no member's name on a screen. */
+const NOT_SHOWN = [
+  "app/(app)/(shell)/members/import/read-csv.ts › mappedRows",
+  "server/db/seed.ts › seedAccounts",
+  "server/members/forget.ts › forgetEmail",
+];
+
+const NAMES =
+  /\b(loadMemberNames|toMemberName|memberName)\(|\bmemberNameSql\b|\bfirstName\} \$\{/;
+const DECLARATION =
+  /^(?:export )?(?:default )?(?:async )?(?:function\*? |const |let |class )(\w+)/;
+const COMMENT = /^\s*(\/\/|\*|\/\*)/;
+
+/** Every "file › function" in the app that makes a name. */
+function found(): string[] {
+  const uses = new Set<string>();
+  for (const root of ["app", "server"]) {
+    for (const entry of readdirSync(root, { recursive: true })) {
+      const file = join(root, String(entry)).replaceAll("\\", "/");
+      if (!/\.tsx?$/.test(file) || file === "server/members/name.ts") continue;
+      let inside = "";
+      // Imports aren't uses.
+      const code = readFileSync(file, "utf8").replace(/^import [^;]*;$/gm, "");
+      for (const line of code.split("\n")) {
+        inside = DECLARATION.exec(line)?.[1] ?? inside;
+        if (!COMMENT.test(line) && NAMES.test(line)) {
+          uses.add(`${file} › ${inside}`);
+        }
+      }
+    }
+  }
+  return [...uses].sort();
+}
+
+test("every place that names a member is sorted by what a deleted account shows there", () => {
+  const sorted = [RECORD, HERE, AS_IT_HAPPENS, FORMER, NOT_SHOWN].flat();
+  expect(new Set(sorted).size, "listed twice").toBe(sorted.length);
+  const uses = found();
+  expect(
+    uses.filter((u) => !sorted.includes(u)),
+    "new: use loadNamesOrFormer, or list it above if the name should stay",
+  ).toEqual([]);
+  expect(
+    sorted.filter((u) => !uses.includes(u)),
+    "no longer there: take it off the list",
+  ).toEqual([]);
+});

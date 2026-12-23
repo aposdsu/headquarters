@@ -190,6 +190,8 @@ it("says there's nothing only after finding no positions, sign-ups or tasks", as
     events: { count: 0, first: null },
     tasks: { count: 0, titles: [] },
     owedCents: "hidden",
+    losesCalendars: false,
+    keepsCalendars: { emails: 0, why: [] },
   });
 });
 

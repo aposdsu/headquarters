@@ -959,6 +959,46 @@ describe("The waiting-list chapter settings", () => {
     );
   });
 
+  it("Confirm a setting nobody touched keeps the other person's value, and one someone else changed since the page showed it is refused", async () => {
+    const w = await world();
+    const officer = async () => ({
+      memberId: (await w.grantedOnly("change-chapter-settings")).id as string,
+    });
+    const [first, second] = [await officer(), await officer()];
+    const ok = async (who: { memberId: string }, input: object) => {
+      const r = await save(w, who, input as Record<string, unknown>);
+      expect(r.ok, text(r)).toBe(true);
+    };
+    const nine = { start: "09:00", end: "21:00" };
+    await ok(first, { askFirst: false, holdHours: 2, waking: nine });
+
+    await ok(first, { holdHours: 4, loaded: { holdHours: 2 } });
+    await ok(second, { askFirst: true, loaded: { askFirst: false } });
+    expect(await settingRows(w)).toMatchObject({
+      waitlistAskFirst: "true",
+      waitlistHoldHours: "4",
+      wakingHoursStart: "09:00",
+      wakingHoursEnd: "21:00",
+    });
+
+    const before = await settingRows(w);
+    expect(
+      await save(w, second, {
+        holdHours: 6,
+        waking: { start: "08:00", end: "20:00" },
+        loaded: { holdHours: 2, waking: nine },
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": [
+          "This has changed since you opened it. Reload the page to see it.",
+        ],
+      },
+    });
+    expect(await settingRows(w)).toEqual(before);
+  });
+
   it("Confirm a hold under 1 hour or over 48, and an end time at or before the start, are refused with the field's message and nothing is saved", async () => {
     const w = await world();
     const admin = await w.grantedOnly("change-chapter-settings");

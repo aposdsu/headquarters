@@ -94,6 +94,23 @@ test("Confirm an admin finds Groups and positions under Officer and Audit log un
   await expect(result(page, /Audit log.*Admin/)).toBeVisible();
 });
 
+test("Confirm the chapter's general settings are found as General with Settings › Chapter beside it, by typing logo or chapter settings", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto("/");
+  await openSearch(page);
+  const found = result(page, /^General\s*Settings › Chapter/);
+  for (const word of ["logo", "chapter settings"]) {
+    await type(page, word);
+    await expect(found).toBeVisible();
+    await expect(result(page, /^Chapter settings/)).toHaveCount(0);
+  }
+  await click(found);
+  await expect(page).toHaveURL(/\/settings\/chapter\/general$/);
+});
+
 test("Confirm Feature switches is never a result, even for an admin", async ({
   context,
   page,

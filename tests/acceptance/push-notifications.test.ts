@@ -720,10 +720,19 @@ describe("A spot offer and waking hours", () => {
       const label = `${when.zone ?? "America/Los_Angeles"} ${when.at}`;
       expect(await w.queued(), label).toEqual([]);
       const jobs = await w.pushJobs();
+      // trueUntil is when the offer stops being true: the hold's end.
+      const [place] = await w.rows(
+        "select hold_until from event_waitlist where event_id = $1 and member_id = $2",
+        w.eventId,
+        w.ana.memberId,
+      );
       expect(jobs, label).toEqual([
         expect.objectContaining({
           key: `push:${w.id}`,
-          payload: { notificationId: w.id },
+          payload: {
+            notificationId: w.id,
+            trueUntil: new Date(place!.hold_until).toISOString(),
+          },
         }),
       ]);
       expect(new Date(jobs[0]!.run_at).toISOString(), label).toBe(

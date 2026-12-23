@@ -227,6 +227,7 @@ test("Confirm searching narrows the list by name, a search that finds nothing sa
   await checkAccessibility(page);
   await click(control(MAIN(page), "Clear search").first());
   await expect(searchBox(page)).toHaveValue("");
+  await expect(searchBox(page)).toBeFocused();
   await searchBox(page).fill(t);
   await expect(entries(page, t)).toHaveCount(2);
 });

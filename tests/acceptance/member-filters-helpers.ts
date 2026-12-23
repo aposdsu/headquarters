@@ -18,6 +18,7 @@ import { getDb } from "../../server/db/index.ts";
 import { positions } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { expect } from "../support/test";
+import { escapeRegExp } from "./shared-files-helpers";
 import { query } from "./officer-table-helpers";
 import { LAST_TERM, THIS_TERM } from "./roster-helpers";
 import { optionTexts } from "./select-helpers";
@@ -81,7 +82,7 @@ export const option = (page: Page, name: string) =>
  */
 export const pickerRow = (page: Page, name: string) =>
   page.getByRole("option", {
-    name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`),
+    name: new RegExp(`^${escapeRegExp(name)}( |$)`),
   });
 
 /** Chooses each of these in a combobox with search, one after the other. */

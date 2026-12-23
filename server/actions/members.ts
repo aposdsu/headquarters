@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth } from "../auth.ts";
 import { forgetAuthor } from "../blog/remove.ts";
@@ -19,6 +19,7 @@ import {
   signInMethods,
   storedFiles,
   systemGrants,
+  terms,
 } from "../db/schema.ts";
 import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
@@ -39,6 +40,7 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { forgetMember } from "../members/forget.ts";
 import {
   emailHeld,
   firstEmailRefused,
@@ -72,7 +74,9 @@ import {
   InvalidInput,
   NotFound,
   lockLastAdminCheck,
+  type Actor,
 } from "./define.ts";
+import { recordStatuses } from "./officer-table.ts";
 import { leaveUpcomingEvents } from "./waitlist.ts";
 
 // Members' records. Adding a member by hand needs
@@ -613,16 +617,85 @@ export const removeMember = defineAction({
 });
 
 /**
+ * A status can be deleted once only removed members have it, so someone coming
+ * back can have none left: they get the one chosen in every term that hasn't
+ * ended, from someone who may change a member's status. Refuses when theirs is
+ * gone and none was chosen. Answers the new status's name, or null when theirs
+ * is still there.
+ */
+async function replaceDeletedStatus(
+  tx: Database,
+  actor: Actor,
+  memberId: string,
+  accountTypeId: string | undefined,
+): Promise<string | null> {
+  const theirs = await tx
+    .select({
+      termId: memberAccountTypes.termId,
+      accountTypeId: memberAccountTypes.accountTypeId,
+    })
+    .from(memberAccountTypes)
+    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+    .where(
+      and(
+        eq(memberAccountTypes.memberId, memberId),
+        inArray(memberAccountTypes.termId, await unendedTermIds(tx)),
+      ),
+    )
+    .orderBy(asc(terms.startsOn));
+  if (!theirs.length) return null;
+  // Held until this commits, so none of them can be deleted meanwhile. Only
+  // their keys, so changing what a status builds on doesn't wait for this.
+  const types = await tx
+    .select({
+      id: accountTypes.id,
+      name: accountTypes.name,
+      deletedAt: accountTypes.deletedAt,
+    })
+    .from(accountTypes)
+    .where(
+      inArray(accountTypes.id, [
+        ...theirs.map((t) => t.accountTypeId),
+        ...(accountTypeId ? [accountTypeId] : []),
+      ]),
+    )
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
+    .for("key share");
+  const typeOf = (id: string | undefined) => types.find((t) => t.id === id);
+  const gone = theirs.filter((t) => typeOf(t.accountTypeId)?.deletedAt);
+  if (!gone.length) return null;
+  if (!can(await loadAccess(tx, actor.memberId), "change-a-members-status")) {
+    throw new InvalidInput(
+      "",
+      `Their status, ${typeOf(gone[0].accountTypeId)!.name}, was deleted, and you can't give them another. Ask an admin to restore them.`,
+    );
+  }
+  const chosen = typeOf(accountTypeId);
+  if (!chosen || chosen.deletedAt) {
+    throw new InvalidInput("accountTypeId", "Choose a status.");
+  }
+  for (const { termId } of gone) {
+    await recordStatuses(tx, termId, [{ memberId, accountTypeId: chosen.id }]);
+  }
+  await followAccountTypes(tx, [memberId]);
+  return chosen.name;
+}
+
+/**
  * Restores a removed member: they can sign in again. The positions and
  * sign-ups removing them ended stay ended.
  */
 export const restoreMember = defineAction({
   name: "members.restore",
-  input: z.object({ memberId: z.uuid() }),
+  input: z.object({
+    memberId: z.uuid(),
+    /** Their status from now on, when the one they had was deleted. */
+    accountTypeId: z.uuid().optional(),
+  }),
   permission: "remove-members",
   feature: "remove-members",
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [member] = await tx
       .select({
         ...memberNameColumns,
@@ -630,39 +703,56 @@ export const restoreMember = defineAction({
         deletedAt: members.deletedAt,
       })
       .from(members)
-      .where(eq(members.id, input.memberId));
+      .where(eq(members.id, input.memberId))
+      // Two people restoring them at once: the second finds it done.
+      .for("update");
     if (!member) throw new NotFound("That member");
     // A deleted account has nothing left to sign in with.
     if (member.deletedAt) throw new Forbidden();
+    let newStatus: string | null = null;
     if (member.removedAt) {
       await tx
         .update(members)
         .set({ removedAt: null, removedByMemberId: null })
         .where(eq(members.id, member.id));
+      newStatus = await replaceDeletedStatus(
+        tx,
+        actor,
+        member.id,
+        input.accountTypeId,
+      );
     }
     return {
       id: member.id,
       name: memberName(member),
       changed: member.removedAt !== null,
+      newStatus,
     };
   },
-  audit: (_input, member) =>
-    member.changed
-      ? {
-          summary: "Restored a removed member",
-          recordType: "member",
-          recordId: member.id,
-          recordName: member.name,
-        }
-      : null,
+  audit: (_input, member) => {
+    if (!member.changed) return null;
+    const entry = (summary: string) => ({
+      summary,
+      recordType: "member",
+      recordId: member.id,
+      recordName: member.name,
+    });
+    return [
+      entry("Restored a removed member"),
+      ...(member.newStatus
+        ? [entry(`Changed a member's status to ${member.newStatus}`)]
+        : []),
+    ];
+  },
 });
 
 /**
  * Deletes a member's account: they're removed from the chapter (unless they
  * already are), their sign-in account goes, and every personal detail with it
  * (contact details, birthday, pronouns, profile answers, photo, Google
- * connection). Only the name as shown stays, so past events and credit still
- * say who it was. It can't be undone.
+ * connection), what they wrote, and every setting that chose them
+ * (server/members/forget.ts). Only the name as shown stays, so past events and
+ * credit still say who it was. It can't be undone.
  */
 export const deleteAccount = defineAction({
   name: "members.delete-account",
@@ -681,6 +771,7 @@ export const deleteAccount = defineAction({
         ...memberNameColumns,
         accountId: members.accountId,
         removedAt: members.removedAt,
+        apoonlineId: members.apoonlineId,
         deletedAt: members.deletedAt,
       })
       .from(members)
@@ -692,6 +783,7 @@ export const deleteAccount = defineAction({
     if (member.deletedAt) return { id: member.id, name, changed: false };
     if (!member.removedAt) await removeFromChapter(tx, member, actor.memberId);
     await forgetStoppedDriver(tx, member.id);
+    await forgetMember(tx, member, actor.memberId);
     await forgetGoogleCalendar(tx, member);
     // The last-admin check can still refuse after this, so the photo's
     // objects go only once the deletion commits.

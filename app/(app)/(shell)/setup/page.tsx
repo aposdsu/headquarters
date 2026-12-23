@@ -13,7 +13,13 @@ import { Page } from "../../_shell/page-frame";
 import { actionBar, Box, plural } from "../groups/parts";
 import { NoPermission } from "../settings/frame";
 import { FinishSetup, StartingGrants } from "./finish";
-import { FINISH_HINT, requiredSteps, startsLine, stepWords } from "./steps";
+import {
+  FINISH_HINT,
+  gapLines,
+  requiredSteps,
+  startsLine,
+  stepWords,
+} from "./steps";
 
 // The setup checklist: what a new chapter sets up, each step ticked once HQ
 // sees it done, then Finish setup, which gives the starting permissions once.
@@ -30,7 +36,7 @@ export default async function SetupPage() {
     );
   }
   const db = getDb();
-  const [{ steps, finished, startsLater }, chosen, settings] =
+  const [{ steps, finished, startsLater, gaps }, chosen, settings] =
     await Promise.all([setupProgress(db), leaders(db), getChapterSettings(db)]);
   const name = appName(settings);
   const { total, done, next } = requiredSteps(steps);
@@ -54,6 +60,35 @@ export default async function SetupPage() {
           {startsLater && ` ${startsLine("They", startsLater)}`}
         </Flash>
       )}
+      {gaps.map((gap) => (
+        <Flash key={gap.id} variant="attention" className="mb-4">
+          <span className="block">{gapLines(gap).join(" ")}</span>
+          {gap.nobody.length > 0 && (
+            <>
+              Name someone in{" "}
+              <Link
+                href={`/groups/assign?term=${gap.id}`}
+                className="text-link underline"
+              >
+                Assign positions
+              </Link>
+              .{" "}
+            </>
+          )}
+          {gap.missing.length > 0 && (
+            <>
+              Give them roles in{" "}
+              <Link
+                href={`/permissions?tab=grants&term=${gap.id}`}
+                className="text-link underline"
+              >
+                Permissions, under Grants
+              </Link>
+              .
+            </>
+          )}
+        </Flash>
+      ))}
       <div className="grid grid-cols-1 items-start gap-4 pb-24 md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 lg:grid-cols-[minmax(0,1fr)_296px] lg:pb-0">
         <div className="min-w-0">
           <p className={cn("mb-2 text-fg-muted", TYPE.small)}>

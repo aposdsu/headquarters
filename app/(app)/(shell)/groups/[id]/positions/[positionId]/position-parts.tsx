@@ -179,7 +179,7 @@ export function Holders({
                 setRefused(null);
                 setAdding(true);
               }}
-              className="flex min-h-11 w-full items-center gap-2 px-4 text-link hover:bg-control-hover"
+              className="flex min-h-11 w-full items-center gap-2 px-4 text-link focus-inside hover:bg-control-hover"
             >
               <Plus aria-hidden className="size-4" />
               Add holders
@@ -226,6 +226,7 @@ export function Holders({
       >
         <DialogContent
           title={`Add holders for ${term.name}`}
+          changed={chosen.length > 0}
           className="h-[90dvh] md:h-[min(560px,90dvh)]"
           footer={
             <PickerFooter count={chosen.length}>
@@ -490,7 +491,7 @@ export function PositionAccount({
             href="/settings/chapter/general#workspace-domain"
             className="text-link underline"
           >
-            Go to chapter settings
+            Go to Settings
           </Link>
         </>
       ) : (

@@ -10,6 +10,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
+import { alias } from "drizzle-orm/pg-core";
 import { reachedLine } from "../lib/included-types.ts";
 import { audienceReader, typesInOrder } from "./audience.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -38,7 +39,7 @@ import { termForToday } from "./terms.ts";
 // was sent and to whom it couldn't go. Sending is in actions/group-email.ts,
 // and each copy in email/group-email.ts.
 
-const GROUP_EMAIL_KEY = "group-email:";
+export const GROUP_EMAIL_KEY = "group-email:";
 export const groupEmailKey = (id: string) => GROUP_EMAIL_KEY + id;
 
 const ids = z.array(z.uuid()).max(200).default([]);
@@ -205,6 +206,8 @@ export type GroupChoice = {
   id: string;
   kind: "saved-filter" | "account-type" | "group" | "position";
   name: string;
+  /** A position's group, since two groups can each have a President. */
+  group?: string;
   members: number;
   /** For an account type: the types it builds on, nearest first. */
   chain: string[];
@@ -234,11 +237,11 @@ export async function groupEmailChoices(
     .where(isNull(groups.deletedAt))
     .orderBy(asc(groups.name));
   const livePositions = await db
-    .select({ id: positions.id, name: positions.name })
+    .select({ id: positions.id, name: positions.name, group: groups.name })
     .from(positions)
     .innerJoin(groups, eq(groups.id, positions.groupId))
     .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
-    .orderBy(asc(positions.name));
+    .orderBy(asc(positions.name), asc(groups.name));
   return [
     ...saved,
     ...types.map((t) => ({
@@ -259,6 +262,7 @@ export async function groupEmailChoices(
       id: p.id,
       kind: "position" as const,
       name: p.name,
+      group: p.group,
       members: reach({ ...none, positionIds: [p.id] }).length,
       chain: [],
     })),
@@ -281,16 +285,20 @@ export async function audienceLines(
     .from(groupEmails)
     .innerJoin(savedFilters, eq(savedFilters.id, groupEmails.savedFilterId))
     .where(inArray(groupEmails.id, emailIds));
+  // A position never moves to another group, so this holds for old emails too.
+  const positionGroups = alias(groups, "position_groups");
   const rows = await db
     .select({
       emailId: groupEmailAudiences.groupEmailId,
       typeId: groupEmailAudiences.accountTypeId,
       group: groups.name,
       position: positions.name,
+      positionGroup: positionGroups.name,
     })
     .from(groupEmailAudiences)
     .leftJoin(groups, eq(groups.id, groupEmailAudiences.groupId))
     .leftJoin(positions, eq(positions.id, groupEmailAudiences.positionId))
+    .leftJoin(positionGroups, eq(positionGroups.id, positions.groupId))
     .where(inArray(groupEmailAudiences.groupEmailId, emailIds));
   return new Map(
     emailIds.map((id) => {
@@ -301,9 +309,11 @@ export async function audienceLines(
           types,
           mine.flatMap((r) => r.typeId ?? []),
           [
-            ...filters.filter((f) => f.id === id).map((f) => f.name),
-            ...mine.flatMap((r) => r.group ?? []),
-            ...mine.flatMap((r) => r.position ?? []),
+            ...filters.filter((f) => f.id === id),
+            ...mine.flatMap((r) => (r.group ? { name: r.group } : [])),
+            ...mine.flatMap((r) =>
+              r.position ? { name: r.position, group: r.positionGroup } : [],
+            ),
           ],
         ),
       ];

@@ -5,7 +5,7 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadProfile } from "@/server/members/roster";
 import { resetBlockedBy } from "@/server/forced-reset";
-import { mayOpenRemoved } from "@/server/members/removal";
+import { lostStatuses, mayOpenRemoved } from "@/server/members/removal";
 import { givesPermissions } from "@/server/members/sign-in-guard";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { audienceNames } from "@/server/profile-fields";
@@ -58,8 +58,6 @@ export async function showProfile(memberId: string | null) {
   if (profile.deletedAt) {
     return (
       <DeletedProfile
-        name={profile.name}
-        initials={profile.initials}
         on={formatChapterTime(profile.deletedAt, timeZone, "MMM d")}
       />
     );
@@ -127,6 +125,9 @@ export async function showProfile(memberId: string | null) {
           on: formatChapterTime(profile.removed.at, timeZone, "MMM d"),
           by: profile.removed.by,
           canRestore: mayRemove,
+          lost: mayRemove
+            ? ((await lostStatuses(db, access)).get(profile.id) ?? null)
+            : null,
         }
       }
       progress={progress.ok ? progress.data : undefined}

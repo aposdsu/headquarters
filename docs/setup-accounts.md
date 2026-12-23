@@ -151,7 +151,7 @@ The names, decided 2026-12-09 so keys can go in before the code that reads them.
 |---|---|---|---|---|
 | `DATABASE_URL` | Pooled database address | Neon › project › **Connect**, pooling on | `<slug>` | `<slug>-dev` |
 | `DATABASE_URL_UNPOOLED` | Direct database address, for migrations | Neon › **Connect**, pooling off | `<slug>` | `<slug>-dev` |
-| `BETTER_AUTH_SECRET` | Signs session cookies. Changing it signs everyone out | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | Yes |
+| `BETTER_AUTH_SECRET` | Signs session cookies, and marks the APOonline ID of a deleted account. Changing it signs everyone out, and an APOonline import stops recognising people whose accounts were deleted: its preview warns when a row has the same name as one of them, so check those rows before importing | Make one: `openssl rand -base64 32` (a different one for each environment) | Yes | Yes |
 | `BETTER_AUTH_URL` | The app's address, for sign-in links and cookies | The production address; for Preview, leave it unset and Better Auth uses the address of the request | Yes | No |
 | `NEON_API_KEY` | Reads the database's compute hours for the System page and the hours alert | Neon › project settings › **API keys**, a key for the production project only | Yes | No |
 | `NEON_PROJECT_ID` | Which project the hours alert watches | Neon › production project › **Settings** | Yes | No |
