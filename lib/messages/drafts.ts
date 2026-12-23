@@ -82,8 +82,20 @@ export function readTyped(
 /** Starts the half hour, once: the member's session has ended. */
 export function limitTyped(store: Store, owner: string, now = Date.now()) {
   const kept = read(store) ?? { owner, until: null, ...NOTHING };
-  if (kept.owner !== owner || kept.until !== null) return;
-  write(store, { ...kept, until: now + KEPT_FOR_MS });
+  if (kept.owner === owner) startLimit(store, kept, now);
+}
+
+/**
+ * The same for whoever's it is, on a page for someone who's signed out. Their
+ * session may have ended while no page of theirs was open to notice.
+ */
+export function limitAnyTyped(store: Store, now = Date.now()) {
+  const kept = read(store);
+  if (kept) startLimit(store, kept, now);
+}
+
+function startLimit(store: Store, kept: Kept, now: number) {
+  if (kept.until === null) write(store, { ...kept, until: now + KEPT_FOR_MS });
 }
 
 /**
