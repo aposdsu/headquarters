@@ -5,12 +5,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
+import { FailedFlash, type Failure } from "../../_shell/failed";
 import { Page } from "../../_shell/page-frame";
 import { actionBar, actionBarButton, Box } from "../groups/parts";
 
@@ -138,19 +138,10 @@ export function SentLoading() {
 }
 
 /** A Group email page that failed to load. The shell around it still works. */
-export function SentFailed({ retry }: { retry: () => void }) {
+export function SentFailed(failure: Failure) {
   return (
     <ListFrame>
-      <Flash
-        variant="danger"
-        action={
-          <button type="button" onClick={retry} className={buttonClass()}>
-            Try again
-          </button>
-        }
-      >
-        HQ couldn&rsquo;t load this page. Check your connection and try again.
-      </Flash>
+      <FailedFlash {...failure} />
     </ListFrame>
   );
 }

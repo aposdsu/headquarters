@@ -17,7 +17,11 @@
 //     startBrowserPostHog({ config, ready, load }): Promise<void>
 //       waits for `ready` (a promise: the page is ready), only then calls
 //       `load()` (resolves to a posthog-js-like { init(key, options), identify? })
-//       and init(config.apiKey, config.options). Never calls identify.
+//       and init(config.apiKey, options): config.options, and the functions
+//       that clean what's sent, which the server can't put in the config.
+//       Never calls identify.
+//     countVisits(on): void
+//       whether anything but errors is sent: page views, taps, recordings.
 //
 //   server/recording.ts
 //     getRecordVisits(db, accountId): Promise<boolean>   (true by default)
@@ -121,9 +125,75 @@ describe("Signed-in member on the live build", () => {
 
     pageReady();
     await started;
-    expect(posthog.init).toHaveBeenCalledWith(KEY, config.options);
+    expect(posthog.init).toHaveBeenCalledTimes(1);
+    const [key, options] = posthog.init.mock.calls[0]!;
+    expect(key).toBe(KEY);
+    expect(options).toMatchObject(config.options);
     expect(posthog.identify).not.toHaveBeenCalled();
     expect(JSON.stringify(config)).not.toMatch(/@|distinct_id|bootstrap/);
+  });
+});
+
+describe("What the browser sends", () => {
+  /** What the library's own hook lets through, once HQ's options are on it. */
+  async function sending(visits: boolean) {
+    const posthogModule = await load("@root/lib/posthog.ts");
+    const posthog = { init: vi.fn() };
+    await posthogModule.startBrowserPostHog({
+      config: posthogModule.posthogBrowserConfig(LIVE, {
+        recordVisits: visits,
+      }),
+      ready: Promise.resolve(),
+      load: async () => posthog,
+    });
+    posthogModule.countVisits(visits);
+    const { before_send } = posthog.init.mock.calls[0]![1];
+    return (event: string, properties: object = {}) =>
+      before_send({ uuid: "u", event, properties });
+  }
+
+  it("Confirm what a member searched for and the ids in an address are never sent, in a page view or an error", async () => {
+    const send = await sending(true);
+    for (const event of ["$pageview", "$exception"]) {
+      const sent = send(event, {
+        $current_url:
+          "https://hq.example.org/members/42?q=pat%20member&token=secret-1",
+        $pathname: "/members/42",
+        title: "Pat Member",
+        $exception_list: [
+          { value: "Failed: /members?q=pat for pat@example.org" },
+        ],
+      });
+      expect(JSON.stringify(sent)).not.toMatch(/pat|secret|42/i);
+      expect(sent.properties.$pathname).toBe("/members/[id]");
+    }
+  });
+
+  it("Confirm a member who turned recording off, or a page outside the signed-in ones, sends errors and no page views, taps or recordings", async () => {
+    const send = await sending(false);
+    for (const event of [
+      "$pageview",
+      "$pageleave",
+      "$autocapture",
+      "$rageclick",
+      "$$heatmap",
+      "$web_vitals",
+      "$snapshot",
+    ])
+      expect(send(event), event).toBeNull();
+    expect(send("$exception")).not.toBeNull();
+  });
+
+  it("Confirm the browser's log, request bodies, feature flags and where a visit came from are never sent", async () => {
+    const { posthogBrowserConfig } = await load("@root/lib/posthog.ts");
+    expect(posthogBrowserConfig(LIVE, MEMBER).options).toMatchObject({
+      enable_recording_console_log: false,
+      logs: { captureConsoleLogs: false },
+      advanced_disable_feature_flags: true,
+      save_referrer: false,
+      save_campaign_params: false,
+      session_recording: { recordHeaders: false, recordBody: false },
+    });
   });
 });
 
