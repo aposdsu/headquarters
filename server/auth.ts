@@ -18,6 +18,7 @@ import { getDb, type Database } from "./db/index.ts";
 import {
   accounts,
   members,
+  rateLimits,
   sessions,
   signInMethods,
   twoFactors,
@@ -83,6 +84,7 @@ export function authOptions(db: Database) {
         session: sessions,
         account: signInMethods,
         verification: verifications,
+        rateLimit: rateLimits,
         twoFactor: twoFactors,
       },
     }),

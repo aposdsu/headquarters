@@ -35,6 +35,8 @@ export const floodLimits = (db: Database) =>
   ({
     // On everywhere, not only in production, so tests check the real limits.
     enabled: true,
+    // Where Better Auth would count by itself: never in one server's memory.
+    storage: "database",
     customStorage: {
       // Better Auth's key is the network, then the path. A path can be made up,
       // so a count for each would never stop adding rows.
