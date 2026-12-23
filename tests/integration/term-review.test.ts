@@ -11,6 +11,7 @@ import {
   groups,
   memberAccountTypes,
   members,
+  notifications,
   positionHolders,
   positions,
   requirements,
@@ -595,4 +596,34 @@ it("says why nothing carries over once the term it would copy is deleted", async
   });
   expect((await loadReviewRows(t.db)).get(ids.fall)?.state).toBe("left-alone");
   expect(await untick(ids.historian)).toMatchObject({ ok: false });
+});
+
+it("tells the officers of a term that started without a review, who can change settings only from midnight", async () => {
+  const [settings] = await t.db
+    .select()
+    .from(roles)
+    .where(eq(roles.name, "Runs settings"));
+  await t.db.insert(grants).values({
+    roleId: settings.id,
+    termId: ids.spring,
+    positionId: ids.historian,
+  });
+  const [admin, plain] = await t.db
+    .insert(members)
+    .values([
+      { firstName: "Ada", lastName: "Reyes" },
+      { firstName: "Sam", lastName: "Lee" },
+    ])
+    .returning();
+  await t.db.insert(admins).values({ memberId: admin.id });
+  // In the break, when only admins have their permissions.
+  await start();
+  const told = await t.db.select().from(notifications);
+  expect(told.map((n) => [n.kind, n.memberId]).sort()).toEqual(
+    [
+      ["term-started-unreviewed", admin.id],
+      ["term-started-unreviewed", ids.maya],
+    ].sort(),
+  );
+  expect(told.map((n) => n.memberId)).not.toContain(plain.id);
 });
