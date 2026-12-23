@@ -14,7 +14,7 @@ import { may } from "@/lib/messages/may";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { closedSays, problemWith } from "./closed";
-import { useMessages, useModel } from "./context";
+import { useMessages, useModel, useParts } from "./context";
 import type { SendExtras } from "./model";
 import { inOrder, type Box } from "./part";
 import { TextButton } from "./states";
@@ -22,10 +22,15 @@ import { chatName, firstName, people } from "./words";
 
 // The box to write in, or why nobody can write from here.
 
+/** Whether there's something to send without any words. */
+const holdsMore = ({ files, event, poll }: SendExtras) =>
+  Boolean(files?.length || event || poll);
+
 const touch = () => window.matchMedia("(pointer: coarse)").matches;
 
 export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
-  const { model, parts, timeZone } = useMessages();
+  const { model, timeZone } = useMessages();
+  const parts = useParts();
   const connection = useModel((state) => state.connection);
   // Drawn again when it changes, for the parts that read it.
   useModel((state) => state.you);
@@ -61,7 +66,8 @@ export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
 }
 
 function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
-  const { model, parts, nav, timeZone } = useMessages();
+  const { model, nav, timeZone } = useMessages();
+  const parts = useParts();
   const { chatId } = chat;
   const text = useModel((state) => state.drafts[chatId] ?? "");
   const refused = useModel((state) => state.refused[chatId]);
@@ -88,20 +94,24 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     focus: () => field.current?.focus(),
   };
 
+  const mode =
+    parts.map((part) => part.boxMode?.({ chat, model })).find((one) => one) ??
+    null;
   const [chosen, setChosen] = useState(0);
   const commands = inOrder(parts.map((part) => part.commands)).filter(
     (command) => may(chat.you, chat, command.needs ?? "write"),
   );
-  const beginning = /^\/(\w*)$/.exec(text);
+  const beginning = mode ? null : /^\/(\w*)$/.exec(text);
   const listed = beginning
     ? commands.filter((command) =>
         command.name.startsWith(beginning[1]!.toLowerCase()),
       )
     : [];
   const picked = Math.min(chosen, listed.length - 1);
-  const plus = may(chat.you, chat, "add")
-    ? inOrder(parts.map((part) => part.plus))
-    : [];
+  const plus =
+    !mode && may(chat.you, chat, "add")
+      ? inOrder(parts.map((part) => part.plus))
+      : [];
 
   // As tall as what's typed, up to five lines.
   useLayoutEffect(() => {
@@ -129,17 +139,19 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   function send() {
     const words = text.trim();
+    if (mode) {
+      if (ready) mode.done(words);
+      return;
+    }
     const typed = /^\/(\w+)(?:\s+([\s\S]*))?$/.exec(words);
     const command =
       typed && commands.find((one) => one.name === typed[1]!.toLowerCase());
     if (command) return run(command, typed[2] ?? "");
     const extras = sendsWith();
-    const holds = Object.keys(extras).some(
-      (key) => key === "files" || key === "event" || key === "poll",
-    );
-    if ((!words && !holds) || problem?.stops) return;
+    if ((!words && !holdsMore(extras)) || problem?.stops) return;
     model.send(chatId, words, extras);
     setText("");
+    for (const part of parts) part.afterSend?.({ chat, model });
     field.current?.focus();
   }
 
@@ -159,6 +171,15 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         return;
       }
     }
+    if (mode && e.key === "Escape") {
+      e.preventDefault();
+      mode.cancel();
+      return;
+    }
+    if (!mode && text === "" && e.key === "ArrowUp") {
+      for (const part of parts) part.onUpArrow?.({ chat, box, model });
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !touch()) {
       e.preventDefault();
       send();
@@ -167,7 +188,10 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   const ready =
     !problem?.stops &&
-    (text.trim() !== "" || Object.keys(sendsWith()).length > 0);
+    (mode
+      ? mode.ready(text.trim())
+      : text.trim() !== "" || holdsMore(sendsWith()));
+  const SendIcon = mode?.icon ?? Send;
   const name = chatName(chat);
   return (
     <div
@@ -264,7 +288,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         </span>
         <button
           type="submit"
-          aria-label="Send"
+          aria-label={mode?.label ?? "Send"}
           disabled={!ready}
           className={cn(
             "flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-default",
@@ -273,7 +297,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
               : "text-fg-muted opacity-60",
           )}
         >
-          <Send aria-hidden className="size-5" />
+          <SendIcon aria-hidden className="size-5" />
         </button>
       </form>
     </div>

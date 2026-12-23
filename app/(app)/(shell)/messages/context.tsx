@@ -54,6 +54,12 @@ export function useModel<T>(pick: (state: State) => T): T {
   );
 }
 
+/** The parts, for asking them something while drawing: again whenever one changes what it keeps. */
+export function useParts(): Messages["parts"] {
+  useModel((state) => state.kept);
+  return useMessages().parts;
+}
+
 const MINUTE = 60_000;
 const minute = () => Math.floor(Date.now() / MINUTE) * MINUTE;
 

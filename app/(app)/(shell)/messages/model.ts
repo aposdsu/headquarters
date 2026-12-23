@@ -85,6 +85,8 @@ export type State = {
   drafts: Readonly<Record<string, string>>;
   /** Why the last message to a chat was refused, for the line above the box. */
   refused: Readonly<Record<string, { why: Refusal; until?: number }>>;
+  /** What the parts keep for themselves, by the part's name (`model.keep`). */
+  kept: Readonly<Record<string, unknown>>;
 };
 
 const NOWHERE: Room = {
@@ -117,6 +119,7 @@ const START: State = {
   unsent: [],
   drafts: {},
   refused: {},
+  kept: {},
 };
 
 /** A command as the screens write it: the model numbers it. */
@@ -312,15 +315,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     if (item.kind === "message" && isNews) {
       next.last = item;
       next.movedAt = item.at;
-      if (!counts)
-        // Writing in a chat reads it, in this tab or another.
-        next.you = {
-          ...chat.you,
-          unread: 0,
-          markedUnread: false,
-          mentionedBy: null,
-        };
-      else if (!item.hidden)
+      if (counts && !item.hidden)
         next.you = { ...chat.you, unread: chat.you.unread + 1 };
     } else if (item.kind === "line" && chat.last?.kind !== "message") {
       next.last = item;
@@ -367,6 +362,16 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     // The tab that sent it gets only this answer, so it draws the message from
     // what it sent.
     onMessage(asSent(one, state.you.memberId, n, at, state.rooms[chatId]));
+    // Writing in the chat on screen reads it. Any other keeps what's new.
+    const chat = state.chats[chatId];
+    if (!chat || opened?.chatId !== chatId) return;
+    const you = {
+      ...chat.you,
+      unread: 0,
+      markedUnread: false,
+      mentionedBy: null,
+    };
+    set({ chats: { ...state.chats, [chatId]: { ...chat, you } } });
   }
 
   function onRefused(event: EventOf<"refused">) {
@@ -536,6 +541,12 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     reconnect: () => connection?.retry(),
 
     ask,
+    /**
+     * Keeps something of a part's own, such as the message being edited, and
+     * draws the page again. Read it with `model.state.kept[name]`.
+     */
+    keep: (name: string, value: unknown) =>
+      set({ kept: { ...state.kept, [name]: value } }),
 
     retryList() {
       if (state.connection.is === "stopped") connection?.retry();

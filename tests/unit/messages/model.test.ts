@@ -119,14 +119,21 @@ describe("sending", () => {
     expect(all.filter((text) => text === "On my way")).toHaveLength(1);
   });
 
-  it("reads the chat it's sent to", async () => {
+  it("reads the chat it's sent to only while that one is open", async () => {
     const { service, model } = await begin();
     service.write({ chatId: CHATS.jordan, from: MEMBERS.jordan, text: "Hey" });
     await settle();
-    expect(model.state.chats[CHATS.jordan]!.you.unread).toBeGreaterThan(0);
+    const unread = () => model.state.chats[CHATS.jordan]!.you.unread;
+    const before = unread();
+    expect(before).toBeGreaterThan(0);
+    model.send(CHATS.jordan, "From somewhere else");
+    await settle();
+    expect(unread()).toBe(before);
+    model.open(CHATS.jordan);
+    await settle();
     model.send(CHATS.jordan, "Hi");
     await settle();
-    expect(model.state.chats[CHATS.jordan]!.you.unread).toBe(0);
+    expect(unread()).toBe(0);
   });
 
   it("fails after 15 seconds, and trying again never sends it twice", async () => {

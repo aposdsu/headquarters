@@ -14,7 +14,7 @@ import { withUndo } from "@/components/ui/undo";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "./chat-photo";
-import { useMessages } from "./context";
+import { useMessages, useParts } from "./context";
 import { inOrder, type Choice } from "./part";
 import type { Row, Said } from "./rows";
 import { TextButton } from "./states";
@@ -47,7 +47,8 @@ export function Message({
   /** The chat is being swiped to show every message's time. */
   times: boolean;
 }) {
-  const { model, parts, me, timeZone, nameOf } = useMessages();
+  const { model, me, timeZone, nameOf } = useMessages();
+  const parts = useParts();
   const { message, unsent } = said;
   const mine = said.from === me;
   const group = chat.kind !== "direct";
@@ -69,6 +70,10 @@ export function Message({
         // Links and buttons in a message do their own thing.
         if ((e.target as Element).closest("a, button")) return;
         if (window.matchMedia("(pointer: coarse)").matches) onTap(said.id);
+      }}
+      onDoubleClick={(e) => {
+        if (!at || (e.target as Element).closest("a, button")) return;
+        for (const part of parts) part.onDoubleTap?.({ ...at, model });
       }}
       className={cn("group/message relative px-3", first ? "mt-3" : "mt-0.5")}
     >

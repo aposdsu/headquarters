@@ -2,8 +2,9 @@
 // whose default export is a part, and `pnpm lists` builds the list of them, so
 // a new feature changes none of the page's own files.
 //
-// Components and functions here are called while the page draws, so they can use
-// `useMessages()` (context.tsx) for the model, the people and the sheets.
+// Components can use `useMessages()` and `useModel()` (context.tsx) for the
+// model, the people and the sheets; functions are given the model. A part keeps
+// state of its own with `model.keep(name, value)`, which draws the page again.
 // Everything is drawn in `order`, lower first.
 
 import type { LucideIcon } from "lucide-react";
@@ -66,6 +67,8 @@ export type ScreenPart = {
   says?: (message: MessageView) => string | null;
   /** On the bubble's lower edge or under it: reactions, "Edited". */
   UnderMessage?: ComponentType<InMessage>;
+  /** Two quick taps on a message, or two clicks. */
+  onDoubleTap?: (at: InMessage & { model: MessagesModel }) => void;
   /** What can be done with a message; none when it can't be. */
   options?: (
     at: InMessage & { model: MessagesModel },
@@ -96,6 +99,25 @@ export type ScreenPart = {
   })[];
   /** Goes with whatever is sent next: a reply, photos, a silent message. */
   sendsWith?: (at: InChat & { model: MessagesModel }) => SendExtras | null;
+  /** A message has just been sent from the box, so what went with it can go. */
+  afterSend?: (at: InChat & { model: MessagesModel }) => void;
+  /**
+   * What the box is for while it isn't for a new message, such as changing one
+   * that was sent. `plus` and commands wait. The part puts the words in with
+   * `model.setDraft`, and back what was typed before, once it's done.
+   */
+  boxMode?: (at: InChat & { model: MessagesModel }) => {
+    /** In Send's place: "Save". */
+    label: string;
+    icon: LucideIcon;
+    /** Whether it can be done with these words. */
+    ready: (text: string) => boolean;
+    done: (text: string) => void;
+    /** Escape does this. */
+    cancel: () => void;
+  } | null;
+  /** The up arrow in an empty box. */
+  onUpArrow?: (at: InBox & { model: MessagesModel }) => void;
   /** In the box's place, such as "You blocked Jordan."; null leaves the box. */
   insteadOfBox?: (
     at: InChat & { model: MessagesModel },

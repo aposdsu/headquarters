@@ -19,7 +19,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto } from "./chat-photo";
-import { useMessages, useModel, useNow } from "./context";
+import { useMessages, useModel, useNow, useParts } from "./context";
 import { Message } from "./message";
 import { MessageBox } from "./message-box";
 import type { Room, Unsent } from "./model";
@@ -113,7 +113,8 @@ export function Chat({
 
 /** Back, then the chat's photo, name and a line about it, which open its page. */
 function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
-  const { model, nav, people: everyone, parts } = useMessages();
+  const { model, nav, people: everyone } = useMessages();
+  const parts = useParts();
   const name = useRef<HTMLButtonElement>(null);
   const others = useModel(
     (state) =>
