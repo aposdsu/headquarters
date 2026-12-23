@@ -5,6 +5,7 @@ import {
   count,
   desc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
@@ -372,6 +373,35 @@ async function timeStart(tx: Database, termId: string, due: Date | null) {
     timing: "deadline",
     due,
   });
+}
+
+/**
+ * Moves the starts already booked, after the chapter's time zone changed. One
+ * whose night has come there keeps its old time, and the daily check starts it
+ * if that comes first.
+ */
+export async function moveTermStarts(tx: Database): Promise<void> {
+  const { timeZone } = await getChapterSettings(tx);
+  const booked = await tx
+    .select({ id: terms.id, startsOn: terms.startsOn })
+    .from(terms)
+    .where(
+      exists(
+        tx
+          .select({ id: scheduledJob.id })
+          .from(scheduledJob)
+          .where(
+            and(
+              sql`${scheduledJob.key} like ${`${KIND}:`}::text || ${terms.id}::text || ':%'`,
+              isNull(scheduledJob.queuedAt),
+            ),
+          ),
+      ),
+    );
+  for (const term of booked) {
+    const due = nightBefore(term, timeZone);
+    if (due > now()) await timeStart(tx, term.id, due);
+  }
 }
 
 /**

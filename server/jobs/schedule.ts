@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { scheduledJob } from "../db/schema.ts";
@@ -46,19 +46,24 @@ export async function scheduleJob(
 
 /**
  * Move a waiting job to a new slot, on the same row, and hand it over again
- * when that's within 7 days. QStash may still call at the old time; the job
+ * when that's within 7 days, with a new payload when the time is in it.
+ * QStash may still call at the old time; the job
  * isn't due then, so that call does nothing. Answers false when the job has
  * already moved to the outbox.
  */
 export async function rescheduleJob(
   db: Database,
   qstash: QStashClient | null,
-  job: { key: string; timing: Timing; due: Date },
+  job: { key: string; timing: Timing; due: Date; payload?: unknown },
 ): Promise<boolean> {
   const runAt = slotFor(job.timing, job.due);
   const [saved] = await db
     .update(scheduledJob)
-    .set({ runAt, handedOverAt: null })
+    .set({
+      runAt,
+      handedOverAt: null,
+      ...(job.payload !== undefined && { payload: job.payload }),
+    })
     .where(and(eq(scheduledJob.key, job.key), isNull(scheduledJob.queuedAt)))
     .returning({ id: scheduledJob.id });
   if (!saved) return false;
@@ -93,6 +98,43 @@ export async function timeJob(
   }
   if (await rescheduleJob(db, qstash, { ...job, due })) return;
   await scheduleJob(db, qstash, { ...job, due });
+}
+
+/**
+ * Moves the waiting jobs of these kinds that go at a time of day, after the
+ * chapter's time zone changed. `newDue` answers when one goes now, and its
+ * payload when the time is in it, or null to leave it. One whose new time has
+ * passed keeps its old one: a little late in the new zone, but not lost.
+ */
+export async function moveWaitingJobs(
+  db: Database,
+  qstash: QStashClient | null,
+  kinds: readonly string[],
+  newDue: (job: {
+    key: string;
+    kind: string;
+    payload: unknown;
+  }) => Promise<{ due: Date; payload?: unknown } | null>,
+): Promise<void> {
+  const waiting = await db
+    .select({
+      key: scheduledJob.key,
+      kind: scheduledJob.kind,
+      payload: scheduledJob.payload,
+    })
+    .from(scheduledJob)
+    .where(
+      and(inArray(scheduledJob.kind, kinds), isNull(scheduledJob.queuedAt)),
+    );
+  for (const job of waiting) {
+    const moved = await newDue(job);
+    if (!moved || moved.due <= now()) continue;
+    await rescheduleJob(db, qstash, {
+      key: job.key,
+      timing: "reminder",
+      ...moved,
+    });
+  }
 }
 
 /** The sweep's part: hand QStash every waiting job due before the next sweep. */

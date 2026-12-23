@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useKeptPage } from "@/components/kept-page";
 import { Button, buttonClass } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -55,6 +56,8 @@ export function AccountTypesList({
 }) {
   const [deleting, setDeleting] = useState<AccountTypeRow | null>(null);
   const [busy, setBusy] = useState(false);
+  // Saved apart from the form, so a page kept by a refused save shows it too.
+  const { showLatest } = useKeptPage();
   // What was just moved keeps keyboard focus once the page re-renders.
   const [focus, setFocus] = useState<string | null>(null);
   useEffect(() => {
@@ -67,6 +70,7 @@ export function AccountTypesList({
       const result = await within15s(moveType({ id: type.id, direction }));
       if (!result.ok) throw new Error(result.error);
       setFocus(`more-${type.id}`);
+      showLatest();
       toast.success("Moved.");
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -259,7 +263,10 @@ export function AccountTypesList({
         types={types}
         rosterOn={rosterOn}
         onClose={() => setDeleting(null)}
-        onDeleted={() => setFocus(null)}
+        onDeleted={() => {
+          setFocus(null);
+          showLatest();
+        }}
       />
     </div>
   );

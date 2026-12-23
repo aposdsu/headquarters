@@ -10,6 +10,7 @@ import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { getWaitlistSettings } from "@/server/waitlist";
+import { KeptPage } from "@/components/kept-page";
 import { NoPermission } from "../../frame";
 import { EventsForm } from "./events-form";
 
@@ -20,7 +21,11 @@ export default async function EventSettingsPage() {
   await requireFeature("events");
   const access = await getRequestAccess();
   if (!access || !can(access, "change-chapter-settings")) {
-    return <NoPermission />;
+    return (
+      <KeptPage lost="not-allowed">
+        <NoPermission />
+      </KeptPage>
+    );
   }
   const db = getDb();
   const [
@@ -37,24 +42,26 @@ export default async function EventSettingsPage() {
     upcomingWithChairCredit(db),
   ]);
   return (
-    <EventsForm
-      saved={{
-        askFirst,
-        hold: formatDuration(Math.round(holdHours * 60)),
-        start: minutesOf(waking.start),
-        end: minutesOf(waking.end),
-        chairsCanEditEvents: settings.chairsCanEditEvents,
-        cancelAfterStart: settings.cancelAfterStart,
-        closeNeedsApproval: settings.closeNeedsApproval,
-        chairCredit: settings.chairCredit,
-        closeTaskTo: settings.closeTaskTo,
-      }}
-      waitingList={waitingList}
-      waiting={waiting}
-      withChairCredit={withChairCredit.map((e) => ({
-        id: e.id,
-        label: `${e.title} · ${formatChapterTime(e.startsAt, settings.timeZone, "EEE, MMM d")}`,
-      }))}
-    />
+    <KeptPage>
+      <EventsForm
+        saved={{
+          askFirst,
+          hold: formatDuration(Math.round(holdHours * 60)),
+          start: minutesOf(waking.start),
+          end: minutesOf(waking.end),
+          chairsCanEditEvents: settings.chairsCanEditEvents,
+          cancelAfterStart: settings.cancelAfterStart,
+          closeNeedsApproval: settings.closeNeedsApproval,
+          chairCredit: settings.chairCredit,
+          closeTaskTo: settings.closeTaskTo,
+        }}
+        waitingList={waitingList}
+        waiting={waiting}
+        withChairCredit={withChairCredit.map((e) => ({
+          id: e.id,
+          label: `${e.title} · ${formatChapterTime(e.startsAt, settings.timeZone, "EEE, MMM d")}`,
+        }))}
+      />
+    </KeptPage>
   );
 }

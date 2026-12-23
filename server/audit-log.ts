@@ -8,15 +8,17 @@ import {
   like,
   lt,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
-import { auditLog } from "./db/schema.ts";
+import { auditLog, members } from "./db/schema.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
 import { isOn } from "./features/check.ts";
+import { memberNameSql } from "./members/name.ts";
 import { can, loadAccess } from "./permissions/check.ts";
 import {
   DEVELOPER,
@@ -126,9 +128,18 @@ export async function listAuditLog(
         summary: auditLog.summary,
         recordType: auditLog.recordType,
         recordId: auditLog.recordId,
-        recordName: auditLog.recordName,
+        // A member by the name they have now, so entries from before a
+        // correction don't keep the old one.
+        recordName: sql<string>`coalesce(${memberNameSql}, ${auditLog.recordName})`,
       })
       .from(auditLog)
+      .leftJoin(
+        members,
+        and(
+          eq(auditLog.recordType, "member"),
+          sql`${members.id}::text = ${auditLog.recordId}`,
+        ),
+      )
       .where(filter)
       .orderBy(desc(auditLog.at), desc(auditLog.id))
       .limit(limit)
