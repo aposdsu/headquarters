@@ -12,6 +12,7 @@ import { Flash } from "@/components/ui/flash";
 import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
 import { dropKept } from "@/lib/kept-forms";
 import {
+  FORGOT_EMAIL_KEY,
   localPath,
   looksLikeEmail,
   postAuth,
@@ -78,6 +79,8 @@ export function SignInForm() {
       }
       // Two-step sign-in asks for a code next.
       if (data?.twoFactorRedirect) {
+        // For the code step's link to Forgot password.
+        sessionStorage.setItem(FORGOT_EMAIL_KEY, email.trim());
         router.push(
           next === "/"
             ? "/two-step"

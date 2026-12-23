@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "@/lib/sign-in.ts";
 import { createAccount } from "@/server/accounts.ts";
@@ -20,6 +20,7 @@ import {
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { dropOldTries } from "@/server/rate-limit.ts";
+import { resetAdminTwoStepAsSystemAdmin } from "@/server/actions/two-step.ts";
 import { recoverSystemAdmin } from "@/server/recovery.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { createTestDb } from "../support/db.ts";
@@ -488,7 +489,7 @@ describe("Two-step codes", () => {
     });
     const cookie = async () =>
       cookiesFrom(await post("/sign-in/email", { email, password: PASSWORD }));
-    return { cookie, id: account!.id };
+    return { cookie, id: account!.id, email: email! };
   }
 
   it("emails only so many, whoever's browser asks, and leaves the other ways in", async () => {
@@ -513,6 +514,135 @@ describe("Two-step codes", () => {
     expect(
       (await post("/two-factor/send-otp", {}, ROOM, await cookie())).status,
     ).toBe(200);
+  });
+
+  /**
+   * As if `ms` had gone by for the counts. The clock stays: Better Auth ends a
+   * waiting code step by the real one.
+   */
+  const pass = (ms: number) =>
+    t.db
+      .update(rateLimits)
+      .set({ lastRequest: sql`${rateLimits.lastRequest} - ${ms}::bigint` });
+  /** Asks for codes as fast as they're allowed, until the day's are used up. */
+  async function takeTheDays(cookie: () => Promise<string>) {
+    for (let sent = 0; ;) {
+      const res = await post("/two-factor/send-otp", {}, ROOM, await cookie());
+      if (res.status === 200) sent++;
+      else if (((await res.json()) as { code?: string }).code) {
+        expect(res.status).toBe(429);
+        return sent;
+      } else await pass(10 * MINUTE);
+    }
+  }
+  /** Sets a new password from a link asked for, as the member's own mailbox gets it. */
+  async function setNewPassword(email: string, newPassword: string) {
+    expect(await ask(email)).toBe(200);
+    const links = (await t.db.select().from(outbox)).flatMap((row) => {
+      const { url } = row.payload as { url?: string };
+      return url ? [url] : [];
+    });
+    const token = new URL(links.at(-1)!).pathname.split("/").pop();
+    expect((await post("/reset-password", { token, newPassword })).status).toBe(
+      200,
+    );
+  }
+
+  it("emails only so many a day, says so, and leaves the other ways in", async () => {
+    const { cookie } = await atCodeStep();
+    expect(await takeTheDays(cookie)).toBe(20);
+    const refused = await post(
+      "/two-factor/send-otp",
+      {},
+      ROOM,
+      await cookie(),
+    );
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ code: "TOO_MANY_TODAY" });
+    for (const way of ["totp", "backup-code"]) {
+      const tried = await post(
+        `/two-factor/verify-${way}`,
+        { code: "000000" },
+        ROOM,
+        await cookie(),
+      );
+      expect(tried.status).not.toBe(429);
+    }
+    await pass(24 * 60 * MINUTE);
+    expect(
+      (await post("/two-factor/send-otp", {}, ROOM, await cookie())).status,
+    ).toBe(200);
+  });
+
+  it("starts the day's again with a new password, which the old one doesn't get", async () => {
+    const { cookie, email } = await atCodeStep();
+    expect(await takeTheDays(cookie)).toBe(20);
+    await setNewPassword(email, "a-new-password");
+    expect(await signIn(email)).toBe(401);
+    const back = cookiesFrom(
+      await post("/sign-in/email", { email, password: "a-new-password" }),
+    );
+    expect((await post("/two-factor/send-otp", {}, ROOM, back)).status).toBe(
+      200,
+    );
+  });
+
+  it("starts them again only so often", async () => {
+    const { email } = await atCodeStep();
+    let password = PASSWORD;
+    let sent = 0;
+    for (let i = 0; i < 6; i++) {
+      sent += await takeTheDays(async () =>
+        cookiesFrom(await post("/sign-in/email", { email, password })),
+      );
+      password = `new-password-${i}`;
+      await setNewPassword(email, password);
+    }
+    expect(sent).toBe(80);
+  });
+
+  it("starts them again after an officer's two-step reset", async () => {
+    const { cookie, id } = await atCodeStep();
+    await takeTheDays(cookie);
+    const [member] = await t.db
+      .select()
+      .from(members)
+      .where(eq(members.accountId, id));
+    await t.db.insert(admins).values({ memberId: member!.id });
+    await resetAdminTwoStepAsSystemAdmin(t.db, { memberId: member!.id });
+    const counts = (await t.db.select().from(rateLimits)).map((r) => r.key);
+    expect(counts.filter((key) => key.includes("emailed-code"))).toEqual([]);
+  });
+
+  it("emails none for the system admin's login", async () => {
+    await atCodeStep();
+    const { email, password, accountId } = await recoverSystemAdmin(t.db, {
+      email: "system@example.test",
+    });
+    await t.db.insert(twoFactors).values({
+      id: "system",
+      userId: accountId,
+      secret: "made-up",
+      backupCodes: "made-up",
+    });
+    await t.db.update(accounts).set({ twoFactorEnabled: true });
+    const waiting = await auth.handler(
+      new Request(`${BASE}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: BASE,
+          "x-forwarded-for": ROOM,
+          [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN,
+        },
+        body: JSON.stringify({ email, password }),
+      }),
+    );
+    expect(waiting.status).toBe(200);
+    expect(
+      (await post("/two-factor/send-otp", {}, ROOM, cookiesFrom(waiting)))
+        .status,
+    ).toBe(404);
   });
 
   it("checks only so many wrong ones for someone with only emailed codes", async () => {

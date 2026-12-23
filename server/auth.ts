@@ -68,6 +68,7 @@ import { refuseRemovedMember } from "./members/removal.ts";
 import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
 import {
   floodLimits,
+  forgetEmailedCodesForNewPassword,
   forgetWrongPasswords,
   giveSignInTryBack,
   takeSignInTry,
@@ -145,6 +146,7 @@ export function authOptions(db: Database) {
             .where(eq(accounts.id, user.id));
           await endSessions(tx, user.id);
           await forgetWrongPasswords(tx, user.email);
+          await forgetEmailedCodesForNewPassword(tx, user.id);
         });
       },
     },

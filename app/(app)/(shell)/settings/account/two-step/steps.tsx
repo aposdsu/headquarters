@@ -104,7 +104,7 @@ function AppForm({
 /** Emailed codes, when they're the only kind allowed. */
 function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
   const back = useBack();
-  const [flash, setFlash] = useState<string>();
+  const [flash, setFlash] = useState<React.ReactNode>();
   const { field, input, busy, verify } = useSetupCode(
     "/two-factor/verify-otp",
     onVerified,
