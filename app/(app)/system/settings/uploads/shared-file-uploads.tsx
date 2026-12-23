@@ -90,7 +90,6 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
           folder.
         </p>
       );
-    // Placeholder copy, not yet worded by the designer.
     case "not-working":
       return (
         <p className={cn("font-semibold text-danger-fg", TYPE.small)}>

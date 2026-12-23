@@ -105,7 +105,6 @@ function Status({
           HQ keeps them. You can attach a link instead.
         </Flash>
       );
-    // Placeholder copy, not yet worded by the designer.
     case "not-working":
       return (
         <Flash variant="danger">
