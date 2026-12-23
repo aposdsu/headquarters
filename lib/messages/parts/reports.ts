@@ -1,0 +1,100 @@
+import { z } from "zod";
+import { nothing, part } from "../part.ts";
+import {
+  at,
+  fileAddresses,
+  fileName,
+  fileType,
+  id,
+  messageId,
+} from "../shapes.ts";
+
+/** One message as a report keeps it. It never says who voted in a poll. */
+export const reportedMessage = z.object({
+  id: messageId,
+  from: id,
+  at,
+  text: z.string(),
+  /** What it said before each edit, oldest first. */
+  earlier: z.array(z.object({ text: z.string(), until: at })),
+  gone: z.enum(["deleted", "removed"]).nullable(),
+  eventId: id.nullable(),
+  /** A poll's options; its question is the text. */
+  poll: z.object({ options: z.array(z.string()) }).nullable(),
+  files: z.array(
+    z.object({
+      id,
+      name: fileName,
+      type: fileType,
+      size: z.int().nonnegative(),
+    }),
+  ),
+});
+export type ReportedMessage = z.infer<typeof reportedMessage>;
+
+/** Reports: HQ's calls about a chat, and the files the service keeps for one. */
+export default part({
+  commands: [],
+  events: [],
+  calls: [
+    {
+      /** A copy of a message and up to 10 before it, only what the reporter could see. */
+      name: "report",
+      to: "service",
+      key: "call",
+      method: "POST",
+      path: "/v1/chats/{id}/report",
+      body: z.object({
+        reportId: id,
+        /** Null for a report about the group itself. */
+        messageId: messageId.nullable(),
+        reporterId: id,
+      }),
+      /** Oldest first. `found` is false when the reporter can't see the message. */
+      answer: z.object({
+        found: z.boolean(),
+        messages: z.array(reportedMessage).max(11),
+      }),
+    },
+    {
+      name: "remove-reported",
+      to: "service",
+      key: "call",
+      method: "POST",
+      path: "/v1/chats/{id}/remove",
+      body: z.object({ messageId }),
+      /** False when it was already deleted or removed. */
+      answer: z.object({ removed: z.boolean() }),
+    },
+    {
+      name: "report-links",
+      to: "service",
+      key: "call",
+      method: "POST",
+      path: "/v1/reports/{id}/links",
+      body: z.object({ fileIds: z.array(id).min(1).max(200) }),
+      answer: z.object({
+        files: z.array(z.object({ id, addresses: fileAddresses.nullable() })),
+      }),
+    },
+    {
+      name: "delete-report",
+      to: "service",
+      key: "call",
+      method: "DELETE",
+      path: "/v1/reports/{id}",
+      body: null,
+      answer: nothing,
+    },
+    {
+      /** Which reports have copies of files. */
+      name: "reports",
+      to: "service",
+      key: "call",
+      method: "GET",
+      path: "/v1/reports",
+      body: null,
+      answer: z.object({ reportIds: z.array(id) }),
+    },
+  ],
+});
