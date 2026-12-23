@@ -112,13 +112,22 @@ export async function queueSideEffect(
   tx: Database,
   work: { key: string; kind: string; payload: unknown },
 ): Promise<boolean> {
+  return (await queueSideEffects(tx, [work])) > 0;
+}
+
+/** `queueSideEffect` for many at once, in one statement: how many it queued. */
+export async function queueSideEffects(
+  tx: Database,
+  work: { key: string; kind: string; payload: unknown }[],
+): Promise<number> {
+  if (work.length === 0) return 0;
   const queued = await tx
     .insert(outbox)
     .values(work)
     .onConflictDoNothing()
     .returning({ id: outbox.id });
   queuedIn.add(tx);
-  return queued.length > 0;
+  return queued.length;
 }
 
 /**
