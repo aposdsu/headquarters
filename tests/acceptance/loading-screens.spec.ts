@@ -189,7 +189,8 @@ for (const sample of SAMPLES) {
     }
     await shot(page, testInfo, `without javascript ${sample.name}`);
     if (sample.noteLink) {
-      const link = page.locator("noscript p a");
+      // The shell also holds a note, hidden here, with a link of its own.
+      const link = page.locator("noscript p a").filter({ visible: true });
       const to = sample.noteLink.to(path);
       await expect(link).toHaveText(sample.noteLink.text);
       await expect(link).toHaveAttribute("href", to);
