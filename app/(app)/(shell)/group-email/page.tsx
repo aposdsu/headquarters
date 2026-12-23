@@ -1,8 +1,9 @@
+import { readPaging } from "@/lib/paging";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
-import { listGroupEmails } from "@/server/group-email";
+import { countGroupEmails, listGroupEmails } from "@/server/group-email";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../_shell/page-frame";
@@ -13,7 +14,11 @@ import { SentList } from "./sent-list";
 // first, and the way to write a new one.
 export const instant = false;
 
-export default async function GroupEmailPage() {
+export default async function GroupEmailPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; size?: string; show?: string }>;
+}) {
   await requireFeature("group-email");
   const access = await getRequestAccess();
   if (!access || !can(access, "email-a-group")) {
@@ -24,12 +29,17 @@ export default async function GroupEmailPage() {
     );
   }
   const db = getDb();
-  const [emails, { timeZone }] = await Promise.all([
-    listGroupEmails(db, access),
+  const { size, ...range } = readPaging(await searchParams);
+  const [emails, total, { timeZone }] = await Promise.all([
+    listGroupEmails(db, access, range),
+    countGroupEmails(db, access),
     getChapterSettings(db),
   ]);
   return (
     <SentList
+      total={total}
+      offset={range.offset}
+      size={size}
       emails={emails.map((e) => ({
         id: e.id,
         subject: e.subject,

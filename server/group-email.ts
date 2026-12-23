@@ -360,16 +360,28 @@ export type SentEmail = {
   skippedCount: number;
 };
 
-/** Every group email the chapter has sent, whoever sent it, newest first. */
+/** The group emails the chapter has sent, whoever sent them, newest first: all of them, or a part. */
 export async function listGroupEmails(
   db: Database,
   access: Access,
+  part?: { limit: number; offset: number },
 ): Promise<SentEmail[]> {
-  return (await allowed(db, access)) ? sentEmails(db) : [];
+  return (await allowed(db, access)) ? sentEmails(db, part) : [];
 }
 
-/** The emails sent, or the one with this id. */
-async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
+/** How many group emails the chapter has sent. */
+export async function countGroupEmails(
+  db: Database,
+  access: Access,
+): Promise<number> {
+  return (await allowed(db, access)) ? db.$count(groupEmails) : 0;
+}
+
+/** The emails sent, a part of them, or the one with this id. */
+async function sentEmails(
+  db: Database,
+  { id, limit, offset }: { id?: string; limit?: number; offset?: number } = {},
+): Promise<SentEmail[]> {
   const rows = await db
     .select({
       id: groupEmails.id,
@@ -390,7 +402,9 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
     .from(groupEmails)
     .leftJoin(members, eq(members.id, groupEmails.sentByMemberId))
     .where(id ? eq(groupEmails.id, id) : undefined)
-    .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
+    .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id))
+    .limit(limit ?? Number.MAX_SAFE_INTEGER)
+    .offset(offset ?? 0);
   const emailIds = rows.map((r) => r.id);
   const [to, sent] = await Promise.all([
     audienceLines(db, emailIds),
@@ -458,7 +472,7 @@ export async function getGroupEmail(
   id: string,
 ): Promise<GroupEmailPage | null> {
   if (!(await allowed(db, access))) return null;
-  const [email] = await sentEmails(db, id);
+  const [email] = await sentEmails(db, { id });
   if (!email) return null;
   const [row] = await db
     .select({
