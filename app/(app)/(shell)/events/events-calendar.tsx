@@ -51,7 +51,7 @@ import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { TABLET_UP } from "@/lib/use-media";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved, within15s } from "@/lib/utils";
-import { ROOM_NOW } from "@/lib/waiting-words";
+import { PASSED_OVER, ROOM_NOW } from "@/lib/waiting-words";
 import type { ActionResult } from "@/server/actions/define";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
@@ -1596,6 +1596,7 @@ function ListView({
                   entry={entry}
                   time={n > 0 ? `Day ${n + 1} of ${of}` : entry.time}
                   full={credit !== null && isFull(entry)}
+                  own={show === "signed-up"}
                   onOpen={onOpen}
                 />
               ))}
@@ -1607,11 +1608,22 @@ function ListView({
   );
 }
 
+/** Until when a spot held for them can be accepted. */
+function AcceptBy({ entry }: { entry: ViewEntry }) {
+  if (entry.waiting?.kind !== "held") return null;
+  return (
+    <span className={cn(SMALL, "block font-semibold text-attention-fg")}>
+      Accept it by {entry.waiting.acceptBy}
+    </span>
+  );
+}
+
 function ListRow({
   entry,
   time,
   dated = false,
   full = false,
+  own = false,
   onOpen,
 }: {
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1621,6 +1633,8 @@ function ListRow({
   dated?: boolean;
   /** Says it's full: among events to sign up for, that means its waiting list. */
   full?: boolean;
+  /** It's in Your sign-ups, where a held spot says until when. */
+  own?: boolean;
 }) {
   const where =
     entry.kind === "google"
@@ -1677,6 +1691,7 @@ function ListRow({
           </span>
           {where}
         </span>
+        {own && <AcceptBy entry={entry} />}
         {/* So nobody opens it looking for a button. */}
         {entry.opens && !entry.waiting && (
           <span className={cn(SMALL, "block text-fg-muted")}>
@@ -2831,6 +2846,7 @@ function SummaryBox({
                       <span className={cn(SMALL, "block text-fg-muted")}>
                         {e.when.split(", ").slice(0, 2).join(" · ")}
                       </span>
+                      <AcceptBy entry={e} />
                       <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
                       {e.cancelled && (
                         <span className="mt-1 flex">
@@ -3081,23 +3097,25 @@ function EventPopover({
         ? "You're signed up."
         : entry.waiting?.kind === "held"
           ? `A spot is held for you until ${entry.waiting.until}.`
-          : entry.waiting
-            ? [
-                `You're ${ordinal(entry.waiting.place)} on the waiting list.`,
-                entry.action === "sign-up" ? ROOM_NOW : opens,
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : entry.action === "join" && entry.waitingCount > 0
-              ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
-              : opens
-                ? opens
-                : entry.window === "locked"
-                  ? "Sign-ups are locked."
-                  : entry.attendanceLimit !== null
-                    ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
-                    : // Placeholder copy, not yet worded by the designer.
-                      `${entry.spotsTaken} signed up.`;
+          : entry.passedOver
+            ? PASSED_OVER
+            : entry.waiting
+              ? [
+                  `You're ${ordinal(entry.waiting.place)} on the waiting list.`,
+                  entry.action === "sign-up" ? ROOM_NOW : opens,
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              : entry.action === "join" && entry.waitingCount > 0
+                ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
+                : opens
+                  ? opens
+                  : entry.window === "locked"
+                    ? "Sign-ups are locked."
+                    : entry.attendanceLimit !== null
+                      ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
+                      : // Placeholder copy, not yet worded by the designer.
+                        `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />

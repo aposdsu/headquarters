@@ -44,16 +44,11 @@ import { Status } from "./status-line";
 
 export type SignUpState =
   | { window: "open"; signedUp: boolean; full: boolean }
-  /** `cantCancel` is for someone signed up, while they can't cancel. */
-  | { window: "locked"; signedUp: boolean; full: boolean; cantCancel: string }
-  | {
-      window: "not-open";
-      signedUp: boolean;
-      opens: string;
-      cantCancel: string;
-    }
+  /** `under` is a small line for someone signed up, who can't cancel. */
+  | { window: "locked"; signedUp: boolean; full: boolean; under: string }
+  | { window: "not-open"; signedUp: boolean; opens: string; under: string }
   /** They can see the event, but it's for others to sign up for. */
-  | { window: "not-allowed" }
+  | { window: "not-allowed"; under: string }
   /**
    * Closed, or closed and waiting for a second approval, with a small line:
    * who closed it, or what waiting means for a member on the list.
@@ -237,6 +232,20 @@ export function SignUpActions({
       "Couldn't decline the spot. Check your connection and try again.",
     );
 
+  // On phones and tablets the spots fact says it.
+  const under = "under" in state && state.window !== "closed" && (
+    <span className="hidden lg:inline">{state.under}</span>
+  );
+  const leave = (order: string) => (
+    <Button
+      size="bar"
+      busy={busy === "leave"}
+      onClick={doLeave}
+      className={cn("lg:h-10 lg:w-full lg:font-medium", order)}
+    >
+      Leave waiting list
+    </Button>
+  );
   let status: ReactNode = null;
   let main: ReactNode = null;
   let noteButton = false;
@@ -282,13 +291,6 @@ export function SignUpActions({
         )}
       </div>
     );
-  } else if (state.window === "not-allowed") {
-    status = (
-      <Status icon={<Lock aria-hidden className="text-fg-muted" />}>
-        {/* Placeholder copy, not yet worded by the designer. */}
-        Only some people can sign up
-      </Status>
-    );
   } else if (attendance) {
     const sent = attendance.sent !== null;
     status = sent ? (
@@ -301,7 +303,7 @@ export function SignUpActions({
     ) : (
       <Status
         icon={<CircleCheck aria-hidden className="text-success-fg" />}
-        under={state.window === "locked" ? "Sign-ups are locked" : undefined}
+        under={under}
       >
         {"You're signed up"}
       </Status>
@@ -321,12 +323,7 @@ export function SignUpActions({
     status = (
       <Status
         icon={<CircleCheck aria-hidden className="text-success-fg" />}
-        under={
-          state.window !== "open" && (
-            // On phones and tablets the spots fact says it.
-            <span className="hidden lg:inline">{state.cantCancel}</span>
-          )
-        }
+        under={under}
       >
         {"You're signed up"}
       </Status>
@@ -377,6 +374,17 @@ export function SignUpActions({
         </Button>
       </div>
     );
+  } else if (state.window === "not-allowed") {
+    status = (
+      <Status
+        icon={<Lock aria-hidden className="text-fg-muted" />}
+        under={under}
+      >
+        {"You can't sign up for this event"}
+      </Status>
+    );
+    // The waiting list passes them over, and they can still leave it.
+    if (waitlist?.standing.kind === "waiting") main = leave("order-2");
   } else if (waitlist?.standing.kind === "waiting") {
     const { place, room, how } = waitlist.standing;
     status = (
@@ -395,22 +403,9 @@ export function SignUpActions({
         </span>
       </Status>
     );
-    const leave = (
-      <Button
-        size="bar"
-        busy={busy === "leave"}
-        onClick={doLeave}
-        className={cn(
-          "lg:h-10 lg:w-full lg:font-medium",
-          room ? "order-1 lg:order-2" : "order-2",
-        )}
-      >
-        Leave waiting list
-      </Button>
-    );
     twoButtons = room;
     main = !room ? (
-      leave
+      leave("order-2")
     ) : (
       <div className="contents lg:flex lg:flex-col lg:gap-2">
         <Button
@@ -422,7 +417,7 @@ export function SignUpActions({
         >
           {busy === "sign-up" ? "Signing up…" : "Sign up"}
         </Button>
-        {leave}
+        {leave("order-1 lg:order-2")}
       </div>
     );
   } else if (state.window === "not-open") {

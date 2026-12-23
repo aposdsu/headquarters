@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
@@ -5,6 +6,7 @@ import {
   chapterSettings,
   events,
   eventSignUps,
+  eventWaitlist,
   featureSwitches,
   memberAccountTypes,
   members,
@@ -193,6 +195,50 @@ describe("the Sunday email of the week's events", () => {
       .map((e) => ({ subject: e.subject, text: e.text }));
   };
 
+  it.each([
+    ["signed up for", "Signed up · "],
+    ["have a spot held at", "Spot held until 9:00 AM Tue, Feb 9 · "],
+  ])(
+    "lists an event they %s only while they can see it",
+    async (standing, start) => {
+      await newEvent({ title: "Study hours" });
+      const eventId = await newEvent();
+      if (standing !== "signed up for") {
+        await t.db
+          .delete(eventSignUps)
+          .where(eq(eventSignUps.eventId, eventId));
+        await t.db.insert(eventWaitlist).values({
+          eventId,
+          memberId,
+          offeredAt: sendAt,
+          holdUntil: at("2027-02-09T09:00"),
+        });
+      }
+      const [seen] = await runAt(sendAt);
+      expect(seen!.text).toContain(`${start}Wed, Feb 10 · 7:00 PM · Trivia`);
+
+      const [others] = await t.db
+        .insert(accountTypes)
+        .values({ name: "Pledge", pluralName: "Pledges" })
+        .returning();
+      await t.db
+        .update(events)
+        .set({
+          whoCanSee: {
+            accountTypeIds: [others!.id],
+            groupIds: [],
+            positionIds: [],
+          },
+        })
+        .where(eq(events.id, eventId));
+      const [hidden] = await runAt(sendAt);
+      expect(hidden!.subject).toBe("This week: 1 event");
+      expect(hidden!.text).toContain("Study hours");
+      expect(hidden!.text).not.toContain("Trivia night");
+      expect(hidden!.text).not.toContain(eventId);
+    },
+  );
+
   it("leaves out events that have started when it's sent late", async () => {
     await newEvent({ title: "Study hours", startsAt: at("2027-02-08T10:00") });
     await newEvent();
@@ -201,7 +247,7 @@ describe("the Sunday email of the week's events", () => {
     expect(onTime!.text).toContain("Trivia night");
 
     const [late] = await runAt(at("2027-02-09T09:00"));
-    expect(late!.subject).toBe("This week: 1 event you can sign up for");
+    expect(late!.subject).toBe("This week: 1 event");
     expect(late!.text).not.toContain("Study hours");
     expect(late!.text).toContain("Trivia night");
     expect(await runAt(at("2027-02-11T09:00"))).toEqual([]);

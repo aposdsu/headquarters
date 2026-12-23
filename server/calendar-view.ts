@@ -82,6 +82,8 @@ export type ChapterEntry = {
   signedUp: boolean;
   /** Their place on its waiting list, or the spot held for them. */
   waiting: Waiting | null;
+  /** They're waiting, but may not sign up now, so the list passes them over. */
+  passedOver: boolean;
   cancelledAt: Date | null;
   /** Set while the event is only suggested. */
   suggestion: "waiting" | "declined" | null;
@@ -431,7 +433,8 @@ const span = (e: EventRow) => ({
 /**
  * Where the member stands on these events: the ones they're signed up for,
  * cancelled sign-ups left out, and the ones they're waiting for a spot at.
- * Together, `has`, they're what the member means to go to.
+ * Together, `has`, they're what the member means to go to, without the ones
+ * where the waiting list passes them over because they may not sign up now.
  */
 export async function theirs(
   db: Database,
@@ -460,8 +463,18 @@ export async function theirs(
       if (place && !signedUp.has(e.id)) waiting.set(e.id, place);
     }
   }
-  const has = (e: EventRow) => signedUp.has(e.id) || waiting.has(e.id);
-  return { signedUp, waiting, has };
+  const passedOver = new Set(
+    rows
+      .filter(
+        (e) =>
+          waiting.get(e.id)?.kind === "waiting" &&
+          !mayJoinEvent(access, audienceOf(e)),
+      )
+      .map((e) => e.id),
+  );
+  const has = (e: EventRow) =>
+    signedUp.has(e.id) || (waiting.has(e.id) && !passedOver.has(e.id));
+  return { signedUp, waiting, passedOver, has };
 }
 
 /**
@@ -641,6 +654,8 @@ export type UpcomingEvent = {
 /** Whether the member has a spot, waits for one, or has one held for them. */
 export type OwnEvent = UpcomingEvent & {
   standing: "signed-up" | Waiting["kind"];
+  /** When the spot held for them runs out, while one is. */
+  heldUntil: Date | null;
 };
 
 /**
@@ -681,10 +696,14 @@ export async function loadUpcomingEvents(
     attendanceLimit: e.attendanceLimit,
   });
   return {
-    signedUp: upcoming.filter(mine.has).map((e) => ({
-      ...row(e),
-      standing: mine.waiting.get(e.id)?.kind ?? "signed-up",
-    })),
+    signedUp: upcoming.filter(mine.has).map((e) => {
+      const waiting = mine.waiting.get(e.id);
+      return {
+        ...row(e),
+        standing: waiting?.kind ?? "signed-up",
+        heldUntil: waiting?.kind === "held" ? waiting.until : null,
+      };
+    }),
     open: upcoming
       .filter(
         (e) =>
@@ -866,6 +885,7 @@ export async function loadCalendarView(
       color: e.color,
       signedUp,
       waiting,
+      passedOver: mine.passedOver.has(e.id),
       cancelledAt: e.cancelledAt,
       suggestion: suggestionOf(e)?.state ?? null,
       suggestedByMe: e.suggestedByMemberId === memberId,
@@ -924,7 +944,7 @@ export async function loadCalendarView(
   const fitIds = new Set((fits ?? []).map((e) => e.id));
   const shown = chapter.filter((e) =>
     show === "signed-up"
-      ? e.signedUp || e.waiting !== null
+      ? e.signedUp || (e.waiting !== null && !e.passedOver)
       : show === "fits"
         ? fitIds.has(e.eventId)
         : true,
