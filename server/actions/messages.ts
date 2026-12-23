@@ -7,6 +7,7 @@ import { chats, outbox } from "../db/schema.ts";
 import { holdMembership } from "../members/lock.ts";
 import { loadNamesOrFormer } from "../members/name.ts";
 import { whoMayUse } from "../messages/access.ts";
+import { blocksBetween } from "../messages/blocks.ts";
 import {
   findChat,
   groupLimit,
@@ -72,9 +73,14 @@ const start = defineAction({
       job: existing ? null : chatJobKey(chat),
     });
 
-    await everyoneCanGetMessages(tx, others, kind);
     const people = [actor.memberId, ...others];
     const theirs = await findChat(tx, kind, people);
+    // Their chat with someone they blocked still opens: it says so there.
+    if (theirs && kind === "direct") {
+      const { blocked } = await blocksBetween(tx, actor.memberId, others);
+      if (blocked.size > 0) return answer(theirs, true);
+    }
+    await everyoneCanGetMessages(tx, actor.memberId, others, kind);
     if (theirs) return answer(theirs, true);
 
     if (kind === "group") {
@@ -123,17 +129,33 @@ export function refuseFullGroup(size: number, limit: number) {
   }
 }
 
-/** Refuses in the same words whatever the reason, so it never says why. */
+/**
+ * Refuses in the same words whatever the reason, so it never says why: someone
+ * who blocked whoever asks is like anyone else who can't get messages. Only the
+ * ones they blocked themselves are said to be blocked.
+ */
 export async function everyoneCanGetMessages(
   tx: Database,
+  asker: string,
   memberIds: string[],
   kind: "direct" | "group",
 ) {
   const can = await whoMayUse(tx, { memberIds });
-  const cannot = memberIds.find((id) => !can.has(id));
+  const { blocked, blockers } = await blocksBetween(tx, asker, memberIds);
+  const theirs = memberIds.find((id) => blocked.has(id));
+  const cannot =
+    theirs ?? memberIds.find((id) => !can.has(id) || blockers.has(id));
   if (!cannot) return;
   const member = (await loadNamesOrFormer(tx, [cannot])).get(cannot);
   if (!member) throw new NotFound("That member");
+  if (theirs) {
+    throw refuse(
+      "you-blocked-them",
+      kind === "direct"
+        ? `You blocked ${member.firstName}.`
+        : `You blocked ${member.firstName}. Unblock them to add them.`,
+    );
+  }
   throw refuse(
     "cant-get-messages",
     kind === "direct"

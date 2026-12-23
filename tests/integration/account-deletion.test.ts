@@ -237,6 +237,8 @@ const COLUMNS: Record<string, string> = {
     "Their place in their chats, as Former member, so what they wrote can be found and erased.",
   "chat_members.added_by_member_id":
     "Who added someone to a chat, as Former member.",
+  "message_blocks.blocker_member_id": CLEARED,
+  "message_blocks.blocked_member_id": CLEARED,
   "audit_log.actor_member_id": "The record of changes.",
   "email_sends.address": "Their address is replaced, so totals still count it.",
   "outbox.payload":
@@ -518,6 +520,14 @@ async function fillEverything() {
     memberId,
     name: "home",
     value: secret("preference"),
+  });
+  await add(s.messageBlocks, {
+    blockerMemberId: memberId,
+    blockedMemberId: maya,
+  });
+  await add(s.messageBlocks, {
+    blockerMemberId: sam,
+    blockedMemberId: memberId,
   });
   await add(s.officerTableViews, { memberId, columns: [secret("column")] });
   await add(s.savedFilters, {

@@ -3957,6 +3957,31 @@ export const chatMembers = pgTable(
   ],
 );
 
+/** Who blocked whom in Messages. Only the one who did ever sees it. */
+export const messageBlocks = pgTable(
+  "message_blocks",
+  {
+    blockerMemberId: uuid("blocker_member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    blockedMemberId: uuid("blocked_member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerMemberId, t.blockedMemberId] }),
+    index("message_blocks_blocked_idx").on(t.blockedMemberId),
+    check(
+      "message_blocks_someone_else",
+      sql`${t.blockerMemberId} <> ${t.blockedMemberId}`,
+    ),
+  ],
+);
+
 /**
  * Numbers what the messages service is told about members. Taken before
  * reading the member, so the service can tell an older state from a newer one

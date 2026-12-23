@@ -136,6 +136,7 @@
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
   "app/(app)/(shell)/messages": [
+    "message-blocks",
     "message-event-cards",
     "message-groups",
     "messages-live",
@@ -415,6 +416,7 @@
     "waits-for-switch"
   ],
   "app/test/components/messages": [
+    "message-blocks",
     "message-event-cards",
     "message-groups",
     "messages-page"
