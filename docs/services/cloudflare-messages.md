@@ -14,6 +14,7 @@ What the messages service depends on from Cloudflare, on the free plan. **Messag
 - **Connections do end:** when a phone loses signal, and when new code goes out [W5, W6]. Cloudflare's advice is to connect again after a growing, random wait [W5].
 - **One alarm at a time.** It runs at least once, so it can run twice. If it fails it's tried up to 6 more times, from 2 seconds on, and then not again [W7]. So the service catches its own errors and sets the next alarm itself.
 - **It can go back to any moment of the last 30 days,** all of it together [W8].
+- **Its classes are listed in `exports`,** and Cloudflare makes, renames or deletes them to match on each deploy [W11].
 
 ## Limits, and what happens at each
 
@@ -42,6 +43,19 @@ There's no bill on the free plan. **What a member notices at a daily limit:** by
 | Any error | The handle to the object can be broken for good | With a new one [W10] |
 | Close code 1006 | The connection ended with no goodbye. The code doesn't say why [W5] | Connect again |
 
+## Deploying and going back
+
+**HQ:** `.github/workflows/messages.yml` runs `scripts/messages-live.ts`. How to use it is in `docs/environment-variables.md`, "Private messages".
+
+- **New code reaches an object that's awake within 5 minutes.** It moves over when it next sleeps, and its connections stay open. If it hasn't slept by then, it restarts and they close [W12]. **HQ:** the live copy keeps that. The previews' copy, and going back, ask for the new code at once.
+- **For a moment, the Worker can be newer than the object it calls** [W13]. So a change to what they say to each other is added first and removed in a later deploy.
+- **A deploy that fails its class check changes nothing,** and lists every problem at once [W11].
+- **Going back** makes an earlier version the running one. What's stored isn't touched [W14].
+- **It can't go back past a change to a class** (added, renamed or deleted) [W14]. **HQ:** CI fails a pull request that mixes one with other changes to the service.
+- **A version keeps its own secrets.** When one has changed since, Cloudflare asks before going back [W15], and Wrangler answers yes in a job. **HQ:** the job calls the service afterwards, and is red if the secret no longer works.
+- **A deploy keeps every secret it isn't sent** [W16]. **HQ:** the job deletes `MESSAGES_SECRET_NEXT` once GitHub no longer has it.
+- **The deploy key can't look at R2.** It has one permission, and reading buckets is another. **HQ:** the job says it couldn't check, and goes on. A deploy whose bucket is missing is refused, by others' reports [W17]; Cloudflare's own pages don't say.
+
 ## When an answer is lost
 
 The sender's tab sends the same message again with the same ID, and gets the first answer back. Nothing is saved twice.
@@ -50,6 +64,7 @@ The sender's tab sends the same message again with the same ID, and gets the fir
 
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
 - The exact error at a daily limit. *Find out:* the same test.
+- Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
 - Whether exporting an object's data works on the free plan. *Find out:* try it on the preview copy.
 
 ## Sources
@@ -68,3 +83,10 @@ Read on 2026-12-23.
 | W8 | [Point in time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) |
 | W9 | [Workers errors](https://developers.cloudflare.com/workers/observability/errors/) |
 | W10 | [Error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/) |
+| W11 | [Object class exports](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) |
+| W12 | [Code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/) |
+| W13 | [Known issues](https://developers.cloudflare.com/durable-objects/platform/known-issues/) |
+| W14 | [Rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) |
+| W15 | [Workers changelog, 2024-06-20](https://developers.cloudflare.com/workers/platform/changelog/) |
+| W16 | [Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) |
+| W17 | [A deploy refused with error 10085](https://www.answeroverflow.com/m/1284416008806727755), a forum post |

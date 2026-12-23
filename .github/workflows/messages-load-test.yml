@@ -1,4 +1,6 @@
 name: messages-load-test
+# The first deploy of the messages service looks for a "load" run that passed.
+run-name: messages-load-test (${{ inputs.part }})
 
 # Plays the whole chapter at once against a throwaway copy of the messages
 # service on Cloudflare, then removes the copy and everything in it. Only ever

@@ -85,7 +85,7 @@ export function migrationProblems(
 
 // The commit where this branch left ref. A shallow checkout can't tell, so CI
 // passes a commit the checkout already contains.
-function branchPoint(ref: string): string {
+export function branchPoint(ref: string): string {
   try {
     return execFileSync("git", ["merge-base", ref, "HEAD"], {
       encoding: "utf8",
