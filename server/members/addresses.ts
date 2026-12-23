@@ -154,7 +154,10 @@ async function addressesStillNeeded(
     .leftJoin(signInMethods, eq(signInMethods.userId, accounts.id))
     .where(and(ne(members.id, leaving.id), isNull(members.removedAt)));
   const found = [
-    ...contactAddresses(settings),
+    // Where replies to HQ's emails go, and the address the About page and the
+    // privacy notice give.
+    settings.contactEmail,
+    process.env.CHAPTER_CONTACT_EMAIL,
     settings.sendingEmail,
     settings.calendarEmail,
     settings.filesEmail,
@@ -174,15 +177,6 @@ async function addressesStillNeeded(
   );
 }
 
-/**
- * Where people write to the chapter: the hosting setting the About page and
- * the privacy notice give, and where replies to HQ's emails go.
- */
-const contactAddresses = (settings: { contactEmail: string | null }) => [
-  process.env.CHAPTER_CONTACT_EMAIL ?? null,
-  settings.contactEmail,
-];
-
 const positionAccounts = (db: Database) =>
   db
     .select({ email: positions.accountEmail, name: positions.name })
@@ -192,44 +186,26 @@ const positionAccounts = (db: Database) =>
 
 /** What else an address of someone leaving is, so Google keeps sharing with it. */
 export type KeptAddress =
-  { as: "contact" } | { as: "advisor" } | { as: "position"; name: string };
+  { as: "replies" | "contact" | "advisor" } | { as: "position"; name: string };
 
-export type KeptCalendars = {
-  /** How many of their addresses keep their calendars. */
-  emails: number;
-  why: KeptAddress[];
-};
-
-/** Which addresses of someone leaving keep their calendars, where that can be changed, and why. */
-export async function whatIsKept(
+/** Why addresses of someone leaving keep their calendars, for the ones someone can change. */
+export async function whyKept(
   db: Database,
   leaving: Leaving,
-): Promise<KeptCalendars> {
+): Promise<KeptAddress[]> {
   const theirs = new Set(await everyAddressOf(db, leaving));
-  const contacts = contactAddresses(await getChapterSettings(db));
+  const isTheirs = (a: string | null | undefined) =>
+    !!a && theirs.has(a.trim().toLowerCase());
+  const { contactEmail } = await getChapterSettings(db);
   const { advisor } = await ownerAddresses(db);
-  const uses: [string | null, KeptAddress][] = [
-    ...contacts.map((a): [string | null, KeptAddress] => [
-      a,
-      { as: "contact" },
-    ]),
-    ...advisor.map((a): [string, KeptAddress] => [a, { as: "advisor" }]),
-    ...(await positionAccounts(db)).map((p): [string | null, KeptAddress] => [
-      p.email,
-      { as: "position", name: p.name },
-    ]),
-  ];
-  const kept = uses.flatMap(([address, why]) => {
-    const email = address?.trim().toLowerCase();
-    return email && theirs.has(email) ? [{ email, why }] : [];
-  });
-  return {
-    emails: new Set(kept.map((k) => k.email)).size,
-    // Each reason once, though both contact addresses can be theirs.
-    why: kept
-      .map((k) => k.why)
-      .filter((w, i, all) => w.as !== "contact" || all[i - 1]?.as !== w.as),
-  };
+  const kept: KeptAddress[] = [];
+  if (isTheirs(contactEmail)) kept.push({ as: "replies" });
+  if (isTheirs(process.env.CHAPTER_CONTACT_EMAIL)) kept.push({ as: "contact" });
+  if (advisor.some(isTheirs)) kept.push({ as: "advisor" });
+  for (const { email, name } of await positionAccounts(db)) {
+    if (isTheirs(email)) kept.push({ as: "position", name });
+  }
+  return kept;
 }
 
 /**

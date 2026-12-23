@@ -10,6 +10,7 @@ import {
 import {
   changeChapterSettings,
   setChapterLogo,
+  setReplyAddress,
 } from "@/server/actions/chapter-settings";
 import { saveCheckInSettings } from "@/server/actions/check-in";
 import { saveWaitlistSettings } from "@/server/actions/waitlist";
@@ -82,12 +83,15 @@ async function step<T>(result: Promise<ActionResult<T>>) {
 }
 
 /**
- * Saves General: the chapter's settings fields, then the logo when it
- * changed (`logoFileId` is a new upload, or null to remove the logo). One
+ * Saves General: the chapter's settings fields, the address for replies, then
+ * the logo when it changed (`logoFileId` is a new upload, or null to remove the logo). One
  * transaction, so a refused logo leaves nothing saved, its upload included.
  */
 export async function saveGeneral(input: unknown) {
-  const { logoFileId, ...fields } = (input ?? {}) as Record<string, unknown>;
+  const { logoFileId, contactEmail, ...fields } = (input ?? {}) as Record<
+    string,
+    unknown
+  >;
   const db = getDb();
   const actor = await getRequestActor();
   // changeChapterSettings isn't behind chapter-setup (setup and other
@@ -102,6 +106,9 @@ export async function saveGeneral(input: unknown) {
   try {
     saved = await db.transaction(async (tx) => {
       const changed = await step(changeChapterSettings(tx, actor, fields));
+      if (contactEmail !== undefined) {
+        await step(setReplyAddress(tx, actor, { contactEmail }));
+      }
       // Confirmed only now, so an upload that's never saved is swept a day later.
       if (typeof logoFileId === "string") {
         await step(confirmUpload(tx, actor, { fileId: logoFileId }));
