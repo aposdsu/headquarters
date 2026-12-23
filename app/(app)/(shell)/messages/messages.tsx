@@ -112,6 +112,8 @@ export function MessagesPage({
       nav.openSheet("extra");
     },
     nameOf(memberId, inChat) {
+      const listed = people?.get(memberId)?.name;
+      if (listed) return listed;
       const { rooms, chats } = model.state;
       const known = [
         ...(inChat ? [rooms[inChat]?.people, chats[inChat]?.first] : []),
@@ -120,8 +122,9 @@ export function MessagesPage({
       const person = known
         .flatMap((some) => some ?? [])
         .find((one) => one.memberId === memberId);
-      if (person?.gone === "account-deleted") return "Former member";
-      return people?.get(memberId)?.name ?? person?.name ?? "Former member";
+      return person && person.gone !== "account-deleted"
+        ? person.name
+        : "Former member";
     },
     says,
   };
@@ -161,7 +164,7 @@ const pane =
   "flex min-h-0 min-w-0 flex-col bg-canvas md:border-l md:border-border-default";
 // On a phone a pane covers the screen, HQ's own bars included, and slides.
 const slides =
-  "max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:z-40 max-md:h-dvh max-md:transition-[transform,visibility] max-md:duration-300 max-md:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none";
+  "max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:z-40 max-md:h-dvh max-md:ease-[cubic-bezier(0.32,0.72,0,1)] max-md:motion-safe:transition-[transform,visibility] max-md:motion-safe:duration-300";
 const away = "max-md:invisible max-md:translate-x-full";
 
 function Panes() {
@@ -216,9 +219,9 @@ function Panes() {
     >
       <ChatList
         className={cn(
-          "max-md:transition-[visibility] max-md:duration-0",
+          "max-md:motion-safe:transition-[visibility] max-md:motion-safe:duration-0",
           // Hidden only once the chat has slid over it.
-          chatId && "motion-reduce:delay-0 max-md:invisible max-md:delay-300",
+          chatId && "max-md:invisible max-md:motion-safe:delay-300",
         )}
       />
       <section
@@ -230,7 +233,7 @@ function Panes() {
           slides,
           !chatId && away,
           about && "max-md:invisible md:max-[83.1875rem]:hidden",
-          about && "motion-reduce:delay-0 max-md:delay-300",
+          about && "max-md:motion-safe:delay-300",
         )}
       >
         {shown ? (

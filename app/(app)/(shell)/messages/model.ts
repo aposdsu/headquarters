@@ -294,8 +294,11 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     const room = state.rooms[chatId];
     const chat = state.chats[chatId];
     const known = room?.items.some((one) => one.id === item.id);
-    if (room?.load === "ready" && !known) {
-      const items = [...room.items, item].sort((a, b) => a.n - b.n);
+    if (room?.load === "ready") {
+      // One made up from "sent" gives way to the service's own.
+      const items = known
+        ? room.items.map((one) => (one.id === item.id ? item : one))
+        : [...room.items, item].sort((a, b) => a.n - b.n);
       setRoom(chatId, { items });
     }
     set({ unsent: withoutSent([item]) });

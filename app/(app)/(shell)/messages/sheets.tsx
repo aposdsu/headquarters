@@ -2,7 +2,7 @@
 
 import { Bell, Eye } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
@@ -38,6 +38,13 @@ export function Sheets({
   const { sheet, closeSheet } = nav;
   const chatId = nav.view.chatId;
   const chat = useModel((state) => (chatId ? state.chats[chatId] : undefined));
+  // New message starts afresh each time it opens, and keeps still as it closes.
+  const [last, setLast] = useState(sheet);
+  const [times, setTimes] = useState(0);
+  if (sheet !== last) {
+    setLast(sheet);
+    if (sheet === "new") setTimes(times + 1);
+  }
   const props = (name: string, there = true) => ({
     open: sheet === name && there,
     onOpenChange: (open: boolean) => {
@@ -47,7 +54,7 @@ export function Sheets({
   return (
     <>
       <Dialog {...props("new")}>
-        <NewMessage />
+        <NewMessage key={times} />
       </Dialog>
       <Dialog {...props("settings")}>
         <DialogContent title="Message settings" footer={null} changed={false}>
