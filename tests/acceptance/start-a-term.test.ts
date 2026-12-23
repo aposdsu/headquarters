@@ -14,13 +14,17 @@
 //                       carriedByMemberId (null when HQ did it),
 //                       settledAt (when it was decided, carried or not),
 //                       leftAloneBecause: null for one HQ carries, or
-//                       "under-way" | "chosen" | "began-while-off" | "first",
+//                       "under-way" | "chosen" | "began-while-off" | "first" |
+//                       "source-deleted",
 //                       carriedBecause: "night-before" | "made-current" |
 //                       "created" | "dates-changed" }
 //     termStartChoices  { termId, positionId with memberId | grantId (last
 //                       term's grant) | requirementId, carry }
 //   When the switch goes on for everyone, a term that has begun or is marked
-//   current ("under-way"), and the first term of all ("first"), are left alone.
+//   current ("under-way") is left alone. A term with nothing to carry over yet
+//   (no term before it has anything set up, or the one before it was deleted)
+//   isn't left alone for that until its night, then as "first" or
+//   "source-deleted".
 //   The first time, every other term has a tick box: ticked to start, unless it
 //   begins within 7 days and nobody has reviewed it. What's confirmed is settled
 //   for good ("chosen" for an unticked one). Once anything is settled there are
@@ -40,7 +44,8 @@
 //                            and haven't started through HQ, soonest first:
 //                            { id, name, startsOn, from, what: "choose" |
 //                            "carry" | "leave", because, settledOn, ticked,
-//                            daysAway, people, statuses }.
+//                            daysAway, people, statuses, nothingYet: "first" |
+//                            "source-deleted" | null }.
 //   server/actions/term-start.ts  reviewStart, "terms.review-start", behind
 //                            start-a-term and change-chapter-settings. Input
 //                            { termId, seenReviewedAt: ISO string | null,
@@ -1090,7 +1095,8 @@ describe("Turning the switch on", () => {
     expect(await w.shownFor(fall)).toMatchObject({ what: "carry" });
   });
 
-  it("Confirm the first term of all has no tick box and is left alone", async () => {
+  /** The switch still off, and Fall 2027 the only term there is. */
+  const onlyTerm = async () => {
     const w = await world({ state: "off" });
     for (const table of [
       "grants",
@@ -1102,16 +1108,110 @@ describe("Turning the switch on", () => {
     ]) {
       await w.sql(`delete from ${table}`);
     }
-    const only = await w.insert(w.s.terms, {
-      name: "Fall 2027",
-      startsOn: STARTS,
-      endsOn: ENDS,
-    });
+    const only = (
+      await w.insert(w.s.terms, {
+        name: "Fall 2027",
+        startsOn: STARTS,
+        endsOn: ENDS,
+      })
+    ).id as string;
+    return { ...w, only };
+  };
+
+  it("Confirm the first term of all has a tick box saying there is nothing to carry over yet, and the switch waits for an answer to it", async () => {
+    const w = await onlyTerm();
     expect(await w.shown()).toMatchObject([
-      { id: only.id, from: null, what: "leave", because: "first" },
+      {
+        id: w.only,
+        from: null,
+        what: "choose",
+        because: null,
+        nothingYet: "first",
+        ticked: true,
+      },
     ]);
+
+    const result = await w.saveSwitch({ state: "everyone" });
+    expect(result.ok, JSON.stringify(result)).toBe(false);
+    expect(result.fieldErrors.terms).toBeTruthy();
+    expect(await w.switchState()).toBe("off");
+    expect(await w.startRow(w.only)).toBeUndefined();
+  });
+
+  it("Confirm a ticked term with still nothing to copy on its night is left alone then, and no sooner", async () => {
+    const w = await onlyTerm();
+    await w.switchTo("everyone");
+    await w.expectToCarry(w.only);
+
+    w.at(NIGHT_BEFORE);
+    await w.job(w.only);
+    await w.expectLeft(w.only, "first");
+    await w.expectNothingCopied(w.only);
+    await w.switchTo("off");
+    expect(await w.shownFor(w.only)).toMatchObject({
+      what: "leave",
+      because: "first",
+    });
+  });
+
+  it("Confirm a term with nothing to carry over yet that is unticked is left alone as chosen", async () => {
+    const w = await onlyTerm();
+    await w.ok(
+      w.saveSwitch({
+        state: "everyone",
+        terms: { carry: [], leave: [w.only] },
+      }),
+    );
+    await w.expectLeft(w.only, "chosen");
+  });
+
+  it("Confirm a term with nothing to carry over yet that starts within 7 days is unticked to start", async () => {
+    const w = await onlyTerm();
+    w.at("2027-08-16T12:00:00-07:00");
+    expect(await w.shownFor(w.only)).toMatchObject({
+      what: "choose",
+      nothingYet: "first",
+      daysAway: 7,
+      ticked: false,
+    });
+  });
+
+  it("Confirm a term with nothing to carry over yet has no tick box the next time, and still isn't left alone", async () => {
+    const w = await onlyTerm();
+    await w.switchTo("everyone");
+    await w.switchTo("off");
+    expect(await w.shownFor(w.only)).toMatchObject({
+      what: "carry",
+      because: null,
+      nothingYet: "first",
+    });
     await w.ok(w.saveSwitch({ state: "everyone" }));
-    await w.expectLeft(only.id, "first");
+    await w.expectToCarry(w.only);
+  });
+
+  it("Confirm a term before it that is set up by hand and begins is carried over after all", async () => {
+    const w = await onlyTerm();
+    await w.switchTo("everyone");
+    const spring = (
+      await w.insert(w.s.terms, {
+        name: "Spring 2027",
+        startsOn: "2027-01-19",
+        endsOn: "2027-05-14",
+      })
+    ).id as string;
+    await w.status(w.ana.id, spring, w.active.id);
+    await w.hold(w.president.id, w.ana.id, spring);
+
+    w.at(NIGHT_BEFORE);
+    await w.job(w.only);
+
+    expect(await w.records(w.only)).toEqual({
+      statuses: ["Ana Alvarez: Active"],
+      holders: ["President: Ana Alvarez"],
+      grants: [],
+      requirements: [],
+    });
+    expect((await w.startRow(w.only)).carriedAt).not.toBeNull();
   });
 
   it("Confirm two Treasurers already named are kept and no one is added beside them, while everything else is carried", async () => {
