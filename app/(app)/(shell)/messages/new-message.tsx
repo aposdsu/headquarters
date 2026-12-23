@@ -26,14 +26,14 @@ const round =
   "flex size-[min(2.5rem,13vw)] shrink-0 items-center justify-center rounded-full bg-control-hover";
 
 export function NewMessage() {
-  const { nav, parts, people, me } = useMessages();
+  const { nav, parts, people, me, newMessageSearch } = useMessages();
   const tools = useTools();
   const chats = useModel((state) => state.chats);
   const { start, starting } = useStartChat();
   const [group, setGroup] = useState(false);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [name, setName] = useState("");
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(newMessageSearch);
   const [failed, setFailed] = useState<string | null>(null);
   const search = useDeferredValue(typed.trim());
 
