@@ -240,7 +240,10 @@ type Start = {
 };
 const starts = new WeakMap<HTMLElement, Start>();
 
-/** Kept fields a restored form shows only once what they're about is chosen again. */
+/**
+ * Kept fields a restored form hasn't shown yet: one that shows only once what
+ * it's about is chosen again, or one in a part of the page that isn't ready.
+ */
 const late = new WeakMap<HTMLElement, KeptField[]>();
 
 /** The last form sent, which may leave the page for an "Are you sure?" step. */
@@ -416,31 +419,69 @@ export function restoreForm(form: KeptForm): HTMLElement | null {
   const shown = new Set(fieldsIn(scope).map((f) => f.name));
   late.set(
     scope,
-    form.fields.filter((f) => f.about !== undefined && !shown.has(f.name)),
+    form.fields.filter((f) => !shown.has(f.name)),
   );
   return scope;
 }
 
 /**
- * Types back what a restored form had in fields that have shown since. One
- * that shows for something else is forgotten.
+ * Types back what a restored form had in fields that have shown since, each
+ * once. One that shows for something else is forgotten.
  */
 export function restoreLate(scope: HTMLElement) {
   const waiting = late.get(scope);
   if (!waiting?.length) return;
-  const shown = fieldsIn(scope);
-  const found = waiting.flatMap((kept) => {
-    const field = shown.find((f) => f.name === kept.name);
-    return field ? [{ kept, field }] : [];
-  });
+  const shown = new Set(fieldsIn(scope).map((f) => f.name));
+  const found = waiting.filter((kept) => shown.has(kept.name));
   if (!found.length) return;
   late.set(
     scope,
-    waiting.filter((kept) => !found.some((f) => f.kept === kept)),
+    waiting.filter((kept) => !shown.has(kept.name)),
   );
   // What it opened with, so what's typed back counts as a change.
   noteStart(scope);
-  for (const { kept, field } of found) {
-    if (field.about === kept.about) flushSync(() => field.set(kept.value));
+  for (const { name, about, value } of found) {
+    // Looked up again each time: a date and its time are parts of one value,
+    // and a field found before the other was set would put the old one back.
+    const field = fieldsIn(scope).find(
+      (f) => f.name === name && f.about === about,
+    );
+    if (field) flushSync(() => field.set(value));
   }
+}
+
+/** Whether an event means the member did something there, not only passed by. */
+export function isTouch(event: Event): boolean {
+  // Typing a form back sends events too.
+  if (!event.isTrusted) return false;
+  const { type } = event;
+  // A finger or pen going down may be scrolling, which never comes up.
+  if (type === "pointerdown" || type === "pointerup") {
+    const mouse = (event as PointerEvent).pointerType === "mouse";
+    return mouse === (type === "pointerdown");
+  }
+  if (type === "keydown") {
+    return !["Tab", "Shift"].includes((event as KeyboardEvent).key);
+  }
+  return true;
+}
+
+/**
+ * The member has touched the page at `target`, so from now on a field can show
+ * because of what they chose, for something else. In a restored form that's
+ * around it, what's ready by now is typed back first. After that only a field
+ * that says what it's about still can be.
+ */
+export function touchForms(restored: HTMLElement[], target: Element) {
+  for (const scope of restored) {
+    if (!(dialogOf(scope) ?? scope).contains(target)) continue;
+    restoreLate(scope);
+    const waiting = late.get(scope)?.filter((f) => f.about !== undefined);
+    if (waiting) late.set(scope, waiting);
+  }
+}
+
+/** Forgets what restored forms haven't shown, once they're saved or left. */
+export function dropLate(restored: HTMLElement[]) {
+  for (const scope of restored) late.delete(scope);
 }
