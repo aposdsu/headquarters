@@ -17,7 +17,7 @@ export const tables: StepsOf = {
       show_online INTEGER NOT NULL,
       blocked TEXT NOT NULL,
       devices TEXT NOT NULL,
-      push TEXT NOT NULL
+      push INTEGER NOT NULL
     ) WITHOUT ROWID`,
     chats: `CREATE TABLE chats (
       id TEXT PRIMARY KEY,
@@ -29,14 +29,17 @@ export const tables: StepsOf = {
       takes_messages INTEGER NOT NULL,
       everyone INTEGER NOT NULL,
       event TEXT,
-      read_only TEXT
+      settings TEXT,
+      read_only TEXT,
+      size INTEGER NOT NULL
     ) WITHOUT ROWID`,
     seats: `CREATE TABLE seats (
       member_id TEXT NOT NULL,
       chat_id TEXT NOT NULL,
       here INTEGER NOT NULL,
       admin INTEGER NOT NULL,
-      allowed TEXT NOT NULL,
+      lets TEXT NOT NULL,
+      gone TEXT,
       periods TEXT NOT NULL,
       PRIMARY KEY (member_id, chat_id)
     ) WITHOUT ROWID;

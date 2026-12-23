@@ -1,0 +1,98 @@
+import type {
+  CallAnswer,
+  CallBody,
+  CallName,
+  CommandOf,
+  CommandType,
+  MessagesEvent,
+  Refusal,
+} from "../../../lib/messages/contract.ts";
+import type { StepsOf } from "./steps.ts";
+import type { Visible } from "./visible.ts";
+
+/** What a part has to work with. */
+export interface Chapter {
+  readonly sql: SqlStorage;
+  /** Notes something for a part's `due` to do at a time. */
+  later(at: number, kind: string, what: string): void;
+  /** Sends to every connection of one member. */
+  tell(memberId: string, event: MessagesEvent): void;
+  /**
+   * Sends to every connection of the people in a chat now who may read
+   * something from then, each their own version of it. `besides` is left out.
+   */
+  tellChat(
+    chatId: string,
+    sentAt: number,
+    eventFor: (memberId: string) => MessagesEvent,
+    besides?: WebSocket,
+  ): void;
+}
+
+/** Who sent a command. */
+export type From<T extends CommandType> = {
+  memberId: string;
+  connection: WebSocket;
+} & (CommandOf<T> extends { chatId: string }
+  ? /** What they may read in the chat it names: already looked up. */
+    { place: Visible }
+  : unknown);
+
+/**
+ * One feature of the service, in a file of its own in parts/, whose default
+ * export is a part. `pnpm lists` builds the list of them, so a new feature
+ * changes no shared file.
+ */
+export interface Part extends StepsOf {
+  /**
+   * What each command does. All it writes is kept or, when it throws, none of
+   * it, and nothing is sent until it's kept. It answers with an event, or "done"
+   * for nothing. Someone who was never in the chat a command names doesn't get
+   * this far.
+   */
+  commands?: {
+    [T in CommandType]?: (
+      chapter: Chapter,
+      from: From<T>,
+      command: CommandOf<T>,
+    ) => MessagesEvent | void;
+  };
+  /**
+   * What each of HQ's calls does, kept or not in the same way. `about` is the
+   * id in the call's path. A call can come twice, or late.
+   */
+  calls?: {
+    [N in CallName]?: (
+      chapter: Chapter,
+      about: string,
+      body: CallBody<N>,
+    ) => CallAnswer<N>;
+  };
+  /**
+   * What to do when something noted with `later` comes up, by its kind. It can
+   * run twice, and what it writes is kept as it goes.
+   */
+  due?: Record<
+    string,
+    (chapter: Chapter, what: string) => void | Promise<void>
+  >;
+  /**
+   * Erases what this part keeps when a message, a member or a chat is erased.
+   * Whatever erases one runs every part's.
+   */
+  erased?: {
+    message?: (chapter: Chapter, chatId: string, messageId: string) => void;
+    member?: (chapter: Chapter, memberId: string) => void;
+    chat?: (chapter: Chapter, chatId: string) => void;
+  };
+}
+
+/** Thrown to refuse a command. The sender is told why, and nothing is kept. */
+export class Refused extends Error {
+  constructor(
+    readonly why: Refusal,
+    readonly until?: number,
+  ) {
+    super(why);
+  }
+}

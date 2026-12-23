@@ -8,7 +8,7 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-        bindings: { MESSAGES_SECRET: "made-up-secret-for-tests" },
+        bindings: { MESSAGES_SECRET: "made-up-secret-for-the-tests-only" },
       },
     }),
   ],
