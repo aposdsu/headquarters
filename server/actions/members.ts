@@ -23,7 +23,11 @@ import {
 import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
-import { replaceSentLink, sendAgain } from "../invitations.ts";
+import {
+  invitationMayHaveReached,
+  keepOrReplaceLink,
+  sendAgain,
+} from "../invitations.ts";
 import {
   removeStoredFile,
   removeStoredFileAfterCommit,
@@ -431,6 +435,10 @@ export const changeMemberEmail = defineAction({
       );
     const invited = !!pending && (await isOn(tx, "invitations", access));
     if (pending) {
+      const reached =
+        changed &&
+        target.recordEmail !== null &&
+        (await invitationMayHaveReached(tx, pending, target.recordEmail));
       await queueInvitationMoved(tx, {
         memberId: member.id,
         byMemberId: actor.memberId,
@@ -443,7 +451,9 @@ export const changeMemberEmail = defineAction({
         newEmail: input.email,
       });
       if (invited) await sendAgain(tx, pending.id, actor.memberId);
-      else if (changed) await replaceSentLink(tx, pending);
+      else if (changed || target.bouncedAt) {
+        await keepOrReplaceLink(tx, pending, reached);
+      }
     }
     return {
       id: member.id,

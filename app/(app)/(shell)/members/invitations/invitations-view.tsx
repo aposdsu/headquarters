@@ -44,6 +44,7 @@ export type InvitationItem = {
 type Show =
   | "not-accepted"
   | "bouncing"
+  | "not-sent"
   | "expired"
   | "no-email"
   | "waiting"
@@ -66,6 +67,8 @@ const LABEL: Record<
 const NONE: Record<Exclude<Show, "all">, string> = {
   "not-accepted": "No one is waiting to accept.",
   bouncing: "No invitations are bouncing.",
+  // Placeholder copy, not yet worded by the designer.
+  "not-sent": "Every invitation went out.",
   expired: "No invitations have expired.",
   "no-email": "Everyone has an email.",
   waiting: "No invitations are waiting.",
@@ -113,6 +116,8 @@ export function InvitationsView({
     [
       ["not-accepted", "Not accepted"],
       ["bouncing", "Email bounces"],
+      // Placeholder copy, as its label.
+      ["not-sent", "Not sent"],
       ["expired", "Expired"],
       ["no-email", "No email"],
       ["waiting", "Waiting"],

@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { invitations, members, outbox } from "./db/schema.ts";
+import { emailSends, invitations, members, outbox } from "./db/schema.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
@@ -241,30 +241,24 @@ export async function markNotSent(db: Database, token: string) {
     );
 }
 
-/**
- * For an address that changed with no new invitation to send. An email still
- * waiting goes to the new address with the link it has. Otherwise the link
- * went to the old one, or was never sent: it stops working, and the list says
- * the invitation wasn't sent.
- */
-export async function replaceSentLink(
-  tx: Database,
+type Link = { invitationId: string; token?: string };
+
+/** The emails still in the outbox that carry an invitation's current link. */
+async function waitingCopies(
+  db: Database,
   invitation: { id: string; tokenHash: string },
 ) {
-  // Locked, so a delivery starting now reads the new address.
-  const rows = await tx
+  // Locked, so a delivery starting now reads what the caller saves.
+  const rows = await db
     .select({
       kind: outbox.kind,
       payload: outbox.payload,
       doneSteps: outbox.doneSteps,
-      claimedUntil: outbox.claimedUntil,
     })
     .from(outbox)
     .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)))
     .for("update");
-  type Link = { invitationId: string; token?: string };
-  const waiting = rows.some((row) => {
-    if (row.claimedUntil && row.claimedUntil > now()) return false;
+  return rows.filter((row) => {
     const links =
       row.kind === INVITE_BATCH_KIND
         ? (row.payload as { invitations: Link[] }).invitations
@@ -277,11 +271,59 @@ export async function replaceSentLink(
         !row.doneSteps.includes(emailStep(l.invitationId)),
     );
   });
-  if (waiting) return;
+}
+
+/**
+ * Whether an invitation may have reached this address: sending one there was
+ * tried, even without an answer, or its time has come and none is waiting in
+ * the outbox. One Gmail refused for being over its limit didn't.
+ */
+export async function invitationMayHaveReached(
+  db: Database,
+  invitation: { id: string; sentAt: Date },
+  address: string,
+): Promise<boolean> {
+  const [tried] = await db
+    .select({ id: emailSends.id })
+    .from(emailSends)
+    .where(
+      and(
+        eq(emailSends.kind, INVITE_EMAIL_KIND),
+        eq(emailSends.address, address.toLowerCase()),
+        or(isNotNull(emailSends.sentAt), isNull(emailSends.heldUntil)),
+      ),
+    )
+    .limit(1);
+  if (tried) return true;
+  const rows = await db
+    .select({ claimedUntil: outbox.claimedUntil })
+    .from(outbox)
+    .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)));
+  // One being delivered right now may be on its way there.
+  if (rows.some((r) => r.claimedUntil && r.claimedUntil > now())) return true;
+  return invitation.sentAt <= now() && rows.length === 0;
+}
+
+/**
+ * For an address saved by an officer who can't send invitations. An email
+ * still waiting goes to it, with a new link when the old one may have reached
+ * the address before (`reached`). With none waiting, the link stops working
+ * and the list says the invitation wasn't sent.
+ */
+export async function keepOrReplaceLink(
+  tx: Database,
+  invitation: { id: string; tokenHash: string },
+  reached: boolean,
+) {
+  const waiting = (await waitingCopies(tx, invitation)).length > 0;
+  if (waiting && !reached) return;
+  const { token, tokenHash } = newInvitationToken();
   await tx
     .update(invitations)
-    .set({ tokenHash: newInvitationToken().tokenHash, ...NOT_SENT })
+    .set({ tokenHash, ...(!waiting && NOT_SENT) })
     .where(eq(invitations.id, invitation.id));
+  // The email that was waiting carries the old link, so it sends nothing now.
+  if (waiting) await queueInvitationEmail(tx, invitation.id, token);
 }
 
 /** The step of a batch's row that emails one person. */
