@@ -196,10 +196,11 @@ export async function syncTransition(
   tx: Database,
   /** `called` names its task: see `loadPositionNames`. */
   position: { id: string; called: string },
-  termId: string,
+  /** The terms its holders changed in. */
+  ...termIds: string[]
 ): Promise<boolean> {
   const pair = await transitionTerms(tx);
-  if (!pair || (termId !== pair.from.id && termId !== pair.to.id)) {
+  if (!pair || !termIds.some((t) => t === pair.from.id || t === pair.to.id)) {
     return false;
   }
   const [existing] = await tx
@@ -207,6 +208,7 @@ export async function syncTransition(
       id: positionTransitions.id,
       taskId: positionTransitions.taskId,
       completedAt: positionTransitions.completedAt,
+      someoneLeft: positionTransitions.someoneLeft,
     })
     .from(positionTransitions)
     .where(
@@ -254,6 +256,30 @@ export async function syncTransition(
     }
     const tick = done.find((d) => d.step === "incoming");
     if (tick && !stale.includes(tick.step)) tickedBy = tick.by;
+    // Whoever was in it and isn't now: a holder in its first term, or someone
+    // coming in who had started on the account.
+    const still = new Set([...holdersNow, ...people.incoming]);
+    const gone = (
+      await tx
+        .select({ id: taskAudiences.memberId })
+        .from(taskAudiences)
+        .where(eq(taskAudiences.taskId, existing.taskId))
+    ).filter(({ id }) => id && !still.has(id));
+    const hadAccount = gone.some(({ id }) =>
+      done.some(
+        (d) => d.by === id && d.step !== "outgoing" && d.step !== "incoming",
+      ),
+    );
+    if (
+      !existing.someoneLeft &&
+      gone.length &&
+      (termIds.includes(pair.from.id) || hadAccount)
+    ) {
+      await tx
+        .update(positionTransitions)
+        .set({ someoneLeft: true })
+        .where(eq(positionTransitions.id, existing.id));
+    }
   }
   let taskId = existing?.taskId;
   if (!taskId) {
@@ -320,14 +346,12 @@ export async function syncTransitions(
       ),
     );
   const called = await loadPositionNames(tx);
-  const pairs = new Set(changed.map((c) => `${c.positionId} ${c.termId}`));
-  for (const pair of pairs) {
-    const [positionId, termId] = pair.split(" ");
-    if (!live.some((p) => p.id === positionId)) continue;
+  // Once each, with every term it changed in: someone taken off both is gone.
+  for (const { id } of live) {
     await syncTransition(
       tx,
-      { id: positionId, called: called.get(positionId)! },
-      termId,
+      { id, called: called.get(id)! },
+      ...changed.filter((c) => c.positionId === id).map((c) => c.termId),
     );
   }
 }
@@ -342,6 +366,7 @@ type Row = {
   accountEmail: string | null;
   fromTermId: string;
   toTermId: string;
+  someoneLeft: boolean;
   completedAt: Date | null;
   completedByMemberId: string | null;
 };
@@ -354,6 +379,7 @@ const rowColumns = {
   accountEmail: positions.accountEmail,
   fromTermId: positionTransitions.fromTermId,
   toTermId: positionTransitions.toTermId,
+  someoneLeft: positionTransitions.someoneLeft,
   completedAt: positionTransitions.completedAt,
   completedByMemberId: positionTransitions.completedByMemberId,
 };
@@ -406,29 +432,28 @@ async function stepsDone(
   );
 }
 
-/** The account steps the incoming holders do, by whether anyone is leaving. */
-export const accountSteps = (people: {
-  outgoing: readonly unknown[];
-}): readonly AccountStep[] =>
-  people.outgoing.length ? ACCOUNT_STEPS : [JOINING_STEP];
+/** What decides whether the position account changes hands or gets shared. */
+type Leaving = {
+  people: { outgoing: readonly unknown[] };
+  someoneLeft: boolean;
+};
 
 /**
- * What's recorded for an account step, if it's done. Someone who changed the
- * password before the last holder left has it already.
+ * Whether the position account changes hands: someone is leaving, or left
+ * since the hand-over began. Otherwise someone only joins the ones who have it.
  */
-export const stepRecord = <T>(
-  recorded: (step: AccountStep) => T | undefined,
-  step: AccountStep,
-): T | undefined =>
-  recorded(step) ?? (step === JOINING_STEP ? recorded("password") : undefined);
+export const changesHands = (h: Leaving) =>
+  h.people.outgoing.length > 0 || h.someoneLeft;
+
+/** The account steps the incoming holders do. */
+export const accountSteps = (h: Leaving): readonly AccountStep[] =>
+  changesHands(h) ? ACCOUNT_STEPS : [JOINING_STEP];
 
 /** Whether the incoming holders still have account steps to do. */
 export const stepsLeft = (
-  h: { accountEmail: string | null; people: { outgoing: readonly unknown[] } },
-  recorded: (step: AccountStep) => unknown,
-) =>
-  h.accountEmail !== null &&
-  accountSteps(h.people).some((s) => stepRecord(recorded, s) === undefined);
+  h: Leaving & { accountEmail: string | null },
+  done: (step: AccountStep) => boolean,
+) => h.accountEmail !== null && accountSteps(h).some((s) => !done(s));
 
 /**
  * Finishes a transition now: from this moment the permission check moves the
@@ -490,6 +515,8 @@ export type Transition = {
     incoming: MemberName[];
     staying: MemberName[];
   };
+  /** Someone who held it when this began doesn't now. */
+  someoneLeft: boolean;
   /** Each step done, with who did it and when. */
   steps: Partial<Record<Step, { by: MemberName | null; at: Date }>>;
   completedAt: Date | null;
@@ -571,6 +598,7 @@ export async function loadTransition(
       incoming: named(people.incoming),
       staying: named(people.staying),
     },
+    someoneLeft: row.someoneLeft,
     steps: Object.fromEntries(
       [...done].map(([step, d]) => [
         step,

@@ -368,6 +368,85 @@ it("asks someone joining a position account only to get its password", async () 
   });
 });
 
+it("keeps the account steps when someone who held it goes before the incoming holder ticks", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  // Maya stays on, Sam leaves and Grace comes in.
+  await t.db.insert(positionHolders).values([
+    { positionId: ids.position, memberId: ids.sam, termId: ids.now },
+    { positionId: ids.position, memberId: ids.maya, termId: ids.next },
+  ]);
+  const transition = await start();
+  const input = { transitionId: transition.id };
+  const mark = (step: string) =>
+    markTransitionStep(t.db, as(ids.grace), { ...input, step, done: true });
+  expect((await mark("backup-phone")).ok).toBe(true);
+  await removeHolder(t.db, as(ids.maya), {
+    positionId: ids.position,
+    termId: ids.now,
+    memberId: ids.sam,
+  });
+  expect(await mark("get-password")).toEqual({
+    ok: false,
+    error: "not-found",
+  });
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+    ok: false,
+    fieldErrors: { "": ["Finish the account steps first."] },
+  });
+  for (const step of ACCOUNT_STEPS) await mark(step);
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+    ok: true,
+    data: { finished: true },
+  });
+});
+
+it("keeps the account steps when someone who holds it in both terms leaves the chapter", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  // Maya and Sam both stay on, and Grace joins them.
+  await t.db.insert(positionHolders).values([
+    { positionId: ids.position, memberId: ids.sam, termId: ids.now },
+    { positionId: ids.position, memberId: ids.sam, termId: ids.next },
+    { positionId: ids.position, memberId: ids.maya, termId: ids.next },
+  ]);
+  const transition = await start();
+  const mark = async (step: string) =>
+    (
+      await markTransitionStep(t.db, as(ids.grace), {
+        transitionId: transition.id,
+        step,
+        done: true,
+      })
+    ).ok;
+  expect(await mark("password")).toBe(false);
+  await removeFromChapter(t.db, { id: ids.sam, accountId: null }, ids.maya);
+  expect(await mark("password")).toBe(true);
+});
+
+it("keeps to the one step when the holder who was leaving stays on after all", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  const transition = await start();
+  // Maya, who was leaving, is named for next term too.
+  await start([ids.maya]);
+  expect(
+    (
+      await markTransitionStep(t.db, as(ids.grace), {
+        transitionId: transition.id,
+        step: "get-password",
+        done: true,
+      })
+    ).ok,
+  ).toBe(true);
+});
+
 it("has no step for joining while someone is leaving", async () => {
   await t.db
     .update(positions)

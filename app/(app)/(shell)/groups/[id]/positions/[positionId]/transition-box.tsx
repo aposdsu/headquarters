@@ -1,10 +1,6 @@
 import Link from "next/link";
 import { StatusLabel } from "@/components/ui/status-label";
-import {
-  accountSteps,
-  stepRecord,
-  type Transition,
-} from "@/server/transitions";
+import { accountSteps, type Transition } from "@/server/transitions";
 import { Box } from "../../../parts";
 import {
   completeWords,
@@ -35,10 +31,10 @@ export function TransitionBox({
 }) {
   const label = LABEL[h.state];
   const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-  const steps = accountSteps(h.people);
+  const steps = accountSteps(h);
   const rows = [
     h.position.accountEmail &&
-      `Account steps · ${steps.filter((s) => stepRecord((r) => h.steps[r], s)).length} of ${steps.length} done`,
+      `Account steps · ${steps.filter((s) => h.steps[s]).length} of ${steps.length} done`,
     ...sides(h).map(
       (s) =>
         `${s === "outgoing" ? "Outgoing" : "Incoming"} · ${lower(sideLine(h, s, timeZone).text)}`,

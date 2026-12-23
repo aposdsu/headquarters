@@ -7,6 +7,7 @@ import { taskToday } from "../tasks.ts";
 import {
   ACCOUNT_STEPS,
   accountSteps,
+  changesHands,
   finishTransition,
   JOINING_STEP,
   lockTransition,
@@ -76,7 +77,7 @@ export const markTransitionStep = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const h = await openTransition(tx, input.transitionId);
-    if (!h.accountEmail || !accountSteps(h.people).includes(input.step)) {
+    if (!h.accountEmail || !accountSteps(h).includes(input.step)) {
       throw new NotFound("That step");
     }
     if (!h.people.incoming.includes(actor.memberId)) throw new Forbidden();
@@ -134,11 +135,8 @@ export const tickOffTransition = defineAction({
     if (h.completedAt || h.done.has(side)) {
       return { ...named(h), ticked: false, finished: false };
     }
-    if (
-      side === "incoming" &&
-      stepsLeft(h, (step) => h.done.has(step) || undefined)
-    ) {
-      throw new InvalidInput("", stepsFirst(h.people));
+    if (side === "incoming" && stepsLeft(h, (step) => h.done.has(step))) {
+      throw new InvalidInput("", stepsFirst(changesHands(h)));
     }
     await tx.insert(positionTransitionSteps).values({
       transitionId: h.id,

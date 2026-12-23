@@ -31,6 +31,7 @@ function handOver(
     from: term,
     to: term,
     people: { outgoing: [maya, ethan], incoming: [grace], staying: [keeper] },
+    someoneLeft: false,
     steps,
     completedAt: null,
     completedBy: null,
@@ -89,9 +90,26 @@ describe("the position account's steps", () => {
     expect(rowLine(joining({ "get-password": got }), "grace")).toBe(
       "Tick off your part",
     );
-    // She changed it while someone was still leaving, so she has it.
-    expect(rowLine(joining({ password: got }), "grace")).toBe(
-      "Tick off your part",
+  });
+
+  it("stay as they were when someone who held it has gone, for whoever doesn't hold it now", () => {
+    const h = joining({ password: { by: grace, at } });
+    h.someoneLeft = true;
+    h.people.staying = [ethan, maya];
+    expect(rowLine(h, "grace")).toBe("1 of 4 account steps done");
+    const says = (step: Parameters<typeof stepWords>[1]) =>
+      stepWords(h, step).description;
+    expect(says("backup-email")).toBe("Use your own email.");
+    expect(says("two-step")).toBe(
+      "Remove the phone of anyone who no longer holds Treasurer, and leave Ethan Nguyen's and Maya Chen's.",
+    );
+    expect(says("password")).toBe(
+      "Then anyone who no longer holds Treasurer can't sign in. Give the new one to Ethan Nguyen and Maya Chen, in person.",
+    );
+    const words = completeWords(h);
+    expect(words.title).toBe("Complete the hand-over without Grace Liu?");
+    expect(words.warning).toBe(
+      "The account steps aren't all done, so someone who no longer holds Treasurer may still be able to sign in to treasurer@example.test.",
     );
   });
 });

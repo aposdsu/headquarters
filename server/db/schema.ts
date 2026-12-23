@@ -3030,6 +3030,8 @@ export const positionTransitions = pgTable(
       .notNull()
       .unique()
       .references(() => tasks.id, { onDelete: "cascade" }),
+    // Someone who held the position when it began was taken off it since.
+    someoneLeft: boolean("someone_left").notNull().default(false),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     completedByMemberId: uuid("completed_by_member_id").references(
       () => members.id,

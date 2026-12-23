@@ -1,5 +1,5 @@
 {
-  "id": "dba4764b-916c-4a07-8155-c9b73c9a4344",
+  "id": "be47e7ef-8bd8-4908-b7b2-2e46bdbc861b",
   "prevId": "89912922-3f31-4790-b67f-ed66a7b14b53",
   "version": "7",
   "dialect": "postgresql",
@@ -8816,6 +8816,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
+        },
+        "someone_left": {
+          "name": "someone_left",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "completed_at": {
           "name": "completed_at",

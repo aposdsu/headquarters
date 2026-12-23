@@ -9,8 +9,8 @@ import type { MemberName } from "@/server/members/name";
 import {
   ACCOUNT_STEPS,
   accountSteps,
+  changesHands,
   JOINING_STEP,
-  stepRecord,
   stepsLeft as accountStepsLeft,
   type AccountStep,
   type Transition,
@@ -44,7 +44,7 @@ const STEPS: Record<
     description: "Use your own email, not the outgoing holder's.",
   },
   "two-step": {
-    title: "Turn on two-step verification on your phone",
+    title: "Turn on 2-Step Verification on your phone",
     description: "Remove the outgoing holders' phones.",
   },
   password: {
@@ -76,21 +76,33 @@ export function stepWords(
     };
   }
   const { title, description } = STEPS[step];
+  const gone = `no longer holds ${h.position.name}`;
+  const words =
+    h.people.outgoing.length || step === "backup-phone"
+      ? description
+      : {
+          "backup-email": "Use your own email.",
+          "two-step": `Remove the phone of anyone who ${gone}${
+            staying.length
+              ? `, and leave ${andList(staying.map((n) => `${n}'s`))}`
+              : ""
+          }.`,
+          password: `Then anyone who ${gone} can't sign in.`,
+        }[step];
   return {
     title,
     // Changing it shuts out whoever stays too.
     description:
       step === "password" && staying.length
-        ? `${description} Give the new one to ${andList(staying)}, in person.`
-        : description,
+        ? `${words} Give the new one to ${andList(staying)}, in person.`
+        : words,
   };
 }
 
 /** Whether the incoming holders still have account steps to do. */
 const stepsLeft = (h: Transition) =>
-  accountStepsLeft(
-    { accountEmail: h.position.accountEmail, people: h.people },
-    (step) => h.steps[step],
+  accountStepsLeft({ ...h, accountEmail: h.position.accountEmail }, (step) =>
+    Boolean(h.steps[step]),
   );
 
 /** The task's one label: it reads in progress until it's due soon. */
@@ -130,8 +142,12 @@ export function completeWords(h: Transition) {
     title: `Complete the hand-over without ${andList(namesOf(without))}?`,
     description,
     warning:
-      outgoing.length && stepsLeft(h)
-        ? `The account steps aren't all done, so the outgoing holders may still be able to sign in to ${h.position.accountEmail}.`
+      changesHands(h) && stepsLeft(h)
+        ? `The account steps aren't all done, so ${
+            outgoing.length
+              ? "the outgoing holders"
+              : `someone who no longer holds ${h.position.name}`
+          } may still be able to sign in to ${h.position.accountEmail}.`
         : null,
   };
 }
@@ -164,7 +180,7 @@ export function rowLine(h: Transition, memberId: string): string {
     return waitingFor(h, side === "incoming" ? "outgoing" : "incoming");
   }
   if (side === "incoming" && stepsLeft(h)) {
-    if (!h.people.outgoing.length) return stepsFirst(h.people);
+    if (!changesHands(h)) return stepsFirst(false);
     const done = ACCOUNT_STEPS.filter((s) => h.steps[s]).length;
     return done === 0
       ? "Start with the account steps"
@@ -250,7 +266,7 @@ export function TransitionTask({
               waitingLine={waitingLine}
               first={
                 side === "incoming" && stepsLeft(h)
-                  ? stepsFirst(h.people)
+                  ? stepsFirst(changesHands(h))
                   : null
               }
             />
@@ -285,7 +301,7 @@ export function TransitionTask({
           {h.position.accountEmail && (
             <Box
               title={
-                h.people.outgoing.length
+                changesHands(h)
                   ? "First, take over the position account"
                   : "Get the position account"
               }
@@ -294,7 +310,7 @@ export function TransitionTask({
                 <span className="font-mono">{h.position.accountEmail}</span> ·
                 for {h.to.name}&apos;s holders
               </li>
-              {side === "incoming" && open && h.people.outgoing.length > 0 && (
+              {side === "incoming" && open && changesHands(h) && (
                 <li className="px-4 pb-3">
                   <Flash variant="info">
                     Do these signed in to {h.position.accountEmail}.
@@ -304,8 +320,8 @@ export function TransitionTask({
               <AccountSteps
                 transitionId={h.id}
                 editable={side === "incoming" && open && !h.steps.incoming}
-                steps={accountSteps(h.people).map((step): StepRow => {
-                  const done = stepRecord((s) => h.steps[s], step);
+                steps={accountSteps(h).map((step): StepRow => {
+                  const done = h.steps[step];
                   const words = stepWords(h, step);
                   return {
                     step,
