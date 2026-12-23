@@ -2871,7 +2871,7 @@ Designed 2026-12-04, following ADR 0006. A group in Chapter settings, for people
 | Connected | success "Connected" | "Connected Mar 2 by Priya Raman" | none |
 | Broken | danger "Disconnected" | "Google ended HQ's access on Mar 14 at 9:20 AM." then, in `danger-fg` 600, "37 emails are waiting to go out." (or "5 calendar changes are waiting.", or for the files account "Uploads to shared files are off.") | default "Reconnect" (Google's G) |
 | Needs a new permission | attention "Needs reconnecting" | "HQ needs a permission it didn't ask for before." | default "Reconnect" (Google's G) |
-| No address yet | default "Not set up" | in place of the address, "A developer sets this account's address first." | none |
+| No address yet | default "Not set up" | in place of the address, "No address yet. Add it below." ("No address yet." for someone who can't change it, and on the System page) | none |
 | Wrong account (connected as another Google account) | danger "Wrong account" | "Connected as priya.raman@aposdsu.org, not files@app.aposdsu.org." then, in `danger-fg` 600, what stops, as for Broken ("Uploads to shared files are off.") | default "Reconnect" (Google's G), which signs in again as the right account |
 
 - **Flashes** above the box (16px), from Google's return:
@@ -2879,7 +2879,19 @@ Designed 2026-12-04, following ADR 0006. A group in Chapter settings, for people
   - cancelled: attention, "Google wasn't connected. Connect it when you're ready.";
   - refused or failed: danger, "Couldn't connect to Google. Try again.", with a "Try again" button;
   - connected again with changes waiting: the toast "Reconnected. HQ is sending 37 waiting emails now." (or "HQ is making 5 waiting calendar changes now.")
-- **No green button.** Connecting is a default button with Google's G, as Google's branding asks.
+- **No green button in the box.** Connecting is a default button with Google's G, as Google's branding asks.
+- **"Account addresses,"** a form 32px under the box, for people who also have "Change chapter settings", since the addresses decide which accounts can be connected. The line under its title, in small `fg-muted`: "The Google account HQ signs in as for each job. Save an address, then connect the account above."
+  - **Three email fields,** named as the rows above are: "Sending account", "Calendar account", "Files account", with the placeholders "notifications@yourchapter.org", "calendar@yourchapter.org" and "files@yourchapter.org". Not an address: "Enter an email address, like name@example.com."
+  - **Buttons:** green "Save changes" and "Cancel", placed as every Chapter settings form.
+  - **Someone who can only see it** has no form, since the box shows the addresses. A small `fg-muted` line 8px under the box: "People with Change chapter settings change these addresses."
+  - **Saved,** the toast says what's next: "Saved. Next, connect the sending account.", or for several, "Saved. Next, connect each account." Changed back to the address it's connected as, with work waiting: "Saved. HQ is sending 37 waiting emails now." (or "Saved. HQ is making 5 waiting calendar changes now."). Otherwise "Saved."
+- **Changing the address of an account that was connected** asks first, since HQ stops using the old one as soon as it's saved: the confirmation pattern with a danger button. Typing the address it's connected as doesn't ask.
+  - "Change the sending account?", "From now on HQ uses only mail@app.aposdsu.org. Emails wait until you connect it."
+  - "Change the calendar account?", "From now on HQ uses only events@app.aposdsu.org. Calendar changes wait until you connect it. The calendars HQ already made stay in calendar@app.aposdsu.org, where HQ can't update them anymore."
+  - "Change the files account?", "From now on HQ uses only uploads@app.aposdsu.org. Uploads to shared files are off until you connect it and the system admin chooses their folder again."
+  - Danger "Change address". Several at once: "Change 2 accounts?", "HQ stops using the old ones now.", a box with a row for each (its name, and under it what waits: "Emails wait until you connect mail@app.aposdsu.org."), and danger "Change addresses".
+  - Its row is then the Wrong account state until the new one is connected: "Connected as notifications@app.aposdsu.org, not mail@app.aposdsu.org."
+- **Clearing an address** that was never connected saves without asking. For an account that was, it's refused under the field, since HQ can't do without any of the three: "HQ uses this account, so it needs an address. To switch accounts, type the new one."
 
 **The admins' warning** (Components › Banner): an attention banner under the page header, on every page, for everyone with "Manage HQ's Google connection", until it's reconnected. Not dismissible, and not shown on the Google connection page itself.
 - Sending account: "**HQ can't send email.** Google ended its access to the sending account. 37 emails are waiting." and a "Reconnect" link to the Google connection page. Connected as the wrong account: "**HQ can't send email.** The sending account is connected as the wrong Google account. 37 emails are waiting." and "Reconnect".
