@@ -19,7 +19,7 @@ import {
   takeTheLatest,
   whileRenewing,
 } from "./keep-unsaved-work-helpers";
-import { THIS_TERM, makeMember, tag } from "./roster-helpers";
+import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase } from "./shell-helpers";
 import {
   ENDED_ON_SERVER,
@@ -292,6 +292,31 @@ test("Confirm on a phone, a refused save from the bottom of a long form nobody e
   await refuseKindFromTheEnd(page);
 
   await expect(changedFlash(page)).toHaveCount(0);
+});
+
+const NOT_A_TYPE = "Required amounts can only be set for account types.";
+
+test("Confirm on a phone, a save from the bottom of a long form refused as a whole puts focus on the message at the top", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only a phone's screen is this far from the top.");
+  const r = await requirementWithCredit();
+  const type = await makeAccountType(`Gone ${tag()}`);
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await field(page, type.name).fill("2h");
+  await fillToTheEnd(page);
+  await sql("update account_types set deleted_at = now() where id = $1", [
+    type.id,
+  ]);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  const why = flash(page, NOT_A_TYPE);
+  await expect(why).toBeFocused();
+  await expect(why).toBeInViewport();
+  await expect(changedFlash(page)).toHaveCount(0);
+  await expect(field(page, type.name)).toHaveValue("2h");
 });
 
 test("Confirm a question opened while someone else's change is showing has the focus, and Cancel gives it back to Save changes", async ({
