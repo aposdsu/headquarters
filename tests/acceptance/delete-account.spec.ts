@@ -6,8 +6,12 @@ import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   accounts,
+  auditLog,
   calendarAudiences,
   credits,
+  eventAttendanceDecisions,
+  eventCredits,
+  events,
   eventSignUps,
   groups,
   members,
@@ -15,7 +19,7 @@ import {
   requirementTerms,
   savedReports,
 } from "../../server/db/schema.ts";
-import { offerToDrive } from "../../server/actions/carpools.ts";
+import { offerToDrive, takeSeat } from "../../server/actions/carpools.ts";
 import {
   cancelEventSignUp,
   createEvent,
@@ -28,6 +32,12 @@ import {
   seedCalendar,
   seedEvent,
 } from "./calendar-sharing-helpers";
+import {
+  endedEvent,
+  execId,
+  officer as memberWith,
+  personRow,
+} from "./closing-helpers";
 import { deleteAccountByOfficer, withSwitches } from "./delete-account-helpers";
 import { openFilter } from "./events-calendar-helpers";
 import { execMemberId, makeAudienceEvent } from "./events-helpers";
@@ -537,6 +547,199 @@ test("Confirm a deleted account reads as Former member for organiser on its upco
   await expect(line(`Organiser ${goesName}`).first()).toBeVisible();
   await expect(line(`Event chair ${goesName}`).first()).toBeVisible();
   await shot(page, testInfo, "deleted-organiser-past-event");
+});
+
+/** An event of 2018 that's closed and approved, attended by these members. */
+async function attendedEvent(t: string, day: string, attendees: string[]) {
+  const db = getDb();
+  const requirement = await createRequirement(
+    db,
+    { memberId: await execId() },
+    { name: `Service ${t}`, kind: "hours" },
+  );
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const startsAt = new Date(`${day}T19:00:00Z`);
+  const [event] = await db
+    .insert(events)
+    .values({
+      title: `Long ago ${t}`,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 60 * 60_000),
+      closedAt: startsAt,
+      closeApprovedAt: startsAt,
+    })
+    .returning({ id: events.id });
+  const eventId = event!.id;
+  await db.insert(eventCredits).values({
+    eventId,
+    kind: "attending",
+    position: 0,
+    requirementId: requirement.data.id as string,
+    amount: 60,
+  });
+  for (const memberId of attendees) {
+    await db.insert(eventSignUps).values({ eventId, memberId });
+    await db
+      .insert(eventAttendanceDecisions)
+      .values({ eventId, memberId, decision: "approved" });
+  }
+}
+
+/** Every link on the page that leads to this member's profile. */
+const profileLinks = (page: Page, memberId: string) =>
+  page.locator(`a[href="/members/${memberId}"]`);
+
+test("Confirm a deleted account's name is plain text on the attendance report, the audit log and their Money account, while another member's name still links", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const goes = await makeMember({ lastName: `Unlinked${t}`, signIn: true });
+  const stays = await makeMember({ lastName: `Linked${t}`, signIn: true });
+  const goesName = `Pat Unlinked${t}`;
+  const staysName = `Pat Linked${t}`;
+  const reporter = await memberWith(`Reports${t}`, "view-reports");
+  const auditor = await memberWith(`Auditor${t}`, "see-the-audit-log");
+  const treasurer = await memberWith(`Purse${t}`, "manage-dues-and-fees");
+  const day = "2018-05-07";
+  await attendedEvent(t, day, [goes.id, stays.id]);
+  const eraser = await deleteAccountByOfficer(goes.id);
+  // An entry about someone still here, by the same officer.
+  await getDb()
+    .insert(auditLog)
+    .values({
+      at: new Date(),
+      actorMemberId: eraser,
+      action: "members.save-profile-answers",
+      summary: `Changed a profile ${t}`,
+      recordType: "member",
+      recordId: stays.id,
+      recordName: staysName,
+    });
+  const named = (page: Page, name: string) =>
+    main(page).getByText(name).filter({ visible: true }).first();
+
+  const report = await asViewer(browser, testInfo, reporter.email);
+  const audit = await asViewer(browser, testInfo, auditor.email);
+  const money = await asViewer(browser, testInfo, treasurer.email);
+  try {
+    await report.page.goto(`/reports/attendance?from=${day}&to=${day}`);
+    await expect(named(report.page, goesName)).toBeVisible();
+    await expect(profileLinks(report.page, stays.id).first()).toBeVisible();
+    await expect(profileLinks(report.page, goes.id)).toHaveCount(0);
+    await shot(report.page, testInfo, "deleted-name-on-attendance");
+
+    // Narrowed to what that officer did: the deletion and the entry above.
+    await audit.page.goto(`/admin/audit?person=${eraser}`);
+    await expect(named(audit.page, "Deleted a member's account")).toBeVisible();
+    await expect(named(audit.page, goesName)).toBeVisible();
+    await expect(profileLinks(audit.page, stays.id).first()).toBeVisible();
+    await expect(profileLinks(audit.page, goes.id)).toHaveCount(0);
+    await shot(audit.page, testInfo, "deleted-name-in-audit-log");
+
+    // One account each, so the member still here is the comparison.
+    await money.page.goto(`/money/members/${stays.id}`);
+    await expect(
+      main(money.page).getByRole("link", { name: "View profile" }),
+    ).toBeVisible();
+    await money.page.goto(`/money/members/${goes.id}`);
+    await expect(
+      money.page.getByRole("heading", { name: goesName, level: 1 }),
+    ).toBeVisible();
+    await expect(
+      main(money.page).getByRole("button", { name: "Add fee" }),
+    ).toBeVisible();
+    await expect(
+      money.page.getByRole("link", { name: "View profile" }),
+    ).toHaveCount(0);
+    await expect(profileLinks(money.page, goes.id)).toHaveCount(0);
+    await shot(money.page, testInfo, "deleted-name-on-money-account");
+  } finally {
+    await report.context.close();
+    await audit.context.close();
+    await money.context.close();
+  }
+});
+
+test("Confirm the Close event page names a deleted account without offering View profile, which another member's row still does", async ({
+  context,
+  page,
+}, testInfo) => {
+  const organiser = await memberWith(`Organiser${tag()}`);
+  const event = await endedEvent(organiser.id);
+  await deleteAccountByOfficer(event.approve.id);
+  const viewProfile = page.getByRole("menuitem", { name: "View profile" });
+  const more = (name: string) =>
+    personRow(page, name).getByRole("button", { name: "More actions" });
+
+  await signIn(context, organiser.email);
+  await page.goto(`/events/${event.id}/close`);
+  await expect(personRow(page, event.approve.name)).toBeVisible();
+  await click(more(event.reject.name));
+  await expect(viewProfile).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewProfile).toHaveCount(0);
+
+  // A row with nothing left to offer has no menu at all.
+  if (await more(event.approve.name).count()) {
+    await click(more(event.approve.name));
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(viewProfile).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
+  await expect(profileLinks(page, event.approve.id)).toHaveCount(0);
+  await shot(page, testInfo, "deleted-name-on-close-event");
+});
+
+test("Confirm a rider's page for an event that has ended says they're riding with Former member once the driver's account is deleted, as the Carpools page does", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const driver = await makeMember({ lastName: `Wheels${t}` });
+  const rider = await makeMember({ lastName: `Seated${t}`, signIn: true });
+  const driverName = `Pat Wheels${t}`;
+  const db = getDb();
+  const eventId = await upcomingEvent(`Drove there ${t}`);
+  for (const who of [driver, rider]) {
+    await done(() => signUpForEvent(db, { memberId: who.id }, { id: eventId }));
+  }
+  await done(() =>
+    offerToDrive(db, { memberId: driver.id }, { eventId, seats: 3 }),
+  );
+  await done(() =>
+    takeSeat(db, { memberId: rider.id }, { eventId, driverId: driver.id }),
+  );
+  // Seats are taken before an event, so it's moved into the past afterwards.
+  await db
+    .update(events)
+    .set({
+      startsAt: new Date("2020-03-02T22:00:00Z"),
+      endsAt: new Date("2020-03-03T00:00:00Z"),
+    })
+    .where(eq(events.id, eventId));
+  // The Carpools line alone: the sign-up list beside it is a record of the
+  // chapter's, where the driver's name stays.
+  const carpoolsLine = main(page)
+    .getByRole("link", { name: /^Carpools/ })
+    .filter({ visible: true });
+
+  await signIn(context, rider.email);
+  await page.goto(`/events/${eventId}`);
+  await expect(carpoolsLine).toContainText(`You're riding with ${driverName}`);
+
+  await deleteAccountByOfficer(driver.id);
+
+  await page.goto(`/events/${eventId}`);
+  await expect(carpoolsLine).toContainText("You're riding with Former member");
+  await expect(carpoolsLine).not.toContainText(`Wheels${t}`);
+  await shot(page, testInfo, "deleted-driver-on-event-page");
+
+  await page.goto(`/events/${eventId}/carpools`);
+  await expect(
+    main(page).getByRole("heading", { name: "Former member's car" }),
+  ).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(`Wheels${t}`);
+  await shot(page, testInfo, "deleted-driver-on-carpools");
 });
 
 test("Confirm deleting the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({

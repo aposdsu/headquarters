@@ -164,7 +164,7 @@ export default async function MemberAccountPage({ params }: Props) {
             member={member}
             email={person.email}
             status={person.status}
-            profile={profiles ? `/members/${id}` : null}
+            profile={profiles && person.hasProfile ? `/members/${id}` : null}
             today={today}
             changeable={changeable}
             storeCents={others.reduce((sum, r) => sum + r.amountCents, 0)}

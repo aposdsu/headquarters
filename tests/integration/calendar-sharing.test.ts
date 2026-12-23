@@ -24,6 +24,7 @@ import {
   outbox,
   positions,
   signInMethods,
+  verifications,
 } from "@/server/db/schema.ts";
 import { startEmailChange } from "@/server/email-change.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
@@ -394,7 +395,11 @@ const NEEDED: [string, (address: string) => Promise<unknown>][] = [
         .values({ groupId: group!.id, name: "Treasurer", accountEmail });
     },
   ],
-  ["the chapter's contact address", (a) => chapterSetting("contactEmail", a)],
+  ["where replies to HQ's emails go", (a) => chapterSetting("contactEmail", a)],
+  [
+    "the chapter's contact address, from the hosting settings",
+    async (a) => vi.stubEnv("CHAPTER_CONTACT_EMAIL", a),
+  ],
   ["the advisor's address", (a) => chapterSetting("advisorEmail", a)],
   ["the sending address", (a) => chapterSetting("sendingEmail", a)],
   ["the files address", (a) => chapterSetting("filesEmail", a)],
@@ -469,6 +474,40 @@ it("someone added again is stopped once both their records have left", async () 
   expect(await stopped(again!.id)).toContain(address);
 });
 
+it("a change of email that can't finish holds no address back", async () => {
+  const change = async (firstName: string, email: string) => {
+    const [other] = await t.db
+      .insert(members)
+      .values({ firstName, lastName: "Park", email: `${firstName}@hq.test` })
+      .returning();
+    await startEmailChange(t.db, {
+      memberId: other!.id,
+      email,
+      byMemberId: other!.id,
+    });
+    return other!.id;
+  };
+  const sam = await leaver("sam.own@hq.test", "sam-account");
+  await connect("one", "sam-account", "left@hq.test");
+  await connect("two", "sam-account", "expired@hq.test");
+  await connect("three", "sam-account", "waiting@hq.test");
+  await t.db
+    .update(members)
+    .set({ removedAt: new Date() })
+    .where(eq(members.id, await change("lee", "left@hq.test")));
+  const late = await change("kim", "expired@hq.test");
+  await t.db
+    .update(verifications)
+    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .where(eq(verifications.identifier, `email-change:${late}`));
+  await change("ray", "waiting@hq.test");
+  const asked = await stopped(sam);
+  expect(asked).toEqual(
+    expect.arrayContaining(["left@hq.test", "expired@hq.test"]),
+  );
+  expect(asked).not.toContain("waiting@hq.test");
+});
+
 it("an address two people had is stopped once both have left, whichever record still holds it", async () => {
   const address = "house@hq.test";
   // The first keeps it as their own email, the second connected it.
@@ -520,25 +559,32 @@ it("says calendars stop being shared only when HQ shared one with them", async (
   const sam = await leaver(EMAIL);
   expect(await told(sam)).toEqual({
     losesCalendars: false,
-    keepsCalendars: [],
+    keepsCalendars: { emails: 0, why: [] },
   });
   await share();
-  expect(await told(sam)).toEqual({ losesCalendars: true, keepsCalendars: [] });
+  expect(await told(sam)).toEqual({
+    losesCalendars: true,
+    keepsCalendars: { emails: 0, why: [] },
+  });
 });
 
 it("says why an address of theirs keeps its calendars", async () => {
   const sam = await leaver(EMAIL);
   await share();
   await chapterSetting("contactEmail", EMAIL);
+  vi.stubEnv("CHAPTER_CONTACT_EMAIL", EMAIL);
   await chapterSetting("advisorEmail", EMAIL.toUpperCase());
   await NEEDED[0]![1](EMAIL);
   expect(await told(sam)).toEqual({
     losesCalendars: false,
-    keepsCalendars: [
-      { as: "contact" },
-      { as: "advisor" },
-      { as: "position", name: "Treasurer" },
-    ],
+    keepsCalendars: {
+      emails: 1,
+      why: [
+        { as: "contact" },
+        { as: "advisor" },
+        { as: "position", name: "Treasurer" },
+      ],
+    },
   });
 });
 

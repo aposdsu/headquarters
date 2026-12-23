@@ -59,6 +59,8 @@ export type Row = {
   name: string;
   initials: string;
   photoUrl: string | null;
+  /** False once their account is deleted: the name stays, as plain text. */
+  hasProfile: boolean;
   happened: string;
   checkedIn: boolean;
   checkInPhotoUrl: string | null;
@@ -696,25 +698,32 @@ function Attendance({
       fill
     />
   );
-  const more = (row: Row) => (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="invisible" size="icon" aria-label="More actions">
-          <Ellipsis aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {editable && attending.length > 0 && (
-          <DropdownMenuItem onSelect={() => onChangeCredit(row)}>
-            Change credit…
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild>
-          <Link href={`/members/${row.memberId}`}>View profile</Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const more = (row: Row) => {
+    const changes = editable && attending.length > 0;
+    // A deleted account has no profile to view.
+    if (!changes && !row.hasProfile) return null;
+    return (
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="invisible" size="icon" aria-label="More actions">
+            <Ellipsis aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {changes && (
+            <DropdownMenuItem onSelect={() => onChangeCredit(row)}>
+              Change credit…
+            </DropdownMenuItem>
+          )}
+          {row.hasProfile && (
+            <DropdownMenuItem asChild>
+              <Link href={`/members/${row.memberId}`}>View profile</Link>
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
 
   return (
     <section className={ATTENDANCE_BOX}>
