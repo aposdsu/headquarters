@@ -245,6 +245,11 @@ export async function syncTransition(
           (d.step === "outgoing" ? "outgoing" : "incoming"),
       )
       .map((d) => d.step);
+    // The incoming side ticks off once the account steps are done, so its tick
+    // goes with them, whoever ticked.
+    if (stale.some((s) => s !== "outgoing" && s !== "incoming")) {
+      stale.push("incoming");
+    }
     if (stale.length) {
       await tx
         .delete(positionTransitionSteps)

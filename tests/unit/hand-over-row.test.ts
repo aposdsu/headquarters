@@ -73,6 +73,12 @@ describe("the position account's steps", () => {
     );
   });
 
+  it("name nobody to get the password from when nobody holds it this term", () => {
+    const h = joining();
+    h.people.staying = [];
+    expect(stepWords(h, "get-password").title).toBe("Get the password");
+  });
+
   it("say to share the new password when someone stays and someone leaves", () => {
     expect(stepWords(handOver(), "password").description).toBe(
       "Then the outgoing holders can't sign in. Give the new one to Sam Ortiz, in person.",

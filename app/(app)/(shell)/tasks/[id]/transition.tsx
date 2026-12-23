@@ -70,7 +70,10 @@ export function stepWords(
   const staying = namesOf(h.people.staying);
   if (step === JOINING_STEP) {
     return {
-      title: `Get the password from ${orList(staying)}`,
+      // Nobody to name when the ones who had it are only down for next term.
+      title: staying.length
+        ? `Get the password from ${orList(staying)}`
+        : "Get the password",
       description:
         "Then add your own phone to its 2-Step Verification, and leave the others as they are.",
     };
