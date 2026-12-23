@@ -1,0 +1,1040 @@
+import type { BrowserContext, Page } from "@playwright/test";
+import { addDays, shortDate } from "../../lib/term-dates.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
+import { getDb } from "../../server/db/index.ts";
+import { seedAccountTypes, seedTerms } from "../../server/db/seed.ts";
+import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
+import { checkAccessibility, test, expect } from "../support/test";
+import { makeMember, tag } from "./roster-helpers";
+import { holdSetupState } from "./setup-checklist-helpers";
+import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+
+// The page where officers review what carries over to a new term, and the
+// record it becomes once the term starts. What the start copies is in
+// start-a-term.test.ts.
+//
+// SHARED STATE: these add terms, move the seeded ones and start terms, so the
+// file runs apart from all other specs and puts everything back. Next term is
+// moved far off, so Fall 2026 is the term every term added here carries from.
+//
+// Assumed: a tick's accessible name holds what's on its row (the position and
+// the person, or the role, or the requirement).
+
+needsDatabase();
+
+const FALL = seedTerms.fall2026.id;
+const SPRING = seedTerms.spring2027.id;
+const FROM = seedTerms.fall2026.name;
+const TERMS = "/settings/chapter/terms";
+const reviewPath = (termId: string) => `${TERMS}/${termId}/start`;
+
+const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
+  (await getDb().$client.query(text, values)).rows as T[];
+const one = async <T = { id: string }>(text: string, values: unknown[] = []) =>
+  (await sql<T>(text, values))[0]!;
+
+const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Text holding every one of these, in any order. */
+const both = (...parts: string[]) =>
+  new RegExp(parts.map((p) => `(?=[\\s\\S]*${escape(p)})`).join(""));
+
+const main = (page: Page) => page.getByRole("main");
+const tick = (page: Page, ...parts: string[]) =>
+  main(page).getByRole("checkbox", { name: both(...parts) });
+const save = (page: Page) =>
+  main(page).getByRole("button", { name: "Save choices" });
+const rowLink = (page: Page) =>
+  main(page).getByRole("link", { name: /What carr(ies|ied) over from/ });
+const listRow = (page: Page, term: string) =>
+  main(page).getByRole("link", { name: new RegExp(escape(term)) });
+
+async function open(page: Page, termId: string) {
+  await page.goto(reviewPath(termId));
+  await expect(
+    page.getByRole("heading", { name: /What carr(ies|ied) over to/ }).first(),
+  ).toBeVisible();
+}
+
+let release: (() => Promise<void>) | undefined;
+let today: string;
+let days: { id: string; from: string; to: string }[] = [];
+let places: { id: string; place: number | null }[] = [];
+const made = {
+  terms: [] as string[],
+  members: [] as string[],
+  positions: [] as string[],
+  groups: [] as string[],
+  roles: [] as string[],
+  requirements: [] as string[],
+};
+
+async function setPlaces(list: typeof places) {
+  await sql("update account_types set graduation_place = null");
+  for (const { id, place } of list) {
+    await sql("update account_types set graduation_place = $2 where id = $1", [
+      id,
+      place,
+    ]);
+  }
+}
+
+test.beforeEach(async ({}, testInfo) => {
+  if (!process.env.DATABASE_URL || !switchOn("start-a-term")) return;
+  release = await holdSetupState(testInfo);
+  today = chapterToday((await getChapterSettings(getDb())).timeZone);
+  days = await sql(
+    `select id, starts_on::text as "from", ends_on::text as "to"
+       from terms where id in ($1, $2) order by id = $1`,
+    [FALL, SPRING],
+  );
+  await sql("update terms set starts_on = $2, ends_on = $3 where id = $1", [
+    SPRING,
+    addDays(today, 700),
+    addDays(today, 800),
+  ]);
+  places = await sql(
+    "select id, graduation_place as place from account_types where graduation_place is not null",
+  );
+  const { pnm, active, alumni } = seedAccountTypes;
+  await setPlaces(
+    [pnm, active, alumni].map((t, i) => ({ id: t.id, place: i + 1 })),
+  );
+});
+
+test.afterEach(async () => {
+  if (!release) return;
+  try {
+    await sql("update terms set is_current = false where is_current");
+    await sql("update terms set is_current = true where id = $1", [FALL]);
+    for (const table of [
+      "position_transitions where to_term_id",
+      "tasks where term_id",
+      "term_starts where term_id",
+      "requirement_targets where term_id",
+      "requirement_terms where term_id",
+      "grants where term_id",
+      "position_holders where term_id",
+      "member_account_types where term_id",
+    ]) {
+      await sql(`delete from ${table} = any($1)`, [made.terms]);
+    }
+    await sql(
+      "delete from scheduled_job where kind = 'term-start' and payload->>'termId' = any($1)",
+      [made.terms],
+    );
+    await sql("delete from terms where id = any($1)", [made.terms]);
+    await sql(
+      "delete from position_holders where position_id = any($1) or member_id = any($2)",
+      [made.positions, made.members],
+    );
+    await sql(
+      "delete from grants where role_id = any($1) or member_id = any($2)",
+      [made.roles, made.members],
+    );
+    await sql("delete from role_permissions where role_id = any($1)", [
+      made.roles,
+    ]);
+    await sql("delete from roles where id = any($1)", [made.roles]);
+    await sql("delete from positions where id = any($1)", [made.positions]);
+    await sql("delete from groups where id = any($1)", [made.groups]);
+    for (const table of ["requirement_targets", "requirement_terms"]) {
+      await sql(`delete from ${table} where requirement_id = any($1)`, [
+        made.requirements,
+      ]);
+    }
+    await sql("delete from requirements where id = any($1)", [
+      made.requirements,
+    ]);
+    await sql("delete from member_account_types where member_id = any($1)", [
+      made.members,
+    ]);
+    await sql("update members set removed_at = now() where id = any($1)", [
+      made.members,
+    ]);
+    // Spring first, so Fall's own days never run into it.
+    for (const t of days) {
+      await sql("update terms set starts_on = $2, ends_on = $3 where id = $1", [
+        t.id,
+        t.from,
+        t.to,
+      ]);
+    }
+    await setPlaces(places);
+  } finally {
+    for (const list of Object.values(made)) list.length = 0;
+    await release();
+    release = undefined;
+  }
+});
+
+/** A member with this status in Fall 2026, or none. */
+async function member(lastName: string, typeId: string | null) {
+  const m = await makeMember({
+    lastName: `${lastName}${tag()}`,
+    signIn: true,
+    ...(typeId && { typeId }),
+  });
+  made.members.push(m.id);
+  return { ...m, name: `Pat ${m.lastName}` };
+}
+
+async function position(groupId: string, name: string, holder?: string) {
+  const { id } = await one(
+    "insert into positions (group_id, name) values ($1, $2) returning id",
+    [groupId, name],
+  );
+  made.positions.push(id);
+  if (holder) await hold(id, holder, FALL);
+  return { id, name };
+}
+
+const hold = (positionId: string, memberId: string, termId: string) =>
+  sql(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+    [positionId, memberId, termId],
+  );
+
+async function role(
+  name: string,
+  permissions: string[],
+  column: "group_id" | "member_id",
+  holder: string,
+) {
+  const { id } = await one(
+    "insert into roles (name) values ($1) returning id",
+    [name],
+  );
+  made.roles.push(id);
+  for (const permission of permissions) {
+    await sql(
+      "insert into role_permissions (role_id, permission) values ($1, $2)",
+      [id, permission],
+    );
+  }
+  const grant = await one(
+    `insert into grants (role_id, term_id, ${column}) values ($1, $2, $3) returning id`,
+    [id, FALL, holder],
+  );
+  return { name, grantId: grant.id };
+}
+
+/** Officers, roles and a requirement of this test's own, in Fall 2026. */
+async function chapter() {
+  const t = tag();
+  const { active, alumni } = seedAccountTypes;
+  const stays = await member("Stays", active.id);
+  const leaves = await member("Leaves", alumni.id);
+  const nostatus = await member("Nostatus", null);
+  const { id: groupId } = await one(
+    "insert into groups (name) values ($1) returning id",
+    [`Review group ${t}`],
+  );
+  made.groups.push(groupId);
+  const chair = await position(groupId, `Chair ${t}`, stays.id);
+  const scribe = await position(groupId, `Scribe ${t}`, leaves.id);
+  const empty = await position(groupId, `Vacant ${t}`);
+  const keeps = await role(`Keeps ${t}`, ["view-reports"], "group_id", groupId);
+  const personal = await role(
+    `Personal ${t}`,
+    ["view-reports"],
+    "member_id",
+    stays.id,
+  );
+  const hours = await one<{ id: string; name: string }>(
+    "insert into requirements (name, color, kind) values ($1, 'blue', 'hours') returning id, name",
+    [`Hours ${t}`],
+  );
+  made.requirements.push(hours.id);
+  await sql(
+    "insert into requirement_terms (requirement_id, term_id) values ($1, $2)",
+    [hours.id, FALL],
+  );
+  await sql(
+    "insert into requirement_targets (requirement_id, term_id, account_type_id, amount) values ($1, $2, $3, 600)",
+    [hours.id, FALL, active.id],
+  );
+  return {
+    stays,
+    leaves,
+    nostatus,
+    groupId,
+    chair,
+    scribe,
+    empty,
+    keeps,
+    personal,
+    hours,
+  };
+}
+
+/** A term after Fall 2026, recorded as one to carry, or as left alone. */
+async function addTerm({
+  startsOn,
+  leftAlone = null,
+}: {
+  startsOn?: string;
+  leftAlone?: "under-way" | "chosen" | "began-while-off" | null;
+} = {}) {
+  const starts = startsOn ?? addDays(await fallEnds(), 30);
+  const name = `Term ${tag()}`;
+  const { id } = await one(
+    "insert into terms (name, starts_on, ends_on) values ($1, $2, $3) returning id",
+    [name, starts, addDays(starts, 60)],
+  );
+  made.terms.push(id);
+  await sql(
+    "insert into term_starts (term_id, settled_at, left_alone_because) values ($1, now(), $2)",
+    [id, leftAlone],
+  );
+  return { id, name, startsOn: starts };
+}
+
+async function fallEnds() {
+  const { to } = await one<{ to: string }>(
+    "select ends_on::text as to from terms where id = $1",
+    [FALL],
+  );
+  return to > today ? to : today;
+}
+
+/** Ends Fall 2026 yesterday, so another term can include today. */
+const endFall = () =>
+  sql("update terms set ends_on = $2 where id = $1", [
+    FALL,
+    addDays(today, -1),
+  ]);
+
+/** Makes the term's first day today, and runs the job that starts it. */
+async function startNow(termId: string) {
+  await endFall();
+  await sql("update terms set starts_on = $2 where id = $1", [termId, today]);
+  const { handlers } = await import("../../server/jobs/handlers.ts");
+  const { clearSwitchCache } = await import("../../server/features/check.ts");
+  const before = process.env.APP_SWITCHES;
+  process.env.APP_SWITCHES = "on";
+  try {
+    clearSwitchCache();
+    await handlers["term-start"]!({
+      payload: { termId },
+      step: async (_name: string, fn: () => Promise<void>) => fn(),
+      db: getDb(),
+    });
+  } finally {
+    if (before === undefined) delete process.env.APP_SWITCHES;
+    else process.env.APP_SWITCHES = before;
+    clearSwitchCache();
+  }
+  const row = await one<{ carried: string | null }>(
+    "select carried_at as carried from term_starts where term_id = $1",
+    [termId],
+  );
+  expect(row.carried, "the job started the term").not.toBeNull();
+}
+
+/** Signs in a new member who has only these permissions, this term. */
+async function officer(context: BrowserContext, ...permissions: string[]) {
+  const who = await member("Officer", seedAccountTypes.active.id);
+  await role(`Officer ${tag()}`, permissions, "member_id", who.id);
+  await context.clearCookies();
+  await signIn(context, who.email);
+  return who;
+}
+
+async function expectNoAccess(page: Page, path: string) {
+  const res = await page.goto(path);
+  const text = (await page.locator("body").innerText()).toLowerCase();
+  expect(
+    [403, 404].includes(res?.status() ?? 0) ||
+      /not found|don.t have permission|no permission/.test(text),
+    `${path} refuses this member`,
+  ).toBe(true);
+  await expect(save(page)).toHaveCount(0);
+  await expect(main(page).getByRole("checkbox")).toHaveCount(0);
+}
+
+test.describe("Reviewing what carries over", () => {
+  test.skip(
+    !switchOn("start-a-term"),
+    "Start a new term is switched off in this run.",
+  );
+
+  test.beforeEach(async ({ context }) => {
+    await signIn(context, SEEDED.admin);
+  });
+
+  test("Confirm the page for a term ahead shows each position, role, requirement and status with its starting tick, the counts and what needs attention", async ({
+    page,
+  }, testInfo) => {
+    const c = await chapter();
+    const term = await addTerm();
+    const grace = await member("Grace", seedAccountTypes.active.id);
+    const preset = await member("Preset", seedAccountTypes.active.id);
+    const named = await position(c.groupId, `Named ${tag()}`, c.stays.id);
+    await hold(named.id, grace.id, term.id);
+    await sql(
+      "insert into member_account_types (member_id, term_id, account_type_id) values ($1, $2, $3)",
+      [preset.id, term.id, seedAccountTypes.alumni.id],
+    );
+    const handed = await position(c.groupId, `Handed ${tag()}`, c.stays.id);
+    const task = await one(
+      "insert into tasks (title, term_id, due_on, how) values ('Hand-over', $1, $2, 'transition') returning id",
+      [term.id, term.startsOn],
+    );
+    await sql(
+      "insert into position_transitions (position_id, from_term_id, to_term_id, task_id, completed_at) values ($1, $2, $3, $4, now())",
+      [handed.id, FALL, term.id, task.id],
+    );
+
+    await open(page, term.id);
+    const m = main(page);
+    await expect(
+      page.getByRole("heading", { name: `What carries over to ${term.name}` }),
+    ).toBeVisible();
+    await expect(
+      m.getByText(
+        new RegExp(
+          `HQ carries these over from ${FROM} just before ${escape(term.name)} starts on \\w{3}, ${monthDay(term.startsOn)}\\. Nothing changes until then\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await expect(m.getByText(/reviewed this on/)).toHaveCount(0);
+
+    // Positions.
+    await expect(tick(page, c.chair.name, c.stays.name)).toBeChecked();
+    await expect(tick(page, c.scribe.name, c.leaves.name)).not.toBeChecked();
+    await expect(
+      m.getByText(`${c.leaves.name} · Alumni in ${term.name}`),
+    ).toBeVisible();
+    await expect(tick(page, named.name)).toHaveCount(0);
+    await expect(
+      m.getByText(`${grace.name}, named for ${term.name}`),
+    ).toBeVisible();
+    await expect(tick(page, handed.name)).toHaveCount(0);
+    await expect(
+      m.getByText(`Nobody. The hand-over to ${term.name} is done.`),
+    ).toBeVisible();
+    await expect(tick(page, c.empty.name)).toHaveCount(0);
+    await expect(
+      m.getByText(
+        new RegExp(
+          `Nobody holds[^.]*${escape(c.empty.name)}[^.]*, so (they|it) starts? empty\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await expect(m.getByText(/Untick anyone who.s leaving/)).toBeVisible();
+    await expect(
+      m.getByRole("link", { name: "Assign positions" }).first(),
+    ).toHaveAttribute("href", `/groups/assign?term=${term.id}`);
+
+    // "20 of 22 carry on": everyone in a position but the alumni, leaving out
+    // the positions already named or handed over.
+    const holders = await one<{ all: number; alumni: number }>(
+      `select count(*)::int as all,
+              count(*) filter (where t.account_type_id = $2)::int as alumni
+         from position_holders h
+         join positions p on p.id = h.position_id and p.deleted_at is null
+         join members x on x.id = h.member_id and x.removed_at is null
+         left join member_account_types t
+           on t.member_id = x.id and t.term_id = h.term_id
+        where h.term_id = $1 and h.position_id <> all($3)`,
+      [FALL, seedAccountTypes.alumni.id, [named.id, handed.id]],
+    );
+    await expect(
+      m.getByText(`${holders.all - holders.alumni} of ${holders.all} carry on`),
+    ).toBeVisible();
+
+    // Roles given.
+    await expect(
+      m.getByText(
+        "What each position, group and person can do beyond every member.",
+      ),
+    ).toBeVisible();
+    await expect(tick(page, c.keeps.name)).toBeChecked();
+    await expect(tick(page, c.personal.name)).not.toBeChecked();
+    await expect(
+      m.getByText(
+        `Given to ${c.stays.name}. Roles given to one person start unticked.`,
+      ),
+    ).toBeVisible();
+    // A role also given for the new term doesn't replace last term's.
+    await expect(m.getByText(/everyone who (had|has) it/i)).toBeVisible();
+
+    // Requirements.
+    await expect(tick(page, c.hours.name)).toBeChecked();
+    await expect(m.getByText(/Hours · Active 10h/).first()).toBeVisible();
+    await expect(
+      m.getByText(
+        "Their required amounts come with them. Adjustments for one member don't.",
+      ),
+    ).toBeVisible();
+
+    // Statuses, which nobody chooses.
+    await expect(
+      m.getByText(
+        `Everyone keeps the status they have when ${FROM} ends. Starting a term doesn't graduate anyone.`,
+      ),
+    ).toBeVisible();
+    const statuses = await one<{ n: number }>(
+      `select count(distinct t.member_id)::int as n
+         from member_account_types t
+         join members x on x.id = t.member_id and x.removed_at is null
+        where t.term_id in ($1, $2)`,
+      [FALL, term.id],
+    );
+    await expect(
+      m.getByText(`${statuses.n} members`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      m.getByText(
+        `${preset.name} is already set to Alumni for ${term.name}, and stays so.`,
+      ),
+    ).toBeVisible();
+    await expect(
+      m.getByText(
+        new RegExp(
+          `members? (has|have) no status, so they start ${escape(term.name)} without one\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await expect(m.getByText(c.nostatus.name)).toBeVisible();
+    await expect(
+      m.getByRole("link", { name: "Set status" }).first(),
+    ).toBeVisible();
+
+    await expect(
+      m.getByText(
+        "Dues, fees, budgets, tasks and credit don't carry over. What someone still owes stays on their account.",
+      ),
+    ).toBeVisible();
+    await expect(save(page)).toBeVisible();
+    await expect(m.getByText("Nobody on the executive board")).toHaveCount(0);
+    await shot(page, testInfo, "term-review");
+  });
+
+  test("Confirm saving goes back to Terms and says when they start, the choices are still there, and the term's page and the list say who reviewed it", async ({
+    page,
+  }) => {
+    const c = await chapter();
+    const term = await addTerm();
+
+    await page.goto(TERMS);
+    await expect(listRow(page, term.name)).toContainText("Not reviewed yet");
+    await click(listRow(page, term.name));
+    await expect(rowLink(page)).toContainText(`What carries over from ${FROM}`);
+    await expect(rowLink(page)).toContainText("Not reviewed yet");
+    await click(rowLink(page));
+    await expect(page).toHaveURL(new RegExp(`${reviewPath(term.id)}$`));
+
+    await tick(page, c.chair.name, c.stays.name).uncheck();
+    await tick(page, c.scribe.name, c.leaves.name).check();
+    await tick(page, c.personal.name).check();
+    await tick(page, c.hours.name).uncheck();
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+    await expect(
+      page.getByText(
+        `Saved. ${term.name} starts with these on ${monthDay(term.startsOn)}.`,
+      ),
+    ).toBeVisible();
+    await expect(listRow(page, term.name)).toContainText(
+      `Reviewed ${monthDay(today)}`,
+    );
+
+    await click(listRow(page, term.name));
+    await expect(rowLink(page)).toContainText(
+      `Reviewed by Riley Nguyen, ${monthDay(today)}`,
+    );
+    await click(rowLink(page));
+    await expect(
+      main(page).getByText(
+        new RegExp(
+          `Riley Nguyen reviewed this on ${monthDay(today)} at \\d{1,2}:\\d{2}\\s[AP]M\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await expect(tick(page, c.chair.name, c.stays.name)).not.toBeChecked();
+    await expect(tick(page, c.scribe.name, c.leaves.name)).toBeChecked();
+    await expect(tick(page, c.personal.name)).toBeChecked();
+    await expect(tick(page, c.hours.name)).not.toBeChecked();
+
+    // Cancel saves nothing.
+    await tick(page, c.keeps.name).uncheck();
+    await click(
+      main(page)
+        .getByRole("button", { name: "Cancel" })
+        .or(main(page).getByRole("link", { name: "Cancel" })),
+    );
+    await expect(page).not.toHaveURL(/\/start$/);
+    await open(page, term.id);
+    await expect(tick(page, c.keeps.name)).toBeChecked();
+  });
+
+  test("Confirm unticking the whole executive board says the term starts with no officers, and still saves", async ({
+    page,
+  }) => {
+    const term = await addTerm();
+    const board = await sql<{ position: string; person: string }>(
+      `select p.name as position, x.first_name || ' ' || x.last_name as person
+         from position_holders h
+         join positions p on p.id = h.position_id and p.deleted_at is null
+         join groups g on g.id = p.group_id and g.is_executive_board
+         join members x on x.id = h.member_id and x.removed_at is null
+        where h.term_id = $1`,
+      [FALL],
+    );
+    await open(page, term.id);
+    const warning = main(page).getByText(
+      `Nobody on the executive board carries on, so ${term.name} starts with no officers.`,
+    );
+    await expect(warning).toHaveCount(0);
+    for (const held of board) {
+      await tick(page, held.position, held.person).uncheck();
+    }
+    await expect(warning).toBeVisible();
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+  });
+
+  test("Confirm adding a term that starts later opens its review with a message that it was created", async ({
+    page,
+  }) => {
+    const starts = addDays(await fallEnds(), 30);
+    const name = `Term ${tag()}`;
+    await page.goto(`${TERMS}/new`);
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByLabel("First day").fill(starts);
+    await page.getByLabel("Last day").fill(addDays(starts, 60));
+    await click(page.getByRole("button", { name: "Create term" }));
+
+    await expect(page).toHaveURL(/\/settings\/chapter\/terms\/[^/]+\/start$/);
+    made.terms.push(page.url().split("/").at(-2)!);
+    await expect(page.getByText(`Created ${name}.`)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: `What carries over to ${name}` }),
+    ).toBeVisible();
+  });
+
+  test("Confirm a part an officer can't change shows what carries over without ticks, and says who chooses it", async ({
+    context,
+    page,
+  }) => {
+    const c = await chapter();
+    const term = await addTerm();
+    await officer(
+      context,
+      "change-chapter-settings",
+      "manage-groups-and-positions",
+    );
+    await open(page, term.id);
+    const m = main(page);
+    await expect(tick(page, c.chair.name, c.stays.name)).toBeEnabled();
+    await expect(tick(page, c.keeps.name)).toHaveCount(0);
+    await expect(tick(page, c.hours.name)).toHaveCount(0);
+    await expect(m.getByText(c.keeps.name)).toBeVisible();
+    await expect(m.getByText(c.hours.name)).toBeVisible();
+    await expect(
+      m.getByText("People who can change permissions choose these."),
+    ).toBeVisible();
+    await expect(
+      m.getByText("People who can set requirements choose these."),
+    ).toBeVisible();
+    await expect(
+      m.getByText("People who can manage groups and positions choose these."),
+    ).toHaveCount(0);
+    await expect(m.getByLabel("Carries over").first()).toBeAttached();
+    await expect(m.getByLabel("Doesn't carry over").first()).toBeAttached();
+
+    await tick(page, c.chair.name, c.stays.name).uncheck();
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+    await open(page, term.id);
+    await expect(tick(page, c.chair.name, c.stays.name)).not.toBeChecked();
+  });
+
+  test("Confirm requirements that moved when the term was made current early can't be changed, and the page says so", async ({
+    page,
+  }) => {
+    const c = await chapter();
+    const term = await addTerm();
+    await sql(
+      "insert into requirement_terms (requirement_id, term_id) values ($1, $2)",
+      [c.hours.id, term.id],
+    );
+    await sql(
+      `update term_starts set requirements_carried_at = now(),
+         requirements_carried_by_member_id =
+           (select id from members where email = $2)
+       where term_id = $1`,
+      [term.id, SEEDED.exec],
+    );
+    await open(page, term.id);
+    const m = main(page);
+    await expect(tick(page, c.hours.name)).toHaveCount(0);
+    await expect(tick(page, c.keeps.name)).toBeChecked();
+    await expect(
+      m.getByText(
+        `These carried over on ${monthDay(today)}, when Avery Lin made ${term.name} current.`,
+        { exact: false },
+      ),
+    ).toBeVisible();
+    await expect(
+      m.getByRole("link", { name: "Manage requirements" }),
+    ).toBeVisible();
+    await expect(
+      m.getByText(
+        new RegExp(
+          `HQ carries the rest over from ${FROM} just before ${escape(term.name)} starts on .*Nothing else changes until then\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await click(save(page));
+    await expect(
+      page.getByText(`Saved. The rest starts on ${monthDay(term.startsOn)}.`),
+    ).toBeVisible();
+  });
+
+  test("Confirm when someone else saved first, nothing is saved, the ticks stay, and 'Load the latest' shows theirs", async ({
+    page,
+  }) => {
+    const c = await chapter();
+    const term = await addTerm();
+    await open(page, term.id);
+    await tick(page, c.hours.name).uncheck();
+
+    await sql(
+      `update term_starts set reviewed_at = now(), reviewed_by_member_id =
+         (select id from members where email = $2) where term_id = $1`,
+      [term.id, SEEDED.exec],
+    );
+    await sql(
+      "insert into term_start_choices (term_id, position_id, member_id, carry) values ($1, $2, $3, false)",
+      [term.id, c.chair.id, c.stays.id],
+    );
+
+    await click(save(page));
+    await expect(
+      main(page).getByText(
+        /Avery Lin saved this at \d{1,2}:\d{2}\s[AP]M, after you opened it\. Your choices weren't saved\./,
+      ),
+    ).toBeVisible();
+    await expect(tick(page, c.hours.name)).not.toBeChecked();
+    await expect(tick(page, c.chair.name, c.stays.name)).toBeChecked();
+    expect(
+      await sql(
+        "select id from term_start_choices where term_id = $1 and requirement_id = $2",
+        [term.id, c.hours.id],
+      ),
+    ).toEqual([]);
+
+    await click(
+      main(page)
+        .getByRole("button", { name: "Load the latest" })
+        .or(main(page).getByRole("link", { name: "Load the latest" })),
+    );
+    await expect(tick(page, c.chair.name, c.stays.name)).not.toBeChecked();
+    await expect(tick(page, c.hours.name)).toBeChecked();
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+  });
+
+  test("Confirm a term that started while its page was open can't be saved, and leads to what carried over", async ({
+    page,
+  }) => {
+    const c = await chapter();
+    const term = await addTerm();
+    await open(page, term.id);
+    await startNow(term.id);
+
+    await tick(page, c.chair.name, c.stays.name).uncheck();
+    await click(save(page));
+    const m = main(page);
+    await expect(
+      m.getByText(`${term.name} has started, so this can't change anymore.`),
+    ).toBeVisible();
+    await expect(save(page)).toHaveCount(0);
+    await expect(m.getByRole("checkbox")).toHaveCount(0);
+    await expect(m.getByText(/Nothing changes until then/)).toHaveCount(0);
+    await click(
+      m
+        .getByRole("button", { name: "See what carried over" })
+        .or(m.getByRole("link", { name: "See what carried over" })),
+    );
+    await expect(
+      page.getByRole("heading", { name: `What carried over to ${term.name}` }),
+    ).toBeVisible();
+  });
+
+  test("Confirm a term with another one still to start before it has nothing to list yet", async ({
+    page,
+  }) => {
+    const first = await addTerm();
+    const second = await addTerm({ startsOn: addDays(first.startsOn, 100) });
+    await page.goto(reviewPath(second.id));
+    const m = main(page);
+    await expect(m.getByText(`${first.name} starts first`)).toBeVisible();
+    await expect(
+      m.getByText(
+        `What carries over to ${second.name} shows here once ${first.name} has started, on ${monthDay(first.startsOn)}.`,
+      ),
+    ).toBeVisible();
+    await expect(m.getByRole("checkbox")).toHaveCount(0);
+    await expect(save(page)).toHaveCount(0);
+  });
+
+  test("Confirm once a reviewed term starts, the page is a record of what carried over and what was left out, with what's left to do", async ({
+    page,
+  }, testInfo) => {
+    const c = await chapter();
+    const term = await addTerm();
+    await open(page, term.id);
+    await tick(page, c.chair.name, c.stays.name).uncheck();
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+    await startNow(term.id);
+
+    await open(page, term.id);
+    const m = main(page);
+    await expect(
+      page.getByRole("heading", { name: `What carried over to ${term.name}` }),
+    ).toBeVisible();
+    await expect(
+      m.getByText(
+        new RegExp(
+          `HQ started it on \\w{3}, ${monthDay(today)} at .*, with the choices Riley Nguyen saved on ${monthDay(today)}\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await expect(m.getByText(/Nobody reviewed this/)).toHaveCount(0);
+    await expect(m.getByRole("checkbox")).toHaveCount(0);
+    await expect(save(page)).toHaveCount(0);
+    await expect(m.getByText("Left to do", { exact: true })).toBeVisible();
+    await expect(
+      m.getByRole("link", { name: /Graduate members/ }),
+    ).toContainText(/\d+ Potential New Member|Done/);
+    await expect(
+      m.getByRole("link", { name: /Assign positions/ }).first(),
+    ).toContainText(/\d+ (has|have) nobody/);
+    if (switchOn("dues")) {
+      await expect(m.getByRole("link", { name: /Set dues/ })).toContainText(
+        `Not set for ${term.name}`,
+      );
+    }
+    await expect(
+      m.getByText("Left out", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(m.getByText(c.chair.name).first()).toBeVisible();
+    await expect(m.getByText(c.keeps.name)).toBeVisible();
+    await expect(m.getByText(c.hours.name)).toBeVisible();
+    await expect(m.getByText(c.nostatus.name)).toBeVisible();
+    await expect(
+      m.getByRole("link", { name: "Set status" }).first(),
+    ).toBeVisible();
+    await shot(page, testInfo, "term-record");
+
+    await page.goto(`${TERMS}/${term.id}`);
+    await expect(rowLink(page)).toContainText(`Started ${monthDay(today)}`);
+  });
+
+  test("Confirm the record of a term nobody reviewed warns that last term's officers carried on, and says what started it", async ({
+    page,
+  }) => {
+    await chapter();
+    const term = await addTerm();
+    await startNow(term.id);
+
+    await open(page, term.id);
+    const m = main(page);
+    await expect(
+      m.getByText("Nobody reviewed this, so last term's officers carried on."),
+    ).toBeVisible();
+    await expect(
+      m.getByText("Someone who should have left may still have a position."),
+    ).toBeVisible();
+    await expect(
+      m.getByText(new RegExp(`HQ started it on \\w{3}, ${monthDay(today)} at`)),
+    ).toBeVisible();
+    await expect(m.getByText(/with the choices/)).toHaveCount(0);
+
+    for (const [because, words] of [
+      ["made-current", "made it the current term"],
+      ["created", "created it"],
+      ["dates-changed", "changed its dates"],
+    ]) {
+      await sql(
+        `update term_starts set carried_because = $2, carried_by_member_id =
+           (select id from members where email = $3) where term_id = $1`,
+        [term.id, because, SEEDED.exec],
+      );
+      await page.reload();
+      await expect(
+        m.getByText(
+          new RegExp(
+            `It started when Avery Lin ${words}, on \\w{3}, ${monthDay(today)} at \\d{1,2}:\\d{2}\\s[AP]M\\.`,
+          ),
+        ),
+      ).toBeVisible();
+    }
+  });
+
+  const leftAlone = [
+    {
+      name: "one already under way when HQ began starting terms",
+      because: "under-way",
+      running: true,
+      words: (t: string) =>
+        `Nothing carried over to ${t}, because it was already under way when HQ began doing this. Set up what's missing here.`,
+    },
+    {
+      name: "one still ahead that was unticked",
+      because: "chosen",
+      running: false,
+      words: (t: string) =>
+        `Nothing carries over to ${t}. That was chosen when HQ began doing this. Set up what's missing here, before it starts on `,
+    },
+    {
+      name: "one that was unticked and has started",
+      because: "chosen",
+      running: true,
+      words: (t: string) =>
+        `Nothing carried over to ${t}. That was chosen when HQ began doing this. Set up what's missing here.`,
+    },
+    {
+      name: "one that began while the switch was off",
+      because: "began-while-off",
+      running: true,
+      words: (t: string) =>
+        `Nothing carried over to ${t}, because HQ wasn't starting terms by itself when it began. Set up what's missing here.`,
+    },
+  ] as const;
+
+  for (const reason of leftAlone) {
+    test(`Confirm a term HQ leaves alone, ${reason.name}, says why and lists what to set up`, async ({
+      page,
+    }) => {
+      if (reason.running) await endFall();
+      const term = await addTerm({
+        leftAlone: reason.because,
+        ...(reason.running && { startsOn: today }),
+      });
+      const carried = reason.running ? "carried" : "carries";
+
+      await open(page, term.id);
+      const m = main(page);
+      await expect(
+        page.getByRole("heading", {
+          name: `What ${carried} over to ${term.name}`,
+        }),
+      ).toBeVisible();
+      await expect(
+        m.getByText(reason.words(term.name), { exact: false }),
+      ).toBeVisible();
+      await expect(m.getByText("Set it up", { exact: true })).toBeVisible();
+      const rows: [string, string | RegExp, boolean][] = [
+        ["Assign positions", /\d+ of \d+ filled|Done/, true],
+        ["Give roles", `None for ${term.name}`, true],
+        ["Set requirements", `None for ${term.name}`, true],
+        ["Set statuses", /\d+ members? (has|have) none|Done/, true],
+        ["Set dues", /./, switchOn("dues")],
+        ["Set budgets", /./, switchOn("ledger")],
+      ];
+      for (const [label, stands, shown] of rows) {
+        if (!shown) continue;
+        await expect(
+          m.getByRole("link", { name: new RegExp(label) }),
+          label,
+        ).toContainText(stands);
+      }
+      await expect(save(page)).toHaveCount(0);
+      await expect(m.getByRole("checkbox")).toHaveCount(0);
+
+      await page.goto(`${TERMS}/${term.id}`);
+      await expect(
+        main(page).getByRole("link", {
+          name: new RegExp(`Nothing ${carried} over`),
+        }),
+      ).toBeVisible();
+      await expect(main(page).getByText("Not reviewed yet")).toHaveCount(0);
+      await page.goto(TERMS);
+      await expect(listRow(page, term.name)).not.toContainText(/reviewed/i);
+    });
+  }
+
+  test("Confirm a term that was over before this, and the chapter's first term, have no row for it", async ({
+    page,
+  }) => {
+    await page.goto(`${TERMS}/${seedTerms.spring2026.id}`);
+    await expect(page.getByLabel("First day")).toBeVisible();
+    await expect(rowLink(page)).toHaveCount(0);
+    await page.goto(TERMS);
+    await expect(listRow(page, seedTerms.spring2026.name)).not.toContainText(
+      /reviewed/i,
+    );
+  });
+
+  test("Confirm someone who can only change term dates sees nothing about the review and can't open it", async ({
+    context,
+    page,
+  }) => {
+    const term = await addTerm();
+    await officer(context, "change-term-dates");
+    await page.goto(TERMS);
+    await expect(listRow(page, term.name)).toBeVisible();
+    await expect(listRow(page, term.name)).not.toContainText(/reviewed/i);
+    await page.goto(`${TERMS}/${term.id}`);
+    await expect(rowLink(page)).toHaveCount(0);
+    await expectNoAccess(page, reviewPath(term.id));
+  });
+
+  test("Confirm officers and members without Change chapter settings can't open the review", async ({
+    context,
+    page,
+  }) => {
+    const term = await addTerm();
+    for (const email of [SEEDED.exec, SEEDED.plain]) {
+      await context.clearCookies();
+      await signIn(context, email);
+      await expectNoAccess(page, reviewPath(term.id));
+    }
+  });
+
+  test("Confirm the review and the record pass the accessibility check, light and dark", async ({
+    page,
+  }) => {
+    await chapter();
+    const term = await addTerm();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await open(page, term.id);
+      await expect(save(page)).toBeVisible();
+      await checkAccessibility(page);
+    }
+    await startNow(term.id);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await open(page, term.id);
+      await expect(
+        main(page).getByText("Left to do", { exact: true }),
+      ).toBeVisible();
+      await checkAccessibility(page);
+    }
+  });
+});
+
+test("Confirm with Start a new term switched off there's no review page and no way to it", async ({
+  context,
+  page,
+}) => {
+  test.skip(
+    switchOn("start-a-term"),
+    "Only when the run leaves Start a new term off.",
+  );
+  await signIn(context, SEEDED.admin);
+  const res = await page.goto(reviewPath(SPRING));
+  expect(res?.status()).toBe(404);
+  await page.goto(`${TERMS}/${SPRING}`);
+  await expect(page.getByLabel("First day")).toBeVisible();
+  await expect(rowLink(page)).toHaveCount(0);
+});

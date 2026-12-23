@@ -1884,7 +1884,7 @@ async function reviewing(options: { state?: State } = {}) {
         [fall],
       )
     )
-      .map((x) => x.line as string)
+      .map((x: any) => x.line as string)
       .sort();
   const reviews = async () =>
     w.sql(
@@ -2141,7 +2141,7 @@ describe("Who can change which ticks", () => {
       "Treasurer: Ben Baker: no",
     ]);
     expect((await w.row()).reviewedByMemberId).toBe(requirements.memberId);
-    expect((await w.reviews()).map((r) => r.by)).toEqual([
+    expect((await w.reviews()).map((r: any) => r.by)).toEqual([
       positions.memberId,
       requirements.memberId,
     ]);
@@ -2198,7 +2198,9 @@ describe("When a review can't be saved", () => {
     const w = await reviewing();
     await w.expectLeft(w.spring.id, "under-way");
     expect(await w.review([], { termId: w.spring.id })).toEqual(closed);
-    await w.expectLeft(w.older.id, "first");
+    // Fall 2026 is the first term of all, and has begun too.
+    expect((await w.row()).leftAloneBecause).toBeNull();
+    expect((await w.startRow(w.older.id)).leftAloneBecause).not.toBeNull();
     expect(await w.review([], { termId: w.older.id })).toEqual(closed);
 
     await w.switchTo("off");
