@@ -21,15 +21,14 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(path.join(ROOT, "package.json"));
 const at = (rel: string) => path.join(ROOT, rel);
-function read(rel: string) {
-  expect(existsSync(at(rel)), `${rel} exists`).toBe(true);
-  return readFileSync(at(rel), "utf8").replaceAll("\r\n", "\n");
-}
+// A missing file fails the read itself, with an error that names it.
+const read = (rel: string) =>
+  readFileSync(at(rel), "utf8").replaceAll("\r\n", "\n");
 
 const SERVICE_DIR = "workers/messages";
 const LOAD_DIR = `${SERVICE_DIR}/load`;
@@ -237,13 +236,29 @@ function remove() {
   end(0, "Successfully deleted " + WORKER);
 }
 
-function configFile(list, cwd) {
+// Read straight away, since a file looked for first can change before it's read.
+function textOf(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
+
+/** The settings file wrangler would use, and what it says. */
+function settings(list, cwd) {
   const given = valueOf(list, "--config", "-c");
-  if (given) return path.resolve(cwd, given);
+  if (given) {
+    const file = path.resolve(cwd, given);
+    return { file, text: textOf(file) || "" };
+  }
   for (let dir = cwd; ; dir = path.dirname(dir)) {
-    for (const name of ["wrangler.json", "wrangler.jsonc", "wrangler.toml"])
-      if (fs.existsSync(path.join(dir, name))) return path.join(dir, name);
-    if (dir === path.dirname(dir)) return "";
+    for (const name of ["wrangler.json", "wrangler.jsonc", "wrangler.toml"]) {
+      const file = path.join(dir, name);
+      const text = textOf(file);
+      if (text !== undefined) return { file, text };
+    }
+    if (dir === path.dirname(dir)) return { file: "", text: "" };
   }
 }
 
@@ -255,10 +270,8 @@ function wrangler(list, cwd) {
       !["--config", "-c", "--name", "--cwd", "--env", "-e"].includes(list[i - 1]),
   );
   const [verb, sub] = words;
-  const config = configFile(list, cwd);
-  let configName = "";
-  if (config && fs.existsSync(config))
-    configName = (fs.readFileSync(config, "utf8").match(/"name"\s*:\s*"([^"]+)"/) || [])[1] || "";
+  const { file: config, text } = settings(list, cwd);
+  const configName = (text.match(/"name"\s*:\s*"([^"]+)"/) || [])[1] || "";
   const name =
     valueOf(list, "--name") || (verb === "delete" && sub) || configName;
   const secrets = valueOf(list, "--secrets-file");
@@ -860,17 +873,8 @@ describe("The messages load test's workflow", () => {
 });
 
 describe("The throwaway Worker's settings", () => {
-  let load: Record<string, unknown> & {
-    observability?: { logs?: { invocation_logs?: boolean } };
-    main?: string;
-  };
-  beforeAll(() => {
-    if (existsSync(at(`${LOAD_DIR}/wrangler.jsonc`)))
-      load = jsonc(`${LOAD_DIR}/wrangler.jsonc`);
-  });
-
   it("Confirm the throwaway Worker has a name of its own, the real one's two objects, no record of each call and no bucket", () => {
-    expect(load, `${LOAD_DIR}/wrangler.jsonc exists`).toBeDefined();
+    const load = jsonc(COPY_CONFIG);
     const real = jsonc(`${SERVICE_DIR}/wrangler.jsonc`);
     expect(load.name).toBe(WORKER);
     expect(load.durable_objects).toEqual(real.durable_objects);
