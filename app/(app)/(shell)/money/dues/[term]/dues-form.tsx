@@ -8,6 +8,8 @@ import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { resolveTargets } from "@/lib/targets";
 import { dayDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
@@ -54,6 +56,7 @@ export function DuesForm({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const focusRefused = useRefusedField();
 
   const read = (id: string) => {
     const typed = amounts[id] ?? "";
@@ -87,7 +90,12 @@ export function DuesForm({
       if (r !== null && typeof r === "object") found[t.id] = r.error;
     }
     setErrors(found);
-    if (Object.values(found).some(Boolean)) return;
+    const wrong = Object.keys(found).filter((k) => found[k]);
+    if (wrong.length) {
+      return focusField(
+        ...wrong.map((k) => (k === "dueOn" ? "dues-due" : `dues-${k}`)),
+      );
+    }
     // Everything this changes is for types nobody is in: nothing to confirm.
     if (affected.length && !listed.length) void save();
     else setConfirming(true);
@@ -117,6 +125,7 @@ export function DuesForm({
         "": result.fieldErrors[""]?.[0],
         dueOn: result.fieldErrors.dueOn?.[0],
       });
+      focusRefused(result.fieldErrors.dueOn ? "dues-due" : "dues-refused");
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save the dues. Try again.");
@@ -163,7 +172,11 @@ export function DuesForm({
       }}
       className="flex flex-col gap-6"
     >
-      {errors[""] && <Flash variant="danger">{errors[""]}</Flash>}
+      {errors[""] && (
+        <Flash id="dues-refused" tabIndex={-1} variant="danger">
+          {errors[""]}
+        </Flash>
+      )}
       <Field
         id="dues-due"
         label="Due date"

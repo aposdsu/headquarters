@@ -154,7 +154,12 @@ export function MemberSearch({
   summary,
   initialSearch = "",
   headingNotes,
+  describedBy,
+  error,
 }: {
+  /** The id of the field's error, and the error, which turns its border red. */
+  describedBy?: string;
+  error?: string;
   /** A line at the right of a heading, such as "One saved filter at a time." */
   headingNotes?: Partial<Record<Kind, string>>;
   /** A line pinned to the bottom of the popover, such as what's chosen covers. */
@@ -389,6 +394,8 @@ export function MemberSearch({
           type="text"
           role="combobox"
           aria-label={label}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
           aria-expanded={Boolean(open)}
           aria-controls={listId}
           aria-autocomplete="list"
@@ -410,7 +417,7 @@ export function MemberSearch({
           // phone's keyboard being hidden, takes it from the field too.
           onBlur={(e) => floating && e.relatedTarget && onClose?.()}
           {...(floating && open && ESCAPE_CLOSES_LIST)}
-          className={cn(fieldClass(), "pl-9")}
+          className={cn(fieldClass(error), "pl-9")}
         />
       </div>
       {results}
@@ -420,6 +427,9 @@ export function MemberSearch({
 
 /** Several members: the field, then the chosen list under it. */
 export function MemberPicker({
+  id,
+  describedBy,
+  error,
   members,
   chosen,
   onChange,
@@ -433,6 +443,11 @@ export function MemberPicker({
   headingNotes,
   inDialog = false,
 }: {
+  /** For the focus to be moved to it. */
+  id?: string;
+  /** The id of its error, and the error, which turns its border red. */
+  describedBy?: string;
+  error?: string;
   headingNotes?: ComponentProps<typeof MemberSearch>["headingNotes"];
   /** In a dialog: no second sheet on phones, the results open under the field. */
   inDialog?: boolean;
@@ -484,6 +499,7 @@ export function MemberPicker({
     <div>
       <div
         ref={box}
+        id={id}
         tabIndex={-1}
         className="rounded-md"
         // On phones the field opens the sheet instead of a popover.
@@ -518,6 +534,8 @@ export function MemberPicker({
           floating
           summary={summary}
           headingNotes={headingNotes}
+          describedBy={describedBy}
+          error={error}
         />
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>

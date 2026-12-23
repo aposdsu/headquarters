@@ -10,6 +10,7 @@ import {
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { pickAudience } from "./audience-picker-helpers";
+import { makeNamedType, makeTreasurer } from "./dues-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import {
   chooseOption,
@@ -491,5 +492,192 @@ test("Confirm a calendar for an account type deleted since the form opened says 
   await expect(why).toBeVisible();
   expect((await why.boundingBox())!.y).toBeGreaterThan(
     (await mine.boundingBox())!.y,
+  );
+});
+
+// Filling a field, or closing what it opened, leaves focus on it. A save is
+// checked from nowhere, so that focus ending on the field means it was moved.
+const letGoOfFocus = (page: Page) =>
+  page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+// ---- Dues -----------------------------------------------------------------------
+
+/**
+ * This term's dues form, with a type of its own among the amounts. Every save
+ * here is refused by the form itself, so the term's dues stay as they are.
+ */
+async function openDues(context: BrowserContext, page: Page) {
+  const treasurer = await makeTreasurer(`Dues${tag()}`);
+  const name = `Bar dues ${tag()}`;
+  const type = await makeNamedType(name, `${name}s`);
+  await signIn(context, treasurer.email);
+  await page.goto("/money/dues/fall-2026");
+  const amount = page.locator(`#dues-${type.id}`);
+  await expect(amount).toBeVisible();
+  return {
+    due: page.getByLabel("Due date", { exact: true }),
+    amount,
+    amountError: page.locator(`#dues-${type.id}-error`),
+  };
+}
+
+test("Confirm a wrong dues amount just above the save bar takes focus, with its error under the type's name clear of the bar", async ({
+  context,
+  page,
+}) => {
+  const form = await openDues(context, page);
+  await form.due.fill("2099-03-19");
+  await form.amount.fill("abc");
+  await letGoOfFocus(page);
+  await putJustAboveBar(page, form.amount);
+  await click(saveButton(page, "Save dues"));
+
+  await expectClearOfBar(page, form.amount, form.amountError);
+  await expectDescribedBy(form.amount, form.amountError);
+});
+
+test("Confirm dues with no due date, saved from the bottom, put focus on Due date", async ({
+  context,
+  page,
+}) => {
+  const form = await openDues(context, page);
+  await form.due.fill("");
+  await letGoOfFocus(page);
+  await scrollToTheEnd(page);
+  await click(saveButton(page, "Save dues"));
+
+  await expectClearOfBar(page, form.due, page.locator("#dues-due-error"));
+});
+
+// ---- A new task -----------------------------------------------------------------
+
+async function openNewTask(context: BrowserContext, page: Page) {
+  const officer = await makeOfficer();
+  await signIn(context, officer.email);
+  await page.goto("/tasks/new");
+  const title = page.getByLabel("Title", { exact: true });
+  await expect(title).toBeVisible();
+  return title;
+}
+
+test("Confirm a new task for nobody, saved from the bottom, puts focus on the search under Who it's for, with why clear of the bar", async ({
+  context,
+  page,
+}) => {
+  const title = await openNewTask(context, page);
+  await title.fill(`Nobody ${tag()}`);
+  await page.getByLabel("Due date", { exact: true }).fill("2099-03-19");
+  await letGoOfFocus(page);
+  await scrollToTheEnd(page);
+  await click(saveButton(page, "Create task"));
+
+  const search = page.getByRole("combobox", {
+    name: "Search account types, groups, positions and members",
+  });
+  const why = page.locator("#audience-error");
+  await expectClearOfBar(page, search, why);
+  await expect(why).toContainText("Choose who it's for.");
+  await expectDescribedBy(search, why);
+  // Focus alone doesn't open the phone's sheet.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Confirm a new task with nothing filled in, saved from the bottom, puts focus on Title", async ({
+  context,
+  page,
+}) => {
+  const title = await openNewTask(context, page);
+  await scrollToTheEnd(page);
+  await click(saveButton(page, "Create task"));
+
+  await expectClearOfBar(page, title, page.locator("#title-error"));
+});
+
+// ---- Repeat ---------------------------------------------------------------------
+
+/** A new event that only its repeat can be wrong about, repeating every week. */
+async function openWeeklyEvent(context: BrowserContext, page: Page) {
+  await signIn(context, SEEDED.exec);
+  const form = await openNewEvent(page);
+  await form.title.fill(`Series ${tag()}`);
+  await chooseOption(form.pick, form.requirement);
+  await form.credit.fill("1");
+  await chooseOption(
+    page.getByLabel("Repeat", { exact: true }),
+    "Every week on",
+  );
+  return {
+    count: page.getByLabel("Number of events"),
+    endsOn: page.getByRole("button", { name: /^Ends on date/ }),
+    why: page.locator("#event-repeat-error"),
+  };
+}
+
+/** Saves with the wrong field just above the bar, and checks where it lands. */
+async function saveWrongRepeat(
+  page: Page,
+  field: Locator,
+  why: Locator,
+  words: string,
+) {
+  await letGoOfFocus(page);
+  await putJustAboveBar(page, field);
+  await click(saveButton(page, "Create event"));
+
+  await expectClearOfBar(page, field, why);
+  await expect(why).toContainText(words);
+  await expectDescribedBy(field, why);
+}
+
+test("Confirm a series ending after no number of events puts focus on Number of events, with why clear of the bar", async ({
+  context,
+  page,
+}) => {
+  const repeat = await openWeeklyEvent(context, page);
+  await repeat.count.fill("");
+  await expect(page.getByRole("radio", { name: "After" })).toBeChecked();
+  await saveWrongRepeat(
+    page,
+    repeat.count,
+    repeat.why,
+    "A series needs at least 2 events.",
+  );
+});
+
+test("Confirm a series ending on no date puts focus on Ends on, with why clear of the bar", async ({
+  context,
+  page,
+}) => {
+  const repeat = await openWeeklyEvent(context, page);
+  await click(repeat.endsOn);
+  // Choosing the chosen day again takes it away.
+  await click(page.getByRole("dialog").getByRole("button", { pressed: true }));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await saveWrongRepeat(
+    page,
+    repeat.endsOn,
+    repeat.why,
+    "Choose an end date after the event's date.",
+  );
+});
+
+test("Confirm a series ending before the event puts focus on Ends on, with why clear of the bar", async ({
+  context,
+  page,
+}) => {
+  const repeat = await openWeeklyEvent(context, page);
+  await click(repeat.endsOn);
+  const calendar = page.getByRole("dialog");
+  // The default end is months ahead at most, so a year back is before the event.
+  for (let i = 0; i < 12; i++) {
+    await click(calendar.getByRole("button", { name: "Previous month" }));
+  }
+  await click(calendar.getByRole("button", { name: / 15$/ }).first());
+  await expect(calendar).toHaveCount(0);
+  await saveWrongRepeat(
+    page,
+    repeat.endsOn,
+    repeat.why,
+    "Choose an end date after the event's date.",
   );
 });
