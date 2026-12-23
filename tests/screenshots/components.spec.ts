@@ -135,6 +135,8 @@ test("signed-in shell: collapsed desktop sidebar", async ({ page }) => {
 });
 
 test("notifications: rows in every state", async ({ page }) => {
+  // Tall enough for every row, so no bar covers one and nothing scrolls.
+  await page.setViewportSize({ width: 390, height: 1300 });
   await page.goto("/test/components/notifications");
   await expect(page.getByTestId("notification-rows")).toHaveScreenshot(
     "notification-rows.png",

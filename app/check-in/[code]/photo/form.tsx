@@ -144,14 +144,14 @@ export function PhotoForm({
       {photo && (
         <>
           <ul className="mt-4 rounded-md border border-border-default">
-            <li className="flex items-center gap-3 px-4 py-3">
+            <li className="flex flex-wrap items-center gap-3 px-4 py-3">
               {/* eslint-disable-next-line @next/next/no-img-element -- a local preview */}
               <img
                 src={photo.preview}
                 alt=""
                 className="size-10 shrink-0 rounded-md object-cover"
               />
-              <span className="min-w-0 flex-1">
+              <span className="min-w-20 flex-1">
                 <span className={cn("block truncate", TYPE.itemTitle)}>
                   {photo.name}
                 </span>

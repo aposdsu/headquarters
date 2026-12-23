@@ -115,7 +115,7 @@ export function PickerSkeleton() {
           key={i}
           aria-hidden
           className={cn(
-            "h-[22px] animate-pulse rounded-[3px] bg-canvas-subtle motion-reduce:animate-none lg:h-[18px]",
+            "h-5.5 animate-pulse rounded-[3px] bg-canvas-subtle motion-reduce:animate-none lg:h-4.5",
             i % 8 === 0 && "bg-transparent",
           )}
         />
@@ -327,7 +327,7 @@ export function HeatMapPicker({
       >
         <table
           role="grid"
-          className="w-full table-fixed border-separate border-spacing-0.5"
+          className="w-full table-fixed border-separate border-spacing-0.5 wrap-normal"
         >
           <caption className="sr-only">
             When they&apos;re free, {weekText(weekStart)}. Each cell is how many
@@ -347,7 +347,7 @@ export function HeatMapPicker({
                   className="pb-1.5 text-center text-xs leading-4 font-medium text-fg-muted"
                 >
                   <span className="block lg:inline">{format(d, "EEE")}</span>
-                  <span className="block text-[15px] leading-5 font-semibold text-fg-default lg:ml-[3px] lg:inline lg:text-xs">
+                  <span className="block text-[0.9375rem] leading-5 font-semibold text-fg-default lg:ml-[3px] lg:inline lg:text-xs">
                     {format(d, "d")}
                   </span>
                 </th>
@@ -359,7 +359,7 @@ export function HeatMapPicker({
               <tr key={slot}>
                 <th
                   scope="row"
-                  className="pr-1 text-right text-xs leading-[22px] font-medium whitespace-nowrap text-fg-muted lg:pr-2 lg:leading-[18px]"
+                  className="pr-1 text-right text-xs leading-5.5 font-medium whitespace-nowrap text-fg-muted lg:pr-2 lg:leading-4.5"
                 >
                   {slot % 2 === 0 ? (
                     hourLabel(slot)
@@ -386,7 +386,7 @@ export function HeatMapPicker({
                       aria-selected={inside}
                       aria-disabled={gone || undefined}
                       className={cn(
-                        "h-[22px] rounded-[3px] text-center text-xs leading-[22px] font-medium tabular-nums lg:h-[18px] lg:leading-[18px]",
+                        "h-5.5 rounded-[3px] text-center text-xs leading-5.5 font-medium tabular-nums lg:h-4.5 lg:leading-4.5",
                         gone ? "cursor-default" : "cursor-crosshair",
                         !gone && STEP[heatStep(count, connected)],
                         !gone && RING,

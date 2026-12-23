@@ -125,7 +125,7 @@ export function Ledger({
         <DateFilter
           value={v.from}
           onChange={(from) => go({ from })}
-          className={cn(fieldClass(), !native && "md:w-[140px] lg:w-[160px]")}
+          className={cn(fieldClass(), !native && "md:w-35 lg:w-40")}
         />
       </label>
       <label className="flex flex-col gap-1">
@@ -133,7 +133,7 @@ export function Ledger({
         <DateFilter
           value={v.to}
           onChange={(to) => go({ to })}
-          className={cn(fieldClass(), !native && "md:w-[140px] lg:w-[160px]")}
+          className={cn(fieldClass(), !native && "md:w-35 lg:w-40")}
         />
       </label>
     </>

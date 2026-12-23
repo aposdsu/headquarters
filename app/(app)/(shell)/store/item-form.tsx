@@ -4,6 +4,7 @@ import { Plus, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { MoneyInput } from "@/components/money-field";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
@@ -12,12 +13,15 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { keySaved } from "@/lib/kept-rows";
 import { moneyText, readMoney } from "@/lib/money";
 import { renderSquare, startCrop } from "@/lib/photo-crop";
 import { cn, within15s } from "@/lib/utils";
 import { FormButtons } from "../members/form-buttons";
 import { deleteItem, saveItem, startPhotoUpload } from "./actions";
+import { itemVersion } from "./item-version";
 import { ItemPhoto } from "./parts";
 
 // The item form: name, an optional square photo, an optional description, a
@@ -37,10 +41,11 @@ export type SavedItem = {
 };
 
 type Row = { key: string; size: string; price: string };
+type RowError = { at: "size" | "price"; message: string };
 type Errors = {
   name?: string;
   sizes?: string;
-  rows?: Record<number, string>;
+  rows?: Record<number, RowError>;
   photo?: string;
   form?: string;
 };
@@ -67,14 +72,16 @@ function check(name: string, oneSize: boolean, rows: Row[]): Errors {
   const errors: Errors = {};
   if (!name.trim()) errors.name = "Enter the item's name.";
   const used = new Set<string>();
-  const bad: Record<number, string> = {};
+  const bad: Record<number, RowError> = {};
   rows.forEach((r, i) => {
     const size = r.size.trim().toLowerCase();
     const cents = readMoney(r.price);
-    if (!oneSize && !size) bad[i] = "Enter a size.";
+    if (!oneSize && !size) bad[i] = { at: "size", message: "Enter a size." };
     else if (!oneSize && used.has(size)) {
-      bad[i] = "Each size can be listed once.";
-    } else if (typeof cents !== "number") bad[i] = cents.error;
+      bad[i] = { at: "size", message: "Each size can be listed once." };
+    } else if (typeof cents !== "number") {
+      bad[i] = { at: "price", message: cents.error };
+    }
     used.add(size);
   });
   if (Object.keys(bad).length) errors.rows = bad;
@@ -86,12 +93,10 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
   // The page is kept for when the member comes back, so after an item is
   // created an empty form, with a new key, waits for the next one.
   const [round, setRound] = useState(0);
-  // An item's form starts again from what's saved when that changes. An order
-  // changes nothing in it, and the photo's address differs on every visit.
-  const values = JSON.stringify({ ...saved, hasOrders: null, photoUrl: null });
   return (
     <Form
-      key={`${round} ${values}`}
+      // An item's form starts again from what's saved when that changes.
+      key={`${round} ${itemVersion(saved)}`}
       saved={saved}
       created={() => setRound((r) => r + 1)}
     />
@@ -135,10 +140,12 @@ function Form({
   const [reported, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, leave, refused } = useKeptPage();
   const [changed, setChanged] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const focusRefused = useRefusedField();
   const fileInput = useRef<HTMLInputElement>(null);
   const back = saved ? `/store/${saved.id}` : "/store";
 
@@ -180,6 +187,7 @@ function Form({
   async function choosePhoto(file: File) {
     setErrors((e) => ({ ...e, photo: undefined }));
     setUploading(true);
+    keep();
     try {
       const bitmap = await createImageBitmap(file);
       const blob = await renderSquare(
@@ -200,6 +208,7 @@ function Form({
         { read: true },
       );
       if (!link.ok) {
+        if (refused(link.error)) return;
         const reason =
           link.error === "invalid-input" ? link.fieldErrors.size?.[0] : null;
         setErrors((e) => ({ ...e, photo: reason ?? PHOTO_FAILED }));
@@ -236,9 +245,14 @@ function Form({
     const found = check(name, oneSize, priced);
     setChecked(true);
     setErrors(found);
-    if (found.name) return document.getElementById("name")?.focus();
-    if (found.rows || found.sizes) return;
+    if (found.name) return focusField("name");
+    if (found.rows) {
+      const i = priced.findIndex((_, at) => found.rows![at]);
+      return focusField(oneSize ? "price" : `${found.rows[i]!.at}-${i}`);
+    }
+    if (found.sizes) return;
     setSaving(true);
+    keep();
     try {
       const result = await within15s(
         saveItem({
@@ -258,6 +272,7 @@ function Form({
         startTransition(() => {
           if (saved) setSaving(false);
           else created();
+          showLatest();
           router.push(`/store/${result.data.id}`);
         });
         return;
@@ -271,7 +286,18 @@ function Form({
           photo: f.photoFileId?.[0] ?? f.fileId?.[0],
           form: f[""]?.[0],
         });
-      } else {
+        focusRefused(
+          f.name
+            ? "name"
+            : f.photoFileId || f.fileId
+              ? "photo"
+              : !f.sizes
+                ? "refused"
+                : oneSize
+                  ? "price"
+                  : "size-0",
+        );
+      } else if (!refused(result.error)) {
         toast.error(NOT_SAVED);
       }
     } catch {
@@ -283,20 +309,24 @@ function Form({
   async function remove() {
     if (!saved) return;
     setDeleting(true);
+    keep();
     try {
       const result = await within15s(deleteItem({ itemId: saved.id }));
       if (result.ok) {
+        leave();
         setChanged(false);
         // Placeholder copy, not yet worded by the designer.
         toast.success("Item deleted.");
         router.push("/store");
         return;
       }
-      toast.error(
-        result.error === "invalid-input"
-          ? (result.fieldErrors[""]?.[0] ?? NOT_SAVED)
-          : NOT_SAVED,
-      );
+      if (!refused(result.error)) {
+        toast.error(
+          result.error === "invalid-input"
+            ? (result.fieldErrors[""]?.[0] ?? NOT_SAVED)
+            : NOT_SAVED,
+        );
+      }
     } catch {
       toast.error(NOT_SAVED);
     }
@@ -313,8 +343,14 @@ function Form({
 
   return (
     <form onSubmit={submit} noValidate>
+      <KeptNotice thing="item" busy={saving} />
       {errors.form && (
-        <p role="alert" className="mb-4 text-danger-fg">
+        <p
+          id="refused"
+          tabIndex={-1}
+          role="alert"
+          className="mb-4 text-danger-fg"
+        >
           {errors.form}
         </p>
       )}
@@ -408,7 +444,11 @@ function Form({
 
         <div>
           {oneSize ? (
-            <Field id="price" label="Price" error={errors.rows?.[0]}>
+            <Field
+              id="price"
+              label="Price"
+              error={errors.rows?.[0]?.message ?? errors.sizes}
+            >
               {(props) => (
                 <MoneyInput
                   {...props}
@@ -426,68 +466,82 @@ function Form({
                 ref={sizesBox}
                 className="mt-2 rounded-md border border-border-default bg-canvas"
               >
-                {rows.map((r, i) => (
-                  <li
-                    key={r.key}
-                    className="border-border-muted px-3 py-2 not-first:border-t"
-                  >
-                    <div className="flex items-center gap-2">
-                      <input
-                        aria-label="Size"
-                        value={r.size}
-                        maxLength={20}
-                        autoComplete="off"
-                        aria-invalid={errors.rows?.[i] ? true : undefined}
-                        aria-describedby={
-                          errors.rows?.[i] ? `size-${i}-error` : undefined
-                        }
-                        onChange={(e) =>
-                          edit(setRows)(
-                            rows.map((x) =>
-                              x.key === r.key
-                                ? { ...x, size: e.target.value }
-                                : x,
+                {rows.map((r, i) => {
+                  const error = errors.rows?.[i];
+                  const wrong = (at: RowError["at"]) =>
+                    error?.at === at
+                      ? ({
+                          "aria-invalid": true,
+                          "aria-describedby": `size-${i}-error`,
+                        } as const)
+                      : {};
+                  return (
+                    <li
+                      key={r.key}
+                      className="border-border-muted px-3 py-2 not-first:border-t"
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          id={`size-${i}`}
+                          aria-label="Size"
+                          value={r.size}
+                          maxLength={20}
+                          autoComplete="off"
+                          aria-describedby={
+                            i === 0 && errors.sizes ? "sizes-error" : undefined
+                          }
+                          {...wrong("size")}
+                          onChange={(e) =>
+                            edit(setRows)(
+                              rows.map((x) =>
+                                x.key === r.key
+                                  ? { ...x, size: e.target.value }
+                                  : x,
+                              ),
+                            )
+                          }
+                          className={cn(
+                            fieldClass(
+                              error?.at === "size" ? error.message : undefined,
                             ),
-                          )
-                        }
-                        className={cn(
-                          fieldClass(errors.rows?.[i]),
-                          "w-[120px]",
-                        )}
-                      />
-                      <MoneyInput
-                        id={`price-${i}`}
-                        aria-label="Price"
-                        inRow
-                        value={r.price}
-                        onChange={(price) =>
-                          edit(setRows)(
-                            rows.map((x) =>
-                              x.key === r.key ? { ...x, price } : x,
-                            ),
-                          )
-                        }
-                      />
-                      <Button
-                        variant="invisible"
-                        size="icon"
-                        // Placeholder copy, not yet worded by the designer.
-                        aria-label={`Remove ${r.size || `row ${i + 1}`}`}
-                        disabled={rows.length === 1}
-                        onClick={() =>
-                          edit(setRows)(rows.filter((x) => x.key !== r.key))
-                        }
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </div>
-                    {errors.rows?.[i] && (
-                      <FieldError id={`size-${i}-error`}>
-                        {errors.rows[i]}
-                      </FieldError>
-                    )}
-                  </li>
-                ))}
+                            "w-[120px]",
+                          )}
+                        />
+                        <MoneyInput
+                          id={`price-${i}`}
+                          {...wrong("price")}
+                          aria-label="Price"
+                          inRow
+                          value={r.price}
+                          onChange={(price) =>
+                            edit(setRows)(
+                              rows.map((x) =>
+                                x.key === r.key ? { ...x, price } : x,
+                              ),
+                            )
+                          }
+                        />
+                        <Button
+                          variant="invisible"
+                          size="icon"
+                          // Placeholder copy, not yet worded by the designer.
+                          aria-label={`Remove ${r.size || `row ${i + 1}`}`}
+                          disabled={rows.length === 1}
+                          onClick={() =>
+                            edit(setRows)(rows.filter((x) => x.key !== r.key))
+                          }
+                        >
+                          <X aria-hidden />
+                        </Button>
+                      </div>
+                      {error && (
+                        <FieldError id={`size-${i}-error`}>
+                          {error.message}
+                        </FieldError>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
               <Button
                 className="mt-2"

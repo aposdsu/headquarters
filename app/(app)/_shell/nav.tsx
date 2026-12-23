@@ -133,7 +133,7 @@ export function NavGroups({
         ) : (
           <h2
             className={cn(
-              "px-2 pb-1 text-xs leading-[18px] font-semibold text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]",
+              "px-2 pb-1 text-xs leading-4.5 font-semibold text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5",
               i > 0 && "pt-4",
             )}
           >
@@ -157,7 +157,20 @@ export function NavGroups({
   ));
 }
 
-const HEIGHT = { sidebar: "min-h-8", drawer: "min-h-10", more: "min-h-11" };
+// One line of text sits in the middle of the item's height, and its icon stays
+// level with the first line when the name takes more.
+const HEIGHT = {
+  sidebar: "min-h-8 py-[calc((2rem-1lh)/2)]",
+  drawer: "min-h-10 py-[calc((2.5rem-1lh)/2)]",
+  more: "min-h-11 py-[calc((2.75rem-1lh)/2)]",
+};
+
+/** An icon and a name that wraps rather than being cut short. */
+export const navItem = (size: keyof typeof HEIGHT) =>
+  cn(
+    "flex items-start gap-2 rounded-md px-2 wrap-anywhere hover:bg-control-hover [&>svg]:h-[1lh] [&>svg]:w-4 [&>svg]:shrink-0",
+    HEIGHT[size],
+  );
 
 function NavLink({
   item,
@@ -179,16 +192,17 @@ function NavLink({
     "aria-label": iconsOnly ? item.label : undefined,
     title: iconsOnly ? item.label : undefined,
     className: cn(
-      "flex items-center gap-2 rounded-md px-2 text-fg-default hover:bg-control-hover focus-visible:-outline-offset-2",
-      HEIGHT[size],
-      iconsOnly && "w-10 justify-center px-0",
+      "text-fg-default focus-inside",
+      iconsOnly
+        ? "flex min-h-8 w-10 items-center justify-center rounded-md hover:bg-control-hover"
+        : navItem(size),
       current && "bg-control-hover font-semibold",
     ),
   };
   const content = (
     <>
       <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-      {!iconsOnly && <span className="truncate">{item.label}</span>}
+      {!iconsOnly && <span className="min-w-0">{item.label}</span>}
     </>
   );
   // The chapter's links open in a new tab.

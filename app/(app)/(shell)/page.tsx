@@ -84,7 +84,7 @@ async function HomeBody() {
 /** Home while its blocks are chosen: the first two blocks, loading. */
 function HomeLoading() {
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
+    <div className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(min(15rem,100%),1fr))] lg:gap-6">
       <BlockLoading title="My progress" />
       <BlockLoading title="Announcements" />
     </div>

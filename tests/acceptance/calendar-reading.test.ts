@@ -111,12 +111,16 @@ async function world(options: { switchState?: "off" } = {}) {
     return { memberId: m.id as string, userId };
   };
 
+  let given = 0;
   const connect = async (userId: string, address = ADDRESS) => {
+    // Google gives a new refresh token every time an account connects.
+    const token = ++given === 1 ? REFRESH : `${REFRESH}-${given}`;
+    fake.give(token, address);
     const accessToken = await symmetricEncrypt({
       key: SECRET,
       data: "stale-access",
     });
-    const refreshToken = await symmetricEncrypt({ key: SECRET, data: REFRESH });
+    const refreshToken = await symmetricEncrypt({ key: SECRET, data: token });
     await db.insert(s.signInMethods).values({
       id: `account-${userId}-${Math.random()}`,
       accountId: address,
@@ -129,7 +133,7 @@ async function world(options: { switchState?: "off" } = {}) {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    return { accessToken, refreshToken };
+    return { token, accessToken, refreshToken };
   };
 
   const accountRows = async () =>
@@ -166,6 +170,33 @@ async function world(options: { switchState?: "off" } = {}) {
     },
     timeoutMs: 300,
   };
+  const disconnect = async (memberId: string) => {
+    const { disconnectGoogleCalendar } = await load(
+      "@root/server/actions/google-calendar.ts",
+    );
+    expect(await disconnectGoogleCalendar(db, { memberId }, {})).toMatchObject({
+      ok: true,
+    });
+  };
+
+  /** Carries out the queued revokes, against the fake Google. */
+  const runRevokes = async () => {
+    globalThis.fetch = fake.fetch;
+    process.env.BETTER_AUTH_SECRET = SECRET; // the handler decrypts the stored token with it
+    const { handlers } = await load("@root/server/jobs/handlers.ts");
+    const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+    await processOutbox(db, {
+      "google-calendar-revoke": handlers["google-calendar-revoke"],
+    });
+  };
+
+  const revokeRows = async () =>
+    (
+      await t.client.query(
+        `select done_at, o::text as x from outbox o where kind = 'google-calendar-revoke'`,
+      )
+    ).rows;
+
   const read = async (memberId: string) =>
     (await load("@root/server/google/member-calendar.ts")).loadOwnEvents(
       db,
@@ -181,6 +212,9 @@ async function world(options: { switchState?: "off" } = {}) {
     connect,
     accountRows,
     everything,
+    disconnect,
+    runRevokes,
+    revokeRows,
     fake,
     deps,
     read,
@@ -347,18 +381,16 @@ describe("Disconnecting", () => {
     expect(queued.map((r) => r.kind)).toEqual(["google-calendar-revoke"]);
 
     // The queued work tells Google, then forgets the token.
-    globalThis.fetch = w.fake.fetch;
-    process.env.BETTER_AUTH_SECRET = SECRET; // the handler decrypts the stored token with it
-    const { handlers } = await load("@root/server/jobs/handlers.ts");
-    const { processOutbox } = await load("@root/server/jobs/outbox.ts");
-    await processOutbox(w.db, {
-      "google-calendar-revoke": handlers["google-calendar-revoke"],
-    });
+    await w.runRevokes();
     expect(w.fake.revokedTokens).toEqual([REFRESH]);
     const revokeCall = w.fake.calls.find((c) => c.url.includes("/revoke"))!;
     expect(revokeCall.method).toBe("POST");
-    const done = (await w.client.query(`select done_at from outbox`)).rows;
-    expect(done[0].done_at).not.toBeNull();
+    const [done] = await w.revokeRows();
+    expect(done.done_at).not.toBeNull();
+    // Nor which Google account it was.
+    expect(done.x, "the Google account's id is still kept").not.toContain(
+      ADDRESS,
+    );
 
     // Nothing of the connection is left: no token (plain or encrypted), no choice.
     const kept = await w.everything();
@@ -371,6 +403,71 @@ describe("Disconnecting", () => {
     expect(again.calendars.every((c: { shown: boolean }) => c.shown)).toBe(
       true,
     );
+  });
+  for (const who of ["the member", "another member"] as const)
+    it(`Confirm a late revoke leaves the connection alone when ${who} has connected the same Google account again`, async () => {
+      const w = await world();
+      const m = await w.makeMember(1);
+      const next = who === "the member" ? m : await w.makeMember(2);
+      const old = await w.connect(m.userId);
+      await w.disconnect(m.memberId);
+      await w.connect(next.userId);
+
+      await w.runRevokes();
+
+      expect(
+        w.fake.revokedTokens,
+        "Google was asked to revoke, which ends the new connection too",
+      ).toEqual([]);
+      expect(w.fake.calls.filter((c) => c.url.includes("/revoke"))).toEqual([]);
+      expect((await w.read(next.memberId)).status).toBe("ok");
+      const [row] = await w.revokeRows();
+      expect(row.done_at).not.toBeNull();
+      for (const kept of [
+        old.token,
+        old.accessToken,
+        old.refreshToken,
+        ADDRESS,
+      ])
+        expect(row.x, "the old connection is still kept").not.toContain(kept);
+    });
+
+  it("Confirm connecting a different Google account after disconnecting still has the first one revoked", async () => {
+    const w = await world();
+    const m = await w.makeMember(1);
+    const old = await w.connect(m.userId);
+    await w.disconnect(m.memberId);
+    await w.connect(m.userId, "alex.other@example.com");
+
+    await w.runRevokes();
+
+    expect(w.fake.revokedTokens).toEqual([old.token]);
+    expect((await w.read(m.memberId)).status).toBe("ok");
+  });
+
+  it("Confirm deleting a member's account still revokes HQ's access to their Google Calendar", async () => {
+    const w = await world();
+    const officer = await w.makeMember(1);
+    await w.db.insert(w.s.admins).values({ memberId: officer.memberId });
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "remove-members", state: "everyone" });
+    const m = await w.makeMember(2);
+    const old = await w.connect(m.userId);
+    process.env.BETTER_AUTH_SECRET = SECRET;
+    const { deleteAccount } = await load("@root/server/actions/members.ts");
+
+    expect(
+      await deleteAccount(
+        w.db,
+        { memberId: officer.memberId },
+        { memberId: m.memberId },
+      ),
+    ).toMatchObject({ ok: true });
+    expect(await w.accountRows()).toHaveLength(0);
+    await w.runRevokes();
+
+    expect(w.fake.revokedTokens).toEqual([old.token]);
   });
 });
 
