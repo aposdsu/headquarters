@@ -53,7 +53,10 @@ export const usable = (key: string | null) =>
           ne(pushSubscriptions.publicKey, `${NOT}${key}`),
         ),
       );
-const isUsable = ({ publicKey }: Device, key: string | null) =>
+export const isUsable = (
+  { publicKey }: Pick<Device, "publicKey">,
+  key: string | null,
+) =>
   key === null ||
   publicKey === null ||
   publicKey === key ||

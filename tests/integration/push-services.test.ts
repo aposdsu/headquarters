@@ -111,6 +111,9 @@ async function push(payload: Record<string, unknown> = {}) {
 /** The devices Settings says push is on for. */
 const shownAsOn = async () =>
   (await loadPushSetup(t.db, await loadAccess(t.db, member)))!.endpoints.sort();
+/** The devices Settings says push stopped on. */
+const shownAsStopped = async () =>
+  (await loadPushSetup(t.db, await loadAccess(t.db, member)))!.stopped.sort();
 /** What the System page says needs a look about push. */
 async function look() {
   const page = await readSystemPage({
@@ -206,12 +209,14 @@ it("leaves devices made with another key alone, offers push there again, and has
   expect(services.asked).toEqual([]);
   expect(reported).toEqual([]);
   expect(await shownAsOn()).toEqual([]);
+  expect(await shownAsStopped()).toEqual([one, two]);
   expect(await look()).toEqual(["push-other-key"]);
   expect(await status()).toMatchObject({ devices: 0, otherKey: 2 });
 
   // One person turned it on again. The others still have none.
   const again = await device("one-again");
   expect(await shownAsOn()).toEqual([again]);
+  expect(await shownAsStopped()).toEqual([one, two]);
   expect(await status()).toMatchObject({ devices: 1, otherKey: 2 });
   await push();
   expect(services.taken.map((p) => p.path)).toEqual(["/one-again"]);
