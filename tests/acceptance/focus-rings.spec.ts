@@ -24,6 +24,7 @@ import {
 } from "./roster-helpers";
 import {
   entries,
+  kindIcon,
   makeOfficer as makeSharedFilesOfficer,
   searchBox,
   seedFile,
@@ -906,7 +907,55 @@ const onTheRing = (control: Locator) =>
     };
   });
 
-test("Confirm a file tile with a picture and a folder tile in Large icons show a whole focus ring over what's in them, on Shared files and on Manage shared files", async ({
+/** How much of the element shows, what it sits in counted too. */
+const opacityOf = (target: Locator) =>
+  target.evaluate((el) => {
+    let shown = 1;
+    for (let at: Element | null = el; at; at = at.parentElement) {
+      shown *= Number(getComputedStyle(at).opacity);
+    }
+    return shown;
+  });
+
+/**
+ * A folder's handle is drawn where its icon is: only one of the two shows, and
+ * the name beside them stays put.
+ */
+async function expectHandleInIconsPlace(page: Page, name: string) {
+  const tile = entries(page, name, "icons");
+  const icon = kindIcon(tile, "folder");
+  const handle = kindIcon(tile, "grip-vertical").locator("xpath=..");
+  const label = tile.getByText(name, { exact: true });
+  const showing = async () => [await opacityOf(icon), await opacityOf(handle)];
+
+  await page.mouse.move(0, 0);
+  await expect.poll(showing, { message: "at rest" }).toEqual([1, 0]);
+  const place = (await icon.boundingBox())!;
+  const named = (await label.boundingBox())!;
+  expect([place.width, place.height]).toEqual([20, 20]);
+
+  const expectSwapped = async (on: string) => {
+    await expect.poll(showing, { message: on }).toEqual([0, 1]);
+    const box = (await handle.boundingBox())!;
+    for (const side of ["x", "y", "width", "height"] as const) {
+      expect(Math.abs(box[side] - place[side]), `${on}: ${side}`).toBeLessThan(
+        0.5,
+      );
+    }
+    expect(await label.boundingBox(), `${on}: the name`).toEqual(named);
+  };
+
+  const control = tileControl(page, name);
+  await reachByKeyboard(page, control);
+  await expectSwapped("focused");
+  await control.evaluate((el: HTMLElement) => el.blur());
+  await expect.poll(showing, { message: "left" }).toEqual([1, 0]);
+  await tile.hover();
+  await expectSwapped("hovered");
+  await page.mouse.move(0, 0);
+}
+
+test("Confirm a file tile with a picture and a folder tile in Large icons show a whole focus ring over what's in them, on Shared files and on Manage shared files, where a folder's drag handle takes its icon's place", async ({
   context,
   page,
 }, testInfo) => {
@@ -943,13 +992,15 @@ test("Confirm a file tile with a picture and a folder tile in Large icons show a
   };
   await checkTiles(0);
 
-  // Only a desktop drags, by a handle that shows while the tile has the focus.
+  // Only a desktop drags, by a handle that shows on hover and focus.
   if (isPhone(page)) return;
   const officer = await makeSharedFilesOfficer(`Mover${mark}`);
   await context.clearCookies();
   await signIn(context, officer.email);
   await page.goto("/files/manage");
   await showView(page, "icons");
+  await expectHandleInIconsPlace(page, `Folder ${mark}`);
+  await shot(page, testInfo, "folder-handle-in-icons-place");
   await checkTiles(1);
 });
 
