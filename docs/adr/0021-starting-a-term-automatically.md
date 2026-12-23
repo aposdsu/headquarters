@@ -26,10 +26,11 @@ Whoever turns the feature on chooses, once and for good, which of the terms alre
 
 HQ carries over only a term that's been settled for it in `term_starts`. A term is settled at two moments, and never again:
 
-- **When it's created while `start-a-term` is on for everyone,** with a term before it, and it isn't over. It's carried over.
+- **When it's created while `start-a-term` is on for everyone,** with a term before it, and it isn't over. It's carried over. A chapter's only term, added then, isn't settled, even if an earlier term is set up afterwards: that's rare, and officers set it up by hand.
 - **When the switch goes on for everyone,** for the terms there already:
   - One that has begun or is current is left alone.
   - The first time, each other term is a choice for whoever turns it on. It starts ticked, or unticked when it starts within 7 days and nobody has reviewed it, because there's little time to look it over.
+  - One with nothing to carry over yet, because no term before it has anything set up or that term was deleted, is treated like any other, the first time and every later one. It's never left alone for that when the switch goes on, because a term before it can still be set up and begin. The start decides on its night, and only then records that there was nothing to copy.
   - After the first time, a term added while the switch was off is carried over like any other.
   - A term that was to be carried over but began while the switch was off is left alone, whatever was ticked. Officers have set it up by hand by then.
 
@@ -38,6 +39,12 @@ New dates, a new current mark, people assigned or removed, and turning the switc
 The save carries an answer for every term with a choice. If those terms have changed since the question was asked, nothing is saved and it asks again. The terms are settled in the same transaction that turns the switch on, so neither the daily check nor the night's job can start one in between. The developers' command can't ask, so it refuses to turn this one on for everyone.
 
 The migration adds two empty tables and fills in nothing, so the version still running during a deploy can create terms without knowing about them. The switch is read from the database each time rather than from the list each server keeps for a minute, so turning it off stops this at once.
+
+### Which term it copies
+
+The term that includes today, or in a break, the last one that did. Dates can change after a term has run, so HQ stores which one that was, in `chapter_settings`, and never works it out from the dates again. It's stored by the daily check, before a change to a term, the time zone or this switch, and again as soon as HQ starts a term, which may be on that term's last day. A term counts only once it has records, because an empty one may have been added by mistake. If the stored term is gone, and no other has run since, the new one is left alone.
+
+One case isn't covered: a term HQ didn't start, first set up by hand on its last day after the 6:00 am check. The next term carries over the one before it, unless one of those changes is saved later that day.
 
 ### When
 
@@ -54,6 +61,10 @@ One transaction takes the lock that every change of terms takes, then holds the 
 The record of changes says HQ did it, with an entry for each position and each given role, so an admin can see exactly who was carried over. `term_starts` keeps whose change set it off, and `term_start_choices` keeps what was carried and what was left out.
 
 HQ carries over positions and roles that can change permissions, as it does any other. Everywhere else, only someone who can change permissions may change who else can. Here it's HQ's own work, allowed by the admin who switched it on, and it gives nobody anything they didn't have last term. So it isn't refused when the officer who added the term, moved its dates or made it current can't change permissions themselves.
+
+### What an officer reviewed
+
+What an officer saw when they saved is what happens, so every checkbox is stored, not only the ones they changed. Storing only the changes would bring back someone they left out, if that person's status changed before the start.
 
 ## Consequences
 

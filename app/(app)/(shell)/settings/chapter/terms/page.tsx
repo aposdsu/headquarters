@@ -3,12 +3,18 @@ import Link from "next/link";
 import { Flash } from "@/components/ui/flash";
 import { buttonClass } from "@/components/ui/button";
 import { termRange } from "@/lib/term-dates";
+import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { loadReviewRows } from "@/server/term-review";
+import { termsComingUp } from "@/server/term-notices";
 import { listTerms } from "@/server/terms";
 import { NoPermission } from "../../frame";
+import { ComingUpFlashes } from "./coming-up";
+import { listLine } from "./review-line";
 
 // Settings › Chapter › Terms.
 export const instant = false;
@@ -23,8 +29,15 @@ export default async function TermsPage() {
   ) {
     return <NoPermission />;
   }
-  const rows = await listTerms(getDb());
+  const db = getDb();
   const canCreate = can(access, "change-chapter-settings");
+  const reviewing = canCreate && (await isOn(db, "start-a-term", access));
+  const [rows, { timeZone }, reviews, coming] = await Promise.all([
+    listTerms(db),
+    getChapterSettings(db),
+    reviewing ? loadReviewRows(db) : null,
+    reviewing ? termsComingUp(db) : null,
+  ]);
   const newTerm = (
     <Link
       href="/settings/chapter/terms/new"
@@ -42,6 +55,7 @@ export default async function TermsPage() {
           you&apos;re in and make it current.
         </Flash>
       )}
+      {coming && <ComingUpFlashes coming={coming} />}
       <section
         aria-labelledby="terms-heading"
         className="overflow-hidden rounded-md border border-border-default"
@@ -80,6 +94,9 @@ export default async function TermsPage() {
                     </span>
                     <span className="block text-[0.8125rem] leading-4.5 text-fg-muted tabular-nums">
                       {termRange(t.startsOn, t.endsOn)}
+                    </span>
+                    <span className="block text-[0.8125rem] leading-4.5 text-fg-muted empty:hidden">
+                      {listLine(reviews?.get(t.id), timeZone)}
                     </span>
                   </span>
                   {t.isCurrent && (

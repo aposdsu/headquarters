@@ -6,12 +6,12 @@ import {
   groups,
   ledgerEntries,
   members,
-  positions,
   terms,
 } from "../db/schema.ts";
 import type { Database } from "../db/index.ts";
 import { isPresident } from "../budgets.ts";
 import { can, loadAccess } from "../permissions/check.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
 
 // Budgets' changes: whoever has "Manage the ledger" gives a group or a
@@ -37,26 +37,38 @@ const cents = z
 const recorded = (summary: string) => (_input: unknown, r: Named | null) =>
   r && { summary, recordType: "budget", recordId: r.id, recordName: r.name };
 type Named = { id: string; name: string };
+const NAMED = {
+  id: budgets.id,
+  name: budgets.name,
+  positionId: budgets.positionId,
+};
 
 /** The group or position the budget is for, which must still exist. */
 async function holderName(
   tx: Database,
   input: { groupId?: string; positionId?: string },
 ): Promise<string> {
-  const table = input.groupId ? groups : positions;
-  const [found] = await tx
-    .select({ name: table.name })
-    .from(table)
-    .where(
-      and(
-        eq(table.id, (input.groupId ?? input.positionId)!),
-        isNull(table.deletedAt),
-      ),
-    );
-  if (!found) {
-    throw new NotFound(input.groupId ? "That group" : "That position");
+  if (input.positionId) {
+    const names = await loadPositionNames(tx, { deleted: false });
+    const name = names.get(input.positionId);
+    if (!name) throw new NotFound("That position");
+    return name;
   }
+  const [found] = await tx
+    .select({ name: groups.name })
+    .from(groups)
+    .where(and(eq(groups.id, input.groupId!), isNull(groups.deletedAt)));
+  if (!found) throw new NotFound("That group");
   return found.name;
+}
+
+/** The changed budget as the audit log names it. */
+async function named(
+  tx: Database,
+  { positionId, ...budget }: Named & { positionId: string | null },
+): Promise<Named> {
+  const called = positionId && (await loadPositionNames(tx)).get(positionId);
+  return { ...budget, name: called || budget.name };
 }
 
 const people = z.object({
@@ -118,6 +130,7 @@ export const createBudget = defineAction({
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
     const holder = await holderName(tx, input);
+    const called = input.positionId ? holder : input.name;
     const [row] = await tx
       .insert(budgets)
       .values({
@@ -135,7 +148,7 @@ export const createBudget = defineAction({
       .returning({ id: budgets.id });
     if (row) {
       if (input.people) await savePeople(tx, row.id, input.people);
-      return { id: row.id, name: input.name, made: true };
+      return { id: row.id, name: called, made: true };
     }
     // A retried create finds its own budget; anything else is a second one.
     if (input.id) {
@@ -143,7 +156,7 @@ export const createBudget = defineAction({
         .select({ id: budgets.id })
         .from(budgets)
         .where(eq(budgets.id, input.id));
-      if (same) return { id: same.id, name: input.name, made: false };
+      if (same) return { id: same.id, name: called, made: false };
     }
     throw new InvalidInput(
       input.groupId ? "groupId" : "positionId",
@@ -155,7 +168,7 @@ export const createBudget = defineAction({
 
 export const updateBudget = defineAction({
   name: "budgets.update",
-  input: z.object({ budgetId: z.uuid(), name, cents }),
+  input: z.object({ budgetId: z.uuid(), name: name.optional(), cents }),
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }) => {
@@ -163,9 +176,9 @@ export const updateBudget = defineAction({
       .update(budgets)
       .set({ name: input.name, cents: input.cents })
       .where(eq(budgets.id, input.budgetId))
-      .returning({ id: budgets.id, name: budgets.name });
+      .returning(NAMED);
     if (!row) throw new NotFound("That budget");
-    return row;
+    return named(tx, row);
   },
   audit: recorded("Changed a budget"),
 });
@@ -184,9 +197,9 @@ export const deleteBudget = defineAction({
     const [row] = await tx
       .delete(budgets)
       .where(eq(budgets.id, input.budgetId))
-      .returning({ id: budgets.id, name: budgets.name });
+      .returning(NAMED);
     if (!row) throw new NotFound("That budget");
-    return row;
+    return named(tx, row);
   },
   audit: recorded("Deleted a budget"),
 });
@@ -214,10 +227,10 @@ export const setBudgetAudience = defineAction({
         execBoardCanSee: input.execBoardCanSee,
       })
       .where(eq(budgets.id, input.budgetId))
-      .returning({ id: budgets.id, name: budgets.name });
+      .returning(NAMED);
     if (!row) throw new NotFound("That budget");
     await savePeople(tx, row.id, input.people);
-    return row;
+    return named(tx, row);
   },
   audit: recorded("Changed who can see a budget"),
 });

@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import {
   RichTextEditor,
@@ -273,10 +274,10 @@ function Form({
     restore(blank());
     setErrors({});
     setResumed(false);
-    toast("Draft discarded.", {
-      duration: 8000,
-      action: { label: "Undo", onClick: () => restore(before) },
-    });
+    toast(
+      "Draft discarded.",
+      withUndo(() => restore(before)),
+    );
   };
 
   async function askToSend() {
@@ -552,7 +553,9 @@ function Form({
               audience={reachedLine(
                 types,
                 chosenIds,
-                chosen.filter((c) => c.kind !== "account-type"),
+                chosen
+                  .filter((c) => c.kind !== "account-type")
+                  .map((c) => c.called),
               )}
               sample={preview.sample}
               at={preview.at}

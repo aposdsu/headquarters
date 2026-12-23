@@ -5,6 +5,7 @@ import { requireFeature } from "@/server/features/page";
 import { listInvitations } from "@/server/invitations";
 import { can } from "@/server/permissions/check";
 import { loadStatuses } from "@/server/members/roster";
+import type { LinkFilter } from "@/server/members/table-view";
 import { now } from "@/server/clock";
 import { NoPermission } from "../../settings/frame";
 import { removedTabCount } from "../removed/count";
@@ -12,11 +13,17 @@ import { loadForRequest } from "./load";
 import { OfficerTableView } from "./officer-table";
 
 // Membership's Members tab: the officer table, where officers change member
-// records one at a time or many at once.
+// records one at a time or many at once. Reports' lists of profiles to fix open
+// it on the same people: ?missing=any, ?missing={field id} or ?bounces=1.
 export const instant = false;
-export default async function ManageMembersPage() {
+type Props = { searchParams: Promise<{ missing?: string; bounces?: string }> };
+
+export default async function ManageMembersPage({ searchParams }: Props) {
   await requireFeature("roster");
-  const loaded = await loadForRequest();
+  const [loaded, { missing, bounces }] = await Promise.all([
+    loadForRequest(),
+    searchParams,
+  ]);
   if (!loaded) {
     return (
       <Page title="Membership" width="full">
@@ -34,8 +41,24 @@ export default async function ManageMembersPage() {
       : ([null, []] as const),
     removedTabCount(db, access),
   ]);
+  // A field nobody is asked for any more would list no one.
+  const known =
+    table.missingFields !== null &&
+    (missing === "any" ||
+      table.missingFields.asked.some((f) => f.id === missing));
+  const link: LinkFilter = known
+    ? {
+        missing,
+        notStatus: table.missingFields?.leftOutStatusId ?? undefined,
+      }
+    : {};
+  // Only those who run the roster see whose email bounces here.
+  const onBounces = bounces === "1" && can(access, "manage-the-roster");
   return (
     <OfficerTableView
+      // A link here from Reports starts the filters afresh.
+      key={`${link.missing ?? ""}:${onBounces}`}
+      opensOn={{ link, bounces: onBounces }}
       table={table}
       self={access.memberId}
       canEdit={

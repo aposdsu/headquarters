@@ -15,6 +15,7 @@ import {
 } from "./db/schema.ts";
 import { loadMemberNames, memberName } from "./members/name.ts";
 import { PERMISSIONS } from "./permissions/list.ts";
+import { loadPositionNames } from "./position-names.ts";
 
 // Roles and grants, read for the Permissions pages. The permission check
 // (permissions/check.ts) reads grants on its own; these say what's stored and
@@ -95,7 +96,6 @@ async function grantRows(db: Database, where: SQL): Promise<GrantRow[]> {
       groupId: grants.groupId,
       groupName: groups.name,
       positionId: grants.positionId,
-      positionName: positions.name,
       accountTypeId: grants.accountTypeId,
       accountTypeName: accountTypes.name,
       memberId: grants.memberId,
@@ -107,10 +107,10 @@ async function grantRows(db: Database, where: SQL): Promise<GrantRow[]> {
     .innerJoin(roles, eq(roles.id, grants.roleId))
     .innerJoin(terms, eq(terms.id, grants.termId))
     .leftJoin(groups, eq(groups.id, grants.groupId))
-    .leftJoin(positions, eq(positions.id, grants.positionId))
     .leftJoin(accountTypes, eq(accountTypes.id, grants.accountTypeId))
     .leftJoin(members, eq(members.id, grants.memberId))
     .where(where);
+  const called = await loadPositionNames(db);
   const listed = rows.map((r) => ({
     startsOn: r.startsOn,
     row: {
@@ -119,7 +119,7 @@ async function grantRows(db: Database, where: SQL): Promise<GrantRow[]> {
       roleName: r.roleName,
       termId: r.termId,
       termName: r.termName,
-      holder: holderOf(r),
+      holder: holderOf(r, called),
     },
   }));
   return listed
@@ -132,21 +132,27 @@ async function grantRows(db: Database, where: SQL): Promise<GrantRow[]> {
     .map((l) => l.row);
 }
 
-function holderOf(r: {
-  groupId: string | null;
-  groupName: string | null;
-  positionId: string | null;
-  positionName: string | null;
-  accountTypeId: string | null;
-  accountTypeName: string | null;
-  memberId: string | null;
-  firstName: string | null;
-  preferredFirstName: string | null;
-  lastName: string | null;
-}): Holder {
+function holderOf(
+  r: {
+    groupId: string | null;
+    groupName: string | null;
+    positionId: string | null;
+    accountTypeId: string | null;
+    accountTypeName: string | null;
+    memberId: string | null;
+    firstName: string | null;
+    preferredFirstName: string | null;
+    lastName: string | null;
+  },
+  called: Map<string, string>,
+): Holder {
   if (r.groupId) return { kind: "group", id: r.groupId, name: r.groupName! };
   if (r.positionId) {
-    return { kind: "position", id: r.positionId, name: r.positionName! };
+    return {
+      kind: "position",
+      id: r.positionId,
+      name: called.get(r.positionId)!,
+    };
   }
   if (r.accountTypeId) {
     return {

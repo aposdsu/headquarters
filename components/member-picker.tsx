@@ -48,6 +48,8 @@ import { cn } from "@/lib/utils";
 export type PickableMember = {
   id: string;
   name: string;
+  /** What `PickOne` calls it once chosen, where its second line no longer shows. */
+  called?: string;
   initials: string;
   /** The second line: "Fall 2025 · Active". */
   detail: string;
@@ -793,11 +795,13 @@ export function PickOne({
         {chosen ? (
           <>
             <PickAvatar m={chosen} small />
-            <span className="min-w-0 flex-1 wrap-anywhere">{chosen.name}</span>
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {chosen.called ?? chosen.name}
+            </span>
             <Button
               variant="invisible"
               size="icon"
-              aria-label={`Clear ${chosen.name}`}
+              aria-label={`Clear ${chosen.called ?? chosen.name}`}
               onClick={() => onChange(null)}
               className="size-8 lg:size-6"
             >

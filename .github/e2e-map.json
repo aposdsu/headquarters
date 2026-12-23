@@ -111,6 +111,7 @@
     "member-progress",
     "member-timeline",
     "member-update",
+    "missing-fields",
     "officer-table",
     "people-import",
     "permission-sources",
@@ -172,6 +173,7 @@
   "app/(app)/(shell)/reports": [
     "attendance-report",
     "buttons-and-dialogs",
+    "missing-fields",
     "report-builder",
     "report-builder-signed-out",
     "reports",
@@ -256,7 +258,7 @@
   ],
   "app/(app)/(shell)/settings/chapter/money": ["chapter-settings", "late-fees"],
   "app/(app)/(shell)/settings/chapter/profile-fields": ["profile-fields"],
-  "app/(app)/(shell)/settings/chapter/terms": ["terms"],
+  "app/(app)/(shell)/settings/chapter/terms": ["start-a-term", "terms"],
   "app/(app)/(shell)/settings/google-calendar": [
     "calendar-connection",
     "flash",
@@ -387,5 +389,33 @@
     "people-import",
     "sign-in-email-change",
     "stored-files"
-  ]
+  ],
+  "server/actions/calendar-view.ts": ["events-calendar"],
+  "server/actions/calendars.ts": [
+    "calendar-edit-access",
+    "calendar-settings",
+    "calendar-sharing",
+    "events-calendar",
+    "subscribed-calendars"
+  ],
+  "server/calendars.ts": [
+    "calendar-edit-access",
+    "calendar-settings",
+    "calendar-sharing",
+    "events-calendar",
+    "subscribed-calendars"
+  ],
+  "server/calendar-editors.ts": ["calendar-edit-access"],
+  "server/calendar-period.ts": ["events-calendar"],
+  "server/calendar-sharing.ts": ["calendar-sharing"],
+  "server/calendar-view.ts": ["events-calendar", "subscribed-calendars"],
+  "server/subscribed-calendars.ts": ["subscribed-calendars"],
+  "server/actions/closing.ts": ["closing", "closing-queue"],
+  "server/actions/google-calendar.ts": [
+    "calendar-connection",
+    "calendar-sharing",
+    "member-calendar-copies"
+  ],
+  "server/google/calendar-share.ts": ["calendar-sharing"],
+  "server/closing.ts": ["closing", "closing-queue"]
 }

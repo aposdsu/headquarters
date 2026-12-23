@@ -31,6 +31,12 @@ export type TotalsChoice = "shown" | "hidden";
  */
 export const lastSeen = new Map<TotalsTab, TotalsChoice>();
 
+/**
+ * The tab being opened from another, until it has. The loading screen reads it
+ * here, because it can't wait for the address.
+ */
+export const opening: { tab: string | null } = { tab: null };
+
 const TotalsContext = createContext<{
   hidden: boolean;
   toggle: () => void;
@@ -89,6 +95,8 @@ type Row = {
   strong?: boolean;
   /** Something wrong with them, in red. */
   danger?: boolean;
+  /** The figure is a few words, which wrap beside the name. */
+  words?: boolean;
 };
 
 export function TotalsBox({
@@ -122,10 +130,18 @@ export function TotalsBox({
             key={r.key ?? r.name}
             className="flex justify-between gap-2 border-border-muted px-4 py-2 not-first:border-t"
           >
-            <dt className="min-w-0 break-words text-fg-muted">{r.name}</dt>
+            <dt
+              className={cn(
+                "text-fg-muted",
+                r.words ? "shrink-0" : "min-w-0 break-words",
+              )}
+            >
+              {r.name}
+            </dt>
             <dd
               className={cn(
-                "shrink-0 text-right tabular-nums",
+                "text-right tabular-nums",
+                r.words ? "min-w-0 break-words" : "shrink-0",
                 (r.strong || r.danger) && "font-semibold",
                 r.danger && "text-danger-fg",
               )}
@@ -149,10 +165,13 @@ export function TotalsLayout(props: { boxes: ReactNode; children: ReactNode }) {
 export function TotalsGrid({
   hidden,
   boxes,
+  after,
   children,
 }: {
   hidden: boolean;
   boxes: ReactNode;
+  /** A box under the others on desktop, and under the tab below it. */
+  after?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -160,6 +179,7 @@ export function TotalsGrid({
       className={cn(
         "grid grid-cols-1 items-start gap-4",
         !hidden && "lg:grid-cols-[minmax(0,1fr)_296px] lg:gap-x-6",
+        after && "lg:grid-rows-[auto_1fr]",
       )}
     >
       <aside
@@ -172,7 +192,17 @@ export function TotalsGrid({
       >
         {boxes}
       </aside>
-      <div className="min-w-0 lg:col-start-1 lg:row-start-1">{children}</div>
+      <div
+        className={cn(
+          "min-w-0 lg:col-start-1 lg:row-start-1",
+          after && "lg:row-span-2",
+        )}
+      >
+        {children}
+      </div>
+      {after && (
+        <div className="min-w-0 lg:col-start-2 lg:row-start-2">{after}</div>
+      )}
     </div>
   );
 }

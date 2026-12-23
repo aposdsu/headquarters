@@ -35,6 +35,7 @@ import {
   eventSignUps,
   eventWaitlist,
   featureSwitchAudience,
+  grants,
   groupEmailAudiences,
   groupEmails,
   hiddenChapterCalendars,
@@ -58,9 +59,12 @@ import {
   taskAudiences,
   tasks,
   taskSubmissions,
+  termStartChoices,
+  termStarts,
   verifications,
 } from "../db/schema.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
+import { WEEKLY_EVENTS_KIND } from "../email/weekly-events.ts";
 import { dropFromAlerts } from "../meter-alerts.ts";
 import { deleteUploadsBy } from "../task-uploads.ts";
 import { addressesOf, addressesToStopSharing } from "./addresses.ts";
@@ -233,6 +237,29 @@ async function forgetPicks(tx: Database, memberId: string) {
     .update(tasks)
     .set({ approverMemberId: null })
     .where(eq(tasks.approverMemberId, memberId));
+  // What officers chose about them for a term that hasn't started. One that
+  // has is a record of what was carried over.
+  const theirGrants = tx
+    .select({ id: grants.id })
+    .from(grants)
+    .where(eq(grants.memberId, memberId));
+  await tx
+    .delete(termStartChoices)
+    .where(
+      and(
+        or(
+          eq(termStartChoices.memberId, memberId),
+          inArray(termStartChoices.grantId, theirGrants),
+        ),
+        inArray(
+          termStartChoices.termId,
+          tx
+            .select({ id: termStarts.termId })
+            .from(termStarts)
+            .where(isNull(termStarts.carriedAt)),
+        ),
+      ),
+    );
   await dropFromAlerts(tx, memberId);
 }
 
@@ -326,7 +353,7 @@ async function forgetEmail(tx: Database, member: Leaving, addresses: string[]) {
     .set({ payload: without(outbox.payload, "memberIds", member.id) })
     .where(
       and(
-        eq(outbox.kind, GROUP_EMAIL_KIND),
+        inArray(outbox.kind, [GROUP_EMAIL_KIND, WEEKLY_EVENTS_KIND]),
         holds(outbox.payload, "memberIds", member.id),
       ),
     );

@@ -24,6 +24,7 @@ import { sendNotification } from "@/server/notifications/send.ts";
 import { removeFromChapter } from "@/server/members/removal.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import type { Handler } from "@/server/jobs/outbox.ts";
+import { acceptInvitation } from "../acceptance/accept-invitation.ts";
 import { createTestDb } from "../support/db.ts";
 
 // A job's pushes are outbox rows of their own, carried out by a delivery after
@@ -52,6 +53,7 @@ beforeEach(async () => {
     .insert(members)
     .values(["Ana", "Ben"].map((firstName) => ({ firstName, lastName: "T" })))
     .returning({ id: members.id });
+  for (const member of made) await acceptInvitation(t.db, member);
   [ana, ben] = made.map((m) => m.id) as [string, string];
 });
 afterEach(async () => {

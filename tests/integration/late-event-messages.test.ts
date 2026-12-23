@@ -17,6 +17,7 @@ import { weeklyEventsHandlers } from "@/server/email/weekly-events.ts";
 import { eventReminderHandlers } from "@/server/event-reminders.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
+import { acceptInvitation } from "../acceptance/accept-invitation.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Timed messages can be delivered hours or days late, after an outage. What
@@ -70,6 +71,7 @@ beforeEach(async () => {
     .values({ firstName: "Ana", lastName: "Test", email: "ana@example.com" })
     .returning();
   memberId = ana!.id;
+  await acceptInvitation(t.db, ana!);
   await t.db
     .insert(memberAccountTypes)
     .values({ memberId, termId: term!.id, accountTypeId: type!.id });

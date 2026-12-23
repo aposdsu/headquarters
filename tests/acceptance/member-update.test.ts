@@ -1336,3 +1336,70 @@ describe("The sign-ins of people who can change permissions", () => {
     BIG,
   );
 });
+
+describe("A file that names a deleted account", () => {
+  it(
+    "Confirm a deleted member's row is skipped and nothing about them is written, while a current member's row updates them",
+    async () => {
+      const w = await world();
+      const goes = await w.member({ first: "Ben", last: "Carter" });
+      const stays = await w.member({ first: "Ana", last: "Lopez" });
+      const officer = await w.officer(...MANAGE, DOWNLOAD, STATUS);
+      const [goesId, staysId] = [await w.hqId(goes), await w.hqId(stays)];
+
+      const eraser = await w.officer("delete-an-account", "change-permissions");
+      await w.db
+        .insert(w.s.featureSwitches)
+        .values({ name: "remove-members", state: "everyone" });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+      const members = await load("@root/server/actions/members.ts");
+      const gone = await members.deleteAccount(w.db, eraser, {
+        memberId: goes.id,
+      });
+      expect(gone.ok, JSON.stringify(gone)).toBe(true);
+
+      const cells = (id: string, name: string, email: string) => ({
+        "HQ ID": id,
+        Name: name,
+        Email: email,
+        Phone: "(619) 555-0199",
+        Major: "History",
+        Status: "Test Associate",
+      });
+      const input = w.file(
+        ["HQ ID", "Name", "Email", "Phone", "Major", "Status"],
+        // Not the name they had: the list of skipped rows repeats the file's.
+        cells(goesId, "Former member", "ben.new@example.test"),
+        cells(staysId, stays.name, "ana.new@example.test"),
+      );
+
+      const seen = await w.preview(officer, input);
+      expect(seen.members.map((m: any) => m.memberId)).toEqual([stays.id]);
+      expect(seen.skipped).toEqual([
+        {
+          row: 1,
+          name: "Former member",
+          label: "Account deleted",
+          reason:
+            "This account was deleted, so nothing about it can be changed.",
+        },
+      ]);
+      expect(JSON.stringify(seen.skipped)).not.toContain(goes.name);
+
+      expect((await w.apply(officer, input)).updated).toBe(1);
+
+      expect(await w.record(goes)).toMatchObject({ email: null, phone: null });
+      expect(await w.answer(goes, w.fields.major.id)).toBeUndefined();
+      expect(await w.invitationsOf(goes)).toEqual([]);
+      expect(await w.statusOf(goes)).toBe(w.types.active.id);
+
+      expect(await w.record(stays)).toMatchObject({
+        email: "ana.new@example.test",
+        phone: "(619) 555-0199",
+      });
+      expect(await w.answer(stays, w.fields.major.id)).toBe("History");
+      expect(await w.statusOf(stays)).toBe(w.types.associate.id);
+    },
+    BIG,
+  );
+});

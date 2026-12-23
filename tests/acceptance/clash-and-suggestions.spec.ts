@@ -299,7 +299,8 @@ test("Confirm a clash shows in Month as a mark on the entry and in the popover n
   const me = await connectedMember(
     browser,
     [],
-    [{ title: lab, start: at(20, 15), end: at(20, 17, 20) }],
+    // Starts under 45 minutes after the event, so the two share the width.
+    [{ title: lab, start: at(20, 14, 30), end: at(20, 17, 20) }],
   );
   // A phone's calendar first draws the large-screen layout (entries are
   // buttons) and swaps to the phone layout (entries are links) once the page

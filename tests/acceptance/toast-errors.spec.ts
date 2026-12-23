@@ -99,15 +99,23 @@ async function openManageFiles(page: Page) {
   return { folder, moved, holder, other };
 }
 
-async function moveFile(page: Page, file: string, folder: string) {
+async function moveFile(
+  page: Page,
+  file: string,
+  folder: string,
+  by: "pointer" | "key" = "pointer",
+) {
   await click(moreFor(page, file));
   await click(page.getByRole("menuitem", { name: "Move to…", exact: true }));
   const dialog = page.getByRole("dialog", { name: `Move ${file}` });
   await click(dialog.getByRole("radio", { name: folder }));
-  await click(dialog.getByRole("button", { name: "Move here", exact: true }));
+  const move = dialog.getByRole("button", { name: "Move here", exact: true });
+  if (by === "key") await move.press("Enter");
+  else await click(move);
   await expect(dialog).toBeHidden();
   await expect(entries(page, file)).toHaveCount(0);
-  await expect(undoButton(page)).toBeVisible();
+  // An earlier toast can still be up, with an Undo of its own.
+  await expect(undoButton(page).first()).toBeVisible();
 }
 
 /** Puts focus on a row's menu button: somewhere for a toast to leave it. */
@@ -236,8 +244,9 @@ const settled = (page: Page) =>
   });
 
 /**
- * Holds each toast's own 4 seconds from the next page load on. Returns what ends
- * the ones still counting, so a test decides when they're over.
+ * Holds each toast's own time (4 seconds, or 8 with Undo) from the next page
+ * load on. Returns what ends the ones still counting, so a test decides when
+ * they're over.
  */
 async function holdToastTime(page: Page) {
   type Time = { end: () => void };
@@ -258,8 +267,8 @@ async function holdToastTime(page: Page) {
       after?: number,
       ...args: unknown[]
     ) => {
-      // A little less than 4 seconds is what's left after a pause.
-      if (after === undefined || after <= 3000 || after > 4000)
+      // A little less than the whole time is what's left after a pause.
+      if (after === undefined || after <= 3000 || after > 8000)
         return start(run, after, ...args);
       const id = start(() => {}, 0);
       counting.set(id, () => run(...args));
@@ -444,10 +453,13 @@ test("Confirm Escape closes a stack of error toasts opened from the keyboard", a
   page,
 }, testInfo) => {
   await stackThree(page);
+  const before = page.getByRole("button", { name: "Copy email" });
+  await before.focus();
   await reachByKeyboard(page, dismissOn(toasts(page).first()));
   await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
 
   await page.keyboard.press("Escape");
+  await expect(before, "focus is back where it was").toBeFocused();
   await settled(page);
   await shot(page, testInfo, "stack-closed-with-escape");
   await expect(toasts(page), "closed, not dismissed").toHaveCount(3);
@@ -483,7 +495,7 @@ test("Confirm a toast that leaves by itself stays while keyboard focus is in it,
   await expect(moreFor(page, holder.name)).toBeFocused();
 });
 
-test("Confirm Tab from a stack of error toasts that Escape closed opens it again, so focus is never on a toast that shows no button", async ({
+test("Confirm a stack of error toasts that Escape closed opens again when the keyboard goes back into it, so focus is never on a toast that shows no button", async ({
   page,
 }, testInfo) => {
   await stackThree(page);
@@ -493,6 +505,8 @@ test("Confirm Tab from a stack of error toasts that Escape closed opens it again
   await settled(page);
   expect(await reachable(page), "closed by Escape").toEqual(["full size"]);
 
+  await page.keyboard.press("Alt+KeyT");
+  await expect(dismissOn(toasts(page).first())).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(toasts(page).nth(1), "focus is on the next toast").toBeFocused();
   await settled(page);
@@ -526,4 +540,141 @@ test("Confirm a stack of error toasts the pointer is resting on stays open when 
     ALL_THREE,
   );
   await dismissAll(page);
+});
+
+// --- Alt+T ---------------------------------------------------------------------
+
+const undoOn = (page: Page, file: string) =>
+  toasts(page)
+    .filter({ hasText: file })
+    .getByRole("button", { name: "Undo", exact: true });
+
+/** Two files moved, so two toasts with Undo, which stay until a test ends them. */
+async function twoMoved(page: Page) {
+  await holdToastTime(page);
+  const files = await openManageFiles(page);
+  await moveFile(page, files.moved.name, files.folder.name);
+  await moveFile(page, files.other.name, files.folder.name);
+  await page.mouse.move(0, 0);
+  await expect(toasts(page)).toHaveCount(2);
+  return files;
+}
+
+test("Confirm Alt+T goes to Undo on the newest toast from a text field, typing nothing, and Escape goes back", async ({
+  page,
+}, testInfo) => {
+  const { other } = await twoMoved(page);
+  const search = searchBox(page);
+  await search.focus();
+  await page.keyboard.type("Bud");
+
+  await page.keyboard.press("Alt+KeyT");
+  await expect(undoOn(page, other.name)).toBeFocused();
+  await expect(search).toHaveValue("Bud");
+  await shot(page, testInfo, "alt-t-from-a-field");
+
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("Bud");
+  await expect(toasts(page), "closed, not dismissed").toHaveCount(2);
+});
+
+test("Confirm Enter on the Undo that Alt+T reached undoes it, and with another toast still up focus goes back where it was", async ({
+  page,
+}) => {
+  const { moved, other, holder } = await twoMoved(page);
+  const focused = await focusMenuButton(page, holder.name);
+
+  await page.keyboard.press("Alt+KeyT");
+  await expect(undoOn(page, other.name)).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(entries(page, other.name)).toHaveCount(1);
+  await expect(entries(page, moved.name)).toHaveCount(0);
+  await expect(focused).toBeFocused();
+});
+
+test("Confirm a held Enter on Undo presses nothing else, neither what focus goes back to nor the other toast", async ({
+  page,
+}) => {
+  const { moved, other, holder } = await twoMoved(page);
+  const focused = await focusMenuButton(page, holder.name);
+
+  await page.keyboard.press("Alt+KeyT");
+  await expect(undoOn(page, other.name)).toBeFocused();
+  await page.keyboard.down("Enter");
+  await expect(focused).toBeFocused();
+  // Downs with no up between them are sent as repeats.
+  for (let repeats = 0; repeats < 3; repeats++) {
+    await page.keyboard.down("Enter");
+  }
+  await page.keyboard.up("Enter");
+
+  await expect(entries(page, other.name)).toHaveCount(1);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(focused).toBeFocused();
+  await expect(entries(page, moved.name)).toHaveCount(0);
+  await expect(toasts(page)).toHaveCount(1);
+});
+
+test("Confirm Alt+T passes over a newer toast with no button, to the x of the newest error", async ({
+  page,
+}) => {
+  await stackBehindShort(page);
+  const before = page.getByRole("button", { name: "Copy email" });
+  await before.focus();
+
+  await page.keyboard.press("Alt+KeyT");
+  await expect(dismissOn(toasts(page).nth(1))).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(before).toBeFocused();
+  await expect(toasts(page)).toHaveCount(3);
+});
+
+test("Confirm Alt+T does nothing when no toast has a button", async ({
+  page,
+}) => {
+  await holdToastTime(page);
+  await copyEmail(page, { fails: false });
+  await expect(toasts(page)).toHaveCount(1);
+  const before = page.getByRole("button", { name: "Copy email" });
+  await before.focus();
+
+  await page.keyboard.press("Alt+KeyT");
+  await settled(page);
+  await expect(before).toBeFocused();
+  await expect(toasts(page)).toHaveCount(1);
+});
+
+test("Confirm a toast shows Alt+T beside Undo after a key and not after a click, and says it to screen readers both times", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "A phone has no Alt key to point to.");
+  await holdToastTime(page);
+  const { folder, moved, other } = await openManageFiles(page);
+  const words = "Press Alt+T, then Enter, to undo.";
+  const hint = (file: string) =>
+    toasts(page).filter({ hasText: file }).getByText("Alt+T", { exact: true });
+
+  await moveFile(page, moved.name, folder.name, "key");
+  await page.mouse.move(0, 0);
+  await expect(hint(moved.name)).toBeVisible();
+  const [key, undo] = [
+    (await hint(moved.name).boundingBox())!,
+    (await undoOn(page, moved.name).boundingBox())!,
+  ];
+  expect(key.x, "after the button").toBeGreaterThanOrEqual(
+    undo.x + undo.width - 1,
+  );
+  await expect(toasts(page).filter({ hasText: moved.name })).toContainText(
+    words,
+  );
+  await shot(page, testInfo, "toast-with-the-key");
+  await checkAccessibility(page);
+
+  await moveFile(page, other.name, folder.name);
+  const clicked = toasts(page).filter({ hasText: other.name });
+  await expect(clicked).toContainText(words);
+  await expect(hint(other.name)).toHaveCount(0);
 });

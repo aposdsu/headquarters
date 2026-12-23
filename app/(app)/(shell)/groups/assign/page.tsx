@@ -7,6 +7,7 @@ import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
+import { whoCarriesOn } from "@/server/term-start";
 import { listTerms, termForToday } from "@/server/terms";
 import { heldElsewhere } from "@/server/transitions";
 import { Page } from "../../../_shell/page-frame";
@@ -68,6 +69,7 @@ export default async function AssignPage({ searchParams }: Props) {
           term={{ id: term.id, name: term.name }}
           started={term.startsOn <= day}
           elsewhere={elsewhere}
+          carriesOn={await whoCarriesOn(db, term.id)}
           unlisted={unlisted}
           terms={terms.map((t) => ({ id: t.id, name: t.name }))}
           groups={groups.filter((g) => g.positions.length > 0)}

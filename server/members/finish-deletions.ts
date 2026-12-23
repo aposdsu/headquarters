@@ -6,6 +6,7 @@ import { forgetAuthor } from "../blog/remove.ts";
 import { forgetStoppedDriver } from "../carpools.ts";
 import type { Database } from "../db/index.ts";
 import { members, twoFactors } from "../db/schema.ts";
+import { holdDues } from "../dues.ts";
 import { isDeletedApoonlineId, madeWithThisSecret } from "./apoonline-id.ts";
 import { forgetMember } from "./forget.ts";
 import { memberName, memberNameColumns } from "./name.ts";
@@ -105,6 +106,7 @@ export async function finishDeletions(
         .where(eq(members.id, id))
         .for("update");
       await forgetStoppedDriver(tx, id);
+      await holdDues(tx, id);
       await forgetMember(tx, member!, member!.deletedBy, member!.deletedAt!);
       await forgetAuthor(tx, id, member!.deletedBy);
       await recordAudit(tx, "developer", {

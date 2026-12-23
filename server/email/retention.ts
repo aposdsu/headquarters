@@ -30,14 +30,16 @@ import { TWO_STEP_RESET_KIND } from "./two-step-reset.ts";
 import { WEEKLY_EVENTS_KIND } from "./weekly-events.ts";
 
 // Finished work whose row says who an email was to, or quotes its subject. A
-// group email's holds the ids of everyone it went to; its page only asks
-// whether it's still sending, and one with no row isn't.
+// group email's and the Sunday email's hold the ids of everyone they went to;
+// a group email's page only asks whether it's still sending, and one with no
+// row isn't.
 const EMAIL_WORK = [
   "notification-email",
   "backup-overdue-email",
   "database-hours-alert",
   "usage-alert",
   GROUP_EMAIL_KIND,
+  WEEKLY_EVENTS_KIND,
   INVITE_EMAIL_KIND,
   INVITE_BATCH_KIND,
   RESET_EMAIL_KIND,
@@ -53,12 +55,7 @@ const EMAIL_WORK = [
  * Work that sends emails and holds nobody's details, so it's kept once it's
  * done, but never sent a year late.
  */
-const SENDS_EMAIL = [
-  ...EMAIL_WORK,
-  EVENT_CANCELLED_KIND,
-  EVENT_CHANGED_KIND,
-  WEEKLY_EVENTS_KIND,
-];
+const SENDS_EMAIL = [...EMAIL_WORK, EVENT_CANCELLED_KIND, EVENT_CHANGED_KIND];
 
 const NO_ADDRESS = "old:";
 

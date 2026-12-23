@@ -18,6 +18,7 @@ import { takeRead } from "../links/previews.ts";
 import { readableUrl } from "../links/reader.ts";
 import { memberName } from "../members/name.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { driveFileId, readSignedInAddress } from "./drive.ts";
 import type { FileKind } from "./kinds.ts";
 
@@ -77,7 +78,7 @@ export async function positionAccountsOf(
 ): Promise<{ position: string; account: string }[]> {
   if (positionIds.length === 0) return [];
   const rows = await db
-    .select({ position: positions.name, account: positions.accountEmail })
+    .select({ id: positions.id, account: positions.accountEmail })
     .from(positions)
     .where(
       and(
@@ -86,8 +87,9 @@ export async function positionAccountsOf(
       ),
     )
     .orderBy(positions.name);
+  const called = await loadPositionNames(db);
   return rows.flatMap((r) =>
-    r.account ? [{ position: r.position, account: r.account }] : [],
+    r.account ? [{ position: called.get(r.id)!, account: r.account }] : [],
   );
 }
 

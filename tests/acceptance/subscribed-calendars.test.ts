@@ -32,6 +32,7 @@ import {
 } from "./fake-google-calendar-api.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { readMessage } from "./mail-reading.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -108,7 +109,7 @@ async function world() {
 
   await db.insert(s.chapterSettings).values([
     { name: "calendarEmail", value: HQ_ADDRESS },
-    { name: "sendingEmail", value: "notifications@example.test" },
+    { name: "sendingEmail", value: "sending@example.test" },
   ]);
   const term = await insert(s.terms, {
     name: "Spring 2027",
@@ -127,6 +128,7 @@ async function world() {
       lastName: "Tester",
       email: `${firstName.toLowerCase()}@example.test`,
     });
+    await acceptInvitation(db, m);
     await insert(s.memberAccountTypes, {
       memberId: m.id,
       termId: term.id,

@@ -1,10 +1,11 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import {
   eventChairs,
   eventMinutes,
   events,
+  members,
   notificationChoices,
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
@@ -41,39 +42,36 @@ export async function loadChoices(
   return choices;
 }
 
-/** Whether the member gets this kind of notification over this channel. */
+/**
+ * Whether the member gets this kind of notification over this channel. Nobody
+ * does before they've accepted their invitation: it shows in HQ once they have.
+ */
 export async function wants(
   db: Database,
   memberId: string,
   kind: string,
   channel: Channel,
 ): Promise<boolean> {
-  const setting = settingFor(kind);
-  // A kind with no row can't be turned off.
-  if (!setting) return true;
-  const [row] = await db
-    .select({ enabled: notificationChoices.enabled })
-    .from(notificationChoices)
-    .where(
-      and(
-        eq(notificationChoices.memberId, memberId),
-        eq(notificationChoices.kind, setting.id),
-        eq(notificationChoices.channel, channel),
-      ),
-    );
-  return row?.enabled ?? setting[channel];
+  return (await whoWants(db, [memberId], kind, channel)).has(memberId);
 }
 
-/** Which of these members get this kind over this channel, in one query. */
+/** Which of these members get this kind over this channel. */
 export async function whoWants(
   db: Database,
   memberIds: string[],
   kind: string,
   channel: Channel,
 ): Promise<Set<string>> {
-  const setting = settingFor(kind);
-  if (!setting) return new Set(memberIds);
   if (memberIds.length === 0) return new Set();
+  const joined = (
+    await db
+      .select({ id: members.id })
+      .from(members)
+      .where(and(inArray(members.id, memberIds), isNotNull(members.accountId)))
+  ).map((m) => m.id);
+  const setting = settingFor(kind);
+  // A kind with no row can't be turned off.
+  if (!setting || joined.length === 0) return new Set(joined);
   const rows = await db
     .select({
       memberId: notificationChoices.memberId,
@@ -82,13 +80,13 @@ export async function whoWants(
     .from(notificationChoices)
     .where(
       and(
-        inArray(notificationChoices.memberId, memberIds),
+        inArray(notificationChoices.memberId, joined),
         eq(notificationChoices.kind, setting.id),
         eq(notificationChoices.channel, channel),
       ),
     );
   const chosen = new Map(rows.map((r) => [r.memberId, r.enabled]));
-  return new Set(memberIds.filter((id) => chosen.get(id) ?? setting[channel]));
+  return new Set(joined.filter((id) => chosen.get(id) ?? setting[channel]));
 }
 
 /**
@@ -99,15 +97,23 @@ export async function shownKinds(
   db: Database,
   access: Access,
 ): Promise<SettingKind[]> {
-  const [eventsOn, minutesOn, requirementsOn, subscribedOn, blogOn, duesOn] =
-    await Promise.all([
-      isOn(db, "events", access),
-      isOn(db, "minutes", access),
-      isOn(db, "requirements", access),
-      isOn(db, "subscribed-calendars", access),
-      isOn(db, "blog", access),
-      isOn(db, "dues", access),
-    ]);
+  const [
+    eventsOn,
+    minutesOn,
+    requirementsOn,
+    subscribedOn,
+    blogOn,
+    duesOn,
+    startsTerms,
+  ] = await Promise.all([
+    isOn(db, "events", access),
+    isOn(db, "minutes", access),
+    isOn(db, "requirements", access),
+    isOn(db, "subscribed-calendars", access),
+    isOn(db, "blog", access),
+    isOn(db, "dues", access),
+    isOn(db, "start-a-term", null),
+  ]);
   const featureOn = {
     events: eventsOn,
     minutes: minutesOn && eventsOn,
@@ -115,6 +121,8 @@ export async function shownKinds(
     "subscribed-calendars": subscribedOn,
     blog: blogOn,
     dues: duesOn,
+    // Nothing is sent while it's on for some people only.
+    "start-a-term": startsTerms,
   };
   const runs = eventsOn ? await organisesOrChairs(db, access) : null;
   const linkedMinutes =

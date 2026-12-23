@@ -51,7 +51,10 @@ test("Confirm typing Treasurer or a group's name finds the position or group, an
   await page.goto("/");
   await openSearch(page);
   await type(page, "Treasurer");
-  await expect(result(page, /Treasurer.*Position/)).toBeVisible();
+  // The seeded one only: other tests make positions with "Treasurer" in them.
+  await expect(
+    result(page, /^Treasurer( \([^)]*\))?\s*Position/),
+  ).toBeVisible();
   await type(page, "Service Committee");
   await expect(result(page, /Service Committee.*Group/)).toBeVisible();
   await click(result(page, /Service Committee.*Group/));

@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -115,18 +116,17 @@ export function OrdersTable({
         return;
       }
       setSelected([]);
-      const undo = {
-        label: "Undo",
-        onClick: () =>
+      const undo = withUndo(
+        () =>
           void (to === "paid" ? markNotPaid : markNotPickedUp)({ orderIds }),
-      };
+      );
       if (to === "paid") {
         toast.success(
           rows.length === 1
             ? `Marked paid. ${rows[0]!.memberName} was notified.`
             : // Placeholder copy, not yet worded by the designer.
               `Marked ${rows.length} paid. Each member was notified.`,
-          { action: undo },
+          undo,
         );
       } else {
         toast.success(
@@ -134,7 +134,7 @@ export function OrdersTable({
           rows.length === 1
             ? "Marked picked up."
             : `Marked ${rows.length} picked up.`,
-          { action: undo },
+          undo,
         );
       }
     } catch {

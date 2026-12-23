@@ -1283,3 +1283,47 @@ describe("Saving check-in settings from a page that's out of date", () => {
     expect(await value("withoutSignUp")).not.toBe("true");
   });
 });
+
+describe("A page left open while the account is deleted", () => {
+  it("Confirm a deleted member can't be checked in by hand, alone or with others, while a current member can", async () => {
+    const w = await world();
+    const { id } = (await w.create()).data;
+    const goes = await w.member();
+    const stays = await w.member();
+
+    process.env.BETTER_AUTH_SECRET ??=
+      "test-secret-0123456789-abcdefghijklmnop";
+    process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
+    const eraser = await w.member();
+    await w.insert(w.s.admins, { memberId: eraser.id });
+    await w.insert(w.s.featureSwitches, {
+      name: "remove-members",
+      state: "everyone",
+    });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const members = await load("@root/server/actions/members.ts");
+    const gone = await members.deleteAccount(
+      w.db,
+      { memberId: eraser.id },
+      { memberId: goes.id },
+    );
+    expect(gone.ok, JSON.stringify(gone)).toBe(true);
+    const checkInByHand = (memberIds: string[]) =>
+      w.checkIn.checkInByHand(w.db, w.actor, { eventId: id, memberIds });
+
+    for (const memberIds of [[goes.id], [stays.id, goes.id]]) {
+      expect(await checkInByHand(memberIds)).toEqual({
+        ok: false,
+        error: "not-found",
+      });
+      expect(await w.lib.listCheckIns(w.db, id)).toHaveLength(0);
+    }
+
+    const r = await checkInByHand([stays.id]);
+    expect(r.ok, messages(r)).toBe(true);
+    const rows = await w.lib.listCheckIns(w.db, id);
+    expect(rows.map((x: { memberId: string }) => x.memberId)).toEqual([
+      stays.id,
+    ]);
+  });
+});

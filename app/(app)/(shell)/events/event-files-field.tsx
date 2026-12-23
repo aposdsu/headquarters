@@ -3,6 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { AddFileDialog, type AddedFile } from "@/components/add-file-dialog";
 import { FileRow, FileRows, type FileKind } from "@/components/file-row";
 import { Button } from "@/components/ui/button";
@@ -68,9 +69,10 @@ export function EventFilesField({
       void discardEventFileUpload(file.fileId).catch(() => undefined);
       return;
     }
-    toast("Link removed.", {
-      action: { label: "Undo", onClick: () => update([...rest, file]) },
-    });
+    toast(
+      "Link removed.",
+      withUndo(() => update([...rest, file])),
+    );
   };
 
   const shown = saved.filter((file) => !file.removedOn);

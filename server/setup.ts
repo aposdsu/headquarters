@@ -18,6 +18,8 @@ import {
   type Permission,
 } from "./permissions/list.ts";
 import { setupGaps, type Gap } from "./setup-gaps.ts";
+import { REVIEW_WITHIN, termsComingUp } from "./term-notices.ts";
+import type { NothingToCopy } from "./term-start.ts";
 import { listTerms } from "./terms.ts";
 import {
   includesDay,
@@ -112,7 +114,8 @@ export async function chairRoleId(db: Database): Promise<string | null> {
 /**
  * The group marked as the executive board and the positions chosen as
  * Treasurer and President, each null when none is, or when the chosen one was
- * deleted. A position is only ever the one picked, never found by its title.
+ * deleted. A position is only ever the one picked, never found by its title,
+ * and comes with its group when another has its name.
  */
 export async function leaders(
   db: Database,
@@ -131,7 +134,7 @@ export async function leaders(
   const positions = all.flatMap((g) => g.positions);
   const named = (id: string | undefined) => {
     const found = positions.find((p) => p.id === id);
-    return found ? { id: found.id, name: found.name } : null;
+    return found ? { id: found.id, name: found.called } : null;
   };
   return {
     board: board ? { id: board.id, name: board.name } : null,
@@ -408,6 +411,10 @@ export type TermToReady = {
   gap: Gap;
   /** Positions nobody holds, by name: only in the term today is in. */
   empty: string[];
+  /** It's nearly here, and nobody has reviewed what carries over to it. */
+  unreviewed: boolean;
+  /** Why nothing carries over to it, while its officers can't work. */
+  nothingToCopy: NothingToCopy | null;
 };
 
 /**
@@ -434,15 +441,19 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
   });
   const empty = running
     ? groups.flatMap((g) =>
-        g.positions.filter((p) => !p.holderIds.length).map((p) => p.name),
+        g.positions.filter((p) => !p.holderIds.length).map((p) => p.called),
       )
     : [];
+  const { unreviewed, nothingToCopy } = await termsComingUp(db);
+  const soon = new Set(
+    unreviewed.flatMap((u) => (u.days <= REVIEW_WITHIN ? u.term.id : [])),
+  );
   return terms
     .toSorted((a, b) => a.startsOn.localeCompare(b.startsOn))
     .flatMap((term) => {
       const gap = gaps.find((g) => g.id === term.id && g.soon);
       const unfilled = term.id === running?.id ? empty : [];
-      if (!gap && !unfilled.length) return [];
+      if (!gap && !unfilled.length && !soon.has(term.id)) return [];
       return {
         id: term.id,
         name: term.name,
@@ -456,6 +467,9 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
           missing: [],
         },
         empty: unfilled,
+        unreviewed: soon.has(term.id),
+        // Only while its officers can't work: someone may have set it up.
+        nothingToCopy: (gap && nothingToCopy.get(term.id)) ?? null,
       };
     });
 }

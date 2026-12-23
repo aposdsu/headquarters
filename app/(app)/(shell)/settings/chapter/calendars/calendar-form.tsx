@@ -3,7 +3,13 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { MemberPicker } from "@/components/member-picker";
@@ -46,6 +52,8 @@ type Change = {
   /** Once it's public: events only some people see in HQ, and ones that stay hidden. */
   onlySomeInHq: number;
   stayHidden: number;
+  /** Stands for the events on it, so one added meanwhile is noticed. */
+  events: string;
 };
 type Deleting = {
   eventCount: number;
@@ -155,6 +163,11 @@ export function CalendarForm({
   const [allLosing, setAllLosing] = useState(false);
   /** What the confirmation said wasn't true anymore, so it says it again. */
   const [askedAgain, setAskedAgain] = useState(false);
+  const changedNotice = useRef<HTMLSpanElement>(null);
+  // Each new answer moves focus to the message, once it's on the page.
+  useEffect(() => {
+    if (change && askedAgain) changedNotice.current?.focus();
+  }, [change, askedAgain]);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   /** The delete dialog's details are loading. */
   const [asking, setAsking] = useState(false);
@@ -405,6 +418,13 @@ export function CalendarForm({
 
   const day = (d: Date) => format(new TZDate(d, timeZone), "EEE, MMM d");
   const losing = change?.lose ?? [];
+  const whoLoses = losing.length
+    ? `${plural(losing.length, "member")} can't see it anymore, and its events leave their calendar.${
+        change?.signedUp.length
+          ? ` ${change.signedUp.length} of them ${change.signedUp.length === 1 ? "is" : "are"} signed up for upcoming events on it: they keep their spot and still see those events.`
+          : ""
+      }`
+    : undefined;
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
@@ -579,15 +599,7 @@ export function CalendarForm({
       >
         <DialogContent
           title={`Change who can see ${title}?`}
-          description={
-            losing.length
-              ? `${plural(losing.length, "member")} can't see it anymore, and its events leave their calendar.${
-                  change?.signedUp.length
-                    ? ` ${change.signedUp.length} of them ${change.signedUp.length === 1 ? "is" : "are"} signed up for upcoming events on it: they keep their spot and still see those events.`
-                    : ""
-                }`
-              : undefined
-          }
+          description={askedAgain ? undefined : whoLoses}
           footer={
             <>
               <DialogClose asChild>
@@ -604,11 +616,22 @@ export function CalendarForm({
           }
         >
           {askedAgain && (
-            // The words forms use for this; their place here isn't in the
-            // design yet.
-            <Flash variant="danger" className="mb-3">
-              {CHANGED_MEANWHILE}
-            </Flash>
+            <>
+              <Flash variant="danger" className="mb-4">
+                <span
+                  ref={changedNotice}
+                  tabIndex={-1}
+                  className="block font-semibold"
+                >
+                  {CHANGED_MEANWHILE}
+                </span>
+                <span className="block">
+                  What&apos;s below is the latest. Save again if it still looks
+                  right.
+                </span>
+              </Flash>
+              {whoLoses && <p className="mb-3">{whoLoses}</p>}
+            </>
           )}
           {losing.length > 0 && (
             <ul className="overflow-hidden rounded-md border border-border-default">

@@ -41,7 +41,8 @@ type Row = {
     | "requirements"
     | "subscribed-calendars"
     | "blog"
-    | "dues";
+    | "dues"
+    | "start-a-term";
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
@@ -51,7 +52,8 @@ type Row = {
     | "close-events"
     | "manage-calendars"
     | "publish-blog-posts"
-    | "manage-dues-and-fees";
+    | "manage-dues-and-fees"
+    | "change-chapter-settings";
 };
 
 const ROWS = [
@@ -338,6 +340,19 @@ const ROWS = [
     feature: "events",
     // Also shown to anyone who organises an event.
     permission: "close-events",
+  },
+  {
+    id: "new-term",
+    group: "officers",
+    label: "A new term needs you",
+    detail:
+      "To review before it starts, started without a review, or missing after the last one",
+    push: true,
+    email: true,
+    happenings: ["term-review-due", "term-started-unreviewed", "no-next-term"],
+    about: "new terms that need you",
+    feature: "start-a-term",
+    permission: "change-chapter-settings",
   },
   {
     id: "paid-more-than-owed",

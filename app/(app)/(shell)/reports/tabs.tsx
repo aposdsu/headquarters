@@ -6,14 +6,17 @@ import { cn } from "@/lib/utils";
 export function ReportsTabs({
   current,
   builder,
+  profiles,
   term,
 }: {
-  current: "overview" | "progress" | "custom";
+  current: "overview" | "progress" | "profiles" | "custom";
   /**
    * Whether the report builder is on. Custom reports has its own address then,
    * and Reports opens on Overview; without it, Reports is Custom reports.
    */
   builder: boolean;
+  /** Whether they may see whose profile needs fixing. */
+  profiles: boolean;
   /** The term asked for in the address, which goes with every tab. */
   term?: string;
 }) {
@@ -23,6 +26,9 @@ export function ReportsTabs({
       ? [{ id: "overview", label: "Overview", href: "/reports" }]
       : []),
     { id: "progress", label: "Member progress", href: "/reports/progress" },
+    ...(profiles
+      ? [{ id: "profiles", label: "Profiles", href: "/reports/profiles" }]
+      : []),
     {
       id: "custom",
       label: "Custom reports",

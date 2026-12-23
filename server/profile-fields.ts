@@ -5,13 +5,13 @@ import {
   accountTypes,
   groups,
   members,
-  positions,
   profileAnswers,
   profileFields,
   terms,
 } from "./db/schema.ts";
 import { memberName } from "./members/name.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { loadPositionNames } from "./position-names.ts";
 
 // The fields a profile shows and who may see each answer. Every check here
 // runs on the server: an answer the viewer may not see is left out of what's
@@ -294,7 +294,7 @@ export async function audienceNames(
 ): Promise<Record<string, string>> {
   const some = fields.filter((f) => f.shownTo === "some");
   if (!some.length) return {};
-  const [types, groupRows, positionRows] = await Promise.all([
+  const [types, groupRows, positionNames] = await Promise.all([
     db
       .select({
         id: accountTypes.id,
@@ -307,15 +307,12 @@ export async function audienceNames(
       .select({ id: groups.id, name: groups.name })
       .from(groups)
       .where(isNull(groups.deletedAt)),
-    db
-      .select({ id: positions.id, name: positions.name })
-      .from(positions)
-      .where(isNull(positions.deletedAt)),
+    loadPositionNames(db, { deleted: false }),
   ]);
   const name = new Map([
     ...types.map((t) => [t.id, t.name || t.single] as const),
     ...groupRows.map((g) => [g.id, g.name] as const),
-    ...positionRows.map((p) => [p.id, p.name] as const),
+    ...positionNames,
   ]);
   return Object.fromEntries(
     some.map((f) => {

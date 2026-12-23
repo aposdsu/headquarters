@@ -1,15 +1,19 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
-import { loadGoogleStatus } from "@/server/google/status";
+import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
 import { isGoogleAccount } from "@/server/google/tokens";
+import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../frame";
+import { AccountAddresses } from "./account-addresses";
 import { GoogleConnection, type AccountRow } from "./google-connection";
 
 // Settings › Chapter › Google connection.
@@ -28,7 +32,8 @@ type Props = {
 export default async function GooglePage({ searchParams }: Props) {
   await requireFeature("chapter-setup");
   const db = getDb();
-  if (!(await mayManageGoogle(db, await getRequestAccess()))) {
+  const access = await getRequestAccess();
+  if (!access || !(await mayManageGoogle(db, access))) {
     return <NoPermission />;
   }
   const [status, { timeZone }, query = {}] = await Promise.all([
@@ -61,20 +66,47 @@ export default async function GooglePage({ searchParams }: Props) {
     .email()
     .max(254)
     .safeParse((await cookies()).get(WRONG_ACCOUNT_COOKIE)?.value);
+  const canAddAddress = can(access, "change-chapter-settings");
   return (
-    <GoogleConnection
-      rows={rows}
-      cameBack={
-        query.result === "connected" && account
-          ? { kind: "connected", account, waiting: Number(query.waiting) || 0 }
-          : query.result === "wrong-account" && account && signedInAs.success
-            ? { kind: "wrong-account", account, signedInAs: signedInAs.data }
-            : query.result === "cancelled"
-              ? { kind: "cancelled" }
-              : query.result === "failed"
-                ? { kind: "failed" }
-                : null
-      }
-    />
+    <>
+      <GoogleConnection
+        rows={rows}
+        canAddAddress={canAddAddress}
+        cameBack={
+          query.result === "connected" && account
+            ? {
+                kind: "connected",
+                account,
+                waiting: Number(query.waiting) || 0,
+              }
+            : query.result === "wrong-account" && account && signedInAs.success
+              ? { kind: "wrong-account", account, signedInAs: signedInAs.data }
+              : query.result === "cancelled"
+                ? { kind: "cancelled" }
+                : query.result === "failed"
+                  ? { kind: "failed" }
+                  : null
+        }
+      />
+      {canAddAddress ? (
+        <AccountAddresses
+          accounts={{
+            sending: forForm(status.sending),
+            calendar: forForm(status.calendar),
+            files: forForm(status.files),
+          }}
+        />
+      ) : (
+        <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+          You also need Change chapter settings to change these addresses.
+        </p>
+      )}
+    </>
   );
 }
+
+const forForm = ({ address, connectedAs, state }: AccountStatus) => ({
+  address,
+  connectedAs,
+  state,
+});

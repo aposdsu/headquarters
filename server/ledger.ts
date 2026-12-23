@@ -7,6 +7,7 @@ import {
   positions,
   terms,
 } from "./db/schema.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { termForToday } from "./terms.ts";
 
 // The ledger: money in and out, recorded by hand. Changes go through
@@ -95,6 +96,7 @@ export async function listLedger(
         note: ledgerEntries.note,
         recordedById: ledgerEntries.recordedByMemberId,
         budgetId: ledgerEntries.budgetId,
+        positionId: budgets.positionId,
         budgetName: sql<
           string | null
         >`coalesce(${groups.name}, ${positions.name}, ${budgets.name})`,
@@ -116,9 +118,15 @@ export async function listLedger(
       .from(ledgerEntries)
       .where(where),
   ]);
+  const called = rows.some((r) => r.positionId)
+    ? await loadPositionNames(db)
+    : null;
   const t = totals ?? { count: 0, inCents: 0, outCents: 0 };
   return {
-    entries: rows as LedgerEntry[],
+    entries: rows.map(({ positionId, ...r }) => ({
+      ...r,
+      budgetName: called?.get(positionId ?? "") ?? r.budgetName,
+    })) as LedgerEntry[],
     count: t.count,
     inCents: t.inCents,
     outCents: t.outCents,

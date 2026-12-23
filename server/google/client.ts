@@ -29,14 +29,14 @@ export type GoogleDeps = {
   errors?: ErrorClient;
   env?: Env;
   timeoutMs?: number;
-  /** How often a 429 or 5xx is tried again; none while a page is waiting. */
+  /** How often a "too fast" or 5xx is tried again; none while a page is waiting. */
   retries?: number;
 };
 
 // Fields are set by hand: the scripts that load this file run on plain Node,
 // which can't read `constructor(readonly status: number)`.
 
-/** Google kept answering 429 or 5xx after every retry. */
+/** Google kept answering that HQ was too fast, or 5xx, after every retry. */
 export class GoogleUnavailable extends Error {
   readonly status: number;
   constructor(status: number, retries: number) {
@@ -209,7 +209,8 @@ const TokenAnswer = z.object({ access_token: z.string().min(1) });
 type Answer = { status: number; headers: Headers; json: unknown };
 
 /**
- * One call, retried with growing waits while Google answers 429 or 5xx. The
+ * One call, retried with growing waits while Google answers 5xx or that HQ is
+ * calling too fast (429, or a 403 whose reason says so). The
  * timeout covers reading the answer too, so a stalled body is a timeout.
  */
 async function call(
@@ -243,7 +244,7 @@ async function call(
       throw error;
     }
     if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
-    if (answer.status !== 429 && answer.status < 500) return answer;
+    if (!isTooFast(answer) && answer.status < 500) return answer;
     if (attempt === retries) {
       const error = new GoogleUnavailable(answer.status, retries);
       errors.captureException(error);
@@ -284,6 +285,15 @@ const ErrorAnswer = z.object({
     errors: z.array(z.object({ reason: z.string().optional() })).optional(),
   }),
 });
+
+function isTooFast({ status, json }: Answer): boolean {
+  if (status === 429) return true;
+  const reason = reasonOf(json);
+  return (
+    status === 403 &&
+    (reason === "rateLimitExceeded" || reason === "userRateLimitExceeded")
+  );
+}
 
 function isDailyLimit({ status, json }: Answer): boolean {
   const parsed = ErrorAnswer.safeParse(json);

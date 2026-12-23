@@ -1,22 +1,24 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
-import { refusalOf, toastRefusal } from "@/components/refusal";
+import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import {
   noPermissionsToday,
   outsideToday,
   recordsText,
   termQuestions,
   type TermQuestion,
+  type Carries,
   type TermRecords,
 } from "@/lib/term-changes";
 import { within15s } from "@/lib/utils";
-import { removeTerm, saveTerm } from "../../actions";
+import { readTermRefusal, removeTerm, saveTerm } from "../../actions";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 
@@ -43,6 +45,8 @@ type Agreed = {
   confirmed?: boolean;
   /** The term that stops being current. */
   replaces?: string;
+  /** HQ starting the term as soon as it's saved. */
+  starts?: boolean;
 };
 type Errors = Partial<Record<"name" | "startsOn" | "endsOn", string>>;
 
@@ -66,6 +70,8 @@ export function TermForm({
   canRename,
   canChangeDates,
   usage,
+  reviews = false,
+  carries = null,
 }: {
   term: Term | null;
   /** Every other term. */
@@ -75,6 +81,10 @@ export function TermForm({
   canRename: boolean;
   canChangeDates: boolean;
   usage: TermRecords[];
+  /** A new term that starts later opens the page about what carries over. */
+  reviews?: boolean;
+  /** Whether HQ carries last term over to this one by itself. */
+  carries?: Carries;
 }) {
   const router = useRouter();
   const saved: Fields = {
@@ -88,6 +98,7 @@ export function TermForm({
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   // What saving asks first, one question after the other.
   const [asking, setAsking] = useState<{
     questions: TermQuestion[];
@@ -105,13 +116,20 @@ export function TermForm({
 
   const ask = (questions: TermQuestion[], agreed: Agreed = {}) =>
     setAsking({ questions, at: 0, agreed });
-  const asked = (terms: Term[]) =>
+  const asked = (terms = others, day = today, startsNow = false) =>
     termQuestions({
       saved: term,
       next: { ...fields, name: fields.name.trim() },
-      others: terms,
-      today,
+      others: terms.filter((t) => t.id !== term?.id),
+      today: day,
+      carries,
+      startsNow,
     });
+
+  function refuse(why: string | null) {
+    setRefused(why);
+    window.scrollTo({ top: 0 });
+  }
 
   async function save(agreed: Agreed = {}) {
     setAsking(null);
@@ -132,22 +150,41 @@ export function TermForm({
         }),
       );
       if (result.ok) {
-        toast.success("Saved.");
-        router.push(LIST);
+        const name = fields.name.trim();
+        const { id } = term ?? (result.data as { id: string });
+        // Its page: to review what will carry over, or what just did.
+        const opens =
+          canRename &&
+          (agreed.starts ||
+            (!term &&
+              reviews &&
+              fields.startsOn > today &&
+              others.some((t) => t.startsOn < fields.startsOn)));
+        toast.success(
+          !term && opens
+            ? `Created ${name}.`
+            : agreed.starts
+              ? `Saved. ${name} has started.`
+              : "Saved.",
+        );
+        router.push(opens ? `${LIST}/${id}/start` : LIST);
       } else if (result.error === "invalid-input") {
         const f: Record<string, string[]> = result.fieldErrors;
         if (term && f.confirmed) {
           // The page was open past midnight, or someone else moved the dates.
           ask([outsideToday(term.name)], agreed);
-        } else if ("terms" in result && result.terms) {
-          // Someone else made a term current since the page opened.
-          const now = result.terms.filter((t) => t.id !== term?.id);
+        } else if ("now" in result && result.now) {
+          // It was the night before by the time they saved, say, or someone
+          // else made a term current since the page opened.
+          const { terms, today: day } = result.now;
           ask(
-            asked(now).filter((q) => q.replaces),
+            asked(terms, day, !!f.starts).filter((q) =>
+              f.starts ? q.starts : q.replaces,
+            ),
             agreed,
           );
         } else if (refusalOf(result)) {
-          toastRefusal(result, "");
+          refuse(refusalOf(result));
         } else {
           setChecked(true);
           setErrors({
@@ -160,14 +197,13 @@ export function TermForm({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+      toast.error("Couldn't save. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
-  function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     const found = check(fields);
@@ -180,9 +216,28 @@ export function TermForm({
       document.getElementById(`term-${first}`)?.focus();
       return;
     }
-    const questions = asked(others);
-    if (questions.length) ask(questions);
-    else void save();
+    setRefused(null);
+    const questions = asked();
+    if (!questions.length) return save();
+    // A refusal comes before any question about the dates.
+    const { startsOn, endsOn } = fields;
+    if (term && (startsOn !== term.startsOn || endsOn !== term.endsOn)) {
+      setSaving(true);
+      try {
+        const answer = await within15s(
+          readTermRefusal({ termId: term.id, startsOn, endsOn }),
+          { read: true },
+        );
+        if (!answer.ok) throw new Error(answer.error);
+        if (answer.data) return refuse(answer.data);
+      } catch {
+        toast.error("Couldn't save. Try again.");
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    ask(questions);
   }
 
   async function remove() {
@@ -221,6 +276,7 @@ export function TermForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      <RefusalFlash className="mb-4">{refused}</RefusalFlash>
       <h3 className="mb-4 text-base leading-6 font-semibold">
         {term ? term.name : "New term"}
       </h3>
@@ -357,6 +413,7 @@ export function TermForm({
                       ...asking.agreed,
                       ...(question.takesAway && { confirmed: true }),
                       ...(question.replaces && { replaces: question.replaces }),
+                      ...(question.starts && { starts: true }),
                     };
                     if (at + 1 < questions.length) {
                       setAsking({ questions, at: at + 1, agreed });
@@ -367,7 +424,25 @@ export function TermForm({
                 </Button>
               </>
             }
-          />
+          >
+            {question.unreviewed && (
+              <p>
+                {canRename && term ? (
+                  <>
+                    Nobody has reviewed what carries over.{" "}
+                    <Link
+                      href={`${LIST}/${term.id}/start`}
+                      className="text-link underline"
+                    >
+                      Review it first
+                    </Link>
+                  </>
+                ) : (
+                  "Nobody has reviewed what carries over, so last term's officers carry on."
+                )}
+              </p>
+            )}
+          </DialogContent>
         )}
       </Dialog>
 

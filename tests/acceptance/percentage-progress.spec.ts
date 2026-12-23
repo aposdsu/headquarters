@@ -43,12 +43,14 @@ test("Confirm a member who attended 3 of the first 4 of 12 meetings reads 3 of 1
         exact: true,
       }),
     ).toBeVisible();
-    await expect(main.getByText("Behind", { exact: true })).toBeVisible();
+    // 3 of the 4 held is the required 75%, so they aren't behind.
+    await expect(main.getByText("On pace", { exact: true })).toBeVisible();
+    await expect(main.getByText("Behind", { exact: true })).toHaveCount(0);
     await expect(
       main.getByRole("img", { name: "33%, needs 6 of the 8 left" }),
     ).toBeVisible();
   }
-  await shot(page, testInfo, "percentage-progress-behind");
+  await shot(page, testInfo, "percentage-progress-rows");
 });
 
 test("Confirm a percentage requirement's year, all-time and signed-up figures are counts of meetings, not percentages", async ({
@@ -96,23 +98,23 @@ test("Confirm a member who owes 0% and has attended meetings sees how many, then
   await shot(page, testInfo, "percentage-progress-zero-attended");
 });
 
-test("Confirm a member who needs 2 of the last 3 meetings shows as behind", async ({
+test("Confirm a member under the required percentage of the meetings held so far shows as behind", async ({
   context,
   page,
 }, testInfo) => {
-  const s = await setUpMeetings({ attended: 7, missed: 2, left: 3 });
+  const s = await setUpMeetings({ attended: 6, missed: 3, left: 3 });
   await signIn(context, s.member.email);
   await page.goto("/tasks");
   const main = MAIN(page);
-  await expect(main.getByText(/^7 of 12 attended/)).toBeVisible();
+  await expect(main.getByText(/^6 of 12 attended/)).toBeVisible();
   await expect(
     main.getByRole("link", {
-      name: `2 more to sign up for, ${s.name}`,
+      name: `3 more to sign up for, ${s.name}`,
       exact: true,
     }),
   ).toBeVisible();
   await expect(main.getByText("Behind", { exact: true })).toBeVisible();
-  await shot(page, testInfo, "percentage-progress-behind-2-of-3");
+  await shot(page, testInfo, "percentage-progress-behind");
 });
 
 test("Confirm a member who needs 1 of the last 5 meetings doesn't show as behind", async ({
@@ -195,7 +197,7 @@ test("Confirm the requirement's progress table shows each member's meetings atte
   await expect(row.getByText("Needs 6 of the 8 left")).toBeVisible();
   // The pace label is in the row twice, one column hidden at each width.
   await expect(
-    row.getByText("Behind", { exact: true }).filter({ visible: true }),
+    row.getByText("On pace", { exact: true }).filter({ visible: true }),
   ).toBeVisible();
   await shot(page, testInfo, "percentage-progress-table");
 });
@@ -283,7 +285,7 @@ test("Confirm filtering the progress table by Behind shows everyone the behind c
   page,
 }, testInfo) => {
   // 4 meetings done and 4 left, so 6 are needed. Attending none can't be made
-  // up, 3 means needing 3 of the last 4 (behind), and 4 means needing 2 (not).
+  // up, 2 of the 4 held is under 75% (behind), and 3 of them is 75% (not).
   const s = await setUpMeetings({ missed: 4, left: 4 });
   const db = getDb();
   const done = await db
@@ -309,8 +311,8 @@ test("Confirm filtering the progress table by Behind shows everyone the behind c
     );
     return lastName;
   };
-  const behind = await attending(`Trailing${t}`, 3);
-  const onPace = await attending(`Steady${t}`, 4);
+  const behind = await attending(`Trailing${t}`, 2);
+  const onPace = await attending(`Steady${t}`, 3);
 
   await signIn(context, SEEDED.exec);
   await page.goto(`/requirements/${s.requirementId}`);

@@ -2,8 +2,9 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { stillInHq, type AudienceRow } from "@/server/audience";
 import type { CalendarAudience } from "@/server/calendars";
 import type { Database } from "@/server/db";
-import { accountTypes, groups, positions } from "@/server/db/schema";
+import { accountTypes, groups } from "@/server/db/schema";
 import { loadMemberNames } from "@/server/members/name";
+import { loadPositionNames } from "@/server/position-names";
 
 // Who can see a calendar, in words: "Everyone in the chapter", "Executive
 // board", or the names of what its audience chooses. Anything deleted since is
@@ -49,11 +50,8 @@ async function audienceNames(db: Database, rows: AudienceRow[]) {
       named.set(g.id, g.name);
   }
   if (positionIds.length) {
-    for (const p of await db
-      .select({ id: positions.id, name: positions.name })
-      .from(positions)
-      .where(inArray(positions.id, positionIds)))
-      named.set(p.id, p.name);
+    const called = await loadPositionNames(db);
+    for (const id of positionIds) named.set(id, called.get(id)!);
   }
   for (const [id, m] of await loadMemberNames(db, ids("memberId")))
     named.set(id, m.name);

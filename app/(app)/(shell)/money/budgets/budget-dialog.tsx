@@ -89,7 +89,7 @@ export function BudgetDialog({
   const holderLabel =
     kind === "group"
       ? "The committee’s chair"
-      : `Whoever holds ${budget?.name ?? holder?.name}`;
+      : `Whoever holds ${budget?.name ?? holder?.called ?? holder?.name}`;
   const taken = choices.taken.find(
     (t) =>
       t.termId === f.termId &&
@@ -141,7 +141,6 @@ export function BudgetDialog({
         result = await within15s(
           updateBudget({
             budgetId: budget!.id,
-            name: budget!.name,
             cents: cents as number,
           }),
         );

@@ -1,13 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MemberPicker } from "@/components/member-picker";
-import { RefusalFlash } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { SwitchState } from "@/server/features/store";
@@ -82,6 +82,11 @@ export function SwitchForm({
     message: string;
   } | null>(null);
   const terms = changed?.terms ?? shownTerms;
+  const changedNotice = useRef<HTMLDivElement>(null);
+  // Each new answer moves focus to its message, once it's on the page.
+  useEffect(() => {
+    if (changed?.message) changedNotice.current?.focus();
+  }, [changed]);
   const [ticks, setTicks] = useState<Ticks>({});
 
   const picked = choices.filter((c) => chosen.includes(key(c)));
@@ -252,7 +257,22 @@ export function SwitchForm({
           >
             {asked && terms && (
               <div className="flex flex-col gap-3">
-                <RefusalFlash>{changed?.message ?? null}</RefusalFlash>
+                {changed?.message && (
+                  <Flash
+                    ref={changedNotice}
+                    tabIndex={-1}
+                    variant="danger"
+                    className="focus-inside"
+                  >
+                    <span className="block font-semibold">
+                      {changed.message}
+                    </span>
+                    <span className="block">
+                      What&apos;s below is the latest. Check what&apos;s ticked
+                      before you turn it on.
+                    </span>
+                  </Flash>
+                )}
                 <p>{asked.before}</p>
                 {terms.length > 0 && (
                   <TermsBox

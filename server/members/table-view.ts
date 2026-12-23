@@ -9,7 +9,12 @@ export type Column = {
   label: string;
   type: ColumnType;
   /** For choices and positions, in the order they sort. */
-  options?: { value: string; label: string }[];
+  options?: {
+    value: string;
+    label: string;
+    /** What a cell reads, where that isn't `label`: a position beside its holder is their title. */
+    cell?: string;
+  }[];
   /** The order a select lists the choices in, when it isn't the sort order. */
   editOptions?: { value: string; label: string }[];
   editable: boolean;
@@ -29,6 +34,11 @@ export type TableMember = {
   /** Whether the officer may change this member's email. */
   emailEditable: boolean;
   bounced: boolean;
+  /**
+   * The ids of the fields the chapter asks for that they haven't filled in;
+   * absent when the officer may not see who is missing what.
+   */
+  missing?: string[];
   /** "Mar 12", or null for never. */
   lastSignedIn: string | null;
 };
@@ -43,6 +53,17 @@ export type Filter = {
   rows: { column: string; condition: string; value: string }[];
 };
 
+/**
+ * What a link from Reports narrows the table to, on top of the filters: they
+ * aren't in the filter panel, and a saved filter never holds them.
+ */
+export type LinkFilter = {
+  /** Missing a field the chapter asks for: "any", or that field's id. */
+  missing?: string;
+  /** The status whose fields aren't looked at. */
+  notStatus?: string;
+};
+
 export type OfficerTable = {
   columns: Column[];
   /** By shown name, which is how the Name column sorts. */
@@ -55,6 +76,15 @@ export type OfficerTable = {
   /** The officer's own saved filters, by name. */
   filters: { id: string; name: string; filter: Filter }[];
   termName: string | null;
+  /**
+   * For `LinkFilter`: the fields the chapter asks every member for, and the
+   * status Reports leaves out. Null when the officer may not see who is
+   * missing what.
+   */
+  missingFields: {
+    asked: { id: string; name: string }[];
+    leftOutStatusId: string | null;
+  } | null;
   /** What "Graduate…" needs, or null when it isn't offered. */
   graduation: Graduation | null;
 };
@@ -296,6 +326,18 @@ export function rawValue(m: TableMember, column: string): string {
 const optionLabel = (c: Column, value: string) =>
   c.options?.find((o) => o.value === value)?.label ?? value;
 
+/** What a value picked for a column reads, with a position as its choice says it. */
+export function pickedValue(c: Column, value: string): string {
+  if (c.type === "choice" || c.type === "positions") {
+    return optionLabel(c, value);
+  }
+  if (c.type === "birthday") {
+    const [month, day] = value.split("-").map(Number);
+    return `${MONTHS[month! - 1]} ${day}`;
+  }
+  return value;
+}
+
 /** What a cell reads; "" when empty. */
 export function shownValue(m: TableMember, c: Column): string {
   const raw = rawValue(m, c.id);
@@ -303,17 +345,15 @@ export function shownValue(m: TableMember, c: Column): string {
   if (c.type === "positions") {
     return raw
       .split(",")
-      .map((id) => optionLabel(c, id))
+      .map((id) => {
+        const option = c.options?.find((o) => o.value === id);
+        return option?.cell ?? option?.label ?? id;
+      })
       .sort()
       .join(", ");
   }
-  if (c.type === "choice") return optionLabel(c, raw);
   if (c.type === "instant") return m.lastSignedIn ?? "";
-  if (c.type === "birthday") {
-    const [month, day] = raw.split("-").map(Number);
-    return `${MONTHS[month! - 1]} ${day}`;
-  }
-  return raw;
+  return pickedValue(c, raw);
 }
 
 function sortKey(m: TableMember, c: Column): string | number | null {
@@ -407,6 +447,17 @@ function matchesRow(
     ? raw.slice(0, 10) < value
     : raw.slice(0, 10) > value;
 }
+
+/** Whether a member is among those a link from Reports opened the table on. */
+export const matchesLink = (
+  m: TableMember,
+  { missing, notStatus }: LinkFilter,
+): boolean =>
+  (!missing ||
+    (missing === "any"
+      ? !!m.missing?.length
+      : !!m.missing?.includes(missing))) &&
+  (!notStatus || m.values.status !== notStatus);
 
 /** Whether a member matches the search and every filter. */
 export function matches(

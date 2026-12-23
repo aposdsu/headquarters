@@ -24,11 +24,11 @@ import {
   calendars,
   events,
   groups,
-  positions,
   requirements,
 } from "./db/schema.ts";
 import type { EventDetail } from "./events.ts";
 import { loadMemberNames } from "./members/name.ts";
+import { loadPositionNames } from "./position-names.ts";
 
 // Saving the event form when the event may have changed since it opened. The
 // form says what it showed then, so only what the person changed is saved.
@@ -665,7 +665,6 @@ async function audienceInWords(tx: Database, event: EventDetail) {
     for (const [table, name, ids] of [
       [accountTypes, accountTypes.pluralName, a.accountTypeIds],
       [groups, groups.name, a.groupIds],
-      [positions, positions.name, a.positionIds],
     ] as const) {
       if (!ids.length) continue;
       const rows = await tx
@@ -673,6 +672,10 @@ async function audienceInWords(tx: Database, event: EventDetail) {
         .from(table)
         .where(inArray(table.id, ids));
       found.push(...rows.map((r) => r.name));
+    }
+    if (a.positionIds.length) {
+      const called = await loadPositionNames(tx);
+      found.push(...a.positionIds.flatMap((id) => called.get(id) ?? []));
     }
     return found.join(", ") || nobodyLeft(stored);
   };

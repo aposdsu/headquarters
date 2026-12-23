@@ -12,6 +12,7 @@ import {
 import type { GroupRow } from "./groups.ts";
 import { loadTermAccess, type Access } from "./permissions/check.ts";
 import { PERMISSIONS, type Permission } from "./permissions/list.ts";
+import { whatWillCarry } from "./term-start.ts";
 
 // What the executive board and the Treasurer can't do in a term, once setup is
 // finished. Roles and holders are recorded a term at a time, so a new term
@@ -138,12 +139,26 @@ export async function setupGaps(
         isNull(members.removedAt),
       ),
     );
-  const accessIn = await loadTermAccess(db, termIds, [
-    ...new Set(held.map((h) => h.memberId)),
-  ]);
+  // Who and what will carry over by itself counts as there.
+  const carrying = await whatWillCarry(db, termIds);
+  for (const { to, holders } of carrying) {
+    for (const holder of holders) {
+      const [positionId, memberId] = holder.split(" ") as [string, string];
+      if (positionIds.includes(positionId)) {
+        held.push({ termId: to, positionId, memberId });
+      }
+    }
+  }
+  const accessIn = await loadTermAccess(
+    db,
+    termIds,
+    [...new Set(held.map((h) => h.memberId))],
+    carrying,
+  );
   // What the positions give on their own, for a term with no holders yet.
   const given = await db
     .select({
+      id: grants.id,
       termId: grants.termId,
       groupId: grants.groupId,
       positionId: grants.positionId,
@@ -153,7 +168,7 @@ export async function setupGaps(
     .innerJoin(rolePermissions, eq(rolePermissions.roleId, grants.roleId))
     .where(
       and(
-        inArray(grants.termId, termIds),
+        inArray(grants.termId, [...termIds, ...carrying.map((c) => c.from)]),
         eq(grants.needsApproval, false),
         or(
           inArray(
@@ -180,7 +195,8 @@ export async function setupGaps(
     if (override) return override.effect === "add";
     return given.some(
       (g) =>
-        g.termId === termId &&
+        (g.termId === termId ||
+          carrying.some((c) => c.to === termId && c.grantIds.has(g.id))) &&
         g.permission === permission &&
         (g.positionId === position.id || g.groupId === position.groupId),
     );

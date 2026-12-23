@@ -11,6 +11,7 @@ import { memberName, memberNameColumns } from "../members/name.ts";
 import { wants } from "../notifications/preferences.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { Refusals } from "./refusals.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
 // The email to everyone signed up when an event is cancelled: one outbox row
@@ -36,6 +37,9 @@ type Cancelled = {
 };
 
 type Send = typeof sendEmails;
+
+/** The kind its emails are recorded as. */
+const EMAIL_KIND = "event-cancelled";
 
 /** "Tue, Mar 2" in the chapter's time zone. */
 const dayOf = (at: Date, timeZone: string) =>
@@ -96,7 +100,7 @@ export function eventCancelledEmail(input: {
       : []),
   ].join("\n");
   return {
-    kind: "event-cancelled",
+    kind: EMAIL_KIND,
     to,
     subject,
     text,
@@ -113,7 +117,7 @@ export function eventCancelledEmail(input: {
  * retry after a failure emails only the people not yet reached.
  */
 export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
-  return async ({ payload, step, db }) => {
+  return async ({ payload, step, db, lastTry }) => {
     const { eventIds } = Payload.parse(payload);
     const jobKey = eventCancelledKey(eventIds);
     const { timeZone } = await getChapterSettings(db);
@@ -132,6 +136,7 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
         eventId: eventSignUps.eventId,
         ...memberNameColumns,
         address: members.email,
+        joined: isNotNull(members.accountId).mapWith(Boolean),
       })
       .from(eventSignUps)
       .innerJoin(members, eq(members.id, eventSignUps.memberId))
@@ -152,7 +157,8 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
     for (const row of signedUp) {
       const person = people.get(row.id) ?? {
         name: memberName(row),
-        address: row.address,
+        // Someone who hasn't accepted their invitation sees it in HQ later.
+        address: row.joined ? row.address : null,
         ids: new Set<string>(),
       };
       person.ids.add(row.eventId);
@@ -160,6 +166,7 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
     }
 
     let queued = false;
+    const refusals = new Refusals(db, { kind: EMAIL_KIND, jobKey, lastTry });
     for (const [memberId, person] of people) {
       const mine = dates.filter((d) => person.ids.has(d.id));
       for (const date of mine) {
@@ -188,24 +195,29 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
       ) {
         continue;
       }
-      await step(`email:${memberId}`, () =>
-        send({
-          db,
-          jobKey,
-          emails: [
-            eventCancelledEmail({
-              to: { name: person.name, address },
-              dates: mine,
-              timeZone,
-              cancelledBy,
-              message,
-            }),
-          ],
-        }),
-      );
+      try {
+        await step(`email:${memberId}`, () =>
+          send({
+            db,
+            jobKey,
+            emails: [
+              eventCancelledEmail({
+                to: { name: person.name, address },
+                dates: mine,
+                timeZone,
+                cancelledBy,
+                message,
+              }),
+            ],
+          }),
+        );
+      } catch (error) {
+        await refusals.pass(error);
+      }
     }
     // The pushes are rows of their own, for a delivery after this one.
     if (queued) await deliverSoon();
+    await refusals.finish();
   };
 }
 

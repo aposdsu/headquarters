@@ -598,7 +598,9 @@ test.describe("turning on Start a new term", () => {
   const STOPS =
     "Within a minute, no term starts by itself and no reminders go out.";
   const CHANGED =
-    "The terms have changed since you opened this. Check them again.";
+    "The terms changed while you had this open, so nothing was saved.";
+  const CHECK_AGAIN =
+    "What's below is the latest. Check what's ticked before you turn it on.";
 
   const rows = async (sql: string, values: unknown[] = []) =>
     (await getDb().$client.query(sql, values)).rows as Record<
@@ -846,8 +848,8 @@ test.describe("turning on Start a new term", () => {
     );
 
     await rows(
-      "insert into term_starts (term_id, reviewed_at, reviewed_by_member_id) values ($1, now(), $2)",
-      [SPRING, admin.id],
+      "insert into term_starts (term_id, reviewed_at, reviewed_by_member_id, reviewed_from_term_id) values ($1, now(), $2, $3)",
+      [SPRING, admin.id, FALL],
     );
     ask = await open(page);
     await expect(tick(ask, "Spring 2027")).toBeChecked();
@@ -950,16 +952,84 @@ test.describe("turning on Start a new term", () => {
   }, testInfo) => {
     await signInSwitchAdmin(context);
     const ask = await open(page);
+    await click(tick(ask, "Spring 2027"));
     const later = await addTerm(200);
     await click(ask.getByRole("button", { name: "Turn on for everyone" }));
 
-    await expect(ask.getByRole("alert")).toContainText(CHANGED);
-    await expect(tick(ask, later)).toBeVisible();
-    await expect(tick(ask, "Spring 2027")).toBeVisible();
+    const alert = ask.getByRole("alert");
+    await expect(alert).toContainText(CHANGED);
+    await expect(alert).toContainText(CHECK_AGAIN);
+    // The second sentence is on its own line.
+    await expect(alert).toContainText(
+      /nothing was saved\.\s*\n\s*What's below/,
+      {
+        useInnerText: true,
+      },
+    );
+    await expect(alert).toBeFocused();
+    expect((await alert.boundingBox())!.y).toBeLessThan(
+      (await ask.getByText(FINAL).boundingBox())!.y,
+    );
+    await expect(tick(ask, later)).toBeChecked();
+    await expect(tick(ask, "Spring 2027")).not.toBeChecked();
     expect(await storedState("start-a-term")).toBe("off");
     expect(await startRecords()).toEqual([]);
     await shot(page, testInfo, "start-a-term-terms-changed");
 
     await turnOn(page);
+    expect(await startRecords()).toContainEqual({
+      id: SPRING,
+      because: "chosen",
+    });
+  });
+
+  test("Confirm a term with nothing to carry over yet is ticked like the others, says so, and isn't left alone", async ({
+    page,
+    context,
+  }, testInfo) => {
+    const NOTHING = "Nothing to carry over yet: the term before it was deleted";
+    // The term HQ last started from is gone, and no other one includes today.
+    const before = await rows(
+      "select * from chapter_settings where name = 'lastTerm'",
+    );
+    await rows(
+      `insert into chapter_settings (name, value) values ('lastTerm', gen_random_uuid()::text)
+         on conflict (name) do update set value = excluded.value`,
+    );
+    try {
+      await emptySpring();
+      await fallEnds(addDays(today, -1));
+      await signInSwitchAdmin(context);
+      await page.goto(at("start-a-term"));
+      await expect(box(page, BOX_BEFORE)).toContainText(NOTHING);
+
+      const ask = await open(page);
+      const looks = `${NOTHING}. HQ looks again the evening before ${springDay()}.`;
+      await expect(tick(ask, "Spring 2027")).toBeChecked();
+      await expect(ask).toContainText(looks);
+      await click(tick(ask, "Spring 2027"));
+      await expect(ask).toContainText(byHand());
+      await expect(ask).not.toContainText(looks);
+      await click(tick(ask, "Spring 2027"));
+      await shot(page, testInfo, "start-a-term-nothing-yet");
+      await turnOn(page);
+      expect(await startRecords()).toContainEqual({
+        id: SPRING,
+        because: null,
+      });
+
+      // The next time there's no choice, and it still waits for its night.
+      await click(radio(page, "Off"));
+      await save(page);
+      await click(ask.getByRole("button", { name: "Turn off" }));
+      await expect.poll(() => storedState("start-a-term")).toBe("off");
+      await expect(ask).toBeHidden();
+      await open(page);
+      await expect(ask).toContainText(NOTHING);
+      await expect(ask.getByRole("checkbox")).toHaveCount(0);
+    } finally {
+      await rows("delete from chapter_settings where name = 'lastTerm'");
+      await putBack("chapter_settings", before);
+    }
   });
 });

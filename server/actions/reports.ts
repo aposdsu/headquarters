@@ -24,6 +24,11 @@ import type { Database } from "../db/index.ts";
 import { savedReports, terms } from "../db/schema.ts";
 import { termSlug } from "../dues.ts";
 import { loadMemberDetails } from "../members/details.ts";
+import {
+  loadProfilesToFix,
+  profilesToFixRows,
+  seesProfilesToFix,
+} from "../missing-fields.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { profileViewer } from "../profile-fields.ts";
 import {
@@ -95,6 +100,44 @@ export const downloadMemberDetails = defineAction({
     recordType: "report",
     recordId: "member-details",
     recordName: "Member details",
+  }),
+});
+
+/**
+ * Whose profile is missing a field the chapter asks for, and whose email
+ * bounces: for those who open Reports and may fix the details.
+ */
+export const viewProfilesToFix = defineRead({
+  input: z.object({}),
+  permission: "view-reports",
+  feature: "reports",
+  run: async ({ db, actor }) => {
+    const access = await loadAccess(db, actor.memberId);
+    if (!seesProfilesToFix(access)) throw new Forbidden();
+    return loadProfilesToFix(db, access);
+  },
+});
+
+/** Both lists in one CSV file, on top of seeing them. */
+export const downloadProfilesToFix = defineAction({
+  name: "reports.download-profiles",
+  input: z.object({}),
+  permission: "download-csvs",
+  feature: "reports",
+  run: async ({ tx, actor }) => {
+    const access = await loadAccess(tx, actor.memberId);
+    if (!seesProfilesToFix(access)) throw new Forbidden();
+    const { timeZone } = await getChapterSettings(tx);
+    return {
+      fileName: `profiles-to-fix-${chapterToday(timeZone)}.csv`,
+      csv: toCsv(await profilesToFixRows(tx, access)),
+    };
+  },
+  audit: () => ({
+    summary: "Downloaded the profiles to fix",
+    recordType: "report",
+    recordId: "profiles-to-fix",
+    recordName: "Profiles to fix",
   }),
 });
 

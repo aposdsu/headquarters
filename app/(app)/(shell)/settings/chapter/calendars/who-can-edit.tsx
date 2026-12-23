@@ -3,6 +3,7 @@
 import { Briefcase, KeyRound, Plus, Shield, Users, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import {
   MemberSearch,
   PickerFooter,
@@ -115,13 +116,10 @@ export function WhoCanEdit({
     setSaving(false);
     setRemovingSelf(null);
     if (!saved) return;
-    toast.success("Removed.", {
-      duration: 8000,
-      action: {
-        label: "Undo",
-        onClick: () => void save(editors, left),
-      },
-    });
+    toast.success(
+      "Removed.",
+      withUndo(() => void save(editors, left)),
+    );
   }
 
   /** Removing the only row that reaches them asks first. */
@@ -185,7 +183,9 @@ export function WhoCanEdit({
             )}
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className={cn(TYPE.itemTitle, "truncate")}>{e.name}</span>
+                <span className={cn(TYPE.itemTitle, "min-w-0 break-words")}>
+                  {e.name}
+                </span>
                 {e.madeIt && <StatusLabel>Made it</StatusLabel>}
               </span>
               <span className={cn("block text-fg-muted", TYPE.small)}>

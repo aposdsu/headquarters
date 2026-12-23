@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Info, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 // Flash (shadcn's Alert): a bordered notice on the
@@ -40,6 +40,8 @@ export function Flash({
   action,
   className,
   icon: OwnIcon,
+  ref,
+  tabIndex,
 }: {
   variant: keyof typeof VARIANT;
   /** In place of the variant's icon, as a held spot's clock. */
@@ -47,11 +49,16 @@ export function Flash({
   children: ReactNode;
   action?: ReactNode;
   className?: string;
+  /** With `tabIndex={-1}`, to move focus to it, so all of it is read out. */
+  ref?: Ref<HTMLDivElement>;
+  tabIndex?: number;
 }) {
   const { box, icon, Icon: VariantIcon } = VARIANT[variant];
   const Icon = OwnIcon ?? VariantIcon;
   return (
     <div
+      ref={ref}
+      tabIndex={tabIndex}
       role={variant === "danger" ? "alert" : "status"}
       className={cn(
         "flex flex-wrap items-center gap-2 rounded-md border py-3 pr-4 pl-10",

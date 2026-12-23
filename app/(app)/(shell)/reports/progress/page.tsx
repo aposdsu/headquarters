@@ -4,6 +4,7 @@ import { viewProgressReport } from "@/server/actions/reports";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { isOn } from "@/server/features/check";
+import { seesProfilesToFix } from "@/server/missing-fields";
 import { can } from "@/server/permissions/check";
 import { chapterTypes } from "@/server/requirements";
 import { copyableFields } from "@/server/reports";
@@ -72,6 +73,7 @@ export default async function MemberProgressPage({ searchParams }: Props) {
         <ReportsTabs
           current="progress"
           term={asked}
+          profiles={seesProfilesToFix(access)}
           builder={await isOn(db, "report-builder", access)}
         />
       }

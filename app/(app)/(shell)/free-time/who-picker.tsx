@@ -11,7 +11,14 @@ import type { Audience, Choices } from "@/server/free-time";
 // so a choice can be shared and survives a reload.
 
 type Kind = "accountTypes" | "groups" | "positions";
-type Item = { kind: Kind; id: string; label: string; note?: string };
+type Item = {
+  kind: Kind;
+  id: string;
+  label: string;
+  note?: string;
+  /** What it reads once chosen, where its note isn't shown. */
+  called?: string;
+};
 
 const HEADING: Record<Kind, string> = {
   accountTypes: "Account types",
@@ -53,6 +60,7 @@ export function WhoPicker({
       id: p.id,
       label: p.name,
       note: p.groupName,
+      called: p.called,
     })),
   ];
   const chosen: Record<Kind, string[]> = {
@@ -99,7 +107,7 @@ export function WhoPicker({
               key={`${i.kind}:${i.id}`}
               className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-4.5 font-semibold"
             >
-              {i.label}
+              {i.called ?? i.label}
             </li>
           ))}
         </ul>

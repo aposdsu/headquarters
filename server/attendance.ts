@@ -53,8 +53,9 @@ export const NO_EVENTS: Readonly<Tally> = {
 
 /**
  * Where an attendance target stands: the events needed over the whole term
- * (part of an event rounds up), and whether what's still needed is more than
- * half of those left, or more than all of them.
+ * (part of an event rounds up), whether less than the required percentage of
+ * those done so far was attended, and whether more are needed than are left.
+ * Nobody is behind before any is done.
  */
 export function against(
   percent: number,
@@ -62,11 +63,12 @@ export function against(
 ) {
   // Never -0, which a required 0 would otherwise round to.
   const needed = Math.max(0, Math.ceil((t.total * percent) / 100 - 1e-9));
-  const still = Math.max(0, needed - t.attended);
+  const done = t.total - t.left;
   return {
     needed,
-    behind: still * 2 > t.left,
-    cantMeet: still > t.left,
+    // Whole numbers on both sides, so exactly the percentage is never behind.
+    behind: t.attended * 100 < percent * done,
+    cantMeet: needed - t.attended > t.left,
   };
 }
 

@@ -2,7 +2,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { googleConnections } from "../db/schema.ts";
+import { chapterSettings, googleConnections } from "../db/schema.ts";
+import { ADDRESS_SETTING, sameAddress } from "./connect.ts";
 
 // Refresh tokens for HQ's own Google accounts, encrypted with a key from the
 // environment. Never logged: errors here name
@@ -79,7 +80,9 @@ export async function getGoogleConnection(
 
 /**
  * The account's refresh token, and the stored (encrypted) form that names
- * this connection, or null if it isn't connected or is broken.
+ * this connection, or null if it isn't connected, is broken, or is connected
+ * as another address than the chapter's setting: once the address changes,
+ * nothing more is done as the old account.
  */
 export async function readRefreshToken(
   db: Database,
@@ -87,10 +90,20 @@ export async function readRefreshToken(
   env: Env = process.env,
 ): Promise<{ refreshToken: string; stored: string } | null> {
   const [row] = await db
-    .select()
+    .select({
+      email: googleConnections.email,
+      refreshToken: googleConnections.refreshToken,
+      brokenAt: googleConnections.brokenAt,
+      address: chapterSettings.value,
+    })
     .from(googleConnections)
+    .leftJoin(
+      chapterSettings,
+      eq(chapterSettings.name, ADDRESS_SETTING[account]),
+    )
     .where(eq(googleConnections.account, account));
   if (!row || row.brokenAt) return null;
+  if (row.address && !sameAddress(row.email, row.address)) return null;
   return {
     refreshToken: decrypt(row.refreshToken, key(env)),
     stored: row.refreshToken,

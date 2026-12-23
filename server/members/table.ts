@@ -13,6 +13,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { can, type Access } from "../permissions/check.ts";
 import {
   canSee,
@@ -26,6 +27,7 @@ import {
   loadHolderIds,
   loadOpenStatuses,
 } from "../graduation.ts";
+import { loadMissingFields, seesProfilesToFix } from "../missing-fields.ts";
 import { classStart } from "./pnm-class.ts";
 import { loadRoster, type Roster } from "./roster.ts";
 import { listSavedFilters } from "./saved-filters.ts";
@@ -73,6 +75,7 @@ export async function loadOfficerTable(
     answers,
     held,
     positionRows,
+    called,
     termRows,
     [view],
     positionsOn,
@@ -81,6 +84,7 @@ export async function loadOfficerTable(
     order,
     filtersOn,
     saved,
+    reportsOn,
   ] = await Promise.all([
     db
       .select({
@@ -118,6 +122,7 @@ export async function loadOfficerTable(
       .innerJoin(groups, eq(groups.id, positions.groupId))
       .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
       .orderBy(positions.name),
+    loadPositionNames(db, { deleted: false }),
     db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
     db
       .select()
@@ -129,7 +134,10 @@ export async function loadOfficerTable(
     getGraduationOrder(db),
     isOn(db, "member-filters", access),
     listSavedFilters(db, access),
+    isOn(db, "reports", access),
   ]);
+  const missing =
+    reportsOn && seesProfilesToFix(access) ? await loadMissingFields(db) : null;
 
   const manages = can(access, "manage-the-roster");
   const seesAll = viewer.managesRoster;
@@ -208,7 +216,11 @@ export async function loadOfficerTable(
       id: "position",
       label: "Position",
       type: "positions",
-      options: positionRows.map((p) => ({ value: p.id, label: p.name })),
+      options: positionRows.map((p) => ({
+        value: p.id,
+        label: called.get(p.id) ?? p.name,
+        cell: p.name,
+      })),
       editable:
         manages && positionsOn && can(access, "manage-groups-and-positions"),
     },
@@ -331,6 +343,7 @@ export async function loadOfficerTable(
         ? sendsLinks && m.id !== access.memberId && !givers.has(m.id)
         : corrects && (givesThem || !givers.has(m.id)),
       bounced: seesAll && !!e.bouncedAt,
+      missing: missing?.byMember.get(m.id),
       lastSignedIn: e.lastSignedInAt
         ? formatChapterTime(e.lastSignedInAt, timeZone, "MMM d")
         : null,
@@ -349,6 +362,10 @@ export async function loadOfficerTable(
     rowsPerPage: view?.rowsPerPage ?? "50",
     canSaveFilters: filtersOn && manages,
     filters: filtersOn ? saved : [],
+    missingFields: missing && {
+      asked: missing.asked,
+      leftOutStatusId: missing.leftOutStatusId,
+    },
     termName: roster.term?.name ?? null,
     graduation:
       graduationOn && changesStatus && roster.term

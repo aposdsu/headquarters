@@ -204,7 +204,8 @@ function SentTable({ emails }: { emails: SentRow[] }) {
       <tbody>
         {emails.map((e) => (
           <tr key={e.id} className="border-t border-border-muted align-middle">
-            <td className="w-full px-4 py-2">
+            {/* Below xl, long names wrap so "Delivered" stays in sight. */}
+            <td className="px-4 py-2 xl:w-full">
               <Link
                 href={href(e.id)}
                 className={cn(TYPE.itemTitle, "text-link")}
@@ -217,8 +218,12 @@ function SentTable({ emails }: { emails: SentRow[] }) {
                 </StatusLabel>
               )}
             </td>
-            <td className="px-4 py-2 whitespace-nowrap">{e.to}</td>
-            <td className="px-4 py-2 whitespace-nowrap">
+            <td className="px-4 py-2">
+              <span className="block max-w-64 break-words xl:w-max">
+                {e.to}
+              </span>
+            </td>
+            <td className="px-4 py-2 xl:whitespace-nowrap">
               {e.sentBy && (
                 <span className="flex items-center gap-2">
                   <MemberAvatar initials={e.sentBy.initials} size={24} />

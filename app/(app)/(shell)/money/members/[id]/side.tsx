@@ -18,6 +18,7 @@ export function AccountSide({
   email,
   status,
   profile,
+  deleted,
   today,
   changeable,
   storeCents = 0,
@@ -27,6 +28,8 @@ export function AccountSide({
   status: string | null;
   /** The profile's address, while profiles are switched on. */
   profile: string | null;
+  /** Their account is deleted: what they owe can be settled, and nothing added. */
+  deleted: boolean;
   today: string;
   /** Dues not paid in full, which "Change dues…" can lower. */
   changeable: ChangeableDues[];
@@ -86,10 +89,12 @@ export function AccountSide({
         )}
       </dl>
       <div className="flex flex-wrap gap-2 md:flex-col md:gap-0">
-        <Button className={cn(sideButton)} onClick={() => setAdding(true)}>
-          <Plus aria-hidden />
-          Add fee
-        </Button>
+        {!deleted && (
+          <Button className={cn(sideButton)} onClick={() => setAdding(true)}>
+            <Plus aria-hidden />
+            Add fee
+          </Button>
+        )}
         {changeable.length > 0 && (
           <Button className={cn(sideButton)} onClick={() => setChanging(true)}>
             <Pencil aria-hidden />

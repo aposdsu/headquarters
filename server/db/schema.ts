@@ -3707,7 +3707,14 @@ export const termStarts = pgTable("term_starts", {
   settledAt: timestamp("settled_at", { withTimezone: true }),
   // Null for one HQ carries over. Otherwise it never does, whatever changes.
   leftAloneBecause: text("left_alone_because", {
-    enum: ["under-way", "chosen", "began-while-off", "first"],
+    enum: [
+      "under-way",
+      "chosen",
+      "began-while-off",
+      "first",
+      // The term it was to carry over was deleted first.
+      "source-deleted",
+    ],
   }),
   // The term it was carried over from, once anything has been.
   fromTermId: uuid("from_term_id").references(() => terms.id, {
@@ -3718,6 +3725,10 @@ export const termStarts = pgTable("term_starts", {
     () => members.id,
     { onDelete: "set null" },
   ),
+  // The term it would have been carried over from then.
+  reviewedFromTermId: uuid("reviewed_from_term_id").references(() => terms.id, {
+    onDelete: "set null",
+  }),
   // Requirements follow the current mark, so making the term current early
   // carries them before the rest.
   requirementsCarriedAt: timestamp("requirements_carried_at", {
@@ -3735,12 +3746,17 @@ export const termStarts = pgTable("term_starts", {
   carriedBecause: text("carried_because", {
     enum: ["night-before", "made-current", "created", "dates-changed"],
   }),
+  // How many had each status as it started, since they change afterwards.
+  statusesAtStart:
+    jsonb("statuses_at_start").$type<
+      { id: string; name: string; count: number }[]
+    >(),
 });
 
 /**
- * What an officer chose to carry into a term or leave out, where it differs
- * from what HQ would do. Starting the term writes the rest, so afterwards
- * these are the record of what was carried and what wasn't.
+ * What an officer chose to carry into a term or leave out: every checkbox they
+ * could change, as it stood when they saved. Starting the term replaces them
+ * with what was decided then, so afterwards they're the record of it.
  */
 export const termStartChoices = pgTable(
   "term_start_choices",
@@ -3764,6 +3780,9 @@ export const termStartChoices = pgTable(
       onDelete: "cascade",
     }),
     carry: boolean("carry").notNull(),
+    // How its checkbox started out. Someone who started ticked and has
+    // graduated since isn't carried over; one ticked on purpose is.
+    startedTicked: boolean("started_ticked"),
   },
   (t) => [
     check(
