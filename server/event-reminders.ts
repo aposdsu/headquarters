@@ -1,14 +1,12 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
-import {
-  isEventReminder,
-  reminderTime,
-  type EventReminder,
-} from "../lib/event-reminder.ts";
+import { isEventReminder, reminderTime } from "../lib/event-reminder.ts";
 import { linkKind } from "../lib/locations.ts";
+import { daysBetween } from "../lib/repeat.ts";
 import { dayDate } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { formatChapterTime } from "./chapter-time.ts";
+import { chapterToday, formatChapterTime } from "./chapter-time.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { eventSignUps, events, members } from "./db/schema.ts";
 import { notSuggested } from "./events.ts";
@@ -24,6 +22,7 @@ import { withNotificationsOn } from "./notifications/switch.ts";
 const EVENT_REMINDER_KIND = "event-reminder";
 const SUBJECT_MAX = 200;
 const HOUR = 60 * 60 * 1000;
+const QUARTER_HOUR = HOUR / 4;
 
 const payload = z.object({ eventId: z.uuid() });
 
@@ -77,10 +76,13 @@ export function eventReminderHandlers(): Handlers {
           .select()
           .from(events)
           .where(eq(events.id, eventId));
-        // Cancelled or deleted since, or changed to no reminder: nothing to say.
+        // Cancelled, deleted or started since, or changed to no reminder:
+        // nothing to say.
         if (
           !event ||
           event.cancelledAt ||
+          // Delivered so late that the event has started.
+          event.startsAt <= now() ||
           !isEventReminder(event.reminder) ||
           event.reminder === "none"
         ) {
@@ -104,7 +106,7 @@ export function eventReminderHandlers(): Handlers {
         if (memberIds.length === 0) return false;
 
         const { timeZone } = await getChapterSettings(tx);
-        const wording = reminderWording(event, event.reminder, timeZone);
+        const wording = reminderWording(event, timeZone);
         await sendNotificationToMembers(tx, memberIds, {
           key: jobKey(eventId),
           category: "events",
@@ -123,18 +125,15 @@ export function eventReminderHandlers(): Handlers {
 
 type EventRow = typeof events.$inferSelect;
 
-/** What the reminder says: the sentence, its email's subject, and the email's lines of small type. */
-function reminderWording(
-  event: EventRow,
-  reminder: Exclude<EventReminder, "none">,
-  timeZone: string,
-) {
-  const at = reminderTime(
-    reminder,
-    { starts: event.startsAt, madeAt: event.createdAt },
-    timeZone,
-  );
-  const twoHours = !!at && event.startsAt.getTime() - at.getTime() <= 2 * HOUR;
+/**
+ * What the reminder says: the sentence, its email's subject, and the email's
+ * lines of small type. It counts from now rather than from when it was due,
+ * since a job can be delivered late.
+ */
+function reminderWording(event: EventRow, timeZone: string) {
+  // A job runs at the quarter hour before it's due.
+  const left = event.startsAt.getTime() - now().getTime();
+  const twoHours = !event.allDay && Math.abs(left - 2 * HOUR) < QUARTER_HOUR;
   const time = formatChapterTime(event.startsAt, timeZone, "h:mm a");
   const place = event.locations.find((l) => l.text.trim())?.text.trim();
   const link = place ? linkKind(place) : null;
@@ -148,19 +147,23 @@ function reminderWording(
   const placeText = place ? `, ${where}` : "";
   const title = event.title;
 
+  const date = formatChapterTime(event.startsAt, timeZone, "yyyy-MM-dd");
+  const day = dayDate(date);
+  const days = daysBetween(chapterToday(timeZone), date);
+  // Placeholder copy, not yet worded by the designer, except "tomorrow".
+  const [on, On] =
+    days === 0
+      ? ["today", "Today"]
+      : days === 1
+        ? ["tomorrow", "Tomorrow"]
+        : [`on ${day}`, day];
   // An all-day event has no time of day to give.
-  const sentence =
-    twoHours && !event.allDay
-      ? ` starts at ${time}, in 2 hours${placeText}.`
-      : ` is tomorrow${event.allDay ? "" : ` at ${time}`}${placeText}.`;
-  const subject =
-    twoHours && !event.allDay
-      ? `In 2 hours: ${title}, ${time}`
-      : `Tomorrow: ${title}${event.allDay ? "" : `, ${time}`}`;
-
-  const day = dayDate(
-    formatChapterTime(event.startsAt, timeZone, "yyyy-MM-dd"),
-  );
+  const sentence = twoHours
+    ? ` starts at ${time}, in 2 hours${placeText}.`
+    : ` is ${on}${event.allDay ? "" : ` at ${time}`}${placeText}.`;
+  const subject = twoHours
+    ? `In 2 hours: ${title}, ${time}`
+    : `${On}: ${title}${event.allDay ? "" : `, ${time}`}`;
   const when = event.allDay
     ? `${day}, all day`
     : `${day}, ${time}–${formatChapterTime(event.endsAt, timeZone, "h:mm a")}`;

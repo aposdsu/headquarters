@@ -277,9 +277,14 @@ export function EventsCalendar(props: Props) {
   const [open, setOpen] = useState<{
     id: string;
     anchor: HTMLElement;
+    /** Back from joining its waiting list, so focus goes to its button. */
+    back?: boolean;
   } | null>(null);
   // The full event whose waiting list they're joining from its popover.
-  const [joining, setJoining] = useState<ViewEntry | null>(null);
+  const [joining, setJoining] = useState<{
+    entry: ViewEntry;
+    from: NonNullable<typeof open>;
+  } | null>(null);
 
   // The address has no view: open the one the member used last here.
   useEffect(() => {
@@ -602,22 +607,26 @@ export function EventsCalendar(props: Props) {
         <EventPopover
           entry={opened}
           anchor={open.anchor}
+          back={open.back}
           onClose={() => setOpen(null)}
           onJoin={() => {
-            // The dialog takes the popover's place, and closing it goes back
-            // to the event on the calendar.
+            // The dialog takes the popover's place, and closing it brings the
+            // popover back.
             open.anchor.focus();
             setOpen(null);
-            setJoining(opened);
+            setJoining({ entry: opened, from: open });
           }}
         />
       )}
       {joining && (
         <JoinDialog
-          id={joining.eventId!}
-          place={joining.waitingCount + 1}
+          id={joining.entry.eventId!}
+          place={joining.entry.waitingCount + 1}
           askFirstHint={askFirstHint}
-          onClose={() => setJoining(null)}
+          onClose={() => {
+            setJoining(null);
+            setOpen({ ...joining.from, back: true });
+          }}
         />
       )}
     </div>
@@ -2435,14 +2444,20 @@ const ACTIONS: Record<
   },
 };
 
+const nothingFocused = () =>
+  !document.activeElement || document.activeElement === document.body;
+
 function EventPopover({
   entry,
   anchor,
+  back = false,
   onClose,
   onJoin,
 }: {
   entry: ViewEntry;
   anchor: HTMLElement;
+  /** Opens with focus on its button, back from the waiting list's dialog. */
+  back?: boolean;
   onClose: () => void;
   onJoin: () => void;
 }) {
@@ -2450,8 +2465,22 @@ function EventPopover({
   const router = useRouter();
   const action =
     entry.action && entry.action !== "join" ? ACTIONS[entry.action] : null;
-  const act = () =>
-    action &&
+  const content = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLAnchorElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // Focus lost outside would let the next Tab close the popover.
+  const pressed = useRef(back);
+  useEffect(() => {
+    if (!pressed.current || busy) return;
+    if (nothingFocused() || document.activeElement === content.current) {
+      (button.current ?? title.current)?.focus({ preventScroll: true });
+    }
+  });
+  const act = () => {
+    if (!action) return;
+    // The button can't keep focus while it's busy, and may be replaced.
+    pressed.current = true;
+    content.current?.focus({ preventScroll: true });
     start(async () => {
       let result: ActionResult<unknown> | null = null;
       try {
@@ -2466,6 +2495,7 @@ function EventPopover({
         if (refused) router.refresh();
       } else if (action.done) toast.success(action.done);
     });
+  };
   const status = entry.suggestion
     ? entry.suggestion === "waiting"
       ? "Waiting for approval."
@@ -2491,7 +2521,18 @@ function EventPopover({
       <Popover.Anchor virtualRef={{ current: anchor }} />
       <Popover.Portal>
         <Popover.Content
+          ref={content}
           aria-label={entry.title}
+          onOpenAutoFocus={(e) => {
+            if (!back) return;
+            e.preventDefault();
+            (button.current ?? title.current)?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(e) => {
+            // Opened without a trigger, so back to the event on the calendar.
+            e.preventDefault();
+            if (nothingFocused()) anchor.focus({ preventScroll: true });
+          }}
           sideOffset={4}
           collisionPadding={16}
           className="z-50 flex w-80 flex-col rounded-lg border border-border-default bg-canvas p-4 shadow-overlay dark:bg-canvas-subtle"
@@ -2501,6 +2542,7 @@ function EventPopover({
               <Dot entry={entry} size="size-2.5" />
             </span>
             <Link
+              ref={title}
               href={`/events/${entry.eventId}`}
               className={cn(SECTION_TITLE, "min-w-0 flex-1 hover:underline")}
             >
@@ -2539,13 +2581,11 @@ function EventPopover({
             >
               Open event
             </Link>
-            {action && (
-              <Button busy={busy} onClick={act}>
-                {action.words}
+            {/* One button whatever it does next, so it keeps focus. */}
+            {entry.action && (
+              <Button ref={button} busy={busy} onClick={action ? act : onJoin}>
+                {action ? action.words : "Join waiting list"}
               </Button>
-            )}
-            {entry.action === "join" && (
-              <Button onClick={onJoin}>Join waiting list</Button>
             )}
           </div>
         </Popover.Content>

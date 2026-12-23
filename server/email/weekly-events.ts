@@ -5,7 +5,6 @@ import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
-import type { Database } from "../db/index.ts";
 import { events, members } from "../db/schema.ts";
 import {
   countsTowardProgress,
@@ -69,13 +68,15 @@ export function weeklyEventsHandlers({
     const until = new Date(
       addDays(new TZDate(sendAt, settings.timeZone), 7).getTime(),
     );
+    // Sent late, it leaves out what has already started.
+    const from = new Date(Math.max(sendAt.getTime(), now().getTime()));
     // Events starting from the send to the next Sunday's: each lands in one email.
     const ids = await db
       .select({ id: events.id })
       .from(events)
       .where(
         and(
-          gte(events.startsAt, sendAt),
+          gte(events.startsAt, from),
           lt(events.startsAt, until),
           isNull(events.closedAt),
           countsTowardProgress,
@@ -115,7 +116,7 @@ export function weeklyEventsHandlers({
           (e) =>
             mayJoinEvent(access, e) &&
             (e.signedUpIds.includes(person.id) ||
-              signUpWindow(e, sendAt).state !== "locked"),
+              signUpWindow(e, from).state !== "locked"),
         )
         .map((e) => ({
           event: e,

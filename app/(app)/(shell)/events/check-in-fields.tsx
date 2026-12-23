@@ -111,7 +111,11 @@ export function CheckInFields({
         Members can check in from {from} to {to}. You can check people in by
         hand at any time, even after it closes.
       </p>
-      {typed && <TypedCodeChoice {...typed} />}
+      {typed && (
+        <div id="event-typedCode">
+          <TypedCodeChoice {...typed} />
+        </div>
+      )}
     </section>
   );
 }
