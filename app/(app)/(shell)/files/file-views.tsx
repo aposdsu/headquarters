@@ -645,7 +645,14 @@ function FolderTiles({
           >
             {/* With only the name, the tile is 48px tall. */}
             <span className="-mb-2 flex h-[46px] items-center gap-2 pr-8">
-              <Folder aria-hidden className="size-5 shrink-0 text-fg-muted" />
+              <Folder
+                aria-hidden
+                className={cn(
+                  "size-5 shrink-0 text-fg-muted",
+                  drag &&
+                    "group-focus-within/tile:opacity-0 group-hover/tile:opacity-0",
+                )}
+              />
               <span
                 className={cn(
                   "truncate text-fg-default",
@@ -668,7 +675,11 @@ function FolderTiles({
             <DragHandle
               item={managedFolder(folder)}
               onStart={drag.start}
-              className={cn(TILE_HANDLE, "absolute top-1 left-1")}
+              // In the folder icon's place, which hides meanwhile.
+              className={cn(
+                TILE_HANDLE,
+                "absolute top-[13px] left-3 size-5 bg-transparent",
+              )}
             />
           )}
           <span className="absolute top-0 right-1 flex h-[46px] items-center">
