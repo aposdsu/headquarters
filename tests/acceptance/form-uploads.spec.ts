@@ -23,7 +23,7 @@ import {
   sendAnswers,
   type Question,
 } from "./task-forms-helpers";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { onePagePdf } from "./test-files";
 import { LAST_TERM } from "./roster-helpers";
 
@@ -722,6 +722,63 @@ test("Confirm an uploaded file is still in the form after a reload before sendin
         .filter({ visible: true }),
     ).toBeVisible();
     await shot(page, testInfo, "file not sent");
+  } finally {
+    await tidyUploads(task.id);
+  }
+});
+
+test("Confirm a file uploaded and not sent is still in the form after opening other pages and going Back, and Send answers sends it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { task, question } = await answering(context, page);
+  try {
+    const pick = question
+      .getByRole("button", { name: /^choose (a )?file$/i })
+      .filter({ visible: true });
+    await choose(page, () => click(pick), "kept.pdf");
+    const remove = question.getByRole("button", {
+      name: "Remove kept.pdf",
+      exact: true,
+    });
+    await expect(remove).toBeVisible();
+
+    // By links only: a page load would not leave the form to be gone back to.
+    await page.evaluate(() => {
+      document.documentElement.dataset.sameLoad = "yes";
+    });
+    const passed = [new URL(page.url()).pathname];
+    // The phone's tab bar and the desktop's sidebar both hold these.
+    const nav = page.getByRole("navigation", {
+      name: isPhone(page) ? "Main pages" : "Menu",
+    });
+    for (const name of ["Home", "Events", "What I owe"]) {
+      const link = nav.getByRole("link", { name: new RegExp(`^${name}`) });
+      const href = (await link.getAttribute("href"))!;
+      await click(link);
+      await expect(page).toHaveURL((url) => url.pathname === href);
+      passed.push(href);
+    }
+    for (const path of passed.slice(0, -1).reverse()) {
+      await page.goBack();
+      await expect(page).toHaveURL((url) => url.pathname === path);
+    }
+    await expect(page.locator("html")).toHaveAttribute("data-same-load", "yes");
+
+    await expect(remove).toBeVisible();
+    await page.getByLabel("Full name").fill("Fran Back");
+    await expect(remove).toBeVisible();
+    await shot(page, testInfo, "unsent file after going back");
+
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    const [name, transcript] = task.questions;
+    await expect
+      .poll(async () => (await readSubmissions(task.id))[0]?.answers)
+      .toMatchObject({
+        [name!.id]: "Fran Back",
+        [transcript!.id]: { name: "kept.pdf" },
+      });
   } finally {
     await tidyUploads(task.id);
   }

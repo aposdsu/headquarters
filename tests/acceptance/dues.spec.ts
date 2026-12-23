@@ -2631,13 +2631,13 @@ test("Confirm Remove fee… on a fee with money paid toward it only says why, on
     amount: "6.00",
     memberIds: [jordan.id],
   });
-  const pay = async (memberId: string, amount: string) => {
+  const pay = async (memberId: string, amount: string, feeId = retreatId) => {
     const r = await recordPayment(
       getDb(),
       { memberId: treasurer.id },
       {
         memberId,
-        charge: { kind: "fee", feeId: retreatId },
+        charge: { kind: "fee", feeId },
         amount,
         paidOn: "2026-09-01",
       },
@@ -2648,15 +2648,24 @@ test("Confirm Remove fee… on a fee with money paid toward it only says why, on
     (await query("select cents from member_fees where fee_id = $1", [feeId]))
       .length;
 
+  // A fee whose only payer has since been removed from the chapter.
+  const riley = await makeMember({ firstName: "Riley", lastName: `Gone${t}` });
+  const banner = `Banner fee ${t}`;
+  const bannerId = await arrangeFee(treasurer, {
+    name: banner,
+    amount: "30.00",
+    memberIds: [riley.id, unpaid.id],
+  });
+
   const openRemove = async (fee: string) => {
     await click(page.getByRole("button", { name: `More for ${fee}` }));
     await click(page.getByRole("menuitem", { name: "Remove fee…" }));
   };
   /** The dialog that can't remove it: the reason, and "Close" alone. */
-  const expectRefusal = async (why: string, name: string) => {
-    await openRemove(retreat);
+  const expectRefusal = async (why: string, name: string, fee = retreat) => {
+    await openRemove(fee);
     const refusal = page.getByRole("dialog", {
-      name: `${retreat} can't be removed`,
+      name: `${fee} can't be removed`,
     });
     await expect(refusal.getByText(why, { exact: true })).toBeVisible();
     await expect(refusal.getByText(/won['’]t owe it/)).toHaveCount(0);
@@ -2667,11 +2676,20 @@ test("Confirm Remove fee… on a fee with money paid toward it only says why, on
   };
 
   await pay(hannah.id, "40.00");
+  await pay(riley.id, "10.00", bannerId);
+  await query("update members set removed_at = now() where id = $1", [
+    riley.id,
+  ]);
   await signIn(context, treasurer.email);
   await openMoneyByLinks(page, "Dues and fees");
   await expectRefusal(
     `Hannah Park${t} has paid $40.00 toward it. Remove that payment first.`,
     "fee one member paid toward",
+  );
+  await expectRefusal(
+    `Riley Gone${t} has paid $10.00 toward it. Remove that payment first.`,
+    "fee a removed member paid toward",
+    banner,
   );
 
   await pay(jordan.id, "20.00");
