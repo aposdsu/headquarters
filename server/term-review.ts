@@ -318,7 +318,7 @@ async function loadLayout(db: Database, termId: string) {
       })
       .from(positionHolders)
       .innerJoin(members, eq(members.id, positionHolders.memberId))
-      .where(eq(positionHolders.termId, termId))
+      .where(and(eq(positionHolders.termId, termId), inChapter))
       .orderBy(asc(members.lastName), asc(members.id)),
   ]);
   const byPosition = new Map<string, string[]>();
