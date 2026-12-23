@@ -3640,7 +3640,8 @@ for (const keep of ["Keep this", "Use that"] as const) {
     try {
       const limit = (page: Page) =>
         page
-          .getByLabel("Attendance limit", { exact: true })
+          // The label goes on to "(Optional)"; a row's button only ends with it.
+          .getByLabel(/^Attendance limit/)
           .filter({ visible: true });
       await limit(s.a).fill("20");
       await s.saved(s.a);
