@@ -422,7 +422,13 @@ async function offerWentOut(
   const [push] = await tx
     .select({ done: outbox.doneSteps })
     .from(outbox)
-    .where(eq(outbox.key, `push:${notificationId}`));
+    .where(
+      // A push timed for the morning is queued under its timed job's key.
+      inArray(outbox.key, [
+        `push:${notificationId}`,
+        `job:push:${notificationId}`,
+      ]),
+    );
   return !!push && push.done.length > 0;
 }
 
