@@ -6,7 +6,7 @@ This project is run as an agency. The client is @kingsleyramos. Agents do the wo
 
 The project's commands live in `agency.json` under `commands`. Always run them from there, never invent your own. If a command you need is empty, say so instead of guessing.
 
-Heavy checks (tests, build, end-to-end) run one at a time on each computer (two desktops; specs in `docs/agents/environment.md`), because two at once can run it out of memory. Run them through the agency plugin's `run_checks.py` (`agency:build-ticket` has the command), which waits its turn and records the results with their commit in `.agency/checks.md`. Locally, run only the checks for what changed (`agency:build-ticket` says which); the full suite runs in CI, and QA and the reviewer use CI's results. On Windows, read `docs/agents/windows.md` first.
+Heavy checks (tests, build, end-to-end) run one at a time on each computer (two desktops; specs in `docs/agents/environment.md`), because two at once can run it out of memory. Run them through the agency plugin's `run_checks.py` (`agency:build-ticket` has the command), which waits its turn and records the results with their commit in `.agency/checks.md`. Typechecks and lint go through it too, one at a time in a line of their own: each can hold 2 to 3 GB. To check older browser specs before a landing, run the `launch-check` workflow on its branch instead of a wide run here. Locally, run only the checks for what changed (`agency:build-ticket` says which); the full suite runs in CI, and QA and the reviewer use CI's results. On Windows, read `docs/agents/windows.md` first.
 
 ## Platform
 

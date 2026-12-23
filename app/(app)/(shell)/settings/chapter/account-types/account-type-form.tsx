@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { useAddressCheck } from "@/components/address-check";
 import { Button, buttonClass } from "@/components/ui/button";
 import { refusalOf } from "@/components/refusal";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { builtOnChain, type AccountTypeRow } from "@/server/account-types";
 import type { ActionResult } from "@/server/actions/define";
@@ -92,7 +94,7 @@ export function AccountTypeForm({
     setErrors(found);
     const first = (["name", "pluralName"] as const).find((k) => found[k]);
     if (first) {
-      document.getElementById(first)?.focus();
+      focusField(first);
       return;
     }
     // It changes what the type's members get, so it asks first when there are any.
@@ -120,6 +122,7 @@ export function AccountTypeForm({
   }
 
   const { withCheck, question } = useAddressCheck();
+  const focusRefused = useRefusedField();
 
   async function save() {
     setSaving(true);
@@ -157,7 +160,7 @@ export function AccountTypeForm({
         (k) => next[k],
       );
       setErrors(bad ? next : { form: refusalOf(result) ?? FAILED });
-      if (bad) document.getElementById(bad)?.focus();
+      if (bad) focusRefused(bad);
     } else if (result.error === "not-found" && editing) {
       setErrors({
         form: "This account type, or the one it builds on, was deleted. Go back to the list.",
@@ -308,7 +311,7 @@ export function AccountTypeForm({
 
 const field = (error?: string) =>
   cn(
-    "h-9 w-full rounded-md border bg-canvas px-3 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5",
+    "h-9 w-full max-w-full rounded-md border bg-canvas px-3 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5",
     error ? "border-danger-fg" : "border-border-field",
   );
 

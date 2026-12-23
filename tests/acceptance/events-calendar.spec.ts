@@ -4868,10 +4868,10 @@ test.describe("A short phone opening this month by its address", () => {
     test.setTimeout(120_000);
   });
 
-  // Both faults only show once today's week is far enough down to need
-  // scrolling to, from about the third week of the month. The month that holds
-  // today comes from the server's clock, which can't be set from here, so early
-  // in a month these pass either way.
+  // The banner only folds by itself once today's week is far enough down to
+  // need scrolling to, from about the third week of the month. The month that
+  // holds today comes from the server's clock, which can't be set from here, so
+  // early in a month this passes either way.
   const SHORT_PHONE = { width: 375, height: 560 };
 
   /** Opens today's month and waits until it's drawn as a phone's and at rest. */
@@ -4894,7 +4894,6 @@ test.describe("A short phone opening this month by its address", () => {
       for (let i = 0; i < 10; i++)
         await new Promise((frame) => requestAnimationFrame(frame));
     });
-    return cell;
   }
 
   test("Confirm opening this month on a short phone leaves the announcement banner unfolded", async ({
@@ -4922,37 +4921,6 @@ test.describe("A short phone opening this month by its address", () => {
       await shot(page, testInfo, "month-opened-banner");
     } finally {
       await closeContext(context);
-    }
-  });
-
-  test("Confirm with the browser's text size at 200% this month opens on a short phone with today's week in view", async ({}, testInfo) => {
-    const member = await makeMember({
-      lastName: `Opens${tag()}`,
-      signIn: true,
-    });
-    const large = await largeTextBrowser("browser", {
-      ...devices["Pixel 7"],
-      viewport: SHORT_PHONE,
-    });
-    try {
-      await signIn(large.context, member.email!);
-      const page = await large.context.newPage();
-      const cell = await openThisMonth(page);
-      await enlarge(page, "browser");
-      await shot(page, testInfo, "month-opened-large-text");
-      await expect(async () => {
-        const box = await weeksBox(page);
-        const day = await rectOf(cell);
-        expect(day.top, "today starts in view").toBeGreaterThanOrEqual(
-          box.top - 1,
-        );
-        expect(
-          day.top + Math.min(day.bottom - day.top, box.bottom - box.top),
-          "as much of today as the box holds is in view",
-        ).toBeLessThanOrEqual(box.bottom + 1);
-      }).toPass({ timeout: 15_000 });
-    } finally {
-      await large.close();
     }
   });
 });

@@ -24,6 +24,8 @@ const eslintConfig = defineConfig([
     "design-file/**",
     // Agent sessions' git worktrees: each is its own checkout, linted there.
     ".claude/**",
+    // Packages of their own, linted by their own commands.
+    "workers/**",
   ]),
 ]);
 

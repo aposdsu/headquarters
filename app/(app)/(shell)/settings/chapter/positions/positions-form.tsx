@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
 import { savePositions } from "../../../setup/actions";
@@ -55,7 +56,7 @@ export function PositionsForm({
     if (saving) return;
     setError(chosen.treasurer ? undefined : "Choose a position.");
     if (!chosen.treasurer) {
-      document.getElementById("positionId")?.focus();
+      focusField("positionId");
       return;
     }
     setSaving(true);

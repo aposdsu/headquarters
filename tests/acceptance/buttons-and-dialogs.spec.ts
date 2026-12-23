@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page, Route } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
@@ -940,7 +941,10 @@ test.describe("menus on the Chapter settings lists", () => {
     for (const [path, row] of [
       ["/settings/chapter/menu", null],
       ["/settings/chapter/account-types", "Active"],
-      ["/settings/chapter/blog", "Recap"],
+      // The blog's settings are only there while the blog is.
+      ...(switchOn("blog")
+        ? [["/settings/chapter/blog", "Recap"] as const]
+        : []),
       [PROFILE_FIELDS, field.name],
     ] as const) {
       await page.goto(path);

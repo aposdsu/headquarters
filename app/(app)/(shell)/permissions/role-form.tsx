@@ -9,6 +9,8 @@ import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
 import { Affected, plural } from "../groups/parts";
@@ -80,13 +82,16 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
   const adds = chosen.filter((p) => !role?.permissions.includes(p));
   const takes = (role?.permissions ?? []).filter((p) => !chosen.includes(p));
 
+  const focusRefused = useRefusedField();
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     const found = check(name, chosen);
     setChecked(true);
     setErrors(found);
-    if (found.name || found.permissions) return showFirst(found);
+    const first = firstWrong(found);
+    if (first) return focusField(first);
     if (role && role.grantCount > 0) {
       setRefused(null);
       setConfirming(true);
@@ -120,7 +125,8 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
           permissions: result.fieldErrors.permissions?.[0],
         };
         setErrors(found);
-        showFirst(found);
+        const first = firstWrong(found);
+        if (first) focusRefused(first);
       } else {
         throw new Error(result.error);
       }
@@ -159,7 +165,14 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
             />
           )}
         </Field>
-        <fieldset id="permissions" aria-describedby="permissions-count">
+        <fieldset
+          id="permissions"
+          aria-describedby={
+            errors.permissions
+              ? "permissions-count permissions-error"
+              : "permissions-count"
+          }
+        >
           <legend className="font-semibold">Permissions</legend>
           <p
             id="permissions-count"
@@ -256,13 +269,9 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
   );
 }
 
-/** Takes the member to the first thing that's wrong: the name, or the permissions. */
-function showFirst(errors: Errors) {
-  if (errors.name) document.getElementById("name")?.focus();
-  else if (errors.permissions) {
-    document.getElementById("permissions")?.scrollIntoView({ block: "start" });
-  }
-}
+/** The first field on the form that's wrong. */
+const firstWrong = (errors: Errors) =>
+  (["name", "permissions"] as const).find((k) => errors[k]);
 
 const names = (permissions: string[]) =>
   permissions.map((p) => LABEL.get(p) ?? p).join(", ");

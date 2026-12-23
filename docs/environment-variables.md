@@ -306,7 +306,7 @@ Making a new **client** instead of a new secret changes the ID as well, and all 
 1. Leave the old key in place. Sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. Email, calendars and shared file uploads stop.
 2. In the app, open **Settings › Google connection** and wait until each account shows **Disconnected**. That happens the next time the app tries to use it, so ask for a password reset email, upload a shared file (it will fail, as it should), and change an approved event that's on one of the chapter's calendars. The event only counts while the `google-calendars` switch is on.
 3. Make a new random value, save it in Vercel and in the password manager, and redeploy.
-4. Press **Reconnect** beside each account. Email and calendar changes that were waiting go out.
+4. Press **Reconnect** beside each account. Email and calendar changes that were waiting go out. Leave the calendar account until the app asks Google for what it needs to move events between calendars.
 
 **To make `GOOGLE_API_KEY`:** in the same project, open **APIs & Services › Credentials › Create credentials › API key**. Name it, and under **API restrictions** limit it to the Google Drive API.
 
@@ -459,7 +459,8 @@ Leave PostHog and Google unset. `vercel env pull` can't fill this file, because 
 You may see these in the code. Don't add them to Vercel.
 
 - **Set by the host:** `VERCEL`, `VERCEL_ENV` and the `VERCEL_GIT_` names from Vercel, the `GITHUB_` names from GitHub Actions (except the three `GITHUB_APP_` ones above), and `NODE_ENV`, `NEXT_RUNTIME` and `PORT`.
-- **Test only:** `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `R2_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `NEON_API_URL`, `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR` and the names starting with `E2E_`.
+- **Set by the app's own settings as it's built:** `APP_STAND_IN`, which keeps the made-up messages service out of the live site.
+- **Test only:** `APP_SWITCHES`, `APP_TEST_PAGES`, `GOOGLE_TEST_URL`, `GITHUB_TEST_URL`, `R2_TEST_URL` and `LINK_TEST_ADDRESS`. The live site refuses to start if one of them is set. The tests also set `NEON_API_URL`, `TEST_DATABASE_FOLDER`, `TEST_WORKER_INDEX`, `FAKE_GITHUB_PRIVATE_KEY`, `BOX_COLOR`, `MESSAGES_PORT`, `MESSAGES_STATE` and the names starting with `E2E_`.
 - **Preview only:** `PREVIEW_DATABASE` is the name of the preview's own database, and `OPEN_PULL_REQUESTS` lists the pull requests whose databases to keep. The preview job sets both for each build.
 
 ## Adding or removing a variable

@@ -12,6 +12,7 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { parseDuration } from "@/lib/duration";
+import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
 import { clockOf } from "@/lib/waking-hours";
 import { Affected } from "../../../groups/parts";
@@ -121,7 +122,17 @@ export function EventsForm({
   const [saving, setSaving] = useState(false);
   const [asks, setAsks] = useState<Ask[]>([]);
   const asking = asks[0] ?? null;
+  const focusWrong = useRefusedField();
   const set = (change: Partial<Fields>) => setFields({ ...fields, ...change });
+
+  /** Shows what's wrong, and moves the focus to the first of it. */
+  function show(found: Errors) {
+    setErrors(found);
+    focusWrong(
+      ...(found.hold ? ["hold"] : []),
+      ...(found.waking ? [typos.start ? "waking-start" : "waking-end"] : []),
+    );
+  }
 
   async function save() {
     if (saving) return;
@@ -138,7 +149,7 @@ export function EventsForm({
       if (!result.ok && result.error === "invalid-input") {
         const general = result.fieldErrors[""]?.[0];
         if (general) toast.error(general);
-        setErrors({
+        show({
           hold: result.fieldErrors.holdHours?.[0],
           waking: result.fieldErrors.waking?.[0],
         });
@@ -160,7 +171,7 @@ export function EventsForm({
     event.preventDefault();
     if (saving) return;
     const found = waitingList ? check(fields, typos.start || typos.end) : {};
-    setErrors(found);
+    show(found);
     if (found.hold || found.waking) return;
     const turning = fields.closeNeedsApproval !== kept.closeNeedsApproval;
     const asking: Ask[] = [];
@@ -280,6 +291,12 @@ export function EventsForm({
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <TimePicker
+                      id="waking-start"
+                      describedBy={
+                        errors.waking && typos.start
+                          ? "waking-error"
+                          : undefined
+                      }
                       label="Waking hours start"
                       value={fields.start}
                       onChange={(m) => set({ start: quarter(m) })}
@@ -291,6 +308,12 @@ export function EventsForm({
                     <span className="flex items-center gap-2">
                       to
                       <TimePicker
+                        id="waking-end"
+                        describedBy={
+                          errors.waking && !typos.start
+                            ? "waking-error"
+                            : undefined
+                        }
                         label="Waking hours end"
                         value={fields.end}
                         onChange={(m) => set({ end: quarter(m) })}
