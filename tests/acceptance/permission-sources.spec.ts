@@ -359,28 +359,45 @@ test("Confirm a permission an override takes away is listed only under Taken awa
   }
 });
 
-test("Confirm a member opens Your permissions from the account menu and sees their own permissions and where each comes from", async ({
+test("Confirm a member with no officer permissions opens Your permissions from their profile, not the account menu or the menu page, and sees where each permission comes from", async ({
   context,
   page,
 }, testInfo) => {
   const w = world();
   const person = await makeMember({ lastName: `Own${w.t}`, signIn: true });
   try {
-    const helper = await w.role("Helper", ["edit-all-calendars"]);
-    await w.grant(helper.id, "member_id", person.id);
-
     await signIn(context, person.email);
     await page.goto("/");
     const name = isPhone(page)
       ? new RegExp(`account|${person.lastName}`, "i")
       : new RegExp(person.lastName);
     await click(control(page, name).first());
-    await click(page.getByRole("menuitem", { name: "Your permissions" }));
+    const menu = page.getByRole("menu");
+    await expect(
+      menu.getByRole("menuitem", { name: "Your profile" }),
+    ).toBeVisible();
+    await expect(menu.getByText("Your permissions")).toHaveCount(0);
 
+    await page.goto("/menu");
+    await expect(
+      main(page).getByRole("link", { name: /^Search/ }),
+    ).toBeVisible();
+    await expect(page.getByText("Your permissions")).toHaveCount(0);
+
+    await page.goto("/");
+    await click(control(page, name).first());
+    await click(page.getByRole("menuitem", { name: "Your profile" }));
+    await click(
+      main(page).getByRole("link", { name: "Permissions", exact: true }),
+    );
     await expect(page).toHaveURL(
       new RegExp(`/members/${person.id}/permissions`),
     );
     await expect(title(page, "Your permissions")).toBeVisible();
+
+    const helper = await w.role("Helper", ["edit-all-calendars"]);
+    await w.grant(helper.id, "member_id", person.id);
+    await page.reload();
     await expect(
       main(page).getByText(
         `What you can do in ${TERM}, and where each comes from.`,
@@ -394,13 +411,6 @@ test("Confirm a member opens Your permissions from the account menu and sees the
       ),
     ).toBeVisible();
     await shot(page, testInfo, "your-permissions");
-
-    // Their own profile links there too.
-    await page.goto("/profile");
-    await click(
-      main(page).getByRole("link", { name: "Permissions", exact: true }),
-    );
-    await expect(title(page, "Your permissions")).toBeVisible();
   } finally {
     await w.drop();
   }

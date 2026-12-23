@@ -584,7 +584,7 @@ type ExtraPage = {
 /** Pages outside the menu that Search finds. */
 const SETTINGS_PAGES: readonly ExtraPage[] = [
   {
-    label: "Chapter settings",
+    label: "General",
     href: "/settings/chapter/general",
     icon: "settings",
     where: "Settings › Chapter",
@@ -606,7 +606,7 @@ const ALSO: Readonly<Record<string, readonly string[]>> = {
   "/requirements": ["tasks"],
   "/members/invitations": ["members and invitations", "invitations", "invite"],
   "/settings/account": ["password"],
-  "/settings/chapter/general": ["logo"],
+  "/settings/chapter/general": ["logo", "chapter settings"],
 };
 
 async function findPages(

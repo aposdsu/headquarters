@@ -5,6 +5,7 @@ import { test, expect } from "../support/test";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
+  accountTypes,
   accounts,
   events,
   eventSignUps,
@@ -14,6 +15,7 @@ import {
   outbox,
   positions,
 } from "../../server/db/schema.ts";
+import { seedAccountTypes } from "../../server/db/seed.ts";
 import { offerToDrive, takeSeat } from "../../server/actions/carpools.ts";
 import { createEvent, signUpForEvent } from "../../server/actions/events.ts";
 import { removeMember } from "../../server/actions/members.ts";
@@ -390,6 +392,148 @@ test("Confirm a removed member's profile has Restore for an officer with the per
   await expect(page.getByRole("link", { name: "Edit profile" })).toBeVisible();
   await expect(moreButton(page)).toBeVisible();
 });
+
+/**
+ * Removes a member whose status has since been deleted, as this officer, and
+ * opens the Restore dialog on their profile.
+ */
+async function openLapsedRestore(page: Page, officerEmail: string, t: string) {
+  const status = `Gone status ${t}`;
+  // Made already deleted, so no other spec ever lists it.
+  const [type] = await getDb()
+    .insert(accountTypes)
+    .values({ name: status, deletedAt: new Date() })
+    .returning({ id: accountTypes.id });
+  const target = await makeMember({
+    lastName: `Lapsed${t}`,
+    signIn: true,
+    typeId: type!.id,
+  });
+  const name = `Pat Lapsed${t}`;
+  await signIn(page.context(), officerEmail);
+  await page.goto(profile(target.id));
+  const d = await openRemoveDialog(page);
+  await click(d.getByRole("button", { name: "Remove from chapter" }));
+  await expect(page.getByText(`Removed. ${name} can't sign in.`)).toBeVisible();
+
+  await page.goto(profile(target.id));
+  await click(page.getByRole("button", { name: "Restore…" }));
+  const r = dialog(page);
+  await expect(
+    r.getByRole("heading", { name: `Restore ${name}?` }),
+  ).toBeVisible();
+  return {
+    status,
+    typeId: type!.id,
+    target,
+    name,
+    dialog: r,
+    restore: r.getByRole("button", { name: "Restore", exact: true }),
+    select: r.getByRole("combobox", { name: /^Status/ }),
+  };
+}
+
+/** A remover who may also choose a status for someone coming back. */
+async function makeStatusRemover(t: string) {
+  const officer = await makeRemover(t);
+  await grantOnly(officer.id, "change-a-members-status");
+  return officer;
+}
+
+const thisTermStatus = async (memberId: string) =>
+  (
+    await getDb().$client.query(
+      "select account_type_id from member_account_types where member_id = $1 and term_id = $2",
+      [memberId, THIS_TERM],
+    )
+  ).rows;
+
+/** Someone else restores them while the dialog is open. */
+const restoredElsewhere = (memberId: string) =>
+  getDb().$client.query(
+    "update members set removed_at = null, removed_by_member_id = null where id = $1",
+    [memberId],
+  );
+
+test("Confirm restoring a member whose status was deleted asks for another one in the same dialog", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeStatusRemover(t);
+  const lapsed = await openLapsedRestore(page, officer.email, t);
+  const { select, restore, name } = lapsed;
+  await expect(select).toHaveCount(0);
+  await click(restore);
+  await expect(
+    lapsed.dialog.getByText(
+      `Their status, ${lapsed.status}, was deleted. Choose another one.`,
+    ),
+  ).toBeVisible();
+  await expect(select.locator("option").first()).toHaveText("Choose a status");
+  await expect(
+    select.locator("option", { hasText: lapsed.status }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "restore-choose-status");
+
+  await select.selectOption({ label: "Active" });
+  await click(restore);
+  await expect(
+    page.getByText(`Restored. ${name} can sign in again.`),
+  ).toBeVisible();
+  expect(await thisTermStatus(lapsed.target.id)).toEqual([
+    { account_type_id: seedAccountTypes.active.id },
+  ]);
+});
+
+test("Confirm an officer who can't change a member's status is told who can restore someone whose status was deleted", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeRemover(t);
+  const lapsed = await openLapsedRestore(page, officer.email, t);
+  await click(lapsed.restore);
+  await expect(lapsed.dialog.getByRole("alert")).toContainText(
+    "Their old status was deleted. Someone who can change a member's status can restore them.",
+  );
+  await expect(lapsed.select).toHaveCount(0);
+  await expect(lapsed.dialog).toBeVisible();
+  await expect(page.getByText(/Restored\. /)).toHaveCount(0);
+  await shot(page, testInfo, "restore-needs-status-permission");
+  expect(await thisTermStatus(lapsed.target.id)).toEqual([
+    { account_type_id: lapsed.typeId },
+  ]);
+});
+
+for (const choose of [false, true]) {
+  const what = choose
+    ? "says so, and that the chosen status wasn't saved"
+    : "says they had already been restored";
+  test(`Confirm restoring someone restored in the meantime ${what}`, async ({
+    page,
+  }) => {
+    const t = tag();
+    const officer = await makeStatusRemover(t);
+    const lapsed = await openLapsedRestore(page, officer.email, t);
+    if (choose) {
+      await click(lapsed.restore);
+      await lapsed.select.selectOption({ label: "Active" });
+    }
+    await restoredElsewhere(lapsed.target.id);
+    await click(lapsed.restore);
+    await expect(
+      page.getByText(
+        choose
+          ? `${lapsed.name} had already been restored, so the status you chose wasn't saved.`
+          : `${lapsed.name} had already been restored.`,
+      ),
+    ).toBeVisible();
+    await expect(lapsed.dialog).toBeHidden();
+    await expect(page.getByText(/Restored\. /)).toHaveCount(0);
+    expect(await thisTermStatus(lapsed.target.id)).toEqual([
+      { account_type_id: lapsed.typeId },
+    ]);
+  });
+}
 
 test("Confirm removing the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({
   context,

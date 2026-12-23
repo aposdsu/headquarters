@@ -85,7 +85,7 @@ export function DeleteAccountTypeDialog({
                   href={rosterTab(type.id)}
                   className="mr-auto self-center text-link"
                 >
-                  See them on the roster
+                  See them in Members
                 </Link>
               )}
               <DialogClose asChild>

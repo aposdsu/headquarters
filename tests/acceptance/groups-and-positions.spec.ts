@@ -2,7 +2,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { shortDate } from "../../lib/term-dates.ts";
-import { seedTerms } from "../../server/db/seed.ts";
+import { seedGroups, seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -927,6 +927,153 @@ test("Confirm Assign positions asks before an unsaved choice is left behind by c
     [id],
   );
   expect(rows).toEqual([]);
+  await deleteGroup(page, url);
+});
+
+const saveQuestion = (page: Page) =>
+  page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .filter({ hasText: "Save positions?" });
+
+test("Confirm taking people off positions this term asks before saving, saying who comes off and who stops being an officer, and cancelling saves nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const { $client } = getDb();
+  const t = tag();
+  const [plain, officer, stays] = [
+    await makeMember({ lastName: `Pl${t}`, signIn: true }),
+    await makeMember({ lastName: `Of${t}`, signIn: true }),
+    await makeMember({ lastName: `St${t}`, signIn: true }),
+  ];
+  const position = `Usher ${t}`;
+  const [envoy, herald] = [`Envoy ${t}`, `Herald ${t}`];
+  const url = await groupWith(page, `Off ${t}`, [position]);
+  const id = await positionId(position);
+  const board: string[] = [];
+  try {
+    // Two positions of this test's own in the executive board, taken away
+    // again however the test ends.
+    for (const name of [envoy, herald]) {
+      const { rows } = await $client.query(
+        "insert into positions (group_id, name) values ($1, $2) returning id",
+        [seedGroups.executiveBoard.id, name],
+      );
+      board.push(rows[0].id as string);
+    }
+    for (const [held, member] of [
+      [id, plain],
+      [board[0], officer],
+      [board[0], stays],
+      [board[1], stays],
+    ] as const) {
+      await $client.query(
+        "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+        [held, member.id, THIS_TERM],
+      );
+    }
+    const holds = async () =>
+      (
+        await $client.query(
+          "select 1 from position_holders where position_id = any($1)",
+          [[id, ...board]],
+        )
+      ).rows.length;
+    const chip = (lastName: string) =>
+      main(page).getByRole("button", { name: `Remove Pat ${lastName}` });
+
+    await page.goto("/groups/assign");
+    await click(chip(plain.lastName));
+    await click(chip(officer.lastName));
+    // Picking someone already chosen takes them off: they keep the other one.
+    await pick(page, herald, stays.lastName);
+    await expect(chip(stays.lastName)).toHaveCount(1);
+    await click(page.getByRole("button", { name: "Save positions" }));
+
+    const confirm = saveQuestion(page);
+    await expect(confirm).toContainText(
+      "They lose what the position gives them now, and their profile no longer shows they held it in Fall 2026.",
+    );
+    const rows = confirm.getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    const off = (lastName: string, from: string) =>
+      rows.filter({ hasText: `Pat ${lastName} comes off ${from}` });
+    await expect(off(officer.lastName, envoy)).toContainText(
+      "Stops being an officer",
+    );
+    for (const row of [
+      off(plain.lastName, position),
+      off(stays.lastName, herald),
+    ]) {
+      await expect(row).toBeVisible();
+      await expect(row).not.toContainText("Stops being an officer");
+    }
+    await shot(page, testInfo, "save-positions-question");
+
+    await click(confirm.getByRole("button", { name: "Cancel" }));
+    await expect(confirm).toBeHidden();
+    await expect(chip(plain.lastName)).toHaveCount(0);
+    await expect(chip(officer.lastName)).toHaveCount(0);
+    expect(await holds()).toBe(4);
+
+    await click(page.getByRole("button", { name: "Save positions" }));
+    await click(confirm.getByRole("button", { name: "Save positions" }));
+    await expect(page.getByText("Saved.")).toBeVisible();
+    expect(await holds()).toBe(1);
+  } finally {
+    await $client.query(
+      "delete from position_holders where position_id = any($1)",
+      [board],
+    );
+    await $client.query("delete from positions where id = any($1)", [board]);
+  }
+  await deleteGroup(page, url);
+});
+
+test("Confirm Assign positions saves without asking when people are only added, or only another term changes", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const [next, added] = [
+    await makeMember({ lastName: `Nx${t}`, signIn: true }),
+    await makeMember({ lastName: `Ad${t}`, signIn: true }),
+  ];
+  const position = `Porter ${t}`;
+  const url = await groupWith(page, `Quiet ${t}`, [position]);
+  const id = await positionId(position);
+  const { $client } = getDb();
+  await $client.query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+    [id, next.id, seedTerms.spring2027.id],
+  );
+  const holders = async () =>
+    (
+      await $client.query(
+        "select member_id from position_holders where position_id = $1",
+        [id],
+      )
+    ).rows.map((r) => (r as { member_id: string }).member_id);
+  const save = async () => {
+    await click(page.getByRole("button", { name: "Save positions" }));
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(saveQuestion(page)).toHaveCount(0);
+  };
+
+  await page.goto(`/groups/assign?term=${seedTerms.spring2027.id}`);
+  await click(
+    main(page).getByRole("button", { name: `Remove Pat ${next.lastName}` }),
+  );
+  await save();
+  expect(await holders()).toEqual([]);
+
+  await page.goto("/groups/assign");
+  await pick(page, position, added.lastName);
+  await save();
+  expect(await holders()).toEqual([added.id]);
   await deleteGroup(page, url);
 });
 

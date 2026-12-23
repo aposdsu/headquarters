@@ -94,8 +94,7 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
       return (
         <p className={cn("text-attention-fg", TYPE.small)}>
           HQ&apos;s files account isn&apos;t connected, so uploads to shared
-          files are off. An admin connects it in Chapter settings › Google
-          connection.
+          files are off. An admin connects it in Settings › Google connection.
         </p>
       );
     case "wrong-account":
@@ -105,8 +104,7 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
         >
           HQ&apos;s files account is connected as {setup.connectedAs}, not{" "}
           {setup.address}, so uploads to shared files are off. An admin
-          reconnects it as {setup.address} in Chapter settings › Google
-          connection.
+          reconnects it as {setup.address} in Settings › Google connection.
         </p>
       );
   }

@@ -20,6 +20,7 @@ import {
 } from "@/server/actions/members";
 import { resetTwoStep } from "@/server/actions/two-step";
 import { getDb } from "@/server/db";
+import { loadStatuses } from "@/server/members/roster";
 import { getRequestActor } from "@/server/request";
 
 // The Members pages' Server Actions: each calls its action for whoever is
@@ -112,7 +113,14 @@ export async function removeFromChapter(input: unknown) {
 }
 
 export async function restore(input: unknown) {
-  return restoreMember(getDb(), await getRequestActor(), input);
+  const db = getDb();
+  const result = await restoreMember(db, await getRequestActor(), input);
+  // Their status was deleted: the dialog asks for one of the chapter's.
+  return !result.ok &&
+    result.error === "invalid-input" &&
+    result.fieldErrors.accountTypeId
+    ? { ...result, statuses: await loadStatuses(db) }
+    : result;
 }
 
 export async function deleteMemberAccount(input: unknown) {

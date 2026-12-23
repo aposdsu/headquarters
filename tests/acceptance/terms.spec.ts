@@ -4,6 +4,7 @@ import { addDays, shortDate, termRange } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
+import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { seededTerms } from "./seeded-terms-helpers";
@@ -252,6 +253,47 @@ test("Confirm making a term current asks first, naming the term that stops being
     confirm.getByRole("button", { name: "Make current" }),
   ).toBeVisible();
   await shot(page, testInfo, "terms-make-current-confirmation");
+  await click(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(confirm).toBeHidden();
+
+  // Nothing saved: Fall 2026 is still the only current term.
+  await page.goto(TERMS);
+  await expect(main(page).getByText("Current", { exact: true })).toHaveCount(1);
+  await expect(row(page, "Fall 2026")).toContainText("Current");
+});
+
+test("Confirm making a term that's over current asks first, saying when it ended and that only requirements switch back, and cancelling changes nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { rows } = await getDb().$client.query(
+    "select ends_on::text as day from terms where id = $1",
+    [seedTerms.spring2026.id],
+  );
+  const ended = monthDay((rows as { day: string }[])[0]!.day);
+
+  await signIn(context, SEEDED.admin);
+  await openTerm(page, "Spring 2026");
+  const current = page.getByRole("checkbox", {
+    name: "This is the current term",
+  });
+  await expect(current).not.toBeChecked();
+  await current.check();
+  await click(page.getByRole("button", { name: "Save changes" }));
+
+  const confirm = dialog(page);
+  await expect(
+    confirm.getByText("Make Spring 2026 the current term?"),
+  ).toBeVisible();
+  await expect(
+    confirm.getByText(
+      `Spring 2026 ended on ${ended}. Fall 2026 stops being current. Requirements switch back to Spring 2026 now. Everything else follows the dates, so it stays on Fall 2026.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    confirm.getByRole("button", { name: "Make current" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "terms-make-current-over-confirmation");
   await click(confirm.getByRole("button", { name: "Cancel" }));
   await expect(confirm).toBeHidden();
 

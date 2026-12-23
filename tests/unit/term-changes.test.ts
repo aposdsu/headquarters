@@ -90,7 +90,22 @@ it("says what a new current term switches now and what waits for its first day",
     "Spring 2027 stops being current. HQ switches to Summer 2027 now, and officers get their permissions on Jun 1, its first day.",
   );
   expect(current("2027-06-10")[1]).toBe(
-    "Spring 2027 stops being current. Requirements switch to Summer 2027 now. Everything else follows the dates, so it uses Summer 2027 too.",
+    "Spring 2027 stops being current. Requirements switch to Summer 2027 now. Everything else follows the dates, so it uses Summer 2027 already.",
+  );
+});
+
+it("says first that a new current term is over, since choosing it is probably a slip", () => {
+  const over = (today: string, others: (typeof spring)[]) =>
+    ask({ ...spring, isCurrent: false }, { isCurrent: true }, others, today)[0];
+  const current = { ...summer, isCurrent: true };
+  expect(over("2027-06-10", [current])).toEqual([
+    "Make Spring 2027 the current term?",
+    "Spring 2027 ended on May 14. Summer 2027 stops being current. Requirements switch back to Spring 2027 now. Everything else follows the dates, so it stays on Summer 2027.",
+    "Make current",
+    false,
+  ]);
+  expect(over("2027-05-20", [current])[1]).toBe(
+    "Spring 2027 ended on May 14. Summer 2027 stops being current. HQ switches back to Spring 2027 now, and only admins have their permissions until a term includes today.",
   );
 });
 

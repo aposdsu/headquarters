@@ -1,5 +1,6 @@
 import { monthDay } from "@/lib/term-changes";
 import type { SetupProgress, SetupStep, StepKey } from "@/server/setup";
+import type { Gap } from "@/server/setup-gaps";
 
 // The checklist's words and where each step is done, shared by the page and
 // the home page's box.
@@ -77,6 +78,68 @@ export const startsLine = (
   { name, startsOn }: NonNullable<SetupProgress["startsLater"]>,
 ) =>
   `${what} start on ${monthDay(startsOn)}, the first day of ${name}. Until then, only admins can do them.`;
+
+/** How many missing permissions are named before the rest are counted. */
+const NAMED = 3;
+
+const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+
+/** "Nobody holds Treasurer in Spring 2027 yet.", or null when somebody does. */
+function nobodyLine({ name, nobody }: Gap): string | null {
+  const is = {
+    board: "is on the executive board",
+    treasurer: "holds Treasurer",
+  };
+  return nobody.length
+    ? `Nobody ${nobody.map((who) => is[who]).join(" or ")} in ${name} yet.`
+    : null;
+}
+
+/** What they can't do that term, a sentence each. */
+function missingLines({ name, missing }: Gap): string[] {
+  const called = { board: "the executive board", treasurer: "the Treasurer" };
+  // An admin among them can do everything, so the words leave admins out.
+  const say = (admins: boolean, sentence: string) =>
+    admins ? `Apart from admins, ${sentence}` : capital(sentence);
+  const none = missing.filter((m) => m.all);
+  const lines = missing
+    .filter((m) => !m.all)
+    .map(({ who, admins, permissions }) => {
+      const does = permissions.map((p) => p[0]!.toLowerCase() + p.slice(1));
+      const more = does.length - NAMED;
+      if (more > 0) {
+        does.splice(
+          NAMED,
+          more,
+          `do ${more} other thing${more === 1 ? "" : "s"}`,
+        );
+      }
+      const what = [does.slice(0, -1).join(", "), does.at(-1)]
+        .filter(Boolean)
+        .join(" or ");
+      return say(
+        admins,
+        who === "board"
+          ? `nobody on the executive board can ${what} in ${name}.`
+          : `the Treasurer can't ${what} in ${name}.`,
+      );
+    });
+  if (!none.length) return lines;
+  const who = none.map((m) => called[m.who]).join(" and ");
+  return [
+    say(
+      none.some((m) => m.admins),
+      `${who} ${none.length > 1 ? "have" : "has"} no roles for ${name}, so they can't do what officers do in it.`,
+    ),
+    ...lines,
+  ];
+}
+
+/** What a term's officers are missing, a sentence each. */
+export function gapLines(gap: Gap): string[] {
+  const nobody = nobodyLine(gap);
+  return [...(nobody ? [nobody] : []), ...missingLines(gap)];
+}
 
 export const FINISH_HINT =
   "Finishing gives your executive board, Treasurer and admins their starting permissions.";

@@ -1,0 +1,228 @@
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { addDays } from "../lib/term-dates.ts";
+import { includesDay } from "../lib/term-changes.ts";
+import type { Database } from "./db/index.ts";
+import {
+  grants,
+  members,
+  positionHolders,
+  positionOverrides,
+  rolePermissions,
+} from "./db/schema.ts";
+import type { GroupRow } from "./groups.ts";
+import { loadTermAccess, type Access } from "./permissions/check.ts";
+import { PERMISSIONS, type Permission } from "./permissions/list.ts";
+
+// What the executive board and the Treasurer can't do in a term, once setup is
+// finished. Roles and holders are recorded a term at a time, so a new term
+// starts with neither, and its officers can do nothing until someone gives
+// them. It goes by what they can really do, however it reaches them, so a
+// chapter that gives roles another way isn't warned.
+
+export type Who = "board" | "treasurer";
+
+export type Gap = {
+  id: string;
+  name: string;
+  /** It's running, about to start or marked current, so it can't wait. */
+  soon: boolean;
+  /** Whose positions nobody holds that term. */
+  nobody: Who[];
+  missing: {
+    who: Who;
+    /** They can do nothing beyond what every member can. */
+    all: boolean;
+    /** Some of them are admins, who can do everything whatever they're given. */
+    admins: boolean;
+    /** The ones they lack, as the Permissions page writes them. */
+    permissions: string[];
+  }[];
+};
+
+type TermRow = {
+  id: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  isCurrent: boolean;
+};
+
+/** How long before a term starts it's worth looking at. */
+const DAYS_AHEAD = 30;
+
+/** Running, marked current, or starting within DAYS_AHEAD. */
+const isSoon = (term: TermRow, today: string) =>
+  term.isCurrent || term.startsOn <= addDays(today, DAYS_AHEAD);
+
+/** The term today is in, and the ones coming up that are worth a look, soonest first. */
+function termsToCheck(terms: TermRow[], today: string): TermRow[] {
+  const running = terms.find((t) => includesDay(t, today));
+  const ahead = terms
+    .filter((t) => t.startsOn > today)
+    .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+  return [
+    ...(running ? [running] : []),
+    ...ahead.filter(
+      (t, i) => t.isCurrent || (i === 0 && (!running || isSoon(t, today))),
+    ),
+  ];
+}
+
+/** They can do something that isn't only given to everyone with their account type. */
+const beyondMembers = (access: Access) =>
+  [...access.permissions.values()].some((sources) =>
+    sources.some((source) => source.kind !== "account-type"),
+  );
+
+export async function setupGaps(
+  db: Database,
+  {
+    terms,
+    today,
+    groups,
+    treasurerId,
+    starting,
+  }: {
+    terms: TermRow[];
+    today: string;
+    groups: GroupRow[];
+    treasurerId: string | undefined;
+    /** The permissions finishing setup gives each of them. */
+    starting: Record<Who, readonly Permission[]>;
+  },
+): Promise<Gap[]> {
+  const checked = termsToCheck(terms, today);
+  const all = groups.flatMap((g) =>
+    g.positions.map((p) => ({
+      id: p.id,
+      groupId: g.id,
+      onBoard: g.isExecutiveBoard,
+    })),
+  );
+  const sides = [
+    { who: "board" as const, positions: all.filter((p) => p.onBoard) },
+    {
+      who: "treasurer" as const,
+      positions: all.filter((p) => p.id === treasurerId),
+    },
+  ].filter((s) => s.positions.length > 0);
+  if (!checked.length || !sides.length) return [];
+
+  const termIds = checked.map((t) => t.id);
+  const positions = sides.flatMap((s) => s.positions);
+  const positionIds = positions.map((p) => p.id);
+  const held = await db
+    .select({
+      termId: positionHolders.termId,
+      positionId: positionHolders.positionId,
+      memberId: positionHolders.memberId,
+    })
+    .from(positionHolders)
+    .innerJoin(members, eq(members.id, positionHolders.memberId))
+    .where(
+      and(
+        inArray(positionHolders.termId, termIds),
+        inArray(positionHolders.positionId, positionIds),
+        isNull(members.removedAt),
+      ),
+    );
+  const accessIn = await loadTermAccess(db, termIds, [
+    ...new Set(held.map((h) => h.memberId)),
+  ]);
+  // What the positions give on their own, for a term with no holders yet.
+  const given = await db
+    .select({
+      termId: grants.termId,
+      groupId: grants.groupId,
+      positionId: grants.positionId,
+      permission: rolePermissions.permission,
+    })
+    .from(grants)
+    .innerJoin(rolePermissions, eq(rolePermissions.roleId, grants.roleId))
+    .where(
+      and(
+        inArray(grants.termId, termIds),
+        eq(grants.needsApproval, false),
+        or(
+          inArray(
+            grants.groupId,
+            positions.map((p) => p.groupId),
+          ),
+          inArray(grants.positionId, positionIds),
+        ),
+      ),
+    );
+  const overrides = await db
+    .select()
+    .from(positionOverrides)
+    .where(inArray(positionOverrides.positionId, positionIds));
+
+  function positionCan(
+    termId: string,
+    position: (typeof positions)[number],
+    permission: Permission,
+  ): boolean {
+    const override = overrides.find(
+      (o) => o.positionId === position.id && o.permission === permission,
+    );
+    if (override) return override.effect === "add";
+    return given.some(
+      (g) =>
+        g.termId === termId &&
+        g.permission === permission &&
+        (g.positionId === position.id || g.groupId === position.groupId),
+    );
+  }
+
+  return checked.flatMap((term): Gap[] => {
+    const nobody: Who[] = [];
+    const missing: Gap["missing"] = [];
+    for (const { who, positions: theirs } of sides) {
+      const holders = held
+        .filter(
+          (h) =>
+            h.termId === term.id && theirs.some((p) => p.id === h.positionId),
+        )
+        .map((h) => accessIn(term.id, h.memberId));
+      if (!holders.length) nobody.push(who);
+      // An admin can do everything, which says nothing about the others.
+      const officers = holders.filter((a) => !a.isAdmin);
+      const lacks = (permission: Permission) =>
+        holders.length
+          ? officers.length > 0 &&
+            !officers.some((a) => a.permissions.has(permission))
+          : !theirs.some((p) => positionCan(term.id, p, permission));
+      const wanted = PERMISSIONS.filter((p) => starting[who].includes(p.name));
+      const lacking = wanted.filter((p) => lacks(p.name));
+      const none = lacking.length === wanted.length;
+      // The Treasurer has the board's role too when their position is on it.
+      const nothing =
+        none &&
+        (holders.length
+          ? !officers.some(beyondMembers)
+          : !theirs.some((p) =>
+              PERMISSIONS.some((q) => positionCan(term.id, p, q.name)),
+            ));
+      // Once a term is running, leaving some out can be the chapter's choice.
+      if (none || (lacking.length && term.startsOn > today)) {
+        missing.push({
+          who,
+          all: nothing,
+          admins: officers.length > 0 && officers.length < holders.length,
+          permissions: lacking.map((p) => p.label),
+        });
+      }
+    }
+    return nobody.length || missing.length
+      ? [
+          {
+            id: term.id,
+            name: term.name,
+            soon: isSoon(term, today),
+            nobody,
+            missing,
+          },
+        ]
+      : [];
+  });
+}

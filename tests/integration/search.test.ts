@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { pinClock, unpinClock } from "@/server/clock.ts";
-import { profileFields } from "@/server/db/schema.ts";
+import { admins, profileFields } from "@/server/db/schema.ts";
 import { seed, seedAccountTypes, seedMembers } from "@/server/db/seed.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { rank, search, SEARCH_TYPES } from "@/server/search.ts";
@@ -34,6 +34,18 @@ afterAll(async () => {
 });
 
 describe("search", () => {
+  it("finds General by the names the chapter's settings go by", async () => {
+    const [admin] = await t.db.select().from(admins);
+    for (const q of ["settings", "chapter settings"]) {
+      const rows = (await find({ id: admin.memberId }, q)).flatMap(
+        (g) => g.rows,
+      );
+      expect(
+        rows.find((r) => r.href === "/settings/chapter/general"),
+      ).toMatchObject({ label: "General", detail: "Settings › Chapter" });
+    }
+  });
+
   it("finds a member by email without sending the email", async () => {
     const groups = await find(taylor, "jamie.chen");
     const membersGroup = groups.find((g) => g.type === "members")!;
