@@ -131,7 +131,7 @@
     var noTerm = s === 'noterm'; // the chapter's name and account types are done; a term is there, but it isn't current
     if (four || noTerm) s = 'progress';
     var done = four ? [0, 1, 2, 3] : noTerm ? [0, 2] : s === 'progress' ? [0, 1, 2] : s === 'ready' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6], n = four ? 4 : noTerm ? 2 : s === 'progress' ? 3 : 5;
-    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Set up APO HQ</h1><div class="ph-sub">Get APO HQ ready before you invite members. You can come back to any step.</div></div></div>';
+    var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Set up APO App</h1><div class="ph-sub">Get APO App ready before you invite members. You can come back to any step.</div></div></div>';
     if (s === 'loading') return { nav: 'setup', body: head + '<span class="skel" style="width:60%;margin-bottom:24px"></span>' + U.box({ title: 'Steps', body: U.skelRows(7) }) };
         var finishBtn = U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: d ? 'md' : 'lg', full: true, disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
     var finishLine = four ? 'Finish the 1 required step left first.' : noTerm ? 'Finish the 3 required steps left first.' : s === 'progress' ? 'Finish the 2 required steps left first.' : '';
@@ -162,14 +162,14 @@
   S.setupExec = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
-    if (st.none) return { nav: 'setup', back: 'Set up APO HQ', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' +
+    if (st.none) return { nav: 'setup', back: 'Set up APO App', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' +
       U.flash('attention', 'Add groups and positions first.', null, { extra: '<a href="#" data-go="groups">Groups and positions</a>' }) };
     var form = '<div class="form">' + U.field({ label: 'Executive board', hint: 'Members holding a position in this group are officers.', inp: { value: 'Executive Board', select: true } }) +
       U.field({ label: 'Treasurer', hint: 'Whoever holds it this term is who members pay, and sees every budget.', inp: { value: 'Treasurer', select: true } }) +
       U.field({ label: 'President', opt: true, hint: 'Whoever holds it this term sees every budget and can change who sees each one.', inp: { value: 'Not chosen', select: true } }) + '</div>';
     var green = function (sz, cls) { return U.btn('Save', { v: 'primary', size: sz, cls: cls, act: 'rsm:setup:toast=Saved.' }); };
     var cancel = function (sz) { return U.btn('Cancel', { v: 'invisible', size: sz, go: 'setup' }); };
-    return { nav: 'setup', back: 'Set up APO HQ', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' + form + (d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' : ''),
+    return { nav: 'setup', back: 'Set up APO App', width: 'form', body: '<h1 class="t-page set-h1">Executive board and Treasurer</h1>' + form + (d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' : ''),
       actionBar: d ? null : green('bar', 'grow') + cancel('bar'), toast: st.toast };
   };
 
@@ -178,7 +178,7 @@
   S.setupBox = function () {
     var done = window.TD ? TD.get('setup.done', 3) : 3, req = STEPS.filter(function (s) { return !s[5]; }), next = req[Math.min(done, req.length - 1)];
     var go = { 'Chapter details': 'ch-general', Terms: 'ch-terms', 'Account types': 'ch-types', 'Groups and positions': 'groups', 'Executive board and Treasurer': 'setup' }[next[0]] || 'setup';
-    return U.box({ title: 'Set up APO HQ', aside: done + ' of ' + req.length + ' done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:' + Math.round(done / req.length * 100) + '%"></i></div></div>' +
+    return U.box({ title: 'Set up APO App', aside: done + ' of ' + req.length + ' done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:' + Math.round(done / req.length * 100) + '%"></i></div></div>' +
       U.fact('circle', '<span class="row-title">Next: ' + esc(next[0]) + '</span>', esc(next[1]), { link: true, act: 'go:' + go }) + '<a class="row row-link" href="#" style="color:var(--link)" data-go="setup">See all steps</a>' });
   };
   // Getting a term ready (DESIGN.md › Setup checklist › Getting a term ready): the same place, once setup is finished.
@@ -231,10 +231,10 @@
       cell('<span class="ai-mono">' + icon(192, { bg: null }) + '</span>', 'Monochrome: white on transparent') + '</div>' +
       '<h2 class="doc-h2">Every size, at its real size</h2><div class="ai-row ai-sizes">' + cell(icon(180), '180 Apple touch') + cell(mk(48), '48 sign-in') + cell(mk(32), '32 sidebar, favicon') + cell(mk(28), '28 app bar') + cell(fav(16), '16 favicon (pixel drawing)') + '</div>' +
       '<h2 class="doc-h2">On a home screen and a browser tab</h2><div class="ai-row">' +
-      '<div class="ai-home l">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO HQ</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
-      '<div class="ai-home d">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO HQ</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
-      '<div class="ai-tabs"><div class="ai-tab l">' + fav(16) + 'Family tree · APO HQ</div><div class="ai-tab d">' + fav(16) + 'Family tree · APO HQ</div></div>' +
-      '<div class="ai-splash">' + icon(96, { r: 0.2 }) + '<b>APO HQ</b><small>Opening screen (Android)</small></div></div>' +
+      '<div class="ai-home l">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO App</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
+      '<div class="ai-home d">' + [0, 1, 2, 3, 4].map(function () { return '<i></i>'; }).join('') + '<span>' + icon(56) + '<b>APO App</b></span>' + [0, 1].map(function () { return '<i></i>'; }).join('') + '</div>' +
+      '<div class="ai-tabs"><div class="ai-tab l">' + fav(16) + 'Family tree · APO App</div><div class="ai-tab d">' + fav(16) + 'Family tree · APO App</div></div>' +
+      '<div class="ai-splash">' + icon(96, { r: 0.2 }) + '<b>APO App</b><small>Opening screen (Android)</small></div></div>' +
       '<h2 class="doc-h2">With an uploaded logo (placeholder logo)</h2><p class="doc-p">The logo sits on white, never stretched or recolored: 70% of the square for “any” and Apple, 56% for maskable, 86% at 48px and under. The monochrome icon is the logo’s shape in white; a logo with no transparent background falls back to the monogram.</p><div class="ai-row">' +
       cell('<span class="ai-safe dk">' + logo(192, { k: 0.56 }) + '</span>', 'Maskable') + cell('<span class="ai-check">' + logo(192, { r: 0.2 }) + '</span>', '“Any”') + cell('<span class="ai-mono">' + logo(192, { bg: null, k: 0.56, color: '#FFFFFF' }) + '</span>', 'Monochrome') +
       cell(logo(48, { k: 0.86, r: 6 / 28 }), '48') + cell(logo(28, { k: 0.86, r: 6 / 28 }), '28') + '</div></div>';
