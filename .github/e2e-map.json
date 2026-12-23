@@ -135,7 +135,7 @@
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
-  "app/(app)/(shell)/messages": ["message-groups", "messages-page"],
+  "app/(app)/(shell)/messages": ["message-event-cards", "message-groups", "messages-page"],
   "app/(app)/(shell)/money": [
     "budgets",
     "dues",
@@ -374,7 +374,7 @@
   "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
-  "app/api/messages": [],
+  "app/api/messages": ["message-event-cards"],
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
@@ -407,7 +407,7 @@
     "uploads",
     "waits-for-switch"
   ],
-  "app/test/components/messages": ["message-groups", "messages-page"],
+  "app/test/components/messages": ["message-event-cards", "message-groups", "messages-page"],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
   "components/kept-page.tsx": ["keep-unsaved-work", "start-a-term"],

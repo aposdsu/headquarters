@@ -19,7 +19,14 @@ import { stage, type Moment, type Staged } from "./moments";
 
 /** What a test can make happen, sent as a "messages-test" event on the window. */
 type Happening =
-  | { kind: "receive"; chat: ChatKey; from: keyof typeof PEOPLE; text: string }
+  | {
+      kind: "receive";
+      chat: ChatKey;
+      from: keyof typeof PEOPLE;
+      text: string;
+      /** The event it shares. */
+      event?: string;
+    }
   /** Hannah takes Alex out of a group she runs, or adds them back. */
   | { kind: "removed" | "added"; chat: ChatKey }
   | { kind: "offline" | "online" | "reconnecting" | "answer" };
@@ -135,6 +142,7 @@ function listen(standIn: StandIn, staged: Staged, hannahs: MessagesService) {
           chatId: CHAT_IDS[it.chat],
           from: PEOPLE[it.from].id,
           text: it.text,
+          event: it.event,
         });
         break;
       case "removed":

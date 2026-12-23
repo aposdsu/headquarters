@@ -113,7 +113,13 @@ export type StandIn = {
   /** Answers HQ's signed calls: give it to HQ's code in place of `fetch`. */
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
   /** Someone else writes, whatever the chat allows. */
-  write(message: { chatId: string; from: string; text: string }): void;
+  write(message: {
+    chatId: string;
+    from: string;
+    text: string;
+    /** The event it shares. */
+    event?: string;
+  }): void;
   /** Sends any event to a member's tabs, for what the stand-in doesn't do itself. */
   tell(memberId: string, event: MessagesEvent): void;
   /** What HQ's calls have left it holding, for tests. */
@@ -865,11 +871,11 @@ export function createStandIn({
       calls = how;
     },
     fetch: handle,
-    write({ chatId, from, text }) {
+    write({ chatId, from, ...sent }) {
       const chat = chats.get(chatId);
       if (!chat) throw new Error("The stand-in has no chat with that id.");
       const id = crypto.randomUUID();
-      save(chat, { kind: "message", id, at: now(), from, sent: { text } });
+      save(chat, { kind: "message", id, at: now(), from, sent });
     },
     tell(memberId, event) {
       for (const tab of tabsOf(memberId)) tab.tell(event);
