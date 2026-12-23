@@ -18,7 +18,7 @@ import {
 } from "./push-notifications-helpers";
 import { expectHome } from "./google-sign-in-helpers";
 import { makeMember as makeSignedInMember } from "./notifications-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
 import {
   configure,
@@ -167,7 +167,7 @@ test("Confirm finishing required two-step setup with an authenticator app keeps 
   );
 });
 
-test("Confirm a device saved with another key is shown as off while its browser is still subscribed, and turning push on saves it with the app's key", async ({
+test("Confirm a device saved with another key says push stopped there while its browser is still subscribed, and turning push on saves it with the app's key", async ({
   context,
   page,
 }, info) => {
@@ -202,11 +202,27 @@ test("Confirm a device saved with another key is shown as off while its browser 
       .set({ publicKey: otherKey })
       .where(mine);
     await page.reload();
-    await expect(page.getByText(OFF_FLASH)).toBeVisible();
+    await expect(page.getByText("Push stopped on this device.")).toBeVisible();
+    await expect(
+      page.getByText(
+        "HQ's setup for push changed. Turn it on again to keep getting it here.",
+      ),
+    ).toBeVisible();
     await expect(turnOn(page)).toBeVisible();
+    // Not the words for a device where push was never turned on.
+    await expect(page.getByText(OFF_FLASH)).toHaveCount(0);
     await expect(on).toHaveCount(0);
     expect(await kept(page, "test-subscribed")).not.toBeNull();
     await shot(page, info, "push-off-for-another-key");
+
+    // Only phones and tablets list the groups with their summary lines.
+    if (isPhone(page)) {
+      await page.goto("/settings");
+      await expect(
+        page.getByRole("main").getByRole("link", { name: /^Notifications/ }),
+      ).toContainText("Push is off for this device");
+      await page.goto(PAGE);
+    }
 
     await click(turnOn(page));
     await expect
