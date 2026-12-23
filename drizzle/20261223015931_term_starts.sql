@@ -12,7 +12,8 @@ CREATE TABLE "term_start_choices" (
 --> statement-breakpoint
 CREATE TABLE "term_starts" (
 	"term_id" uuid PRIMARY KEY NOT NULL,
-	"left_alone_at" timestamp with time zone,
+	"settled_at" timestamp with time zone,
+	"left_alone_because" text,
 	"from_term_id" uuid,
 	"reviewed_at" timestamp with time zone,
 	"reviewed_by_member_id" uuid,

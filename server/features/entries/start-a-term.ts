@@ -5,8 +5,7 @@ export default {
   name: "start-a-term",
   label: "Start a new term",
   covers:
-    // Placeholder copy from "for", not yet worded by the designer.
-    "Reviewing what carries over to a new term, starting it by itself, and the reminders, for terms added once it's on for everyone",
+    "Reviewing what carries over to a new term, starting it by itself, and the reminders",
   // Its page is part of Settings › Terms, which leaves it out.
   paths: [],
 } as const satisfies FeatureEntry;

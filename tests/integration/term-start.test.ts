@@ -7,6 +7,7 @@ import {
   removeMember,
   restoreMember,
 } from "@/server/actions/members.ts";
+import { saveSwitchAsSystemAdmin } from "@/server/actions/feature-switches.ts";
 import { createTerm, deleteTerm, updateTerm } from "@/server/actions/terms.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
@@ -348,4 +349,50 @@ it("still asks which term stops being current before one added late starts", asy
     { termId: id, carriedBecause: "created", carriedByMemberId: ids.admin },
   ]);
   expect(await statusIn(id, ids.officer)).toBe(ids.active);
+});
+
+it("leaves a term that began while the switch was off, from the moment it's back on that same day", async () => {
+  delete process.env.APP_SWITCHES;
+  await t.db.insert(featureSwitches).values([
+    { name: "chapter-setup", state: "everyone" },
+    { name: "start-a-term", state: "everyone" },
+  ]);
+  const turn = (state: "off" | "everyone") =>
+    done(
+      saveSwitchAsSystemAdmin(t.db, {
+        name: "start-a-term",
+        state,
+      }),
+    );
+  const fall = await addFall();
+  await turn("off");
+  at(FIRST_MORNING);
+  await turn("everyone");
+  await startDueTerms({ db: t.db, qstash: null });
+  expect(await statusIn(fall, ids.officer)).toBeUndefined();
+  const [start] = await t.db.select().from(termStarts);
+  expect(start).toMatchObject({
+    leftAloneBecause: "began-while-off",
+    carriedAt: null,
+  });
+});
+
+it("starts a term at once when the switch comes back on after its job, the same night", async () => {
+  delete process.env.APP_SWITCHES;
+  await t.db.insert(featureSwitches).values([
+    { name: "chapter-setup", state: "everyone" },
+    { name: "start-a-term", state: "everyone" },
+  ]);
+  const fall = await addFall();
+  await t.db
+    .update(featureSwitches)
+    .set({ state: "off" })
+    .where(eq(featureSwitches.name, "start-a-term"));
+  await nightBefore(fall);
+  expect(await statusIn(fall, ids.officer)).toBeUndefined();
+  at("2027-08-23T06:50:00Z");
+  await done(
+    saveSwitchAsSystemAdmin(t.db, { name: "start-a-term", state: "everyone" }),
+  );
+  expect(await statusIn(fall, ids.officer)).toBe(ids.active);
 });

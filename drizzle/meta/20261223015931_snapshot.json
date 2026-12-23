@@ -1,5 +1,5 @@
 {
-  "id": "ba286ba8-b56d-4e93-a8e3-732960c63c2d",
+  "id": "711dcbcf-044b-42ff-a768-32c288b6fd12",
   "prevId": "67b27eaa-1532-4fac-8c61-49d96f0fc155",
   "version": "7",
   "dialect": "postgresql",
@@ -12278,9 +12278,15 @@
           "primaryKey": true,
           "notNull": true
         },
-        "left_alone_at": {
-          "name": "left_alone_at",
+        "settled_at": {
+          "name": "settled_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "left_alone_because": {
+          "name": "left_alone_because",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

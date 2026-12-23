@@ -13,9 +13,16 @@ import { cn, within15s } from "@/lib/utils";
 import type { SwitchState } from "@/server/features/store";
 import type { Choice } from "@/server/features/switches";
 import { FormButtons } from "../../../(shell)/members/form-buttons";
-import type { SwitchOnTerms } from "@/server/term-start";
+import type { SwitchOnTerm } from "@/server/term-start";
 import { save as saveSwitch } from "../actions";
-import { termSentences } from "./term-words";
+import { TermsBox } from "./term-rows";
+import {
+  chosenTerms,
+  questionWords,
+  settledBefore,
+  stopWords,
+  type Ticks,
+} from "./term-words";
 
 const STATES = [
   {
@@ -53,7 +60,7 @@ export function SwitchForm({
   /** Every member's id and name, A to Z. */
   names: [string, string][];
   /** For the switch that decides what HQ does with the terms there already. */
-  terms?: SwitchOnTerms;
+  terms?: SwitchOnTerm[];
 }) {
   const router = useRouter();
   const [state, setState] = useState(saved);
@@ -66,15 +73,16 @@ export function SwitchForm({
     savedChosen.filter((id) => items.some((i) => i.id === id)),
   );
   const [error, setError] = useState(false);
-  const [confirm, setConfirm] = useState<"off" | "everyone" | null>(null);
+  const [confirm, setConfirm] = useState<SwitchState | null>(null);
   const [busy, setBusy] = useState(false);
   // The terms as they were when a save found they'd changed, with what it said.
   const [changed, setChanged] = useState<{
-    terms: SwitchOnTerms;
+    terms: SwitchOnTerm[];
+    /** Empty once they've closed the question and may ask again. */
     message: string;
   } | null>(null);
   const terms = changed?.terms ?? shownTerms;
-  const aboutTerms = terms ? termSentences(terms).join(" ") : "";
+  const [ticks, setTicks] = useState<Ticks>({});
 
   const picked = choices.filter((c) => chosen.includes(key(c)));
   const reached = new Set(picked.flatMap((c) => c.reach));
@@ -84,7 +92,6 @@ export function SwitchForm({
     setBusy(true);
     const ids = (kind: Choice["kind"]) =>
       picked.filter((c) => c.kind === kind).map((c) => c.id);
-    const termIds = (list: { id: string }[]) => list.map((t) => t.id);
     const result = await within15s(
       saveSwitch({
         name,
@@ -94,12 +101,7 @@ export function SwitchForm({
         accountTypeIds: ids("account-type"),
         memberIds: ids("member"),
         ...(terms &&
-          state === "everyone" && {
-            terms: {
-              carry: termIds(terms.carry),
-              leave: termIds(terms.leave),
-            },
-          }),
+          state === "everyone" && { terms: chosenTerms(terms, ticks) }),
       }),
     ).catch(() => null);
     setBusy(false);
@@ -122,10 +124,34 @@ export function SwitchForm({
     router.refresh();
   }
 
+  // Terms stop starting by themselves when it's no longer on for everyone.
+  const stops = terms !== undefined && stored === "everyone";
+  const asked = terms && confirm === "everyone" ? questionWords(terms) : null;
+  const question =
+    confirm === "everyone"
+      ? {
+          title: `Turn on ${label} for everyone?`,
+          description: asked
+            ? undefined
+            : "Every member sees it within a minute.",
+          button: "Turn on for everyone",
+        }
+      : {
+          title:
+            confirm === "some"
+              ? "Stop starting terms by itself?"
+              : `Turn off ${label}?`,
+          description:
+            stops && terms
+              ? stopWords(terms)
+              : "People stop seeing its pages within a minute. Nothing in it is deleted.",
+          button: confirm === "some" ? "Save changes" : "Turn off",
+        };
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (state === "some" && picked.length === 0) return setError(true);
-    if (state !== "some" && state !== stored) setConfirm(state);
+    if (state !== stored && (state !== "some" || stops)) setConfirm(state);
     else void save();
   }
 
@@ -174,6 +200,18 @@ export function SwitchForm({
           </div>
         ))}
       </fieldset>
+      {terms && terms.length > 0 && stored !== "everyone" && (
+        <div className="mt-6">
+          <TermsBox
+            title={
+              settledBefore(terms)
+                ? "What was chosen for your terms"
+                : "What happens to your terms"
+            }
+            terms={terms}
+          />
+        </div>
+      )}
       <FormButtons
         submit="Save changes"
         // Placeholder copy, not yet worded by the designer.
@@ -183,20 +221,16 @@ export function SwitchForm({
       />
       <Dialog
         open={confirm !== null}
-        onOpenChange={(open) => !busy && !open && setConfirm(null)}
+        onOpenChange={(open) => {
+          if (busy || open) return;
+          setConfirm(null);
+          setChanged(changed && { ...changed, message: "" });
+        }}
       >
         {confirm && (
           <DialogContent
-            title={
-              confirm === "off"
-                ? `Turn off ${label}?`
-                : `Turn on ${label} for everyone?`
-            }
-            description={
-              confirm === "off"
-                ? "People stop seeing its pages within a minute. Nothing in it is deleted."
-                : aboutTerms || "Every member sees it within a minute."
-            }
+            title={question.title}
+            description={question.description}
             footer={
               <>
                 <DialogClose asChild>
@@ -209,12 +243,33 @@ export function SwitchForm({
                   busy={busy}
                   onClick={save}
                 >
-                  {confirm === "off" ? "Turn off" : "Turn on for everyone"}
+                  {question.button}
                 </Button>
               </>
             }
           >
-            {changed && <RefusalFlash>{changed.message}</RefusalFlash>}
+            {asked && terms && (
+              <div className="flex flex-col gap-3">
+                <RefusalFlash>{changed?.message ?? null}</RefusalFlash>
+                <p>{asked.before}</p>
+                {terms.length > 0 && (
+                  <TermsBox
+                    title={
+                      settledBefore(terms)
+                        ? "What was chosen for your terms"
+                        : "Your terms"
+                    }
+                    terms={terms}
+                    choose={{
+                      ticks,
+                      onTick: (id, ticked) =>
+                        setTicks({ ...ticks, [id]: ticked }),
+                    }}
+                  />
+                )}
+                {asked.after && <p>{asked.after}</p>}
+              </div>
+            )}
           </DialogContent>
         )}
       </Dialog>

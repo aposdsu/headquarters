@@ -3650,18 +3650,22 @@ export const blogPostViews = pgTable(
 );
 
 /**
- * What HQ does about a term by itself. It carries over what the term before it
- * had, or it leaves the term alone for good because officers set it up by
- * hand. That's decided once: when the term is created while the switch is on
- * for everyone, or for the terms there already, when the switch goes on. HQ
- * never copies anything into a term with no row.
+ * What HQ does about a term by itself: it carries over what the term before it
+ * had, or it leaves the term alone. That's settled once, when the term is
+ * created while the switch is on for everyone, or for the terms there already,
+ * when the switch goes on. HQ never copies anything into a term that isn't
+ * settled, or that has no row.
  */
 export const termStarts = pgTable("term_starts", {
   termId: uuid("term_id")
     .primaryKey()
     .references(() => terms.id, { onDelete: "cascade" }),
-  // HQ never carries anything into it, whatever changes later.
-  leftAloneAt: timestamp("left_alone_at", { withTimezone: true }),
+  // Null while it has only been reviewed by someone testing the feature.
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+  // Null for one HQ carries over. Otherwise it never does, whatever changes.
+  leftAloneBecause: text("left_alone_because", {
+    enum: ["under-way", "chosen", "began-while-off", "first"],
+  }),
   // The term it was carried over from, once anything has been.
   fromTermId: uuid("from_term_id").references(() => terms.id, {
     onDelete: "set null",

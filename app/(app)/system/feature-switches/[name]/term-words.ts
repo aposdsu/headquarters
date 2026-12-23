@@ -1,32 +1,114 @@
 import { monthDay } from "@/lib/term-changes";
-import type { SwitchOnTerms } from "@/server/term-start";
+import type { SwitchOnTerm } from "@/server/term-start";
 
-const listed = (terms: { name: string }[]) => {
-  const names = terms.map((t) => t.name);
-  return names.length > 1
-    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
-    : names[0];
-};
+// The words for "Start a new term", whose switch settles which of the terms
+// there are HQ carries over.
+
+/** The boxes someone has changed in the question, by the term's id. */
+export type Ticks = Record<string, boolean>;
+
+export const isTicked = (term: SwitchOnTerm, ticks: Ticks) =>
+  ticks[term.id] ?? term.ticked;
+
+/** The chosen terms, as saving the switch takes them. */
+export function chosenTerms(terms: SwitchOnTerm[], ticks: Ticks) {
+  const choices = terms.filter((t) => t.what === "choose");
+  const ids = (list: SwitchOnTerm[]) => list.map((t) => t.id);
+  return {
+    carry: ids(choices.filter((t) => isTicked(t, ticks))),
+    leave: ids(choices.filter((t) => !isTicked(t, ticks))),
+  };
+}
 
 /**
- * What turning on "Start a new term" does with the terms there already, a
- * sentence each. One that starts within days comes first, since there's
- * little time to look it over.
+ * The switch has been on for everyone before, so its choices were made then.
+ * Only after that is a term carried over with no choice.
  */
-export function termSentences({ carry, leave }: SwitchOnTerms): string[] {
-  return [
+export const settledBefore = (terms: SwitchOnTerm[]) =>
+  terms.some((t) => t.settledOn || t.what === "carry");
+
+/** What the question says before the terms, and after them. */
+export function questionWords(terms: SwitchOnTerm[]) {
+  if (!terms.length) {
+    return {
+      before:
+        "There are no terms to decide about. Each term added from now on is carried over from the one before it.",
+      after: null,
+    };
+  }
+  if (settledBefore(terms)) {
+    return {
+      before: "What was chosen when it was first switched on still stands:",
+      after: null,
+    };
+  }
+  return {
+    before: terms.some((t) => t.what === "choose")
+      ? "What you choose here is final for the terms there are:"
+      : "HQ leaves the term that's under way as it is:",
+    after: "Each term added from now on is carried over.",
+  };
+}
+
+const near = ({ daysAway }: SwitchOnTerm) =>
+  daysAway === 1 ? "tomorrow" : `in ${daysAway} days`;
+
+const carriedOver = ({ from, startsOn }: SwitchOnTerm) =>
+  `Carried over from ${from} on ${monthDay(startsOn)}`;
+
+/** A term's line on the page, and in the question when there's no choice. */
+export function termLine(term: SwitchOnTerm): string {
+  if (term.what === "choose") {
+    return term.ticked
+      ? `${carriedOver(term)}, unless you choose otherwise when you turn this on`
+      : `Starts ${near(term)}, so it isn't carried over unless you choose it when you turn this on`;
+  }
+  if (term.what === "carry") return carriedOver(term);
+  const why = {
+    "under-way": "it's under way",
+    chosen: `chosen on ${term.settledOn && monthDay(term.settledOn)}`,
+    "began-while-off": "it began while this was off",
     // Placeholder copy, not yet worded by the designer.
-    ...carry
-      .filter((t) => t.soon)
-      .map(
-        (t) =>
-          `${t.name} starts on ${monthDay(t.startsOn)}, so HQ will carry last term's officers, roles, requirements and statuses into it just before then.`,
-      ),
-    ...(carry.length ? [`HQ will carry over ${listed(carry)}.`] : []),
-    ...(leave.length
+    first: "there's no term before it",
+  }[term.because!];
+  return `Left as it is: ${why}`;
+}
+
+const counted = (n: number, one: string, many: string) =>
+  n ? [`the ${n} ${n === 1 ? one : many}`] : [];
+
+/** The line under a term's checkbox, which changes with the tick. */
+export function choiceLine(term: SwitchOnTerm, ticked: boolean): string {
+  const day = monthDay(term.startsOn);
+  if (ticked) {
+    const kept = [
+      ...counted(term.people, "person already named", "people already named"),
+      ...counted(term.statuses, "status already set", "statuses already set"),
+    ];
+    return [
+      `Officers, roles, requirements and statuses from ${term.from}, on ${day}.`,
+      ...(kept.length ? [`Keeps ${kept.join(" and ")}.`] : []),
+    ].join(" ");
+  }
+  return [
+    ...(term.ticked
+      ? []
+      : [
+          `Not ticked, because it starts ${near(term)} and there's little time to review it.`,
+        ]),
+    `It starts on ${day} with only what's been set up by hand.`,
+  ].join(" ");
+}
+
+/** What stops once it isn't on for everyone, naming the next term that waits for it. */
+export function stopWords(terms: SwitchOnTerm[]): string {
+  const next = terms.find((t) => t.what === "carry");
+  return [
+    "Within a minute, no term starts by itself and no reminders go out.",
+    ...(next
       ? [
-          `${carry.length ? "It" : "HQ"} leaves ${listed(leave)} as ${leave.length > 1 ? "they are" : "it is"}.`,
+          `${next.name} won't have last term's officers on ${monthDay(next.startsOn)} unless this is back on by then.`,
         ]
       : []),
-  ];
+  ].join(" ");
 }

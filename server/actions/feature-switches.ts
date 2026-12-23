@@ -7,7 +7,7 @@ import { clearSwitchCache } from "../features/check.ts";
 import { FEATURES, type Feature } from "../features/list.ts";
 import { loadAudience, storeSwitch, type Target } from "../features/store.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { recordTermsAtSwitchOn, type SwitchOnTerms } from "../term-start.ts";
+import { settleTermsAtSwitchOn } from "../term-start.ts";
 import {
   CHANGE_FEATURE_SWITCHES,
   memberChangesSwitches,
@@ -34,7 +34,7 @@ const input = z
     positionIds: ids,
     accountTypeIds: ids,
     memberIds: ids,
-    /** For "Start a new term": the terms they were shown, and said yes to. */
+    /** For "Start a new term": which terms they chose HQ carries over. */
     terms: z.object({ carry: ids, leave: ids }).optional(),
   })
   .strict()
@@ -49,16 +49,29 @@ const input = z
     "Choose at least one person, group, position or account type.",
   );
 
-type Saved = { name: Feature; summary: string | null; terms?: SwitchOnTerms };
+type Saved = { name: Feature; summary: string | null };
 
 const labelOf = (name: Feature) => FEATURES.find((f) => f.name === name)!.label;
 
 const key = (targets: Target[]) =>
   [...new Set(targets.map((t) => `${t.kind}:${t.id}`))].sort().join();
 
+/** "A, B and C", with none left out of the record. */
+const listed = (names: string[]) =>
+  [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ");
+
+/** What someone chose for the terms there were, after "on for everyone". */
+function choiceMade({ carry, leave }: { carry: string[]; leave: string[] }) {
+  if (!carry.length) return leave.length ? ", carrying over no terms" : "";
+  const rest = leave.length
+    ? ` and leaving ${listed(leave)} as ${leave.length > 1 ? "they are" : "it is"}`
+    : "";
+  return `, carrying over ${listed(carry)}${rest}`;
+}
+
 async function save(
   tx: Database,
-  { name, state, terms: agreed, ...chosen }: z.output<typeof input>,
+  { name, state, terms: aboutTerms, ...chosen }: z.output<typeof input>,
   memberId: string | null,
 ): Promise<Saved> {
   const of = (kind: Target["kind"], list: string[]) =>
@@ -81,40 +94,29 @@ async function save(
   ) {
     return { name, summary: null };
   }
-  // Turning this one on decides what HQ does with the terms there already.
-  const terms =
-    name === "start-a-term" && state === "everyone"
-      ? await recordTermsAtSwitchOn(tx, agreed)
-      : undefined;
   await storeSwitch(tx, { name, state, targets, at: now(), memberId });
+  // In the same transaction, so no term can start before this is settled.
+  const settled =
+    name === "start-a-term" && state === "everyone"
+      ? await settleTermsAtSwitchOn(tx, aboutTerms)
+      : null;
   let on = state === "off" ? "off" : "on for everyone";
   if (state === "some") {
     const names = (await loadAudience(tx, name)).map((a) => a.name).sort();
     on = `on for some people (${names.join(", ")})`;
   }
-  return { name, summary: `Turned ${labelOf(name)} ${on}`, terms };
+  if (settled) on += choiceMade(settled);
+  return { name, summary: `Turned ${labelOf(name)} ${on}` };
 }
 
-function audit(_input: unknown, saved: Saved): AuditEntry[] {
-  const { name, summary, terms } = saved;
-  if (!summary) return [];
-  const names = (list: { name: string }[]) =>
-    list.map((t) => t.name).join(", ");
-  return [
+function audit(_input: unknown, { name, summary }: Saved): AuditEntry | null {
+  if (!summary) return null;
+  return {
     summary,
-    // Placeholder copy for both, not yet worded by the designer.
-    ...(terms?.carry.length
-      ? [`Agreed to HQ carrying last term over to ${names(terms.carry)}`]
-      : []),
-    ...(terms?.leave.length
-      ? [`Agreed to HQ leaving ${names(terms.leave)} as set up by hand`]
-      : []),
-  ].map((text) => ({
-    summary: text,
     recordType: "feature-switch",
     recordId: name,
     recordName: labelOf(name),
-  }));
+  };
 }
 
 /** The server that saved reads the switch again at once; others within a minute. */

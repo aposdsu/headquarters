@@ -1,3 +1,4 @@
+import { differenceInCalendarDays, parseISO } from "date-fns";
 import {
   and,
   asc,
@@ -16,12 +17,15 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { addDays } from "../lib/term-dates.ts";
 import { InvalidInput, lockLastAdminCheck } from "./actions/define.ts";
 import { HQ } from "./audit-kinds.ts";
 import { recordAudit } from "./audit-record.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterTimeOnDay, chapterToday } from "./chapter-time.ts";
+import {
+  chapterTimeOnDay,
+  chapterToday,
+  formatChapterTime,
+} from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -57,11 +61,11 @@ import { termIncludingToday } from "./terms.ts";
 // day. HQ carries them over from the term before it, once, just before
 // midnight the night before.
 //
-// It only ever touches a term it decided to carry: one created while the
-// switch is on for everyone, or one that was still empty and ahead when the
-// switch went on, which whoever turned it on was told and said yes to. That's
-// what a row in term_starts says. A term officers set up by hand is recorded
-// as left alone, for good, whatever its dates, mark or holders become.
+// It only ever touches a term that was settled for it: one created while the
+// switch is on for everyone, or one ahead when the switch went on, which
+// whoever turned it on chose to carry over. One that had begun or was current
+// then, or that they chose to leave, is left alone for good, whatever its
+// dates, mark or holders become.
 
 const FEATURE = "start-a-term";
 const KIND = "term-start";
@@ -86,10 +90,11 @@ async function switchedOn(db: Database): Promise<boolean> {
   return (row?.state ?? defaultState()) === "everyone";
 }
 
-/** Not started yet, and not a term HQ leaves alone. */
+/** One HQ is to carry over, and hasn't yet. */
 const waitingToStart = and(
+  isNotNull(termStarts.settledAt),
+  isNull(termStarts.leftAloneBecause),
   isNull(termStarts.carriedAt),
-  isNull(termStarts.leftAloneAt),
 );
 
 /** 11:45 pm on the day before its first day, in the chapter's time zone. */
@@ -100,82 +105,109 @@ const nightBefore = (term: Pick<Term, "startsOn">, timeZone: string) =>
 
 const inChapter = and(isNull(members.removedAt), isNull(members.deletedAt));
 
-/** How close a term is when turning the switch on says so first. */
+/** A term this close starts unticked, unless someone has reviewed it. */
 const DAYS_SOON = 7;
 
-export type SwitchOnTerms = {
-  /** The terms HQ would carry over, soonest first. */
-  carry: { id: string; name: string; startsOn: string; soon: boolean }[];
-  /** The ones it leaves as they are, that aren't over. */
-  leave: { id: string; name: string }[];
+type LeftAlone = NonNullable<
+  (typeof termStarts.$inferSelect)["leftAloneBecause"]
+>;
+
+/** A term that isn't over and that HQ hasn't started, as the switch goes on. */
+export type SwitchOnTerm = {
+  id: string;
+  name: string;
+  startsOn: string;
+  /** The term before it. */
+  from: string | null;
+  /** Whoever turns the switch on chooses, or it's settled. */
+  what: "choose" | "carry" | "leave";
+  /** Why it's left alone. */
+  because: LeftAlone | null;
+  /** The day it was settled, or null when turning the switch on settles it. */
+  settledOn: string | null;
+  /** How a choice starts out. */
+  ticked: boolean;
+  daysAway: number;
+  /** How many people are named in it already, and have a status in it. */
+  people: number;
+  statuses: number;
 };
 
 /**
- * What turning the switch on for everyone does with the terms there already.
- * HQ leaves alone any that has begun, is current, or has anyone given a
- * status, position or role in it, since officers are setting it up. One it
- * had left alone before stays that way.
+ * What HQ does with the terms there are, soonest first, for the question asked
+ * before the switch goes on for everyone. The first time, whoever turns it on
+ * chooses for each one still ahead. After that a term added while it was off
+ * is carried over like any other.
  */
-async function decideTerms(db: Database) {
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
+export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
+  const { timeZone } = await getChapterSettings(db);
+  const today = chapterToday(timeZone);
   const all = await db
     .select({
       term: terms,
       start: termStarts,
-      setUp: sql<boolean>`
-        exists (select 1 from ${memberAccountTypes} where ${memberAccountTypes.termId} = ${terms.id})
-        or exists (select 1 from ${positionHolders} where ${positionHolders.termId} = ${terms.id})
-        or exists (select 1 from ${grants} where ${grants.termId} = ${terms.id})`,
+      people: sql<number>`(select count(distinct ${positionHolders.memberId})::int from ${positionHolders} where ${positionHolders.termId} = ${terms.id})`,
+      statuses: db.$count(
+        memberAccountTypes,
+        eq(memberAccountTypes.termId, terms.id),
+      ),
     })
     .from(terms)
     .leftJoin(termStarts, eq(termStarts.termId, terms.id))
     .orderBy(asc(terms.startsOn));
-  return all
-    .filter(({ start }) => !start?.carriedAt)
-    .map(({ term, start, setUp }) => {
-      const begun = term.startsOn <= today;
-      const byHand = start
-        ? // HQ was to carry this one, but it began while the switch was off.
-          start.leftAloneAt !== null || begun
-        : // The first of all has nothing before it to carry.
-          begun || term.isCurrent || setUp || term.id === all[0].term.id;
-      return { term, byHand, over: term.endsOn < today, today };
-    });
-}
-
-/** For the question asked before the switch goes on for everyone. */
-export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerms> {
-  const decided = await decideTerms(db);
-  return {
-    carry: decided
-      .filter((d) => !d.byHand)
-      .map(({ term, today }) => ({
+  const settledBefore = all.some(({ start }) => start?.settledAt);
+  return all.flatMap(({ term, start, people, statuses }, i): SwitchOnTerm[] => {
+    if (start?.carriedAt || term.endsOn < today) return [];
+    const daysAway = differenceInCalendarDays(
+      parseISO(term.startsOn),
+      parseISO(today),
+    );
+    const settledAt = start?.settledAt ?? null;
+    const because = ((): LeftAlone | null => {
+      if (start?.leftAloneBecause) return start.leftAloneBecause;
+      if (settledAt) return daysAway <= 0 ? "began-while-off" : null;
+      if (daysAway <= 0 || term.isCurrent) return "under-way";
+      return i === 0 ? "first" : null;
+    })();
+    return [
+      {
         id: term.id,
         name: term.name,
         startsOn: term.startsOn,
-        soon: term.startsOn <= addDays(today, DAYS_SOON),
-      })),
-    leave: decided
-      .filter((d) => d.byHand && !d.over)
-      .map(({ term }) => ({ id: term.id, name: term.name })),
-  };
+        from: all[i - 1]?.term.name ?? null,
+        what: because ? "leave" : settledBefore ? "carry" : "choose",
+        because,
+        settledOn:
+          settledAt && formatChapterTime(settledAt, timeZone, "yyyy-MM-dd"),
+        ticked: daysAway > DAYS_SOON || !!start?.reviewedAt,
+        daysAway,
+        people,
+        statuses: Number(statuses),
+      },
+    ];
+  });
 }
 
 /**
- * Records, once and for good, which terms HQ carries over and which it leaves
- * alone, as the switch goes on for everyone. `agreed` is what whoever turned
- * it on was shown: refuses when that has changed since, so nothing is carried
- * into a term they weren't asked about. Answers what it recorded.
+ * Settles, once and for good, which terms HQ carries over and which it leaves
+ * alone, as the switch goes on for everyone. `chosen` has to answer for every
+ * term with a choice and no other: if they've changed since it was asked,
+ * nothing is saved. Answers the names, for the record of changes. Run it in the
+ * transaction that turns the switch on, after that: a term that began while it
+ * was off is then settled before anything can start it.
  */
-export async function recordTermsAtSwitchOn(
+export async function settleTermsAtSwitchOn(
   tx: Database,
-  agreed: { carry: string[]; leave: string[] } | undefined,
-): Promise<SwitchOnTerms> {
+  chosen: { carry: string[]; leave: string[] } = { carry: [], leave: [] },
+): Promise<{ carry: string[]; leave: string[] }> {
   await lockLastAdminCheck(tx);
   const shown = await termsAtSwitchOn(tx);
-  const same = (now: { id: string }[], then: string[] = []) =>
-    now.map((t) => t.id).join() === then.join();
-  if (!same(shown.carry, agreed?.carry) || !same(shown.leave, agreed?.leave)) {
+  const choices = shown.filter((t) => t.what === "choose");
+  const answered = [...chosen.carry, ...chosen.leave];
+  if (
+    answered.length !== choices.length ||
+    choices.some((t) => !answered.includes(t.id))
+  ) {
     // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "terms",
@@ -183,26 +215,44 @@ export async function recordTermsAtSwitchOn(
     );
   }
   const { timeZone } = await getChapterSettings(tx);
-  for (const { term, byHand } of await decideTerms(tx)) {
-    if (!byHand) {
-      await tx
-        .insert(termStarts)
-        .values({ termId: term.id })
-        .onConflictDoNothing();
-      await timeStart(tx, term.id, nightBefore(term, timeZone));
-      continue;
-    }
+  const settle = async (termId: string, because: LeftAlone | null) => {
     await tx
       .insert(termStarts)
-      .values({ termId: term.id, leftAloneAt: now() })
+      .values({ termId, settledAt: now(), leftAloneBecause: because })
       .onConflictDoUpdate({
         target: termStarts.termId,
-        set: { leftAloneAt: now() },
-        setWhere: isNull(termStarts.leftAloneAt),
+        set: {
+          settledAt: sql`coalesce(${termStarts.settledAt}, excluded.settled_at)`,
+          leftAloneBecause: because,
+        },
       });
-    await timeStart(tx, term.id, null);
+  };
+  for (const term of shown) {
+    const because = chosen.leave.includes(term.id) ? "chosen" : term.because;
+    await settle(term.id, because);
+    const at = nightBefore(term, timeZone);
+    await timeStart(tx, term.id, because ? null : at);
+    // Its night, and its job found the switch off.
+    if (!because && at <= now()) {
+      await startTerm(tx, term.id, "night-before", null);
+    }
   }
-  return shown;
+  // The ones that are over, in case new dates bring one back.
+  const over = await tx
+    .select({ id: terms.id })
+    .from(terms)
+    .leftJoin(termStarts, eq(termStarts.termId, terms.id))
+    .where(
+      and(
+        lt(terms.endsOn, chapterToday(timeZone)),
+        isNull(termStarts.carriedAt),
+        isNull(termStarts.leftAloneBecause),
+      ),
+    );
+  for (const { id } of over) await settle(id, "under-way");
+  const named = (ids: string[]) =>
+    choices.filter((t) => ids.includes(t.id)).map((t) => t.name);
+  return { carry: named(chosen.carry), leave: named(chosen.leave) };
 }
 
 /**
@@ -227,7 +277,7 @@ export async function afterTermChange(
       .limit(1);
     // Nothing to carry over, or no use for it.
     if (!earlier || term.endsOn < today) return;
-    await tx.insert(termStarts).values({ termId });
+    await tx.insert(termStarts).values({ termId, settledAt: now() });
   }
   const [start] = await tx
     .select()
@@ -391,6 +441,8 @@ async function startTerm(
   byMemberId: string | null,
 ): Promise<void> {
   await lockLastAdminCheck(tx);
+  // Turned off, or a term settled, since this was found to be due.
+  if (!(await switchedOn(tx))) return;
   const [term] = await tx
     .select()
     .from(terms)
