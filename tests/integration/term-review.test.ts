@@ -505,6 +505,14 @@ it("names the term it would carry over from now, and says when that has changed 
     })
     .returning();
   pinClock(new Date("2027-06-10T19:00:00Z"));
+  // With no records it can still be deleted, so it's never the one copied.
+  expect(await record()).toMatchObject({ from: { name: "Spring 2027" } });
+  const [active] = await t.db.select().from(accountTypes);
+  await t.db.insert(memberAccountTypes).values({
+    memberId: ids.maya,
+    termId: summer.id,
+    accountTypeId: active.id,
+  });
   expect(await record()).toMatchObject({
     from: { name: "Summer 2027" },
     reviewedFrom: "Spring 2027",
