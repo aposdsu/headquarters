@@ -13,6 +13,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass, FieldError } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { plural } from "@/lib/family-tree";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { addFamily, removeFamily, saveFamily } from "../../actions";
 import { NeedsJavaScript } from "../../needs-javascript";
@@ -63,7 +64,14 @@ function OpenFamilyForm({
           : addFamily({ name, lineIds: lines, idempotencyKey: newId }),
       );
       if (result.ok) {
-        toast("Saved.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`${LIST}/${newId}`),
+          })
+        ) {
+          toast("Saved.");
+        }
         leaving.saved();
         startTransition(() => {
           if (!family) startOver();

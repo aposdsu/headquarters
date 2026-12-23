@@ -139,9 +139,8 @@ export const addMenuLink = defineAction({
     const settings = await lockMenuSettings(tx);
     const id = input.id ?? randomUUID();
     const link = { id, name: input.name, url: input.url };
-    if (settings.links.some((l) => l.id === id)) {
-      return { ...link, added: false };
-    }
+    const already = settings.links.find((l) => l.id === id);
+    if (already) return { ...already, added: false };
     await saveMenuSettings(tx, {
       ...settings,
       links: [...settings.links, link],

@@ -49,6 +49,7 @@ import {
   reachedLine,
   typeLine,
 } from "@/lib/included-types";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { lastingError } from "@/lib/lasting-error";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { cn, within15s } from "@/lib/utils";
@@ -418,13 +419,11 @@ function Form({ data, draft }: Props) {
       if (result.ok && result.data.changed) {
         // An earlier try got through and only its answer was lost.
         const { posted } = result.data;
-        toast.error(
-          `It ${posted ? "had already posted" : "was already scheduled"}. Your changes weren't saved. Edit it to add them.`,
+        saidKeptFirst(
+          { keptFirst: true },
           {
-            action: {
-              label: "Edit",
-              onClick: () => router.push(`${MANAGE}/${id}`),
-            },
+            label: "Edit",
+            onClick: () => router.push(`${MANAGE}/${id}`),
           },
         );
         saved();
