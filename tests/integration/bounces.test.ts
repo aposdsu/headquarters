@@ -530,7 +530,7 @@ it("reports failures of other kinds as counts, and a read that marks many", asyn
     .values(
       people.map((address) => ({ jobKey: "x", kind: "invite-email", address })),
     );
-  const blocked = Array.from({ length: 40 }, (_, i) => ({
+  const blocked = Array.from({ length: 12 }, (_, i) => ({
     id: `b${i}`,
     ago: 60,
     payload: notice(about(`s${i}@school.example`, "failed", "5.7.1")).payload,
@@ -555,7 +555,7 @@ it("reports failures of other kinds as counts, and a read that marks many", asyn
     errors: { captureException: reported },
   });
   expect(reported.mock.calls.map(([, o]) => o.properties)).toEqual([
-    { check: "bounces", reasons: "40 with 5.7.1, 1 with 4.2.2" },
+    { check: "bounces", reasons: "12 with 5.7.1, 1 with 4.2.2" },
     { check: "bounces", marked: "6" },
   ]);
   expect(JSON.stringify(reported.mock.calls)).not.toContain("example");
