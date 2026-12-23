@@ -352,6 +352,18 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       setList({ ids: new Set([...state.list.ids, chatId]) });
   }
 
+  /** It's true in every chat, so an open one closes its box at once. */
+  function onYou(you: EventOf<"you">["you"]) {
+    const { maySend } = you;
+    const chats = Object.fromEntries(
+      Object.entries(state.chats).map(([id, chat]) => [
+        id,
+        { ...chat, you: { ...chat.you, maySend } },
+      ]),
+    );
+    set({ you, chats });
+  }
+
   function onSent({ requestId, chatId, messageId, n, at }: EventOf<"sent">) {
     sends.delete(requestId);
     const one = state.unsent.find((unsent) => unsent.id === messageId);
@@ -399,7 +411,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         onChanged(event);
         break;
       case "you":
-        set({ you: event.you });
+        onYou(event.you);
         break;
       case "sent":
         onSent(event);
