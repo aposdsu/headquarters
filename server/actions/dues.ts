@@ -1,13 +1,4 @@
-import {
-  and,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  notInArray,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, eq, gt, inArray, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { money, moneyText, readMoney } from "../../lib/money.ts";
 import { filterOwes, OWES_SHOWS } from "../../lib/report-filters.ts";
@@ -46,9 +37,8 @@ import { isOn } from "../features/check.ts";
 import { keepDuesTask } from "../dues-tasks.ts";
 import { lockMembers } from "../members/lock.ts";
 import {
+  deletedAmong,
   loadMemberNames,
-  memberName,
-  memberNameColumns,
   type MemberName,
 } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -123,18 +113,13 @@ async function lockMember(tx: Database, memberId: string): Promise<MemberName> {
  * Whose accounts are deleted among these: nothing new can be charged to them.
  * Their rows are held, so a deletion at the same moment waits, or is seen.
  */
-async function deletedAmong(
+async function deletedOf(
   tx: Database,
   memberIds: readonly string[],
-): Promise<{ id: string; name: string }[]> {
+): Promise<MemberName[]> {
   await lockMembers(tx, memberIds);
-  const gone = await tx
-    .select({ ...memberNameColumns, id: members.id })
-    .from(members)
-    .where(
-      and(inArray(members.id, [...memberIds]), isNotNull(members.deletedAt)),
-    );
-  return gone.map((m) => ({ id: m.id, name: memberName(m) }));
+  const gone = await deletedAmong(tx, memberIds);
+  return [...(await loadMemberNames(tx, [...gone])).values()];
 }
 
 // Placeholder copy, not yet worded by the designer.
@@ -546,7 +531,7 @@ export const addFee = defineAction({
       .from(members)
       .where(inArray(members.id, memberIds));
     if (found.length !== memberIds.length) throw new NotFound("That member");
-    const [gone] = await deletedAmong(tx, memberIds);
+    const [gone] = await deletedOf(tx, memberIds);
     if (gone) throw new InvalidInput("", nothingNew(gone.name));
     await tx.insert(fees).values({
       id,
@@ -600,7 +585,7 @@ export const editFee = defineAction({
     const cents = input.amount;
     if (input.memberId) {
       const refuseCredit = await creditCheck(tx, [input.memberId]);
-      const [gone] = await deletedAmong(tx, [input.memberId]);
+      const [gone] = await deletedOf(tx, [input.memberId]);
       if (gone) {
         const [owed] = await tx
           .select({ cents: memberFees.cents })
@@ -638,7 +623,7 @@ export const editFee = defineAction({
       .where(eq(fees.id, fee.id));
     // It goes down for everyone who has it, and up for all but those whose
     // account is deleted.
-    const gone = (await deletedAmong(tx, owing)).map((m) => m.id);
+    const gone = (await deletedOf(tx, owing)).map((m) => m.id);
     await tx
       .update(memberFees)
       .set({ cents })
@@ -786,7 +771,7 @@ export const changeDues = defineAction({
   run: async ({ tx, actor, input }) => {
     const who = await lockMember(tx, input.memberId);
     const dues = await duesFor(tx, who.id, input.termId);
-    const [gone] = await deletedAmong(tx, [who.id]);
+    const [gone] = await deletedOf(tx, [who.id]);
     if (gone && input.amount > dues.amountCents) {
       throw new InvalidInput("amount", noHigher(gone.name, dues.amountCents));
     }
@@ -863,7 +848,7 @@ export const putBackDues = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const who = await lockMember(tx, input.memberId);
-    const [gone] = await deletedAmong(tx, [who.id]);
+    const [gone] = await deletedOf(tx, [who.id]);
     if (gone) throw new InvalidInput("", nothingNew(gone.name));
     const [removed] = await tx
       .delete(memberDues)
