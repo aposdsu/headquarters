@@ -28,7 +28,9 @@ export default async function EveryonePage({
   const viewer = await getRequestViewer();
   if (!viewer) notFound();
   const { familyId } = await params;
-  const index = indexTree(await loadTree(getDb(), viewer));
+  const tree = await loadTree(getDb(), viewer);
+  if (!tree) notFound();
+  const index = indexTree(tree);
   const family = index.families.get(z.uuid().safeParse(familyId).data ?? "");
   if (!family) notFound();
   const lines = index.linesOf(family.id);

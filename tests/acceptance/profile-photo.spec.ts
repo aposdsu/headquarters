@@ -5,6 +5,12 @@ import { signIn } from "../support/auth";
 import { r2URL } from "../support/ports";
 import { test, expect } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  GPS_MARKER,
+  choosePhoto,
+  cropDialog,
+  makePhoto,
+} from "./profile-photo-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import {
   bodyText,
@@ -40,59 +46,6 @@ import {
 needsDatabase();
 
 const MB = 1024 * 1024;
-const GPS_MARKER = "GPSLatitude=34.0689N GPSLongitude=118.4452W";
-
-type Photo = { name: string; mimeType: string; buffer: Buffer };
-
-/** A JPEG made in a separate browser page: light colours only, so a dark pixel in a crop is an empty edge. */
-async function makePhoto(
-  browser: Browser,
-  width: number,
-  height: number,
-  options: { gps?: boolean; name?: string } = {},
-): Promise<Photo> {
-  const scratch = await browser.newPage();
-  try {
-    const dataUrl = await scratch.evaluate(
-      ([w, h]) => {
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d")!;
-        const g = ctx.createLinearGradient(0, 0, w, h);
-        g.addColorStop(0, "#ffe680");
-        g.addColorStop(1, "#80e6ff");
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-        return canvas.toDataURL("image/jpeg", 0.95);
-      },
-      [width, height],
-    );
-    let buffer = Buffer.from(dataUrl.split(",")[1]!, "base64");
-    if (options.gps) {
-      const payload = Buffer.concat([
-        Buffer.from("Exif\0\0"),
-        Buffer.from(GPS_MARKER),
-      ]);
-      const segment = Buffer.alloc(4);
-      segment.writeUInt16BE(0xffe1, 0);
-      segment.writeUInt16BE(payload.length + 2, 2);
-      buffer = Buffer.concat([
-        buffer.subarray(0, 2),
-        segment,
-        payload,
-        buffer.subarray(2),
-      ]);
-    }
-    return {
-      name: options.name ?? "IMG_0001.jpg",
-      mimeType: "image/jpeg",
-      buffer,
-    };
-  } finally {
-    await scratch.close();
-  }
-}
 
 /** Every marker before the image data, with the first value of the first quantisation table. */
 function jpegHeader(bytes: Buffer) {
@@ -207,18 +160,6 @@ async function settledBox(target: Locator) {
 }
 
 const editPath = (id: string) => `/members/${id}/edit`;
-const cropDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Crop your photo" });
-
-/** Presses the photo button and picks the file in the device's chooser. */
-async function choosePhoto(page: Page, label: RegExp, file: Photo) {
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    click(page.getByRole("button", { name: label })),
-  ]);
-  await chooser.setFiles(file);
-}
-
 /** Puts a member's saved photo in the database, as a finished save leaves it. */
 async function seedPhoto(memberId: string) {
   const t = tag();

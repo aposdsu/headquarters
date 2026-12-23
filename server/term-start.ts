@@ -351,10 +351,15 @@ export async function afterTermChange(
 }
 
 /**
- * Times the term's job, or takes it away. Each night has its own, since one
- * that has run can't be timed again.
+ * Times the term's job, or takes it away. Each night has its own, so one that
+ * has run for another night isn't touched.
  */
-async function timeStart(tx: Database, termId: string, due: Date | null) {
+async function timeStart(
+  tx: Database,
+  termId: string,
+  due: Date | null,
+  qstash = getQStash(),
+) {
   const key = `${KIND}:${termId}:${due?.getTime()}`;
   await tx
     .delete(scheduledJob)
@@ -366,13 +371,42 @@ async function timeStart(tx: Database, termId: string, due: Date | null) {
       ),
     );
   if (!due) return;
-  await timeJob(tx, getQStash(), {
+  await timeJob(tx, qstash, {
     key,
     kind: KIND,
     payload: { termId },
     timing: "deadline",
     due,
   });
+}
+
+/**
+ * Moves the starts already booked, after the chapter's time zone changed. One
+ * whose night has come there keeps its old time, and the daily check starts it
+ * if that comes first.
+ */
+export async function moveTermStarts(tx: Database): Promise<void> {
+  const { timeZone } = await getChapterSettings(tx);
+  const booked = await tx
+    .select({
+      id: terms.id,
+      startsOn: terms.startsOn,
+      runAt: scheduledJob.runAt,
+    })
+    .from(terms)
+    .innerJoin(
+      scheduledJob,
+      and(
+        sql`${scheduledJob.key} like ${`${KIND}:`}::text || ${terms.id}::text || ':%'`,
+        isNull(scheduledJob.queuedAt),
+      ),
+    );
+  for (const term of booked) {
+    const due = nightBefore(term, timeZone);
+    if (due <= now() || due.getTime() === term.runAt.getTime()) continue;
+    // Handed over once the change is committed (sweep-schedule.ts).
+    await timeStart(tx, term.id, due, null);
+  }
 }
 
 /**

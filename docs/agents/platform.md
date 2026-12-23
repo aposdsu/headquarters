@@ -9,7 +9,7 @@ Agent branches get previews only on request, from the `preview` workflow (`.gith
 - **When the `preview` label is added.** Anyone who needs the deployed app adds it, for example the Reviewer Agent when a check depends on Vercel (environment variables, scheduled jobs, the proxy, real sign-in redirects). The workflow takes the label off when it's done, so adding it again builds another. If the label is still on and no preview is building, take it off and add it again.
 - **By hand**, from the Actions tab: **preview › Run workflow**, with the pull request's number.
 
-Each one builds the pull request's newest commit and posts the address in one comment on the pull request, which it updates each time. A pull request that changes only tests, docs, `.github/`, `.claude/`, design files or top-level markdown gets no preview, and the comment says so. Only one preview builds at a time, because each build migrates the shared preview database. Pushing a fix doesn't build a preview: add the label when you need one. Pull requests from forks get none.
+Each one builds the pull request's newest commit and posts the address in one comment on the pull request, which it updates each time. A pull request that changes only tests, docs, `.github/`, `.claude/`, design files or top-level markdown gets no preview, and the comment says so. Each pull request's preview has a database of its own, wiped and filled with the made-up chapter by each build, so previews of different pull requests build side by side. Pushing a fix doesn't build a preview: add the label when you need one. Pull requests from forks get none.
 
 The `screenshots` label takes new component pictures and commits them to the pull request's branch (`tests/README.md`, "Component screenshots").
 

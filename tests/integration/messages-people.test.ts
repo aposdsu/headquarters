@@ -37,6 +37,7 @@ import messagesWork from "@/server/jobs/work/messages.ts";
 import {
   processOutbox,
   queueSideEffect,
+  stopIfOutOfTime,
   transactionThenDeliver,
 } from "@/server/jobs/outbox.ts";
 import {
@@ -755,6 +756,31 @@ it("carries on past a call that's refused, and leaves the rest to a delivery whe
   );
   await vi.waitFor(() => expect(tried).toEqual(["c", "d", "e"]));
   expect(await waiting()).toEqual(["a", "c", "d", "e", "f"]);
+});
+
+it("tries what a job queued even when that job's own delivery has run out of time", async () => {
+  let tried = false;
+  await t.db
+    .insert(outbox)
+    .values({ key: "late", kind: "made-up", payload: {} });
+  const done = await processOutbox(
+    t.db,
+    {
+      "made-up": async ({ db }) => {
+        pinClock(new Date(TODAY.getTime() + 60_000));
+        const work = { key: "next", kind: "made-up", payload: {} };
+        await transactionThenDeliver(db, (tx) =>
+          queueSideEffect(tx, work, async () => {
+            stopIfOutOfTime();
+            tried = true;
+          }),
+        );
+      },
+    },
+    { limitMs: 1_000 },
+  );
+  expect(done).toMatchObject({ processed: 1, failed: 0 });
+  await vi.waitFor(() => expect(tried).toBe(true));
 });
 
 it("follows the day a term begins or ends by its dates alone", async () => {

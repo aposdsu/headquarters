@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import pg from "pg";
 import { addDays } from "../../lib/term-dates.ts";
@@ -12,14 +12,18 @@ import {
   roles,
   terms,
 } from "../../server/db/schema.ts";
+import { R2_PORT } from "../support/ports.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
   CHANGED,
+  FAILED,
+  NO_PERMISSION,
   changedFlash,
   expectChangedNotice,
   expectFocusInside,
   expectNoticeInside,
+  expectWhyAtTop,
   flash,
   loadLatest,
   pressRenewing,
@@ -27,6 +31,7 @@ import {
   takeTheLatest,
   watchRequests,
 } from "./keep-unsaved-work-helpers";
+import { keepRows } from "./chapter-settings-helpers";
 import {
   LIST as FIELDS,
   cleanUpFields,
@@ -42,17 +47,18 @@ import {
 import { holdSetupState, setPositions } from "./setup-checklist-helpers";
 import { makeMember as makeOfficer } from "./signed-out-helpers";
 import { SEEDED, click, control, needsDatabase } from "./shell-helpers";
+import { solidPng } from "./test-files";
 import { whileChangingPermissions } from "./two-step-reset-helpers";
+import { makeAdminMember } from "./two-step-sign-in-helpers";
 
 // What someone typed or chose stays when their save is refused or asks first,
 // even when the reply brings back a newer page: on a profile field, a term,
-// Treasurer and President, and the graduation order. These are the whole
-// chapter's, so the file runs apart from all other specs and puts everything
-// back.
+// Treasurer and President, the graduation order and the chapter's settings.
+// A save refused for a reason says the reason, not that trying again may work.
+// These are the whole chapter's, so the file runs apart from all other specs
+// and puts everything back.
 
 needsDatabase();
-
-const NO_PERMISSION = "You don't have permission to do that.";
 
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
   (await getDb().$client.query(text, values)).rows as T[];
@@ -436,7 +442,7 @@ test("Confirm coming back to a term after its name was refused leaves focus alon
 const POSITIONS = "/settings/chapter/positions";
 
 /** Two held positions of the test's own; the first is Treasurer, and nobody is President. */
-async function openPositions(page: Page) {
+async function openPositions(page: Page, path = POSITIONS) {
   const db = getDb();
   const [group] = await db
     .insert(groups)
@@ -468,7 +474,7 @@ async function openPositions(page: Page) {
   const purser = await office("Purser");
   const chief = await office("Chief");
   undo.push(await setPositions(purser.id, null));
-  await page.goto(POSITIONS);
+  await page.goto(path);
   await expect(picked(page, "Treasurer")).toHaveText(new RegExp(purser.name));
   return { purser, chief };
 }
@@ -625,7 +631,7 @@ test("Confirm a graduation order changed by someone else keeps what was chosen w
   await expect(page.getByText(REFUSED).first()).toBeVisible();
   expect(await listed(page)).toEqual([first.name, second.name, third.name]);
   await expectChangedNotice(page);
-  // The toast at the bottom already says so, so focus isn't pulled away.
+  // Why it was refused is said on its own, so this notice doesn't take focus.
   await expect(flash(page, CHANGED)).not.toBeFocused();
 
   await takeTheLatest(page);
@@ -679,4 +685,434 @@ test("Confirm correcting a refused graduation order saves it", async ({
   await expect(savedToast(page)).toBeVisible();
   await page.goto(TYPES);
   await expect.poll(() => listed(page)).toEqual([second.name, first.name]);
+});
+
+/** The … menu on an account type's row. */
+const rowMenu = (page: Page, name: string) =>
+  page
+    .getByRole("button", { name: `More for ${name}`, exact: true })
+    .filter({ visible: true })
+    .first();
+
+test("Confirm an account type moved after a refused graduation order shows in its new place", async ({
+  page,
+}) => {
+  // Moving one writes every type's place.
+  const places = await sql<{ id: string; at: number }>(
+    "select id, sort_order as at from account_types",
+  );
+  undo.push(async () => {
+    for (const { id, at } of places) {
+      await sql("update account_types set sort_order = $2 where id = $1", [
+        id,
+        at,
+      ]);
+    }
+  });
+  const { first, second, third } = await openOrder(page);
+  // Next to each other at the end of the list.
+  for (const [i, type] of [first, second, third].entries()) {
+    await sql("update account_types set sort_order = $2 where id = $1", [
+      type.id,
+      100_000 + i,
+    ]);
+  }
+  await page.reload();
+  const y = async (name: string) =>
+    (await rowMenu(page, name).boundingBox())?.y ?? NaN;
+  const expectAbove = (upper: string, lower: string) =>
+    expect
+      .poll(async () => (await y(upper)) < (await y(lower)), {
+        message: `${upper} is above ${lower}`,
+      })
+      .toBe(true);
+  await expectAbove(first.name, second.name);
+  await addToOrder(page, third.name);
+  await sql("update account_types set deleted_at = now() where id = $1", [
+    third.id,
+  ]);
+  await pressRenewing(page, save(page));
+  await expect(page.getByText(REFUSED).first()).toBeVisible();
+
+  await click(rowMenu(page, first.name));
+  await click(page.getByRole("menuitem", { name: "Move down" }));
+  await expect(page.getByText("Moved.", { exact: true })).toBeVisible();
+  await expectAbove(second.name, first.name);
+});
+
+// ---- A save refused for a reason -------------------------------------------------
+
+const settingRows = (names: string[]) =>
+  sql<{ name: string; value: string }>(
+    "select name, value from chapter_settings where name = any($1) order by name",
+    [names],
+  );
+
+/** Signs in an officer with this one permission in place of the admin. */
+async function signInOfficer(
+  context: BrowserContext,
+  permission: "change-chapter-settings" | "manage-the-roster",
+) {
+  const officer = await makeOfficer(permission);
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  return officer;
+}
+
+type Filled = {
+  firstField: Locator;
+  submit: Locator;
+  expectKept: () => Promise<void>;
+  /** What the database holds of this form, the same before and after. */
+  stored: () => Promise<unknown>;
+};
+
+const CHECK_IN_ROWS = [
+  "checkInQr",
+  "checkInPhoto",
+  "checkInTyped",
+  "checkInNearMeters",
+  "checkInWithoutSignUp",
+];
+const EVENT_ROWS = ["cancelAfterStart", "chairsCanEditEvents"];
+const GENERAL_ROWS = [
+  "name",
+  "timeZone",
+  "color",
+  "workspaceDomain",
+  "progressSoFar",
+  "contactEmail",
+  "logoFileKey",
+];
+const MONEY_ROWS = ["venmoAccount"];
+
+async function keepSettings(names: string[]) {
+  undo.push(await keepRows(names));
+}
+
+async function toggle(box: Locator) {
+  const was = await box.isChecked();
+  await click(box);
+  await expect(box).toBeChecked({ checked: !was });
+  return () => expect(box).toBeChecked({ checked: !was });
+}
+
+async function fillGeneral(page: Page): Promise<Filled> {
+  await keepSettings(GENERAL_ROWS);
+  await page.goto("/settings/chapter/general");
+  const replies = page.getByLabel(/^Address for replies/);
+  const typed = `replies-${tag()}@example.test`;
+  await replies.fill(typed);
+  return {
+    firstField: page.getByLabel("Name", { exact: true }),
+    submit: save(page),
+    expectKept: () => expect(replies).toHaveValue(typed),
+    stored: () => settingRows(GENERAL_ROWS),
+  };
+}
+
+async function fillMoney(page: Page): Promise<Filled> {
+  await keepSettings(MONEY_ROWS);
+  await page.goto("/settings/chapter/money");
+  const account = page.getByLabel("Venmo account", { exact: true });
+  const typed = `@kept-${tag()}`;
+  await account.fill(typed);
+  return {
+    firstField: account,
+    submit: save(page),
+    expectKept: () => expect(account).toHaveValue(typed),
+    stored: () => settingRows(MONEY_ROWS),
+  };
+}
+
+const SETTINGS_FORMS: [string, (page: Page) => Promise<Filled>][] = [
+  [
+    "Check-in",
+    async (page) => {
+      await keepSettings(CHECK_IN_ROWS);
+      await page.goto("/settings/chapter/check-in");
+      const photo = page.getByRole("checkbox", { name: "Send a photo" });
+      return {
+        expectKept: await toggle(photo),
+        firstField: page.getByRole("checkbox", { name: /^Scan a QR code/ }),
+        submit: save(page),
+        stored: () => settingRows(CHECK_IN_ROWS),
+      };
+    },
+  ],
+  [
+    "Events",
+    async (page) => {
+      await keepSettings(EVENT_ROWS);
+      await page.goto("/settings/chapter/events");
+      const late = page.getByRole("checkbox", {
+        name: /Events can be cancelled after they start/,
+      });
+      return {
+        expectKept: await toggle(late),
+        firstField: page.getByRole("checkbox", {
+          name: /Chairs can edit their events/,
+        }),
+        submit: save(page),
+        stored: () => settingRows(EVENT_ROWS),
+      };
+    },
+  ],
+  ["General", fillGeneral],
+  ["Money", fillMoney],
+];
+
+async function expectNoPermissionSaid(page: Page, form: Filled) {
+  await expectWhyAtTop(page, NO_PERMISSION, form.firstField);
+  await form.expectKept();
+}
+
+async function saveWithoutPermission(
+  page: Page,
+  memberId: string,
+  form: Filled,
+) {
+  const before = await form.stored();
+  await sql("delete from grants where member_id = $1", [memberId]);
+  await pressRenewing(page, form.submit);
+  await expectNoPermissionSaid(page, form);
+  expect(await form.stored()).toEqual(before);
+}
+
+for (const [name, fill] of SETTINGS_FORMS) {
+  test(`Confirm the ${name} settings keep what was chosen and say why when the permission was taken away, with focus on why`, async ({
+    context,
+    page,
+  }) => {
+    const officer = await signInOfficer(context, "change-chapter-settings");
+    await saveWithoutPermission(page, officer.id, await fill(page));
+  });
+}
+
+test("Confirm a new profile field keeps what was typed and says why when the permission was taken away, with focus on why", async ({
+  context,
+  page,
+}) => {
+  const officer = await signInOfficer(context, "change-chapter-settings");
+  const typed = `Typed ${tag()}`;
+  undo.push(() => sql("delete from profile_fields where name = $1", [typed]));
+  await page.goto(`${FIELDS}/new`);
+  await fieldName(page).fill(typed);
+  await saveWithoutPermission(page, officer.id, {
+    firstField: fieldName(page),
+    submit: save(page, "Add field"),
+    expectKept: () => expect(fieldName(page)).toHaveValue(typed),
+    stored: () => sql("select id from profile_fields where name = $1", [typed]),
+  });
+});
+
+test("Confirm Edit profile of someone else keeps what was typed and says why when the permission was taken away, with focus on why", async ({
+  context,
+  page,
+}) => {
+  const officer = await signInOfficer(context, "manage-the-roster");
+  const member = await makeMember({ lastName: `Edited${tag()}` });
+  await page.goto(`/members/${member.id}/edit`);
+  const preferred = page.getByLabel(/^Preferred first name/);
+  const typed = `Typed ${tag()}`;
+  await preferred.fill(typed);
+  await saveWithoutPermission(page, officer.id, {
+    firstField: preferred,
+    submit: save(page),
+    expectKept: () => expect(preferred).toHaveValue(typed),
+    stored: () =>
+      sql("select preferred_first_name from members where id = $1", [
+        member.id,
+      ]),
+  });
+});
+
+// ---- The setup step for leaders --------------------------------------------------
+
+const LEADERS = "/setup/leaders";
+const board = (page: Page) =>
+  page.getByRole("combobox", { name: /^Executive board/ });
+const chosenPositions = () =>
+  settingRows(["treasurerPositionId", "presidentPositionId"]);
+
+test("Confirm the setup step for leaders keeps the picks and says why when the admin role was taken away, with focus on why", async ({
+  context,
+  page,
+}) => {
+  const admin = await makeAdminMember();
+  undo.push(admin.release);
+  await context.clearCookies();
+  await signIn(context, admin.email);
+  const { chief } = await openPositions(page, LEADERS);
+  await expect(board(page)).not.toHaveValue("");
+  await select(page, "President").selectOption(chief.id);
+  const before = await chosenPositions();
+  await sql(
+    "delete from admins where member_id = (select id from members where email = $1)",
+    [admin.email],
+  );
+  await pressRenewing(page, save(page, "Save"));
+
+  await expectWhyAtTop(page, NO_PERMISSION, board(page));
+  await expect(picked(page, "President")).toHaveText(new RegExp(chief.name));
+  expect(await chosenPositions()).toEqual(before);
+});
+
+// ---- Something a save points to was deleted ---------------------------------------
+
+const STALE =
+  "This has changed since you opened it. Reload the page to see it.";
+
+for (const [form, path, submit] of [
+  ["Treasurer and President", POSITIONS, "Save changes"],
+  ["the setup step for leaders", LEADERS, "Save"],
+] as const) {
+  test(`Confirm ${form}, with the chosen position deleted meanwhile, keeps the picks and says to reload, with focus on why`, async ({
+    page,
+  }) => {
+    const { purser, chief } = await openPositions(page, path);
+    await select(page, "President").selectOption(chief.id);
+    const before = await chosenPositions();
+    await sql("update positions set deleted_at = now() where id = $1", [
+      chief.id,
+    ]);
+    await pressRenewing(page, save(page, submit).first());
+
+    // It may first ask who starts and stops seeing every budget.
+    const why = flash(page, STALE);
+    await expect(why.or(ask(page)).first()).toBeVisible();
+    if (await ask(page).isVisible()) {
+      await click(ask(page).getByRole("button", { name: "Save changes" }));
+    }
+    await expect(ask(page)).toHaveCount(0);
+    await expect(why).toBeFocused();
+    await expect(why).toBeInViewport();
+    await expect(page.getByText(FAILED)).toHaveCount(0);
+    await expect(picked(page, "President")).toHaveText(new RegExp(chief.name));
+    await expect(picked(page, "Treasurer")).toHaveText(new RegExp(purser.name));
+    expect(await chosenPositions()).toEqual(before);
+  });
+}
+
+test("Confirm Treasurer and President whose saved Treasurer was deleted meanwhile say only to reload, not that saving replaces theirs, and save with a live Treasurer", async ({
+  page,
+}) => {
+  const { purser, chief } = await openPositions(page);
+  await select(page, "President").selectOption(chief.id);
+  await sql("update positions set deleted_at = now() where id = $1", [
+    purser.id,
+  ]);
+  // It may first ask who starts and stops seeing every budget.
+  const agreeOr = async (outcome: Locator) => {
+    await expect(outcome.or(ask(page)).first()).toBeVisible();
+    if (await ask(page).isVisible()) {
+      await click(ask(page).getByRole("button", { name: "Save changes" }));
+    }
+    await expect(ask(page)).toHaveCount(0);
+    await expect(outcome).toBeVisible();
+  };
+  await pressRenewing(page, save(page).first());
+  await agreeOr(flash(page, STALE));
+
+  // Saving these picks would be refused again, so nothing offers it.
+  await expect(replacesWarning(page)).toHaveCount(0);
+  await expect(loadLatest(page)).toHaveCount(0);
+  await expect(picked(page, "Treasurer")).toHaveText(new RegExp(purser.name));
+  await expect(picked(page, "President")).toHaveText(new RegExp(chief.name));
+
+  await select(page, "Treasurer").selectOption(chief.id);
+  await click(save(page).first());
+  await agreeOr(savedToast(page));
+  expect(await chosenPositions()).toEqual([
+    { name: "presidentPositionId", value: chief.id },
+    { name: "treasurerPositionId", value: chief.id },
+  ]);
+});
+
+test("Confirm a graduation order with account types deleted meanwhile keeps what was chosen and names them, with focus on why", async ({
+  page,
+}) => {
+  const { first, second, third } = await openOrder(page);
+  await addToOrder(page, third.name);
+  const chosen = [first.name, second.name, third.name];
+  const remove = (id: string) =>
+    sql("update account_types set deleted_at = now() where id = $1", [id]);
+  const refused = async (why: string) => {
+    await expectWhyAtTop(page, why, button(page, "Add an account type"));
+    expect(await listed(page)).toEqual(chosen);
+  };
+  await remove(third.id);
+  await pressRenewing(page, save(page));
+  await refused(
+    `${third.name} isn't in HQ anymore. Take it out of the order, then save again.`,
+  );
+
+  await remove(second.id);
+  await click(save(page));
+  await refused(
+    `${second.name} and ${third.name} aren't in HQ anymore. Take them out of the order, then save again.`,
+  );
+  expect(
+    await sql(
+      "select id from account_types where graduation_place is not null order by graduation_place",
+    ),
+  ).toEqual([{ id: first.id }, { id: second.id }]);
+});
+
+// ---- A field that's wrong, and a real failure -------------------------------------
+
+test("Confirm a new logo whose upload never arrived says to upload it again at the logo, with focus there, and keeps what was typed", async ({
+  page,
+}) => {
+  // Storage says yes and keeps nothing.
+  let puts = 0;
+  await page.route(`http://localhost:${R2_PORT}/**`, async (route) => {
+    const method = route.request().method();
+    if (method !== "PUT" && method !== "OPTIONS") return route.continue();
+    if (method === "PUT") puts += 1;
+    await route.fulfill({
+      status: 200,
+      headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "PUT",
+        "access-control-allow-headers": "*",
+      },
+    });
+  });
+  const form = await fillGeneral(page);
+  const before = await form.stored();
+  await page.getByLabel("Logo file").setInputFiles({
+    name: "logo.png",
+    mimeType: "image/png",
+    buffer: solidPng(600, 600),
+  });
+  await expect.poll(() => puts).toBe(1);
+  await expect(page.getByText("Your chapter's logo")).toBeVisible();
+  await pressRenewing(page, form.submit);
+
+  const logo = page.getByRole("group", { name: "Logo", exact: true });
+  await expect(logo.getByText("Upload the logo again.")).toBeVisible();
+  await expect
+    .poll(() => logo.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true);
+  await expect(page.getByText(FAILED)).toHaveCount(0);
+  await form.expectKept();
+  expect(await form.stored()).toEqual(before);
+});
+
+test("Confirm a save that really fails still says to try again, and keeps what was typed", async ({
+  page,
+}) => {
+  const form = await fillMoney(page);
+  const before = await form.stored();
+  await page.route("**/settings/chapter/money", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 500, contentType: "text/plain", body: "" })
+      : route.continue(),
+  );
+  await click(form.submit);
+
+  await expect(page.getByText(FAILED)).toBeVisible();
+  await form.expectKept();
+  expect(await form.stored()).toEqual(before);
 });

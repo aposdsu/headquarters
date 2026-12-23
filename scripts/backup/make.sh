@@ -8,6 +8,7 @@ set -euo pipefail
 out="${1:?Usage: make.sh <out-file>}"
 : "${DATABASE_URL:?Set DATABASE_URL}" "${BACKUP_PASSPHRASE:?Set BACKUP_PASSPHRASE}"
 here="$(dirname "$0")"
+source "$here/address.sh"
 
 # GitHub Actions logs are public, and the tools' errors can show the
 # database's address, so there they're hidden and only our message shows.

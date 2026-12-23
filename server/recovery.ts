@@ -13,6 +13,7 @@ import {
   verifications,
 } from "./db/schema.ts";
 import { endSessions } from "./sessions.ts";
+import { forgetWrongPasswords } from "./sign-in-limits.ts";
 
 // The recovery command (scripts/recover.ts): creates or resets
 // the system admin login when nobody can get in. Either way the login has a
@@ -80,6 +81,7 @@ export async function recoverSystemAdmin(
       });
       await tx.delete(twoFactors).where(eq(twoFactors.userId, id));
       await endSessions(tx, id);
+      await forgetWrongPasswords(tx, existing.email);
       await tx
         .delete(verifications)
         .where(

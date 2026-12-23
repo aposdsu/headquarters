@@ -21,7 +21,9 @@
 //     cancelSharedFileUpload(db, actor, { sessionUrl, driveFileId? })
 //       gives the session up, and moves the file it made, if it was finished, to Drive's trash. A
 //       session address that isn't Google's upload address is error "invalid-input", and nothing is sent to it.
-//       A file that is or ever was in the list is never trashed, whatever session is given up
+//       A file that is or ever was in the list is never trashed, whatever session is given up. A new
+//       version that had already reached Drive is recorded as finishSharedFileVersion does, and answers
+//       as it does ("updated")
 //     newSharedFileVersion(db, actor, { fileId, name, size, contentType })     starts a new version;
 //       `name` is the chosen file's, for its kind. Data as startSharedFileUpload's. A file that's gone from
 //       Drive, or in its trash, is error "not-found" before any session starts; one in another folder is fine
@@ -964,6 +966,26 @@ describe("A new version of an uploaded file", () => {
         what,
       ).toEqual([]);
     }
+  });
+
+  it("Confirm giving up a new version that had already reached Drive records it as Update file does: the new date and one entry in the audit log, however often it's given up", async () => {
+    const w = await world();
+    const file = await w.added();
+    const { sessionUrl } = (await versionOf(w, file.id)).data;
+    const next = bytes(1000, 9);
+    expect((await sendTo(sessionUrl, next)).status).toBe(200);
+    const audits = (await w.audits()).length;
+
+    for (let i = 0; i < 2; i++)
+      expect(
+        await w.call("cancelSharedFileUpload", { sessionUrl }),
+      ).toMatchObject({ ok: true, data: { status: "updated" } });
+    const inDrive = (await drive.file(file.driveFileId))!;
+    expect(inDrive).toMatchObject({ trashed: false, sha256: sha256(next) });
+    const [listed] = await w.files();
+    expect(listed!.fileModifiedAt).toEqual(new Date(inDrive.modifiedTime));
+    const entries = (await w.audits()).slice(audits);
+    expect(entries.map((e) => e.recordId)).toEqual([file.id]);
   });
 
   it("Confirm giving up a new version leaves the file in Drive when it was removed from the list in the meantime, whether or not the version had finished uploading", async () => {

@@ -16,13 +16,7 @@ import { recordAudit } from "./audit-record.ts";
 import { GUEST_KIND, googleCalendarsOn } from "./calendars.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import {
-  eventGuests,
-  events,
-  googleEventCopies,
-  outbox,
-  scheduledJob,
-} from "./db/schema.ts";
+import { eventGuests, events, googleEventCopies, outbox } from "./db/schema.ts";
 import type { GuestAnswer } from "./events.ts";
 import { isOnForAnyone } from "./features/check.ts";
 import { answersOnGoogle, googleEventId } from "./google/calendar-sync.ts";
@@ -214,19 +208,6 @@ export async function timeGuestAnswerReads(
   eventIds: string[],
 ): Promise<void> {
   if (eventIds.length === 0 || !(await isOnForAnyone(tx, "guests"))) return;
-  const keys = eventIds.map(lockJobKey);
-  // A read that already ran makes way for one before the new lock time.
-  await tx
-    .delete(scheduledJob)
-    .where(
-      and(inArray(scheduledJob.key, keys), isNotNull(scheduledJob.queuedAt)),
-    );
-  await tx.delete(outbox).where(
-    inArray(
-      outbox.key,
-      keys.map((key) => `job:${key}`),
-    ),
-  );
   const rows = await tx
     .select({ id: events.id, locksAt: events.signUpsLockAt })
     .from(events)

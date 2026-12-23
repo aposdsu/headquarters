@@ -20,9 +20,13 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { mayManageGoogle } from "@/server/google/guard";
 import type { GoogleAccount } from "@/server/google/tokens";
-import { GOOGLE_PAGE } from "@/server/google/warning";
+import {
+  ASK_SYSTEM_ADMIN,
+  GOOGLE_PAGE,
+  NONE_WORKS,
+  UNREADABLE,
+} from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
-import { getUnrecordedFiles } from "@/server/storage/check";
 import { gigabytes } from "@/server/meter-alerts";
 import {
   startSystemPage,
@@ -133,7 +137,7 @@ async function Boxes() {
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-col gap-4">
-      <p className={cn("text-fg-muted", TYPE.small)}>
+      <p id="read-at" className={cn("text-fg-muted", TYPE.small)}>
         {`Read when you opened this page, ${formatChapterTime(readings.readAt, timeZone, "h:mm a")}. `}
         <ReadAgain />
       </p>
@@ -185,7 +189,8 @@ async function Boxes() {
           id="google"
           title="Google connection"
           after={
-            viewer === "system-admin" && (
+            viewer === "system-admin" &&
+            readings.googleKeyWorks && (
               <p
                 className={cn(
                   "border-t border-border-muted px-4 py-3 text-fg-muted",
@@ -204,6 +209,29 @@ async function Boxes() {
             )
           }
         >
+          {!readings.googleKeyWorks && (
+            <div className="p-4">
+              <Flash variant="danger">
+                <p className="font-semibold">{NONE_WORKS}</p>
+                <p>
+                  {viewer === "system-admin" ? (
+                    <>
+                      <span className="font-mono wrap-anywhere">
+                        GOOGLE_TOKEN_ENCRYPTION_KEY
+                      </span>{" "}
+                      is missing or wrong in HQ&apos;s settings on Vercel. Put
+                      back the copy from the password manager, then redeploy. If
+                      there&apos;s no copy, HQ&apos;s environment variables
+                      guide says how to make a new one, and then an admin
+                      reconnects each account.
+                    </>
+                  ) : (
+                    ASK_SYSTEM_ADMIN
+                  )}
+                </p>
+              </Flash>
+            </div>
+          )}
           <Google readings={readings} />
         </ReadBox>
         <ReadBox id="backups" title="Backups">
@@ -257,6 +285,11 @@ async function NeedsLook({ readings }: { readings: Readings }) {
   const date = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const items = needsLook.map(({ kind }) => {
     switch (kind) {
+      case "time-zone-unreadable":
+        return {
+          href: "#read-at",
+          text: "Couldn't read the chapter's time zone, so times here are in UTC",
+        };
       case "compute-runs-out":
         return {
           href: "#database",
@@ -318,6 +351,12 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         };
       case "storage-unreadable":
         return { href: "#storage", text: "Couldn't read file storage" };
+      case "google-not-working":
+        return {
+          href: "#google",
+          danger: true,
+          text: "Google accounts not working",
+        };
       case "sending-disconnected":
         return {
           href: "#google-sending",
@@ -358,6 +397,8 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         return { href: "#google", text: "Couldn't read the Google connection" };
       case "backup-overdue":
         return { href: "#backups", danger: true, text: "Backup overdue" };
+      case "backups-unreadable":
+        return { href: "#backups", text: "Couldn't read the last backup" };
     }
   });
   return (
@@ -519,7 +560,7 @@ async function Storage({
 }) {
   const [storage, unrecorded] = await Promise.all([
     readings.storage,
-    getUnrecordedFiles(getDb()),
+    readings.unrecordedFiles,
   ]);
   if (!storage.read) {
     return <Unreadable name="Files stored" service="Cloudflare" />;
@@ -527,7 +568,9 @@ async function Storage({
   const over = storage.status === "over-limit";
   const near = storage.status === "near-limit";
   const figures = storageFigures(storage.usedBytes);
-  const missing = `${count(unrecorded.length)} ${unrecorded.length === 1 ? "file" : "files"} in R2 that HQ has no record of`;
+  const missing = unrecorded
+    ? `${count(unrecorded)} ${unrecorded === 1 ? "file" : "files"} in R2 that HQ has no record of`
+    : "Couldn't check for files in R2 that HQ has no record of.";
   return (
     <>
       <Meter
@@ -545,14 +588,14 @@ async function Storage({
             : undefined
         }
       />
-      {unrecorded.length > 0 && (
+      {unrecorded !== 0 && (
         <p
           className={cn(
             "border-t border-border-muted px-4 py-3 text-attention-fg",
             TYPE.small,
           )}
         >
-          {linksFiles ? (
+          {linksFiles && unrecorded ? (
             <Link href="/system/files?status=no-record" className="underline">
               {missing}
             </Link>
@@ -636,8 +679,10 @@ async function Google({ readings }: { readings: Readings }) {
                 </StatusLabel>
               ) : a.state === "connected" ? (
                 <StatusLabel variant="success">Connected</StatusLabel>
-              ) : a.state === "broken" ? (
+              ) : a.state === "broken" || a.state === "unreadable" ? (
                 <StatusLabel variant="danger">Disconnected</StatusLabel>
+              ) : a.state === "not-working" ? (
+                <StatusLabel variant="danger">Not working</StatusLabel>
               ) : a.state === "wrong-account" ? (
                 <StatusLabel variant="danger">Wrong account</StatusLabel>
               ) : (
@@ -648,7 +693,8 @@ async function Google({ readings }: { readings: Readings }) {
             }
           >
             <p className="truncate">{a.address ?? "No address yet."}</p>
-            {a.brokenAt && (
+            {a.state === "unreadable" && <p>{UNREADABLE}</p>}
+            {a.state === "broken" && a.brokenAt && (
               <p>
                 {`Google ended HQ's access on ${formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")}.`}
               </p>
@@ -703,7 +749,11 @@ function HoursMeter({
 }
 
 async function Backups({ readings }: { readings: Readings }) {
-  const { newestAt, hoursAgo, overdue } = await readings.backups;
+  const backups = await readings.backups;
+  if (!backups.read) {
+    return <Unreadable name="Last backup" service="HQ's database" />;
+  }
+  const { newestAt, hoursAgo, overdue } = backups;
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-4">
@@ -721,7 +771,7 @@ async function Backups({ readings }: { readings: Readings }) {
               overdue ? "font-semibold text-danger-fg" : "text-fg-muted",
             )}
           >
-            {`${hoursAgo} hours ago`}
+            {plural(hoursAgo, "hour")} ago
           </p>
         )}
       </div>

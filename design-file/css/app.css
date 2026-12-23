@@ -3612,3 +3612,7 @@
 .app-ui .ms-ract { display: flex; flex-wrap: wrap; gap: 8px; }
 .app-ui .ms-off { display: flex; gap: 8px; }
 .app-ui .ms-off .i { flex: none; margin-top: 2px; color: var(--danger-fg); }
+
+/* Assign positions: who holds a position now, when someone else changed it meanwhile (DESIGN.md › Assign positions) */
+.app-ui .pm-heldnow { display: flex; gap: 4px; align-items: flex-start; margin-top: 8px; color: var(--attention-fg); }
+.app-ui .pm-heldnow .i { flex: none; margin-top: calc((var(--lh-small) - 12px) / 2); }

@@ -7,6 +7,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { logError } from "@/server/log";
 import { can } from "@/server/permissions/check";
 import { listReportRequirements } from "@/server/reports";
 import { getRequestAccess, getRequestActor } from "@/server/request";
@@ -79,7 +80,7 @@ export default async function AttendancePage({ searchParams }: Props) {
     if (result.ok) report = result.data;
     else failed = true;
   } catch (error) {
-    console.error(error);
+    logError("The attendance report couldn't load", error);
     createErrorClient(process.env).captureException(error);
     failed = true;
   }

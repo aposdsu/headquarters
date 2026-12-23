@@ -12,6 +12,7 @@ import { can } from "@/server/permissions/check";
 import { pickerMembers } from "@/server/groups";
 import { loadRoster } from "@/server/members/roster";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
+import { hiddenPermissions } from "@/server/permissions/offered";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
 import {
   audiences,
@@ -53,12 +54,14 @@ export default async function PermissionsPage({
   const tab =
     params.tab === "grants" || params.tab === "admins" ? params.tab : "roles";
   const db = getDb();
-  const [roles, terms, today, admins] = await Promise.all([
+  const [roles, terms, today, admins, hidden] = await Promise.all([
     listRoles(db),
     listTerms(db),
     termForToday(db),
     listAdmins(db),
+    hiddenPermissions(db),
   ]);
+  const hides: ReadonlySet<string> = hidden;
   const term =
     terms.find((t) => t.id === params.term) ??
     terms.find((t) => t.id === today?.id) ??
@@ -141,7 +144,7 @@ export default async function PermissionsPage({
                 key={r.id}
                 href={`/permissions/roles/${r.id}`}
                 title={r.name}
-                meta={`${plural(r.permissions.length, "permission")} · granted ${plural(r.grantCount, "time")}`}
+                meta={`${plural(r.permissions.filter((p) => !hides.has(p)).length, "permission")} · granted ${plural(r.grantCount, "time")}`}
               />
             ))}
           </ul>

@@ -5,6 +5,7 @@ import { requireFeature } from "@/server/features/page";
 import { getRequestAccess } from "@/server/request";
 import { getUploadSettings } from "@/server/storage/files";
 import { isFileAnswer } from "@/server/task-form-model";
+import { deletedUploads } from "@/server/task-uploads";
 import {
   getOwnSubmission,
   getTask,
@@ -40,13 +41,15 @@ export default async function AnswerPage({
       </Page>
     );
   }
-  const [form, own, today, uploadSettings, { timeZone }] = await Promise.all([
-    getTaskForm(db, access, id),
-    getOwnSubmission(db, access, id),
-    taskToday(db),
-    getUploadSettings(db),
-    getChapterSettings(db),
-  ]);
+  const [form, own, today, uploadSettings, { timeZone }, gone] =
+    await Promise.all([
+      getTaskForm(db, access, id),
+      getOwnSubmission(db, access, id),
+      taskToday(db),
+      getUploadSettings(db),
+      getChapterSettings(db),
+      deletedUploads(db, { taskId: id, memberId: access.memberId }),
+    ]);
   if (!form) notFound();
   if (own?.state === "approved" || today > task.closesOn) {
     redirect(`/tasks/${id}`);
@@ -82,6 +85,7 @@ export default async function AnswerPage({
         sections={form.sections}
         questions={form.questions}
         initial={initial}
+        gone={gone}
         uploadSettings={uploadSettings}
         sentAt={own?.submittedAt.getTime() ?? null}
         timeZone={timeZone}

@@ -15,7 +15,7 @@ import {
 } from "../db/schema.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { sendNotification } from "../notifications/send.ts";
-import { removeStoredFile } from "../storage/files.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { setsVenmo, VENMO_ACCOUNT } from "../store.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
@@ -130,7 +130,7 @@ async function dropPhoto(
     .select()
     .from(storedFiles)
     .where(and(eq(storedFiles.id, fileId), isNull(storedFiles.deletedAt)));
-  if (file) await removeStoredFile(tx, file, memberId, reason);
+  if (file) await removeStoredFileAfterCommit(tx, file, memberId, reason);
 }
 
 export const createStoreItem = defineAction({
