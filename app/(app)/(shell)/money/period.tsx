@@ -7,7 +7,7 @@ import type { MoneyTerm } from "@/server/dues";
 // term kept in the address (?term=spring-2027) so Back and shared links keep
 // it. A side with no term to go to is disabled.
 
-const arrow = buttonClass("invisible", "icon", "size-10 lg:size-8");
+const arrow = buttonClass("invisible", "icon");
 
 export function PeriodTitle({
   terms,
