@@ -1373,3 +1373,220 @@ describe("A Google calendar's public rule matches who can see the calendar", () 
     expect(isPublic(w.api.calendar("Meetings"))).toBe(false);
   });
 });
+
+describe("Choosing Everyone in the chapter for an event kept off public Google calendars", () => {
+  const keptOff = async (w: World, id: string): Promise<boolean> =>
+    (await w.getEvent(w.db, id)).keepOffPublic;
+
+  const fewPeople = (w: World) => ({
+    accountTypeIds: [w.types.pnm.id],
+    groupIds: [],
+    positionIds: [],
+  });
+
+  /** An event moved off a calendar for some people onto one for everyone. */
+  async function movedWorld() {
+    const made = await limitedWorld();
+    await edit(made.w, made.id, made.service, { calendarId: made.open });
+    await deliverAll(made.w);
+    heldPrivately(made.w, made.id);
+    expect(await keptOff(made.w, made.id)).toBe(true);
+    return made;
+  }
+
+  async function expectPublic(w: World, id: string, calendar: string) {
+    expect(await keptOff(w, id)).toBe(false);
+    const on = holding(w, id);
+    expect(on.map((c) => c.summary)).toEqual([calendar]);
+    expect(isPublic(on[0])).toBe(true);
+    expect(await publicLink(w, id)).toEqual(expect.any(String));
+  }
+
+  async function expectStillOff(w: World, id: string) {
+    await deliverAll(w);
+    await dailyCheck(w);
+    expect(await keptOff(w, id)).toBe(true);
+    heldPrivately(w, id);
+    expect(await publicLink(w, id)).toBeNull();
+  }
+
+  it("Confirm choosing Everyone in the chapter puts the event on its calendar's public Google calendar with its public link", async () => {
+    const { w, service, id } = await movedWorld();
+
+    await edit(w, id, service, { whoCanSee: "everyone", choseEveryone: true });
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    await expectPublic(w, id, "Open");
+  });
+
+  it("Confirm choosing Everyone in the chapter in the save that moves the event off a calendar for some people puts it on the public Google calendar", async () => {
+    const { w, service, open, id } = await limitedWorld();
+
+    await edit(w, id, service, { calendarId: open, choseEveryone: true });
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    await expectPublic(w, id, "Open");
+  });
+
+  it("Confirm the choice counts for the dates it is applied to that everyone in the chapter can see, and not for a date only some people can see", async () => {
+    const { w, service, limited, open } = await limitedWorld();
+    const first = await w.event(service, {
+      calendarId: limited,
+      repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
+    });
+    const [{ seriesId }] = await w.db
+      .select()
+      .from(w.s.events)
+      .where(eq(w.s.events.id, first));
+    const dates = (
+      (await w.db
+        .select()
+        .from(w.s.events)
+        .where(eq(w.s.events.seriesId, seriesId))) as {
+        id: string;
+        startsAt: Date;
+      }[]
+    )
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+      .map((e) => e.id);
+    expect(dates).toHaveLength(3);
+    const [one, two, three] = dates as [string, string, string];
+    await edit(w, one, service, { calendarId: open, applyTo: "all" });
+    await edit(w, three, service, {
+      starts: "2027-03-16T14:00",
+      ends: "2027-03-16T16:00",
+      whoCanSee: fewPeople(w),
+    });
+    await deliverAll(w);
+
+    await edit(w, one, service, { choseEveryone: true });
+    await deliverAll(w);
+    await expectPublic(w, one, "Open");
+    await expectStillOff(w, two);
+
+    await edit(w, one, service, { choseEveryone: true, applyTo: "all" });
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    await expectPublic(w, one, "Open");
+    await expectPublic(w, two, "Open");
+    await expectStillOff(w, three);
+  });
+
+  it("Confirm saving or moving the event without choosing Everyone in the chapter keeps it off public Google calendars", async () => {
+    const { w, service, id } = await movedWorld();
+
+    await edit(w, id, service, { title: "Renamed", whoCanSee: "everyone" });
+    await expectStillOff(w, id);
+    await edit(w, id, service, { calendarId: null, choseEveryone: false });
+    await expectStillOff(w, id);
+  });
+
+  it("Confirm the choice sent with only some people chosen keeps the event off public Google calendars", async () => {
+    const { w, service, id } = await movedWorld();
+
+    await edit(w, id, service, {
+      whoCanSee: fewPeople(w),
+      choseEveryone: true,
+    });
+
+    await expectStillOff(w, id);
+  });
+
+  it("Confirm the choice made while the event is on a calendar only some people can see doesn't count once it moves off", async () => {
+    const { w, service, limited, open, id } = await limitedWorld();
+    await edit(w, id, service, { choseEveryone: true });
+    await edit(w, id, service, { calendarId: open });
+    await expectStillOff(w, id);
+
+    await edit(w, id, service, { calendarId: limited });
+    await edit(w, id, service, { choseEveryone: true });
+    await deliverAll(w);
+    await edit(w, id, service, { calendarId: open });
+    await expectStillOff(w, id);
+  });
+
+  it("Confirm someone who may not edit the event is refused the choice and nothing changes", async () => {
+    const { w, service, ann, id } = await movedWorld();
+
+    const refused = await w.evActions.updateEvent(
+      w.db,
+      { memberId: ann.id },
+      {
+        id,
+        title: "Changed by someone else",
+        starts: "2027-03-02T14:00",
+        ends: "2027-03-02T16:00",
+        attendCredit: [{ requirementId: service, credit: "2h" }],
+        choseEveryone: true,
+      },
+    );
+
+    expect(refused).toEqual({ ok: false, error: "forbidden" });
+    expect((await w.getEvent(w.db, id)).title).toBe("Beach cleanup");
+    await expectStillOff(w, id);
+  });
+
+  it("Confirm a suggester choosing Everyone in the chapter on their waiting suggestion doesn't count, and an editor's choice later does", async () => {
+    const { w, service, open } = await limitedWorld();
+    const suggester = await w.granted("Suggester", "suggest-events");
+    const outsiders = await w.makeId("Outsiders", {
+      kind: "account-types",
+      accountTypeIds: [w.types.outsider.id],
+    });
+    await deliverAll(w);
+    const made = await w.evActions.createEvent(
+      w.db,
+      { memberId: suggester.id },
+      {
+        title: "Beach cleanup",
+        starts: "2027-03-02T14:00",
+        ends: "2027-03-02T16:00",
+        attendCredit: [{ requirementId: service, credit: "2h" }],
+        calendarId: outsiders,
+      },
+    );
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const id = made.data.id as string;
+    const state = async () =>
+      (await w.db.select().from(w.s.events).where(eq(w.s.events.id, id)))[0]
+        .suggestionState;
+    expect(await state()).toBe("waiting");
+
+    const saved = await w.evActions.updateEvent(
+      w.db,
+      { memberId: suggester.id },
+      {
+        id,
+        title: "Beach cleanup",
+        starts: "2027-03-02T14:00",
+        ends: "2027-03-02T16:00",
+        attendCredit: [{ requirementId: service, credit: "2h" }],
+        calendarId: open,
+        choseEveryone: true,
+      },
+    );
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+    expect(await keptOff(w, id)).toBe(true);
+
+    const approved = await (
+      await load("@root/server/actions/events.ts")
+    ).approveSuggestion(w.db, { memberId: w.creator.id }, { eventId: id });
+    expect(approved.ok, JSON.stringify(approved)).toBe(true);
+    // Only the work for Google is delivered here: no sending account is set up
+    // for the emails about the suggestion.
+    for (const row of (await w.db.select().from(w.s.outbox)) as {
+      id: string;
+      kind: string;
+    }[])
+      if (!row.kind.startsWith("google-"))
+        await w.db.delete(w.s.outbox).where(eq(w.s.outbox.id, row.id));
+    await expectStillOff(w, id);
+
+    await edit(w, id, service, { choseEveryone: true });
+    await deliverAll(w);
+    await expectPublic(w, id, "Open");
+  });
+});
