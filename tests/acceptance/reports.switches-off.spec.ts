@@ -15,7 +15,11 @@ test("Confirm the Reports addresses answer not found and no menu entry or link p
   page,
 }) => {
   await signIn(context, SEEDED.admin);
-  for (const path of ["/reports", "/reports/member-details"]) {
+  for (const path of [
+    "/reports",
+    "/reports/member-details",
+    "/reports/profiles",
+  ]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(404);
   }
