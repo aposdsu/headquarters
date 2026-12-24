@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { dialogErrorIds } from "@/lib/dialog-errors";
 import { dropDrafts } from "@/lib/drafts";
 import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
 import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
@@ -22,6 +23,12 @@ import {
   scopeOf,
   touchForms,
 } from "./fields";
+
+/** Every message on screen, or about to be. */
+const messagesNow = () => [
+  ...toast.getToasts().map((t) => t.id),
+  ...dialogErrorIds(),
+];
 
 // For a member signed out while a page is open: the next save opens "You're
 // signed out". Signing in brings them back to the page with what they typed in
@@ -72,11 +79,11 @@ export function SignedOut({
       onSaveAnswers({
         saved: forgetSent,
         signedOut: (what) => {
-          const before = new Set(toast.getToasts().map((t) => t.id));
+          const before = new Set(messagesNow());
           // The form handles its answer first. The dialog says what happened,
-          // so the "Couldn't save" toast it raised goes.
+          // so the "Couldn't save" it raised goes, as a toast or in a dialog.
           setTimeout(() => {
-            for (const { id } of toast.getToasts()) {
+            for (const id of messagesNow()) {
               if (!before.has(id)) toast.dismiss(id);
             }
             setRefused(what);

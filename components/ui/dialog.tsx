@@ -18,6 +18,7 @@ import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { DialogError } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
 // shadcn/ui's Dialog: a sheet from
@@ -211,6 +212,7 @@ export function DialogContent({
             if (e.currentTarget.contains(e.target)) lastUsed.current = e.target;
           }}
         >
+          <DialogError className="shrink-0 px-4 pb-4" />
           {children && (
             <div
               className={cn(
