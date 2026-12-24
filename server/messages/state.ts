@@ -14,6 +14,7 @@ import {
   notificationChoices,
   pushSubscriptions,
 } from "../db/schema.ts";
+import { whoHas } from "../features/check.ts";
 import { FORMER_MEMBER, loadNamesOrFormer } from "../members/name.ts";
 import { currentPushKey, usable } from "../notifications/push-refusals.ts";
 import { getPreference } from "../preferences.ts";
@@ -182,6 +183,9 @@ export async function loadMemberState(
         eq(notificationChoices.channel, "push"),
       ),
     );
+  const pushIsOn = Boolean(
+    (await whoHas(db, "push-notifications"))?.(memberId),
+  );
   const [off] = await db
     .select({ at: messageSendingOff.turnedOffAt })
     .from(messageSendingOff)
@@ -195,6 +199,6 @@ export async function loadMemberState(
     showOnline,
     blocked: await blockedBy(db, memberId),
     devices,
-    push: choice?.enabled ?? true,
+    push: pushIsOn && (choice?.enabled ?? true),
   };
 }

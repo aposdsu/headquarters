@@ -15,7 +15,10 @@ const AT_ONCE = 100;
 /** The service waits 30 seconds for the answer. */
 const LONGEST_MS = 20_000;
 
-/** Sends them all, and answers with the devices that no longer take any. */
+/**
+ * Sends them all, and answers with the devices that no longer take any, and
+ * those there was no time for, which the service tries again.
+ */
 export async function sendMessagePushes(
   { pushes }: CallBody<"push">,
   send: SendPush = sendWebPush,
@@ -35,13 +38,17 @@ export async function sendMessagePushes(
   });
   const until = Date.now() + LONGEST_MS;
   const gone: string[] = [];
+  const untried: string[] = [];
   const failed = new Map<string, number>();
   const each = all.values();
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
       for (const { device, message, topic } of each) {
-        if (Date.now() > until) return;
         const { endpoint, p256dh, auth } = device;
+        if (Date.now() > until) {
+          untried.push(endpoint);
+          continue;
+        }
         try {
           await send({ endpoint, keys: { p256dh, auth } }, message, {
             urgency: "high",
@@ -68,5 +75,10 @@ export async function sendMessagePushes(
       },
     });
   }
-  return { gone };
+  if (untried.length > 0) {
+    errors.captureException(new Error("Pushes for messages took too long."), {
+      properties: { untried: `${untried.length} of ${all.length}` },
+    });
+  }
+  return { gone, ...(untried.length > 0 && { untried }) };
 }

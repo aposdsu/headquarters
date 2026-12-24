@@ -74,24 +74,41 @@ export async function keepingAccessInStep<T>(
   tx: Database,
   work: () => Promise<T>,
 ): Promise<T> {
-  const before = messagesService() ? await whoMayUse(tx) : null;
+  const heard = messagesService() !== null;
+  const before = heard ? await whoMayUse(tx) : null;
+  const pushedBefore = heard ? await whoHas(tx, "push-notifications") : null;
   const result = await work();
   await followChapterChats(tx);
-  if (before) await tell(tx, before, await whoMayUse(tx));
+  if (before) {
+    const after = await whoMayUse(tx);
+    await tell(tx, before, after);
+    const pushed = await whoHas(tx, "push-notifications");
+    await membersChanged(
+      tx,
+      [...after].filter(
+        (id) =>
+          before.has(id) &&
+          Boolean(pushedBefore?.(id)) !== Boolean(pushed?.(id)),
+      ),
+    );
+  }
   return result;
 }
 
 /**
  * A switch was changed from the command line, which leaves it to the app to
  * tell the service. Who had Messages before isn't known, so it's told about
- * everyone, unless it's off and was already. What a switch nobody had set meant
+ * everyone, unless it's off and was already. `pushes` is for the push
+ * notifications switch, which leaves who has Messages as it was. What a switch nobody had set meant
  * is this copy's to say: off on the live site, on in a preview.
  */
 export async function followSwitch(
   db: Database,
-  { was }: { was: "on" | "off" | "unset" },
+  { was, pushes }: { was: "on" | "off" | "unset"; pushes?: boolean },
 ): Promise<void> {
   await transactionThenDeliver(db, async (tx) => {
+    // Only whether they get pushes changed, which goes with who they are.
+    if (pushes) return membersChanged(tx, [...(await whoMayUse(tx))]);
     await followChapterChats(tx);
     if (!messagesService()) return;
     const on = await isOnForAnyoneNow(tx, "messages");
