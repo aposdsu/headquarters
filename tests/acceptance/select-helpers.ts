@@ -27,6 +27,12 @@ export async function openList(field: Locator): Promise<Locator> {
 
 /** What the field's list offers, choosing nothing. Leaves the list closed. */
 export async function optionTexts(field: Locator): Promise<string[]> {
+  // A native select's list is the browser's own, so its options are read where
+  // they are instead of opening it.
+  if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
+    const options = await field.locator("option").allInnerTexts();
+    return options.map((t) => t.trim());
+  }
   const list = await openList(field);
   const texts = await list.getByRole("option").allInnerTexts();
   await field.page().keyboard.press("Escape");

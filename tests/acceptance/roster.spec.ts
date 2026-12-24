@@ -312,13 +312,7 @@ test("Confirm Rows per page offers 25, 50, 100 and All on desktop, and All shows
 
   const field = page.getByRole("combobox", { name: "Rows per page" });
   await expect(field).toBeVisible();
-  let offered: string[];
-  if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
-    offered = await field.locator("option").allInnerTexts();
-  } else {
-    offered = await optionTexts(field);
-  }
-  expect(offered.map((o) => o.trim())).toEqual(["25", "50", "100", "All"]);
+  expect(await optionTexts(field)).toEqual(["25", "50", "100", "All"]);
 
   const rows = page.getByRole("row", { name: new RegExp(`Pager${t}`) });
   await choose(page, "Rows per page", "25");
@@ -554,7 +548,7 @@ test("Confirm an officer corrects a member's PNM class on Edit profile, and undo
   await signIn(context, officer.email);
   await page.goto(`${profilePath(member.id)}/edit`);
   const select = page.getByRole("combobox", { name: "PNM class" });
-  await expect(select).toContainText(workedOut);
+  await expect(select.locator("option:checked")).toHaveText(workedOut);
   expect((await optionTexts(select)).slice(0, 2)).toEqual([
     workedOut,
     "No PNM class",
