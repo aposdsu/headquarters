@@ -48,7 +48,7 @@ Conflicts are fixed while the work is being written, never right before it lands
   - **Every pull request in a stack or group still needs its own passing review, CI and QA first.** Lines settled by hand while combining them get a review too.
   - **Only the top or the group goes in the queue.** The queue drops a pull request whose branch holds another queued pull request's commits, so take the lower ones out first.
   - **Afterwards,** check that GitHub marked each one merged and closed its ticket.
-  - The agency plugin's `land_ready.py` lands stacks this way once the client has asked in chat for the work to land; otherwise the tech lead gives the client the commands.
+  - The agency plugin's `land_ready.py` lands stacks this way. The tech lead runs it whenever finished work is waiting.
 - **Slow landing is a fault to fix, not a status to report.** When finished work is waiting on other finished work, or a pull request times out in the queue, the tech lead stops and loops: find what each one is waiting for, name the cause, fix it where it lives (the script, the agency plugin, these docs, the CI setup), check that landing got faster, and go round again until nothing ready is waiting. Never put the same thing back in the queue the same way twice.
 - Pull requests merge with a merge commit, never squashed or rebased. The repository allows only **Create a merge commit**, so a branch's own commits, and the merges that fixed its conflicts, land in `main` as they are.
 - A branch is merged once `git branch --merged origin/main` lists it. Pull requests merged before this change were squashed, so their branches still look unmerged to git: check those on GitHub.
