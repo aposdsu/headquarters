@@ -15,6 +15,7 @@ import {
   setPositions,
 } from "./setup-checklist-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { SERVER_ACCOUNTS } from "../support/google-accounts";
 
 // Settings, Chapter, "Treasurer and President" (/settings/chapter/positions),
 // and the confirmation the setup step shares with it once setup is finished.
@@ -377,7 +378,7 @@ async function entriesHolding(address: string) {
 }
 
 /**
- * Runs a test with a sending account of its own and this address for replies,
+ * Runs a test with this address for replies and the servers' sending account,
  * holding the chapter settings to itself, and puts them back after.
  */
 async function withAddresses(
@@ -388,14 +389,10 @@ async function withAddresses(
   const letGo = await holdChapterSettings(testInfo, "exclusive");
   try {
     const putBack = await keepGeneralSettings();
-    const sendingBefore = await savedSetting("sendingEmail");
     try {
-      const sending = `notifications-${tag()}@example.org`;
-      await setSetting("sendingEmail", sending);
       await setSetting("contactEmail", contact);
-      await run(sending);
+      await run(SERVER_ACCOUNTS.sending);
     } finally {
-      await setSetting("sendingEmail", sendingBefore);
       await putBack();
     }
   } finally {

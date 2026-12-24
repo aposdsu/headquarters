@@ -9,9 +9,10 @@
 //                                       permission "change-chapter-settings", input: partial settings)
 //   server/chapter-time.ts              formatChapterTime(at, timeZone, pattern), chapterToday(timeZone)
 // Settings: name, timeZone, color, logoFileKey, contactEmail, workspaceDomain,
-// sendingEmail, calendarEmail, filesEmail, sharedFileUploadFolderId, senderName.
+// sharedFileUploadFolderId, senderName.
 import { readFile } from "node:fs/promises";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -29,6 +30,7 @@ type Opened = {
 
 const open: Opened[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   try {
     (await load("@root/server/clock.ts")).unpinClock();
   } catch {
@@ -46,9 +48,6 @@ const KEYS = [
   "logoFileKey",
   "contactEmail",
   "workspaceDomain",
-  "sendingEmail",
-  "calendarEmail",
-  "filesEmail",
   "sharedFileUploadFolderId",
   "senderName",
   "behindEmailDays",
@@ -243,6 +242,26 @@ describe("Changing a setting", () => {
   });
 });
 
+describe("HQ's Google accounts", () => {
+  it("Confirm their addresses aren't chapter settings: saving one changes nothing", async () => {
+    const w = await world();
+    const { changeChapterSettings } = await load(
+      "@root/server/actions/chapter-settings.ts",
+    );
+    const s = await load("@root/server/db/schema.ts");
+    const admin = await w.admin();
+
+    for (const name of ["sendingEmail", "calendarEmail", "filesEmail"])
+      await changeChapterSettings(
+        w.db,
+        { memberId: admin.id },
+        { [name]: "someone@example.test" },
+      );
+    expect(await w.db.select().from(s.chapterSettings)).toEqual([]);
+    expect(await w.auditRows()).toEqual([]);
+  });
+});
+
 describe("Permission", () => {
   it("Confirm a member without 'change chapter settings' is refused and nothing changes", async () => {
     const w = await world();
@@ -336,10 +355,10 @@ describe("Address for replies", () => {
   /** A chapter with a sending account, and the feature switches on. */
   async function replyWorld() {
     const w = await world();
-    const s = await load("@root/server/db/schema.ts");
-    await w.db
-      .insert(s.chapterSettings)
-      .values({ name: "sendingEmail", value: SENDING });
+    for (const [name, value] of Object.entries(
+      accountSetting("sending", SENDING),
+    ))
+      vi.stubEnv(name, value);
     const { setReplyAddress } = await load(
       "@root/server/actions/chapter-settings.ts",
     );

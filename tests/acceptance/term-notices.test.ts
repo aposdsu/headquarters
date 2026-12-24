@@ -18,10 +18,10 @@
 //   transaction, once. All of it only while the switch is on for everyone.
 //   An email that goes late counts its days from when it goes, and isn't sent
 //   once there's nothing left to do.
-import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
 
@@ -105,7 +105,6 @@ async function world() {
     (await t.client.query(text, values)).rows as any[];
 
   await db.insert(s.chapterSettings).values([
-    { name: "sendingEmail", value: SENDING },
     { name: "contactEmail", value: "contact@example.test" },
     { name: "timeZone", value: "America/Los_Angeles" },
   ]);
@@ -210,22 +209,13 @@ async function world() {
 
   const routes = await load("@root/server/jobs/routes.ts");
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await (
-    await load("@root/server/google/tokens.ts")
-  ).saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const qstash = createFakeQstash();

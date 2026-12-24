@@ -56,7 +56,6 @@
 //   Daily sweep: events not cancelled that haven't ended and start within 14 days
 //     have their answers read; an event with no guest with an email makes no Google
 //     read of its own.
-import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -64,6 +63,7 @@ import {
   type FakeCalendarApi,
 } from "./fake-google-calendar-api.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // Each test starts a PGlite database and a Google calendar before it begins.
 vi.setConfig({ testTimeout: 120_000 });
@@ -110,7 +110,6 @@ async function world({ waitingListOn = false } = {}) {
   const clock = await load("@root/server/clock.ts");
   clock.pinClock(PINNED);
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     GOOGLE_MEMBERS_CLIENT_ID: "members-client-id",
@@ -171,16 +170,13 @@ async function world({ waitingListOn = false } = {}) {
     (await load("@root/server/features/check.ts")).clearSwitchCache();
   await clearSwitches();
 
-  const tokens = await load("@root/server/google/tokens.ts");
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "calendar",
-      email: "calendar@example.test",
-      refreshToken: "calendar-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
+  Object.assign(
     env,
+    accountSetting(
+      "calendar",
+      "calendar@example.test",
+      "calendar-refresh-token",
+    ),
   );
 
   const reqActions = await load("@root/server/actions/requirements.ts");

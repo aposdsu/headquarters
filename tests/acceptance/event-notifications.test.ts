@@ -18,6 +18,7 @@ import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { readMessage } from "./mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function load(specifier: string): Promise<any> {
@@ -31,7 +32,7 @@ const ENV = [
   "APP_SWITCHES",
   "BETTER_AUTH_URL",
   "BETTER_AUTH_SECRET",
-  "GOOGLE_TOKEN_ENCRYPTION_KEY",
+  "GOOGLE_SENDING_ACCOUNT",
   "GOOGLE_INTERNAL_CLIENT_ID",
   "GOOGLE_INTERNAL_CLIENT_SECRET",
 ] as const;
@@ -44,7 +45,6 @@ beforeEach(() => {
   delete process.env.APP_SWITCHES;
   process.env.BETTER_AUTH_URL = "https://hq.example.test";
   process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("base64");
-  process.env.GOOGLE_TOKEN_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   process.env.GOOGLE_INTERNAL_CLIENT_ID = "internal-client-id";
   process.env.GOOGLE_INTERNAL_CLIENT_SECRET = "internal-client-secret";
 });
@@ -129,22 +129,14 @@ async function world() {
   const changed = await settings.changeChapterSettings(db, as(admin), {
     name: "APO",
     contactEmail: "contact@example.test",
-    sendingEmail: SENDING,
     senderName: null,
   });
   expect(changed.ok, JSON.stringify(changed)).toBe(true);
   // An admin can do everything, so would be told about every close.
   await db.delete(s.admins);
-  const tokens = await load("server/google/tokens.ts");
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
+  Object.assign(
     process.env,
+    accountSetting("sending", SENDING, "1//0g-refresh-token"),
   );
 
   const google = createFakeGoogle();
