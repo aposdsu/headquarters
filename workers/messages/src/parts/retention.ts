@@ -40,16 +40,21 @@ function eraseOldest(
   before: number,
   most: number,
 ): number {
-  const oldest = chapter.sql
-    .exec<{ n: number; id: string; sent_at: number }>(
-      "SELECT n, id, sent_at FROM messages WHERE chat_id = ? ORDER BY n LIMIT ?",
-      chatId,
-      most,
-    )
-    .toArray();
-  // They're in the order they were sent, so the first newer one ends it.
-  const end = oldest.findIndex(({ sent_at }) => sent_at >= before);
-  const old = end < 0 ? oldest : oldest.slice(0, end);
+  const old: { n: number; id: string }[] = [];
+  for (const { n, id, sent_at } of chapter.sql.exec<{
+    n: number;
+    id: string;
+    sent_at: number;
+  }>(
+    "SELECT n, id, sent_at FROM messages WHERE chat_id = ? ORDER BY n LIMIT ?",
+    chatId,
+    most,
+  )) {
+    // They're in the order they were sent, so the first newer one ends it, and
+    // a chat with nothing old costs one row read.
+    if (sent_at >= before) break;
+    old.push({ n, id });
+  }
   erase(chapter, chatId, old);
   return old.length;
 }

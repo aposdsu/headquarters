@@ -59,6 +59,19 @@ it("sends the other chats when the service can't take one, and still counts as f
   for (const id of ids.slice(1)) expect(service.held.chat(id)).not.toBeNull();
 });
 
+it("reports once, without ids, that the service has chats HQ can't explain", async () => {
+  const [chatId] = await groups(1);
+  await check();
+  await t.db.delete(chats);
+  const captureException = vi.fn();
+  await expect(
+    checkChats(t.db, (_name, run) => run(), { captureException }),
+  ).rejects.toThrow("nor deleted: 1.");
+  expect(captureException).toHaveBeenCalledTimes(1);
+  expect(String(captureException.mock.calls[0]![0])).not.toContain(chatId);
+  expect(service.held.chat(chatId!)).not.toBeNull();
+});
+
 it("stops when the service takes none of them", async () => {
   const ids = await groups(10);
   refused = new Set(ids);

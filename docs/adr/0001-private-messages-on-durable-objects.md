@@ -281,7 +281,7 @@ HQ's `sendNotification` isn't used for each message: it writes to the database, 
 
 - **Messages** go after 12 months with their photos, files, reactions and votes. **Reports** go 12 months after they're made.
 - **A deleted account:** a job has the Worker erase that member's messages, files, reactions, votes and earlier wording from every chat, and tries again until it's done. In HQ their rows say "Former member".
-- **The daily check,** in the 6:00 am sweep: one call compares every chat's version, and HQ's state is sent again where they differ. It also sends push devices again, removes chats that have had nobody in them for 12 months, and deletes files with no record.
+- **The daily check,** in the 6:00 am sweep: one call compares every chat's version, and HQ's state is sent again where they differ. It also sends push devices again, removes chats that have had nobody in them for 12 months, and deletes files with no record. A chat the Worker has and HQ neither has nor deleted is never erased: HQ's database may have been put back to an earlier day, and the Worker's copy may be the only one. The check then fails and says how many there are.
 - **What "erased" means:** gone from HQ and the Worker at once, but in Cloudflare's recovery history for up to 30 days. The privacy notice says so.
 
 ### Restoring one chat
