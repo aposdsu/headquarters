@@ -110,29 +110,29 @@ describe("a search", () => {
   ) => service.write({ chatId: CHATS.beach, from: MEMBERS.noah, text });
 
   it("lets go of an answer to words that were changed since", async () => {
-    const it = await begin();
-    write(it, "Zebrawood oars");
-    it.hold();
-    type(it.model, CHATS.beach, "zebra");
-    void search(it.model);
-    type(it.model, CHATS.beach, "zebrawood x");
-    it.letGo();
+    const here = await begin();
+    write(here, "Zebrawood oars");
+    here.hold();
+    type(here.model, CHATS.beach, "zebra");
+    void search(here.model);
+    type(here.model, CHATS.beach, "zebrawood x");
+    here.letGo();
     await settle();
-    expect(it.found()).toBeNull();
+    expect(here.found()).toBeNull();
   });
 
   it("is asked again after the connection was lost, and not kept meanwhile", async () => {
-    const it = await begin();
-    write(it, "Zebrawood oars");
-    type(it.model, CHATS.beach, "zebra");
-    void search(it.model);
+    const here = await begin();
+    write(here, "Zebrawood oars");
+    type(here.model, CHATS.beach, "zebra");
+    void search(here.model);
     await settle();
-    expect(it.found()).toEqual(["Zebrawood oars"]);
-    it.service.behave({ offline: true });
+    expect(here.found()).toEqual(["Zebrawood oars"]);
+    here.service.behave({ offline: true });
     await settle();
-    it.service.behave({ offline: false });
+    here.service.behave({ offline: false });
     await settle();
-    expect(it.found()).toBeNull();
+    expect(here.found()).toBeNull();
   });
 
   it("drops what's deleted, edited to other words or written by someone just blocked", () => {
