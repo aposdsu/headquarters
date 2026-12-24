@@ -9,6 +9,25 @@ import type {
   ShownLine,
 } from "@/lib/messages/shapes";
 
+/** Some words, and where they are in a text. */
+export type Place = { from: number; words: string };
+
+/** Where those words are once the text has changed, without any the change was in. */
+export function moved(
+  places: readonly Place[],
+  before: string,
+  after: string,
+): Place[] {
+  let same = 0;
+  while (same < before.length && before[same] === after[same]) same += 1;
+  return places.flatMap(({ from, words }) => {
+    const now = from < same ? from : from + after.length - before.length;
+    return before.startsWith(words, from) && after.startsWith(words, now)
+      ? [{ from: now, words }]
+      : [];
+  });
+}
+
 export const firstName = (name: string) => name.split(" ")[0] ?? name;
 
 /** A first name, or the full one when someone else in the chat has the same. */

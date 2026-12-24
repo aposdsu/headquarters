@@ -59,11 +59,14 @@ export function asked(
   };
 }
 
-/** Their message as it is now, if it has changed since it was sent. */
+/**
+ * Their message as it is now, if it isn't what the tab that sent it has: it was
+ * changed since, or it asked for mentions, which may not all have been kept.
+ */
 function changedSince(
   chapter: Chapter,
   place: Visible,
-  messageId: string,
+  { messageId, mentions }: CommandOf<"send">,
 ): MessageView | undefined {
   const [row] = chapter.sql.exec<MessageRow>(
     `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? AND ${place.where}`,
@@ -72,6 +75,7 @@ function changedSince(
   );
   const [now] = row ? itemsFor(chapter, place, [row]) : [];
   if (now?.kind !== "message") return undefined;
+  if (mentions?.length) return now;
   const same = !now.gone && now.editedAt === null && !now.reactions.length;
   return same ? undefined : now;
 }
@@ -122,7 +126,7 @@ function send(
     return sent(
       before.n,
       before.sent_at,
-      changedSince(chapter, place, messageId),
+      changedSince(chapter, place, message),
     );
   }
 
@@ -137,10 +141,7 @@ function send(
   if (replyTo !== null) messageFor(sql, place, replyTo);
 
   const mentions = mentionsToKeep(
-    {
-      kind: chat.kind,
-      here: () => peopleIn(sql, chatId).map((one) => one.memberId),
-    },
+    { kind: chat.kind, here: () => peopleIn(sql, chatId) },
     text,
     message.mentions,
   );
@@ -218,7 +219,11 @@ function send(
     pushLater(chapter, place, at);
     mentionLater(chapter, row);
   }
-  return sent(n, at);
+  // The tab that sent it draws it from this answer, with only the names that count.
+  const [saved] = message.mentions?.length
+    ? itemsFor(chapter, place, [row])
+    : [];
+  return sent(n, at, saved?.kind === "message" ? saved : undefined);
 }
 
 /** Sending a message, and passing it on. */

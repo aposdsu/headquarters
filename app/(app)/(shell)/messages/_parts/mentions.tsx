@@ -10,8 +10,8 @@ import {
   matching,
   mentionable,
   mentionsFor,
+  pickedPlaces,
   typingAt,
-  withPicked,
 } from "../mentioning/model";
 import type { ScreenPart } from "../part";
 import { shortName } from "../words";
@@ -69,10 +69,11 @@ export default {
             )}
           />
         ),
-        chosen: () => model.keep(...withPicked(model.state, chatId, person)),
+        chosen: () => model.pick(chatId, person),
       })),
     };
   },
+  completed: ({ chat, model }) => pickedPlaces(model.state, chat.chatId),
   sendsWith({ chat, model, text }) {
     const mentions = mentionsFor(model.state, chat.chatId, text);
     return mentions.length > 0 ? { mentions } : null;

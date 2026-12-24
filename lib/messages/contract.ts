@@ -244,7 +244,10 @@ const core = part({
       messageId: id,
       n: z.int().positive(),
       at,
-      /** For a repeat, the message as it is now, if it has changed since it was sent. */
+      /**
+       * The message as it is now, when the tab that sent it can't tell: it was
+       * sent with mentions, or this is a repeat and it has changed since.
+       */
       message: messageView.optional(),
     }),
     /** Answers every command that has nothing more to say. */

@@ -14,6 +14,7 @@ import type { Messages } from "./context";
 import type { MessagesModel, SendExtras } from "./model";
 import type { MessagesService } from "./service";
 import type { Nav } from "./use-view";
+import type { Place } from "./words";
 
 type Ordered = { order: number };
 
@@ -184,6 +185,8 @@ export type ScreenPart = {
   completes?: (
     at: InChat & { text: string; caret: number } & Tools,
   ) => Completing | null;
+  /** The words in a draft that were chosen from that list before it was brought back. */
+  completed?: (at: InChat & Tools) => Place[];
   /** Goes with whatever is sent next, whose words are `text`: a reply, photos, a silent message. */
   sendsWith?: (at: InChat & { text: string } & Tools) => SendExtras | null;
   /** A message has just been sent from the box, so what went with it can go. */

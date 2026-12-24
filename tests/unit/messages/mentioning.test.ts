@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  dropsMention,
   matching,
+  mentionsFor,
   mentionsIn,
+  pickedPlaces,
   typingAt,
 } from "@/app/(app)/(shell)/messages/mentioning/model";
 import { changingOf } from "@/app/(app)/(shell)/messages/changing/model";
 import { createModel } from "@/app/(app)/(shell)/messages/model";
-import { pieces } from "@/app/(app)/(shell)/messages/words";
+import { moved, pieces } from "@/app/(app)/(shell)/messages/words";
+import type { Typed } from "@/lib/messages/drafts";
+import { mentionsKept } from "@/lib/messages/mentions";
 import { CHATS, createStandIn, MEMBERS } from "@/lib/messages/stand-in";
 
 const named = (name: string, memberId = name) => ({ memberId, name });
@@ -37,7 +42,43 @@ describe("typing a name", () => {
   });
 });
 
+describe("words that were chosen", () => {
+  const ana = "@Ana Cruz";
+  const after = (before: string, now: string, from = before.indexOf(ana)) =>
+    moved([{ from, words: ana }], before, now);
+
+  it("stay chosen while what's around them changes", () => {
+    expect(after("@Ana Cruz ", "@Ana Cruz L")).toEqual([
+      { from: 0, words: ana },
+    ]);
+    expect(after("@Ana Cruz", "Hi @Ana Cruz")).toEqual([
+      { from: 3, words: ana },
+    ]);
+    expect(after("Hi @Ana Cruz ", "@Ana Cruz ")).toEqual([
+      { from: 0, words: ana },
+    ]);
+  });
+
+  it("aren't once they're changed or gone", () => {
+    expect(after("@Ana Cruz", "@Ana Cru")).toEqual([]);
+    expect(after("Hi @Ana Cruz!", "Hi !")).toEqual([]);
+    expect(after("@Ana Cruz ", "")).toEqual([]);
+  });
+});
+
 describe("the mentions in some words", () => {
+  it("are kept where their words fit, and never two in the same place", () => {
+    const names: Record<string, string> = { ben: "Ben", ito: "Ben Ito" };
+    const kept = (...asked: [memberId: string, length: number][]) =>
+      mentionsKept(
+        "@Ben Ito",
+        asked.map(([memberId, length]) => ({ memberId, start: 0, length })),
+        (memberId, words) => names[memberId] === words,
+      ).map((one) => one.memberId);
+    expect(kept(["ben", 8], ["ito", 4])).toEqual([]);
+    expect(kept(["ito", 8], ["ben", 4])).toEqual(["ito"]);
+  });
+
   it("are whole names after an @, the longest one, and of two alike the one picked", () => {
     const people = [
       named("Jo Ann"),
@@ -84,6 +125,55 @@ describe("a mention that arrives", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
   const settle = () => vi.advanceTimersByTimeAsync(10);
+
+  it("isn't one any more once its message is edited or deleted, though it isn't loaded", async () => {
+    const service = createStandIn();
+    const mine = createModel();
+    mine.start(service.connect(MEMBERS.maya), MEMBERS.maya);
+    const theirs = createModel();
+    theirs.start(service.connect(MEMBERS.hannah), MEMBERS.hannah);
+    const chatId = CHATS.formal;
+    theirs.open(chatId);
+    await settle();
+    const dropped: string[] = [];
+    mine.onEvent((event) => {
+      for (const { id } of theirs.state.rooms[chatId]!.items)
+        if (dropsMention(event, id, MEMBERS.maya)) dropped.push(id);
+    });
+    const maya = theirs.state.rooms[chatId]!.people.find(
+      (one) => one.memberId === MEMBERS.maya,
+    )!;
+    const text = `@${maya.name} come`;
+    const say = async () => {
+      theirs.send(chatId, text, {
+        mentions: mentionsFor(theirs.state, chatId, text),
+      });
+      await settle();
+      const item = theirs.state.rooms[chatId]!.items.at(-1)!;
+      if (item.kind !== "message") throw new Error("Not a message");
+      expect(item.mentions).toHaveLength(1);
+      return item;
+    };
+    const change = async (
+      item: Awaited<ReturnType<typeof say>>,
+      to: string,
+    ) => {
+      changingOf(theirs).startEditing(item);
+      changingOf(theirs).setEdited(chatId, to);
+      void changingOf(theirs).saveEdited(chatId);
+      await settle();
+    };
+
+    const edited = await say();
+    await change(edited, `${text} today`);
+    expect(dropped).toEqual([]);
+    await change(edited, "Never mind");
+    expect(dropped).toEqual([edited.id]);
+    const deleted = await say();
+    void changingOf(theirs).remove(deleted);
+    await settle();
+    expect(dropped).toEqual([edited.id, deleted.id]);
+  });
 
   it("is the first one until it's read, and one an edit adds is only marked", async () => {
     const service = createStandIn();
@@ -143,4 +233,39 @@ describe("a mention that arrives", () => {
     await settle();
     expect(you()).toEqual({ mentionedBy: null, mentionedIn: null });
   });
+});
+
+it("keeps who was picked with a draft that's brought back", () => {
+  const chatId = CHATS.formal;
+  const twins = ["one", "two"].map((memberId) => ({
+    ...named("Alex Kim", memberId),
+    isAdmin: false,
+    gone: null,
+  }));
+  const found = (model: ReturnType<typeof createModel>, text: string) =>
+    mentionsIn(text, twins, model.state.picked[chatId])[0]?.memberId;
+  let kept: Typed = { drafts: {}, unsent: [] };
+  const opened = () => {
+    const model = createModel();
+    model.keepTyped({
+      read: () => kept,
+      keep: (typed) => void (kept = structuredClone(typed)),
+    });
+    return model;
+  };
+  const before = opened();
+  before.pick(chatId, twins[1]!);
+  before.pick(chatId, { ...twins[0]!, name: "Nobody Here" });
+  before.setDraft(chatId, "Ask @Alex Kim ");
+  before.stop();
+
+  const after = opened();
+  expect(found(after, "Ask @Alex Kim ")).toBe("two");
+  // And its list doesn't open again.
+  expect(pickedPlaces(after.state, chatId)).toEqual([
+    { from: 4, words: "@Alex Kim" },
+  ]);
+  expect(JSON.stringify(kept)).not.toContain("Nobody Here");
+  after.setDraft(chatId, "");
+  expect(kept).toEqual({ drafts: {}, unsent: [] });
 });

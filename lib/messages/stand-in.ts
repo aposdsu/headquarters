@@ -41,7 +41,7 @@ import {
   type MayChat,
   type MayPerson,
 } from "./may.ts";
-import { mentionsKept } from "./mentions.ts";
+import { mentionsKept, wordsOf } from "./mentions.ts";
 import { accessEnded, checkCall, signInAgainAt, type Secrets } from "./sign.ts";
 import type { ReportedMessage } from "./parts/reports.ts";
 import { madeUp, type MadeUp } from "./stand-in-chats.ts";
@@ -466,15 +466,21 @@ export function createStandIn({
     chat: Chat,
     text: string,
     asked: MessageView["mentions"] = [],
-    had: ReadonlySet<string> = new Set(),
-  ) =>
-    chat.state.kind === "direct"
-      ? []
-      : mentionsKept(
-          text,
-          asked,
-          (id) => had.has(id) || personIn(chat, id)?.inChat === true,
-        );
+    /** What the message had until this edit. */
+    before?: Pick<Message["sent"], "text" | "mentions">,
+  ) => {
+    if (chat.state.kind === "direct") return [];
+    const had = before?.mentions ?? [];
+    return mentionsKept(text, asked, (id, words) => {
+      const person = personIn(chat, id);
+      return (
+        (person?.inChat === true && person.name === words) ||
+        had.some(
+          (one) => one.memberId === id && wordsOf(before!.text, one) === words,
+        )
+      );
+    });
+  };
 
   function chatView(chat: Chat, person: ChatPerson): ChatView {
     const state = known(chat, person);
@@ -751,7 +757,7 @@ export function createStandIn({
     if (text.trim() === "" && !message.sent.event) return "empty";
     const before = message.sent.mentions ?? [];
     const had = new Set(before.map((one) => one.memberId));
-    const mentions = mentionsIn(chat, text, command.mentions, had);
+    const mentions = mentionsIn(chat, text, command.mentions, message.sent);
     message.quiet = new Set(
       mentions
         .map((one) => one.memberId)
@@ -968,7 +974,7 @@ export function createStandIn({
       messageId,
       n: message.n,
       at: message.at,
-      ...(isChanged(message) &&
+      ...((sent.mentions?.length || isChanged(message)) &&
         canSee(person, message) && {
           message: itemView(chat, person, message) as MessageView,
         }),
