@@ -108,6 +108,45 @@ If you install the app on your phone and allow notifications, your phone gives t
 
 Every notification shows in the app, except the Sunday email of the week's events, which only comes by email. On your notification settings page, you choose which ones come by push or email, including event cancellations and anything about money, and you can turn the Sunday email off. Emails about your account, such as a password reset, and emails officers send to groups of members always come. So do the app's own alerts to the people who look after it, such as an overdue backup, unless the system admin turns them off. One push always comes too: an announcement with an Urgent banner goes to every device where you've turned push on. You can also stop all notifications in your phone's settings. When you turn push notifications off, the app deletes that device's address.
 
+<!-- messages -->
+## Private messages
+
+You can message other members, one to one or in a group. The chapter can have chats too.
+
+**Who can read a chat**
+
+- Only the people in it. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it.
+- Someone added to a group reads from when they were added.
+- Someone who joins a chapter chat reads from when they joined. If the chat is set to let new people see earlier messages, they can read back to when that was turned on.
+- Someone who leaves a chat, or is taken out, can still read what was there until then.
+- Messages aren't end-to-end encrypted. They're encrypted while they travel and where they're stored, but the person who runs the service could technically read them.
+
+**If someone makes a report**
+
+- The executive board and admins can open it, except anyone it's about. The app records each time one of them does.
+- A report about a message shares that message and up to 10 before it, as far as the person reporting could see them. It includes who wrote each one and when, and what it said before any edit.
+- A report about a group shares its name and description, and who set them.
+- Both share which chat it was, who made the report, and the reason they gave.
+- The app deletes a report 12 months after it's made. Nightly backups can hold a copy for up to 30 more days.
+
+**How long messages are kept**
+
+- Messages are erased after 12 months, with their reactions. If your account is deleted, yours are erased sooner.
+- A message that's deleted or removed leaves everyone's screen at once. The app keeps it out of sight for 14 days, in case someone reports it, then erases it.
+- If you edit a message, the app keeps what it said before for as long as it keeps the message. Only a report shows it.
+- Deleting a chat clears it for you only. Everyone else in it keeps theirs.
+- Erased text stays in Cloudflare's recovery history for up to 30 more days. It could be used to restore a damaged chat.
+
+**What other people see about you**
+
+- Everyone in a chat can see who reacted to a message.
+- A push notification or email about a message says who wrote or which chat it's in, never what it says.
+
+**Where messages are stored**
+
+- Cloudflare stores messages, apart from the app's own database. The app's database holds who's in each chat, the names and descriptions of chats, whom you've blocked, and reports.
+
+<!-- /messages -->
 ## Your Google Calendar, if you connect it
 
 Connecting your personal Google Calendar is optional. If you connect it, the app asks Google for permission to see the list of your calendars and the events on them. The app's access is read-only: it never adds, changes or deletes anything in your Google Calendar.
@@ -177,6 +216,9 @@ The app runs on these services, which handle your information only to run the ap
 | Vercel | Runs the website |
 | Neon | Stores the app's database |
 | Cloudflare R2 | Stores uploaded files and the nightly backups |
+<!-- messages -->
+| Cloudflare | Delivers and stores private messages |
+<!-- /messages -->
 | Upstash | Tells the app when a timed job is due, such as a reminder |
 | Google (Gmail, Google Calendar, Google Drive, Google sign-in) | Sends the app's email and guests' calendar invitations, holds the chapter's calendars and the shared files officers upload, and handles Sign in with Google and calendar connections |
 | PostHog (hosted in the United States) | Recordings of visits and error reports |
@@ -223,6 +265,9 @@ The app removes:
 - your notifications, settings and private reports
 - your seats in other people's cars and, if you drove, where and when you left from
 - your current email address in the app's records of the emails it sent
+<!-- messages -->
+- your private messages in every chat, with their reactions. This starts right away, and can take more than a day if you wrote a lot
+<!-- /messages -->
 
 You also come off upcoming events, including as a driver or chair, and out of any position or role you have this term or later. The app stops sharing the chapter's Google calendars with your email address, unless the chapter still uses that address. It does the same for anyone removed from the chapter.
 
@@ -252,6 +297,10 @@ Some copies last longer:
 - Emails already sent stay with the people who got them, and in the chapter account that the app sends email from.
 - Push notifications already sent can't be taken back.
 - Nightly backups are deleted after 30 days.
+<!-- messages -->
+- Messages of yours that are in a report stay until the report is 12 months old, shown as from "Former member".
+- Erased messages stay in Cloudflare's recovery history for up to 30 days.
+<!-- /messages -->
 
 ## Changes to this notice
 

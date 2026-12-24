@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { PATH_HEADER } from "@/server/path-header";
 import { isSignedInPath } from "@/server/menu";
+import { readsAboutMessages } from "@/server/features/gate";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
 import routeRules from "@/server/route-rules/index.generated";
@@ -104,6 +105,21 @@ async function route(request: NextRequest): Promise<Response> {
   if (pathname === "/" && !getSessionCookie(request)) {
     return NextResponse.rewrite(
       new URL(`/sign-in${request.nextUrl.search}`, request.url),
+    );
+  }
+
+  // The reading pages' text about Messages is in a static copy of each, served
+  // at the page's own address while the switch is on.
+  if (/^\/(privacy|help)\/with-messages$/.test(pathname)) {
+    return notFoundPage(request);
+  }
+  if (
+    (pathname === "/privacy" ||
+      (pathname === "/help" && !getSessionCookie(request))) &&
+    (await readsAboutMessages(pathname))
+  ) {
+    return NextResponse.rewrite(
+      new URL(`${pathname}/with-messages`, request.url),
     );
   }
 

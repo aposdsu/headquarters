@@ -1,6 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { getDb, type Database } from "../db/index.ts";
-import { forcedSwitch, switchState } from "./check.ts";
+import { forcedSwitch, isOn, isOnForAnyone, switchState } from "./check.ts";
 import { featureForPath, reachedSignedOut } from "./list.ts";
 
 /**
@@ -31,4 +31,23 @@ export async function featureGate(
   return (await switchState(database(), feature)) === "off"
     ? "not-found"
     : "pass";
+}
+
+/**
+ * Whether the static /privacy or /help a visitor gets has the text about
+ * Messages. The notice covers anyone who uses it, so "some people" counts;
+ * the signed-out help shows it only once it's on for everyone. With the
+ * database unreachable these pages still load, without that text.
+ */
+export async function readsAboutMessages(
+  page: "/privacy" | "/help",
+  database: () => Database = getDb,
+): Promise<boolean> {
+  try {
+    return page === "/privacy"
+      ? await isOnForAnyone(database(), "messages")
+      : await isOn(database(), "messages", null);
+  } catch {
+    return false;
+  }
 }
