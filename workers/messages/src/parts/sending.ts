@@ -197,7 +197,7 @@ function send(
   const onScreen = chapter.connections.attached(connection).chatId === chatId;
   if (
     onScreen &&
-    (place.arranged.markedUnread || unreadIn(sql, place).count > 0)
+    (place.arranged.markedUnread || unreadIn(sql, place, 1).count > 0)
   )
     markRead(chapter, place, n);
   if (!silent) pushLater(chapter, place, at);

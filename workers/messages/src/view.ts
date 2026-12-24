@@ -208,12 +208,15 @@ const firstPeople = (
     .toArray()
     .map(personFrom);
 
+/** Screens say "99+" from here, so nothing is counted past it. */
+const MANY_UNREAD = 100;
+
 /** What's new to someone in a chat: what others wrote after what they read. */
 export function unreadIn(
   sql: SqlStorage,
   place: Visible,
-  /** Stops counting here, for something done for many people at once. */
-  most = -1,
+  /** Stops counting here. */
+  most = MANY_UNREAD,
 ): { count: number; firstId: string | null } {
   const { memberId, readTo, blocked, where, values } = place;
   // As one value, because a query takes 100 at most.
@@ -232,7 +235,6 @@ export function unreadIn(
       ...values({ after: readTo }),
       memberId,
       ...(blocked.size > 0 ? [JSON.stringify([...blocked])] : []),
-      // In SQLite, a limit of -1 is none.
       most,
     )
     .one();

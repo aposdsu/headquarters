@@ -42,8 +42,13 @@ if (typeof document !== "undefined") {
   );
 }
 
-const controls = (id: string) =>
-  document.querySelector(`[aria-controls="${CSS.escape(id)}"]`);
+/** What opens this: of two buttons, the one that's on the screen. */
+function controls(id: string): Element | null {
+  const all = [
+    ...document.querySelectorAll(`[aria-controls="${CSS.escape(id)}"]`),
+  ];
+  return all.find((one) => one.getClientRects().length > 0) ?? all[0] ?? null;
+}
 
 /** The element itself, or for one in a menu or list, the button that opened it. */
 function button(element: Element): Element | null {

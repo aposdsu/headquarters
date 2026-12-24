@@ -95,9 +95,6 @@ export function tellChanged(
   );
 }
 
-/** Screens say "99+" from here, so nothing is counted past it. */
-const MANY_UNREAD = 100;
-
 /**
  * Tells everyone with a tab open who could read a message that it's gone,
  * people who are out of the chat too: its words have to leave every screen. The
@@ -119,7 +116,7 @@ function tellGone(chapter: Chapter, chatId: string, row: MessageRow): void {
       )
       .toArray();
     if (could.length === 0) continue;
-    const unread = unreadIn(sql, place, MANY_UNREAD);
+    const unread = unreadIn(sql, place);
     const chat = chatFor(chapter, place, unread);
     tell(memberId, changedFor(chapter, place, row, chat));
   }

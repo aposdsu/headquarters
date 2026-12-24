@@ -128,7 +128,8 @@ describe("A chat", () => {
       hidden: false,
       firstUnread: said[0].id,
     });
-    expect(opened.chat.you.unread).toBe(120);
+    // Unread counting stops at 100: every screen shows "99+" from there.
+    expect(opened.chat.you.unread).toBe(100);
     expect(opened.people.length).toBe(5);
 
     const middle = await older(reader, chatId, said[70].id);

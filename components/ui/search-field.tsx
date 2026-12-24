@@ -29,7 +29,13 @@ export function SearchField({
         placeholder={label}
         {...input}
         aria-label={label}
-        className={cn(fieldClass(error), "pl-9", inputClassName)}
+        className={cn(
+          fieldClass(error),
+          // An empty field's clear button is hidden but takes room, which cuts
+          // off the placeholder on a phone.
+          "pl-9 placeholder-shown:[&::-webkit-search-cancel-button]:hidden",
+          inputClassName,
+        )}
       />
     </label>
   );
