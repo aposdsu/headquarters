@@ -158,7 +158,24 @@ export async function liveThrough(
 
   const days: Day[] = [];
   const live = async (name: string, held: boolean, active: number) => {
-    const before = await usage();
+    let last = await usage();
+    const used = { read: 0, wrote: 0, names: 0, unread: 0, upTo100: 0 };
+    let restarts = 0;
+    // The service counts in its memory, which it loses when it sleeps or stops,
+    // so it's asked after each part of the day.
+    const count = async () => {
+      const now = await usage();
+      const isNew = now.started !== last.started;
+      if (isNew) restarts += 1;
+      const since = (of: Exclude<keyof Usage, "started">) =>
+        now[of] - (isNew ? 0 : last[of]);
+      used.read += since("rowsRead");
+      used.wrote += since("rowsWritten") + since("alarms");
+      used.names += since("names");
+      used.unread += since("unread");
+      used.upTo100 += since("unreadTo100");
+      last = now;
+    };
     const callsBefore = calls;
     const total = (of: "connections" | "sent") =>
       [...devices.values()].reduce((sum, { used }) => sum + used[of], 0);
@@ -223,20 +240,17 @@ export async function liveThrough(
         device.open(null);
         device.sleep();
       }
+      await count();
       await moveOn(AWAKE / slots);
     }
-    const after = await usage();
-    if (after.started !== before.started)
-      problem(`the service was restarted during "${name}"`);
+    await count();
     const connected = total("connections") - connectionsBefore;
     const sent = total("sent") - sentBefore;
     const called = calls - callsBefore;
     // The clock jumped over most of these, which a real day has.
     const checks = AWAKE / CHECK_EVERY;
     const requests = connected + called + checks + sent / 20;
-    const read = after.rowsRead - before.rowsRead;
-    const wrote =
-      after.rowsWritten - before.rowsWritten + after.alarms - before.alarms;
+    const { read, wrote, names, unread, upTo100 } = used;
     const uses = {
       "requests to the Worker": { used: connected + called, limit: 100_000 },
       "requests to the object": { used: Math.round(requests), limit: 100_000 },
@@ -251,13 +265,10 @@ export async function liveThrough(
       },
     };
     days.push({ name, held, members: active, messages: written, uses });
-    const names = after.names - before.names;
-    const unread = after.unread - before.unread;
-    const upTo100 = after.unreadTo100 - before.unreadTo100;
     const share = (rows: number) =>
       `${rows} (${((rows / 5_000_000) * 100).toFixed(1)}%)`;
     say(
-      `${name}: ${active} active, ${written} messages, ${connected} connections. Rows read ${share(read)}: ${names} for names, ${unread} to count what's unread. Without the names ${share(read - names)}, and with counting up to 100 as well ${share(read - names - unread + upTo100)}. Rows written ${wrote}, and ${3 * checks + PLANNED_EACH * active} more a real day has.`,
+      `${name}: ${active} active, ${written} messages, ${connected} connections. Rows read ${share(read)}: ${names} for names, ${unread} to count what's unread. Without the names ${share(read - names)}, and with counting up to 100 as well ${share(read - names - unread + upTo100)}. Rows written ${wrote}, and ${3 * checks + PLANNED_EACH * active} more a real day has. The service lost its count ${restarts} times.`,
     );
   };
 

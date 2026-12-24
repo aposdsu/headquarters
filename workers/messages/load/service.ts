@@ -130,7 +130,13 @@ async function onThisComputer(): Promise<Service> {
         ...["--inspector-port", "0", "--log-level", "error"],
       ],
       // A group of its own elsewhere than on Windows, so all of it can be stopped.
-      { cwd: root, stdio: ["ignore", "ignore", "inherit"], detached: !windows },
+      {
+        cwd: root,
+        // Wrangler's own tracing can't keep up with this, and holds it up.
+        env: { ...process.env, X_LOCAL_OBSERVABILITY: "false" },
+        stdio: ["ignore", "ignore", "inherit"],
+        detached: !windows,
+      },
     );
     ended = false;
     dev.once("exit", () => {
