@@ -135,12 +135,15 @@ function readRow(row: Row): Person {
  * an Account Type that isn't brought across, a member removed from the chapter,
  * a member already in HQ, missing name, bad email, duplicate. An address or
  * APOonline ID counts as taken by the first row that could be imported with
- * it, or by a member who already has it.
+ * it, or by a member who already has it. `madeBefore` are the members an earlier
+ * try of this file made, whose rows aren't among these: another row with the
+ * same ID is still a duplicate of theirs.
  */
 async function checkRows(
   db: Database,
   people: Person[],
   kinds: Kinds | undefined,
+  madeBefore: MadeBefore,
 ): Promise<ImportResult[]> {
   const addresses = [
     ...new Set(people.map((p) => p.email.toLowerCase()).filter(validEmail)),
@@ -154,7 +157,7 @@ async function checkRows(
     for (const f of found) taken.add(f.address);
   }
   const known = await apoonlineMembers(db, people);
-  const seen = new Set<string>();
+  const seen = new Set([...madeBefore.values()].flatMap((id) => id ?? []));
   return people.map((person) => {
     const id = person.apoonline?.apoonlineId;
     if (person.apoonline) {
@@ -324,15 +327,20 @@ async function checkApoonlineSwitch(db: Database, actor: Actor, rows: Row[]) {
 const importable = (result: ImportResult) =>
   result === "ready" || result === "no-email";
 
-/** The rows' ids that are already members: an earlier try made them. */
-async function membersMade(db: Database, rows: { id?: string }[]) {
+/** Members an earlier try of the same file made, by row id, with their APOonline ID. */
+type MadeBefore = Map<string, string | null>;
+
+async function membersMade(
+  db: Database,
+  rows: { id?: string }[],
+): Promise<MadeBefore> {
   const ids = rows.flatMap((r) => r.id ?? []);
-  if (ids.length === 0) return new Set<string>();
+  if (ids.length === 0) return new Map();
   const made = await db
-    .select({ id: members.id })
+    .select({ id: members.id, apoonlineId: members.apoonlineId })
     .from(members)
     .where(inArray(members.id, ids));
-  return new Set(made.map((m) => m.id));
+  return new Map(made.map((m) => [m.id, m.apoonlineId]));
 }
 
 /**
@@ -370,6 +378,7 @@ export const previewPeopleImport = defineRead({
       db,
       people.filter((_, i) => !isMade[i]),
       input.kinds,
+      madeBefore,
     );
     const results = isMade.map((made): ImportResult =>
       made ? "existing" : checked.shift()!,
@@ -561,7 +570,7 @@ export const importPeople = defineAction({
       asked > 0 ? { keptAsMade: asked } : {};
     const sent = input.rows.filter((r) => !madeBefore.has(r.id));
     const rows = sent.map((r) => ({ id: r.id, ...readRow(r) }));
-    const results = await checkRows(tx, rows, input.kinds);
+    const results = await checkRows(tx, rows, input.kinds, madeBefore);
     // HQ may have changed since the preview: an earlier import finished late,
     // or another officer added someone or freed an email address. The officer
     // looks again before anyone is added or left out unnoticed.
