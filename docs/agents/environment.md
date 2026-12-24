@@ -17,7 +17,7 @@ Two desktops, not laptops. Both run ticket sessions. Landing (the agency plugin'
 
 - **GitHub:** `aposdsu/headquarters` holds the code, tickets and checks. `docs/agents/platform.md` says how each action works.
 - **Merge queue:** `main` has one, and the required check is `ci`. Queue a PR with `gh pr merge <n> --merge --auto`.
-- **`gh` permissions:** the token has no `project` scope, so agents can't add tickets to the project board. The client can fix that with `gh auth refresh -s project`.
+- **`gh` permissions:** on the second computer the token has the `project` scope (checked 2026-12-24), so agents add tickets to the project board themselves. On the first, check with `gh auth status`; the client adds it with `gh auth refresh -s project`.
 
 ## Hosting and data
 
@@ -50,5 +50,4 @@ These are free plans, and their limits are in `CLAUDE.md` and `docs/services.md`
 
 A missing tool isn't a blocker, and it's a question for the client only if fixing it costs money.
 
-- **Project board access:** the `gh` token has no `project` scope, so tickets are added to the board by the client (see "Code, tickets and checks").
 - **Design tool:** none, so the design lives in the repo (see "Design").

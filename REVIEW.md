@@ -12,8 +12,9 @@ The reviewer checks correctness against the ticket, the brief or spec, the decis
 - Data integrity: a write that can leave things half-done, a missing constraint, a side effect (email, calendar, payment) that can be lost or sent twice.
 - A UI that breaks a frontend default in `agency:system-design` with no decision record: a view or form missing its loading, empty or error state, a browser request with no timeout, a form that can double-submit or loses input on failure, content or forms that silently fail without JavaScript, or an accessibility scan failure.
 - A test that hasn't been shown to work: a new or changed one with no failing line in the PR (before the fix, or with it taken out), or one that would still pass with the behaviour it names removed.
+- A new stand-in for an outside service that already has a mock or a fake server, or a test that mocks the behavior it's about.
 - `waitForTimeout`, `networkidle` or a hand-written sleep in a new test.
-- A new dependency that the client didn't approve.
+- Something only the client can approve, with neither their answer in **Decisions needed** nor the label `needs-client` on the PR: spending money, a new dependency, a change to what the product does, changing or deleting live people's data, or loosening a protection or the agents' own permissions.
 - The PR description is wrong about what the PR does, or a new engineer couldn't follow it: a summary that doesn't open with what the PR does and why, files named without saying what changed in them, or a test plan that can't be repeated step by step.
 
 ## Comment, don't block
@@ -28,7 +29,7 @@ The reviewer checks correctness against the ticket, the brief or spec, the decis
 - Formatting, naming taste, or anything a linter enforces.
 - Hypothetical problems with no realistic path to happening.
 
-Limit: report at most the 5 most important findings, most severe first.
+Report every blocking problem in the first round, and at most the 5 most important others, most severe first.
 
 ## When the review passes
 
