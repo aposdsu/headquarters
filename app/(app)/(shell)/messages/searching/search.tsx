@@ -145,7 +145,10 @@ function Results({
   const now = useNow();
   const last = useRef<HTMLLIElement>(null);
   // Back from a result, it's in sight again.
-  useEffect(() => last.current?.scrollIntoView({ block: "center" }), []);
+  useEffect(() => {
+    // Newer browsers answer this with a promise, which an effect mustn't return.
+    void last.current?.scrollIntoView({ block: "center" });
+  }, []);
   return (
     <ul aria-label="Search results" className="pt-1.5">
       {messages.map((message) => {
