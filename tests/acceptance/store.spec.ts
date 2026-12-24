@@ -192,15 +192,24 @@ test("Confirm the Treasurer marks an order paid, the member is notified and sees
   await expect(ownRow()).toContainText(name);
   await expect(ownRow()).toContainText("M");
   await expect(ownRow()).toContainText("$35.00");
+  // Only "All" says each order's status: every other choice is one status.
+  await show(page, "all");
   await expect(ownRow()).toContainText("Not paid");
+  await show(page, "not-paid");
+  await expect(ownRow()).toContainText(name);
   await shot(page, testInfo, "store-orders-list");
   await click(ownRow().getByRole("button", { name: "Mark paid" }));
   await expect(page.getByText(/^Marked paid\./)).toBeVisible();
 
   await show(page, "paid");
+  await expect(ownRow()).toContainText(name);
+  await show(page, "all");
   await expect(ownRow()).toContainText("Paid");
+  await show(page, "paid");
   await click(ownRow().getByRole("button", { name: "Mark picked up" }));
   await show(page, "picked-up");
+  await expect(ownRow()).toContainText(name);
+  await show(page, "all");
   await expect(ownRow()).toContainText("Picked up");
 
   await context.clearCookies();

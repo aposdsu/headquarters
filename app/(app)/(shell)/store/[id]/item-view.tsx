@@ -9,6 +9,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Field, fieldClass, FieldError } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusLabel } from "@/components/ui/status-label";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { money } from "@/lib/money";
 import { priceRange } from "@/lib/store";
 import { cn, within15s } from "@/lib/utils";
@@ -66,6 +67,7 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
         order({ id: key, itemId: item.id, size, quantity }),
       );
       if (result.ok) {
+        saidKeptFirst(result);
         // The page is kept for when the member comes back, so it's left
         // ready for another order, under a new key.
         startTransition(() => {

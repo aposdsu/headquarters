@@ -13,6 +13,7 @@ import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
 import { useOnLeave } from "@/lib/use-on-leave";
@@ -133,7 +134,14 @@ function OpenRoleForm({
       if (result.ok) {
         setConfirming(false);
         // Placeholder copy, not yet worded by the designer.
-        toast.success(role ? "Saved." : "Role created.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`/permissions/roles/${id}`),
+          })
+        ) {
+          toast.success(role ? "Saved." : "Role created.");
+        }
         leaving.saved(role ? undefined : NOTHING);
         // Gone back to after making one, it's empty, with a new id, for the next.
         startTransition(() => {

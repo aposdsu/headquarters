@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { within15s } from "@/lib/utils";
 import { createFolder } from "../actions";
 import { FAILED, GONE } from "../file-actions";
@@ -60,7 +61,9 @@ function NewFolderDialog({
         createFolder({ id, parentId: parent?.id ?? null, name }),
       );
       if (result.ok) {
-        toast.success("Folder created.");
+        if (!saidKeptFirst(result)) {
+          toast.success("Folder created.");
+        }
         onClose();
       } else if (result.error === "invalid-input") {
         setError(result.fieldErrors.name?.[0] ?? FAILED);

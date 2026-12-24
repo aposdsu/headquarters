@@ -4,13 +4,20 @@ import { generateVAPIDKeys } from "web-push";
 import { subscribePush } from "@/server/actions/push.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import * as s from "@/server/db/schema.ts";
-import { createPushHandler } from "@/server/notifications/push.ts";
+import { processOutbox } from "@/server/jobs/outbox.ts";
+import { handleDeliver } from "@/server/jobs/routes.ts";
+import {
+  createPushHandler,
+  PUSH_WAIT_KIND,
+  sendWaitingPushes,
+} from "@/server/notifications/push.ts";
 import { loadPushStatus } from "@/server/notifications/push-refusals.ts";
 import { loadPushSetup } from "@/server/notifications/push-setup.ts";
 import { sendNotification } from "@/server/notifications/send.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { readSystemPage } from "@/server/system-page.ts";
 import { acceptInvitation } from "../acceptance/accept-invitation.ts";
+import { createFakeQstash, qstashRequest } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
 import {
   ANSWERS,
@@ -75,6 +82,7 @@ afterEach(async () => {
   unpinClock();
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await t.close();
 });
@@ -364,6 +372,116 @@ it.each([
   ]);
   expect(await devices()).toHaveLength(2);
   expect(await look()).toEqual([]);
+});
+
+/** The work a delivery does here: what's queued from now on. */
+async function deliveries() {
+  await t.db.delete(s.outbox);
+  const handlers = {
+    push: createPushHandler(undefined, errors),
+    [PUSH_WAIT_KIND]: sendWaitingPushes,
+    "notification-email": async () => {},
+  };
+  const notify = (key: string) =>
+    sendNotification(t.db, {
+      key,
+      memberId: member,
+      category: "events",
+      kind: "event-moved",
+      icon: "clock",
+      text: [{ text: "Beach cleanup moved." }],
+      href: "/events",
+    });
+  return { handlers, notify, deliver: () => processOutbox(t.db, handlers) };
+}
+const inMinutes = (n: number) => new Date(NOW.getTime() + n * MINUTE);
+const refuses = (path: string, retryAfter: string) =>
+  services.answers.set(path, {
+    ...ANSWERS.tooMany,
+    headers: { "retry-after": retryAfter },
+  });
+const wakeUps = async () =>
+  (await t.db.select().from(s.scheduledJob))
+    .filter((j) => j.kind === PUSH_WAIT_KIND)
+    .map((j) => j.runAt)
+    .sort((a, b) => a.getTime() - b.getTime());
+const reached = () => services.taken.map((p) => p.path).sort();
+
+it("leaves a push until the time its service asks for, without holding up the member's other devices", async () => {
+  await device("one");
+  await device("two");
+  const { notify, deliver } = await deliveries();
+
+  refuses("/one", "600");
+  await notify("first");
+  expect(await deliver()).toMatchObject({ failed: 0 });
+  expect(reached()).toEqual(["/two"]);
+  expect(await wakeUps()).toEqual([inMinutes(15)]);
+
+  // A date is a way to say it too. The first is left alone.
+  refuses("/one", inMinutes(30).toUTCString());
+  await notify("second");
+  const second = await deliver();
+  expect(second.failed).toBe(0);
+  expect(second.heldUntil).toBeUndefined();
+  expect(services.asked).toHaveLength(4);
+  expect(await wakeUps()).toEqual([inMinutes(15), inMinutes(45)]);
+
+  // Before then nothing is asked again.
+  services.answers.clear();
+  later(9 * MINUTE);
+  await deliver();
+  expect(services.asked).toHaveLength(4);
+
+  // Each device gets each once.
+  later(15 * MINUTE);
+  await deliver();
+  expect(reached()).toEqual(["/one", "/two", "/two"]);
+  later(45 * MINUTE);
+  await deliver();
+  expect(reached()).toEqual(["/one", "/one", "/two", "/two"]);
+  expect(reported).toEqual([]);
+});
+
+it("still sends it after the wait when QStash didn't take the request for it", async () => {
+  await device("one");
+  const { notify, deliver, handlers } = await deliveries();
+  for (const name of [
+    "QSTASH_TOKEN",
+    "QSTASH_CURRENT_SIGNING_KEY",
+    "QSTASH_NEXT_SIGNING_KEY",
+  ])
+    vi.stubEnv(name, "test");
+  vi.stubEnv("QSTASH_URL", "https://qstash.example.test");
+  vi.stubEnv("BETTER_AUTH_URL", "https://app.example.test");
+  const down = vi.fn(async () => new Response("{}", { status: 500 }));
+  vi.stubGlobal("fetch", down);
+
+  refuses("/one", "600");
+  await notify("first");
+  await deliver();
+  expect(down).toHaveBeenCalled();
+  expect(await wakeUps()).toEqual([inMinutes(15)]);
+
+  // Any delivery once QStash is back asks for it.
+  services.answers.clear();
+  const qstash = createFakeQstash();
+  const call = (body: object) =>
+    handleDeliver(qstashRequest("/api/jobs/deliver", body), {
+      db: t.db,
+      qstash,
+      handlers,
+    });
+  later(2 * MINUTE);
+  await call({});
+  const job = `${PUSH_WAIT_KIND}:${inMinutes(15).toISOString()}`;
+  expect(qstash.published.map((m) => m.body)).toContainEqual({ job });
+  expect(services.asked).toHaveLength(1);
+
+  // QStash can call a moment early.
+  later(14.5 * MINUTE);
+  await call({ job });
+  expect(reached()).toEqual(["/one"]);
 });
 
 it.each([ANSWERS.tooMany, { status: 500 }, { status: 503 }])(

@@ -100,6 +100,7 @@ export const addCredit = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }): Promise<Added> => {
     if (input.memberId === actor.memberId) throw new Forbidden();
     const r = await currentRequirement(tx, input.requirementId);

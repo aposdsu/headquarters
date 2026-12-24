@@ -138,6 +138,7 @@ export const createStoreItem = defineAction({
   input: z.object({ id: z.uuid().optional(), ...itemFields }),
   permission: MANAGER,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const [made] = await tx
@@ -284,6 +285,7 @@ export const placeOrder = defineAction({
   }),
   permission: "any-member",
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const placed = async () => {

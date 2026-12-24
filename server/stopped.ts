@@ -279,12 +279,9 @@ const setNextAsk = (db: Database, service: Service, lastRequest: number) =>
     .set({ lastRequest })
     .where(eq(rateLimits.key, askKey(service)));
 
-/** Gives the turn back without having asked. */
-export const letOthersAsk = (
-  db: Database,
-  service: Service,
-  { isRead }: { isRead: boolean },
-) => setNextAsk(db, service, isRead ? now().getTime() : ANYONE);
+/** Gives a piece of work's turn to the next, without having asked. */
+export const letOthersAsk = (db: Database, service: Service) =>
+  setNextAsk(db, service, ANYONE);
 
 /** It was asked and didn't say either way, such as while it's down. */
 export async function askLater(db: Database, service: Service) {

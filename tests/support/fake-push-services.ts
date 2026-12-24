@@ -23,7 +23,12 @@ const file = (name: string): string =>
     "utf8",
   );
 
-export type Answer = { status: number; body?: string };
+export type Answer = {
+  status: number;
+  body?: string;
+  /** In lower case, as Node gives them. */
+  headers?: Record<string, string>;
+};
 export const ANSWERS = {
   badTtl: { status: 400, body: file("apple-bad-ttl") },
   badToken: { status: 403, body: file("apple-bad-jwt-token") },
@@ -121,10 +126,10 @@ export function fakePushServices() {
       ttl: Number(headers.TTL),
     };
     asked.push(push);
-    const { status, body = "" } = answer(push, publicKey);
+    const { status, body = "", headers: sent = {} } = answer(push, publicKey);
     const response = Object.assign(new EventEmitter(), {
       statusCode: status,
-      headers: {},
+      headers: sent,
     });
     return Object.assign(new EventEmitter(), {
       write: () => true,

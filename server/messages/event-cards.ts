@@ -24,7 +24,11 @@ import {
   members,
   requirements,
 } from "../db/schema.ts";
-import { firstStanding, memberStanding } from "../event-standing.ts";
+import {
+  firstStanding,
+  memberStanding,
+  type FirstStanding,
+} from "../event-standing.ts";
 import { canSeeEvent } from "../events.ts";
 import { isOn } from "../features/check.ts";
 import {
@@ -95,17 +99,7 @@ export async function sharedEvents(
       ...listed(e, timeZone),
       spots: { taken: e.spotsTaken, limit: e.attendanceLimit },
       counts: counts.get(e.id) ?? null,
-      standing:
-        standing.is === "not-open"
-          ? {
-              is: "not-open",
-              opens: formatChapterTime(
-                standing.opensAt,
-                timeZone,
-                "EEE, MMM d 'at' h:mm a",
-              ),
-            }
-          : standing,
+      standing: inWords(standing, timeZone),
     };
   });
   const still = new Set(
@@ -212,6 +206,21 @@ export async function everyoneSees(
   return here.every((m) =>
     canSeeEvent(accessOf(term?.id ?? "", m.id), audience),
   );
+}
+
+function inWords(
+  standing: FirstStanding,
+  timeZone: string,
+): SharedEvent["standing"] {
+  const opens = (at: Date) =>
+    formatChapterTime(at, timeZone, "EEE, MMM d 'at' h:mm a");
+  if (standing.is === "not-open")
+    return { is: "not-open", opens: opens(standing.opensAt) };
+  if (standing.is === "waiting") {
+    const { opensAt, ...rest } = standing;
+    return { ...rest, opens: opensAt && opens(opensAt) };
+  }
+  return standing;
 }
 
 const listed = (e: EventRow, timeZone: string): UpcomingEvent => ({

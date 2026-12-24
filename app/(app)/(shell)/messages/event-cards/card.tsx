@@ -26,6 +26,7 @@ import { ordinal } from "@/lib/leaderboard";
 import type { SharedEvent } from "@/lib/messages/shared-event";
 import type { MessageView } from "@/lib/messages/shapes";
 import { cn, within15s } from "@/lib/utils";
+import { ROOM_NOW } from "@/lib/waiting-words";
 import { cancelSignUp, signUp } from "../../events/actions";
 import { Bubble } from "../message";
 import { refusalSays } from "./refusal";
@@ -212,7 +213,27 @@ function Stands({ event }: { event: SharedEvent }) {
     case "held":
       return asks("A spot is held for you", "Accept or decline");
     case "waiting":
-      return line(`You're ${ordinal(standing.place)} in line`, Clock);
+      if (!standing.room && !standing.opens)
+        return line(`You're ${ordinal(standing.place)} in line`, Clock);
+      return (
+        <>
+          <span className="mt-2 flex items-start gap-2">
+            <Clock
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-fg-muted"
+            />
+            <span className="grid min-w-0">
+              <span className="font-semibold">
+                {`You're ${ordinal(standing.place)} in line`}
+              </span>
+              <span className="text-fg-muted">
+                {standing.opens ? `Sign-ups open ${standing.opens}.` : ROOM_NOW}
+              </span>
+            </span>
+          </span>
+          {standing.room && <SignUp event={event} />}
+        </>
+      );
     case "full":
       return asks(
         "This event is full",
@@ -252,8 +273,17 @@ function SignUp({ event }: { event: SharedEvent }) {
     const answer = await within15s(cancelSignUp({ id: event.id })).catch(
       () => null,
     );
-    if (answer?.ok) eventCards.put(event);
-    else toast.error(refusalSays("undo", answer));
+    if (!answer?.ok) {
+      toast.error(refusalSays("undo", answer));
+      return;
+    }
+    if (event.standing.is !== "waiting") {
+      eventCards.put(event);
+      return;
+    }
+    // Signing up took them off the waiting list, and nothing puts them back.
+    eventCards.put({ ...event, standing: { is: "can-sign-up" } });
+    eventCards.lookAgain(event.id);
   }
 
   return (

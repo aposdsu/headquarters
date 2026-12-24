@@ -2,12 +2,20 @@
 // and the kinds of email they send where those differ. A list and not an
 // import of each kind: the files that name them need this one.
 
+/**
+ * Asks a service that refused HQ whether it still does. Before the work that
+ * waits on the answer: after it, only work that was refused itself would be
+ * left to go, and would stop the rest again.
+ */
+const ASKING = ["ask-again"];
+
 /** The moment held invitations are due: it comes before the invitations. */
 const OPENING = ["invitations-open"];
 
 /** Someone is at a screen waiting for it, or has to know at once. */
 const AT_ONCE = [
   "password-reset-email",
+  "password-changed-email",
   "two-step-code-email",
   "two-step-reset-email",
   "email-change-confirm",
@@ -36,6 +44,7 @@ const TO_MANY = [
 ];
 
 export const PRIORITY_KINDS = [
+  ...ASKING,
   ...OPENING,
   ...AT_ONCE,
   ...INVITING,
@@ -46,18 +55,23 @@ export const PRIORITY_KINDS = [
 // Anything named in no list, such as a push or a calendar change, is quick,
 // so it goes before the emails that take minutes.
 function rank(kind: string): number {
-  if (OPENING.includes(kind)) return 0;
+  if (ASKING.includes(kind) || OPENING.includes(kind)) return 0;
   if (AT_ONCE.includes(kind) || INVITING.includes(kind)) return 1;
   if (MANY_INVITATIONS.includes(kind)) return 3;
   return TO_MANY.includes(kind) ? 4 : 2;
 }
 
 /** Pending rows in the order they go, keeping the order given within each. */
-export function inOrder<T extends { kind: string; leftToSweep: boolean }>(
-  rows: readonly T[],
-): T[] {
-  // Only the daily sweep has any left to it, and it has one try at them.
-  const place = (row: T) => rank(row.kind) - (row.leftToSweep ? 10 : 0);
+export function inOrder<
+  T extends { kind: string; leftToSweep: boolean; wasRefused?: boolean },
+>(rows: readonly T[]): T[] {
+  // Only the daily sweep has any left to it, and it has one try at them. Work
+  // that was refused itself comes after all the rest (outbox.ts), but for what
+  // someone is waiting for: a code would stop working before its turn.
+  const place = (row: T) =>
+    row.wasRefused && !AT_ONCE.includes(row.kind)
+      ? 100
+      : rank(row.kind) - (row.leftToSweep ? 10 : 0);
   return [...rows].sort((a, b) => place(a) - place(b));
 }
 
