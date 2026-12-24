@@ -62,7 +62,7 @@ describe("a change to the messages service's object classes", () => {
       changed("workers/messages/tests/unit/extra.test.ts", "A"),
       changed("workers/messages/load/wrangler.jsonc"),
       changed("app/page.tsx"),
-      changed("docs/services.md"),
+      changed("README.md"),
     ];
     const lines = [
       '-export { Reader } from "./reader.ts";',
