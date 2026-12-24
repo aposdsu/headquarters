@@ -168,7 +168,7 @@ export class Limits {
 
   /**
    * Keeps what a connection holds when it closes: on another one, which costs
-   * nothing, or saved when there's none.
+   * nothing. A member's counts are saved when they have no other.
    */
   leaving(connection: WebSocket): void {
     try {
@@ -191,9 +191,10 @@ export class Limits {
       const [anyone] = this.connections
         .all()
         .filter((one) => one !== connection);
+      // With nobody left it's let go: it's too little to be worth a row.
+      if (!anyone) return;
       for (const [chatId, rows] of Object.entries(unsaved.rows))
-        if (anyone) this.keepRows(anyone, chatId, rows);
-        else this.saveRows(chatId, rows);
+        this.keepRows(anyone, chatId, rows);
     } catch (error) {
       // A count that's lost lets someone do a little more, and that's all.
       logFailure("keep the counts of a connection", error);
