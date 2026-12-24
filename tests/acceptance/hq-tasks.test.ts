@@ -13,11 +13,11 @@
 //   The "New task" notice for Submit attendance comes from a scheduled job that
 //   runs through server/jobs/routes.ts handleDeliver with HQ's own handlers. Its
 //   key is the code's business: these tests deliver whatever is due.
-import { randomBytes } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function load(specifier: string): Promise<any> {
@@ -83,7 +83,6 @@ async function world() {
 
   await db.insert(s.chapterSettings).values([
     { name: "timeZone", value: ZONE },
-    { name: "sendingEmail", value: "notifications@example.test" },
     { name: "contactEmail", value: "contact@example.test" },
   ]);
   const term = await insert(s.terms, {
@@ -183,22 +182,17 @@ async function world() {
 
   // Gmail is faked; so is QStash, which only signs the calls to the route.
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await (
-    await load("server/google/tokens.ts")
-  ).saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
+  const setting = accountSetting(
+    "sending",
+    "notifications@example.test",
+    "1//0g-refresh-token",
   );
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const qstash = createFakeQstash();

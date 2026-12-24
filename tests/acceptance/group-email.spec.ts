@@ -72,17 +72,6 @@ async function makeSender(...also: string[]) {
   return officer;
 }
 
-/**
- * The e2e chapter has no sending address, and New email and its Preview show
- * it. Sets one and leaves it: only the Google connection specs read it, they
- * run apart from every other spec, and they put back what they found.
- */
-async function giveChapterSendingAddress() {
-  await query(
-    "insert into chapter_settings (name, value) values ('sendingEmail', 'notifications@example.test') on conflict (name) do nothing",
-  );
-}
-
 async function typeMembers(typeId: string, count: number, last: string) {
   const people = [];
   for (let i = 0; i < count; i++) {
@@ -216,7 +205,6 @@ test("Confirm a member without Email a group has no Group email in the menu and 
 test("Confirm New email starts with a greeting, shows the From and Replies go to boxes, and Insert first name puts the first name placeholder in", async ({
   page,
 }, testInfo) => {
-  await giveChapterSendingAddress();
   const sender = await makeSender();
   await startEmail(page, sender);
   await expect(messageBox(page)).toContainText("Hi {first name},");
@@ -304,7 +292,6 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   page,
 }, testInfo) => {
   const t = tag();
-  await giveChapterSendingAddress();
   const sender = await makeSender();
   const type = await makeType(`Mailed${t}`);
   await typeMembers(type.id, 2, `Active${t}`);
@@ -489,7 +476,6 @@ for (const way of WAYS) {
       "Only a phone has the menu drawer",
     );
     const t = tag();
-    await giveChapterSendingAddress();
     const sender = await makeSender();
     const typed = [`Private subject ${t}`, `Private message ${t}`];
     await startEmail(page, sender);
@@ -515,7 +501,6 @@ test("Confirm signing out in one tab sends an open New email tab to the sign-in 
   page,
 }, testInfo) => {
   const t = tag();
-  await giveChapterSendingAddress();
   const sender = await makeSender();
   const typed = [`Private subject ${t}`, `Private message ${t}`];
   await startEmail(page, sender);
@@ -829,7 +814,6 @@ test("Confirm choosing an account type for an email includes the types that buil
   page,
 }, testInfo) => {
   const t = tag();
-  await giveChapterSendingAddress();
   const sender = await makeSender();
   const { base, built } = await makeBuiltOnTypes(t);
   const names = `${base.name}, ${built.name}`;
@@ -882,7 +866,6 @@ test("Confirm the preview says nobody chosen can get the email, shows the office
   page,
 }, testInfo) => {
   const t = tag();
-  await giveChapterSendingAddress();
   const sender = await makeSender();
   const type = await makeType(`Unreachable${t}`);
   const [only] = await typeMembers(type.id, 1, `Gone${t}`);
@@ -947,7 +930,6 @@ test("Confirm the error from a count that failed on Send or Preview goes once a 
   page,
 }) => {
   const t = tag();
-  await giveChapterSendingAddress();
   const sender = await makeSender();
   const type = await makeType(`Counted${t}`);
   await typeMembers(type.id, 1, `Counted${t}`);
@@ -1002,7 +984,6 @@ test("Confirm two positions with one name are told apart by their group in the p
   page,
 }, testInfo) => {
   const t = tag();
-  await giveChapterSendingAddress();
   const sender = await makeSender();
   const position = `Warden ${t}`;
   const houses = [
@@ -1144,7 +1125,6 @@ test("Confirm the error from a failed count stays through leaving and picking th
   page,
 }) => {
   const t = tag();
-  await giveChapterSendingAddress();
   const sender = await makeSender();
   const type = await makeType(`Kept${t}`);
   await typeMembers(type.id, 1, `Kept${t}`);

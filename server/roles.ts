@@ -16,7 +16,7 @@ import {
 } from "./db/schema.ts";
 import { loadMemberNames, memberName } from "./members/name.ts";
 import { holdsOn } from "./permissions/check.ts";
-import { PERMISSIONS } from "./permissions/list.ts";
+import { isPermission, PERMISSIONS } from "./permissions/list.ts";
 import { loadPositionNames } from "./position-names.ts";
 
 // Roles and grants, read for the Permissions pages. The permission check
@@ -66,7 +66,12 @@ export async function listRoles(db: Database): Promise<RoleRow[]> {
   const grantsOf = new Map(counts.map((c) => [c.roleId, c.n]));
   return rows.map((r) => ({
     ...r,
-    permissions: inListOrder((byRole.get(r.id) ?? []).map((p) => p.permission)),
+    // A name dropped from the list in code no longer means anything.
+    permissions: inListOrder(
+      (byRole.get(r.id) ?? [])
+        .map((p) => p.permission)
+        .filter((name) => isPermission(name)),
+    ),
     grantCount: grantsOf.get(r.id) ?? 0,
   }));
 }

@@ -120,7 +120,6 @@ const numbers = () => calls.map(({ body }) => JSON.parse(body).n);
 it("takes an invitation from the officer to a link that works, without leaving HQ", async () => {
   answerWith = null;
   await seed(t.db, { today: chapterToday("America/Los_Angeles") });
-  await mocks.gmail.connect();
   const [officer] = await t.db
     .select({ id: members.id })
     .from(members)
@@ -162,8 +161,6 @@ it("takes an invitation from the officer to a link that works, without leaving H
 });
 
 describe("Gmail", () => {
-  beforeEach(() => mocks.gmail.connect());
-
   it("keeps an email's words whole, whatever letters they have", async () => {
     await send();
     expect(await mocks.gmail.inbox()).toEqual([

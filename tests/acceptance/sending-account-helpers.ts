@@ -1,39 +1,26 @@
 // Helpers for the specs that need HQ able to send email. Not a test file.
 //
-// Without a connected sending account HQ says it can't send. The specs about
-// HQ's Google accounts disconnect them while they run, some beside other specs,
-// so a test that needs email holds their lock as a reader: such tests run beside
-// each other, never while the accounts are being taken away.
+// The servers have a sending account. The specs about HQ's Google accounts end
+// its access while they run, some beside other specs, so a test that needs
+// email holds their lock as a reader: such tests run beside each other, never
+// while the account is being taken away.
 //
 // Fake Google takes no email, so a link or code asked for stays in the outbox
 // for a test to read.
 import { getDb } from "../../server/db/index.ts";
 import { test as base } from "../support/test";
-import {
-  ADDRESS,
-  GOOGLE_LOCK,
-  saveConnection,
-} from "./google-connection-helpers";
+import { setAccess } from "../support/google-accounts";
+import { GOOGLE_LOCK } from "./google-connection-helpers";
 
 /** The tag on a test that needs email to work. */
 export const NEEDS_EMAIL = "@needs-email";
 
 /**
- * Connects the sending account as the chapter's address, setting one if there's
- * none. It shows no warning to anyone. A spec that runs alone calls this
- * itself; any other uses `test` below.
+ * Makes the sending account work. It shows no warning to anyone. A spec that
+ * runs alone calls this itself; any other uses `test` below.
  */
 export async function connectSending() {
-  const { $client } = getDb();
-  await $client.query(
-    `insert into chapter_settings (name, value) values ('sendingEmail', $1)
-     on conflict (name) do nothing`,
-    [ADDRESS.sending],
-  );
-  const { rows } = await $client.query<{ value: string }>(
-    "select value from chapter_settings where name = 'sendingEmail'",
-  );
-  await saveConnection("sending", rows[0]!.value);
+  await setAccess(getDb(), "sending");
 }
 
 /**

@@ -43,12 +43,12 @@
 // and is in who can sign up. An event that is full still counts (it has a waiting
 // list), one whose sign-ups are already locked does not. "The coming week" is
 // from the Sunday 6:00 PM send time to the end of the following Saturday.
-import { randomBytes } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
 import { jobWorkSource } from "./job-work-source.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -201,7 +201,6 @@ async function world(opts: { notifications?: SwitchState } = {}) {
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const mod = await load("@root/server/email/weekly-events.ts");
   const { TZDate } = await load("@date-fns/tz");
   clock.pinClock(SUNDAY_6PM);
@@ -213,7 +212,6 @@ async function world(opts: { notifications?: SwitchState } = {}) {
     (await db.insert(table).values(values).returning())[0] as { id: string };
 
   await db.insert(s.chapterSettings).values([
-    { name: "sendingEmail", value: SENDING },
     { name: "contactEmail", value: "contact@example.test" },
     { name: "timeZone", value: ZONE },
   ]);
@@ -263,20 +261,13 @@ async function world(opts: { notifications?: SwitchState } = {}) {
 
   // Google, for the sending account.
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
   const google = createFakeGoogle();
   google.respond(SEND, { status: 200, json: { id: "m1", threadId: "t1" } });
   const accepted: string[] = [];

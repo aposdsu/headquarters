@@ -26,7 +26,6 @@ import type { Database } from "../../server/db/index.ts";
 import {
   admins,
   calendars,
-  chapterSettings,
   eventGuests,
   featureSwitches,
   members,
@@ -35,8 +34,11 @@ import {
 } from "../../server/db/schema.ts";
 import { clearSwitchCache } from "../../server/features/check.ts";
 import { checkGoogleCalendars } from "../../server/google/calendar-sync.ts";
-import { consentUrl } from "../../server/google/connect.ts";
-import { saveGoogleConnection } from "../../server/google/tokens.ts";
+import {
+  approvalUrl,
+  finishApproval,
+  RETURN_ADDRESS,
+} from "../../server/google/approval.ts";
 import { readGuestAnswers } from "../../server/guest-answers.ts";
 import { handlers } from "../../server/jobs/handlers.ts";
 import { processOutbox } from "../../server/jobs/outbox.ts";
@@ -51,7 +53,6 @@ vi.mock("../../server/mocks/here.ts", () => ({
 }));
 
 const HQ = "http://localhost:3000";
-const RETURN = `${HQ}/api/google/callback`;
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API = "https://www.googleapis.com/calendar/v3";
 const ACCOUNT = "hq-calendar@example.test";
@@ -74,7 +75,7 @@ const at = (id: string) => encodeURIComponent(id);
 const day = (from: number) => addDays(now(), from).toISOString().slice(0, 10);
 const googleIdOf = (eventId: string) => eventId.replaceAll("-", "");
 
-/** HQ with its calendar account connected through the mock's consent page. */
+/** HQ with its calendar account set from what the mock's consent page gave. */
 async function world() {
   pinClock(new Date());
   const t = await createTestDb();
@@ -122,9 +123,9 @@ async function world() {
   };
 
   const query = new URL(
-    consentUrl({
+    approvalUrl({
       state: "made-up-state",
-      redirectUri: RETURN,
+      clientId: client.client_id,
       account: "calendar",
       address: ACCOUNT,
     }),
@@ -138,20 +139,20 @@ async function world() {
       allowed: shown.permissions.map((p) => p.scope),
     }),
   );
-  const tokens = await token({
-    grant_type: "authorization_code",
-    code: back.searchParams.get("code")!,
-    redirect_uri: RETURN,
-  });
-  await saveGoogleConnection(db, {
-    account: "calendar",
-    email: ACCOUNT,
-    refreshToken: tokens.refresh_token!,
-    scopes: tokens.scope.split(" ").filter((s) => s.startsWith("https://")),
-  });
-  await db
-    .insert(chapterSettings)
-    .values({ name: "calendarEmail", value: ACCOUNT });
+  expect(back.origin + back.pathname).toBe(RETURN_ADDRESS);
+  const approved = await finishApproval(
+    {
+      account: "calendar",
+      address: ACCOUNT,
+      code: back.searchParams.get("code")!,
+      clientId: client.client_id,
+      clientSecret: client.client_secret,
+    },
+    { fetch: mocks.fetch, env: process.env },
+  );
+  if (approved.kind !== "approved") throw new Error(approved.kind);
+  vi.stubEnv(approved.setting, approved.value);
+  const refreshToken = approved.value.slice(`${ACCOUNT}:`.length);
 
   await db.insert(terms).values({
     name: "This term",
@@ -195,7 +196,7 @@ async function world() {
   ) => {
     const { access_token } = await token({
       grant_type: "refresh_token",
-      refresh_token: tokens.refresh_token!,
+      refresh_token: refreshToken,
     });
     const answer = await mocks.fetch(`${API}${path}`, {
       method,

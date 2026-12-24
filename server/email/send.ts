@@ -20,6 +20,7 @@ import {
   mayBeDone,
   type GoogleDeps,
 } from "../google/client.ts";
+import { googleAddress } from "../google/accounts.ts";
 import { readRefreshToken } from "../google/tokens.ts";
 import { googleUrl } from "../google/urls.ts";
 import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
@@ -78,8 +79,9 @@ export class OverDailyLimit extends Waiting {
 export async function buildMessage(
   db: Database,
   email: Email,
+  env?: GoogleDeps["env"],
 ): Promise<Buffer> {
-  return compose(await getChapterSettings(db), email);
+  return compose(await getChapterSettings(db), email, env);
 }
 
 // Gmail's failure notices arrive within minutes.
@@ -163,12 +165,10 @@ export async function sendEmails(
     ) {
       throw new OverDailyLimit(limit.nextTry);
     }
-    connected ||=
-      settings.sendingEmail !== null &&
-      (await readRefreshToken(db, "sending", deps?.env)) !== null;
+    connected ||= (await readRefreshToken(db, "sending", deps?.env)) !== null;
     if (!connected) throw new GoogleConnectionBroken("sending");
     stopIfOutOfTime();
-    const message = await compose(settings, email);
+    const message = await compose(settings, email, deps?.env);
     if (paced) await waitForTurn(db, email.kind, deps?.sleep);
     // Only now that it's about to be tried: HQ takes a record to mean it may
     // have reached them.
@@ -304,16 +304,16 @@ export async function emailsSentToday(db: Database): Promise<number> {
 async function compose(
   settings: ChapterSettings,
   email: Email,
+  env?: GoogleDeps["env"],
 ): Promise<Buffer> {
-  if (!settings.sendingEmail) {
-    throw new Error("No sending account is set in the chapter's settings.");
-  }
+  const from = googleAddress("sending", env);
+  if (!from) throw new Error("HQ's sending account isn't set up.");
   const replyTo = email.replyTo ?? settings.contactEmail;
   const footer = footerFor(email);
   return new MailComposer({
     from: {
       name: settings.senderName ?? appName(settings),
-      address: settings.sendingEmail,
+      address: from,
     },
     to: { name: email.to.name ?? "", address: email.to.address },
     ...(replyTo ? { replyTo } : {}),

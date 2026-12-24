@@ -21,9 +21,12 @@ import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { missingSettings } from "@/server/google/client";
-import { mayManageGoogle } from "@/server/google/guard";
 import { askForHeldWork } from "@/server/google/status";
-import type { GoogleAccount } from "@/server/google/tokens";
+import {
+  commandFor,
+  GOOGLE_ACCOUNTS,
+  type GoogleAccount,
+} from "@/server/google/accounts";
 import {
   nextTryAt,
   sinceWhen,
@@ -32,14 +35,10 @@ import {
 } from "@/server/google/stopped-words";
 import {
   ASK_SYSTEM_ADMIN,
-  cannotBeUsed,
   CANT_SEND,
-  GOOGLE_PAGE,
   NONE_WORKS,
-  UNREADABLE,
   whatStops,
 } from "@/server/google/warning";
-import { getRequestAccess } from "@/server/request";
 import { isAsked, MESSAGE_LIMITS } from "@/server/messages/usage";
 import { gigabytes, messageFigures } from "@/server/meter-alerts";
 import {
@@ -139,26 +138,19 @@ function Box({
 type Day = (d: Date) => string;
 
 /** Who is looking: what they can fix differs. */
-type Viewer = "system-admin" | "manages-google" | "reads";
+type Viewer = "system-admin" | "member";
 
 async function Boxes() {
   // Who may look is checked here, before anything is read.
-  const visit = await requireSystemPage("/system");
+  const viewer: Viewer = await requireSystemPage("/system");
   // Read when asked for, not when the app is built.
   await connection();
   const readings = startSystemPage({ db: getDb() });
-  const failedJobs = visit === "system-admin" ? readFailedJobs(getDb()) : null;
+  const failedJobs = viewer === "system-admin" ? readFailedJobs(getDb()) : null;
   after(async () => {
     const google = await readings.google;
     if (google.read) await askForHeldWork(getDb(), google.accounts);
   });
-  const access = await getRequestAccess();
-  // The system admin's login isn't a member's.
-  const viewer: Viewer = !access
-    ? "system-admin"
-    : (await mayManageGoogle(getDb(), access))
-      ? "manages-google"
-      : "reads";
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-col gap-4">
@@ -210,38 +202,7 @@ async function Boxes() {
         >
           <Storage readings={readings} linksFiles={viewer === "system-admin"} />
         </ReadBox>
-        <ReadBox
-          id="google"
-          title="Google connection"
-          aside={
-            viewer === "manages-google" && (
-              <Link href={GOOGLE_PAGE} className="text-link underline">
-                Google connection
-              </Link>
-            )
-          }
-        >
-          {!readings.googleKeyWorks && (
-            <div className="p-4">
-              <Flash variant="danger">
-                <p className="font-semibold">{NONE_WORKS}</p>
-                <p>
-                  {viewer === "system-admin" ? (
-                    <>
-                      <Setting>GOOGLE_TOKEN_ENCRYPTION_KEY</Setting> is missing
-                      or wrong in HQ&apos;s settings on Vercel. Put back the
-                      copy from the password manager, then redeploy. If
-                      there&apos;s no copy, HQ&apos;s environment variables
-                      guide says how to make a new one, and then an admin
-                      reconnects each account.
-                    </>
-                  ) : (
-                    ASK_SYSTEM_ADMIN
-                  )}
-                </p>
-              </Flash>
-            </div>
-          )}
+        <ReadBox id="google" title="Google accounts">
           <Google readings={readings} viewer={viewer} />
         </ReadBox>
         <ReadBox id="backups" title="Backups">
@@ -435,7 +396,7 @@ async function NeedsLook({
         return {
           href: "#google-sending",
           danger: true,
-          text: "Sending account needs reconnecting",
+          text: "Sending account needs a permission",
         };
       case "sending-not-working":
         return {
@@ -485,23 +446,11 @@ async function NeedsLook({
           danger: true,
           text: "Sending account disconnected",
         };
-      case "sending-wrong-account":
-        return {
-          href: "#google-sending",
-          danger: true,
-          text: "Sending account connected as the wrong account",
-        };
       case "calendar-disconnected":
         return {
           href: "#google-calendar",
           danger: true,
           text: "Calendar account disconnected",
-        };
-      case "calendar-wrong-account":
-        return {
-          href: "#google-calendar",
-          danger: true,
-          text: "Calendar account connected as the wrong account",
         };
       case "files-disconnected":
         return {
@@ -509,14 +458,26 @@ async function NeedsLook({
           danger: true,
           text: "Files account disconnected",
         };
-      case "files-wrong-account":
+      case "sending-not-set-up":
+        return {
+          href: "#google-sending",
+          danger: true,
+          text: "Sending account not set up",
+        };
+      case "calendar-not-set-up":
+        return {
+          href: "#google-calendar",
+          danger: true,
+          text: "Calendar account not set up",
+        };
+      case "files-not-set-up":
         return {
           href: "#google-files",
           danger: true,
-          text: "Files account connected as the wrong account",
+          text: "Files account not set up",
         };
       case "google-unreadable":
-        return { href: "#google", text: "Couldn't read the Google connection" };
+        return { href: "#google", text: "Couldn't read HQ's Google accounts" };
       case "backup-overdue":
         return { href: "#backups", danger: true, text: "Backup overdue" };
       case "backups-unreadable":
@@ -779,7 +740,7 @@ async function Jobs({
                 "A setting HQ needs is missing or wrong, and only the system admin can fix it."
               )}
             </p>
-            {viewer !== "reads" && <TryNow service="jobs" />}
+            <TryNow service="jobs" />
           </div>
         }
       />
@@ -894,11 +855,21 @@ function Row({
       className="flex items-start gap-3 border-t border-border-muted px-4 py-3 first:border-t-0"
     >
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-      <div className="min-w-0 flex-1">
-        <p className={TYPE.itemTitle}>{title}</p>
-        <div className={cn("text-fg-muted", TYPE.small)}>{children}</div>
+      {/* On phones and tablets the label shares the title's line, or goes under
+          it, so large text never squeezes the words below. */}
+      <div className="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 lg:contents">
+          <p className={TYPE.itemTitle}>{title}</p>
+          {label && (
+            <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              {label}
+            </div>
+          )}
+        </div>
+        <div className={cn("text-fg-muted lg:col-start-1", TYPE.small)}>
+          {children}
+        </div>
       </div>
-      {label}
     </div>
   );
 }
@@ -906,7 +877,7 @@ function Row({
 /** What only the system admin can put right about HQ's own sign-in details. */
 function ClientStopped({ stop, since }: { stop: StopReason; since: string }) {
   if (stop === "deleted") {
-    return `Google says HQ's sign-in client was deleted. HQ has been refused since ${since}. It can be restored in Google Cloud for 30 days after it was deleted. Later than that, HQ needs a new one, and then an admin reconnects each account.`;
+    return `Google says HQ's sign-in client was deleted. HQ has been refused since ${since}. It can be restored in Google Cloud for 30 days after it was deleted. Later than that, HQ needs a new one, and then new access for each account.`;
   }
   if (stop === "missing") {
     const [one, other] = missingSettings();
@@ -937,6 +908,36 @@ function ClientStopped({ stop, since }: { stop: StopReason; since: string }) {
   );
 }
 
+/** How an account gets access, for the one person who can give it. */
+function NewAccess({
+  account,
+  isSet,
+  viewer,
+}: {
+  account: GoogleAccount;
+  isSet: boolean;
+  viewer: Viewer;
+}) {
+  if (viewer !== "system-admin") return <p>The system admin can fix it.</p>;
+  const { setting } = GOOGLE_ACCOUNTS[account];
+  return (
+    <>
+      {!isSet && (
+        <p>
+          <Setting>{setting}</Setting> is missing, or isn&apos;t a value the
+          command gave.
+        </p>
+      )}
+      <p>
+        On a computer with HQ&apos;s code, run{" "}
+        <Setting>{commandFor(account)}</Setting>. It gives a new value for{" "}
+        <Setting>{setting}</Setting>. Save it in HQ&apos;s settings on Vercel,
+        then redeploy.
+      </p>
+    </>
+  );
+}
+
 async function Google({
   readings,
   viewer,
@@ -958,21 +959,11 @@ async function Google({
     .join(", ");
   const accounts = Object.values(google.accounts);
   const client = accounts.find((a) => a.stopped?.service === "client")?.stopped;
-  // Not where the only trouble is one that reconnecting can't help.
-  const reconnecting =
-    viewer === "system-admin" &&
-    readings.googleKeyWorks &&
-    !client &&
-    (accounts.every((a) => !a.stopped) ||
-      accounts.some((a) => cannotBeUsed(a.state) && a.state !== "refused"));
   return (
     <>
-      {client && readings.googleKeyWorks && (
+      {client && (
         <div className="p-4">
-          <Flash
-            variant="danger"
-            action={viewer !== "reads" && <TryNow service="client" />}
-          >
+          <Flash variant="danger" action={<TryNow service="client" />}>
             <p className="font-semibold">{NONE_WORKS}</p>
             <p>
               {viewer === "system-admin" ? (
@@ -1010,28 +1001,21 @@ async function Google({
                 >
                   {words.label}
                 </StatusLabel>
-              ) : a.state === "connected" && a.cantSend ? (
-                <StatusLabel variant="danger">Needs reconnecting</StatusLabel>
               ) : a.state === "connected" && a.missingAccess ? (
-                <StatusLabel variant="attention">
-                  Needs reconnecting
+                <StatusLabel variant={a.cantSend ? "danger" : "attention"}>
+                  Needs a permission
                 </StatusLabel>
               ) : a.state === "connected" ? (
                 <StatusLabel variant="success">Connected</StatusLabel>
-              ) : a.state === "broken" || a.state === "unreadable" ? (
+              ) : a.state === "broken" ? (
                 <StatusLabel variant="danger">Disconnected</StatusLabel>
               ) : a.state === "not-working" ? (
                 <StatusLabel variant="danger">Not working</StatusLabel>
-              ) : a.state === "wrong-account" ? (
-                <StatusLabel variant="danger">Wrong account</StatusLabel>
               ) : (
-                <StatusLabel>
-                  {a.address ? "Not connected" : "Not set up"}
-                </StatusLabel>
+                <StatusLabel>Not set up</StatusLabel>
               )
             }
           >
-            <p className="truncate">{a.address ?? "No address yet."}</p>
             {words && (
               <>
                 <p>
@@ -1053,7 +1037,7 @@ async function Google({
                   )}
                 </p>
                 {words.help && <p>{words.help}</p>}
-                {words.canTry && viewer !== "reads" && (
+                {words.canTry && (
                   <div className="mt-2">
                     <TryNow service={id} />
                   </div>
@@ -1068,11 +1052,19 @@ async function Google({
                 )}
               </p>
             )}
-            {a.state === "unreadable" && <p>{UNREADABLE}</p>}
             {a.state === "broken" && a.brokenAt && (
               <p>
                 {`Google ended HQ's access on ${formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")}.`}
               </p>
+            )}
+            {(a.state === "never" ||
+              a.state === "broken" ||
+              (a.state === "connected" && a.missingAccess)) && (
+              <NewAccess
+                account={id}
+                isSet={a.state !== "never"}
+                viewer={viewer}
+              />
             )}
           </Row>
         );
@@ -1084,16 +1076,6 @@ async function Google({
             : "Nothing waiting"}
         </p>
       </Row>
-      {reconnecting && (
-        <p
-          className={cn(
-            "border-t border-border-muted px-4 py-3 text-fg-muted",
-            TYPE.small,
-          )}
-        >
-          An admin reconnects it in Settings › Google connection.
-        </p>
-      )}
     </>
   );
 }
@@ -1161,7 +1143,7 @@ async function PushTrouble({
   viewer,
 }: {
   readings: Readings;
-  viewer: "system-admin" | "manages-google" | "reads";
+  viewer: Viewer;
 }) {
   const push = await readings.push;
   if (!push.read) return null;

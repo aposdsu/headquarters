@@ -1,17 +1,35 @@
 import { createECDH } from "node:crypto";
+import {
+  accountValue,
+  GOOGLE_ACCOUNT_IDS,
+  GOOGLE_ACCOUNTS,
+  type GoogleAccount,
+} from "../google/accounts.ts";
 import { siteOf } from "../site.ts";
 import { isMadeUp } from "./on.ts";
 
-// What a server with mocks runs with. Plain Node loads this file too, when the
-// dev site's database is made.
+// What a server with mocks runs with.
 
 type Env = Record<string, string | undefined>;
 
-/** The refresh token the mock Google takes. */
-export const REFRESH_TOKEN = "made-up-refresh-token";
-
-/** The made-up account HQ sends email as. */
-export const SENDING_ADDRESS = "hq-sending@example.test";
+/** HQ's own accounts, whose refresh tokens the mock Google takes from the start. */
+export const OWN_ACCOUNTS: Record<
+  GoogleAccount,
+  { email: string; refreshToken: string }
+> = {
+  sending: {
+    email: "hq-sending@example.test",
+    refreshToken: "made-up-for-the-mocks-sending-token",
+  },
+  calendar: {
+    email: "hq-calendar@example.test",
+    refreshToken: "made-up-for-the-mocks-calendar-token",
+  },
+  files: {
+    email: "hq-files@example.test",
+    refreshToken: "made-up-for-the-mocks-files-token",
+  },
+};
 
 /** Whether an address is a made-up person's: `example.test` can't get mail. */
 export const isMadeUpAddress = (address: string) =>
@@ -47,10 +65,12 @@ export function mockSettings(env: Env = process.env): Record<string, string> {
     GOOGLE_MEMBERS_CLIENT_ID: "made-up-for-the-mocks-members-client",
     GOOGLE_MEMBERS_CLIENT_SECRET: "made-up-for-the-mocks-members-secret",
     GOOGLE_API_KEY: "made-up-for-the-mocks-api-key",
-    // 32 bytes, as the real one.
-    GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.from(
-      "made-up-key-for-the-mocks-only!!",
-    ).toString("base64"),
+    ...Object.fromEntries(
+      GOOGLE_ACCOUNT_IDS.map((id) => {
+        const { email, refreshToken } = OWN_ACCOUNTS[id];
+        return [GOOGLE_ACCOUNTS[id].setting, accountValue(email, refreshToken)];
+      }),
+    ),
     QSTASH_URL: "https://qstash.mock.test",
     QSTASH_TOKEN: "made-up-for-the-mocks-token",
     QSTASH_CURRENT_SIGNING_KEY: "made-up-for-the-mocks-signing-key",
@@ -80,9 +100,9 @@ export function mockSettings(env: Env = process.env): Record<string, string> {
 const ON_THIS_COMPUTER = ["localhost", "127.0.0.1", "[::1]"];
 
 /**
- * Off the dev site, mocks run only on a database on this computer. They connect
- * a made-up sending account, which would take the place of the one in a
- * database that others share.
+ * Off the dev site, mocks run only on a database on this computer. HQ would
+ * take what they make up, such as an email sent or a calendar made, for real in
+ * a database that others share.
  */
 export function checkDatabase(env: Env): void {
   if (siteOf(env) === "dev") return;
@@ -93,6 +113,6 @@ export function checkDatabase(env: Env): void {
   )
     return;
   throw new Error(
-    "APP_MOCKS=1 needs a database on this computer, because the mocks change its sending account. Point DATABASE_URL at one, or take APP_MOCKS out.",
+    "APP_MOCKS=1 needs a database on this computer, because what the mocks make up is saved in it. Point DATABASE_URL at one, or take APP_MOCKS out.",
   );
 }

@@ -189,7 +189,7 @@
     var sub = '<div class="t-small muted" style="margin-top:4px">Sent by <b style="color:var(--fg-default)">' + esc(SENDER.name) + '</b> · Mon, Mar 15 at 4:12 PM</div>';
     var lbl = '<div class="labels" style="margin-top:8px">' + (sending ? U.lbl('attention', 'Sending') : U.lbl('success', 'Sent')) + '</div>';
     var flash = s === 'limit' ? U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'HQ tries again at 3:15 PM, and sends the other 42 once Gmail takes them. Nobody gets a second copy.')
-      : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once the Google connection works again. Admins see this on the System page.')
+      : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once email works again. Admins see this on the System page.')
       : st.already ? U.flash('attention', 'Your first try did go out.', 'What you changed after it wasn’t sent.') : '';
     var sentFact = sending
       ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 82 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 82 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="82"><i style="width:49%"></i></div>' + (s === 'sending' ? '<div class="f2" style="margin-top:8px">You can leave this page. Sending carries on.</div>' : '') + '</div></div>'
@@ -441,7 +441,7 @@
           gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', 'af:up:' + r],
           full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room. You can attach a link instead.', null, null],
           busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', 'af:up:' + r],
-          lost: ['HQ can’t upload files right now. Ask an admin to reconnect the files account in Settings. You can attach a link instead.', null, null],
+          lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.', null, null],
           nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead.', null, null]
         };
         var pr = PROB[u];
@@ -847,7 +847,7 @@
       gdown: ['Google didn’t answer. Try again in a minute.', 'Try again', again],
       full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
       busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', again],
-      lost: ['HQ can’t upload files right now. Ask an admin to reconnect the files account in Settings.', null, null],
+      lost: ['HQ can’t upload files right now. Ask the system admin to fix it. The System page tells them how.', null, null],
       nochange: ['Google won’t let HQ change this file. Ask whoever manages the chapter’s shared drive to check that HQ’s files account can edit it, or add this version as a new file.', null, null],
       nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
     };

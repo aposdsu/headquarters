@@ -5,15 +5,16 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
-import { SEED_PASSWORD } from "@/server/db/seed.ts";
+import { ownAccounts, signIn, systemAdmin } from "./google";
 
 // The dev site's mocks of outside services, used the way a person uses them:
 // an invitation goes out, is read in the mock inbox and is accepted, with no
-// outside account. It changes only people it invites itself, and puts the mock
-// Gmail back as it found it.
+// outside account. It invites people and stops HQ's email for a while, so it
+// runs on a throwaway copy and never on the dev site itself.
 
 /** An admin of the made-up chapter, who may invite and see the connections. */
 const ADMIN = "riley.nguyen@example.test";
+const HQ_SENDING = "hq-sending@example.test";
 
 /**
  * Opens the way past Vercel's sign-in, and makes sure this is the dev site
@@ -60,15 +61,6 @@ async function openMocks(page: Page) {
   ).toBeVisible();
 }
 
-async function connectSending(page: Page) {
-  await gmail(page)
-    .getByRole("button", { name: "Connect the sending account" })
-    .click();
-  await expect(
-    gmail(page).getByText("Connected as hq-sending@example.test"),
-  ).toBeVisible();
-}
-
 async function gmailAnswers(page: Page, answer: string) {
   // By role: each label is around its list, so to getByLabel its text goes on
   // with every choice, and an exact "For" matches nothing.
@@ -111,6 +103,58 @@ async function invite(page: Page, lastName: string, email: string) {
   await expect(dialog).toBeHidden();
 }
 
+// Before the one that turns Gmail off: until HQ asks again an hour later, it
+// sends nothing, and wouldn't notice that its access ended.
+test("Confirm when Google ends the sending account's access the System page names the command to run, email waits, and it goes out once there's new access", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  const tag = randomUUID().slice(0, 8);
+  const held = { last: `Wait${tag}`, email: `wait-${tag}@example.test` };
+  const isNow = (state: string) =>
+    expect(
+      ownAccounts(page).getByText(`Sending account, ${HQ_SENDING}: ${state}`),
+    ).toBeVisible();
+  await signIn(page, ADMIN);
+  await openMocks(page);
+  await isNow("works");
+  const system = await systemAdmin(browser, baseURL);
+  try {
+    await ownAccounts(page)
+      .getByRole("button", { name: `End access for ${HQ_SENDING}` })
+      .click();
+    await isNow("access ended");
+    await invite(page, held.last, held.email);
+    await expect(async () => {
+      await system.goto("/system");
+      await expect(system.getByText("pnpm google-account sending")).toBeVisible(
+        { timeout: 2_000 },
+      );
+    }).toPass({ timeout: 60_000 });
+    await expect(
+      system.getByText("GOOGLE_SENDING_ACCOUNT").first(),
+    ).toBeVisible();
+    await openMocks(page);
+    await expect(emailTo(page, held.email)).toHaveCount(0);
+  } finally {
+    await openMocks(page);
+    await ownAccounts(page)
+      .getByRole("button", { name: `Give ${HQ_SENDING} access again` })
+      .click();
+    await isNow("works");
+  }
+  // Opening it tries the new access, and sends what waited.
+  await system.goto("/system");
+  await expect(system.getByText("pnpm google-account sending")).toHaveCount(0);
+  await expect(async () => {
+    await openMocks(page);
+    await expect(emailTo(page, held.email)).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+  await system.context().close();
+});
+
 test("Confirm an invitation can be sent, read in the mock inbox and accepted, and that the officer is told when Gmail is turned off", async ({
   page,
   browser,
@@ -121,18 +165,11 @@ test("Confirm an invitation can be sent, read in the mock inbox and accepted, an
   const first = { last: `Mock${tag}`, email: `mock-${tag}@example.test` };
   const second = { last: `Off${tag}`, email: `off-${tag}@example.test` };
 
-  await page.goto("/");
-  await page.getByLabel("Email").fill(ADMIN);
-  await page.getByLabel("Password", { exact: true }).fill(SEED_PASSWORD);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Menu" })).toBeVisible({
-    timeout: 30_000,
-  });
+  await signIn(page, ADMIN);
 
   await openMocks(page);
   try {
     await gmailAnswers(page, "Normal answers");
-    await connectSending(page);
     await invite(page, first.last, first.email);
 
     await expect(async () => {
@@ -194,9 +231,11 @@ test("Confirm an invitation can be sent, read in the mock inbox and accepted, an
     }).toPass({ timeout: 60_000 });
     await expect(page.getByText(/(hasn't|haven't) gone out yet/)).toBeVisible();
 
-    await page.goto("/settings/chapter/google");
+    // Nobody in the chapter can fix it, so admins are told who can.
     await expect(
-      page.getByText("Google Workspace has Gmail turned off for this account."),
+      page.getByText(
+        "Google Workspace has Gmail turned off for the sending account.",
+      ),
     ).toBeVisible();
 
     await openMocks(page);
@@ -205,6 +244,5 @@ test("Confirm an invitation can be sent, read in the mock inbox and accepted, an
   } finally {
     await openMocks(page);
     await gmailAnswers(page, "Normal answers");
-    await connectSending(page);
   }
 });

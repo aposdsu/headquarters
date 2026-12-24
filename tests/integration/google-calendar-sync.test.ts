@@ -32,7 +32,6 @@ import {
 import {
   markGoogleConnectionBroken,
   readRefreshToken,
-  saveGoogleConnection,
 } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
@@ -43,6 +42,7 @@ import {
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
 import { changeAudience } from "../support/calendar-audience.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // What the acceptance tests don't reach: an event whose calendar wasn't in
 // Google yet when its change was queued, requirement changes made while HQ
@@ -55,7 +55,7 @@ let actor: { memberId: string };
 let savedSwitches: string | undefined;
 
 const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+  ...accountSetting("calendar", "calendar@example.test"),
   GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
 };
@@ -87,16 +87,6 @@ beforeEach(async () => {
     { name: "events", state: "everyone" },
     { name: "google-calendars", state: "everyone" },
   ]);
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "calendar",
-      email: "calendar@example.test",
-      refreshToken: "calendar-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
-    env,
-  );
 });
 afterEach(async () => {
   unpinClock();

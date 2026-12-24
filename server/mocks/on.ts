@@ -13,6 +13,9 @@ export function mocksAreOn(env: Env = process.env): boolean {
   return siteOf(env) === "dev" || (env.APP_MOCKS === "1" && !env.VERCEL_ENV);
 }
 
-/** Whether a key is one the mocks made up (settings.ts), which reaches nobody. */
+/**
+ * Whether a key is one the mocks made up (settings.ts), which reaches nobody.
+ * HQ's own Google accounts have theirs after the address.
+ */
 export const isMadeUp = (key: string) =>
-  key.startsWith("made-up-for-the-mocks-");
+  /^([^:]+@example\.test:)?made-up-for-the-mocks-/.test(key);

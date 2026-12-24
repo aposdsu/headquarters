@@ -22,7 +22,6 @@
 //
 // The queries are checked against rows put straight into the suggestion
 // columns, so each one is proven on its own, whatever makes the suggestion.
-import { randomBytes } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as eventActions from "@/server/actions/events.ts";
@@ -42,7 +41,6 @@ import {
   checkGoogleCalendars,
   googleCalendarHandlers,
 } from "@/server/google/calendar-sync.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createCloseReminderTask } from "@/server/notifications/close-reminders.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
@@ -53,6 +51,7 @@ import { createTestDb } from "../support/db.ts";
 import { createFakeCalendarApi } from "./fake-google-calendar-api.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -550,25 +549,19 @@ describe("A suggestion that isn't approved stays hidden", () => {
   it("Confirm Google Calendar gets no copy of a suggestion, from saving it or from the daily check, until it's approved", async () => {
     const w = await world();
     const env = {
-      GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
       GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
       GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
+      ...accountSetting(
+        "calendar",
+        "calendar@example.test",
+        "calendar-refresh-token",
+      ),
     };
     for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
     await w.db
       .insert(s.featureSwitches)
       .values({ name: "google-calendars", state: "everyone" });
     clearSwitchCache();
-    await saveGoogleConnection(
-      w.db,
-      {
-        account: "calendar",
-        email: "calendar@example.test",
-        refreshToken: "calendar-refresh-token",
-        scopes: ["https://www.googleapis.com/auth/calendar"],
-      },
-      env,
-    );
     const api = createFakeCalendarApi();
     const deps = {
       fetch: api.fetch,

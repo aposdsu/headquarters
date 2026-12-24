@@ -51,9 +51,11 @@ Some services need the same value in two places. The table below says where, and
 | [`R2_BUCKET`](#uploaded-files-cloudflare-r2) | Which bucket holds the files | Vercel: Production, Preview | No | No, but files fail |
 | [`R2_ACCESS_KEY_ID`](#uploaded-files-cloudflare-r2) | Opens the files buckets, with the next one | Vercel: Production, Preview | Yes | No, but files fail |
 | [`R2_SECRET_ACCESS_KEY`](#uploaded-files-cloudflare-r2) | The password half of the pair | Vercel: Production, Preview | Yes | No, but files fail |
-| [`GOOGLE_INTERNAL_CLIENT_ID`](#google-the-apps-own-accounts) | Connects the app's own Google accounts | Vercel: Production | No | No, but email and calendars stop |
+| [`GOOGLE_INTERNAL_CLIENT_ID`](#google-the-apps-own-accounts) | The client the app's own Google accounts approved | Vercel: Production | No | No, but email and calendars stop |
 | [`GOOGLE_INTERNAL_CLIENT_SECRET`](#google-the-apps-own-accounts) | The password that goes with it | Vercel: Production | Yes | No, but email and calendars stop |
-| [`GOOGLE_TOKEN_ENCRYPTION_KEY`](#google-the-apps-own-accounts) | Locks the saved access to those accounts | Vercel: Production | Yes | No, but email and calendars stop |
+| [`GOOGLE_SENDING_ACCOUNT`](#google-the-apps-own-accounts) | The account that sends email, and access to it | Vercel: Production | Yes | No, but email waits |
+| [`GOOGLE_CALENDAR_ACCOUNT`](#google-the-apps-own-accounts) | The account that owns the calendars, and access to it | Vercel: Production | Yes | No, but calendar changes wait |
+| [`GOOGLE_FILES_ACCOUNT`](#google-the-apps-own-accounts) | The account that uploads shared files, and access to it | Vercel: Production | Yes | No, but uploads are off |
 | [`GOOGLE_API_KEY`](#google-the-apps-own-accounts) | Looks up Drive files anyone can open | Vercel: Production | Yes | No |
 | [`GOOGLE_MEMBERS_CLIENT_ID`](#google-members-signing-in) | Members' Google sign-in and calendars | Vercel: Production | No | No |
 | [`GOOGLE_MEMBERS_CLIENT_SECRET`](#google-members-signing-in) | The password that goes with it | Vercel: Production | Yes | No |
@@ -125,7 +127,6 @@ Any key a service gives out can be replaced by asking that service for another. 
 |---|---|
 | `BACKUP_PASSPHRASE` | Every backup. None can be opened without it |
 | `BETTER_AUTH_SECRET` (Production) | Everyone's two-step sign-in and connected Google Calendars, and the record that keeps deleted members from coming back in an APOonline import |
-| `GOOGLE_TOKEN_ENCRYPTION_KEY` | The app's access to its own Google accounts, so email, calendars and shared file uploads stop until there's a new key and an admin connects each account again. [How to do that](#google-the-apps-own-accounts) |
 | `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` | Push notifications for every member, until they turn them on again on each device |
 | `MESSAGES_SECRET` (Production and Preview) | Nothing for good. A new one has to go in two places at once |
 
@@ -281,53 +282,58 @@ Changing `R2_BUCKET` doesn't move any files. Copy them to the new bucket first.
 
 ### Google, the app's own accounts
 
-The app signs in to Google as three accounts of its own: `notifications@app.aposdsu.org` sends email, `calendar@` owns the calendars, and `files@` uploads shared files. They connect through the client **App internal**, in the Google Cloud project `aposdsu-app-internal`.
+The app signs in to Google as three accounts of its own: `notifications@app.aposdsu.org` sends email, `calendar@` owns the calendars, and `files@` uploads shared files. Each has approved the client **App internal**, in the Google Cloud project `aposdsu-app-internal`. Nothing about them is set in the app.
 
 | Variable | What it is |
 |---|---|
 | `GOOGLE_INTERNAL_CLIENT_ID` | The client's ID. Stored as Secret, but not secret |
 | `GOOGLE_INTERNAL_CLIENT_SECRET` | The client's password |
-| `GOOGLE_TOKEN_ENCRYPTION_KEY` | Locks the access Google gave the app before it's saved in the database |
+| `GOOGLE_SENDING_ACCOUNT` | The sending account's address, a colon, and the access Google gave the app to it. `pnpm google-account sending` makes the whole value |
+| `GOOGLE_CALENDAR_ACCOUNT` | The same for the calendar account, from `pnpm google-account calendar` |
+| `GOOGLE_FILES_ACCOUNT` | The same for the files account, from `pnpm google-account files` |
 | `GOOGLE_API_KEY` | The key **App shared-file check**, which can only use the Google Drive API. It looks up files anyone can open: when an officer adds a shared file by link, and in the daily check for broken files |
 
-They're Production only, because previews don't send email or change calendars.
+They're Production only. The dev site and previews never get them: the dev site has made-up accounts of its own, and won't start with a real one.
 
-**How we got them:** the client and the API key were made in Google Cloud on 2026-12-10. The encryption key is a random value we made the same day.
+**How we got them:** the client and the API key were made in Google Cloud on 2026-12-10. The three accounts' values come from the command.
 
 **What the client is set to,** in case it has to be made again:
 
 - Type: **Web application**
-- **Authorized redirect URIs:** `https://app.aposdsu.org/api/google/callback`, and `http://localhost:3000/api/google/callback` for your own computer
+- **Authorized redirect URIs:** `http://127.0.0.1:4180/approved`, where the command takes Google's answer
 - **Authorized JavaScript origins:** `https://app.aposdsu.org`, and `http://localhost:3000`
 - The project has the Gmail, Google Calendar, Google Drive and Google Picker APIs turned on. Officers pick shared files with Google's picker, which signs in through this client too
+
+#### Give the app an account, or new access to one
+
+Do this at setup, when the System page says an account is **Disconnected** or **Needs a permission**, and to change which account does a job. Changing the sending account's password always ends its access. What was waiting is kept, and goes out afterwards.
+
+You need this code on a computer, with its packages installed, and the logins for Google Cloud, the account and Vercel.
+
+1. In Google Cloud, open `aposdsu-app-internal`, then **Google Auth Platform › Clients › App internal**. Check that `http://127.0.0.1:4180/approved` is under **Authorized redirect URIs**. A new one can take from 5 minutes to a few hours to work.
+2. On the same page, press **Add Secret** and copy it. The live site keeps using the older one. Google allows two at a time.
+3. In a terminal, in the code's folder, run `pnpm google-account sending` (or `calendar`, `files`, or no name for all three). Paste the client's ID and the new secret when it asks. The secret doesn't show.
+4. Type the account's address. On Google's page, sign in as that account, tick every box and press **Continue**. If your browser is signed in as someone else, choose **Use another account**.
+5. The value is now on your clipboard. In Vercel, under **Settings › Environment Variables**, add or edit the variable the terminal names, as a **Secret** for **Production** only. Paste, save, and press Enter in the terminal, which clears the clipboard.
+6. Redeploy, sign in as the system admin and open **System**. That tries each new value, and the account says **Connected**.
+7. Back in Google Cloud, press **Disable** on the secret from step 2, then delete it. The access stays. Take care not to delete the older one.
+
+The values don't need a copy in the password manager: the command makes new ones. To see how it goes without Google, add `--made-up` to the command.
+
+**To change which account does a job,** approve the new one and save it in the same variable. The system admin then picks the uploads folder again for a new files account. A new calendar account can't change the calendars the old one made: [Setting up the accounts](setup-accounts.md#9-the-files-account-and-shared-drive-shared-file-uploads) says what to try first. Then take away the old account's access, as below.
+
+**If one of the three values has leaked:** sign in to Google as that account, open myaccount.google.com/linkedapps, choose the app and remove its access. That ends the leaked value at once. Then do the steps above. Don't remove the access afterwards, because that ends the new one too.
 
 **To replace the client secret** (Google shows it only when it's made):
 
 1. Sign in at console.cloud.google.com, choose `aposdsu-app-internal`, and open **Google Auth Platform › Clients › App internal**.
 2. Press **Add Secret** and copy the new one into Vercel. Both work until you turn the old one off.
-3. Redeploy, then check with a real email: ask for a password reset for your own account and wait for it to arrive. **Settings › Google connection** can't tell you, because it says "Connected" even when the secret is wrong.
+3. Redeploy, then check with a real email: ask for a password reset for your own account and wait for it to arrive. If it doesn't, the System page says why.
 4. Back in Google, press **Disable** on the old secret, and check with another email. Then delete it.
 
-Making a new **client** instead of a new secret changes the ID as well, and all three accounts then have to be connected again. Before changing the ID, make the app notice that the old connections have ended, so it offers **Reconnect** afterwards:
+**If you make a new client** instead of a new secret, its ID changes too, and access belongs to the client that got it. Approve all three accounts with the new client's ID and secret, save all five variables, then redeploy once.
 
-1. Sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. Email, calendars and shared file uploads stop.
-2. In the app, open **Settings › Google connection** and wait until each account shows **Disconnected**. That happens the next time the app tries to use it, so ask for a password reset email, upload a shared file (it will fail, as it should), and change an approved event that's on one of the chapter's calendars. The event only counts while the `google-calendars` switch is on.
-
-**If `GOOGLE_TOKEN_ENCRYPTION_KEY` was changed, lost or typed wrong,** email, calendars and shared file uploads stop, and what was waiting is kept. **Settings › Google connection** shows which it is:
-
-- **Disconnected**, with **Reconnect**: the key isn't the one the accounts were connected with.
-- **Not working**, with no button: the key is missing, or isn't 32 bytes in base64. The System page says so too.
-
-Put the old key back from the password manager and redeploy. Every account then works again, with nothing to reconnect.
-
-If there's no copy of the old key:
-
-1. Make a new one with `openssl rand -base64 32`.
-2. Save it in Vercel as `GOOGLE_TOKEN_ENCRYPTION_KEY` for Production, and in the password manager.
-3. Redeploy. Each account that was connected now shows **Disconnected**.
-4. Press **Reconnect** beside each account. Email and calendar changes that were waiting go out. Leave the calendar account until the app asks Google for what it needs to move events between calendars.
-
-**If the key has leaked,** first sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. That ends the access the old key protected. Then do the four steps above. Don't remove the access after reconnecting, because that ends the new connection too.
+**`GOOGLE_TOKEN_ENCRYPTION_KEY`** isn't used anymore. It locked the access kept in the database before 2026-12-24. Leave it in Vercel until the next release, in case this one has to be taken back, then delete it.
 
 **To make `GOOGLE_API_KEY`:** in the same project, open **APIs & Services › Credentials › Create credentials › API key**. Name it, and under **API restrictions** limit it to the Google Drive API.
 
@@ -476,7 +482,7 @@ Both secrets were made on 2026-12-24. Each is in two places:
 2. In GitHub, open **Settings › Environments › dev**, and change the secret of the same name to the new value.
 3. After the next landing has gone live, delete the old one in Vercel. If someone may have seen it, delete it at once instead.
 
-The dev site uses Vercel's **Preview** values, like every preview. It won't start with a key that reaches a real person: Google's, QStash's, the push key or the GitHub App's.
+The dev site uses Vercel's **Preview** values, like every preview. It won't start with a key or an account that reaches a real person: Google's, QStash's, the push key or the GitHub App's.
 
 ### Building previews
 

@@ -19,6 +19,8 @@
     "db:migrate": "pnpm lists && node --env-file-if-exists=.env.local scripts/migrate.ts",
     "db:seed": "pnpm lists && node --env-file-if-exists=.env.local scripts/seed.ts",
     "qstash:schedule": "pnpm lists && node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/qstash-schedule.ts",
+    "google-account": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/google-account.ts",
+    "invitation-limit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/invitation-limit.ts",
     "drive:check": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/drive-key-check.ts",
     "recover": "pnpm lists && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/recover.ts",
     "finish-deletions": "pnpm lists && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/finish-deletions.ts",

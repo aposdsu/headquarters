@@ -4,6 +4,7 @@ import { addDays, addHours } from "date-fns";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { now } from "@/server/clock";
+import { isGoogleAccount } from "@/server/google/accounts";
 import {
   FAILURES,
   isServiceName,
@@ -37,8 +38,12 @@ export async function setAnswer(form: FormData) {
   revalidatePath(PAGE);
 }
 
-export async function connectSending() {
-  await (await mocksOrNotFound()).gmail.connect();
+/** Gives one of HQ's own accounts its access again. */
+export async function putBack(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const account = form.get("account");
+  if (!isGoogleAccount(account)) notFound();
+  await mocks.ownAccounts.putBack(account);
   revalidatePath(PAGE);
 }
 

@@ -254,7 +254,7 @@ systemTest(
       "Email",
       "Background jobs",
       "File storage",
-      "Google connection",
+      "Google accounts",
       "Backups",
       "Usage elsewhere",
     ]) {
