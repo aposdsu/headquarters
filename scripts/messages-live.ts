@@ -34,6 +34,8 @@ import {
 const SERVICE = fileURLToPath(new URL("../workers/messages/", import.meta.url));
 const SHORTEST_SECRET = 32;
 const LOAD_TEST = "messages-load-test";
+/** The workflow's step that deploys the live copy, by its name there. */
+export const LIVE_STEP = "Deploy the live copy";
 
 export type Env = Record<string, string | undefined>;
 
@@ -187,10 +189,10 @@ export async function addressOf(env: Env, { worker }: Copy): Promise<string> {
   return `https://${worker}.${name}.workers.dev`;
 }
 
-/** Whether the load test has passed on Cloudflare, from GitHub's list of runs. */
-async function loadTestPassed(env: Env): Promise<boolean> {
+/** What GitHub knows about this repository's runs. */
+async function askGitHub<T>(env: Env, what: string): Promise<T> {
   const response = await fetch(
-    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/${LOAD_TEST}.yml/runs?branch=main&status=success&per_page=100`,
+    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/${what}`,
     {
       headers: { Authorization: `Bearer ${env.GH_TOKEN}` },
       signal: AbortSignal.timeout(30_000),
@@ -198,16 +200,50 @@ async function loadTestPassed(env: Env): Promise<boolean> {
   ).catch(() => null);
   if (!response?.ok) {
     throw new Stop(
-      "GitHub didn't say whether the load test has passed. Nothing was changed. Try again.",
+      "GitHub didn't say how earlier runs ended. Nothing was changed. Try again.",
     );
   }
-  const { workflow_runs: runs } = (await response.json()) as {
+  return (await response.json()) as T;
+}
+
+/** Whether the load test has passed on Cloudflare, from GitHub's list of runs. */
+async function loadTestPassed(env: Env): Promise<boolean> {
+  const { workflow_runs: runs } = await askGitHub<{
     workflow_runs: { display_title: string }[];
-  };
+  }>(
+    env,
+    `workflows/${LOAD_TEST}.yml/runs?branch=main&status=success&per_page=100`,
+  );
   // The same workflow also has a run that only uses up a day's allowance.
   return runs.some(
     ({ display_title }) => display_title === `${LOAD_TEST} (load)`,
   );
+}
+
+/**
+ * Whether an earlier run put the live copy online, from GitHub's list of runs.
+ * Only for when Cloudflare can't be asked, because the key for that is gone.
+ */
+async function deployedBefore(env: Env): Promise<boolean> {
+  const { workflow_runs: runs } = await askGitHub<{
+    workflow_runs: { id: number }[];
+  }>(env, "workflows/messages.yml/runs?branch=main&per_page=100");
+  for (const { id } of runs) {
+    // Every attempt: running a job again replaces what the newest one says.
+    const { jobs } = await askGitHub<{
+      jobs: { steps?: { name: string; conclusion: string | null }[] }[];
+    }>(env, `runs/${id}/jobs?filter=all&per_page=100`);
+    if (
+      jobs.some(({ steps = [] }) =>
+        steps.some(
+          ({ name, conclusion }) =>
+            name === LIVE_STEP && conclusion === "success",
+        ),
+      )
+    )
+      return true;
+  }
+  return false;
 }
 
 /**
@@ -221,7 +257,9 @@ export async function check(
   const problems = secretProblems(env, copies);
   // Without these two, Cloudflare can't be asked what's online.
   if (!env.CLOUDFLARE_DEPLOY_TOKEN || !env.R2_ACCOUNT_ID)
-    throw new NotSetUp(problems.join("\n"));
+    throw new ((await deployedBefore(env)) ? Stop : NotSetUp)(
+      problems.join("\n"),
+    );
 
   const notes: string[] = [];
   const wasOnline = (await onlineVersion(env, copies.live)) !== null;
@@ -403,6 +441,11 @@ export async function goBack(
   if (version && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(version))
     throw new Stop(
       "That isn't a version's ID. Copy it from the list of versions.",
+    );
+  // From the version it went back to, the one before is the bad one.
+  if (!version && Number(env.GITHUB_RUN_ATTEMPT) > 1)
+    throw new Stop(
+      "Nothing was changed. Running a go-back again could bring the bad version back. Look at which version is online, and start a new run if it still has to go back.",
     );
   const before = await onlineVersion(env, copy);
   if (before === null)

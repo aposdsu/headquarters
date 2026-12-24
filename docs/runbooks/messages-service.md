@@ -37,8 +37,10 @@ First do "Needed to go online" in [Setting up accounts, section 12](../setup-acc
 Every merge to `main` that changes `workers/messages/`, `lib/messages/` or `lib/links/` starts the same run: the previews' copy first, then a call to see that it works, then the live copy. Other merges don't. Runs wait for each other, and none is stopped halfway.
 
 - **If the previews' copy doesn't work,** the live copy isn't touched.
-- **While `DEV_SITE` is `hold`,** a merge changes only the previews' copy, and the run says so. When you set it back to `on`, run **messages** by hand with **deploy**.
-- **The live copy can be newer than the live site,** because the site waits for its check on the dev site. That's safe: the service always accepts what the live site sends today, and what it no longer needs is taken out in a later change.
+- **While `DEV_SITE` is `hold`,** a merge changes only the previews' copy, and the run says so. **Before** you set it back to `on`, run **messages** by hand with **deploy** and wait for the green check.
+- **The live site and the live copy don't wait for each other,** so either can be newer for a while. That's safe as long as every change follows the two rules in [the decision](../adr/0001-private-messages-on-durable-objects.md#running-it).
+- **If a run fails,** an issue on GitHub called "The messages service wasn't put online" opens, or gets a comment if it's open already. The next deploy of the live copy that works closes it.
+- **To deploy again, start a new run:** **Run workflow**, with **deploy**. Don't use **Re-run jobs** on an old run. If `main` has a newer version of the service, it deploys nothing and says so. If it doesn't, it deploys that run's version again, even one you've just gone back from.
 
 ## Go back to the version before
 
@@ -59,7 +61,7 @@ Or on the web or a phone: [**Actions › messages**](https://github.com/aposdsu/
 Good to know:
 
 - Only the code goes back. Stored messages and files stay as they are.
-- Running it twice brings the bad version back. To go back further, add `-f version=<ID>`, or fill in the **version** box. The run's log lists the versions. So does Cloudflare, under [**Workers & Pages**](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › **app-messages** › **Deployments**.
+- Going back twice brings the bad version back. **Re-run jobs** on a go-back is refused for that reason. To go back further, add `-f version=<ID>`, or fill in the **version** box. The run's log lists the versions. So does Cloudflare, under [**Workers & Pages**](https://dash.cloudflare.com/?to=/:account/workers-and-pages) › **app-messages** › **Deployments**.
 - It can't go back past a change that adds, renames or deletes an object class. CI makes such a change land on its own. After one, undo the code on `main` and let it deploy.
 - An older version comes back with the password it was deployed with. If the password has been replaced since, the run is red: undo the code on `main` and let it deploy.
 - `go-back-previews` does the same for the previews' copy.
@@ -85,8 +87,15 @@ This takes about 30 minutes, and 10 more a day later. In between, both sides acc
 
 Before you start, find the old value in the password manager: neither GitHub nor Vercel can show it. Make the new one with `openssl rand -base64 32` in Git Bash or a Mac's Terminal, and save it in the password manager, marked "new".
 
+**Merge nothing that changes Messages until step 2 is done.** Such a merge deploys whatever is saved at that moment. The order within each step is there in case one slips through.
+
 1. **Both sides learn the new value.** Save the **new** value as `MESSAGES_SECRET_NEXT` in GitHub, and as `MESSAGES_SECRET_NEXT` for **Production** in Vercel. Put it to use: GitHub first, then Vercel.
-2. **Swap them.** In GitHub, set `MESSAGES_SECRET` to the **new** value and `MESSAGES_SECRET_NEXT` to the **old** one. Do the same in Vercel for **Production**. Put it to use, GitHub first again. If there's an environment `messages-restore`, set its `MESSAGES_SECRET` to the new value too.
+2. **Swap them,** one place at a time:
+   1. In GitHub, set `MESSAGES_SECRET_NEXT` to the **old** value **first**, and then `MESSAGES_SECRET` to the **new** one. The other way round, a deploy between the two would know only the new value, and lock everyone out.
+   2. Run **messages** with **deploy**, and wait for the green check.
+   3. In Vercel, for **Production**, it's the other way round: set `MESSAGES_SECRET` to the **new** value first, and then `MESSAGES_SECRET_NEXT` to the **old** one. From here on the service signs with the new value, so the site must know it at every moment.
+   4. Redeploy in Vercel, and wait until it says **Ready**.
+   5. If there's an environment `messages-restore`, set its `MESSAGES_SECRET` to the new value too.
 3. **A day later, forget the old one.** Delete `MESSAGES_SECRET_NEXT` in GitHub and in Vercel, and put it to use. The deploy also takes it off the Worker. Then delete the old value from the password manager.
 
 The day is there because connections last up to 12 hours and links to photos up to 24. If the old value leaked, don't wait: do step 3 at once. It still works for whoever has it until then, and open chats only reconnect.
@@ -119,17 +128,17 @@ All previews and the dev site share `app-messages-dev`, and both copies share th
 
 ## If a run is red
 
-Open the run and read the red lines at the top.
+Open the run and read the red lines at the top. "Run it again" below always means a new run, with **Run workflow**, not **Re-run jobs**.
 
 | It says | Do this |
 |---|---|
 | Cloudflare answered 401 or 403 | The key `CLOUDFLARE_DEPLOY_TOKEN` is wrong, expired or deleted. Make a new one: [how](../environment-variables.md#private-messages-cloudflare-workers) |
-| `app-messages` wasn't changed | The old version is still running. Cloudflare's reason is above that line. Fix it and run **deploy** again |
+| `app-messages` wasn't changed | The old version is still running. Cloudflare's reason is above that line. Fix it on `main`, or run it again with **deploy** |
 | The new version is online and doesn't work | For `app-messages`, go back (above). For `app-messages-dev`, the live copy wasn't touched: fix it on `main` |
 | Missing from the GitHub environment | Someone deleted a key after the service was online. Put it back from the password manager |
 | Cloudflare or GitHub didn't answer | Wait a few minutes and run it again |
 
-**A run that's green but says "Nothing was deployed"** means the setup isn't finished, and it lists what's missing. It says the same if `CLOUDFLARE_DEPLOY_TOKEN` is ever deleted from GitHub, because without it nobody can ask Cloudflare what's online. The version that was running keeps running.
+**A run that's green but says "Nothing was deployed"** means one of two things, and says which: the setup isn't finished, and it lists what's missing, or `main` has a newer version of the service than that run. Once the live copy has been online, a missing key is red.
 
 ## Practised
 

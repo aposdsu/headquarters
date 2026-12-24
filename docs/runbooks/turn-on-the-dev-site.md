@@ -32,6 +32,6 @@ Also before step 7, under **Settings › Environment Variables**, check that non
 1. Set `DEV_SITE` to `hold`.
 2. In **Actions › dev site**, cancel every run that's waiting or running. One that has already called Vercel can't be taken back: if Vercel is building `live`, cancel that build under **Deployments**. Its database change may already be made.
 
-`main` goes on updating the dev site, and the live site, its database and the live copy of the messages service stay as they are. Set it back to `on`, and the next landing goes live with everything before it. If a run of **Actions › messages** said the live copy was on hold, run that by hand too, with **deploy**.
+`main` goes on updating the dev site, and the live site, its database and the live copy of the messages service stay as they are. **Before you set it back to `on`,** if a run of **Actions › messages** said the live copy was on hold, run that workflow by hand with **deploy** and wait for the green check: the site may need the newer service. Then set it to `on`, and the next landing goes live with everything before it.
 
 Use `hold`, not `off`: with `hold`, CI still tries each database change with the version members have.

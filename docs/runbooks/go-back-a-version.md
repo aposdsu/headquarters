@@ -71,7 +71,7 @@ Vercel stops putting new versions live after a rollback.
    - The checks on this pull request.
    ```
 
-4. With the dev site on, set `DEV_SITE` back to `on` first. If a run of **Actions › messages** said meanwhile that the live copy was on hold, run it by hand with `deploy` once the fix is merged. Everything merged since goes live with the fix. Then click **Merge when ready**. It goes through the merge queue, which takes a while.
+4. With the dev site on, set `DEV_SITE` back to `on` first. If a run of **Actions › messages** said meanwhile that the live copy was on hold, run that by hand with `deploy` before you do, unless the fault is in Messages: then the fix deploys it. Everything merged since goes live with the fix. Then click **Merge when ready**. It goes through the merge queue, which takes a while.
 5. In Vercel, under **Deployments**, wait until the **Production** build of that merge says **Ready**. With the dev site on, it starts only once the check there has passed. The run **dev site** on GitHub ends red after half an hour, saying the live site runs an earlier version. That's because of the rollback, and step 6 ends it.
 6. Open **Overview**, click **Manage** on the **Production Deployment** tile, select that newest build, and click **Confirm**. Check it's the fixed one: an earlier build may still have the fault. New merges go live by themselves again.
 7. Reload HQ and check. Then open the **System** page and look for work that failed.

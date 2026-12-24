@@ -45,7 +45,6 @@ Steps suggested during setup that nobody has confirmed. Tick them off here once 
 - GitHub: the bug report App is installed on this repository, with only the access `docs/setup-accounts.md` gives it. Not checked.
 - Google Cloud: the members project's **Data access** lists the permissions `docs/setup-accounts.md` names. Not checked.
 - Google Cloud: both projects list Kingsley's chapter account as Owner under its new address. Not checked.
-- Cloudflare: the buckets `app-messages-files` and `app-messages-files-dev` exist, with public access off. The first deploy of private messages needs both.
 - Optional: Kingsley's personal login invited to Neon's APOSDSU organization.
 
 ### Private messages
@@ -55,10 +54,10 @@ Where the setup stands on 2026-12-24. The steps are in `docs/setup-accounts.md`,
 | Step | What | State |
 |---|---|---|
 | 1 | The `workers.dev` name, `aposdsu` | Done 2026-12-23 |
-| 2 | The buckets `app-messages-files` and `app-messages-files-dev`, private | Not confirmed |
+| 2 | The buckets `app-messages-files` and `app-messages-files-dev`, private | Done 2026-12-23, with public access off |
 | 3 | The token `app-messages-deploy` | Done 2026-12-23 |
-| 4 | The GitHub environment `messages-live` | Its three secrets are in (2026-12-23). That only `main` can use it: check |
-| 5 | `MESSAGES_URL` and `MESSAGES_SECRET` in Vercel, for Production and Preview | Recorded as set up on 2026-12-23. Check all four |
+| 4 | The GitHub environment `messages-live` | Done 2026-12-23: only `main` can use it, and its three secrets are in |
+| 5 | `MESSAGES_URL` and `MESSAGES_SECRET` in Vercel, for Production and Preview | All four are there by name (2026-12-24) |
 | 6, 7 | The usage token, and `CLOUDFLARE_ANALYTICS_TOKEN` in Vercel | To do. Can wait |
 | 8 | The GitHub environment `messages-restore` | To do. Can wait |
 | | The load test on Cloudflare, and the first deploy | To do |

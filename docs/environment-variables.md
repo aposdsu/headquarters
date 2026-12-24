@@ -69,7 +69,7 @@ Some services need the same value in two places. The table below says where, and
 | [`DESIGN_PASSWORD`](#the-design-file) | Opens the design file at `/design` | Vercel: Production, Preview, Development | Yes | No |
 | [`MESSAGES_URL`](#private-messages-cloudflare-workers) | The messages service's address | Vercel: Production, Preview | No | No, but messages stop |
 | [`MESSAGES_SECRET`](#private-messages-cloudflare-workers) | Password shared by the app and the messages service | Vercel: Production, Preview. GitHub `messages-live` | Yes | No, but messages stop |
-| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | The new value of `MESSAGES_SECRET`, only while it's being changed | Vercel: Production. GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
+| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | A second value both sides accept, only while `MESSAGES_SECRET` is being changed: first the new one, then the old one | Vercel: Production. GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`MESSAGES_SECRET_DEV`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET` | GitHub `messages-live` | Yes | No |
 | [`MESSAGES_SECRET_DEV_NEXT`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET_NEXT` | GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online, and the load test's throwaway copy | GitHub `messages-live` | Yes | No |
