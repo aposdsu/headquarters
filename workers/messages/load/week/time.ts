@@ -37,5 +37,7 @@ export class Timers {
       },
       Math.max(0, one.at - this.now()),
     );
+    // A wait of half an hour mustn't keep a finished run from ending.
+    one.timer.unref();
   }
 }

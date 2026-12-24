@@ -25,7 +25,7 @@ type Seat = {
   stays: Stay[];
   went: Went | null;
   isAdmin: boolean;
-  /** The number of the newest message they'd read, or that came before them. */
+  /** The number of the newest message they've read. */
   readTo: number;
 };
 type Chat = {
@@ -35,6 +35,7 @@ type Chat = {
   name: string | null;
   startedBy: string;
   version: number;
+  startedAt: number;
   /** Someone who comes into it gets all that was said before. */
   showsAll: boolean;
   seats: Map<string, Seat>;
@@ -44,6 +45,8 @@ type Member = {
   version: number;
   blocked: Set<string>;
   isDeleted: boolean;
+  /** HQ lets them use Messages. */
+  mayUse: boolean;
 };
 type Message = {
   id: string;
@@ -71,6 +74,7 @@ export class ChapterRecord {
       version: 0,
       blocked: new Set(),
       isDeleted: false,
+      mayUse: true,
     });
     await this.tellMember(who.memberId);
   }
@@ -89,13 +93,14 @@ export class ChapterRecord {
       name: name ?? (kind === "direct" ? null : `Made Up ${kind}`),
       startedBy: people[0]!.memberId,
       version: 0,
+      startedAt: from,
       showsAll: kind === "event",
       seats: new Map(
         people.map((who, i) => [
           who.memberId,
           {
             who,
-            stays: [{ from: kind === "event" ? 0 : from, until: null }],
+            stays: [{ from, until: null }],
             went: null,
             isAdmin: i === 0 && kind !== "direct",
             readTo: 0,
@@ -110,7 +115,7 @@ export class ChapterRecord {
   /** Someone comes into a chat, for the first time or again. */
   async add(chatId: string, who: Person): Promise<void> {
     const chat = this.chat(chatId);
-    const from = chat.showsAll ? 0 : this.service.now();
+    const from = chat.showsAll ? chat.startedAt : this.service.now();
     const before = chat.seats.get(who.memberId);
     chat.seats.set(who.memberId, {
       who,
@@ -121,7 +126,7 @@ export class ChapterRecord {
           : [{ from, until: null }],
       went: null,
       isAdmin: false,
-      readTo: before?.readTo ?? this.newest(chatId),
+      readTo: before?.readTo ?? 0,
     });
     await this.tellChat(chatId, [this.line("added", [who.memberId])]);
   }
@@ -145,6 +150,15 @@ export class ChapterRecord {
     this.member(memberId).blocked.delete(other);
     await this.tellMember(memberId);
     await this.tellBetween(memberId, other);
+  }
+
+  /** Messages is turned off for someone. Nobody is told why. */
+  async turnOff(memberId: string): Promise<void> {
+    this.member(memberId).mayUse = false;
+    await this.tellMember(memberId);
+    for (const chat of this.chats.values())
+      if (chat.kind === "direct" && chat.seats.has(memberId))
+        await this.tellChat(chat.id);
   }
 
   /** The account goes: they're out of every chat and can't get in. */
@@ -179,6 +193,19 @@ export class ChapterRecord {
 
   // ---- What everyone should see ----
 
+  /** The members who can still get in. */
+  who = () =>
+    [...this.members.values()]
+      .filter(({ isDeleted, mayUse }) => mayUse && !isDeleted)
+      .map(({ who }) => who);
+  chatsOf = (memberId: string) =>
+    [...this.chats.values()]
+      .filter((chat) => chat.seats.get(memberId)?.went === null)
+      .map(({ id }) => id);
+  size = (chatId: string) =>
+    [...this.chat(chatId).seats.values()].filter(({ went }) => went === null)
+      .length;
+
   isIn = (memberId: string, chatId: string) =>
     this.chat(chatId).seats.get(memberId)?.went === null;
   hasBlocked = (memberId: string, other: string) =>
@@ -198,8 +225,7 @@ export class ChapterRecord {
 
   /** What each member hasn't read. Nobody mutes or archives anything here. */
   whatsNew(): Unread[] {
-    const left = [...this.members.values()].filter((one) => !one.isDeleted);
-    return left.map(({ who: { memberId } }) => {
+    return this.who().map(({ memberId }) => {
       const chats: Record<string, number> = {};
       for (const { chatId, by, n, ...rest } of this.messages.values()) {
         const seat = this.chat(chatId).seats.get(memberId);
@@ -230,7 +256,7 @@ export class ChapterRecord {
     await this.service.call("member", memberId, {
       version,
       name: who.name,
-      mayUse: !isDeleted,
+      mayUse: member.mayUse && !isDeleted,
       maySend: !isDeleted,
       showSeen: true,
       showOnline: true,
@@ -290,8 +316,7 @@ export class ChapterRecord {
     const [a, b] = [...seats.keys()].map((id) => this.member(id));
     if (!a || !b) return false;
     return (
-      !a.isDeleted &&
-      !b.isDeleted &&
+      [a, b].every(({ isDeleted, mayUse }) => mayUse && !isDeleted) &&
       !a.blocked.has(b.who.memberId) &&
       !b.blocked.has(a.who.memberId)
     );
@@ -304,13 +329,6 @@ export class ChapterRecord {
       key: crypto.randomUUID(),
       at: this.service.now(),
     };
-  }
-
-  private newest(chatId: string): number {
-    let newest = 0;
-    for (const message of this.messages.values())
-      if (message.chatId === chatId) newest = Math.max(newest, message.n);
-    return newest;
   }
 
   private chat(id: string): Chat {

@@ -9,6 +9,7 @@
 //                                                   It says what to add first
 //   ... load --part costs                           what each thing people do costs in rows
 //   ... load --part clock                           whether a moved clock holds
+//   ... load --part week [--seed 7] [--short]       a made-up chapter lives through a week
 
 import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -19,6 +20,8 @@ import { findCosts } from "./costs.ts";
 import { judge, percentile, type Check } from "./judge.ts";
 import { findLimits } from "./limits.ts";
 import { serviceAt } from "./service.ts";
+import { judge as judgeWeek } from "./week/judge.ts";
+import "./week/app-files.ts";
 
 const { values } = parseArgs({
   options: {
@@ -27,12 +30,14 @@ const { values } = parseArgs({
     part: { type: "string", default: "load" },
     report: { type: "string" },
     seconds: { type: "string", default: "300" },
+    seed: { type: "string" },
+    short: { type: "boolean", default: false },
   },
 });
 const seconds = Number(values.seconds);
 if (!Number.isInteger(seconds) || seconds < 10)
   throw new Error("--seconds is a whole number, 10 or more.");
-const parts = ["load", "limits", "costs", "clock"] as const;
+const parts = ["load", "limits", "costs", "clock", "week"] as const;
 const part = parts.find((one) => one === values.part);
 if (!part) throw new Error(`--part is one of: ${parts.join(", ")}.`);
 const refused = refusal({
@@ -62,6 +67,10 @@ try {
     await findLimits(service, say);
   } else if (part === "costs") {
     await findCosts(service, say);
+  } else if (part === "week") {
+    const seed = Number(values.seed ?? Math.floor(Math.random() * 1e9));
+    const { liveThrough } = await import("./week/week.ts");
+    tell(judgeWeek(await liveThrough(service, seed, values.short, say)).checks);
   } else if (part === "clock") {
     tell(await checkClock(service));
   } else {

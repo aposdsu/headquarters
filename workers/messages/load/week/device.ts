@@ -8,7 +8,10 @@ import {
   type Browser,
   type Socket,
 } from "../../../../lib/messages/client.ts";
-import type { MessagesEvent } from "../../../../lib/messages/contract.ts";
+import type {
+  ChatItem,
+  MessagesEvent,
+} from "../../../../lib/messages/contract.ts";
 import {
   dropExpiredTyped,
   dropTyped,
@@ -22,8 +25,8 @@ import { CALLER, HQ, type Service } from "../service.ts";
 import type { Device as Left, Typed } from "./judge.ts";
 import type { Timers } from "./time.ts";
 
-/** As the page does: it says how far it has read this often at most. */
-const READ_EVERY_MS = 3_000;
+/** How long someone looks before the page says they've read it. */
+const READ_AFTER_MS = 400;
 
 /** A line to the service that can be slow, go dead or be cut. */
 class Line implements Socket {
@@ -35,9 +38,16 @@ class Line implements Socket {
   private isCut = false;
   private readonly socket: WebSocket;
   private readonly slowBy: () => number;
+  private readonly used: { sent: number };
 
-  constructor(address: string, protocols: string[], slowBy: () => number) {
+  constructor(
+    address: string,
+    protocols: string[],
+    slowBy: () => number,
+    used: { sent: number },
+  ) {
     this.slowBy = slowBy;
+    this.used = used;
     // Node takes headers here, which a browser doesn't.
     this.socket = new WebSocket(address, {
       protocols,
@@ -62,7 +72,9 @@ class Line implements Socket {
   send(data: string): void {
     this.later(() => {
       if (this.isDead || this.isCut) return;
-      if (this.socket.readyState === WebSocket.OPEN) this.socket.send(data);
+      if (this.socket.readyState !== WebSocket.OPEN) return;
+      this.used.sent += 1;
+      this.socket.send(data);
     });
   }
 
@@ -97,12 +109,22 @@ export class Device {
   isOnline = true;
   /** Whether HQ still knows them on this device. */
   isSignedIn = true;
-  /** What the service said, in order. */
+  /** What the service said, in order, when it's asked to be kept. */
   readonly heard: MessagesEvent[] = [];
+  keepsHeard = false;
   /** Everything written on it, by id. */
   readonly written = new Map<string, { chatId: string; text: string }>();
   /** What the member took away themselves, or cleared by signing out. */
   private readonly let = new Map<string, "deleted" | "dropped">();
+
+  /** What it sent and asked for, which is what a day's requests are. */
+  readonly used = { connections: 0, sent: 0 };
+  /** Told of each message the service saved, and how far they've read. */
+  onSaved: (item: Extract<ChatItem, { kind: "message" }>) => void = () => {};
+  onRead: (chatId: string, upTo: string) => void = () => {};
+  /** Reads the service may or may not know of. */
+  private readonly unsure = new Map<string, string>();
+  private isLooking = true;
 
   private repeats = 0;
   private line: Line | null = null;
@@ -136,7 +158,9 @@ export class Device {
     const live = createLive(me, {
       askForToken: () => this.token(),
       openSocket: (address, protocols) => {
-        this.line = new Line(address, protocols, () => this.slowMs);
+        this.used.connections += 1;
+        const { used } = this;
+        this.line = new Line(address, protocols, () => this.slowMs, used);
         this.countRepeats();
         return this.line;
       },
@@ -185,6 +209,7 @@ export class Device {
     this.let.set(id, "deleted");
   }
 
+  /** Signs out on this tab, or hears that another in the browser did. */
   signOut(): void {
     for (const { id } of this.model.state.unsent) this.let.set(id, "dropped");
     this.isSignedIn = false;
@@ -215,12 +240,16 @@ export class Device {
     this.tab.online();
   }
 
-  /** The phone is locked: the page is hidden, and its connection dies unseen. */
-  sleep(): void {
+  /**
+   * The phone is locked, or the page is left. Its connection is closed for it,
+   * or just goes dead, which nobody hears of.
+   */
+  sleep({ dead = false } = {}): void {
     this.isVisible = false;
     this.say();
     this.tab.seen();
-    this.goDead();
+    if (dead) this.goDead();
+    else this.cut();
   }
 
   wake(): void {
@@ -234,11 +263,39 @@ export class Device {
     this.model.stop();
   }
 
+  /** How it's doing, for when something never came. */
+  how(): string {
+    const { connection, unsent } = this.model.state;
+    const states = unsent.map(({ state }) => state).join(", ") || "nothing";
+    const line = this.line
+      ? `line ${this.line.readyState}${this.line.isDead ? ", dead" : ""}`
+      : "no line";
+    return `${connection.is}, unsent: ${states}, ${line}, ${this.isVisible ? "on screen" : "hidden"}, ${this.used.connections} connections`;
+  }
+
   // ---- What it shows ----
 
-  /** Every chat with all its messages, asked for page by page as a scroll does. */
-  async showAll(): Promise<Left> {
+  /** Whether nothing it wrote is still on its way. */
+  isSettled = () =>
+    this.model.state.connection.is === "open" &&
+    this.model.state.unsent.every(({ state }) => state === "failed");
+
+  /**
+   * Every chat with all its messages, asked for page by page as a scroll does.
+   * What it showed before that has to be the end of the same.
+   */
+  async showAll(problem: (words: string) => void): Promise<Left> {
     const { model } = this;
+    this.isLooking = false;
+    const idsIn = (chatId: string) =>
+      model.state.rooms[chatId]!.items.flatMap((item) =>
+        item.kind === "message" && !item.hidden && item.gone === null
+          ? [item.id]
+          : [],
+      );
+    const live = this.onScreen;
+    const shown =
+      live && model.state.rooms[live]?.load === "ready" ? idsIn(live) : [];
     while (model.state.list.more) {
       const { size } = model.state.list.ids;
       model.loadMore();
@@ -264,11 +321,16 @@ export class Device {
         if (room()!.older === "failed")
           throw new Error(`${this.id} couldn't load older messages.`);
       }
-      const messages = room()!.items.flatMap((item) =>
-        item.kind === "message" && !item.hidden && item.gone === null
-          ? [item.id]
-          : [],
-      );
+      const messages = idsIn(chatId);
+      if (
+        chatId === live &&
+        shown.length > 0 &&
+        model.state.chats[chatId]!.you.inChat &&
+        messages.slice(messages.indexOf(shown[0]!)).join() !== shown.join()
+      )
+        problem(`${this.id} showed ${chatId} otherwise before it was reopened`);
+      for (const item of room()!.items)
+        if (item.kind === "message") this.onSaved(item);
       chats.push({ chatId, messages, unread: count });
     }
     this.open(null);
@@ -285,7 +347,7 @@ export class Device {
   typed(isSaved: (id: string) => boolean): Typed[] {
     const { unsent } = this.model.state;
     return [...this.written.keys()].map((id): Typed => {
-      const one = unsent.find((other) => other.id === id);
+      const one = this.isSignedIn && unsent.find((other) => other.id === id);
       const end = one
         ? one.state === "failed"
           ? "not-sent"
@@ -309,8 +371,19 @@ export class Device {
   }
 
   private arrived(event: MessagesEvent): void {
-    this.heard.push(event);
     const { onScreen } = this;
+    if (this.keepsHeard) this.heard.push(event);
+    if (event.type === "message" && event.item.kind === "message")
+      this.onSaved(event.item);
+    if (event.type === "sent") {
+      const { messageId: id, chatId, n, at } = event;
+      this.onSaved({ id, chatId, n, at, from: this.who.memberId } as Extract<
+        ChatItem,
+        { kind: "message" }
+      >);
+      // Writing in the chat on screen reads it.
+      if (chatId === onScreen) this.onRead(chatId, id);
+    }
     if (!onScreen) return;
     const item =
       event.type === "message"
@@ -320,11 +393,27 @@ export class Device {
           : undefined;
     if (item?.chatId !== onScreen || item.kind !== "message") return;
     this.readTo = item.id;
-    this.stopReading ??= this.timers.after(READ_EVERY_MS, () => {
-      this.stopReading = null;
-      if (this.isVisible && this.readTo && this.onScreen === onScreen)
-        this.model.read(onScreen, this.readTo);
-    });
+    if (this.isLooking)
+      this.stopReading ??= this.timers.after(READ_AFTER_MS, () => {
+        this.stopReading = null;
+        if (this.isVisible && this.readTo && this.onScreen === onScreen)
+          void this.read(onScreen, this.readTo);
+      });
+  }
+
+  private async read(chatId: string, upTo: string): Promise<void> {
+    this.unsure.set(chatId, upTo);
+    const answer = await this.model.ask({ type: "read", chatId, upTo });
+    // Not answered: it may have got there all the same, so it's said again later.
+    if (!answer) return;
+    if (this.unsure.get(chatId) === upTo) this.unsure.delete(chatId);
+    if (answer.type === "done") this.onRead(chatId, upTo);
+  }
+
+  /** Says again what the service never answered. */
+  async settleReads(): Promise<void> {
+    for (const [chatId, upTo] of [...this.unsure])
+      await this.read(chatId, upTo);
   }
 
   /** The screen data hides a second copy, so it's counted before it gets there. */

@@ -1,5 +1,9 @@
 import { env as settings } from "cloudflare:workers";
-import { readCommand } from "../../../lib/messages/contract.ts";
+import {
+  CLOSED,
+  CONNECT_PATH,
+  readCommand,
+} from "../../../lib/messages/contract.ts";
 import { checkCall } from "../../../lib/messages/sign.ts";
 import service, { ChapterMessages as Chapter } from "../src/index.ts";
 import type { Attached } from "../src/connections.ts";
@@ -63,6 +67,14 @@ export class ChapterMessages extends Chapter {
 
   usage(): Usage {
     return { ...this.used };
+  }
+
+  /** Tells everyone the day's limit is reached, as it will when it is. */
+  pause(until: number): void {
+    for (const connection of this.ctx.getWebSockets()) {
+      connection.send(JSON.stringify({ type: "paused", until }));
+      connection.close(CLOSED.paused);
+    }
   }
 
   /** Moves the clock on. What has come up since then is done at once. */
@@ -167,12 +179,18 @@ const failureOf = (error: unknown): Failure =>
 type Ask =
   | { do: "usage" }
   | { do: "clock"; ahead: number }
+  | { do: "pause"; until: number }
   | { do: "fill"; chatId: string; senderId: string; count: number }
   | { do: "burn"; most: number };
+
+/** Until when nobody gets in, made up: nothing here has the real limit. */
+let pausedUntil = 0;
 
 export default {
   async fetch(request, env): Promise<Response> {
     const { pathname } = new URL(request.url);
+    if (pathname === CONNECT_PATH && Date.now() < pausedUntil)
+      return new Response(null, { status: 503 });
     if (pathname !== "/load") return service.fetch(request, env);
     const body = await request.text();
     const signed = await checkCall(
@@ -190,6 +208,10 @@ export default {
       switch (ask.do) {
         case "usage":
           return Response.json(await chapter.usage());
+        case "pause":
+          pausedUntil = ask.until;
+          await chapter.pause(ask.until);
+          return Response.json({ ok: true });
         case "clock":
           await chapter.moveOn(ask.ahead);
           // The object can run somewhere else than this does.
