@@ -53,7 +53,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /design/[[...path]] | Whoever has the design file's password; no sign-in |
 | GET /events/[id]/calendar.ics | Whoever can see the event |
 | GET /events/[id]/files/[fileId] | Whoever can see the event |
-| GET /events/series/[id] | Whoever can see one of its dates |
+| GET /events/series/[id] | Whoever has Messages and can see one of its dates |
 | GET /health | No sign-in |
 | GET /icons/[name] | No sign-in |
 | GET /notifications/open/[id] | The member it was sent to |

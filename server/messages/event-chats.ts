@@ -36,7 +36,12 @@ import { loadAccess, type Access } from "../permissions/check.ts";
 import { whoMayUse } from "./access.ts";
 import { chatPeople, lockPeople, refuseTooLarge, saveChat } from "./chats.ts";
 import { serviceNow } from "./jobs.ts";
-import { queueArchive, queueChat } from "./queue.ts";
+import {
+  eventFollowPayload,
+  queueArchive,
+  queueChat,
+  queueEventFollow,
+} from "./queue.ts";
 import { callMessages } from "./service.ts";
 
 // The chats of events: one for an event, or for all of a repeating one's dates.
@@ -138,6 +143,102 @@ async function joinBySigningUp(
 /** An event whose list or organisers changed, and who has just been signed up for it. */
 export type ListChange = { eventId: string; signedUp: readonly string[] };
 
+type Found = Awaited<ReturnType<typeof chatsOf>>;
+
+type Step = {
+  chat: Chat;
+  eventIds: string[];
+  admins: Set<string>;
+  remove: string[];
+  /** Who runs it and isn't in it. */
+  running: string[];
+  /** Who joins it by signing up. */
+  joining: string[];
+};
+
+/** Who has to come into these chats and who has to go, as things are now. */
+async function planSteps(
+  tx: Database,
+  found: Found,
+  changes: readonly ListChange[],
+): Promise<Step[]> {
+  const joiners = await joinBySigningUp(
+    tx,
+    changes.flatMap((change) => change.signedUp),
+  );
+  const approved = [];
+  for (const one of found) {
+    const dates = await datesOf(tx, one.chat);
+    // Still waiting to be approved.
+    if (dates.length === 0) continue;
+    approved.push({ ...one, dates, admins: await whoRuns(tx, dates) });
+  }
+  const canJoin = await whoMayUse(tx, {
+    memberIds: [
+      ...new Set([...approved.flatMap((one) => [...one.admins]), ...joiners]),
+    ],
+  });
+  const steps: Step[] = [];
+  for (const { chat, eventIds, dates, admins } of approved) {
+    const signedUp = new Set(
+      changes.flatMap((change) =>
+        eventIds.includes(change.eventId) ? change.signedUp : [],
+      ),
+    );
+    const onList = new Set(
+      (
+        await signUpsFor(
+          tx,
+          dates.map((date) => date.id),
+        )
+      ).map((signUp) => signUp.memberId),
+    );
+    const rows = await tx
+      .select()
+      .from(chatMembers)
+      .where(eq(chatMembers.chatId, chat.id))
+      .orderBy(asc(chatMembers.joinedAt), asc(chatMembers.id));
+    const last = new Map(rows.map((row) => [row.memberId, row]));
+    const inIt = rows.flatMap((row) => (row.leftAt ? [] : row.memberId));
+    // An organiser who left by themselves stays out until they join again.
+    const chose = (id: string) =>
+      last.get(id)?.leftHow === "left" && last.get(id)!.isAdmin;
+
+    const remove = inIt.filter((id) => !admins.has(id) && !onList.has(id));
+    let room = LIMITS.people - (inIt.length - remove.length);
+    const fits = (ids: string[]) => {
+      const all = ids.filter((id) => canJoin.has(id) && !inIt.includes(id));
+      const taken = all.slice(0, Math.max(0, room));
+      room -= taken.length;
+      return taken;
+    };
+    const running = fits([...admins].filter((id) => !chose(id)));
+    const joining = fits(
+      joiners.filter(
+        (id) => signedUp.has(id) && onList.has(id) && !running.includes(id),
+      ),
+    );
+    steps.push({ chat, eventIds, admins, remove, running, joining });
+  }
+  return steps;
+}
+
+/**
+ * Holds the rows of whoever is about to be added. A sign-up holds the member's
+ * own row already, and an edit those of its chairs, so waiting here for someone
+ * with a lower id could deadlock with a change that locks many members in id
+ * order. So it never waits: `followLater` adds whoever was busy.
+ */
+const holdFree = async (tx: Database, memberIds: readonly string[]) =>
+  new Set(
+    memberIds.length > 0
+      ? await holdMembership(tx, [...new Set(memberIds)], { skipBusy: true })
+      : [],
+  );
+
+const coming = (steps: readonly Step[]) =>
+  steps.flatMap((step) => [...step.running, ...step.joining]);
+
 /**
  * Brings the chats of these events in step with who's signed up and who runs
  * them. Call it once in a transaction, after every other change: it holds the
@@ -152,29 +253,44 @@ export async function followEventChats(
     changes.map((change) => change.eventId),
   );
   if (found.length === 0) return;
-  const joiners = await joinBySigningUp(
-    tx,
-    changes.flatMap((change) => change.signedUp),
-  );
-  // Members before the lock on who's in chats, as removing one takes them.
-  const running = await Promise.all(
-    found.map(async ({ chat }) => [
-      ...(await whoRuns(tx, await datesOf(tx, chat))),
-    ]),
-  );
-  const maybe = [...new Set([...running.flat(), ...joiners])];
-  if (maybe.length > 0) await holdMembership(tx, maybe);
+  // The members' rows before the lock on who's in chats, as removing a member
+  // takes them. What was read before the lock is read again under it.
+  const held = await holdFree(tx, coming(await planSteps(tx, found, changes)));
+  await followHolding(tx, found, changes, held);
+}
+
+/** The rest of `followEventChats`, once the rows of whoever may be added are held. */
+async function followHolding(
+  tx: Database,
+  found: Found,
+  changes: readonly ListChange[],
+  held: ReadonlySet<string>,
+): Promise<void> {
   await lockPeople(tx);
-  const canJoin = await whoMayUse(tx, { memberIds: maybe });
-  for (const { chat, eventIds } of found) {
-    const signedUp = changes.flatMap((change) =>
-      eventIds.includes(change.eventId) ? change.signedUp : [],
-    );
-    await follow(tx, chat, {
-      canJoin,
-      joiners: joiners.filter((id) => signedUp.includes(id)),
+  const later: ListChange[] = [];
+  for (const step of await planSteps(tx, found, changes)) {
+    const { chat, admins } = step;
+    const isHeld = (id: string) => held.has(id);
+    await chatPeople(tx, chat.id, {
+      add: step.running.filter(isHeld),
+      remove: { memberIds: step.remove, how: "cancelled" },
+      by: null,
+      admins,
     });
+    // Apart from the others, since these joined by themselves.
+    const joining = step.joining.filter(isHeld);
+    await chatPeople(tx, chat.id, {
+      add: joining,
+      by: joining.length === 1 ? joining[0]! : null,
+      admins,
+    });
+    if (!coming([step]).every(isHeld))
+      later.push({
+        eventId: step.eventIds[0]!,
+        signedUp: step.joining.filter((id) => !isHeld(id)),
+      });
   }
+  await followLater(tx, later);
 }
 
 /** `followEventChats` for one event. */
@@ -184,59 +300,27 @@ export const followEventChat = (
   signedUp: readonly string[] = [],
 ) => followEventChats(tx, [{ eventId, signedUp }]);
 
-async function follow(
-  tx: Database,
-  chat: Chat,
-  { canJoin, joiners }: { canJoin: ReadonlySet<string>; joiners: string[] },
-) {
-  const dates = await datesOf(tx, chat);
-  // Still waiting to be approved.
-  if (dates.length === 0) return;
-  const admins = await whoRuns(tx, dates);
-  const onList = new Set(
-    (
-      await signUpsFor(
-        tx,
-        dates.map((date) => date.id),
-      )
-    ).map((signUp) => signUp.memberId),
-  );
-  const rows = await tx
-    .select()
-    .from(chatMembers)
-    .where(eq(chatMembers.chatId, chat.id))
-    .orderBy(asc(chatMembers.joinedAt), asc(chatMembers.id));
-  const last = new Map(rows.map((row) => [row.memberId, row]));
-  const inIt = rows.flatMap((row) => (row.leftAt ? [] : row.memberId));
-  // An organiser who left by themselves stays out until they join again.
-  const chose = (id: string) =>
-    last.get(id)?.leftHow === "left" && last.get(id)!.isAdmin;
-
-  const remove = inIt.filter((id) => !admins.has(id) && !onList.has(id));
-  let room = LIMITS.people - (inIt.length - remove.length);
-  const fits = (ids: string[]) => {
-    const all = ids.filter((id) => canJoin.has(id) && !inIt.includes(id));
-    const taken = all.slice(0, Math.max(0, room));
-    room -= taken.length;
-    return taken;
-  };
-  const running = fits([...admins].filter((id) => !chose(id)));
-  await chatPeople(tx, chat.id, {
-    add: running,
-    remove: { memberIds: remove, how: "cancelled" },
-    by: null,
-    admins,
-  });
-  const joining = fits(
-    joiners.filter((id) => onList.has(id) && !running.includes(id)),
-  );
-  // Apart from the others, since these joined by themselves.
-  await chatPeople(tx, chat.id, {
-    add: joining,
-    by: joining.length === 1 ? joining[0]! : null,
-    admins,
-  });
+/** Adds whoever another change was holding, as soon as this one is saved. */
+async function followLater(tx: Database, changes: ListChange[]) {
+  if (changes.length === 0) return;
+  await queueEventFollow(tx, changes, (db) => followAlone(db, changes));
 }
+
+/** `followEventChats` in a transaction that holds nothing yet, so it can wait for the members' rows in id order. */
+const followAlone = (db: Database, changes: readonly ListChange[]) =>
+  transactionThenDeliver(db, async (tx) => {
+    const found = await chatsOf(
+      tx,
+      changes.map((change) => change.eventId),
+    );
+    if (found.length === 0) return;
+    const ids = coming(await planSteps(tx, found, changes));
+    const held = ids.length > 0 ? await holdMembership(tx, ids) : [];
+    await followHolding(tx, found, changes, new Set(held));
+  });
+
+export const followJob: Handler = ({ payload, db }) =>
+  followAlone(db, eventFollowPayload.parse(payload).changes);
 
 // ---- Making one ----
 
@@ -251,6 +335,8 @@ const nameFrom = (title: string) =>
 /**
  * Makes the chat of an event, or of these dates of a repeating one: one for all
  * its dates, or one for each. A date that has a chat keeps it and gets no other.
+ * When the event was there already, `editing` is the date being edited, and the
+ * others that are over or cancelled get no chat of their own.
  * Someone Messages is off for makes none. A suggested event's chat waits, with
  * nobody in it, until the event is approved.
  */
@@ -259,6 +345,7 @@ export async function makeEventChats(
   startedBy: string,
   eventIds: readonly string[],
   wanted: "one" | "each",
+  { editing }: { editing?: string } = {},
 ): Promise<void> {
   if (!(await isOn(tx, "messages", await loadAccess(tx, startedBy)))) return;
   const having = new Set(
@@ -270,6 +357,8 @@ export async function makeEventChats(
       title: events.title,
       seriesId: events.seriesId,
       organiserId: events.organiserMemberId,
+      endsAt: events.endsAt,
+      cancelledAt: events.cancelledAt,
       suggested: sql<boolean>`${events.suggestionState} is not null`,
     })
     .from(events)
@@ -281,14 +370,22 @@ export async function makeEventChats(
   // One for all the dates only while none of them has one of its own.
   const shared =
     wanted === "one" && seriesId !== null && !(await hasOwn(tx, seriesId));
+  const at = now();
+  const isDone = (date: (typeof dates)[number]) =>
+    editing !== undefined &&
+    date.id !== editing &&
+    (date.cancelledAt !== null || date.endsAt <= at);
   const making = shared
     ? [{ ...without[0]!, eventId: null, seriesId, dates }]
-    : without.map((date) => ({
-        ...date,
-        eventId: date.id,
-        seriesId: null,
-        dates: [date],
-      }));
+    : without
+        .filter((date) => !isDone(date))
+        .map((date) => ({
+          ...date,
+          eventId: date.id,
+          seriesId: null,
+          dates: [date],
+        }));
+  if (making.length === 0) return;
 
   const running = await Promise.all(
     making.map(async (one) =>
@@ -299,12 +396,15 @@ export async function makeEventChats(
     ),
   );
   const everyone = [...new Set(running.flatMap((ids) => [...ids]))];
-  if (everyone.length > 0) await holdMembership(tx, everyone);
+  const held = await holdFree(tx, everyone);
   await lockPeople(tx);
   const may = await whoMayUse(tx, { memberIds: everyone });
-  const at = now();
+  const later: ListChange[] = [];
   for (const [i, one] of making.entries()) {
-    const memberIds = [...running[i]!].filter((id) => may.has(id));
+    const allowed = [...running[i]!].filter((id) => may.has(id));
+    const memberIds = allowed.filter((id) => held.has(id));
+    if (memberIds.length < allowed.length)
+      later.push({ eventId: one.id, signedUp: [] });
     refuseTooLarge(memberIds.length);
     const [chat] = await tx
       .insert(chats)
@@ -332,6 +432,7 @@ export async function makeEventChats(
     // Many at once are left to one delivery.
     await queueChat(tx, chat!, [], { tryNow: making.length === 1 });
   }
+  await followLater(tx, later);
 }
 
 /** Whether any date of a repeating event has a chat of its own. */
@@ -387,9 +488,12 @@ export async function keepEventChats(
 ): Promise<() => Promise<void>> {
   const found = await chatsOf(tx, eventIds);
   if (found.length === 0) return async () => {};
+  const changes = eventIds.map((eventId) => ({ eventId, signedUp: [] }));
+  const held = await holdFree(tx, coming(await planSteps(tx, found, changes)));
   // Deleting the events changes the chats, which is only done holding this.
   await lockPeople(tx);
   return async () => {
+    const kept: Found = [];
     for (const { chat } of found) {
       const [left] = chat.seriesId
         ? await tx
@@ -398,9 +502,10 @@ export async function keepEventChats(
             .where(eq(events.seriesId, chat.seriesId))
             .limit(1)
         : [];
-      if (left) await followEventChat(tx, left.id);
+      if (left) kept.push({ chat, eventIds: [left.id] });
       else await saveChat(tx, chat.id, { eventId: null, seriesId: null });
     }
+    if (kept.length > 0) await followHolding(tx, kept, [], held);
   };
 }
 

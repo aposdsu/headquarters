@@ -36,6 +36,7 @@ export const MESSAGES_ACCOUNT_DELETED = "messages-account-deleted";
 export const MESSAGES_CHAT_DELETED = "messages-chat-deleted";
 export const MESSAGES_CHECK = "messages-check";
 export const MESSAGES_ARCHIVE = "messages-archive";
+export const MESSAGES_EVENT_CHATS = "messages-event-chats";
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
@@ -47,6 +48,11 @@ export const accessPayload = memberPayload.extend({
 export const reportGonePayload = z.object({ reportId: id });
 
 export const resendPayload = memberPayload.extend({ every: z.boolean() });
+/** Events whose chats have someone to add, and who had just signed up for them. */
+export const eventFollowPayload = z.object({
+  changes: z.array(z.object({ eventId: id, signedUp: z.array(id) })),
+});
+
 /** What Messages was before: "unset" when nobody had ever set its switch. */
 const was = z.enum(["on", "off", "unset"]);
 export const followPayload = z.object({
@@ -282,6 +288,30 @@ export async function queueCheck(tx: Database, day: string): Promise<void> {
 /** Archives the chats of events a week ago. Once a day, however often it's asked. */
 export const queueArchive = (tx: Database, day: string) =>
   queue(tx, MESSAGES_ARCHIVE, {}, { key: day });
+
+/**
+ * Brings these events' chats in step once the change is saved. It only changes
+ * HQ's own rows, so it's queued whether or not there's a service.
+ */
+export const queueEventFollow = (
+  tx: Database,
+  changes: readonly { eventId: string; signedUp: readonly string[] }[],
+  tryNow: (db: Database) => Promise<void>,
+) =>
+  queueSideEffect(
+    tx,
+    {
+      key: `${MESSAGES_EVENT_CHATS}:${crypto.randomUUID()}`,
+      kind: MESSAGES_EVENT_CHATS,
+      payload: {
+        changes: changes.map(({ eventId, signedUp }) => ({
+          eventId,
+          signedUp: [...signedUp],
+        })),
+      } satisfies z.input<typeof eventFollowPayload>,
+    },
+    tryNow,
+  );
 
 /**
  * A switch was changed from someone's computer, which knows neither whether the

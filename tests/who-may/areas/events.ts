@@ -504,7 +504,7 @@ export default {
     saysYes: (answer) => (answer as Response).status === 200,
   },
   "GET /events/series/[id]": {
-    who: "whoever can see one of its dates",
+    who: "whoever has Messages and can see one of its dates",
     given: async (w) => {
       await w.db.insert(w.tables.eventSeries).values({
         id: series,
@@ -517,7 +517,17 @@ export default {
     },
     input: () => ({ params: { id: series } }),
     allowed: ["inGroup"],
-    refused: ["plain", "inOtherGroup"],
+    refused: [
+      "plain",
+      "inOtherGroup",
+      {
+        as: "inGroup",
+        given: (w) =>
+          w.db
+            .insert(w.tables.featureSwitches)
+            .values({ name: "messages", state: "off" }),
+      },
+    ],
     // It leads to the date, or to the calendar with none to show.
     saysYes: (answer) =>
       (answer as Response).headers.get("Location") !== "/events",

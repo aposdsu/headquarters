@@ -3,9 +3,12 @@
 // PGlite.
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { GET as viewSeries } from "@/app/(app)/(shell)/events/series/[id]/route.ts";
+import { updateEvent } from "@/server/actions/events.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
+  admins,
   chatMembers,
   chats,
   events,
@@ -14,6 +17,7 @@ import {
   memberPreferences,
   members,
   outbox,
+  requirements,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { chatPeople } from "@/server/messages/chats.ts";
@@ -27,6 +31,15 @@ import {
 } from "@/server/messages/event-chats.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
+
+const asking = vi.hoisted(() => ({ db: null as unknown, memberId: "" }));
+vi.mock("@/server/db/index.ts", async (original) => ({
+  ...(await original<object>()),
+  getDb: () => asking.db,
+}));
+vi.mock("@/server/actions/actor.ts", () => ({
+  getActor: async () => ({ memberId: asking.memberId }),
+}));
 
 const TODAY = new Date("2027-03-01T20:00:00Z");
 const DAY = 24 * 60 * 60_000;
@@ -246,4 +259,55 @@ it("opens a repeating event at its next date a member may see, or its last", asy
   expect(await view(pat)).toBe(ids[2]);
   pinClock(new Date(TODAY.getTime() + 60 * DAY));
   expect(await view(pat)).toBe(ids[2]);
+});
+
+it("leads View event to the calendar for someone Messages is off for", async () => {
+  const olga = await person("Olga");
+  const { seriesId, ids } = await weekly(olga, 1);
+  Object.assign(asking, { db: t.db, memberId: olga });
+  const leadsTo = async () => {
+    const url = `http://localhost:3000/events/series/${seriesId}`;
+    const answer = await viewSeries(new Request(url), {
+      params: Promise.resolve({ id: seriesId }),
+    });
+    return answer.headers.get("Location");
+  };
+  expect(await leadsTo()).toBe(`/events/${ids[0]}`);
+  vi.stubEnv("APP_SWITCHES", "on except messages");
+  clearSwitchCache();
+  expect(await leadsTo()).toBe("/events");
+});
+
+it("makes a chat for each date still to come, and for the one being edited", async () => {
+  const olga = await person("Olga");
+  await t.db.insert(admins).values({ memberId: olga });
+  const [service] = await t.db
+    .insert(requirements)
+    .values({ name: "Service", color: "blue", kind: "count" })
+    .returning();
+  // A week ago, today and the next two weeks.
+  const { ids } = await weekly(olga, -7, 4);
+  await t.db
+    .update(events)
+    .set({ cancelledAt: TODAY })
+    .where(eq(events.id, ids[2]!));
+  const saved = await updateEvent(
+    t.db,
+    { memberId: olga },
+    {
+      id: ids[0],
+      title: "Study night",
+      starts: "2027-02-22T20:00",
+      ends: "2027-02-22T21:00",
+      locations: [],
+      attendCredit: [{ requirementId: service!.id, credit: "1" }],
+      applyTo: "all",
+      chat: "each",
+    },
+  );
+  expect(saved).toMatchObject({ ok: true });
+  const made = await t.db.select().from(chats);
+  expect(made.map((chat) => chat.eventId).sort()).toEqual(
+    [ids[0], ids[1], ids[3]].sort(),
+  );
 });

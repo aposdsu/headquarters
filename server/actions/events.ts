@@ -1488,28 +1488,36 @@ const changeEvent = withCheckedLinks(
         ]);
       }
       await attachEventFiles(tx, actor, input.id, input.files, null);
-      const reached = [input.id, ...(anyChange ? others.map((o) => o.id) : [])];
-      await followEventChats(tx, [
-        ...reached.map((eventId) => ({ eventId, signedUp: [] })),
-        ...movedUp,
-      ]);
-      if (input.chat) {
-        // A chat for all the dates is a change to all of them.
+      // Done last: it holds the lock on who's in chats until the save ends, and
+      // nothing should wait on another service while it does.
+      const bringChatsInStep = async () => {
+        const reached = [
+          input.id,
+          ...(anyChange ? others.map((o) => o.id) : []),
+        ];
+        // A chat for all the dates is a change to all of them, locked before
+        // the chats are.
         const dates =
           input.chat === "one"
             ? await otherDates(tx, actor, event, "all")
             : others;
-        await makeEventChats(
-          tx,
-          actor.memberId,
-          [input.id, ...dates.map((d) => d.id)],
-          input.chat,
-        );
-      }
-      if (changed.title)
-        await renameEventChats(tx, reached, submitted.title, {
-          justOne: input.applyTo === "this",
-        });
+        await followEventChats(tx, [
+          ...reached.map((eventId) => ({ eventId, signedUp: [] })),
+          ...movedUp,
+        ]);
+        if (input.chat)
+          await makeEventChats(
+            tx,
+            actor.memberId,
+            [input.id, ...dates.map((d) => d.id)],
+            input.chat,
+            { editing: input.id },
+          );
+        if (changed.title)
+          await renameEventChats(tx, reached, submitted.title, {
+            justOne: input.applyTo === "this",
+          });
+      };
       // The dates of a repeating one that have passed stay declined.
       let submittedAgain: { id: string; startsAt: Date }[] = [];
       if (resubmits) {
@@ -1567,6 +1575,7 @@ const changeEvent = withCheckedLinks(
             );
           }
         }
+        await bringChatsInStep();
         // Nothing else hears of it until it's approved.
         return saved;
       }
@@ -1593,6 +1602,7 @@ const changeEvent = withCheckedLinks(
           ...(anyChange ? others.map((o) => o.id) : []),
         ]);
       }
+      await bringChatsInStep();
       return saved;
     },
     audit: (_input, event) => ({
@@ -1722,13 +1732,14 @@ export const volunteerToChair = defineAction({
       memberId: actor.memberId,
       volunteered: true,
     });
+    await scheduleAttendanceNotices(tx, [event.id]);
+    await queueMemberCopy(tx, event.id, actor.memberId);
+    // Last, since it holds the lock on who's in chats until the change is saved.
     await followEventChat(
       tx,
       event.id,
       event.signedUpIds.includes(actor.memberId) ? [] : [actor.memberId],
     );
-    await scheduleAttendanceNotices(tx, [event.id]);
-    await queueMemberCopy(tx, event.id, actor.memberId);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>

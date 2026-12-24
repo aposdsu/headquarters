@@ -18,7 +18,10 @@ export async function GET(
   const actor = await getActor(request.headers, db);
   const access = actor && (await loadAccess(db, actor.memberId));
   const eventId =
-    access && UUID.test(id) && (await isOn(db, "events", access))
+    access &&
+    UUID.test(id) &&
+    (await isOn(db, "events", access)) &&
+    (await isOn(db, "messages", access))
       ? await dateToView(db, access, id)
       : null;
   // With none to show, the calendar asks someone signed out to sign in.
