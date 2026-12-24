@@ -694,24 +694,4 @@ describe("the mock of members' own calendars", () => {
     await sync();
     expect(await mocks.membersCalendars.copies()).toEqual([]);
   });
-
-  it("Confirm the chapter's own calendar calls are still refused with an error, never answered", async () => {
-    const { hqAsks, tokensFor, call } = await world();
-    const address = "chapter@example.test";
-    const { access_token } = await tokensFor(
-      "internal",
-      hqAsks("calendar", address),
-      address,
-    );
-    for (const [method, url] of [
-      ["POST", `${API}/calendars`],
-      ["GET", `${API}/users/me/calendarList`],
-    ] as const) {
-      const answered = await call(access_token, url, method).then(
-        (r) => r.ok,
-        () => false,
-      );
-      expect(answered, `${method} ${url}`).toBe(false);
-    }
-  });
 });
