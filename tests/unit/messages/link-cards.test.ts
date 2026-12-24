@@ -34,13 +34,11 @@ async function pasted() {
     video: false,
     picture: null,
   };
-  const ask = vi
-    .spyOn(model, "ask")
-    .mockResolvedValue({
-      type: "link",
-      requestId: CHAT,
-      card,
-    } as MessagesEvent);
+  const ask = vi.spyOn(model, "ask").mockResolvedValue({
+    type: "link",
+    requestId: CHAT,
+    card,
+  } as MessagesEvent);
   await read(model, CHAT, LINK);
   const shown = () => shownWith(model.state, CHAT, LINK)?.card ?? null;
   return { model, ask, shown };
