@@ -6,7 +6,7 @@ import {
   createEvent,
   updateEvent,
 } from "@/server/actions/events.ts";
-import { setGuestAnswer } from "@/server/actions/guests.ts";
+import { addGuest, setGuestAnswer } from "@/server/actions/guests.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
@@ -44,21 +44,36 @@ let askForToken: (form: Record<string, string>) => Promise<{
   refresh_token: string;
 }>;
 let refreshToken: string;
+/** Set by a test to answer HQ's call itself. Undefined lets the mock answer. */
+let meddle:
+  | ((method: string, url: string, send: Send) => Promise<Response | undefined>)
+  | null;
+type Send = () => Promise<Response>;
 
 const done = <T>(r: { ok: boolean; data?: T }) => {
   if (!r.ok) throw new Error(JSON.stringify(r));
   return r.data as T;
 };
 
+/** One delivery. */
+const deliver = () =>
+  processOutbox(
+    t.db,
+    googleCalendarHandlers({
+      fetch: async (input, init) => {
+        const { method, url } = new Request(input, init);
+        const send = () => mocks.fetch(input, init);
+        return (await meddle?.(method, url, send)) ?? send();
+      },
+      sleep: async () => {},
+      qstash: null,
+    }),
+  );
+
 /** Every delivery until nothing is left, as QStash asks for them. */
 async function settle() {
-  const handlers = googleCalendarHandlers({
-    fetch: mocks.fetch,
-    sleep: async () => {},
-    qstash: null,
-  });
   for (let i = 0; i < 6; i++) {
-    await processOutbox(t.db, handlers);
+    await deliver();
     const left = (await t.db.select().from(outbox)).filter(
       (row) => !row.doneAt && row.kind.startsWith("google"),
     );
@@ -69,6 +84,7 @@ async function settle() {
 }
 
 beforeEach(async () => {
+  meddle = null;
   pinClock(new Date("2027-02-10T20:00:00Z"));
   const settings = mockSettings({ BETTER_AUTH_URL: HQ });
   for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
@@ -173,13 +189,13 @@ async function event() {
     .returning();
   return { id, guestId: guest!.id };
 }
-const told = async () =>
+const told = async (email = GUEST) =>
   (await mocks.chapterCalendars.emails())
-    .filter(({ to }) => to === GUEST)
+    .filter(({ to }) => to === email)
     .map(({ why }) => why)
     .reverse();
-/** Someone deletes the event in Google itself, and nobody is told. */
-async function deleteInGoogle(id: string) {
+/** Someone changes the event in Google itself, and nobody is told. */
+async function callGoogle(id: string, method: string, body?: object) {
   const { access_token } = await askForToken({
     grant_type: "refresh_token",
     refresh_token: refreshToken,
@@ -187,10 +203,18 @@ async function deleteInGoogle(id: string) {
   const [on] = await mocks.chapterCalendars.calendars();
   const answer = await mocks.fetch(
     `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(on!.id)}/events/${id.replaceAll("-", "")}?sendUpdates=none`,
-    { method: "DELETE", headers: { authorization: `Bearer ${access_token}` } },
+    {
+      method,
+      headers: {
+        authorization: `Bearer ${access_token}`,
+        "content-type": "application/json",
+      },
+      body: body && JSON.stringify(body),
+    },
   );
-  expect(answer.status).toBe(204);
+  expect(answer.ok).toBe(true);
 }
+const deleteInGoogle = (id: string) => callGoogle(id, "DELETE");
 const inGoogle = async (id: string) =>
   (await mocks.chapterCalendars.calendars())
     .flatMap((c) => c.events)
@@ -261,3 +285,83 @@ describe.each(["answer-lost", "done-then-down"] as const)(
     });
   },
 );
+
+describe("after the same change is made by hand in Google and then in HQ", () => {
+  it("tells a guest of a new time", async () => {
+    const { id } = await event();
+    await settle();
+    const timeZone = "America/Los_Angeles";
+    await callGoogle(id, "PATCH", {
+      start: { dateTime: "2027-03-02T15:00:00-08:00", timeZone },
+      end: { dateTime: "2027-03-02T17:00:00-08:00", timeZone },
+    });
+    expect(await told()).toEqual(["invited"]);
+
+    const later = { starts: "2027-03-02T15:00", ends: "2027-03-02T17:00" };
+    done(await updateEvent(t.db, actor, { ...input(), ...later, id }));
+    await settle();
+    expect(await told()).toEqual(["invited", "changed"]);
+  });
+
+  it("tells a guest they were added", async () => {
+    const { id } = await event();
+    await settle();
+    const email = "pat@example.test";
+    await callGoogle(id, "PATCH", {
+      attendees: [GUEST, email].map((guest) => ({
+        email: guest,
+        responseStatus: "needsAction",
+      })),
+    });
+    expect(await told(email)).toEqual([]);
+
+    done(await addGuest(t.db, actor, { eventId: id, name: "Pat", email }));
+    await settle();
+    // Google had them on the event already, so to it this is a change.
+    expect(await told(email)).toEqual(["changed"]);
+  });
+});
+
+it("tells a guest once when Google also fails while HQ looks for the lost change", async () => {
+  const { id } = await event();
+  await settle();
+  await mocks.setFailure("chapter-calendars", "answer-lost", { times: 1 });
+  done(await updateEvent(t.db, actor, { ...input("Gala"), id }));
+  await deliver();
+  expect(await mocks.failure("chapter-calendars")).toBeNull();
+  expect(await told()).toEqual(["invited", "changed"]);
+
+  // The copy is found, and then Google goes down before it's read.
+  pinClock(addDays(now(), 1));
+  let reads = 0;
+  meddle = async (method, url) =>
+    method === "GET" && url.includes("/events/") && ++reads > 1
+      ? new Response(null, { status: 503 })
+      : undefined;
+  await deliver();
+  expect(reads).toBeGreaterThan(1);
+
+  meddle = null;
+  pinClock(addDays(now(), 1));
+  await settle();
+  expect(await told()).toEqual(["invited", "changed"]);
+});
+
+it("invites a guest once when the first write of a new event arrives late", async () => {
+  const { id } = await event();
+  const writes: string[] = [];
+  meddle = async (method, url, send) => {
+    if (method === "GET" || !url.includes("/events")) return undefined;
+    writes.push(method);
+    if (writes.length === 1) throw new TypeError("fetch failed");
+    // The first one, the same as this, lands after HQ looked and just before
+    // HQ makes the event again.
+    if (writes.length === 2) expect((await send()).status).toBe(200);
+    return undefined;
+  };
+  await settle();
+  // The last one only writes over the copy that's there, telling nobody.
+  expect(writes).toEqual(["POST", "POST", "PUT"]);
+  expect(await told()).toEqual(["invited"]);
+  expect(await inGoogle(id)).toHaveLength(1);
+});

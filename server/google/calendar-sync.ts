@@ -1275,7 +1275,9 @@ async function settleCopies(
   // Another copy than the recorded one says nothing of what HQ last sent.
   if (kept !== recorded) await recordCopy(db, eventId, null);
   await recordCopy(db, eventId, kept);
-  await forgetNotes(db, eventId, hidden);
+  // The kept copy's note stays until a write there is confirmed. If this
+  // delivery fails before that, the next one still knows of the earlier write.
+  await forgetNotes(db, eventId, kept ? [...hidden, kept] : hidden);
   return kept;
 }
 
@@ -1430,15 +1432,16 @@ async function syncOnce(
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   const target = event ? await placeInGoogle(db, event) : null;
   const recorded = await copyOf(db, eventId);
+  const notes = await db
+    .select({ id: googleCopyWrites.googleCalendarId })
+    .from(googleCopyWrites)
+    .where(eq(googleCopyWrites.eventId, eventId));
+  const noted = new Set(notes.map((n) => n.id));
 
   if (!event || !target || event.cancelledAt) {
-    const noted = await db
-      .select({ id: googleCopyWrites.googleCalendarId })
-      .from(googleCopyWrites)
-      .where(eq(googleCopyWrites.eventId, eventId));
     const on = new Set([
       ...(recorded ? [recorded] : []),
-      ...noted.map((n) => n.id),
+      ...noted,
       // The daily check can find a cancelled event's copy where it belonged.
       ...(event?.cancelledAt && !recorded && target?.googleCalendarId
         ? [target.googleCalendarId]
@@ -1480,11 +1483,13 @@ async function syncOnce(
   const details = googleBody(event, timeZone);
   const isCurrent = (now: EventRow) =>
     JSON.stringify(googleBody(now, timeZone)) === JSON.stringify(details);
+  const current = await settleCopies(db, deps, eventId, recorded, destination);
   /**
    * The event as Google should have it, with the answers it holds on
    * `calendar`, and whether its guests have nothing new to hear: that copy is
-   * still as HQ last sent it, or already has all of this, from a write HQ
-   * doesn't know went through.
+   * still as HQ last sent it, or already has all of this from a write HQ noted
+   * and doesn't know went through. Without that note someone typed the same into
+   * Google, and the guests may not have been told.
    */
   const readyFor = async (calendar: string) => {
     const found = await readAnyCopy(db, deps, calendar, googleId);
@@ -1501,9 +1506,12 @@ async function syncOnce(
       }),
     );
     const last = await lastWrite(db, eventId);
+    // A copy that was just moved here came with what was written to it before.
+    const mayBeWritten =
+      noted.has(calendar) || (current !== null && noted.has(current));
     const told =
       copy !== null &&
-      (hasAll(copy, details, attendees) ||
+      ((mayBeWritten && hasAll(copy, details, attendees)) ||
         (answeredGuestId === undefined &&
           last?.sentHash === sentHash(details, attendees) &&
           last.returnedHash === detailsHash(copy)));
@@ -1512,10 +1520,10 @@ async function syncOnce(
       told,
       etag: copy?.etag,
       isDeleted,
+      isMissing: found === null,
     };
   };
 
-  const current = await settleCopies(db, deps, eventId, recorded, destination);
   let told = false;
   if (current && current !== destination) {
     // Bound for a public calendar, it gets its details before anyone can read
@@ -1722,37 +1730,44 @@ async function writeEvent(
   googleCalendarId: string,
   body: InvitingBody,
   tellGuests: boolean,
-  { etag, isDeleted }: { etag?: string; isDeleted: boolean },
+  {
+    etag,
+    isDeleted,
+    isMissing,
+  }: { etag?: string; isDeleted: boolean; isMissing: boolean },
 ): Promise<Written> {
   const put = (how: { etag?: string; once?: boolean }) =>
     replaceCopy(db, deps, googleCalendarId, body, tellGuests, how);
-  // Bringing a deleted copy back has no version to go by, so after a 5xx Google
-  // could do it twice and email the guests twice. It's asked once, and the next
+  // A deleted copy has a version too, but Google doesn't say whether it honors
+  // one there, so HQ sends none. After a 5xx, asking again could then bring the
+  // copy back twice and email the guests twice. It's asked once, and the next
   // delivery looks at what's there first.
   const bringBack = { once: true };
-  try {
-    return await put(isDeleted ? bringBack : { etag });
-  } catch (error) {
-    if (!isGone(error)) throw error;
+  if (!isMissing) {
     try {
-      const answer = await request(
-        db,
-        deps,
-        calendarUrl(googleCalendarId, `/events${updatesTo(tellGuests)}`),
-        Copy,
-        { method: "POST", body },
-      );
-      return writtenAs(body, answer);
-    } catch (inner) {
-      if (!(inner instanceof GoogleRequestFailed && inner.status === 409))
-        throw inner;
-      // It's there now: a 5xx came after Google had made it, or an earlier
-      // write landed late. The event starts over from that copy.
-      if (await isThere(db, deps, googleCalendarId, body.id))
-        throw new CopyAppeared();
-      // Google keeps a deleted event's id, so that copy is brought back.
-      return put(bringBack);
+      return await put(isDeleted ? bringBack : { etag });
+    } catch (error) {
+      if (!isGone(error)) throw error;
     }
+  }
+  try {
+    const answer = await request(
+      db,
+      deps,
+      calendarUrl(googleCalendarId, `/events${updatesTo(tellGuests)}`),
+      Copy,
+      { method: "POST", body },
+    );
+    return writtenAs(body, answer);
+  } catch (error) {
+    if (!(error instanceof GoogleRequestFailed && error.status === 409))
+      throw error;
+    // It's there now: a 5xx came after Google had made it, or an earlier write
+    // landed late. The event starts over from that copy.
+    if (await isThere(db, deps, googleCalendarId, body.id))
+      throw new CopyAppeared();
+    // Google keeps a deleted event's id, so that copy is brought back.
+    return put(bringBack);
   }
 }
 

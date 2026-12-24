@@ -175,7 +175,7 @@ What that means for us: the first weeks after launch, when many events with gues
 
 ## To find out once, with one test calendar and our own test accounts
 
-The answer to a call without permission; a repeated `PUT` with `all`; a `PUT` to a deleted event; a move with a guest who has answered; deleting a calendar that has guests; the name Google gives a sharing rule (the reference doesn't say; HQ takes `default` and `user:<email>`); a second share with the same person. Keep each answer beside this page with the addresses replaced.
+The answer to a call without permission; a repeated `PUT` with `all`; a `PUT` to a deleted event, and whether Google honors `If-Match` with that event's version; a move with a guest who has answered; deleting a calendar that has guests; the name Google gives a sharing rule (the reference doesn't say; HQ takes `default` and `user:<email>`); a second share with the same person. Keep each answer beside this page with the addresses replaced.
 
 ## Sources
 
