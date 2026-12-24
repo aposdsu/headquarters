@@ -24,6 +24,8 @@ export type Searching = {
   typed: string;
   /** The last answer, and what was asked: it stays while the next one is awaited. */
   answer: (Answer & { to: string }) | null;
+  /** Which search was asked last: only its answer counts. */
+  turn: number;
   /** The result last gone to, to be in sight again on the way back. */
   chosen: string | null;
   /** They're in the chat at that result, and the bar leads back. */
@@ -34,6 +36,11 @@ const NAME = "search";
 export const searchIn = (state: State, chatId: string): Searching | null => {
   const kept = state.kept[NAME] as Searching | null | undefined;
   return kept?.chatId === chatId ? kept : null;
+};
+/** What the way back leads to the results for, or null when there's none. */
+export const wayBackIn = (state: State, chatId: string): string | null => {
+  const searching = searchIn(state, chatId);
+  return searching?.left ? searching.typed.trim() : null;
 };
 const keptNow = (model: MessagesModel) =>
   (model.state.kept[NAME] as Searching | null | undefined) ?? null;
@@ -46,6 +53,7 @@ const fresh = (chatId: string): Searching => ({
   chatId,
   typed: "",
   answer: null,
+  turn: 0,
   chosen: null,
   left: false,
 });
@@ -78,14 +86,22 @@ export const type = (model: MessagesModel, chatId: string, typed: string) =>
 export const isAnswered = ({ typed, answer }: Searching) =>
   answer?.to === typed.trim();
 
-/** Asks for what's typed now. An answer that comes after more was typed is let go. */
+let turns = 0;
+
+/**
+ * Asks for what's typed now. An answer that comes after more was typed is let
+ * go, and so is one to an earlier search: the service ends that with a refusal.
+ */
 export async function search(model: MessagesModel) {
   const asked = keptNow(model);
   if (!asked || !isLongEnough(asked.typed)) return;
   const { chatId } = asked;
   const text = asked.typed.trim();
+  const turn = ++turns;
+  change(model, { turn });
   const event = await model.ask({ type: "search", chatId, text });
-  if (searchIn(model.state, chatId)?.typed.trim() !== text) return;
+  const now = searchIn(model.state, chatId);
+  if (now?.turn !== turn || now.typed.trim() !== text) return;
   const answer: Answer =
     event?.type === "found"
       ? { is: "found", messages: event.messages }

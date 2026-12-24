@@ -7,7 +7,7 @@ import { gunzipSync } from "node:zlib";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 test.skip(!switchOn("messages"), "Messages is off.");
 needsDatabase();
@@ -40,7 +40,10 @@ const found = (page: Page) => results(page).getByRole("button");
 const hint = (page: Page) =>
   page.getByText("Finds words in messages, and file names.", { exact: true });
 const none = (page: Page, search: string) =>
-  page.getByText(`Nothing here matches "${search}".`, { exact: true });
+  page.getByText(`No matches for "${search}".`, { exact: true });
+/** What a screen reader is told about how the search went. */
+const announced = (page: Page, words: string) =>
+  page.getByRole("status").getByText(words, { exact: true });
 const backToResults = (page: Page, search: string) =>
   button(page, `Back to results for "${search}"`);
 const closeSearch = (page: Page) => button(page, "Close search");
@@ -85,6 +88,47 @@ const outOfReach = (page: Page, chat: string) =>
     })
     .toBe(true);
 
+/** A finger drawn from the screen's left edge to past its middle. */
+async function swipeFromLeftEdge(page: Page, on: Locator) {
+  // Once it has finished sliding in.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+  const target = (await on.elementHandle())!;
+  const at = (await on.boundingBox())!;
+  const width = page.viewportSize()!.width;
+  const touch = (type: string, x: number) =>
+    target.evaluate(
+      (el, it) => {
+        el.dispatchEvent(
+          new PointerEvent(it.type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            pointerId: 1,
+            pointerType: "touch",
+            isPrimary: true,
+            button: it.type === "pointermove" ? -1 : 0,
+            buttons: it.type === "pointerup" ? 0 : 1,
+            clientX: it.x,
+            clientY: it.y,
+          }),
+        );
+      },
+      { type, x, y: at.y + at.height / 2 },
+    );
+  await touch("pointerdown", 5);
+  for (let step = 1; step <= 5; step++) {
+    await touch("pointermove", 5 + (width * 0.6 * step) / 5);
+  }
+  await touch("pointerup", 5 + width * 0.6);
+}
+
 async function expectWentTo(page: Page, words: string) {
   await expect(wentTo(page)).toHaveCount(1);
   await expect(wentTo(page)).toContainText(words);
@@ -118,6 +162,7 @@ test("Confirm searching a chat covers it with a field and Cancel, and lists what
   await field(page).fill("COFFEE");
   // Every third of the 128 stops.
   await expect(found(page)).toHaveCount(43);
+  await expect(announced(page, "43 results")).toHaveCount(1);
   const newest = found(page).first();
   await expect(newest).toContainText("Stop 127: coffee");
   await expect(newest).toContainText("Noah");
@@ -131,12 +176,19 @@ test("Confirm searching a chat covers it with a field and Cancel, and lists what
   // The newest 50 of the 85.
   await field(page).fill("sounds good");
   await expect(found(page)).toHaveCount(50);
+  await expect(announced(page, "50 results")).toHaveCount(1);
   await expect(found(page).first()).toContainText("Stop 128: sounds good");
+
+  await field(page).fill("Stop 1:");
+  await expect(announced(page, "1 result")).toHaveCount(1);
 
   await field(page).fill("zzqx");
   await expect(none(page, "zzqx")).toBeVisible();
   await expect(
-    page.getByText("Search finds words in this chat only.", { exact: true }),
+    page.getByText(
+      "Search looks through the newest 20,000 messages in this chat.",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(found(page)).toHaveCount(0);
   await shot(page, testInfo, "messages-search-nothing");
@@ -173,7 +225,7 @@ test("Confirm choosing a result goes to the message, with a way back to the same
   await expect(box(page, ROAD)).toBeVisible();
 });
 
-test("Confirm browser Back and Escape each close the search and stay in the chat", async ({
+test("Confirm browser Back, Escape and on a phone a swipe from the left edge each close the search and stay in the chat", async ({
   page,
 }) => {
   await open(page, { chat: "long" });
@@ -182,6 +234,9 @@ test("Confirm browser Back and Escape each close the search and stay in the chat
   for (const leave of [
     () => page.goBack(),
     () => page.keyboard.press("Escape"),
+    ...(isPhone(page)
+      ? [() => swipeFromLeftEdge(page, button(page, "Cancel"))]
+      : []),
   ]) {
     await openSearch(page);
     await field(page).fill("coffee");
@@ -251,19 +306,33 @@ test("Confirm a search that fails says so and offers to try again", async ({
   await expect(page.getByText(/Couldn.t search\./)).toBeVisible();
 });
 
-test("Confirm a slow search claims neither results nor nothing until the answer comes", async ({
+test("Confirm a slow search says it's searching rather than claiming results or nothing, and keeps old results until new ones come", async ({
   page,
 }) => {
   await open(page, { chat: "long", moment: "search-slow" });
   await expect(box(page, ROAD)).toBeVisible();
   await openSearch(page);
   await field(page).fill("coffee");
+  await expect(announced(page, "Searching…")).toHaveCount(1);
   await expect(found(page)).toHaveCount(0);
   await expect(none(page, "coffee")).toHaveCount(0);
 
   await expect(async () => {
     await happen(page, { kind: "answer" });
     await expect(found(page)).toHaveCount(43, { timeout: 1_000 });
+  }).toPass();
+
+  // The clock is moved past the pause after typing, so the next search has been
+  // asked, and is waiting, when the old results are looked at.
+  await page.clock.install();
+  await field(page).fill("sounds good");
+  await page.clock.runFor(500);
+  await expect(found(page)).toHaveCount(43);
+  await expect(found(page).first()).toContainText("Stop 127: coffee");
+
+  await expect(async () => {
+    await happen(page, { kind: "answer" });
+    await expect(found(page)).toHaveCount(50, { timeout: 1_000 });
   }).toPass();
 });
 
@@ -312,7 +381,11 @@ test("Confirm Media starts on Photos and lists a chat's links with the site, who
     await expect(
       one.getByRole("link", { name: new RegExp(`${site}/formal`) }),
     ).toBeVisible();
-    await expect(one).toContainText(site);
+    // The site has a line of its own under the address, which drops "https://".
+    await expect(one).toContainText(
+      new RegExp(`${site}/formal[\\s\\S]*${site}(?!/)`),
+    );
+    await expect(one).not.toContainText("https://");
     await expect(one).toContainText(from);
     await expect(one).toContainText(
       /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s?\d{1,2}|Today|\d{1,2}[:/]\d{2}/,

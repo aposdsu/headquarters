@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createModel } from "@/app/(app)/(shell)/messages/model";
 import {
   after,
+  choose,
   search,
   searchIn,
   start,
   type,
+  wayBackIn,
 } from "@/app/(app)/(shell)/messages/searching/model";
 import type { Command, Connection } from "@/lib/messages/contract";
+import type { Nav } from "@/app/(app)/(shell)/messages/use-view";
 import { linksOf } from "@/lib/messages/media-items";
 import { excerpt, isIn, marked, soughtIn } from "@/lib/messages/matching";
 import type { MessageView } from "@/lib/messages/shapes";
@@ -95,6 +98,11 @@ describe("a search", () => {
       model,
       stop,
       hold: () => void (holds = true),
+      refuseFirst: () =>
+        void real.send({
+          ...held.shift()!,
+          chatId: crypto.randomUUID(),
+        } as Command),
       letGo: () => held.splice(0).forEach((one) => real.send(one)),
       found: () => {
         const answer = searchIn(model.state, CHATS.beach)?.answer;
@@ -133,6 +141,40 @@ describe("a search", () => {
     here.service.behave({ offline: false });
     await settle();
     expect(here.found()).toBeNull();
+  });
+
+  it("still leads back from a result after the connection was lost", async () => {
+    const here = await begin();
+    const { model, service } = here;
+    write(here, "Zebrawood oars");
+    type(model, CHATS.beach, " zebra ");
+    void search(model);
+    await settle();
+    expect(wayBackIn(model.state, CHATS.beach)).toBeNull();
+    choose(model, { sheet: null, up() {} } as unknown as Nav, "any");
+    expect(wayBackIn(model.state, CHATS.beach)).toBe("zebra");
+    service.behave({ offline: true });
+    await settle();
+    service.behave({ offline: false });
+    await settle();
+    expect(wayBackIn(model.state, CHATS.beach)).toBe("zebra");
+    expect(wayBackIn(model.state, "another chat")).toBeNull();
+  });
+
+  it("takes only the answer to the last one asked, though the words are the same", async () => {
+    const here = await begin();
+    write(here, "Zebrawood oars");
+    here.hold();
+    type(here.model, CHATS.beach, "zebra");
+    void search(here.model);
+    void search(here.model);
+    // The service ends the first with a refusal once it has the second.
+    here.refuseFirst();
+    await settle();
+    expect(here.found()).toBeNull();
+    here.letGo();
+    await settle();
+    expect(here.found()).toEqual(["Zebrawood oars"]);
   });
 
   it("drops what's deleted, edited to other words or written by someone just blocked", () => {

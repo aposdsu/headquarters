@@ -5,6 +5,7 @@ import type {
   MessageView,
 } from "../../../../lib/messages/contract.ts";
 import { nextReset } from "../../../../lib/messages/reset.ts";
+import { isOpen } from "../connections.ts";
 import { rowsRead, watched, type Cursor } from "../counting.ts";
 import {
   Refused,
@@ -40,6 +41,9 @@ type Search = {
   before?: number;
   left: number;
 };
+
+/** The last search each tab asked for. */
+const newest = new WeakMap<WebSocket, Search>();
 
 type SearchedRow = MessageRow & { holds: number };
 
@@ -92,6 +96,13 @@ function having(
       ...(names.get(row.id) ?? []),
     ].some((words) => isIn(words, sought)),
   );
+}
+
+/** Ends a search that nobody waits for: its tab closed, or asked for another. */
+function endUnwanted(search: Search): void {
+  const { connection } = search;
+  if (!isOpen(connection) || newest.get(connection) !== search)
+    throw new Refused("too-fast");
 }
 
 /** Goes through the next messages back. Whether there are more to go through. */
@@ -176,12 +187,15 @@ function search(
     found: [],
     left: NEWEST,
   };
+  newest.set(connection, asked);
   if (!goOn(chapter, place, asked))
     return answer(chapter, place, asked, command);
   return {
     later: async () => {
-      do await scheduler.wait(0);
-      while (goOn(chapter, placeNow(chapter.sql, place), asked));
+      do {
+        await scheduler.wait(0);
+        endUnwanted(asked);
+      } while (goOn(chapter, placeNow(chapter.sql, place), asked));
       return (then) => answer(then, placeNow(then.sql, place), asked, command);
     },
   };

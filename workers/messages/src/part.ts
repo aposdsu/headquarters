@@ -45,7 +45,7 @@ export interface Chapter {
   mayLook(memberId: string): boolean;
   /**
    * Counts rows a search read against its member's day, and says whether it may
-   * read more.
+   * read more. Only for a connection that's open.
    */
   mayReadOn(connection: WebSocket, rows: number): boolean;
   /** Closes a connection, after everything sent to it before. */
