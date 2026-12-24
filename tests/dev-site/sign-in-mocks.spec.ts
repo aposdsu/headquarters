@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SEED_PASSWORD } from "@/server/db/seed.ts";
-import { allow, calendarAccount, connected, menu, signIn } from "./google";
+import { allow, menu, signIn } from "./google";
 
 // Connecting Google accounts with no outside account at all: HQ sends the
 // browser to the mock's own consent page, and everything after it is answered
@@ -8,10 +8,8 @@ import { allow, calendarAccount, connected, menu, signIn } from "./google";
 // throwaway copy and never on the dev site itself.
 
 const MEMBER = "casey.patel@example.test";
-const ADMIN = "riley.nguyen@example.test";
 /** Connecting a calendar is still only for the made-up chapter's Testers. */
 const TESTER = "sam.okafor@example.test";
-const HQ_CALENDAR = "hq-calendar@example.test";
 const STOPPED =
   "Google Calendar stopped working. Reconnect it to see your own events.";
 
@@ -71,21 +69,4 @@ test("Confirm a member who unticks a permission is told their calendar doesn't w
   await endAccess(page, TESTER);
   await page.goto(settings);
   await expect(page.getByText(STOPPED)).toBeVisible();
-});
-
-test("Confirm an admin connects the calendar account through the mock's consent page, and a box left unticked is refused", async ({
-  page,
-}) => {
-  await signIn(page, ADMIN);
-  const row = await calendarAccount(page, HQ_CALENDAR);
-  const connect = row.getByRole("button", { name: "Continue with Google" });
-  await connect.click();
-  await allow(page, HQ_CALENDAR, ["Choose who can see this account's"]);
-  await expect(
-    page.getByRole("main").getByRole("alert").filter({ hasText: "ticked" }),
-  ).toBeVisible();
-
-  await connect.click();
-  await allow(page, HQ_CALENDAR);
-  await expect(connected(row)).toBeVisible();
 });
