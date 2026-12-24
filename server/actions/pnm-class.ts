@@ -2,7 +2,6 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { members, pnmClassCorrections, terms } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
-import { pnmClasses } from "../members/pnm-class.ts";
 import { defineAction, NotFound } from "./define.ts";
 
 /**
@@ -27,9 +26,6 @@ export const correctPnmClass = defineAction({
       .where(and(eq(members.id, memberId), isNull(members.deletedAt)))
       .for("update");
     if (!member) throw new NotFound("That member");
-    const shown = async () =>
-      (await pnmClasses(tx, [memberId])).get(memberId) ?? "none";
-    const from = await shown();
     const [before] = await tx
       .select({ termId: pnmClassCorrections.termId })
       .from(pnmClassCorrections)
@@ -58,23 +54,15 @@ export const correctPnmClass = defineAction({
           set: { termId },
         });
     }
-    return {
-      id: member.id,
-      name: memberName(member),
-      from,
-      to: await shown(),
-      changed,
-    };
+    return { id: member.id, name: memberName(member), changed };
   },
+  // Entries stay after an account is deleted, so they never say which class.
   audit: ({ correction }, member) =>
     member.changed
       ? {
-          summary:
-            member.from !== member.to
-              ? `Changed a member's PNM class from ${member.from} to ${member.to}`
-              : correction
-                ? `Set a member's PNM class to ${member.to}, as it was`
-                : `Undid the correction to a member's PNM class, still ${member.to}`,
+          summary: correction
+            ? "Corrected a member's PNM class"
+            : "Undid the correction to a member's PNM class",
           recordType: "member",
           recordId: member.id,
           recordName: member.name,

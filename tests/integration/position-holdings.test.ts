@@ -249,6 +249,6 @@ it("refuses a class from a term that's gone, and records nothing for the same co
   expect(
     await t.db.select({ summary: auditLog.summary }).from(auditLog),
   ).toEqual([
-    { summary: "Changed a member's PNM class from none to Spring 2027" },
+    { summary: "Corrected a member's PNM class" },
   ]);
 });
