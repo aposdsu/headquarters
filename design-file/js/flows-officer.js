@@ -256,7 +256,7 @@
           st('reset-page', { sent: true }, 'Link sent again', 'Waits 60 seconds between sends.', null, null, M)] },
         { label: 'Their email bounces', from: 'rm', act: 'Taps <b>Force password reset…</b>', steps: [st('mprofile', { id: 'jl', overlay: 'reset-bounce' }, 'The link may not arrive', 'Fix their email first.', null, null, D)] },
         { label: 'They lost their phone and backup codes', from: 'rm', act: 'Checks it’s really them, taps <b>Reset two-step sign-in…</b>', steps: [st('mprofile', { id: 'jl', overlay: 'reset2' }, 'Reset Jordan Lee’s two-step sign-in?', 'Signs them out and turns off the old codes. HQ emails them.', null, null, D)] },
-        { label: 'Signs in with Google only', steps: [st('mprofile', { id: 'jl', overlay: 'menu-google' }, 'Reset is off', '“Signs in with Google only.”', null, null, D)] }
+        { label: 'Signs in with Google only', steps: [st('mprofile', { id: 'jl', overlay: 'reset-google' }, 'Reset how Jordan Lee signs in?', 'Disconnects Google. HQ emails a link to set a password.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-signin-email', title: 'Changing a member’s sign-in email', who: ['Officer with “force a password reset”', 'Member'], ref: 'Members and access › Change sign-in email',
       intro: 'For when a school address stops working. Nothing changes until the member opens the link sent to the new address. The old address is told at once.',
