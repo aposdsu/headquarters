@@ -108,10 +108,9 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         el?.selectionStart ?? text.length,
         el?.selectionEnd ?? text.length,
       ];
-      setText(text.slice(0, from) + words + text.slice(to));
-      requestAnimationFrame(() => {
-        el?.setSelectionRange(from + words.length, from + words.length);
-      });
+      // Drawn first, because the field moves its cursor to the end then.
+      flushSync(() => setText(text.slice(0, from) + words + text.slice(to)));
+      el?.setSelectionRange(from + words.length, from + words.length);
     },
     send: (words, extras) => model.send(chatId, words, extras),
     sendNow,
