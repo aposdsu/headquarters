@@ -17,16 +17,17 @@ import type { Feature } from "./list.ts";
  * cache, so the page's own permission check reuses it.
  */
 export async function requireFeature(feature: Feature): Promise<void> {
+  if (!(await featureShown(feature))) notFound();
+}
+
+/** The same question, for a page that shows only a part of itself by a switch. */
+export async function featureShown(feature: Feature): Promise<boolean> {
   await connection();
   // In tests every switch can be forced, so no database is needed.
   const forced = forcedSwitch(feature);
-  if (forced !== null) {
-    if (!forced) notFound();
-    return;
-  }
+  if (forced !== null) return forced;
   const db = getDb();
   const state = await switchState(db, feature);
-  if (state === "everyone") return;
-  if (state === "off") notFound();
-  if (!(await isOn(db, feature, await getRequestAccess()))) notFound();
+  if (state !== "some") return state === "everyone";
+  return isOn(db, feature, await getRequestAccess());
 }

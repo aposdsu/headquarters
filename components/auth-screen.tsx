@@ -56,7 +56,7 @@ export function AuthScreen({
             About
           </Link>
           {" · "}
-          <Link href="/privacy" className="hover:underline">
+          <Link href="/privacy" prefetch={false} className="hover:underline">
             Privacy notice
           </Link>
         </p>

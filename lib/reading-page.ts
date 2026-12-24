@@ -49,6 +49,10 @@ const BLOCK_START = /^(#{1,3} |\||- |\d+\. )/;
 // A note to the people who edit the text, not part of it.
 const COMMENT = /[ \t]*<!--[\s\S]*?-->[ \t]*/g;
 
+// Text about Messages, between these two lines, is only there with its switch
+// on. The marker lines go either way, so a list or table stays in one piece.
+const MESSAGES = /^<!-- messages -->\r?\n([\s\S]*?)^<!-- \/messages -->\r?\n/gm;
+
 export function markdownToHtml(md: string): string {
   const lines = md.replace(COMMENT, " ").split(/\r?\n/);
   const out: string[] = [];
@@ -115,6 +119,7 @@ export function staticAppName(
 export function readingPage(
   file: "about-page.md" | "privacy-notice.md" | "help-page.md",
   env: Record<string, string | undefined> = process.env,
+  messages = false,
 ): ReadingPage {
   const name = env.CHAPTER_NAME;
   const contact = env.CHAPTER_CONTACT_EMAIL;
@@ -125,6 +130,7 @@ export function readingPage(
     );
 
   let md = readFileSync(path.join(process.cwd(), "content", file), "utf8");
+  md = md.replace(MESSAGES, messages ? "$1" : "");
   md = md.replaceAll("[App name]", staticAppName(env));
   if (contact)
     md = md.replaceAll("[contact address]", `[${contact}](mailto:${contact})`);

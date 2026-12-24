@@ -9,7 +9,7 @@ import { makeMember, tag } from "./roster-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 
 // The help page at /help: a reading page with a "Help" title, an "On this page"
-// list and ten sections, each an h2 with its own anchor. Anyone can open it.
+// list and eleven sections, each an h2 with its own anchor. Anyone can open it.
 // Signed out it has the reading pages' header and footer; signed in it opens
 // inside the app shell, with Help marked as the current page.
 //
@@ -28,6 +28,8 @@ const SECTIONS = [
   ["Tasks", "tasks"],
   ["Dues and what you owe", "dues"],
   ["Notifications", "notifications"],
+  // There only while private messages are switched on, as they are here.
+  ["Messages", "messages"],
   ["Reporting a bug", "report-a-bug"],
 ] as const;
 
@@ -37,7 +39,7 @@ const section = (page: Page, name: string) =>
 const jump = (page: Page, name: string) =>
   MAIN(page).getByRole("link", { name, exact: true }).first();
 
-/** The title, the "On this page" list and the ten sections, in order. */
+/** The title, the "On this page" list and the sections, in order. */
 async function expectHelpContent(page: Page) {
   const main = MAIN(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -87,7 +89,7 @@ async function expectHelpContent(page: Page) {
     expect(length, `${name} has text under it`).toBeGreaterThanOrEqual(80);
   }
 
-  // The "On this page" list links to the ten sections, in order, before
+  // The "On this page" list links to every section, in order, before
   // anything else on the page links to one.
   const jumps = await main.getByRole("link").evaluateAll((els) =>
     (els as HTMLAnchorElement[])
@@ -135,7 +137,7 @@ async function followEveryLink(page: Page) {
   }
 }
 
-test("Confirm /help shows the Help title, an On this page list and the ten sections in order, each heading with its own anchor", async ({
+test("Confirm /help shows the Help title, an On this page list and the eleven sections in order, each heading with its own anchor", async ({
   page,
 }, testInfo) => {
   await page.goto("/help");

@@ -6,8 +6,8 @@ import { Page } from "./page-frame";
  * admin, in its own shell). It's the same text as the static /help page,
  * which anyone signed out reads.
  */
-export function HelpArticle() {
-  const { html } = readingPage("help-page.md");
+export function HelpArticle({ messages }: { messages: boolean }) {
+  const { html } = readingPage("help-page.md", process.env, messages);
   return (
     <Page title="Help" width="reading" titleInContent>
       <article
