@@ -5,7 +5,7 @@ What the messages service depends on from Cloudflare, on the free plan. **Messag
 - **Kept true by:** whoever changes what HQ relies on here, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below.
 - **How to read it:** a fact ends with its source, such as [W1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
-- **Where HQ does this:** `workers/messages/` (the service) and `lib/messages/` (what both sides share).
+- **Where HQ does this:** `workers/messages/` (the service), `lib/messages/` (what both sides share) and `server/messages/usage.ts` (how much is used).
 
 ## What HQ relies on
 
@@ -14,7 +14,7 @@ What the messages service depends on from Cloudflare, on the free plan. **Messag
 - **Connections do end:** when a phone loses signal, and when new code goes out [W5, W6]. Cloudflare's advice is to connect again after a growing, random wait [W5].
 - **One alarm at a time.** It runs at least once, so it can run twice. If it fails it's tried up to 6 more times, from 2 seconds on, and then not again [W7]. So the service catches its own errors and sets the next alarm itself.
 - **It can go back to any moment of the last 30 days,** all of it together [W8].
-- **A copy of the database at a time in the last 30 days** can be downloaded, without waking the object or changing it [W18]. The newest writes can be missing. It's a ZIP with `main.sqlite` and its log, and `INCOMPLETE.txt` when it isn't whole. Two at once and 10 a minute for the account. **HQ:** `scripts/messages/restore-chat.ts` uses it to restore one chat.
+- **A copy of the database at a time in the last 30 days** can be downloaded, without waking the object or changing it [W22]. The newest writes can be missing. It's a ZIP with `main.sqlite` and its log, and `INCOMPLETE.txt` when it isn't whole. Two at once and 10 a minute for the account. **HQ:** `scripts/messages/restore-chat.ts` uses it to restore one chat.
 - **Its classes are listed in `exports`,** and Cloudflare makes, renames or deletes them to match on each deploy [W11].
 
 ## Limits, and what happens at each
@@ -57,12 +57,36 @@ There's no bill on the free plan. **What a member notices at a daily limit:** by
 - **A deploy keeps every secret it isn't sent** [W16]. **HQ:** the job deletes `MESSAGES_SECRET_NEXT` once GitHub no longer has it.
 - **The deploy key can't look at R2.** It has one permission, and reading buckets is another. **HQ:** the job says it couldn't check, and goes on. A deploy whose bucket is missing is refused, by others' reports [W17]; Cloudflare's own pages don't say.
 
+## The usage request
+
+**HQ:** the daily sweep asks how much of the free plan the day before used, saves the answer, and the System page and the usage alert read what was saved. Nothing is asked when a page opens.
+
+`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, three requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
+
+| Number | Data set | Field | Source |
+|---|---|---|---|
+| Requests | `durableObjectsInvocationsAdaptiveGroups` | `sum.requests` | [W19] |
+| Rows written, rows read | `durableObjectsPeriodicGroups` | `sum.rowsWritten`, `sum.rowsRead` | The data set is in [W19]. **Unknown:** the field names, and whether they're in this set |
+| Run time | Not asked for | | **Unknown:** its field, and its unit |
+| Stored | Not asked for | | `durableObjectsStorageGroups` with `max.storedBytes` is in [W19]. **Unknown:** how its rows add up to what the limit counts |
+
+**HQ:** run time and stored are treated as not read until Cloudflare's schema has been checked: the System page says it couldn't read them, and they never alert.
+
+- **What comes back:** `data.viewer.accounts[0].<data set>`, a list of rows, and `errors`, which is `null` when all is well [W18].
+- **An error can come with a 200** [W20]. An unknown field is a 400 for the whole query [W20], so each number is asked for alone: a wrong name loses only its own.
+- **Other answers:** 401 for a wrong or expired token, 403 for one that may not read this, 429 for asking too much, 5xx for trouble at Cloudflare [W20]. **HQ:** all the same. The page says the number couldn't be read, error tracking gets one report, nobody is emailed, and the sweep asks again the next day.
+- **Messages coming in count one by one here,** not 20 to 1 as on the bill: "The 20:1 ratio does not affect Durable Object metrics and analytics" [W2]. **HQ:** shows and compares the number as it comes, so it can read higher than what Cloudflare counts against the limit, never lower for that reason.
+- **A connection is counted once it closes** [W19].
+- **The numbers can come late and can be estimates** from a sample [W21].
+- **No token:** the page says the numbers can't be read yet. That isn't an error.
+
 ## When an answer is lost
 
 The sender's tab sends the same message again with the same ID, and gets the first answer back. Nothing is saved twice.
 
 ## Unknown
 
+- The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
 - The exact error at a daily limit. *Find out:* the same test.
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
@@ -91,4 +115,8 @@ Read on 2026-12-23.
 | W15 | [Workers changelog, 2024-06-20](https://developers.cloudflare.com/workers/platform/changelog/) |
 | W16 | [Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) |
 | W17 | [A deploy refused with error 10085](https://www.answeroverflow.com/m/1284416008806727755), a forum post |
-| W18 | [Export a database](https://developers.cloudflare.com/durable-objects/observability/export-database/) |
+| W18 | [Asking for Workers metrics](https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-workers-metrics/) |
+| W19 | [Durable Objects metrics and analytics](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/) |
+| W20 | [GraphQL errors](https://developers.cloudflare.com/analytics/graphql-api/errors/) |
+| W21 | [Filtering metrics by object, 2026-06-12](https://developers.cloudflare.com/changelog/post/2026-06-12-durable-objects-metrics-filter-by-id-name/) |
+| W22 | [Export a database](https://developers.cloudflare.com/durable-objects/observability/export-database/) |

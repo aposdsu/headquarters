@@ -72,6 +72,7 @@ Some services need the same value in two places. The table below says where, and
 | [`MESSAGES_SECRET_DEV`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET` | GitHub `messages-live` | Yes | No |
 | [`MESSAGES_SECRET_DEV_NEXT`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET_NEXT` | GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online, and the load test's throwaway copy | GitHub `messages-live` | Yes | No |
+| [`CLOUDFLARE_ANALYTICS_TOKEN`](#private-messages-cloudflare-workers) | Reads how much of Cloudflare's free plan messages use | Not made yet. Vercel: Production | Yes | No |
 | [`BACKUP_DATABASE_URL`](#the-nightly-backup) | The database the backup copies | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_PASSPHRASE`](#the-nightly-backup) | Locks and opens every backup | GitHub repository secret, password manager | Yes | No, but backups stop |
 | [`BACKUP_R2_BUCKET`](#the-nightly-backup) | Where backups are kept | GitHub repository secret | No | No, but backups stop |
@@ -441,9 +442,9 @@ Or on a phone: **Actions › messages › Run workflow**, with **go-back**. If m
 3. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**.
 4. Run the workflow `messages` with **deploy** to check, then delete the old token.
 
-**Still to come:** `CLOUDFLARE_ANALYTICS_TOKEN` in Vercel's Production, a token that can only read how much of Cloudflare's free plan is used, and the GitHub environment `messages-restore` (below). Neither exists yet.
+**Still to come, `CLOUDFLARE_ANALYTICS_TOKEN`:** a token that can only read how much of Cloudflare's free plan is used, with one permission, **Account Analytics: Read**, for account **APOSDSU**. It goes in Vercel's Production. The daily check uses it with `R2_ACCOUNT_ID`. Without it messages work the same, and the System page says it can't read Cloudflare's numbers yet.
 
-**The GitHub environment `messages-restore`** is for the workflow that puts one damaged chat back: see [the runbook](runbooks/restore-a-chat.md). It holds the same values as `messages-live` under the same names: `CLOUDFLARE_DEPLOY_TOKEN`, `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`. Only code on `main` can use it, and Kingsley approves each run. When you replace one of these in `messages-live`, replace it here too.
+**Also still to come, the GitHub environment `messages-restore`:** it's for the workflow that puts one damaged chat back: see [the runbook](runbooks/restore-a-chat.md). It holds the same values as `messages-live` under the same names: `CLOUDFLARE_DEPLOY_TOKEN`, `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`. Only code on `main` can use it, and Kingsley approves each run. When you replace one of these in `messages-live`, replace it here too.
 
 ### The nightly backup
 

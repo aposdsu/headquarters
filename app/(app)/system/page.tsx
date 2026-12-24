@@ -40,7 +40,8 @@ import {
   whatStops,
 } from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
-import { gigabytes } from "@/server/meter-alerts";
+import { MESSAGE_LIMITS } from "@/server/messages/usage";
+import { gigabytes, messageFigures } from "@/server/meter-alerts";
 import {
   readFailedJobs,
   startSystemPage,
@@ -246,6 +247,10 @@ async function Boxes() {
         <ReadBox id="backups" title="Backups">
           <Backups readings={readings} />
         </ReadBox>
+        {/* Nothing stands in for it: it isn't there while Messages is off. */}
+        <Suspense>
+          <MessagesBox readings={readings} viewer={viewer} />
+        </Suspense>
         {/* Nothing to say while push goes out, so nothing stands in for it. */}
         <Suspense>
           <PushTrouble readings={readings} viewer={viewer} />
@@ -516,6 +521,14 @@ async function NeedsLook({
         return { href: "#backups", danger: true, text: "Backup overdue" };
       case "backups-unreadable":
         return { href: "#backups", text: "Couldn't read the last backup" };
+      // Placeholder copy for both, not yet worded by the designer.
+      case "messages-near-limit":
+        return {
+          href: "#messages",
+          text: "Messages is near a daily or storage limit",
+        };
+      case "messages-unreadable":
+        return { href: "#messages", text: "Couldn't read what Messages used" };
       case "push-refused":
         return {
           href: "#push",
@@ -1318,5 +1331,83 @@ async function Backups({ readings }: { readings: Readings }) {
       </div>
       {overdue && <StatusLabel variant="danger">Overdue</StatusLabel>}
     </div>
+  );
+}
+
+/**
+ * What Messages used of Cloudflare's free plan, as the daily sweep read it.
+ * Placeholder copy and layout, not yet worded by the designer.
+ */
+async function MessagesBox({
+  readings,
+  viewer,
+}: {
+  readings: Readings;
+  viewer: Viewer;
+}) {
+  const usage = await readings.messages;
+  if (!usage) return null;
+  const line = "px-4 py-4 text-fg-muted";
+  return (
+    <Box id="messages" title="Messages" aside="Cloudflare Workers free plan">
+      {usage.read ? (
+        usage.limits.map(({ name, used, limit, status }) => {
+          const { label } = MESSAGE_LIMITS[name];
+          if (used === null) {
+            return (
+              <MeterUnreadable
+                key={name}
+                name={label}
+                service="Cloudflare"
+                action={
+                  <p className={cn("text-fg-muted", TYPE.small)}>
+                    HQ asks again tomorrow morning.
+                  </p>
+                }
+              />
+            );
+          }
+          const figures = messageFigures(name, used);
+          return (
+            <Meter
+              key={name}
+              name={label}
+              figures={figures}
+              spoken={figures}
+              used={used}
+              limit={limit}
+              nearLimit={status === "near-limit"}
+              limitReached={status === "limit-reached"}
+              note={
+                name === "stored"
+                  ? "No daily reset"
+                  : `Counted for ${formatChapterTime(new Date(usage.day), "UTC", "MMM d")}`
+              }
+            />
+          );
+        })
+      ) : usage.why === "not-set-up" ? (
+        <div className={line}>
+          <p>HQ can&apos;t read Cloudflare&apos;s numbers yet.</p>
+          <p className={cn("mt-1", TYPE.small)}>
+            {viewer === "system-admin" ? (
+              <>
+                It needs <Setting>CLOUDFLARE_ANALYTICS_TOKEN</Setting> in
+                HQ&apos;s settings on Vercel, then a redeploy. Messages works
+                without it.
+              </>
+            ) : (
+              "Only the system admin can set that up. Messages works without it."
+            )}
+          </p>
+        </div>
+      ) : (
+        <p className={line}>
+          {usage.why === "not-yet"
+            ? "The first numbers come with the next morning's check."
+            : "HQ couldn't read Cloudflare's numbers. It asks again every morning."}
+        </p>
+      )}
+    </Box>
   );
 }

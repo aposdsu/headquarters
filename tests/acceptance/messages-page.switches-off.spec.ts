@@ -6,6 +6,7 @@ import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { SEEDED, needsDatabase, openMenu } from "./shell-helpers";
+import { asSystemAdmin } from "./system-page-helpers";
 
 needsDatabase();
 test.use({ baseURL: offURL });
@@ -93,4 +94,19 @@ test("Confirm the privacy notice and Help say nothing about private messages whi
 
   for (const url of ["/privacy/with-messages", "/help/with-messages"])
     expect((await context.request.get(url)).status(), url).toBe(404);
+});
+
+test("Confirm the Messages settings are not found for the system admin and Settings doesn't list them while the switch is off", async ({
+  page,
+}) => {
+  // Waiting for the one system admin login counts against a test's time.
+  test.setTimeout(120_000);
+  await asSystemAdmin(page, async () => {
+    const response = await page.goto("/system/settings/messages");
+    expect(response!.status()).toBe(404);
+    await page.goto("/system/settings");
+    const main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: /^Uploads/ })).toBeVisible();
+    await expect(main.getByRole("link", { name: /^Messages/ })).toHaveCount(0);
+  });
 });

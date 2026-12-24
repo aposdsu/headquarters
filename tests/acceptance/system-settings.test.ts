@@ -8,13 +8,14 @@
 // no migration):
 //   server/meter-alerts.ts
 //     getAlertSettings(db): Promise<Record<Meter, Alert>>
-//       Meter = "database-hours" | "emails" | "jobs" | "storage"
+//       Meter = "database-hours" | "emails" | "jobs" | "storage" | "messages"
 //       Alert = { on: boolean, first: number | null, second: number | null,
 //                 pace: boolean (database hours), me: boolean,
 //                 advisor: boolean, memberIds: string[] }
 //       Unsaved: database hours on, 50 and 80, pace, me and advisor, nobody
-//       chosen; the other three off.
-//     checkMeterAlerts(): DailyTask          jobs, emails and storage
+//       chosen; messages on (message-usage.test.ts has it); emails, jobs and
+//       storage off.
+//     checkMeterAlerts(): DailyTask          jobs, emails, storage and messages
 //     meterAlertHandlers({ google? }): Handlers   delivers what it queued
 //       `me` is every account with is_system_admin, `advisor` the chapter
 //       setting advisorEmail, memberIds the members' email addresses.

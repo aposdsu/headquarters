@@ -56,7 +56,7 @@ Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_on
 - **Preference** `messages` (`member_preferences`): `{ showSeen, showOnline, showBar, joinEventChats }`, all on to start except `joinEventChats`.
 - **Preference** `messages-push-asked` (true or false): they sent their first message and were asked whether to turn push on.
 - **Notification choices:** kinds `message` (push on, email off) and `message-reported`.
-- **Chapter settings:** `alert:messages`, `usage:messages`, `messages:group-limit` (the most people in a group; no row means everyone in the chapter), and `messages:space` (gigabytes for photos and files; no row means 5).
+- **Chapter settings:** `alert:messages` (the usage alert; no row means on, at 60% and 80%, to the system admin and the advisor), `usage:messages` (JSON: the UTC `day` counted and what was `used` of each limit, null for one that couldn't be read; only the last day is kept), `messages:group-limit` (the most people in a group; no row means everyone in the chapter), and `messages:space` (gigabytes for photos and files; no row means 5).
 
 ### Actions
 
@@ -65,7 +65,7 @@ All in feature `messages`.
 - **messages** · any-member, checked in `run`, in a file for each feature so they're built side by side: `messages.start-chat` (`messages.ts`); `messages.add-people`, `.remove-person`, `.leave`, `.set-admin`, `.save-details` (name, description, photo; `message-groups.ts`); `messages.join-event-chat` (`event-chats.ts`); `messages.block`, `.unblock` (`message-blocks.ts`); `messages.report` (`message-reports.ts`). **They write no audit entry,** because it would show officers who talks to whom.
 - **chapter chats** (`chapter-chats.ts`): `chapter-chats.create` · manage-chapter-chats. `chapter-chats.set-people`, `.set-permission`, `.set-earlier`, `.set-admin`, `.delete` · in run: someone in that chat who's a group admin, or manage-chapter-chats. `chapter-chats.save-details` · in run: someone in that chat its edit permission lets. Each writes an audit entry, shown under the kind "Messages". `chapter-chats.undo-delete` · in run: whoever deleted it, within 10 minutes; refused for the whole chapter's chat if another has been made since. `chatSettings(db, access, chatId)` is the one read a holder outside the chat gets, and it has nothing from the Worker.
 - **message reports** (`message-reports.ts`): `message-reports.open`, `.close`, `.reopen`, `.remove-message`, `.turn-off-sending`, `.turn-on-sending` · the executive board and admins, checked in `run`. Each writes an audit entry, without message text. All but turning sending off or on name nobody and link to nothing, and the audit log and its download leave them out for the member the report is about.
-- **message settings** (`message-settings.ts`): `message-settings.save` · the system admin only. It writes an audit entry.
+- **message settings** (`message-settings.ts`): `message-settings.save({ mostPeople })`, null for everyone in the chapter · the system admin only. It writes an audit entry.
 - **Changed elsewhere:** `events.create` and `events.update` make an event's chat, `events.sign-up` joins it for members who chose that, and `events.cancel-sign-up` takes them out.
 
 ### Keeping chats in step
