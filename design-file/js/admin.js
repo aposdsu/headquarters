@@ -1,4 +1,4 @@
-/* Chapter settings, the audit log, the Google connection, the System page's boxes, the system admin's
+/* Chapter settings, the audit log, HQ's Google accounts, the System page's boxes, the system admin's
    Admins and Settings, the Help page, tooltips and Report a bug
    (DESIGN.md › Layout). Every name, number, date and address is placeholder data. In the demo, buttons marked
    rs:<route>:<key>:<value> change that screen's state (demo.js). */
@@ -27,7 +27,7 @@
   var CH = { title: 'Settings', nav: 'chapter', home: 'chapter', groups: [
     ['general', 'General', 'settings', 'ch-general'], ['menu', 'Menu', 'panel-left', 'ch-menu'],
     ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'profile-fields'],
-    ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['events', 'Events', 'calendar-check', 'ch-events'], ['requirements', 'Requirements', 'clipboard-list', 'req-settings'], ['positions', 'Treasurer and President', 'briefcase', 'ch-positions'], ['google', 'Google connection', 'link-2', 'ch-google']] };
+    ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['events', 'Events', 'calendar-check', 'ch-events'], ['requirements', 'Requirements', 'clipboard-list', 'req-settings'], ['positions', 'Treasurer and President', 'briefcase', 'ch-positions']] };
   var SYS = { title: 'Settings', nav: 'sysset', home: 'sysset', sys: true, groups: [['alerts', 'Alerts', 'bell', 'ss-alerts'], ['uploads', 'Uploads', 'image', 'ss-uploads'], ['twostep', 'Two-step sign-in', 'key-round', 'ss-twostep']] };
   // With the messages switch on for anyone, Settings gains Messages.
   var SYSM = Object.assign({}, SYS, { groups: SYS.groups.concat([['messages', 'Messages', 'message-square', 'ss-messages']]) });
@@ -499,79 +499,45 @@
     return frame(ctx, CH, 'positions', 'Treasurer and President', body, { flash: fl, bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast });
   };
 
-  /* ================= Google connection ================= */
-  // st.send, st.cal, st.files: connected | broken | wrong (connected as another account) | unread (the saved sign-in can't be read) | none | connecting ;
-  // st.down: the key that protects the saved sign-ins is missing or wrong, so none works and nothing can be connected ; st.flash: wrong | cancelled
-  // The three accounts: [icon, name, address, what it's for, what waits while it's broken]
+  /* ================= HQ's Google accounts (DESIGN.md › HQ's Google accounts): rows on the System page, and the admins' warning ================= */
+  // Each: [icon, name, address, its setting, what the command calls it, what waits while it can't be used]
   var G_ACC = {
-    send: ['mail', 'Sending account', SEND, 'Sends HQ’s emails and reads bounces.', '37 emails are waiting to go out.'],
-    cal: ['calendar', 'Calendar account', CALA, 'Keeps the chapter’s calendars and shares them.', '5 calendar changes are waiting.'],
-    files: ['folder', 'Files account', FILESA, 'Uploads files to the chapter’s shared files.', 'Uploads to shared files are off.']
+    send: ['mail', 'Sending account', SEND, 'GOOGLE_SENDING_ACCOUNT', 'sending', '37 emails are waiting to go out.'],
+    cal: ['calendar', 'Calendar account', CALA, 'GOOGLE_CALENDAR_ACCOUNT', 'calendar', '5 calendar changes are waiting.'],
+    files: ['folder', 'Files account', FILESA, 'GOOGLE_FILES_ACCOUNT', 'files', 'Uploads to shared files are off.']
   };
-  // o.to: a new address, saved while the account is still connected as the old one ; o.view: someone who can't change the addresses
-  function gAccount(ctx, kind, state, ro, o) {
-    o = o || {};
-    var d = isD(ctx), acc = G_ACC[kind];
-    var addr = o.to || acc[2], title = acc[1], what = acc[3];
-    var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), wrong: U.lbl('danger', 'Wrong account'), unread: U.lbl('danger', 'Disconnected'), down: U.lbl('danger', 'Not working'), blocked: U.lbl('danger', 'Not working'), limit: U.lbl('attention', 'Paused'), nosend: U.lbl('danger', 'Needs reconnecting'), perm: U.lbl('attention', 'Needs reconnecting'), noaddr: U.lbl('', 'Not set up'), none: U.lbl('', 'Not connected'), connecting: '' }[state];
-    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : state === 'wrong' ? 'Connected as ' + (o.to ? acc[2] : 'priya.raman@aposdsu.org') + ', not ' + addr + '.' : state === 'unread' ? 'HQ’s saved sign-in to this account doesn’t work anymore.' : state === 'nosend' ? 'HQ doesn’t have permission to send email from this account.' : state === 'blocked' ? 'Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.' : state === 'limit' ? (kind === 'cal' ? 'Google’s limit for calendar changes was reached on Mar 15 at 2:40 PM. It clears by itself, but Google doesn’t say when. HQ tries again by Tue, Mar 16 at 6:00 AM.' : 'Gmail isn’t taking more email from HQ for now. That can last several hours. HQ tries again at 3:15 PM, and sends the rest once one goes through.') : state === 'perm' ? 'HQ needs a permission it didn’t ask for before.' : '';
-    var waiting = state === 'broken' || state === 'wrong' || state === 'unread' || state === 'down' || state === 'blocked' || state === 'nosend' ? '<div class="row-meta ad-bad">' + acc[4] + '</div>' : state === 'limit' ? '<div class="row-meta" style="color:var(--attention-fg);font-weight:600">' + acc[4] + '</div>' : '';
-    // Stopped by the chapter's Google Workspace: reconnecting can't help, so it says who can, with Try now (DESIGN.md › Stopped work)
-    if (state === 'blocked') waiting += '<div class="row-meta">Whoever manages the chapter’s Google Workspace can turn it on. Reconnecting won’t help.</div>' + (ro && !o.tryNow ? '' : '<div style="margin-top:8px">' + U.btn('Try now', { size: d ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>');
-    var gbtn = function (text, busy) { return '<button type="button" class="btn ' + (d ? 'md' : 'lg') + '"' + (busy ? ' disabled aria-busy="true"' : ' data-act="rs:ch-google:' + kind + ':connecting"') + '>' + (busy ? I('loader-circle', 16, 'spin') : window.GOOGLE_G) + '<span class="lt">' + text + '</span></button>'; };
-    var btn = ro ? '' : state === 'none' ? gbtn('Continue with Google') : state === 'connecting' ? gbtn('Connecting…', true) : state === 'broken' || state === 'wrong' || state === 'unread' || state === 'perm' || state === 'nosend' ? gbtn('Reconnect') : '';
-    var meta = '<div class="row-meta">' + (state === 'noaddr' ? 'No address yet.' + (ro || o.view ? '' : ' Add it below.') : addr) + '</div>' + (ro ? '' : '<div class="row-meta">' + what + '</div>') + (line ? '<div class="row-meta">' + line + '</div>' : '') + waiting;
-    if (d) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + title + '</div>' + meta + '</div><div class="ad-gright">' + label + btn + '</div></div>';
-    // Phones and tablets: the state label on the first line, beside the account's name; the button under the text.
-    return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title ad-gtop"><span>' + title + '</span>' + label + '</div>' + meta + (btn ? '<div class="ad-gunder">' + btn + '</div>' : '') + '</div></div>';
+  var gMono = function (t) { return '<span class="t-mono" style="overflow-wrap:anywhere">' + t + '</span>'; };
+  // state: connected | broken (Google ended its access) | nosend (no permission to send) | unset | blocked | limit | down (no account can be used)
+  function gAccount(ctx, kind, state, sysadmin) {
+    var acc = G_ACC[kind], line = function (t) { return '<div class="row-meta">' + t + '</div>'; };
+    var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), nosend: U.lbl('danger', 'Needs a permission'), unset: U.lbl('', 'Not set up'), blocked: U.lbl('danger', 'Not working'), limit: U.lbl('attention', 'Paused'), down: U.lbl('danger', 'Not working') }[state];
+    var held = ' <span class="ad-bad">' + acc[5] + '</span>';
+    var todo = !sysadmin ? line('The system admin can fix it.') : (state === 'unset' ? line(gMono(acc[3]) + ' is missing, or isn’t a value the command gave.') : '') +
+      line('On a computer with HQ’s code, run ' + gMono('pnpm google-account ' + acc[4]) + '. It gives a new value for ' + gMono(acc[3]) + '. Save it in HQ’s settings on Vercel, then redeploy.');
+    var text = state === 'broken' ? line('Google ended HQ’s access on Mar 14 at 9:20 AM.') + todo : state === 'unset' ? todo
+      : state === 'nosend' ? line('HQ doesn’t have permission to send email from this account.' + held) + todo
+      // Stopped by the chapter's Google Workspace: new access can't help, so it says who can, with Try now (DESIGN.md › Stopped work)
+      : state === 'blocked' ? line('Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.' + held) + line('Whoever manages the chapter’s Google Workspace can turn it on.') + '<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>'
+      : state === 'limit' ? line('Gmail isn’t taking more email from HQ for now. That can last several hours. HQ tries again at 3:15 PM, and sends the rest once one goes through. <span style="color:var(--attention-fg);font-weight:600">' + acc[5] + '</span>') : '';
+    var meta = (state === 'unset' ? '' : line(acc[2])) + text;
+    if (isD(ctx)) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + acc[1] + '</div>' + meta + '</div><div class="ad-gright">' + label + '</div></div>';
+    // Phones and tablets: the state label on the first line, beside the account's name.
+    return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title ad-gtop"><span>' + acc[1] + '</span>' + label + '</div>' + meta + '</div></div>';
   }
   var G_DOWN = 'HQ can’t use any of its Google accounts right now.', G_ASK = 'A setting HQ needs is missing or wrong, and only the system admin can fix it. Ask them to open the System page, which tells them how.';
-  S.chGoogle = function (ctx, st) {
-    st = st || {};
-    if (st.down) st = Object.assign({}, st, { send: 'down', cal: 'down', files: 'down' });
-    var send = st.send || 'connected', cal = st.cal || 'connected', files = st.files || 'connected';
-    var flash = st.down ? U.flash('danger', G_DOWN, G_ASK) : st.flash === 'wrong' ? U.flash('danger', 'You signed in as priya.raman@aposdsu.org. Sign in as ' + SEND + ' to connect the sending account.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' })
-      // A box left unticked on Google's page
-      : st.flash === 'box' ? U.flash('danger', 'The box that lets HQ send email wasn’t ticked on Google’s page.', 'Connect the sending account again and tick every box.', { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' })
-      : st.flash === 'cancelled' ? U.flash('attention', 'Google wasn’t connected. Connect it when you’re ready.')
-      : st.flash === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) : null;
-    // The addresses (DESIGN.md › Google connection › Account addresses). st.to: the sending account's new address, saved ; st.typed: what's typed
-    // over it ; st.err: bad | cleared ; st.view: someone who can only see them ; st.ask: send | cal | files | two
-    var to = { send: 'mail@app.aposdsu.org', cal: 'events@app.aposdsu.org', files: 'uploads@app.aposdsu.org' };
-    var stops = { send: 'Emails wait until you connect ', cal: 'Calendar changes wait until you connect ', files: 'Uploads to shared files are off until you connect ' };
-    var also = { send: '.', cal: '. The calendars HQ already made stay in ' + CALA + ', where HQ can’t update them anymore.', files: ' and the system admin chooses their folder again.' };
-    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send, false, { to: st.to ? to.send : null, view: st.view }) + gAccount(ctx, 'cal', cal, false, { view: st.view }) + gAccount(ctx, 'files', files, false, { view: st.view }) });
-    var b = null, overlay = '';
-    if (st.view) body += '<p class="t-small muted" style="margin-top:8px">You also need Change chapter settings to change these addresses.</p>';
-    else {
-      var state = { send: send, cal: cal, files: files }, bad = st.err === 'bad' ? 'Enter an email address, like name@example.com.' : st.err === 'cleared' ? 'An address can’t be removed, only changed. Type the new one.' : null;
-      var addrF = function (kind, ph) {
-        var hit = bad && kind === (st.err === 'bad' ? 'cal' : 'send'), asked = st.ask === kind || (st.ask === 'two' && kind !== 'files');
-        return U.field({ label: G_ACC[kind][1], inp: { value: hit ? (st.err === 'bad' ? 'calendar' : '') : asked || (st.to && kind === 'send') ? to[kind] : state[kind] === 'noaddr' ? '' : G_ACC[kind][2], ph: ph, state: hit ? 'error' : '' }, err: hit ? bad : null });
-      };
-      b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving, 'chapter');
-      body += '<div style="margin-top:32px"><h2 class="t-section">Account addresses</h2><p class="t-small muted measure" style="margin:4px 0 16px">The Google account HQ signs in as for each job. Save an address, then connect the account above.</p><div class="form ad-form">' +
-        addrF('send', 'notifications@yourchapter.org') + addrF('cal', 'calendar@yourchapter.org') + addrF('files', 'files@yourchapter.org') + '</div></div>';
-      if (st.ask === 'two') overlay = confirmIt(ctx, { title: 'Change 2 accounts?', text: 'HQ stops using the old ones now.', go: 'Change addresses', act: 'rsm:ch-google:ask=',
-        extra: '<div style="margin-top:16px">' + U.box({ body: ['send', 'cal'].map(function (k) { return U.row({ title: G_ACC[k][1], meta: stops[k] + to[k] + also[k] }); }).join('') }) + '</div>' });
-      else if (st.ask) overlay = confirmIt(ctx, { title: 'Change the ' + G_ACC[st.ask][1].toLowerCase() + '?', text: 'From now on HQ uses only ' + to[st.ask] + '. ' + stops[st.ask].replace('connect ', 'connect it') + also[st.ask], go: 'Change address', act: st.ask === 'send' ? 'rsm:ch-google:ask=|to=true|send=wrong' : 'rsm:ch-google:ask=' });
-    }
-    return frame(ctx, CH, 'google', 'Google connection', body, { bar: b && b.bar, deskFoot: b && b.deskFoot, overlay: overlay, lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
-  };
 
-  // The admins' warning, on every page. st.which: send | cal | files | both (sending and calendar) | two (the files account and one other) | all,
-  // and connected as the wrong account: sendwrong | calwrong | fileswrong | twowrong (2 accounts, one or both wrong) | allwrong (all 3, any wrong) ;
-  // the saved sign-in can't be read: sendunread | calunread | filesunread ; down: the key itself is missing or wrong, with no link
+  // The admins' warning, on every page, with no link: nobody who sees it can fix it. st.which: send | cal | files | nosend | both (sending and
+  // calendar) | two (the files account and one other) | all | mixed (2, not both because Google ended its access) | down (no account can be used)
   function gWarn(which) {
-    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off.'], blocked: ['HQ can’t send email.', 'Google Workspace has Gmail turned off for the sending account. 37 emails are waiting. Ask whoever manages the chapter’s Google Workspace to turn it on.'], pushsome: ['Some devices don’t get push notifications.', 'They still show in HQ. Ask the system admin to fix it. The System page tells them how.'], push: ['Push notifications have stopped.', 'They still show in HQ. Ask the system admin to fix it. The System page tells them how.'], nosend: ['HQ can’t send email.', 'It doesn’t have permission to send from the sending account. 37 emails are waiting. Reconnect it, and tick every box on Google’s page.'], drive: ['HQ can’t upload files.', 'The files account’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.'], late: ['Reminders may go out late.', 'Reminders and waiting lists wait until someone saves something in HQ, or until 6:00 AM. Ask the system admin to fix it. The System page tells them how.'], sendunread: ['HQ can’t send email.', 'Its saved sign-in to the sending account doesn’t work anymore. 37 emails are waiting.'], calunread: ['HQ can’t update calendars.', 'Its saved sign-in to the calendar account doesn’t work anymore. 5 changes are waiting.'], filesunread: ['HQ can’t upload files.', 'Its saved sign-in to the files account doesn’t work anymore. Uploads to shared files are off.'], down: ['HQ can’t send email.', 'Calendar changes and uploads to shared files have stopped too. Ask the system admin to fix it. The System page tells them how.'], sendwrong: ['HQ can’t send email.', 'The sending account is connected as the wrong Google account. 37 emails are waiting.'], calwrong: ['HQ can’t update calendars.', 'The calendar account is connected as the wrong Google account. 5 changes are waiting.'], fileswrong: ['HQ can’t upload files.', 'The files account is connected as the wrong Google account.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s reconnected.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts.'], twowrong: ['HQ lost its Google connection.', '2 of HQ’s accounts need reconnecting.'], allwrong: ['HQ lost its Google connection.', 'All 3 of HQ’s accounts need reconnecting.'] }[which || 'send'];
-    // An admin warning is a banner under the page header, with no x: it stays until the connection is fixed (Components › Banner).
-    return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1] + (which === 'down' || /^(blocked|late|push|pushsome|drive)$/.test(which) ? '' : ' <a href="#" data-go="ch-google">Reconnect</a>'));
+    var t = { send: ['HQ can’t send email.', 'Google ended its access to the sending account. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'], cal: ['HQ can’t update calendars.', 'Google ended its access to the calendar account. 5 changes are waiting. Ask the system admin to fix it. The System page tells them how.'], files: ['HQ can’t upload files.', 'Google ended its access to the files account. Uploads to shared files are off. Ask the system admin to fix it. The System page tells them how.'], blocked: ['HQ can’t send email.', 'Google Workspace has Gmail turned off for the sending account. 37 emails are waiting. Ask whoever manages the chapter’s Google Workspace to turn it on.'], pushsome: ['Some devices don’t get push notifications.', 'They still show in HQ. Ask the system admin to fix it. The System page tells them how.'], push: ['Push notifications have stopped.', 'They still show in HQ. Ask the system admin to fix it. The System page tells them how.'], nosend: ['HQ can’t send email.', 'It doesn’t have permission to send from the sending account. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'], drive: ['HQ can’t upload files.', 'The files account’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.'], late: ['Reminders may go out late.', 'Reminders and waiting lists wait until someone saves something in HQ, or until 6:00 AM. Ask the system admin to fix it. The System page tells them how.'], down: ['HQ can’t send email.', 'Calendar changes and uploads to shared files have stopped too. Ask the system admin to fix it. The System page tells them how.'], both: ['HQ lost its Google connection.', 'Email and calendar changes are waiting until it’s fixed. Ask the system admin to fix it. The System page tells them how.'], two: ['HQ lost its Google connection.', 'Google ended its access to 2 of HQ’s accounts. Ask the system admin to fix it. The System page tells them how.'], mixed: ['HQ lost its Google connection.', '2 of HQ’s accounts aren’t working. Ask the system admin to fix it. The System page tells them how.'], all: ['HQ lost its Google connection.', 'Google ended its access to all 3 of HQ’s accounts. Ask the system admin to fix it. The System page tells them how.'] }[which || 'send'];
+    // An admin warning is a banner under the page header, with no x: it stays until it's fixed (Components › Banner).
+    return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1]);
   }
-  // No sending account was ever connected: never | neverdue (invitations are held for a coming day) | neverdue1 (one is) ; senddue: Google ended its access before that day
-  var G_HELD = { never: ['HQ can’t send email.', 'The sending account isn’t connected. 37 emails are waiting.'], neverdue: ['HQ can’t send email yet.', '600 invitations are due to go out on January 1. They won’t until the sending account is connected.'], neverdue1: ['HQ can’t send email yet.', '1 invitation is due to go out on January 1. It won’t until the sending account is connected.'], senddue: ['HQ can’t send email.', 'Google ended its access to the sending account. 600 invitations are due to go out on January 1, and won’t until this is fixed.'] };
+  // The sending account isn't set up: never | neverdue (invitations are held for a coming day) | neverdue1 (one is) ; senddue: Google ended its access before that day
+  var G_HELD = { never: ['HQ can’t send email.', 'The sending account isn’t set up. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'], neverdue: ['HQ can’t send email yet.', '600 invitations are due to go out on January 1. They won’t until the sending account is set up. Ask the system admin to fix it. The System page tells them how.'], neverdue1: ['HQ can’t send email yet.', '1 invitation is due to go out on January 1. It won’t until the sending account is set up. Ask the system admin to fix it. The System page tells them how.'], senddue: ['HQ can’t send email.', 'Google ended its access to the sending account. 600 invitations are due to go out on January 1, and won’t until this is fixed. Ask the system admin to fix it. The System page tells them how.'] };
   S.googleWarn = function (ctx, st) {
     var r = S.home(ctx, {}), w = (st || {}).which, h = G_HELD[w];
-    r.banner = h ? U.banner('attention', '<b>' + h[0] + '</b> ' + h[1] + ' <a href="#" data-go="ch-google">' + (w === 'senddue' ? 'Reconnect' : 'Connect it') + '</a>') : gWarn(w);
+    r.banner = h ? U.banner('attention', '<b>' + h[0] + '</b> ' + h[1]) : gWarn(w);
     return r;
   };
   var errors0 = S.errors;
@@ -770,11 +736,11 @@
     var SF_OPEN = 'rsm:stored-files:kind=|status=|before=|q=|fo=|sel=|more=|overlay=|tip=';
     var norec = sysadmin && !st.loading && !st.clean && sf.norec ? '<a href="#" class="row row-link ad-norec" data-act="' + SF_OPEN.replace('status=|', 'status=norec|') + '"><div class="row-main">' + sf.norec + (sf.norec === 1 ? ' file' : ' files') + ' in R2 that HQ has no record of</div>' + I('chevron-right', 16, 'chev') + '</a>' : '';
     boxes.push(U.box({ title: 'File storage', aside: sysadmin ? '<span>Cloudflare R2 free plan</span><a href="#" data-act="' + SF_OPEN + '">Stored files</a>' : 'Cloudflare R2 free plan', body: files + norec }));
-    // st.gbroken: true (Google ended its access) | unread ; st.gdown: the key that protects the saved sign-ins is missing or wrong
-    var gd = st.gdown, gb = st.gbroken || gd, gs = function (s) { return gd ? 'down' : s; };
-    var gflash = gd ? '<div style="padding:16px">' + U.flash('danger', G_DOWN, sysadmin && gd === 'client' ? 'Google has refused HQ’s sign-in details since Mar 14 at 9:20 AM. <span class="t-mono" style="overflow-wrap:anywhere">GOOGLE_INTERNAL_CLIENT_ID</span> or <span class="t-mono" style="overflow-wrap:anywhere">GOOGLE_INTERNAL_CLIENT_SECRET</span> is wrong in HQ’s settings on Vercel. Put the right one back, then redeploy. HQ’s environment variables guide says where to find both.<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>' : sysadmin ? '<span class="t-mono" style="overflow-wrap:anywhere">GOOGLE_TOKEN_ENCRYPTION_KEY</span> is missing or wrong in HQ’s settings on Vercel. Put back the copy from the password manager, then redeploy. If there’s no copy, HQ’s environment variables guide says how to make a new one, and then an admin reconnects each account.' : G_ASK) + '</div>' : '';
+    // st.gbroken: true (Google ended its access) | unset | nosend | blocked | limit ; st.gdown: Google refuses HQ's own sign-in details
+    var gd = st.gdown, gb = st.gbroken || gd, gs = function (x) { return gd ? 'down' : x; };
+    var gflash = gd ? '<div style="padding:16px">' + U.flash('danger', G_DOWN, sysadmin ? 'Google has refused HQ’s sign-in details since Mar 14 at 9:20 AM. ' + gMono('GOOGLE_INTERNAL_CLIENT_ID') + ' or ' + gMono('GOOGLE_INTERNAL_CLIENT_SECRET') + ' is wrong in HQ’s settings on Vercel. Put the right one back, then redeploy. HQ’s environment variables guide says where to find both.<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>' : G_ASK) + '</div>' : '';
     var waiting = '<div class="row">' + ic('inbox') + '<div class="row-main"><div class="row-title">Waiting to go out</div><div class="row-meta">' + (gb === 'blocked' || gb === 'limit' ? '37 emails · oldest from ' + (gb === 'limit' ? 'Mar 15, 2:40 PM' : 'Mar 14, 9:20 AM') : gb ? '37 emails, 5 calendar changes · oldest from Mar 14, 9:20 AM' : 'Nothing waiting') + '</div></div></div>';
-    boxes.push(U.box({ title: 'Google connection', aside: sysadmin ? '' : '<a href="#" data-go="ch-google">Google connection</a>', body: st.loading ? U.skelRows(3) : gflash + gAccount(ctx, 'send', gs(gb === 'unread' || gb === 'blocked' || gb === 'limit' ? gb : gb ? 'broken' : 'connected'), true, { tryNow: true }) + gAccount(ctx, 'cal', gs('connected'), true) + gAccount(ctx, 'files', gs('connected'), true) + waiting + (sysadmin && !gd && gb !== 'blocked' && gb !== 'limit' ? '<div class="row t-small muted">An admin reconnects it in Settings › Google connection.</div>' : '') }));
+    boxes.push(U.box({ title: 'Google accounts', body: st.loading ? U.skelRows(3) : gflash + gAccount(ctx, 'send', gs(gb === true ? 'broken' : gb || 'connected'), sysadmin) + gAccount(ctx, 'cal', gs('connected'), sysadmin) + gAccount(ctx, 'files', gs('connected'), sysadmin) + waiting }));
     boxes.push(U.box({ title: 'Backups', body: st.loading ? U.skelRows(1) : U.fact('archive', 'Last backup ' + (st.overdue ? 'Sat, Mar 13, 3:12 AM' : 'Mon, Mar 15, 3:12 AM'), st.overdue ? '54 hours ago' : '6 hours ago', { bad: st.overdue, tail: st.overdue ? U.lbl('danger', 'Overdue') : '' }) }));
     // st.push: 'refused' (Apple refuses HQ's key) | 'pair' (the two keys are wrong) | 'key' (no device uses HQ's key) | 'some' (12 devices still have another key): a box only while something is wrong (DESIGN.md › Stopped work)
     var mono = function (t) { return '<span class="t-mono" style="overflow-wrap:anywhere">' + t + '</span>'; };
@@ -791,7 +757,7 @@
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', st.errs ? '<span style="color:var(--attention-fg)">PostHog dropped an error report on Mar 12. The month’s free amount was used up, so new ones may not reach it until its month starts again.</span>' : 'Errors and recordings') + ext('Vercel', 'Hosting') }));
     // What needs a look, at the top (DESIGN.md › System page: email, jobs, storage and Google): each problem a link to its row.
     var look = [], danger = false;
-    var LOOK_TO = { 'Compute hours run out Mar 24': 'Compute hours', 'Emails run out around 8 PM': 'Emails sent today', 'Emails sent today couldn’t be read': 'Emails sent today', 'File storage is 86% used': 'Files stored', 'Sending account disconnected': 'Google connection', 'Google accounts not working': 'Google connection', 'Sending account not working': 'Google connection', 'Emails paused until 3:15 PM': 'Emails sent today', 'Data transfer runs out Mar 24': 'Data transfer', 'Push notifications not working': 'Push notifications', 'Push is off on 12 devices since its key changed': 'Push notifications', 'PostHog dropped an error report on Mar 12': 'PostHog', 'Background jobs not working': 'Jobs run today', 'Backup overdue': 'Backups' };
+    var LOOK_TO = { 'Compute hours run out Mar 24': 'Compute hours', 'Emails run out around 8 PM': 'Emails sent today', 'Emails sent today couldn’t be read': 'Emails sent today', 'File storage is 86% used': 'Files stored', 'Sending account disconnected': 'Google accounts', 'Google accounts not working': 'Google accounts', 'Sending account not working': 'Google accounts', 'Emails paused until 3:15 PM': 'Emails sent today', 'Data transfer runs out Mar 24': 'Data transfer', 'Push notifications not working': 'Push notifications', 'Push is off on 12 devices since its key changed': 'Push notifications', 'PostHog dropped an error report on Mar 12': 'PostHog', 'Background jobs not working': 'Jobs run today', 'Backup overdue': 'Backups' };
     if (!st.ok && dbItems.some(function (mt) { return mt.state === 'out'; })) { look.push('Compute hours run out Mar 24'); danger = true; }
     if (st.xfer) { look.push('Data transfer runs out Mar 24'); danger = true; }
     if (st.emailOut) { look.push('Emails run out around 8 PM'); danger = true; }
@@ -882,7 +848,7 @@
   S.ssAlertOff = function (ctx, st) { st = st || {}; return S.ssAlert(ctx, { off: st.off !== false, err: st.err, toast: st.toast }); };
 
   // Uploads. st.err: quality | cap ; st.folder: 'none' (shared file uploads not set up) ; st.overlay: 'folder' (Google's folder picker, not drawn)
-  // st.files: 'none' (HQ's files account not connected, or Google ended its access) | 'wrong' (connected as another account): no Choose folder…, since the picker opens as that account.
+  // st.files: 'none' (HQ can't use its files account): no Choose folder…, since the picker opens as that account.
   S.ssUploads = function (ctx, st) {
     st = st || {};
     var e = st.err, num = function (label, v, suffix, hint, err, cls) { return U.field({ label: label, hint: hint, inp: { value: v, suffix: suffix, state: err ? 'error' : '', cls: cls || 'ad-num' }, err: err }); };
@@ -891,8 +857,7 @@
       sec('Graphics', num('Quality', '92', null, 'Flyers and screenshots. 92 to start.') + num('Longest side', '2,048', 'px', '2,048 to start.', null, 'ad-num w')) +
       sec('Size caps', num('Images', e === 'cap' ? '8' : '2', 'MB', '2 MB to start, at most 5.', e === 'cap' ? 'Enter a cap of 5 MB or less. Bigger images fail on phones.' : null) + num('Documents', '10', 'MB', '10 MB to start.')) +
       // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
-      sec('Shared file uploads', (st.files === 'none' ? U.box({ body: U.fact('folder', 'HQ shared files', '<span class="ad-attn">HQ’s files account isn’t connected, so uploads to shared files are off. An admin connects it in Settings › Google connection.</span>') })
-        : st.files === 'wrong' ? U.box({ body: U.fact('folder', 'HQ shared files', 'HQ’s files account is connected as priya.raman@aposdsu.org, not files@app.aposdsu.org, so uploads to shared files are off. An admin reconnects it as files@app.aposdsu.org in Settings › Google connection.', { bad: true }) })
+      sec('Shared file uploads', (st.files === 'none' ? U.box({ body: U.fact('folder', 'HQ shared files', 'HQ’s files account isn’t working, so uploads to shared files are off. The System page tells you how to fix it.', { bad: true }) })
         : (st.folder === 'again' ? '<p class="ad-attn">HQ’s files account is now uploads@app.aposdsu.org. Uploads to shared files are off until you choose the folder again.</p>' : st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
         : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive · as files@app.aposdsu.org') })) +
         '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>')) +
@@ -1276,7 +1241,7 @@
   }, true);
   window.ADMIN_SF = { twelve: SF_TWELVE };
 
-  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-start': 'chStart', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions', 'ch-google': 'chGoogle',
+  var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-start': 'chStart', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions',
     'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'ss-messages': 'ssMessages', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();

@@ -26,7 +26,7 @@
   };
   for (var ic in ADD) if (!window.ICONS[ic]) window.ICONS[ic] = ADD[ic];
   // Chapter settings › Blog (a group of the one Settings page) and its summary line on phones.
-  if (window.CH_GROUPS && !window.CH_GROUPS.some(function (g) { return g[0] === 'blog'; })) window.CH_GROUPS.splice(window.CH_GROUPS.length - 1, 0, ['blog', 'Blog', 'newspaper', 'ch-blog']); // before Google connection, which stays last
+  if (window.CH_GROUPS && !window.CH_GROUPS.some(function (g) { return g[0] === 'blog'; })) window.CH_GROUPS.push(['blog', 'Blog', 'newspaper', 'ch-blog']);
   if (window.CH_SUM) window.CH_SUM.blog = '4 categories';
 
   // What the demo changed (approving, sending back, unpublishing, deleting). Read only in the demo, so the canvas's frames stay as drawn.

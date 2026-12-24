@@ -111,7 +111,7 @@ async function approveOnce(
 export function whyNot(result: NotApproved | NoAnswer, address: string) {
   switch (result.kind) {
     case "wrong-account":
-      return `${result.signedInAs} approved, not ${address}, so nothing was kept. Use a private window and sign in as ${address}. To take back what was approved, sign in to Google as ${result.signedInAs}, open myaccount.google.com/connections and remove HQ.`;
+      return `${result.signedInAs} approved, not ${address}, so nothing was kept. On Google's page, choose Use another account.`;
     case "missing-permission":
       return `A box was left unticked, so HQ couldn't ${letsHQ(result.missing)}. Tick every box.`;
     case "client-refused":

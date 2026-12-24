@@ -55,7 +55,7 @@
     // The Chapter group, for anyone who can open at least one chapter group (st.only: just those groups).
     var ch = (window.CH_GROUPS || []).filter(function (g) { return !st.only || st.only.indexOf(g[1]) >= 0; }), sums = window.CH_SUM || {};
     var chRows = ch.map(function (g, i) {
-      var sm = g[0] === 'google' && st.gbroken ? '<span class="ad-bad">Sending account disconnected</span>' : g[0] === 'positions' && st.noTreasurer ? '<span class="set-warn">No Treasurer chosen</span>' : g[0] === 'calendars' && st.calCant ? '<span class="set-warn">Gamma Omicron can’t be read</span>' : esc(sums[g[0]] || '');
+      var sm = g[0] === 'positions' && st.noTreasurer ? '<span class="set-warn">No Treasurer chosen</span>' : g[0] === 'calendars' && st.calCant ? '<span class="set-warn">Gamma Omicron can’t be read</span>' : esc(sums[g[0]] || '');
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? skel(i) : sm, link: true, go: g[3] });
     }).join('');
     var showCh = SCR.canChapter(ctx) && !st.youOnly && chRows;

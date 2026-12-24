@@ -24,7 +24,7 @@ What Gmail does with each request the app makes, from Google's own pages. The mo
 
 ## The requests
 
-Gmail addresses start with `https://gmail.googleapis.com/gmail/v1/users/me/messages`. `me` is the connected account [M2]. **HQ** asks for two permissions, `gmail.send` and `gmail.readonly` (`server/google/connect.ts`). "Cost" is in Gmail's quota units [M9].
+Gmail addresses start with `https://gmail.googleapis.com/gmail/v1/users/me/messages`. `me` is the account whose access is used [M2]. **HQ** asks for two permissions, `gmail.send` and `gmail.readonly` (`server/google/accounts.ts`). "Cost" is in Gmail's quota units [M9].
 
 | | Request | Where | Permission HQ uses | We send | What comes back | Cost |
 |---|---|---|---|---|---|---|
@@ -71,9 +71,9 @@ Google sends two levels: the HTTP status, and a JSON body whose `error.errors[0]
 
 | Error | Meaning | Try again? | What HQ does | What a person notices |
 |---|---|---|---|---|
-| `invalid_grant` | The refresh token expired or was ended, or the account was deleted or disabled [M4] | Not until an admin connects the account again | On a 400, marks the account disconnected. Its work waits | Admins: "Google ended its access to the sending account.", with how many emails wait, and "Reconnect". Whoever sent a group email: "HQ can't reach Gmail right now." Someone waiting for a password link: it doesn't come |
+| `invalid_grant` | The refresh token expired or was ended, or the account was deleted or disabled [M4] | Not until the account is approved again | On a 400, marks this access as ended. Its work waits | Admins: "Google ended its access to the sending account.", with how many emails wait. The System page says which command gives new access. Whoever sent a group email: "HQ can't reach Gmail right now." Someone waiting for a password link: it doesn't come |
 | `invalid_client` | The client secret is wrong [M4] | Not until it's fixed | Stops all of HQ's Google accounts and asks again at growing intervals | Email, calendars and uploads stop. Admins are told to ask the system admin, and the System page says how |
-| `deleted_client` | The OAuth client was deleted. It can be restored for 30 days [M4] | Restore it, or make a new one and reconnect | The same | The same |
+| `deleted_client` | The OAuth client was deleted. It can be restored for 30 days [M4] | Restore it, or make a new one and approve every account again | The same | The same |
 | `admin_policy_enforced` | A Workspace admin's rules don't allow a permission [M4, M5] | Not until the admin allows it | Stops the sending account and asks again at growing intervals | "Google Workspace doesn't let HQ use the sending account.", and who can allow it |
 
 If `GOOGLE_INTERNAL_CLIENT_ID` or `_SECRET` is missing, **HQ** asks nothing and shows the same as for a wrong secret.
@@ -89,9 +89,9 @@ If `GOOGLE_INTERNAL_CLIENT_ID` or `_SECRET` is missing, **HQ** asks nothing and 
 | 400 `badRequest` | Something is missing or invalid. The list of causes isn't complete [M1] | Read the message and fix the request | Takes it as this one email refused. The others still go. Three refused, with none of the same kind sent in 10 minutes, stops the job. At the last try it gives up on one or two | That one person gets nothing |
 | 400 `failedPrecondition` | Gmail's page doesn't list it. Google's shared list: don't repeat until the state is fixed [M7] | | Takes it as about the account: the whole job fails and is tried later | Emails are late |
 | 400 with no reason | | | The same | The same |
-| 401 `authError` | The token is invalid or expired. A missing permission can also cause it [M1] | Get a new token. If that fails, connect the account again | The token is seconds old, so it stops the sending account | Shown as disconnected. Emails wait |
+| 401 `authError` | The token is invalid or expired. A missing permission can also cause it [M1] | Get a new token. If that fails, approve the account again | The token is seconds old, so it stops the sending account | Shown as disconnected. Emails wait |
 | 403 `domainPolicy` | A Workspace admin turned off Gmail apps [M1] | Ask the domain's admin | Stops the sending account. Emails wait | "Google Workspace has Gmail turned off for the sending account.", and who can turn it on |
-| 403 `insufficientPermissions`, or `ACCESS_TOKEN_SCOPE_INSUFFICIENT` in `error.details` [M12] | A permission is missing. **Neither is on Gmail's error page** | | Emails wait without using up a try | Admins: HQ doesn't have permission to send from the account, "Reconnect it, and tick every box on Google's page." |
+| 403 `insufficientPermissions`, or `ACCESS_TOKEN_SCOPE_INSUFFICIENT` in `error.details` [M12] | A permission is missing. **Neither is on Gmail's error page** | | Emails wait without using up a try | Admins: HQ doesn't have permission to send from the account. The System page says which command gives new access, and that asks for every box |
 | 403 `dailyLimitExceeded` | The **project's** own daily cap is used up [M1] | Raise the cap in Google Cloud | Holds all email (see below) | "The daily limit set for HQ in Google Cloud is reached." |
 | 403 `rateLimitExceeded`, `userRateLimitExceeded` | Too fast [M1, M9] | Wait longer each time, starting at a second or more | Tries again as above. If that isn't enough, holds all email | A short delay, or "Gmail isn't taking more email from HQ for now." |
 | 429, message ending `(Mail sending)` | The **account's** daily sending limit [M1] | Wait. It can last several hours. The answer has a retry time | Holds all email | The same words, with when HQ tries again. **An invitation or a password link can be hours late** |
@@ -110,7 +110,7 @@ If `GOOGLE_INTERNAL_CLIENT_ID` or `_SECRET` is missing, **HQ** asks nothing and 
 |---|---|---|
 | 404, the message isn't there [M1] | Counts that notice as unreadable, reports a count, reads on | Nothing |
 | 401, or a refusal for the account | As for sending. The read stops where it is, and the rest is read later | As for sending |
-| A permission is missing | The read stops | Admins are asked to connect the account again |
+| A permission is missing | The read stops | The System page says "Needs a permission", and which command gives new access |
 | 429, 403 "too fast", 5xx, no answer | Tries again as above, then stops and reads the rest later. A notice that fails by itself is tried twice, then counted as unreadable | Bounces show later |
 
 Reading changes nothing, so it's safe to repeat.
