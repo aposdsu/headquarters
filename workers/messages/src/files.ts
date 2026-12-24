@@ -51,6 +51,7 @@ export async function fileRequest(
   const asked = readFilePath(request.method, url);
   if (
     !asked ||
+    Date.now() >= asked.grant.until ||
     !(await checkFile(files.secrets, asked.grant, asked.signature, Date.now()))
   )
     return answer(403);
@@ -82,11 +83,9 @@ async function show(grant: FileGrant, bucket: R2Bucket): Promise<Response> {
       "Content-Disposition": `${opens && !grant.download ? "inline" : "attachment"}; filename*=UTF-8''${inHeader(grant.name)}`,
       "Cache-Control": `private, max-age=${Math.max(0, seconds)}, immutable`,
       "X-Content-Type-Options": "nosniff",
-      // Nothing here can run as a page, whatever is in it. Browsers don't open
-      // a PDF under this, and a PDF is never a page of this address.
-      ...(!isPdf && {
-        "Content-Security-Policy": "default-src 'none'; sandbox",
-      }),
+      // Nothing here can run as a page, whatever is in it. Not every browser
+      // opens a PDF in a sandbox.
+      "Content-Security-Policy": `default-src 'none'${isPdf ? "" : "; sandbox"}`,
     },
   });
 }

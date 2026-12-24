@@ -18,7 +18,10 @@ import type { Chapter } from "./part.ts";
 // how much room they take. The files themselves are in the bucket, which is
 // changed only from `due`, one step at a time.
 
-/** Has the files' work done now: what's to be moved, copied, looked for or erased. */
+/**
+ * Has the files' work done: what's to be moved, copied, looked for or erased.
+ * It's done before the change that asked for it is answered.
+ */
 export const FILE_WORK = "file-work";
 export const workOnFiles = ({ later }: Pick<Chapter, "later">) =>
   later(Date.now(), FILE_WORK, "");

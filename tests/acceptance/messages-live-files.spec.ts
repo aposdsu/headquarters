@@ -23,6 +23,8 @@ import { signIn } from "../support/auth";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
+// A control that never comes fails where it's waited for, not at the test's end.
+test.use({ actionTimeout: 20_000 });
 test.beforeEach(() => test.setTimeout(150_000));
 test.afterEach(closeBrowsers);
 
@@ -151,10 +153,22 @@ function uploads(page: Page) {
 }
 
 async function sendAttached(page: Page) {
-  await expect(sendButton(page)).toBeEnabled();
+  // Enabled only once every upload has arrived.
+  await expect(sendButton(page)).toBeEnabled({ timeout: 20_000 });
   await click(sendButton(page));
   await expect(removes(page)).toHaveCount(0);
   await expect(page.getByText("Sending…")).toHaveCount(0);
+}
+
+/**
+ * Another member's browser. Once it's signed in, the made-up client address is
+ * taken off: no real browser sends one, and the messages service would refuse
+ * the upload of one that asked to.
+ */
+async function signedIn(...args: Parameters<typeof browserFor>) {
+  const made = await browserFor(...args);
+  await made.context.setExtraHTTPHeaders({});
+  return made;
 }
 
 async function pair(
@@ -163,8 +177,8 @@ async function pair(
 ) {
   const [alice, bob] = [await liveMember(), await liveMember()];
   const chat = await liveChat(alice, bob);
-  const a = await browserFor(browser, testInfo, alice);
-  const b = await browserFor(browser, testInfo, bob);
+  const a = await signedIn(browser, testInfo, alice);
+  const b = await signedIn(browser, testInfo, bob);
   await openChat(a.page, chat.id, bob.name);
   await openChat(b.page, chat.id, alice.name);
   return { alice, bob, chat, a, b };
@@ -403,7 +417,7 @@ test("Confirm when the space is full or the day's limit is reached the line says
 }, testInfo) => {
   const [alice, bob] = [await liveMember(), await liveMember()];
   const chat = await liveChat(alice, bob);
-  const a = await browserFor(browser, testInfo, alice);
+  const a = await signedIn(browser, testInfo, alice);
   // The service is shared by every spec, so its answer is made up here.
   const service = await gate(a.page);
   let why = "space-full";
@@ -446,7 +460,7 @@ test("Confirm photos can be dropped onto a chat or pasted into it", async ({
   test.skip(testInfo.project.name.startsWith("phone"), "Computers only");
   const [alice, bob] = [await liveMember(), await liveMember()];
   const chat = await liveChat(alice, bob);
-  const a = await browserFor(browser, testInfo, alice);
+  const a = await signedIn(browser, testInfo, alice);
   await openChat(a.page, chat.id, bob.name);
   const chosen = await picture(a.page, "image/jpeg", "a.jpg");
   const transfer = await a.page.evaluateHandle((data) => {
@@ -525,7 +539,7 @@ test("Confirm a group's photo set in Edit group is shown to the others", async (
   const people = [await liveMember(), await liveMember(), await liveMember()];
   const [alice, bob] = people;
   const chat = await liveChat(...people);
-  const a = await browserFor(browser, testInfo, alice!);
+  const a = await signedIn(browser, testInfo, alice!);
   await openChat(a.page, chat.id, chat.groupName);
 
   await click(a.page.getByRole("button", { name: /about this chat/ }));
@@ -561,7 +575,7 @@ test("Confirm a group's photo set in Edit group is shown to the others", async (
   // Nothing delivers what HQ queues in this run.
   await tellChat(chat.id);
 
-  const b = await browserFor(browser, testInfo, bob!);
+  const b = await signedIn(browser, testInfo, bob!);
   await openChat(b.page, chat.id, chat.groupName);
   const shownPhoto = b.page
     .locator(`img[src*="/v1/files/c/${chat.id}/${await saved()}"]`)
@@ -581,8 +595,8 @@ test("Confirm a photo opened from the small window covers the page", async ({
   test.skip(testInfo.project.name.startsWith("phone"), "Computers only");
   const [alice, bob] = [await liveMember(), await liveMember()];
   const chat = await liveChat(alice, bob);
-  const a = await browserFor(browser, testInfo, alice);
-  const b = await browserFor(browser, testInfo, bob);
+  const a = await signedIn(browser, testInfo, alice);
+  const b = await signedIn(browser, testInfo, bob);
   await openChat(a.page, chat.id, bob.name);
   await add(a.page, "Photos", [await picture(a.page, "image/jpeg", "a.jpg")]);
   await sendAttached(a.page);
@@ -626,8 +640,8 @@ test("Confirm a reported photo stays hidden until Show photo", async ({
   const chat = await liveChat(sender, reporter);
   const words = `Look at this pier ${chat.id.slice(0, 8)}`;
   try {
-    const a = await browserFor(browser, testInfo, sender);
-    const b = await browserFor(browser, testInfo, reporter);
+    const a = await signedIn(browser, testInfo, sender);
+    const b = await signedIn(browser, testInfo, reporter);
     await openChat(a.page, chat.id, reporter.name);
     await openChat(b.page, chat.id, sender.name);
 
@@ -637,7 +651,7 @@ test("Confirm a reported photo stays hidden until Show photo", async ({
     await a.page
       .getByRole("textbox", { name: `Message ${reporter.name}`, exact: true })
       .fill(words);
-    await click(sendButton(a.page));
+    await sendAttached(a.page);
 
     // The message's options: a finger held on it, or a right-click.
     const target = said(b.page, words);

@@ -32,7 +32,13 @@ import { gone } from "./presence.ts";
 import * as registry from "./registry.ts";
 import { isClosed } from "./restoring.ts";
 import { runSteps } from "./steps.ts";
-import { fileSigner, newFilesIn, takeUpload, uploadStored } from "./storage.ts";
+import {
+  FILE_WORK,
+  fileSigner,
+  newFilesIn,
+  takeUpload,
+  uploadStored,
+} from "./storage.ts";
 import { tables } from "./tables.ts";
 import { unseenChat } from "./unseen.ts";
 import { mayUse, visible } from "./visible.ts";
@@ -89,6 +95,8 @@ export class ChapterMessages extends DurableObject<Env> {
   private readonly signFile: Chapter["signFile"];
   /** The day's limit is reached, and nothing works until then. */
   private pausedUntil: number | null = null;
+  /** A change just asked for something to be done in the bucket. */
+  private filesToDo = false;
   /** The load test sends more over one connection than any tab does. */
   protected readonly mostAMinute: number = MOST_A_MINUTE;
 
@@ -163,10 +171,14 @@ export class ChapterMessages extends DurableObject<Env> {
     // Not waited for here: this tab's next message may not wait for it either.
     if ("later" in answer)
       this.ctx.waitUntil(this.answerLater(connection, answer));
-    else this.give(connection, answer);
+    else await this.give(connection, answer);
   }
 
-  private give(connection: WebSocket, event: MessagesEvent): void {
+  private async give(
+    connection: WebSocket,
+    event: MessagesEvent,
+  ): Promise<void> {
+    if (this.filesToDo) await this.doFiles();
     this.connections.send(connection, event);
     if (event.type === "refused" && event.why === "paused") this.pause();
   }
@@ -227,9 +239,11 @@ export class ChapterMessages extends DurableObject<Env> {
         isClosed(this.ctx.storage.sql, about ?? "")
       )
         return "failed";
-      return {
-        answer: this.keep((chapter) => handler(chapter, about ?? "", body)),
-      };
+      const answer = this.keep((chapter) =>
+        handler(chapter, about ?? "", body),
+      );
+      if (this.filesToDo) await this.doFiles();
+      return { answer };
     } catch (error) {
       // Caught here and not by the Worker: Cloudflare logs whatever an object
       // throws, with its message.
@@ -249,6 +263,21 @@ export class ChapterMessages extends DurableObject<Env> {
       await this.ctx.storage
         .setAlarm(isDailyLimit(error) ? this.pause() : Date.now() + 60_000)
         .catch((again) => logFailure("set the alarm again", again));
+    }
+  }
+
+  /**
+   * Does what a change asked for in the bucket before it's answered, so a
+   * deleted photo's address leads nowhere by then. What fails, or is too much
+   * for one go, is left to the alarm.
+   */
+  private async doFiles(): Promise<void> {
+    this.filesToDo = false;
+    try {
+      await this.due.run(FILE_WORK);
+    } catch (error) {
+      logFailure("work on files", error);
+      if (isDailyLimit(error)) this.pause();
     }
   }
 
@@ -359,7 +388,7 @@ export class ChapterMessages extends DurableObject<Env> {
     } catch (error) {
       event = refusedFor(error, asked);
     }
-    this.give(connection, event);
+    await this.give(connection, event);
   }
 
   /** Keeps all that's written, or none of it when it throws, then sends. */
@@ -396,7 +425,10 @@ export class ChapterMessages extends DurableObject<Env> {
           close(one, CLOSED.ended);
         }
       },
-      later: (at, kind, what) => this.due.add(at, kind, what),
+      later: (at, kind, what) => {
+        this.due.add(at, kind, what);
+        if (kind === FILE_WORK) this.filesToDo = true;
+      },
       bucket: this.env.FILES,
       signFile: this.signFile,
       askHq: (name, body) =>

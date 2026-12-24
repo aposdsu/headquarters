@@ -43,6 +43,9 @@ async function start() {
   startClock();
   const ana = person("Ana Ruiz");
   const chatId = await newChat([ana, person("Ben Ito")]);
+  // The day's count of the bucket goes first. The clock is over a day ahead of
+  // the bucket's own, so it would take a picture kept now for an old leftover.
+  await pass(0);
   return { ana, chatId, tab: await connect(ana) };
 }
 
