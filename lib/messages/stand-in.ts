@@ -81,6 +81,8 @@ type Message = {
   reactions: Map<string, string>;
   /** Removed for everyone, its words kept only for a report. */
   removed?: true;
+  /** The report it was removed for. */
+  removedFor?: string;
 };
 const isChanged = (item: Item) =>
   item.kind === "message" &&
@@ -987,12 +989,13 @@ export function createStandIn({
         messages: copy.map((one) => reported(asWordedFor(person, one))),
       };
     },
-    "remove-reported"({ messageId }, id) {
+    "remove-reported"({ reportId, messageId }, id) {
       const chat = chats.get(id);
       const message = chat?.items.find((item) => item.id === messageId);
-      if (!chat || message?.kind !== "message" || isGone(message))
-        return { removed: false };
+      if (!chat || message?.kind !== "message") return { removed: false };
+      if (isGone(message)) return { removed: message.removedFor === reportId };
       message.removed = true;
+      message.removedFor = reportId;
       tellChanged(chat, message);
       return { removed: true };
     },
@@ -1001,6 +1004,10 @@ export function createStandIn({
     }),
     "delete-report"(_, id) {
       reports.delete(id);
+      for (const { items } of chats.values())
+        for (const item of items)
+          if (item.kind === "message" && item.removedFor === id)
+            item.removedFor = undefined;
       return { ok: true };
     },
     reports: () => ({ reportIds: [...reports] }),

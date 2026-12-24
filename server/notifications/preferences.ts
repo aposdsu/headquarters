@@ -13,6 +13,7 @@ import { handlesReports } from "../messages/reports.ts";
 import { can, editsACalendar, type Access } from "../permissions/check.ts";
 import {
   CHANNELS,
+  isInHqOnly,
   SETTING_KINDS,
   settingFor,
   type Channel,
@@ -63,7 +64,7 @@ export async function whoWants(
   kind: string,
   channel: Channel,
 ): Promise<Set<string>> {
-  if (memberIds.length === 0) return new Set();
+  if (memberIds.length === 0 || isInHqOnly(kind)) return new Set();
   const joined = (
     await db
       .select({ id: members.id })

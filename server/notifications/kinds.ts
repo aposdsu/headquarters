@@ -396,7 +396,13 @@ const ROWS = [
 
 export type SettingKind = (typeof ROWS)[number]["id"];
 /** What happened, such as "spot-opened": a notification's `kind`. */
-export type NotificationKind = (typeof ROWS)[number]["happenings"][number];
+export type NotificationKind =
+  (typeof ROWS)[number]["happenings"][number] | (typeof IN_HQ_ONLY)[number];
+
+/** What's only ever told in HQ, never pushed or emailed, so it has no row. */
+const IN_HQ_ONLY = ["report-looked-at"] as const;
+export const isInHqOnly = (kind: string) =>
+  (IN_HQ_ONLY as readonly string[]).includes(kind);
 
 export const SETTING_KINDS: readonly (Row & { id: SettingKind })[] = ROWS;
 export const SETTING_IDS = ROWS.map((r) => r.id) as [

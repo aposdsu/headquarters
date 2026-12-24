@@ -39,6 +39,7 @@ import {
   NotFound,
   type Action,
 } from "./define.ts";
+import { refuseSendingOff } from "./messages.ts";
 
 // The chapter's chats, for groups, positions and account types. Unlike what
 // members do with groups of their own, every change is in the audit log.
@@ -358,6 +359,7 @@ export const saveChapterChatDetails = defineAction({
       );
     const me = people.find((p) => p.memberId === actor.memberId);
     if (!chat?.permissions || !me) throw new NotFound("That chat");
+    await refuseSendingOff(tx, actor.memberId);
     const allowed = may(
       {
         inChat: true,

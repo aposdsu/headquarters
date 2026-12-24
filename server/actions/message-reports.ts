@@ -31,7 +31,10 @@ import {
   messagesService,
   ServiceUnavailable,
 } from "../messages/service.ts";
-import { tellReported } from "../notifications/message-reported.ts";
+import {
+  tellLookedAt,
+  tellReported,
+} from "../notifications/message-reported.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
   defineAction,
@@ -330,7 +333,7 @@ export const reportAfter = defineRead({
     ),
 });
 
-/** Closes a report. Closing one that's closed already changes nothing. */
+/** Closes a report, and tells whoever sent it that someone looked. Closing one that's closed already changes nothing. */
 export const closeReport = defineAction({
   name: "message-reports.close",
   input: oneReport.extend({ note }),
@@ -351,6 +354,7 @@ export const closeReport = defineAction({
       })
       .where(eq(messageReports.id, reportId));
     await withoutValues(closing);
+    await tellLookedAt(tx, report);
     return { changed: true };
   },
   audit: (input, r) =>
@@ -391,7 +395,7 @@ const removeFromChat = defineRead({
     return ask(
       "remove-reported",
       report.chatId,
-      { messageId: reported.id },
+      { reportId: report.id, messageId: reported.id },
       "Couldn't remove the message. Try again.",
     );
   },
@@ -406,7 +410,7 @@ const saveRemoval = defineAction({
     const { reportId } = input;
     const report = await theirReport(tx, actor.memberId, reportId);
     // Every report about that message, whoever sent it.
-    await tx
+    const saved = await tx
       .update(messageReports)
       .set({
         messageRemovedAt: now(),
@@ -419,10 +423,13 @@ const saveRemoval = defineAction({
           eq(reportedMessageId, report.messages.at(-1)!.id),
           isNull(messageReports.messageRemovedAt),
         ),
-      );
-    return { removed: true };
+      )
+      .returning({ id: messageReports.id });
+    // None when the same report was asked twice at once, and the other saved it.
+    return { removed: saved.length > 0 };
   },
-  audit: (input) => entry("Removed a reported message", input.reportId),
+  audit: (input, r) =>
+    r.removed ? entry("Removed a reported message", input.reportId) : null,
 });
 
 /**
