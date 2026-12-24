@@ -73,9 +73,18 @@ test("Confirm an officer's event is on the chapter's calendar, a guest's No ther
       await officer.getByRole("option", { name: requirement }).click();
     }
     await credit.getByLabel("Credit", { exact: true }).fill("2h");
+    // Within the two weeks whose guests' answers the daily job reads.
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 7);
+    const month = soon.toLocaleString("en-US", { month: "short" });
+    const day = officer.getByRole("button", {
+      name: new RegExp(`^\\w{3}, ${month} ${soon.getDate()}$`),
+    });
     await officer.getByLabel("Start date").click();
-    await officer.getByRole("button", { name: "Next month" }).click();
-    await officer.getByRole("button", { name: /^\w{3}, \w{3} 15$/ }).click();
+    const next = officer.getByRole("button", { name: "Next month" });
+    await expect(next).toBeVisible();
+    if (!(await day.isVisible())) await next.click();
+    await day.click();
     await officer.getByRole("button", { name: "Create event" }).click();
     await expect(officer).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
     const eventPage = officer.url();
@@ -136,19 +145,23 @@ test("Confirm an officer's event is on the chapter's calendar, a guest's No ther
       expect(copy).toContainText(`of ${MEMBER}`, { timeout: 2_000 }),
     );
 
-    // The guest says No in Google, and HQ shows it.
+    // The guest says No in Google, and HQ shows it. An event's page asks Google
+    // again only ten minutes after it last did, so the daily job reads it here.
     await onCalendar
       .getByRole("button", { name: `Answer No as ${guest}` })
       .click();
     const answer = onCalendar.getByRole("group", { name: guest });
     await expect(answer).toContainText(`${guest}: No`);
-    await officer.goto(eventPage);
-    await expect(
-      officer
-        .getByRole("main")
-        .getByRole("listitem")
-        .filter({ hasText: guest }),
-    ).toContainText("Not going", { timeout: 30_000 });
+    await admin.getByRole("button", { name: "Run the daily job now" }).click();
+    await expect(async () => {
+      await officer.goto(eventPage);
+      await expect(
+        officer
+          .getByRole("main")
+          .getByRole("listitem")
+          .filter({ hasText: guest }),
+      ).toContainText("Not going", { timeout: 2_000 });
+    }).toPass({ timeout: 60_000 });
 
     // The officer moves the event. Everyone's copy is at the new time.
     const timeIn = (text: string | null) =>
