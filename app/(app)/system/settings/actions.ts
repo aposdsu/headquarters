@@ -7,6 +7,7 @@ import {
   saveAlertSettings,
 } from "@/server/actions/alert-settings";
 import type { ActionResult } from "@/server/actions/define";
+import { saveMessageSettings } from "@/server/actions/message-settings";
 import {
   chooseSharedFileUploadFolder,
   saveUploadSettings,
@@ -15,7 +16,7 @@ import { getAuth } from "@/server/auth";
 import { getDb, type Database } from "@/server/db";
 import { systemAdminVisit } from "@/server/system-admin";
 
-// The system admin's Alerts and Uploads saves. The system admin isn't a
+// The system admin's Alerts, Uploads and Messages saves. The system admin isn't a
 // member, so these check the visit is the system admin's, with two-step
 // sign-in done, before calling the action. Anyone else is refused.
 
@@ -37,5 +38,7 @@ export const saveAdvisor = async (input: unknown) =>
   asSystemAdmin(saveAdvisorEmail, input);
 export const saveUploads = async (input: unknown) =>
   asSystemAdmin(saveUploadSettings, input);
+export const saveMessages = async (input: unknown) =>
+  asSystemAdmin(saveMessageSettings, input);
 export const saveUploadFolder = async (input: unknown) =>
   asSystemAdmin(chooseSharedFileUploadFolder, input);

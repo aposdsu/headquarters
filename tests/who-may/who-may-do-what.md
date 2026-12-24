@@ -28,6 +28,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/files/actions.deleteFiles | System admin |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
+| /system/settings/actions.saveMessages | System admin |
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
@@ -294,6 +295,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | message-reports.saveReport | Whoever is or was in the chat, about someone else's message |
 | message-reports.turnOffSending | The executive board and admins, unless it's about them |
 | message-reports.turnOnSending | The executive board and admins, never for themselves |
+| message-settings.saveMessageSettings | System admin |
 | messages.start | Everyone signed in |
 | notification-settings.setNotificationChoice | Everyone signed in |
 | notifications.actOnNotification | The member it was sent to |

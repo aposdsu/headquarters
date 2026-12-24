@@ -14,6 +14,7 @@ import {
   KeyRound,
   Link2,
   Lock,
+  MessageSquare,
   Newspaper,
   PanelLeft,
   QrCode,
@@ -51,6 +52,7 @@ const GROUP_ICONS = {
   bell: Bell,
   eye: Eye,
   image: ImageIcon,
+  "message-square": MessageSquare,
   "key-round": KeyRound,
   "qr-code": QrCode,
   banknote: Banknote,
@@ -86,6 +88,7 @@ const FORM_PAGES: Record<string, string> = {
   "/system/settings/alerts/emails": "Emails sent today",
   "/system/settings/alerts/jobs": "Jobs run today",
   "/system/settings/alerts/storage": "Files stored",
+  "/system/settings/alerts/messages": "Messages",
 };
 
 /** The groups under their headings, You before Chapter, leaving out empty ones. */

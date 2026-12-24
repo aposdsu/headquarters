@@ -15,15 +15,21 @@ import { queueChat, queueResend } from "./queue.ts";
 
 type Chat = typeof chats.$inferSelect;
 
-/** The most people a group members make can have, whoever starts it included. */
-export async function groupLimit(db: Database): Promise<number> {
+export const GROUP_LIMIT = "messages:group-limit";
+
+/** The most people in a group, as the system admin set it; null is everyone in the chapter. */
+export async function savedGroupLimit(db: Database): Promise<number | null> {
   const [row] = await db
     .select({ value: chapterSettings.value })
     .from(chapterSettings)
-    .where(eq(chapterSettings.name, "messages:group-limit"));
+    .where(eq(chapterSettings.name, GROUP_LIMIT));
   const set = Number(row?.value);
-  return set > 0 ? Math.min(set, LIMITS.people) : LIMITS.people;
+  return set > 0 ? Math.min(set, LIMITS.people) : null;
 }
+
+/** The most people a group members make can have, whoever starts it included. */
+export const groupLimit = async (db: Database): Promise<number> =>
+  (await savedGroupLimit(db)) ?? LIMITS.people;
 
 /**
  * The last check on how many people a chat has, for every way into one. Each of

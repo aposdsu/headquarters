@@ -1,8 +1,12 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { METERS, type Meter } from "@/lib/alerts";
+import type { Meter } from "@/lib/alerts";
 import { getDb } from "@/server/db";
-import { getAlertSettings, ownerAddresses } from "@/server/meter-alerts";
+import {
+  getAlertSettings,
+  ownerAddresses,
+  shownMeters,
+} from "@/server/meter-alerts";
 import { alertPeople } from "../../people";
 import { AlertForm } from "./alert-form";
 import { requireSystemPage } from "@/server/system-page-access";
@@ -17,8 +21,8 @@ export default async function AlertPage({
   await requireSystemPage("/system/settings/alerts/[meter]");
   await connection();
   const meter = (await params).meter as Meter;
-  if (!METERS.includes(meter)) notFound();
   const db = getDb();
+  if (!(await shownMeters(db)).includes(meter)) notFound();
   const [alerts, people, owners] = await Promise.all([
     getAlertSettings(db),
     alertPeople(db),
