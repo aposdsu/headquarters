@@ -906,13 +906,13 @@ describe("System page: each reading fails on its own", () => {
     );
     const page = await readAll(w);
     expect(page.timeZone).toBe("UTC");
-    for (const part of ["database", "jobs", "storage", "backups"])
+    // HQ's Google accounts come from the server's settings, not the chapter's.
+    for (const part of ["database", "jobs", "storage", "google", "backups"])
       expect(page[part]?.read, part).toBe(true);
     expect(page.emails).toEqual({ read: false });
     expect(page.needsLook).toEqual([
       { kind: "time-zone-unreadable" },
       { kind: "emails-unreadable" },
-      { kind: "google-unreadable" },
       { kind: "errors-unreadable" },
     ]);
   });
