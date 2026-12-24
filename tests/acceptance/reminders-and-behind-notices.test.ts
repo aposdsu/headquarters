@@ -2724,8 +2724,9 @@ describe("Where the new work runs", () => {
 
     // QStash schedules are made in one place, for the one daily sweep.
     const root = new URL("../../server/", import.meta.url);
-    const files = (await readdir(root, { recursive: true })).filter((f) =>
-      f.endsWith(".ts"),
+    // server/mocks/ stands in for outside services, so it is not HQ's own code.
+    const files = (await readdir(root, { recursive: true })).filter(
+      (f) => f.endsWith(".ts") && !/^mocks[\\/]/.test(f),
     );
     const naming: string[] = [];
     for (const file of files) {

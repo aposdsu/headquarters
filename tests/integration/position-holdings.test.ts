@@ -1,7 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   addHolders,
+  deleteGroup,
+  deletePosition,
   removeHolder,
   setPositionHolders,
 } from "@/server/actions/groups.ts";
@@ -21,6 +24,7 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { endedHoldingsOf } from "@/server/position-holdings.ts";
 import { createTestDb } from "../support/db.ts";
 
 // When someone held a position. Who holds one now is another table's, which is
@@ -193,6 +197,22 @@ it("keeps the dates of someone removed from the chapter, for the term that's run
   expect(await ended()).toEqual([
     { memberId: ids.maya, heldFrom: "2027-02-01", endedOn: "2027-03-01" },
   ]);
+});
+
+it("still names a position someone was taken off once it, or its group, is deleted", async () => {
+  await add(ids.maya);
+  on("2027-03-01");
+  await takeOff(ids.maya);
+  const held = [{ termId: ids.term, name: "Chair", group: "Service" }];
+  await ok(deletePosition(t.db, olive, { positionId: ids.chair }));
+  expect(await endedHoldingsOf(t.db, ids.maya)).toMatchObject(held);
+
+  const [group] = await t.db
+    .select({ id: groups.id })
+    .from(groups)
+    .where(eq(groups.name, "Service"));
+  await ok(deleteGroup(t.db, olive, { groupId: group!.id }));
+  expect(await endedHoldingsOf(t.db, ids.maya)).toMatchObject(held);
 });
 
 it("takes the day in the chapter's time zone", async () => {

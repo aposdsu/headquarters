@@ -70,11 +70,13 @@ async function connectSending(page: Page) {
 }
 
 async function gmailAnswers(page: Page, answer: string) {
+  // By role: each label is around its list, so to getByLabel its text goes on
+  // with every choice, and an exact "For" matches nothing.
   await gmail(page)
-    .getByLabel("What it answers")
+    .getByRole("combobox", { name: "What it answers", exact: true })
     .selectOption({ label: answer });
   await gmail(page)
-    .getByLabel("For", { exact: true })
+    .getByRole("combobox", { name: "For", exact: true })
     .selectOption({ label: "Every call until changed" });
   await gmail(page).getByRole("button", { name: "Set", exact: true }).click();
   await expect(
@@ -156,9 +158,9 @@ test("Confirm an invitation can be sent, read in the mock inbox and accepted, an
         .getByLabel("Password", { exact: true })
         .fill(`made-up-${tag}-password`);
       await theirs.getByRole("button", { name: "Create account" }).click();
-      await expect(theirs).not.toHaveURL(/\/invite\//, { timeout: 30_000 });
+      // Signed in, a new member is first asked about themselves.
       await expect(
-        theirs.getByRole("navigation", { name: "Menu" }),
+        theirs.getByRole("heading", { level: 1, name: "About you" }),
       ).toBeVisible({ timeout: 30_000 });
     } finally {
       await invitee.close();

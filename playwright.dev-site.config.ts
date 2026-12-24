@@ -30,6 +30,10 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     viewport: { width: 1280, height: 800 },
     baseURL,
+    // Without these a step that never ends uses up the whole test, and the
+    // failure doesn't say which step it was.
+    actionTimeout: 15_000,
+    navigationTimeout: 45_000,
     // Never a trace or a video: the repository is public, and they would hold
     // the cookie that opens the dev site.
     trace: "off",

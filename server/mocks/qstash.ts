@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { waitUntil } from "@vercel/functions";
 import { and, desc, eq, lte, sql } from "drizzle-orm";
-import { now } from "../clock.ts";
+import { now, realNow } from "../clock.ts";
 import { outsideDelivery } from "../jobs/outbox.ts";
 import {
   SWEEP_PATH,
@@ -407,7 +407,7 @@ export function createQStash(
 function sign(url: string, body: string, key: string): string {
   // Upstash's library checks it against the computer's own clock, so not HQ's,
   // which a test can hold still.
-  const at = Math.floor((performance.timeOrigin + performance.now()) / 1000);
+  const at = Math.floor(realNow().getTime() / 1000);
   const encode = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
   const content = [
