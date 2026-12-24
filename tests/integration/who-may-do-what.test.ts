@@ -105,9 +105,14 @@ vi.mock("@/server/request.ts", () => ({
 }));
 vi.mock("@/server/system-admin.ts", async (original) => ({
   ...(await original<object>()),
-  systemAdminVisit: async () => ({
-    status: asking.systemAdmin ? "ready" : "none",
-  }),
+  systemAdminVisit: async () =>
+    asking.systemAdmin
+      ? {
+          status: "ready",
+          id: "who-may-system-admin",
+          email: "who-may-system-admin@example.test",
+        }
+      : { status: "signed-out" },
 }));
 
 const root = resolve(import.meta.dirname, "../..");
