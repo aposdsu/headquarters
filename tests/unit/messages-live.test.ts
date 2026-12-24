@@ -7,6 +7,8 @@ import {
   copiesIn,
   deploy,
   goBack,
+  LIVE_STEP,
+  NotSetUp,
   Stop,
   type Wrangler,
 } from "../../scripts/messages-live.ts";
@@ -34,6 +36,8 @@ let account: {
   subdomain: string | null;
   buckets: string[] | "can't look";
   loadTests: string[];
+  /** How the step that deploys the live copy ended in earlier runs, the newest first. */
+  liveSteps: string[];
   /** What was online, the newest first. */
   online: Record<string, Version[]>;
 };
@@ -47,6 +51,15 @@ const refused = (status: number, code: number) =>
 async function answer(input: string | URL | Request, init: RequestInit = {}) {
   const url = new URL(String(input));
   if (url.host === "api.github.com") {
+    const [, run] = url.pathname.match(/\/runs\/(\d+)\/jobs$/) ?? [];
+    if (run) {
+      const conclusion = account.liveSteps[Number(run)];
+      return json({ jobs: [{ steps: [{ name: LIVE_STEP, conclusion }] }] });
+    }
+    if (url.pathname.endsWith("/messages.yml/runs"))
+      return json({
+        workflow_runs: account.liveSteps.map((_, id) => ({ id })),
+      });
     return json({
       workflow_runs: account.loadTests.map((display_title) => ({
         display_title,
@@ -149,6 +162,7 @@ beforeEach(() => {
     subdomain: "made-up",
     buckets: ["app-messages-files", "app-messages-files-dev"],
     loadTests: ["messages-load-test (load)"],
+    liveSteps: [],
     online: {},
   };
   calls = [];
@@ -174,7 +188,7 @@ describe("checking before a deploy", () => {
     expect(await check(ENV, copies)).toEqual([]);
   });
 
-  it("names every missing key at once, and asks nobody", async () => {
+  it("names every missing key at once", async () => {
     const message = await stopped(check({}, copies));
     for (const name of [
       "CLOUDFLARE_DEPLOY_TOKEN",
@@ -183,7 +197,19 @@ describe("checking before a deploy", () => {
       "R2_ACCOUNT_ID",
     ])
       expect(message).toContain(name);
-    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("tells a deploy key that's gone from one that was never there by earlier runs", async () => {
+    const env = { ...ENV, CLOUDFLARE_DEPLOY_TOKEN: "" };
+    const thrown = () => check(env, copies).catch((error: unknown) => error);
+    account.liveSteps = ["skipped", "failure"];
+    expect(await thrown()).toBeInstanceOf(NotSetUp);
+    account.liveSteps = ["skipped", "success"];
+    expect(await thrown()).not.toBeInstanceOf(NotSetUp);
+    // Renamed there, the step would never be found.
+    expect(readFileSync(".github/workflows/messages.yml", "utf8")).toContain(
+      `- name: ${LIVE_STEP}\n        id: live\n`,
+    );
   });
 
   it("stops when the two copies share a secret, the next one included", async () => {
@@ -290,6 +316,15 @@ describe("going back", () => {
     expect(await goBack(ENV, copies.live, V1, wrangler(), quick)).toContain(
       `to ${V1}`,
     );
+  });
+
+  it("isn't done a second time by running the same run again", async () => {
+    account.online[LIVE] = [version("good", "l"), version("bad", "l", false)];
+    const again = { ...ENV, GITHUB_RUN_ATTEMPT: "2" };
+    expect(
+      await stopped(goBack(again, copies.live, undefined, wrangler(), quick)),
+    ).toContain("Nothing was changed");
+    expect(calls).toEqual([]);
   });
 
   it("stops when there's nothing to go back to", async () => {

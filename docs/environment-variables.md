@@ -69,7 +69,7 @@ Some services need the same value in two places. The table below says where, and
 | [`DESIGN_PASSWORD`](#the-design-file) | Opens the design file at `/design` | Vercel: Production, Preview, Development | Yes | No |
 | [`MESSAGES_URL`](#private-messages-cloudflare-workers) | The messages service's address | Vercel: Production, Preview | No | No, but messages stop |
 | [`MESSAGES_SECRET`](#private-messages-cloudflare-workers) | Password shared by the app and the messages service | Vercel: Production, Preview. GitHub `messages-live` | Yes | No, but messages stop |
-| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | The new value of `MESSAGES_SECRET`, only while it's being changed | Vercel: Production. GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
+| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | A second value both sides accept, only while `MESSAGES_SECRET` is being changed: first the new one, then the old one | Vercel: Production. GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`MESSAGES_SECRET_DEV`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET` | GitHub `messages-live` | Yes | No |
 | [`MESSAGES_SECRET_DEV_NEXT`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET_NEXT` | GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online, and the load test's throwaway copy | GitHub `messages-live` | Yes | No |
@@ -415,38 +415,21 @@ GitHub needs two names because both values sit in one environment there. Vercel 
 
 **How we got them:** the two shared passwords are random values we made. The addresses use the account's `workers.dev` name, `aposdsu`. The deploy token was made in Cloudflare.
 
-**To put the service online:** GitHub › **Actions › messages › Run workflow**, with **deploy**. It first checks that the keys are there and that the two copies have different secrets. Then it deploys the previews' copy, calls it to see that it works, and only then deploys the live copy. For now it starts only by hand. When a deploy fails, the job is red and says which version is running.
-
-**To go back to the version before,** with nothing to install and no key on your computer:
+**To put the service online, go back a version, or see which copy a site uses:** [the runbook](runbooks/messages-service.md). In short, a merge that changes the service deploys it, and this takes the live copy back to the version before:
 
 ```
 gh workflow run messages.yml -f do=go-back
 ```
 
-Or on a phone: **Actions › messages › Run workflow**, with **go-back**. If members are affected, turn the `messages` switch off first: that takes a minute, and going back takes a few.
-
-- Only the code goes back. Stored messages and files stay as they are.
-- Running it twice brings the bad version back. To go back further, add `-f version=<ID>`. The run's own log lists the versions, and so does Cloudflare, under **Workers & Pages › app-messages › Deployments**.
-- It can't go back past a change that adds, renames or deletes an object class, so such a change always lands on its own. After one, undo the code on `main` and deploy.
-- A version comes back with the secret it was deployed with. The job calls the service afterwards and is red if that secret no longer works. Then undo the code on `main` and deploy instead.
-- `go-back-previews` does the same for the previews' copy.
-
 **The load test:** the workflow `messages-load-test`, started by hand, uses `CLOUDFLARE_DEPLOY_TOKEN` and `R2_ACCOUNT_ID` to put a throwaway copy online and remove it again. It makes a `MESSAGES_SECRET` of its own for each run and never uses the real one.
 
-**To replace a shared password:** it must be the same in Vercel and GitHub, and different for live and previews.
-
-- **For previews, or before private messages are turned on:** make a new random value, save it in both places, run the workflow `messages` with **deploy**, then redeploy the app or build a new preview.
-- **Once members are using messages:** use `MESSAGES_SECRET_NEXT`, a second value both sides accept, so messages work throughout. You need the old value from the password manager. Finish each step on both sides before the next:
-  1. Save the new value as `MESSAGES_SECRET_NEXT`, in GitHub `messages-live` and in Vercel for Production. Run the workflow `messages` with **deploy**, and redeploy the app.
-  2. Swap them in both places: `MESSAGES_SECRET` is now the new value, and `MESSAGES_SECRET_NEXT` the old one. Deploy and redeploy again.
-  3. A day later, delete `MESSAGES_SECRET_NEXT` in both places, then deploy and redeploy. The deploy also takes it off the Worker. If the old value leaked, don't wait the day: it still works until this step is done.
+**To replace a shared password:** it must be the same in Vercel and GitHub, and different for live and previews. The order that keeps messages working, with `MESSAGES_SECRET_NEXT`, is in [the runbook](runbooks/messages-service.md#replace-the-shared-password).
 
 **To replace `CLOUDFLARE_DEPLOY_TOKEN`:** whoever has this token could read everyone's messages, so it's kept where only code on `main` can use it.
 
-1. In Cloudflare, open account **APOSDSU › Manage account › Account API tokens** and press **Create token**.
-2. Name it `app-messages-deploy`, for this account only, with one permission: **Workers: Admin** (older screens say **Workers Scripts: Edit**). No expiry.
-3. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**.
-4. Run the workflow `messages` with **deploy** to check, then delete the old token.
+1. Make a new one, as in `docs/setup-accounts.md`, section 12, step 3.
+2. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**, and in **messages-restore** if that's there with the same key.
+3. Run the workflow `messages` with **deploy** to check, then delete the old token.
 
 **Still to come, `CLOUDFLARE_ANALYTICS_TOKEN`:** a token that can only read how much of Cloudflare's free plan is used, with one permission, **Account Analytics: Read**, for account **APOSDSU**. It goes in Vercel's Production. The daily check uses it with `R2_ACCOUNT_ID`. Without it messages work the same, and the System page says it can't read Cloudflare's numbers yet.
 
