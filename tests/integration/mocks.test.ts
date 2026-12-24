@@ -388,7 +388,7 @@ describe("QStash", () => {
   });
 });
 
-it("refuses Drive and Google's calendar addresses, and never calls the real ones", async () => {
+it("refuses Drive, asks the mock whether a calendar is public, and never calls the real ones", async () => {
   const outside = vi.fn(async () => Response.json({}));
   vi.stubGlobal("fetch", outside);
   expect(await readDriveFile("made-up-file", { key: "k" })).toBe("unavailable");
@@ -397,13 +397,13 @@ it("refuses Drive and Google's calendar addresses, and never calls the real ones
   const session =
     "https://www.googleapis.com/upload/drive/v3/files?upload_id=1";
   expect(await giveUpUpload(t.db, new URL(session))).toBe("google-unavailable");
-  expect(await isPublicCalendar("made-up@example.test")).toBeNull();
+  expect(await isPublicCalendar("made-up@example.test")).toBe(false);
   expect(outside).not.toHaveBeenCalled();
 });
 
 it("refuses a service that has no mock, and never calls the real one", async () => {
   await expect(
-    mocks.fetch("https://www.googleapis.com/calendar/v3/calendars"),
+    mocks.fetch("https://www.googleapis.com/drive/v3/files"),
   ).rejects.toThrow("There's no mock for www.googleapis.com");
 });
 
@@ -459,7 +459,6 @@ describe("where they're on", () => {
   it("won't start on a computer with a real key that no mock takes the place of", async () => {
     const computer = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
     for (const key of [
-      "GOOGLE_MEMBERS_CLIENT_SECRET",
       "GOOGLE_API_KEY",
       "GITHUB_APP_PRIVATE_KEY",
       "VAPID_PRIVATE_KEY",

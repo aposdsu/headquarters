@@ -5,7 +5,15 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { FAILURES, type ServiceName } from "@/server/mocks/failures";
 import { loadMocks } from "@/server/mocks/load";
-import { connectSending, deliverNow, runDaily, setAnswer } from "./actions";
+import { ChapterCalendars } from "./chapter-calendars";
+import {
+  connectSending,
+  deleteCopy,
+  deliverNow,
+  endAccess,
+  runDaily,
+  setAnswer,
+} from "./actions";
 
 // The mocks of outside services, for trying HQ without any account: the emails
 // it sent, the calls it booked, and what each service answers next. Only where
@@ -20,10 +28,12 @@ export default async function MocksPage() {
   if (!mocks) notFound();
   // Nothing runs on a timer, so opening this page is what sends late messages.
   await mocks.qstash.deliverDue();
-  const [emails, isConnected, messages] = await Promise.all([
+  const [emails, isConnected, messages, connected, copies] = await Promise.all([
     mocks.gmail.inbox(),
     mocks.gmail.isConnected(),
     mocks.qstash.messages(),
+    mocks.googleSignIn.connected(),
+    mocks.membersCalendars.copies(),
   ]);
   const at = (time: Date) => time.toISOString().slice(0, 19).replace("T", " ");
   return (
@@ -57,6 +67,76 @@ export default async function MocksPage() {
             </li>
           ))}
         </ul>
+      </Service>
+      <Service
+        service="google-sign-in"
+        name="Google sign-in"
+        set={await mocks.failure("google-sign-in")}
+      >
+        <h3 className="font-semibold">Accounts that gave HQ access</h3>
+        {connected.length === 0 && <p>None yet.</p>}
+        <ul className="flex flex-col gap-2">
+          {connected.map(({ project, email, scopes }) => (
+            <li
+              key={`${project} ${email}`}
+              className="flex flex-wrap items-center gap-3"
+            >
+              <span>
+                {email}, {PROJECT[project]}:{" "}
+                {scopes.map((s) => s.slice(s.lastIndexOf("/") + 1)).join(", ")}
+              </span>
+              <form action={endAccess}>
+                <input type="hidden" name="project" value={project} />
+                <input type="hidden" name="email" value={email} />
+                <Button
+                  type="submit"
+                  size="small"
+                  aria-label={`End access for ${email}, ${PROJECT[project]}`}
+                >
+                  End access
+                </Button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      </Service>
+      <Service
+        service="members-calendars"
+        name="Members' own calendars"
+        set={await mocks.failure("members-calendars")}
+      >
+        <h3 className="font-semibold">Events HQ added</h3>
+        {copies.length === 0 && <p>None yet.</p>}
+        <ul className="flex flex-col gap-2">
+          {copies.map((copy) => (
+            <li key={copy.id} className="flex flex-wrap items-center gap-3">
+              <span>
+                {copy.title}, {at(new Date(copy.start))} UTC, in {copy.calendar}{" "}
+                of {copy.email}
+                {copy.deleted && ", deleted"}
+              </span>
+              {!copy.deleted && (
+                <form action={deleteCopy}>
+                  <input type="hidden" name="id" value={copy.id} />
+                  <Button
+                    type="submit"
+                    size="small"
+                    aria-label={`Delete ${copy.title} from ${copy.email}`}
+                  >
+                    Delete it there
+                  </Button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Service>
+      <Service
+        service="chapter-calendars"
+        name="The chapter's calendars"
+        set={await mocks.failure("chapter-calendars")}
+      >
+        <ChapterCalendars mock={mocks.chapterCalendars} at={at} />
       </Service>
       <Service
         service="qstash"
@@ -96,6 +176,8 @@ export default async function MocksPage() {
     </main>
   );
 }
+
+const PROJECT = { internal: "one of HQ's own", members: "a member's" };
 
 const FOR = {
   always: "Every call until changed",

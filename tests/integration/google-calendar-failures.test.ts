@@ -617,11 +617,12 @@ it("opens a calendar only once its events have their latest details", async () =
 it("doesn't open a calendar while an earlier write to it is still on its way", async () => {
   const board = await calendar("Board", onlyMe());
   await settle();
-  // Its first write there names no version for Google to check, so whenever it
-  // lands it replaces what's there.
-  const made = await createEvent(t.db, actor, input(board, "Draft title"));
-  if (!made.ok) throw new Error(JSON.stringify(made));
-  const { id } = made.data;
+  const id = await event(board);
+  await settle();
+  // Bringing a deleted copy back names no version for Google to check, so
+  // whenever that write lands it replaces what's there.
+  api.edit(googleId(id), { status: "cancelled" });
+  await edit(id, board, "Draft title");
   // Google takes this write and answers only much later.
   let landLater: Call["send"] | null = null;
   meddle = ({ method, path, body, send }) => {

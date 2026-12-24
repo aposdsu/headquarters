@@ -36,7 +36,7 @@ const example = (name: string) =>
   readFileSync(
     path.join(
       import.meta.dirname,
-      "../support/service-answers/calendar",
+      "../../server/mocks/answers/calendar",
       `${name}.json`,
     ),
     "utf8",

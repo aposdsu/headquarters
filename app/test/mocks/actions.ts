@@ -1,7 +1,9 @@
 "use server";
 
+import { addDays, addHours } from "date-fns";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
+import { now } from "@/server/clock";
 import {
   FAILURES,
   isServiceName,
@@ -37,6 +39,69 @@ export async function setAnswer(form: FormData) {
 
 export async function connectSending() {
   await (await mocksOrNotFound()).gmail.connect();
+  revalidatePath(PAGE);
+}
+
+/** The person ends HQ's access in their Google account. */
+export async function endAccess(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const project = String(form.get("project"));
+  if (project !== "internal" && project !== "members") notFound();
+  await mocks.googleSignIn.endAccess(project, String(form.get("email")));
+  revalidatePath(PAGE);
+}
+
+/** The person deletes an event HQ added, in their own calendar. */
+export async function deleteCopy(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  await mocks.membersCalendars.deleteCopy(String(form.get("id")));
+  revalidatePath(PAGE);
+}
+
+const ANSWERS = ["accepted", "declined", "tentative", "needsAction"] as const;
+
+/** A guest answers the chapter's invitation in their own calendar. */
+export async function answerAsGuest(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const answer = ANSWERS.find((one) => one === form.get("answer"));
+  if (!answer) notFound();
+  await mocks.chapterCalendars.answerAs({
+    calendarId: String(form.get("calendar")),
+    eventId: String(form.get("event")),
+    email: String(form.get("email")),
+    answer,
+  });
+  revalidatePath(PAGE);
+}
+
+/** Someone deletes one of HQ's calendars in Google, or stops HQ seeing it. */
+export async function changeCalendar(form: FormData) {
+  const { chapterCalendars } = await mocksOrNotFound();
+  const id = String(form.get("calendar"));
+  const change = form.get("change");
+  if (change === "delete") await chapterCalendars.deleteCalendar(id);
+  else await chapterCalendars.hideCalendar(id, change === "hide");
+  revalidatePath(PAGE);
+}
+
+/** The owner of a calendar that HQ only reads adds an event for tomorrow. */
+export async function addToOthers(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const start = addDays(now(), 1);
+  await mocks.chapterCalendars.addToOthers(String(form.get("calendar")), {
+    title: String(form.get("title")).trim() || "Made-up event",
+    start,
+    end: addHours(start, 1),
+  });
+  revalidatePath(PAGE);
+}
+
+export async function deleteFromOthers(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  await mocks.chapterCalendars.deleteFromOthers(
+    String(form.get("calendar")),
+    String(form.get("event")),
+  );
   revalidatePath(PAGE);
 }
 
