@@ -1,4 +1,4 @@
-import { and, eq, isNull, like, lt, min, or } from "drizzle-orm";
+import { and, eq, isNull, like, lt, min, or, sql } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { googleConnections, members, outbox } from "../db/schema.ts";
@@ -92,15 +92,28 @@ const heldBackBy = (accounts: GoogleAccount[]) =>
     ),
   );
 
+/** The emails a row still has to send: a batch has one for each person. */
+const emailsInRow = sql<number>`case
+  when jsonb_typeof(${outbox.payload}->'invitations') = 'array'
+    then jsonb_array_length(${outbox.payload}->'invitations') - cardinality(${outbox.doneSteps})
+  when jsonb_typeof(${outbox.payload}->'memberIds') = 'array'
+    then jsonb_array_length(${outbox.payload}->'memberIds')
+  else 1 end`;
+
 /**
- * Outbox rows that stopped because this account isn't connected, or is without
- * a permission they need.
+ * Emails or calendar changes that stopped because this account isn't
+ * connected, or is without a permission they need.
  */
 export async function countWaiting(
   db: Database,
   account: GoogleAccount,
 ): Promise<number> {
-  return db.$count(outbox, heldBackBy([account]));
+  if (account !== "sending") return db.$count(outbox, heldBackBy([account]));
+  const [row] = await db
+    .select({ emails: sql<number>`coalesce(sum(${emailsInRow}), 0)::int` })
+    .from(outbox)
+    .where(heldBackBy([account]));
+  return row!.emails;
 }
 
 /** When the oldest work held for any of these accounts was queued. */
@@ -240,7 +253,9 @@ export async function loadGoogleStatus(
           : undefined;
     // Counted for one that works, too: what was held while it couldn't be used
     // stays held until the next delivery.
-    const waiting = row ? await countWaiting(db, account) : 0;
+    // Email waits for a sending account that was never connected as well.
+    const waiting =
+      row || account === "sending" ? await countWaiting(db, account) : 0;
     return {
       account,
       address,

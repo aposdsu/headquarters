@@ -20,7 +20,9 @@ import {
   twoStepResetHeld,
 } from "../members/sign-in-guard.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
+import { lockMembers } from "../members/lock.ts";
 import { endSessions } from "../sessions.ts";
+import { forgetCodes } from "../sign-in-limits.ts";
 import { changeKey } from "../two-step-auth.ts";
 import { saveTwoStepSettings } from "../two-step.ts";
 import {
@@ -91,6 +93,8 @@ async function clearTwoStep(
   memberId: string,
   byMemberId: string | null,
 ): Promise<Reset> {
+  // First, in the order email-change.ts gives.
+  await lockMembers(tx, [memberId], "no key update");
   const [member] = await tx
     .select({
       ...memberNameColumns,
@@ -120,8 +124,8 @@ async function clearTwoStep(
     .set({ twoFactorEnabled: false, twoStepResetAt: now() })
     .where(eq(accounts.id, accountId));
   await cancelEmailChange(tx, memberId);
-  // Better Auth keeps remembered devices and sign-ins waiting for their code
-  // here, as well as things a reset leaves alone, such as password links.
+  // Better Auth keeps remembered devices here, as well as things a reset
+  // leaves alone, such as password links.
   await tx
     .delete(verifications)
     .where(
@@ -129,14 +133,12 @@ async function clearTwoStep(
         eq(verifications.identifier, changeKey(accountId)),
         and(
           eq(verifications.value, accountId),
-          or(
-            like(verifications.identifier, "trust-device-%"),
-            like(verifications.identifier, "2fa-%"),
-          ),
+          like(verifications.identifier, "trust-device-%"),
         ),
       ),
     );
   await endSessions(tx, accountId);
+  await forgetCodes(tx, accountId);
   await queueTwoStepResetEmail(tx, {
     memberId,
     byMemberId,

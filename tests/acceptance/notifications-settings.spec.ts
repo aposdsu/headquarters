@@ -240,7 +240,7 @@ test("Confirm This week's events is the last row of Events, email only and on to
 
   await expect(
     page.getByText(
-      "Every Sunday at 6:00 PM, the events you can sign up for in the coming week.",
+      "Every Sunday at 6:00 PM, your events in the coming week and others you can sign up for.",
     ),
   ).toBeVisible();
   await expect(weeklyEmail(page)).toBeChecked();

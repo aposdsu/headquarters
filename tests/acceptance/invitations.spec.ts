@@ -10,8 +10,10 @@ import {
 } from "../../server/invitations.ts";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { resendInvitation } from "../../server/actions/invitations.ts";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { expect } from "../support/test";
+import { test } from "./sending-account-helpers";
 import {
   SEEDED,
   click,
@@ -35,6 +37,10 @@ import {
   markAccepted,
   markBounced,
   markExpired,
+  markSent,
+  holdFor,
+  invitationId,
+  keepGoingOut,
   memberRow,
   namesInOrder,
   openInvitations,
@@ -60,6 +66,7 @@ import { expectUnderlined } from "./link-underline-helpers";
 // helpers.ts) and looks only at them. Seeded data is never changed.
 
 needsDatabase();
+test.use({ everyTestNeedsEmail: true });
 
 async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
@@ -74,7 +81,7 @@ async function expectRefused(page: Page, path: string) {
   await expect(page.getByLabel("First name", { exact: true })).toHaveCount(0);
 }
 
-test("Confirm an officer invites a person from the Invite someone dialog, the toast says Invitation sent to the person's name, and their new row is first in the list, waiting, with today's date", async ({
+test("Confirm an officer invites a person from the Invite someone dialog, the toast says Invitation sent to the person's name, and their new row is first in the list, going out and due today, and waiting once it's sent", async ({
   context,
   page,
 }, testInfo) => {
@@ -102,12 +109,12 @@ test("Confirm an officer invites a person from the Invite someone dialog, the to
     "true",
   );
 
-  // Listed first, as waiting, with the day it was sent.
+  // Listed first, as going out, with the day it's due.
   const first = invitationRows(page).first();
   await expect(first).toContainText(`Liam Patel${t}`);
   await expect(first).toContainText(email);
-  await expect(first.getByText("Waiting", { exact: true })).toBeVisible();
-  await expect(first).toContainText(shortDate());
+  await expect(first.getByText("Going out", { exact: true })).toBeVisible();
+  await expect(first).toContainText(`Due ${shortDate()}`);
   await shot(page, testInfo, "invitation-sent");
 
   // The member record exists with the chosen account type.
@@ -115,9 +122,12 @@ test("Confirm an officer invites a person from the Invite someone dialog, the to
   expect(made, "a member record was made").toBeTruthy();
   expect(await typeOf(made!.id)).toEqual([type.id]);
 
-  // And it is still there after a reload.
+  // And once its email has gone it's waiting, with the day it went.
+  await markSent(made!.id);
   await page.reload();
-  await expect(invitationRow(page, `Liam Patel${t}`)).toBeVisible();
+  const sent = invitationRow(page, `Liam Patel${t}`);
+  await expect(sent.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(sent).toContainText(shortDate());
 });
 
 test("Confirm submitting the invite dialog empty shows each field's error under it and keeps the dialog open", async ({
@@ -304,7 +314,7 @@ test("Confirm the invitation list shows each invitation's state and when it was 
   await expect(invitationRow(page, bouncing.name)).toHaveCount(0);
 });
 
-test("Confirm Fix email on a bouncing row sends the invitation again to the corrected address, the bounce mark goes and the row is waiting", async ({
+test("Confirm Fix email on a bouncing row sends the invitation again to the corrected address, the bounce mark goes and the row is going out", async ({
   context,
   page,
 }, testInfo) => {
@@ -342,7 +352,7 @@ test("Confirm Fix email on a bouncing row sends the invitation again to the corr
   await expect(dialog).toBeHidden();
   const after = invitationRow(page, grace.name);
   await expect(after).toContainText(fixed);
-  await expect(after.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(after.getByText("Going out", { exact: true })).toBeVisible();
   await expect(after.getByText("Email bounces", { exact: true })).toHaveCount(
     0,
   );
@@ -423,7 +433,7 @@ test("Confirm resending a waiting invitation from its menu and an expired one fr
   // stays while the pointer rests on it, as it may after the menu, so move off.
   await page.mouse.move(0, 0);
   await expect(page.getByText(toast)).toHaveCount(0, { timeout: 15_000 });
-  // An expired one has Resend, and is waiting again afterwards.
+  // An expired one has Resend, and is going out again afterwards.
   await click(
     invitationRow(page, expired.name).getByRole("button", {
       name: "Resend",
@@ -433,11 +443,178 @@ test("Confirm resending a waiting invitation from its menu and an expired one fr
   await expect(page.getByText(toast)).toBeVisible();
   await page.reload();
   await expect(
-    invitationRow(page, expired.name).getByText("Waiting", { exact: true }),
+    invitationRow(page, expired.name).getByText("Going out", { exact: true }),
   ).toBeVisible();
   await expect(
     invitationRow(page, expired.name).getByText("Expired", { exact: true }),
   ).toHaveCount(0);
+});
+
+for (const { when, days } of [
+  { when: "before its day", days: 10 },
+  { when: "from its day until it's sent", days: 0 },
+]) {
+  test(`Confirm an invitation that's going out reads so ${when}, with no Resend and only Change email in its menu`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const t = tag();
+    const type = await makeAccountType(`Invitee${t}`);
+    const officer = await makeInviter(`Inviter${t}`);
+    const person = await seedInvitation(officer, {
+      lastName: `Going${t}`,
+      typeId: type.id,
+      goingOut: true,
+    });
+    if (days > 0) await holdFor(person.memberId, days);
+    // One held for a coming day is counted by the admins' warning, so it goes.
+    const drop = () =>
+      getDb().$client.query("delete from invitations where member_id = $1", [
+        person.memberId,
+      ]);
+    try {
+      const day = shortDate(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+
+      await signIn(context, officer.email);
+      await openInvitations(page);
+      const row = invitationRow(page, person.name);
+      await expect(row.getByText("Going out", { exact: true })).toBeVisible();
+      if (isPhone(page)) {
+        await expect(row).toContainText(
+          days > 0 ? `Goes out ${day}` : `Due ${day} · goes out by itself`,
+        );
+      } else {
+        // The table's Sent and Expires columns.
+        await expect(
+          row.getByRole("cell", {
+            name: days > 0 ? `Goes out ${day}` : `Due ${day}`,
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          row.getByRole("cell", { name: "—", exact: true }),
+        ).toBeVisible();
+      }
+      await expect(row).not.toContainText(/Sent|expires/);
+      await shot(page, testInfo, `going-out-${days > 0 ? "held" : "due"}`);
+
+      // Its "…" is the only button, and offers no Resend.
+      await expect(row.getByRole("button")).toHaveCount(1);
+      await click(row.getByRole("button", { name: `More for ${person.name}` }));
+      await expect(page.getByRole("menuitem")).toHaveText(["Change email"]);
+      // Closed, so the check after the test reads the page and not behind a menu.
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    } finally {
+      if (days > 0) await drop();
+    }
+  });
+}
+
+test("Confirm Resend pressed on a page opened before the invitation was going out again sends nothing and says it goes by itself", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const type = await makeAccountType(`Invitee${t}`);
+  const officer = await makeInviter(`Inviter${t}`);
+  const person = await seedInvitation(officer, {
+    lastName: `Stale${t}`,
+    typeId: type.id,
+  });
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  const row = invitationRow(page, person.name);
+  await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
+
+  // Someone else sends it again, and it hasn't gone yet.
+  const id = await invitationId(person.memberId);
+  const again = await resendInvitation(
+    getDb(),
+    { memberId: officer.id },
+    { invitationId: id },
+  );
+  expect(again).toMatchObject({ ok: true });
+  await keepGoingOut(person.memberId);
+  const queued = async () =>
+    (
+      await getDb().$client.query(
+        "select 1 from outbox where payload::text like '%' || $1 || '%'",
+        [id],
+      )
+    ).rows.length;
+  const before = await queued();
+
+  await click(row.getByRole("button", { name: `More for ${person.name}` }));
+  await click(page.getByRole("menuitem", { name: "Resend invitation" }));
+  await expect(
+    page.getByText("It hasn't gone out yet. It goes by itself."),
+  ).toBeVisible();
+  expect(await queued()).toBe(before);
+});
+
+const RESEND_LIMIT =
+  "Today's limit for resending this invitation is reached. Try again tomorrow.";
+
+/** Every resend this invitation has for today is used. */
+async function useUpResends(memberId: string) {
+  await getDb().$client.query(
+    `insert into rate_limit (id, key, count, last_request)
+     values (gen_random_uuid()::text, $1, 5, $2)`,
+    [`invitation-resend|${await invitationId(memberId)}`, Date.now()],
+  );
+}
+
+test("Confirm with the day's resends used up, Resend says to try again tomorrow, and Change email says so only for the same address", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Invitee${t}`);
+  const officer = await makeInviter(`Inviter${t}`);
+  const person = await seedInvitation(officer, {
+    lastName: `Often${t}`,
+    typeId: type.id,
+  });
+  await useUpResends(person.memberId);
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  const row = invitationRow(page, person.name);
+  const menu = row.getByRole("button", { name: `More for ${person.name}` });
+
+  await click(menu);
+  await click(page.getByRole("menuitem", { name: "Resend invitation" }));
+  await expect(page.getByText(RESEND_LIMIT)).toBeVisible();
+  await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
+  await shot(page, testInfo, "resend-limit");
+
+  await click(menu);
+  await click(page.getByRole("menuitem", { name: "Change email" }));
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByLabel("Email", { exact: true });
+  const send = dialog.getByRole("button", { name: "Send invitation" });
+  const said = dialog.getByText(RESEND_LIMIT);
+  const fixed = `often-fixed-${t}@example.test`;
+  await expect(field).toHaveValue(person.email);
+  await click(send);
+  await expect(said).toBeVisible();
+  await expect(send).toBeDisabled();
+  await shot(page, testInfo, "change-email-limit");
+
+  await field.fill(fixed);
+  await expect(said).toHaveCount(0);
+  await expect(send).toBeEnabled();
+  await field.fill(person.email);
+  await click(send);
+  await expect(said).toBeVisible();
+  await expect(send).toBeDisabled();
+
+  await field.fill(fixed);
+  await click(send);
+  await expect(page.getByText(`Invitation sent to ${fixed}.`)).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText(fixed);
+  expect((await memberRow(fixed))[0]?.id).toBe(person.memberId);
 });
 
 test("Confirm the menu's Membership entry leads an officer who can invite to the invitation list, and a member without that permission has no entry and is refused the page", async ({
@@ -506,7 +683,7 @@ test("Confirm the Invitations table scrolls inside its box, never the whole page
   await shot(page, testInfo, "invitations-table");
 });
 
-test("Confirm an invitation that couldn't go out is labelled Not sent, is found by the Not sent filter, and Resend puts it back to Waiting", async ({
+test("Confirm an invitation that couldn't go out is labelled Not sent, is found by the Not sent filter, and Resend puts it back to Going out", async ({
   context,
   page,
 }, testInfo) => {
@@ -570,7 +747,7 @@ test("Confirm an invitation that couldn't go out is labelled Not sent, is found 
   ).toBeVisible();
   await expect(row).toHaveCount(0);
   await showOnly(page, /^All/);
-  await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(row.getByText("Going out", { exact: true })).toBeVisible();
 });
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -632,7 +809,8 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
   // Someone who may see removed members is told when that was why.
   await grantOnly(officer.id, "remove-members");
   const due = new Date(Date.now() - 2 * DAY);
-  const longAgo = new Date(Date.now() - 10 * DAY);
+  // Over the 30 days HQ goes on trying to send one.
+  const longAgo = new Date(Date.now() - 40 * DAY);
 
   const removed = await invitationDue(officer, `Removed${t}`, due);
   await change(removed.id, { removedAt: new Date() });
@@ -649,8 +827,8 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
   await nameless.send();
   await change(nameless.id, { email: nameless.email });
 
-  const ranOut = await invitationDue(officer, `Late${t}`, longAgo);
-  await ranOut.send();
+  const tooLate = await invitationDue(officer, `Late${t}`, longAgo);
+  await tooLate.send();
 
   // It went out, then an officer with invitations switched off corrected the
   // address.
@@ -689,7 +867,10 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
     ],
     [bouncing, `Not sent ${shortDate(due)}. Their email was bouncing.`],
     [nameless, `Not sent ${shortDate(due)}. They had no email that day.`],
-    [ranOut, `Not sent ${shortDate(longAgo)}. Their link had run out.`],
+    [
+      tooLate,
+      `Not sent ${shortDate(longAgo)}. HQ stopped trying after 30 days.`,
+    ],
     [moved, "Their email was changed, so the old invitation stopped."],
     [unknown, `Not sent ${shortDate(due)}.`],
   ] as const) {

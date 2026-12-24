@@ -3,8 +3,10 @@ import {
   APIError,
   createAuthEndpoint,
   createAuthMiddleware,
+  getAuthoritativeSessionFromCtx,
   getSessionFromCtx,
   sensitiveSessionMiddleware,
+  isAPIError,
 } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
 import {
@@ -46,7 +48,7 @@ const STEP_SECONDS = 10 * 60;
 const notFound = () => new APIError("NOT_FOUND");
 
 /** The account a sign-in waiting for its code belongs to, from its cookie. */
-async function waitingAccount(ctx: HookContext): Promise<string | null> {
+export async function waitingAccount(ctx: HookContext): Promise<string | null> {
   const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
   const identifier = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
   if (!identifier) return null;
@@ -56,9 +58,21 @@ async function waitingAccount(ctx: HookContext): Promise<string | null> {
   return waiting.value;
 }
 
-/** Whoever is asking: the signed-in account, or one signing in. */
-async function askingAccount(ctx: HookContext): Promise<string | null> {
-  const session = await getSessionFromCtx(ctx);
+/** Whether this is Google sending someone back, signed in or connected. */
+export const backFromGoogle = (ctx: {
+  path?: string;
+  params?: Record<string, string | undefined>;
+}) =>
+  ctx.path === `/callback/${SIGN_IN_PROVIDER}` ||
+  (ctx.path === "/callback/:id" && ctx.params?.id === SIGN_IN_PROVIDER);
+
+/**
+ * Whoever is asking: the signed-in account, or one signing in. Read from the
+ * database, as Better Auth does for a code: the browser's own copy of a session
+ * is trusted for a few minutes after it ends, and could be another account's.
+ */
+export async function askingAccount(ctx: HookContext): Promise<string | null> {
+  const session = await getAuthoritativeSessionFromCtx(ctx);
   return session?.user.id ?? (await waitingAccount(ctx));
 }
 
@@ -90,9 +104,10 @@ async function mayUseTwoStep(db: Database, ctx: HookContext) {
     case "/two-factor/send-otp":
     case "/two-factor/verify-otp": {
       const id = await askingAccount(ctx);
-      const rule = id && (await twoStepRule(db, id));
-      if (!id || !rule || !(await mayEmailCodes(db, id, rule)))
-        throw notFound();
+      // Better Auth answers that the sign-in ran out.
+      if (!id) return;
+      const rule = await twoStepRule(db, id);
+      if (!rule || !(await mayEmailCodes(db, id, rule))) throw notFound();
       return;
     }
     case "/two-factor/generate-backup-codes": {
@@ -154,7 +169,7 @@ export async function twoStepAfterPassword(db: Database, ctx: HookContext) {
 const isPlainAnswer = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
   value !== null &&
-  !(value instanceof APIError) &&
+  !isAPIError(value) &&
   !(value instanceof Response);
 
 /**
@@ -199,10 +214,9 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
   );
   // Where Google's sign-in was going, kept for after the code.
   const returned = ctx.context.returned;
-  const location =
-    returned instanceof APIError
-      ? new Headers(returned.headers).get("location")
-      : null;
+  const location = isAPIError(returned)
+    ? new Headers(returned.headers).get("location")
+    : null;
   const url = location ? new URL(location, ctx.context.baseURL) : null;
   const next = localPath(url ? url.pathname + url.search : null);
   throw ctx.redirect(
@@ -215,6 +229,28 @@ function newBackupCodes() {
     const code = generateRandomString(10, "a-z", "0-9", "A-Z");
     return `${code.slice(0, 5)}-${code.slice(5)}`;
   });
+}
+
+/** Whether an account has backup codes left. */
+async function hasBackupCodes(
+  db: Database,
+  accountId: string,
+  key: HookContext["context"]["secretConfig"],
+): Promise<boolean> {
+  const [row] = await db
+    .select({ sealed: twoFactors.backupCodes })
+    .from(twoFactors)
+    .where(eq(twoFactors.userId, accountId));
+  if (!row) return false;
+  try {
+    const codes: unknown = JSON.parse(
+      await symmetricDecrypt({ key, data: row.sealed }),
+    );
+    return Array.isArray(codes) && codes.length > 0;
+  } catch {
+    // None that can't be read would be taken, either.
+    return false;
+  }
 }
 
 /** A sign-in's session is fresh enough to set up without the password again. */
@@ -236,8 +272,8 @@ export function hqTwoStep(db: Database) {
     endpoints: {
       /**
        * What the code step offers a sign-in waiting for it: the
-       * authenticator app (when one is set up), emailed codes (when allowed)
-       * and where they go, masked.
+       * authenticator app (when one is set up), backup codes (while some are
+       * left), emailed codes (when allowed) and where they go, masked.
        */
       twoStepChallenge: createAuthEndpoint(
         "/two-step/challenge",
@@ -248,6 +284,7 @@ export function hqTwoStep(db: Database) {
           if (!id || !rule) throw new APIError("UNAUTHORIZED");
           return ctx.json({
             app: await hasAuthenticatorApp(db, id),
+            backup: await hasBackupCodes(db, id, secretKey(ctx)),
             email: await mayEmailCodes(db, id, rule),
             to: maskEmail(rule.address),
           });
@@ -421,10 +458,7 @@ export function hqTwoStep(db: Database) {
     hooks: {
       after: [
         {
-          matcher: (ctx) =>
-            ctx.path === `/callback/${SIGN_IN_PROVIDER}` ||
-            (ctx.path === "/callback/:id" &&
-              ctx.params?.id === SIGN_IN_PROVIDER),
+          matcher: backFromGoogle,
           handler: createAuthMiddleware((ctx) => askAfterGoogle(db, ctx)),
         },
       ],

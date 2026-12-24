@@ -1,7 +1,14 @@
 "use client";
 
-import { useState, type RefObject } from "react";
-import { mergeRows, type KeptRows } from "@/lib/kept-rows";
+import { useEffect, useState, type RefObject } from "react";
+import {
+  baseNow,
+  mergeRows,
+  savedHere,
+  type KeptRows,
+  type RowsBase,
+} from "@/lib/kept-rows";
+import { scopeOf, setStart } from "./fields";
 import { useKeptControl } from "./use-kept-control";
 
 /**
@@ -21,17 +28,29 @@ export function useKeptRows<T extends { key: string; id?: string }>(
   }: {
     label: string;
     rows: T[];
-    /** The rows as saved when the form opened, each with a key that never changes; none for something new. */
+    /** The rows as they're saved, each with a key that never changes; none for something new. */
     saved: T[];
     /** What the list has only one of, such as a size; "" while it isn't filled in. */
     nameOf: (row: T) => string;
     onRestore: (rows: T[]) => void;
   },
 ) {
-  const [opened] = useState(saved);
+  // The saved rows these were changed from: the ones it opened with, then the
+  // ones this form saved itself, or what's saved now once the list shows that.
+  const [base, setBase] = useState<RowsBase<T>>({ from: saved, behind: null });
+  const now = baseNow(base, rows, saved);
+  if (now !== base) setBase(now);
+  const { from } = now;
   useKeptControl(ref, {
     label,
-    get: (): KeptRows<T> => ({ rows, saved: opened }),
-    set: (kept) => onRestore(mergeRows(kept as KeptRows<T>, opened, nameOf)),
+    get: (): KeptRows<T> => ({ rows, saved: from }),
+    set: (kept) => onRestore(mergeRows(kept as KeptRows<T>, from, nameOf)),
+    onSaved: (sent) => setBase(savedHere((sent as KeptRows<T>).rows, saved)),
   });
+  const [opened] = useState(from);
+  useEffect(() => {
+    if (from === opened) return;
+    const scope = ref.current && scopeOf(ref.current);
+    if (scope) setStart(scope, label, { rows: from, saved: from });
+  }, [ref, label, from, opened]);
 }

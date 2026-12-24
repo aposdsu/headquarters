@@ -2,6 +2,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import { RadioGroup } from "radix-ui";
+import { tapArea } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { FieldControlProps } from "./field";
 
@@ -43,7 +44,8 @@ export function IconSegmentedControl<V extends string>({
           aria-label={name}
           title={name}
           className={cn(
-            "flex h-10 w-11 items-center justify-center rounded-md border border-transparent text-fg-muted focus-visible:-outline-offset-2 lg:h-8 lg:w-9",
+            "relative flex h-9 w-11 items-center justify-center rounded-md border border-transparent text-fg-muted focus-visible:-outline-offset-2 md:h-10 lg:h-8 lg:w-9",
+            tapArea,
             "data-[state=checked]:border-border-field data-[state=checked]:bg-canvas dark:data-[state=checked]:border-fg-muted",
           )}
         >
@@ -121,8 +123,7 @@ export function SegmentedControl<V extends string>({
               // With larger text the words may not fit side by side: a segment
               // keeps its own width, and the next goes under it.
               "@max-[15.5rem]:h-auto @max-[15.5rem]:min-h-9 @max-[15.5rem]:min-w-fit @max-[15.5rem]:md:min-h-10 @max-[15.5rem]:lg:min-h-8",
-              // A 44px tap area on phones around the 36px segment.
-              "max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1",
+              tapArea,
               "data-[state=checked]:border-border-field data-[state=checked]:font-semibold dark:data-[state=checked]:border-fg-muted",
               o.tone ? TONE[o.tone] : "data-[state=checked]:bg-canvas",
             )}

@@ -72,7 +72,7 @@ export function FinishSetup({
         variant={ready ? "primary" : "default"}
         disabled={!ready}
         onClick={() => toggle(true)}
-        className="max-lg:h-11 max-lg:font-semibold max-md:flex-1 lg:w-full"
+        className="max-lg:h-11 max-lg:font-semibold max-md:flex-1 md:max-lg:h-11 lg:w-full"
       >
         Finish setup
       </Button>

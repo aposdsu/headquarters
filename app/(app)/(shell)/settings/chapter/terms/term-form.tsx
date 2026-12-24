@@ -108,6 +108,7 @@ function OpenTermForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: fields,
+    showsSaved: !!term,
     saving,
   });
   const { keep, showLatest, leave, refused: notSaved } = useKeptPage();

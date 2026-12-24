@@ -7,6 +7,7 @@ import {
   requirementTargets,
   requirementTerms,
 } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
@@ -361,7 +362,8 @@ test("Confirm deleting a requirement first says what will change, its calendar's
     .getByRole("dialog", { name: `Delete ${name}?` })
     .or(page.getByRole("alertdialog", { name: `Delete ${name}?` }));
   await expect(dialog).toBeVisible();
-  const calendarGoes = `The ${name} calendar is removed from Google Calendar`;
+  // With Google calendars switched off the calendar was never made in Google.
+  const calendarGoes = `The ${name} calendar is removed${switchOn("google-calendars") ? " from Google Calendar" : ""}`;
   await expect(dialog.getByRole("listitem")).toHaveText([
     "Nobody has credit for it yet.",
     calendarGoes,

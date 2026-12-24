@@ -12,7 +12,7 @@ import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Field, FieldError, fieldClass, fieldTap } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
@@ -486,32 +486,33 @@ function Form({
                       className="border-border-muted px-3 py-2 not-first:border-t"
                     >
                       <div className="flex items-center gap-2">
-                        <input
-                          id={`size-${i}`}
-                          aria-label="Size"
-                          value={r.size}
-                          maxLength={20}
-                          autoComplete="off"
-                          aria-describedby={
-                            i === 0 && errors.sizes ? "sizes-error" : undefined
-                          }
-                          {...wrong("size")}
-                          onChange={(e) =>
-                            edit(setRows)(
-                              rows.map((x) =>
-                                x.key === r.key
-                                  ? { ...x, size: e.target.value }
-                                  : x,
-                              ),
-                            )
-                          }
-                          className={cn(
-                            fieldClass(
+                        <label className={cn(fieldTap, "w-[120px]")}>
+                          <input
+                            id={`size-${i}`}
+                            aria-label="Size"
+                            value={r.size}
+                            maxLength={20}
+                            autoComplete="off"
+                            aria-describedby={
+                              i === 0 && errors.sizes
+                                ? "sizes-error"
+                                : undefined
+                            }
+                            {...wrong("size")}
+                            onChange={(e) =>
+                              edit(setRows)(
+                                rows.map((x) =>
+                                  x.key === r.key
+                                    ? { ...x, size: e.target.value }
+                                    : x,
+                                ),
+                              )
+                            }
+                            className={fieldClass(
                               error?.at === "size" ? error.message : undefined,
-                            ),
-                            "w-[120px]",
-                          )}
-                        />
+                            )}
+                          />
+                        </label>
                         <MoneyInput
                           id={`price-${i}`}
                           {...wrong("price")}

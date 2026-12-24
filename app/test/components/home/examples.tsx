@@ -19,6 +19,7 @@ const event = (over: Partial<HomeEvent>): HomeEvent => ({
   attendanceLimit: 20,
   credit: "Fellowship 1",
   standing: null,
+  heldUntil: null,
   ...over,
 });
 

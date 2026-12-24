@@ -7,7 +7,6 @@ import {
   IdCard,
   KeyRound,
   ListFilter,
-  Search,
   Users,
   X,
 } from "lucide-react";
@@ -36,6 +35,7 @@ import {
 import { fieldClass, wrapsValue } from "@/components/ui/field";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { showOption } from "@/lib/show-option";
 import { cn } from "@/lib/utils";
 
@@ -384,42 +384,36 @@ export function MemberSearch({
 
   return (
     <div className={cn(floating ? "relative" : "flex min-h-0 flex-1 flex-col")}>
-      <div className="relative">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          ref={field}
-          type="text"
-          role="combobox"
-          aria-label={label}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          aria-expanded={Boolean(open)}
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={
-            open && shown[active] ? optionId(active) : undefined
-          }
-          autoComplete="off"
-          autoFocus={autoFocus}
-          placeholder={placeholder}
-          value={search}
-          onChange={(e) => {
-            const typed = e.target.value;
-            setSearch(onOpen?.(typed) ? "" : typed);
-            setActive(0);
-            list.current?.scrollTo({ top: 0 });
-          }}
-          onKeyDown={key}
-          // Only when focus goes to something else here: another window, or a
-          // phone's keyboard being hidden, takes it from the field too.
-          onBlur={(e) => floating && e.relatedTarget && onClose?.()}
-          {...(floating && open && ESCAPE_CLOSES_LIST)}
-          className={cn(fieldClass(error), "pl-9")}
-        />
-      </div>
+      <SearchField
+        label={label}
+        error={error}
+        ref={field}
+        type="text"
+        role="combobox"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        aria-expanded={Boolean(open)}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={
+          open && shown[active] ? optionId(active) : undefined
+        }
+        autoComplete="off"
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        value={search}
+        onChange={(e) => {
+          const typed = e.target.value;
+          setSearch(onOpen?.(typed) ? "" : typed);
+          setActive(0);
+          list.current?.scrollTo({ top: 0 });
+        }}
+        onKeyDown={key}
+        // Only when focus goes to something else here: another window, or a
+        // phone's keyboard being hidden, takes it from the field too.
+        onBlur={(e) => floating && e.relatedTarget && onClose?.()}
+        {...(floating && open && ESCAPE_CLOSES_LIST)}
+      />
       {results}
     </div>
   );

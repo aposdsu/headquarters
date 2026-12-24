@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { parse } from "date-fns";
 import { eq, inArray } from "drizzle-orm";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
 import { expect as quick } from "../support/test";
@@ -45,8 +46,10 @@ import {
   makeMember,
 } from "./roster-helpers";
 import { officer } from "./closing-helpers";
+import { pickDate as chooseDay } from "./announcements-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
+import { loseAnswer } from "./lost-answer-helpers";
 import { pickAudience } from "./audience-picker-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
@@ -81,6 +84,15 @@ import { seedGroups } from "../../server/db/seed.ts";
 //   and "Done" and "Cancel".
 
 needsDatabase();
+
+// These run at one width, the phone's, since that's what most members use: what
+// they check is saved, counted, shown or refused the same on any screen. Where
+// one presses something drawn differently on a wider screen, it names the case
+// that presses it at both.
+const SAME_AT_ANY_WIDTH = "What this checks is the same at every width.";
+// For a case that opens its own windows, so has no page to ask.
+const isWide = (viewport: { width: number } | null) =>
+  (viewport?.width ?? 0) >= 768;
 
 const tag = () => randomUUID().slice(0, 6);
 const MAIN = (page: Page) => page.getByRole("main");
@@ -265,7 +277,7 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   expect(detailsY).toBeGreaterThan(0);
 });
 
-test("Confirm the time line keeps the event's length, takes typed times, hides times for All day and refuses an end before the start", async ({
+test("Confirm the time line keeps the event's length, takes typed times, hides times for All day, refuses an end before the start and writes a date's year only when it isn't this year", async ({
   context,
   page,
 }, testInfo) => {
@@ -328,6 +340,27 @@ test("Confirm the time line keeps the event's length, takes typed times, hides t
   await expect(page.getByLabel("End time")).toBeHidden();
   await expect(page.getByLabel("Start date")).toBeVisible();
   await expect(page.getByLabel("End date")).toBeVisible();
+
+  // "This year" is the chapter's, whatever the computer running this says.
+  const { timeZone } = await getChapterSettings(getDb());
+  const [year, month, day] = chapterToday(timeZone).split("-").map(Number);
+  const startDate = page.getByLabel("Start date");
+  /** A day picked, and how it reads. Noon UTC, so no zone moves it. */
+  const choose = async (y: number, m: number, d: number) => {
+    const date = new Date(Date.UTC(y, m, d, 12));
+    await chooseDay(page, startDate, date);
+    return formatChapterTime(date, "UTC", "EEE, MMM d");
+  };
+
+  const later = await choose(year! + 1, 0, 15);
+  await expect(startDate).toContainText(`${later}, ${year! + 1}`);
+  await expect(startDate).toHaveAccessibleName(
+    `Start date, ${later}, ${year! + 1}`,
+  );
+
+  const thisYear = await choose(year!, month! - 1, day!);
+  await expect(startDate).toHaveAccessibleName(`Start date, ${thisYear}`);
+  await expect(startDate).not.toContainText(String(year));
 });
 
 test("Confirm credit rows are added and removed, a main requirement is needed, and empty rows say what to fix", async ({
@@ -546,6 +579,7 @@ test("Confirm a member who can't edit any calendar has no New event button and t
   context,
   page,
 }) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.plain);
   await page.goto("/events");
   await expect(control(page, "New event")).toHaveCount(0);
@@ -673,7 +707,9 @@ test("Confirm a member who cancels stays on the list marked cancelled, and the p
 
 test("Confirm when sign-ups have locked the page says so and offers no way to sign up or cancel, and before they open it says when they open", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const locked = await makeSignUpEvent({ signUpsLock: "2020-01-01T09:00" });
   const notOpen = await makeSignUpEvent({ signUpsOpen: "2031-03-01T09:00" });
   const { context, page } = await asNewMember(browser, {
@@ -701,7 +737,7 @@ test("Confirm when sign-ups have locked the page says so and offers no way to si
   }
 });
 
-test("Confirm a member who is signed up sees the status and Cancel sign-up together in the action box or bar, and a locked event shows Sign-ups are locked there the same way", async ({
+test("Confirm a member who is signed up sees the status and Cancel sign-up together in the action box or bar, and once sign-ups lock reads that in the action box on desktop and in the spots fact on phones", async ({
   browser,
 }, testInfo) => {
   const ev = await makeSignUpEvent();
@@ -741,26 +777,68 @@ test("Confirm a member who is signed up sees the status and Cancel sign-up toget
     }
     await shot(page, testInfo, "signed-up-status");
 
+    // The one visible copy of the line: in the action box with the status on
+    // desktop, and in the spots fact, never the bar, on phones.
+    const spotsFact = page
+      .getByRole("listitem")
+      .filter({ hasText: "1 signed up" });
+    const expectLockedLine = async (words: string) => {
+      const line = page
+        .getByText(words, { exact: true })
+        .filter({ visible: true });
+      await expect(line).toHaveCount(1);
+      const inFact = spotsFact
+        .getByText(words, { exact: true })
+        .filter({ visible: true });
+      if (isPhone(page)) {
+        await expect(inFact).toHaveCount(1);
+        await expect(
+          page
+            .locator("[data-bottom-bar]")
+            .getByText(/Sign-ups are locked/)
+            .filter({ visible: true }),
+        ).toHaveCount(0);
+      } else {
+        await expect(inFact).toHaveCount(0);
+        await expect
+          .poll(() => sharedBoxHeight(status, line).catch(() => Infinity))
+          .toBeLessThan(260);
+      }
+    };
+
     await getDb()
       .update(events)
       .set({ signUpsLockAt: new Date(Date.now() - 60_000) })
       .where(eq(events.id, ev.id));
     await page.reload();
     await expect(status).toBeVisible();
-    await expect(
-      page
-        .getByText(
-          `Sign-ups are locked. If you can't come, tell Pat Organiser${ev.t}.`,
-        )
-        .filter({ visible: true })
-        .first(),
-    ).toBeVisible();
+    await expectLockedLine(
+      `Sign-ups are locked. If you can't come, tell Pat Organiser${ev.t}.`,
+    );
     for (const name of ["Cancel sign-up", "Edit note", "Sign up"]) {
       await expect(control(page, name).filter({ visible: true })).toHaveCount(
         0,
       );
     }
     await shot(page, testInfo, "signed-up-locked");
+
+    // The opening is moved past the lock, so sign-ups never will open, and the
+    // organiser leaves the chapter, so there is nobody to tell.
+    await getDb()
+      .update(events)
+      .set({ signUpsOpenAt: new Date(Date.now() + 24 * 60 * 60_000) })
+      .where(eq(events.id, ev.id));
+    await getDb()
+      .update(members)
+      .set({ removedAt: now() })
+      .where(eq(members.id, organiser.id));
+    await page.reload();
+    await expect(status).toBeVisible();
+    await expectLockedLine("Sign-ups are locked.");
+    await expect(page.getByText(/If you can't come, tell/)).toHaveCount(0);
+    await expect(
+      page.getByText(/Sign-ups open|Sign-ups aren't open yet/),
+    ).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -852,6 +930,7 @@ test("Confirm a member who isn't the organiser or a chair sees no copy buttons",
   context,
   page,
 }) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const ev = await makeSignUpEvent();
   await signIn(context, SEEDED.plain);
   await page.goto(`/events/${ev.id}`);
@@ -946,7 +1025,9 @@ async function openEdit(page: Page, id: string) {
 
 test("Confirm an event visible to one account type and one group doesn't appear for a member outside them, whose event page answers not found, while members inside see it", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const t = tag();
   const inType = await makeAccountType(`Insiders ${t}`);
   const outType = await makeAccountType(`Outsiders ${t}`);
@@ -1005,7 +1086,10 @@ test("Confirm an event visible to one account type and one group doesn't appear 
 
 test("Confirm an event only one account type can sign up for shows to another member without a way to sign up, and the server refuses them", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  // Sign up is pressed at both widths by the member who signs up with a note.
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const t = tag();
   const canType = await makeAccountType(`Joiners ${t}`);
   const watchType = await makeAccountType(`Watchers ${t}`);
@@ -1052,7 +1136,9 @@ test("Confirm an event only one account type can sign up for shows to another me
 
 test("Confirm an event open to the whole chapter is seen by any member", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const t = tag();
   const type = await makeAccountType(`Anyone ${t}`);
   const title = `Everyone welcome ${t}`;
@@ -1118,6 +1204,9 @@ test("Confirm choosing people for sign-up who can't see the event is an error on
   context,
   page,
 }, testInfo) => {
+  // The picker and Save changes are used at both widths by the organiser who
+  // chooses who can see and sign up.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const typeA = await makeAccountType(`Seers ${t}`);
@@ -1202,6 +1291,9 @@ test("Confirm saving an audience change nobody on the list is affected by opens 
   context,
   page,
 }) => {
+  // The picker and Save changes are used at both widths by the organiser who
+  // chooses who can see and sign up.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const type = await makeAccountType(`Quiet ${t}`);
@@ -1222,6 +1314,9 @@ test("Confirm saving an audience that holds a group removed after the form opene
   context,
   page,
 }, testInfo) => {
+  // The picker and Save changes are used at both widths by the organiser who
+  // chooses who can see and sign up.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const name = `Doomed group ${t}`;
@@ -1469,6 +1564,28 @@ test("Confirm Submit attendance shows to a member on an ended event's list, and 
 
     await page.goto(`/events/${over.id}`);
     await expect(control(page, "Submit attendance").first()).toBeVisible();
+    // Signing up has locked too. On phones and tablets the bar is kept for
+    // where they stand and what to do, and the spots fact says it's locked;
+    // on desktop the action box says it.
+    if (isPhone(page)) {
+      const bar = page.locator("[data-bottom-bar]");
+      await expect(
+        control(bar, "Submit attendance").filter({ visible: true }),
+      ).toBeVisible();
+      // A narrow phone drops the "You're".
+      await expect(
+        bar.getByText(/^(You're s|S)igned up$/).filter({ visible: true }),
+      ).toBeVisible();
+      await expect(
+        bar.getByText(/Sign-ups are locked/).filter({ visible: true }),
+      ).toHaveCount(0);
+    }
+    await expect(
+      page
+        .getByText(/Sign-ups are locked/)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
     await shot(page, testInfo, "submit-attendance-after-the-end");
 
     for (const ev of [upcoming, notMine, cancelled]) {
@@ -1485,7 +1602,11 @@ test("Confirm Submit attendance shows to a member on an ended event's list, and 
 
 test("Confirm sending attendance after the event closed says it was closed in the sheet, disables the button and saves nothing", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  // The sheet's Submit button is used at both widths by the member who submits
+  // a short summary.
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const ev = await makeEndedEvent();
   const { member, context, page } = await asNewMember(browser, {
     lastName: `TooLate${ev.t}`,
@@ -1518,7 +1639,9 @@ test("Confirm sending attendance after the event closed says it was closed in th
 
 test("Confirm a closed event shows Closed and no way to send or edit attendance", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const ev = await makeEndedEvent();
   const { member, context, page } = await asNewMember(browser, {
     lastName: `Shut${ev.t}`,
@@ -1580,7 +1703,9 @@ const newPeople = (t: string, count: number) =>
 
 test("Confirm an event with spots left shows how many are taken and lets a member sign up, and once it is full the page offers Join waiting list and no Sign up", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const ev = await makeSignUpEvent({ attendanceLimit: 2 });
   const [early] = await newPeople(ev.t, 1);
   await signUpAll(ev.id, [early!.id]);
@@ -1610,7 +1735,10 @@ test("Confirm an event with spots left shows how many are taken and lets a membe
 
 test("Confirm a member whose page was open when the last spot went is refused with a message that the event is full, and is not on the list", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  // Sign up is pressed at both widths by the member who signs up with a note.
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const ev = await makeSignUpEvent({ attendanceLimit: 2 });
   const [early, taker] = await newPeople(ev.t, 2);
   await signUpAll(ev.id, [early!.id]);
@@ -1639,7 +1767,11 @@ test("Confirm a member whose page was open when the last spot went is refused wi
 
 test("Confirm a member who cancels from a full event frees a spot, and the next member signs up from the page", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  // Sign up and Cancel sign-up are pressed at both widths by the cases that
+  // sign up and cancel.
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const ev = await makeSignUpEvent({ attendanceLimit: 2 });
   const [other] = await newPeople(ev.t, 1);
   const leaver = await asNewMember(browser, { lastName: `Leaver${ev.t}` });
@@ -1679,7 +1811,10 @@ test("Confirm a member who cancels from a full event frees a spot, and the next 
   }
 });
 
-test("Confirm two members racing for the last spot at the same moment on the real database get exactly one, every time", async () => {
+test("Confirm two members racing for the last spot at the same moment on the real database get exactly one, every time", async ({
+  viewport,
+}) => {
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   // Several rounds: a check made before the event is locked would let both in
   // on some of them.
   for (let round = 0; round < 6; round++) {
@@ -1817,6 +1952,9 @@ test.describe("Repeating events", () => {
     context,
     page,
   }, testInfo) => {
+    // The repeat and date fields are saved at both widths by the weekly series
+    // case.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const { start } = await openRepeatForm(page);
     await expect(endsGroup(page)).toHaveCount(0);
@@ -1891,6 +2029,8 @@ test.describe("Repeating events", () => {
     context,
     page,
   }, testInfo) => {
+    // Create event is pressed at both widths by the weekly series case.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const { title } = await openRepeatForm(page);
     await chooseRepeat(page, "Every week on Tuesday");
@@ -1964,6 +2104,9 @@ test.describe("Repeating events", () => {
       context,
       page,
     }, testInfo) => {
+      // The which-events question is answered at both widths by the case that
+      // changes only one date of a series.
+      test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
       await signIn(context, SEEDED.exec);
       const db = getDb();
       const t = tag();
@@ -2040,6 +2183,9 @@ test.describe("Repeating events", () => {
     context,
     page,
   }) => {
+    // The which-events question is answered at both widths by the case that
+    // changes only one date of a series.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const { ids, title } = await makeSeries();
 
@@ -2060,6 +2206,7 @@ test.describe("Repeating events", () => {
     context,
     page,
   }, testInfo) => {
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const mine = await makeSeries();
     const together = await makeSeries();
@@ -2183,6 +2330,10 @@ test.describe("Repeating events", () => {
     context,
     page,
   }, testInfo) => {
+    // The which-events question is answered at both widths by the case that
+    // changes one date, and Save these changes by the case about people who are
+    // no longer allowed to sign up.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const w = await narrowingWorld({
       Inside: { on: [0, 1, 2], stays: true },
@@ -2215,6 +2366,10 @@ test.describe("Repeating events", () => {
     context,
     page,
   }, testInfo) => {
+    // The which-events question is answered at both widths by the case that
+    // changes one date, and Save these changes by the case about people who are
+    // no longer allowed to sign up.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const w = await narrowingWorld({
       Inside: { on: [0, 1, 2], stays: true },
@@ -2248,6 +2403,10 @@ test.describe("Repeating events", () => {
     context,
     page,
   }) => {
+    // The which-events question is answered at both widths by the case that
+    // changes one date, and Save these changes by the case about people who are
+    // no longer allowed to sign up.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const w = await narrowingWorld({
       Inside: { on: [0, 1, 2], stays: true },
@@ -2284,6 +2443,10 @@ test.describe("Repeating events", () => {
     context,
     page,
   }) => {
+    // The which-events question is answered at both widths by the case that
+    // changes one date, and Save these changes by the case about people who are
+    // no longer allowed to sign up.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     // The one person left out is on an earlier date, which This event doesn't reach.
     const w = await narrowingWorld({
@@ -2472,6 +2635,9 @@ test.describe("Cancelling and deleting an event", () => {
     context,
     page,
   }, testInfo) => {
+    // The cancel dialog is confirmed at both widths by the organiser who
+    // cancels an event.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const ev = await makeEventWith({ going: 3, left: 1 });
     await openFromPage(page, ev.id, CANCEL);
@@ -2572,7 +2738,9 @@ test.describe("Cancelling and deleting an event", () => {
 
   test("Confirm a member who was signed up sees a cancelled event marked Cancelled with who cancelled it and why, and has no sign-up, note, cancel or delete controls", async ({
     browser,
+    viewport,
   }, testInfo) => {
+    test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
     const ev = await makeEventWith();
     const { member, context, page } = await asNewMember(browser, {
       lastName: `Told${ev.t}`,
@@ -2627,6 +2795,9 @@ test.describe("Cancelling and deleting an event", () => {
     context,
     page,
   }, testInfo) => {
+    // The delete dialog is confirmed at both widths by the organiser who
+    // deletes an event.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const ev = await makeEventWith({ going: 3, left: 1, files: 2 });
     await openFromPage(page, ev.id, DELETE);
@@ -2769,6 +2940,9 @@ test.describe("Cancelling and deleting an event", () => {
     context,
     page,
   }) => {
+    // The delete dialog is confirmed at both widths by the organiser who
+    // deletes an event.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const ev = await makeEventWith();
     await openFromPage(page, ev.id, DELETE);
@@ -2819,6 +2993,9 @@ test.describe("Cancelling and deleting an event", () => {
     context,
     page,
   }, testInfo) => {
+    // The delete dialog is confirmed at both widths by the organiser who
+    // deletes an event.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const ev = await makeEventWith({ going: 2 });
     const calendar = `Service ${ev.t}`;
@@ -2853,6 +3030,9 @@ test.describe("Cancelling and deleting an event", () => {
     context,
     page,
   }) => {
+    // The series choices are picked and confirmed at both widths by the case
+    // that deletes dates of a series.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const { ids } = await makeSeriesEvent();
     const t = tag();
@@ -2940,10 +3120,91 @@ test.describe("Cancelling and deleting an event", () => {
     expect(await read(second.id)).toBeNull();
   });
 
+  test("Confirm on a phone a cancellation that fails says so in the dialog, above the message, with no toast, and the button keeps the focus and works again", async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(
+      !isPhone(page),
+      "Where a toast would cover the dialog's buttons.",
+    );
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 1 });
+    await openFromPage(page, ev.id, CANCEL);
+    const dialog = dialogNamed(page, "Cancel this event?");
+    const message = dialog.getByLabel("Message");
+    const confirm = dialog.getByRole("button", {
+      name: "Cancel event",
+      exact: true,
+    });
+    const words = `Rain moved us indoors ${tag()}`;
+    let failed = 0;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (
+        request.headers()["next-action"] &&
+        request.postData()?.includes(words)
+      ) {
+        failed += 1;
+        await route.abort("failed");
+      } else await route.fallback();
+    });
+    await message.fill(words);
+
+    const alert = dialog
+      .getByRole("alert")
+      .filter({ hasText: "Couldn't cancel the event. Try again." });
+    const toasts = page.locator("[data-sonner-toast]");
+    const expectInTheDialog = async () => {
+      await expect(alert).toBeVisible();
+      await expect(toasts).toHaveCount(0);
+      const said = (await alert.boundingBox())!;
+      expect(said.y + said.height).toBeLessThanOrEqual(
+        (await message.boundingBox())!.y,
+      );
+      await expect(confirm).toBeFocused();
+      // What's at the button's middle is the button, so it can be pressed.
+      expect(
+        await confirm.evaluate((el) => {
+          const at = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(
+              at.x + at.width / 2,
+              at.y + at.height / 2,
+            ),
+          );
+        }),
+      ).toBe(true);
+    };
+
+    await click(confirm);
+    await expectInTheDialog();
+    await shot(page, testInfo, "cancel-failed-in-the-dialog");
+
+    // Marked, to tell the second failure's alert from the first's.
+    await alert.evaluate((el) => el.setAttribute("data-first", ""));
+    await click(confirm);
+    await expect(dialog.locator("[data-first]")).toHaveCount(0);
+    await expectInTheDialog();
+    expect(failed).toBe(2);
+    expect((await read(ev.id)).cancelled).toBeNull();
+
+    await page.unroute("**/*");
+    await click(confirm);
+    await expect(
+      toast(page, "Cancelled. Everyone signed up is being told."),
+    ).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("Confirm cancelling a date of a series asks which events with This event chosen, and This and following events cancels that date and the later ones", async ({
     context,
     page,
   }, testInfo) => {
+    // The cancel dialog is confirmed at both widths by the organiser who
+    // cancels an event. Its choices of date are the delete dialog's, confirmed
+    // at both widths too.
+    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     await signIn(context, SEEDED.exec);
     const { ids } = await makeSeriesEvent();
     await openFromPage(page, ids[1]!, CANCEL);
@@ -2975,6 +3236,138 @@ test.describe("Cancelling and deleting an event", () => {
     expect((await read(ids[2]!)).cancelled).not.toBeNull();
   });
 
+  for (const { again, title, said } of [
+    {
+      again: "Moved to the gym",
+      title: "another message",
+      said: "Your first try did go through for Tue, Mar 12, so people signed up for it didn't get your new message. The dates cancelled just now have it.",
+    },
+    {
+      again: null,
+      title: "the message taken out",
+      said: "Your first try did go through for Tue, Mar 12, with the message you had then. The dates cancelled just now have none.",
+    },
+  ]) {
+    test(`Confirm cancelling a whole series after one date's answer was lost, with ${title}, says what that date's people were told`, async ({
+      context,
+      page,
+    }, testInfo) => {
+      await signIn(context, SEEDED.exec);
+      const { ids } = await makeSeriesEvent();
+      const t = tag();
+      const first = `Rain ${t}`;
+      const second = again ? `${again} ${t}` : "";
+      await openFromPage(page, ids[1]!, CANCEL);
+      const dialog = dialogNamed(page, "Cancel this event?");
+      const message = dialog.getByLabel("Message");
+      const confirm = dialog.getByRole("button", {
+        name: "Cancel event",
+        exact: true,
+      });
+      const usual = page.getByText(
+        "Cancelled. Everyone signed up is being told.",
+      );
+
+      // The first try is saved, and the page never hears that it was.
+      const seen = await loseAnswer(page, first);
+      await message.fill(first);
+      await click(confirm);
+      await expect(
+        toast(page, "Couldn't cancel the event. Try again."),
+      ).toBeVisible();
+      expect(seen.lost, "the answer to the cancellation was lost").toBe(1);
+      expect((await read(ids[1]!)).cancelled).not.toBeNull();
+      expect((await read(ids[0]!)).cancelled).toBeNull();
+      await expect(dialog).toBeVisible();
+
+      await click(dialog.getByRole("radio", { name: /^All events/ }));
+      await message.fill(second);
+      await click(confirm);
+
+      const shown = page
+        .locator("[data-sonner-toast]")
+        .filter({ has: page.getByText(said, { exact: true }) });
+      await expect(shown).toBeVisible();
+      // An error's toast, with nothing to press but what dismisses it.
+      await expect(shown.getByRole("button")).toHaveCount(1);
+      await expect(
+        shown.getByRole("button", { name: "Dismiss" }),
+      ).toBeVisible();
+      await expect(usual).toHaveCount(0);
+      await expect(page.getByText(/Your first try did go through/)).toHaveCount(
+        1,
+      );
+      await expect(dialog).toHaveCount(0);
+      await shot(page, testInfo, `series-cancelled-twice-${again ? 1 : 2}`);
+
+      // The date cancelled first keeps what its people were told.
+      const flash = MAIN(page)
+        .getByText(/cancelled this event on/)
+        .filter({ visible: true })
+        .first();
+      await expect(flash).toBeVisible();
+      await expect(
+        MAIN(page).getByText(first).filter({ visible: true }).first(),
+      ).toBeVisible();
+      if (second) await expect(MAIN(page).getByText(second)).toHaveCount(0);
+
+      // A date cancelled just now has the second try's message, or none.
+      await page.goto(`/events/${ids[0]}`);
+      await expect(flash).toBeVisible();
+      await expect(MAIN(page).getByText(first)).toHaveCount(0);
+      if (second)
+        await expect(
+          MAIN(page).getByText(second).filter({ visible: true }).first(),
+        ).toBeVisible();
+    });
+  }
+
+  test("Confirm an event someone else cancelled while the cancel dialog was open keeps their message and says yours wasn't sent", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 1 });
+    await openFromPage(page, ev.id, CANCEL);
+    const dialog = dialogNamed(page, "Cancel this event?");
+    await expect(dialog).toBeVisible();
+
+    const t = tag();
+    const theirs = `The field is flooded ${t}`;
+    const mine = `Rain moved us indoors ${t}`;
+    // Someone else who may cancel it, as an editor of every calendar.
+    const other = await officer(`Raman${t}`, "edit-all-calendars");
+    const done = await (
+      await lifecycle()
+    ).cancelEvent!(
+      getDb(),
+      { memberId: other.id },
+      { id: ev.id, message: theirs },
+    );
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+
+    await dialog.getByLabel("Message").fill(mine);
+    await click(
+      dialog.getByRole("button", { name: "Cancel event", exact: true }),
+    );
+    // "Pat" is the first name a made member has when none is given.
+    const said = `Pat Raman${t} had already cancelled this event, so your message wasn't sent.`;
+    const shown = page
+      .locator("[data-sonner-toast]")
+      .filter({ has: page.getByText(said, { exact: true }) });
+    await expect(shown).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Dismiss" })).toBeVisible();
+    await expect(
+      page.getByText("Cancelled. Everyone signed up is being told."),
+    ).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      MAIN(page).getByText(theirs).filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expect(MAIN(page).getByText(mine)).toHaveCount(0);
+    await shot(page, testInfo, "cancelled-by-someone-else");
+  });
+
   test("Confirm deleting a date of a series asks which events, and All events deletes every date while This event, the default, deletes only that one", async ({
     context,
     page,
@@ -3002,7 +3395,11 @@ test.describe("Cancelling and deleting an event", () => {
 
   test("Confirm a member who isn't the organiser, a chair or an admin never sees Cancel event… or Delete event…, and an event's chair who edits its calendar does", async ({
     browser,
+    viewport,
   }, testInfo) => {
+    // The More actions menu is used at both widths by the organiser who cancels
+    // an event.
+    test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
     const chairMember = await makeMember({
       lastName: `Chair${tag()}`,
       signIn: true,
@@ -3271,7 +3668,11 @@ async function twoEditors(
 
 test("Confirm one officer's new location and another's new title, from a form opened before it, both stay", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  // Save changes is used at both widths by the organiser who creates and then
+  // edits an event.
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const s = await twoEditors(browser);
   try {
     await s.placeField(s.a).fill("Dock 3");
@@ -3652,7 +4053,11 @@ test("Confirm two changed parts get a row each, a chosen row goes and focus move
 for (const keep of ["Keep this", "Use that"] as const) {
   test(`Confirm an officer's own change from another window is named as theirs, and ${keep} saves the chosen limit`, async ({
     browser,
+    viewport,
   }) => {
+    // Keep mine and Use theirs are used at both widths by the changed-location
+    // case.
+    test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
     const s = await twoEditors(browser, {}, { sameOfficer: true });
     try {
       const limit = (page: Page) =>
@@ -3695,7 +4100,11 @@ for (const keep of ["Keep this", "Use that"] as const) {
 
 test("Confirm changing only the title from a form that still says everyone keeps the event limited to whom someone else chose", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  // The group picker and Save changes are used at both widths by the organiser
+  // who chooses who can see and sign up.
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const name = `Limit ${tag()}`;
   const [group] = await getDb().insert(groups).values({ name }).returning();
   const s = await twoEditors(browser);
@@ -3719,6 +4128,9 @@ test("Confirm the event form refuses the same requirement on two rows of one lis
   context,
   page,
 }, testInfo) => {
+  // Add credit and Create event are used at both widths by the organiser who
+  // creates an event.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const title = `Twice ${t}`;
@@ -3837,7 +4249,11 @@ test("Confirm a part someone else changed that was left alone fills in beside th
 
 test("Confirm a part two other people changed says Someone else, and Use theirs says the location now has the other change", async ({
   browser,
+  viewport,
 }) => {
+  // Keep mine and Use theirs are used at both widths by the changed-location
+  // case.
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const t = tag();
   const { values } = await formValues(t);
   const s = await twoEditors(browser, values);
@@ -3869,7 +4285,11 @@ test("Confirm a part two other people changed says Someone else, and Use theirs 
 
 test("Confirm Use theirs raises no toast, and the rows it leaves go with the save", async ({
   browser,
+  viewport,
 }) => {
+  // Keep mine and Use theirs are used at both widths by the changed-location
+  // case.
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const s = await twoEditors(browser);
   try {
     await s.titleField(s.a).fill(`Theirs ${s.t}`);
@@ -3904,7 +4324,12 @@ test("Confirm Use theirs raises no toast, and the rows it leaves go with the sav
 for (const ending of ["Keep mine", "Use theirs", "Put mine back"] as const) {
   test(`Confirm changing only the main requirement of an event someone has since limited asks who it's for, and ${ending === "Put mine back" ? "Use theirs then Put mine back" : ending} saves that choice`, async ({
     browser,
+    viewport,
   }, testInfo) => {
+    // Keep mine and Use theirs are used at both widths by the changed-location
+    // case. Put mine back is used at both widths by the case that edits the
+    // field again first.
+    test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
     const t = tag();
     const { values, service } = await formValues(t);
     const next = `Fellowship ${t}`;
@@ -4371,6 +4796,9 @@ test("Confirm adding a group to an event limited to two, one of them since delet
   context,
   page,
 }, testInfo) => {
+  // The group picker and Save changes are used at both widths by the organiser
+  // who chooses who can see and sign up.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const s = await limitedEvent(1);
   await openEdit(page, s.id);
@@ -4385,6 +4813,9 @@ test("Confirm an event whose chosen groups were all deleted can be renamed witho
   context,
   page,
 }, testInfo) => {
+  // The group picker and Save changes are used at both widths by the organiser
+  // who chooses who can see and sign up.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const s = await limitedEvent(2);
   const before = (await s.stored()).whoCanSee;
@@ -4409,7 +4840,11 @@ test("Confirm an event whose chosen groups were all deleted can be renamed witho
 for (const alsoMoved of [false, true]) {
   test(`Confirm shortening an event after someone set a check-in close that only fits a long one${alsoMoved ? " and moved it" : ""} is refused, shows their choice with its error, and saves once a time fits`, async ({
     browser,
+    viewport,
   }, testInfo) => {
+    // Save changes is used at both widths by the organiser who creates and then
+    // edits an event.
+    test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
     const s = await twoEditors(browser, { ends: "2030-03-02T17:00" });
     try {
       const closes = (page: Page) =>
@@ -4485,7 +4920,12 @@ for (const alsoMoved of [false, true]) {
 for (const keep of ["Keep mine", "Use theirs"] as const) {
   test(`Confirm limiting an event that someone limited to a group made since the form opened names that group, and ${keep} saves without a second refusal`, async ({
     browser,
+    viewport,
   }, testInfo) => {
+    // The group picker and Save changes are used at both widths by the
+    // organiser who chooses who can see and sign up. Keep mine and Use theirs
+    // are used at both widths by the changed-location case.
+    test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
     const t = tag();
     const db = getDb();
     const group = async (name: string) =>
@@ -4614,6 +5054,11 @@ test("Confirm choosing Only some people for an event on a calendar for everyone 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4647,7 +5092,13 @@ test("Confirm choosing Only some people for an event on a calendar for everyone 
 
 test("Confirm someone who can't choose a calendar only some people can see is told Only some people hides the event only in HQ, without being told to choose one", async ({
   browser,
+  viewport,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
+  test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const t = tag();
   const editor = await asNewMember(browser, { lastName: `Editor${t}` });
   const c = await openAndLimitedCalendars(t);
@@ -4677,6 +5128,13 @@ test("Confirm an event moved from a calendar for some people to one for everyone
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
+  // Save changes is used at both widths by the organiser who creates and then
+  // edits an event.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4721,6 +5179,10 @@ test("Confirm choosing Everyone in the chapter for an event that came from a cal
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4768,6 +5230,13 @@ test("Confirm changing the calendar after choosing Everyone in the chapter takes
   context,
   page,
 }) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
+  // Save changes is used at both widths by the organiser who creates and then
+  // edits an event.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4797,6 +5266,9 @@ test("Confirm an ordinary event with Everyone in the chapter picked again shows 
   context,
   page,
 }) => {
+  // Save changes is used at both widths by the organiser who creates and then
+  // edits an event.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4904,6 +5376,14 @@ test("Confirm a date of a series that came from a calendar for some people asks 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
+  // The question is cancelled and confirmed at both widths by the single event
+  // that came from a limited calendar. The which-events question is answered at
+  // both widths by the case that changes only one date of a series.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4956,6 +5436,14 @@ test("Confirm the question about several dates counts only those people outside 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
+  // The question is cancelled and confirmed at both widths by the single event
+  // that came from a limited calendar. The which-events question is answered at
+  // both widths by the case that changes only one date of a series.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);

@@ -213,7 +213,11 @@ function Form({ data, draft }: Props) {
     popup,
     removed,
   ];
-  const { go, saved, question } = useAskBeforeLeaving({ typed, saving });
+  const { go, saved, question } = useAskBeforeLeaving({
+    typed,
+    showsSaved: !!draft,
+    saving,
+  });
 
   const lone = loneLinks(text);
   const shownCards = cards.filter(

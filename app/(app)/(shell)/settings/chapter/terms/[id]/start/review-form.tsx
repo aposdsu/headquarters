@@ -117,6 +117,7 @@ function OpenReviewForm({
   const unsaved = JSON.stringify(choices()) !== JSON.stringify(choices({}));
   const leaving = useAskBeforeLeaving({
     changed: unsaved && !over,
+    showsSaved: true,
     saving,
     onLeave: letGo,
   });
@@ -142,6 +143,7 @@ function OpenReviewForm({
       );
       if (result.ok) {
         toast.success(savedToast);
+        leaving.saved();
         letGo();
         router.push(LIST);
       } else if (

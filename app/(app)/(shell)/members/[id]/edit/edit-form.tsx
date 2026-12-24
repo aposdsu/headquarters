@@ -144,6 +144,7 @@ function OpenEditProfileForm({
       month,
       day,
     ],
+    showsSaved: true,
     saving,
   });
   // Saved and gone back to, it's ready to be saved again.

@@ -697,7 +697,7 @@ describe("an email Gmail won't take", () => {
     await sweep(broken);
     expect(sent).toEqual([]);
     await nobodyMarked();
-    expect((await states())("waiting")).toHaveLength(600);
+    expect((await states())("going-out")).toHaveLength(600);
     expect(await t.db.$count(emailSends)).toBe(0);
 
     const fixedAt = now().getTime();
@@ -761,7 +761,8 @@ describe("an email Gmail won't take", () => {
     }
     everyoneOnce(22);
     // Three could be a fault of HQ's, so none of them is given up on.
-    expect((await states())("waiting")).toHaveLength(25);
+    expect((await states())("waiting")).toHaveLength(22);
+    expect((await states())("going-out")).toHaveLength(3);
     await nobodyMarked();
   });
 
@@ -775,7 +776,7 @@ describe("an email Gmail won't take", () => {
     for (let tries = 0; tries <= DELIVERY_MAX_ATTEMPTS; tries++) {
       expect(await processOutbox(t.db, broken)).toMatchObject({ failed: 1 });
     }
-    expect((await states())("waiting")).toHaveLength(25);
+    expect((await states())("going-out")).toHaveLength(25);
     await processOutbox(t.db, batches(google()));
     everyoneOnce(25);
   });
@@ -875,7 +876,7 @@ describe("an email Gmail won't take", () => {
     for (let tries = 0; tries <= DELIVERY_MAX_ATTEMPTS; tries++) {
       expect(await processOutbox(t.db, broken)).toMatchObject({ failed: 1 });
     }
-    expect((await states())("waiting")).toHaveLength(2);
+    expect((await states())("going-out")).toHaveLength(2);
     await processOutbox(t.db, batches(google()));
     everyoneOnce(2);
   });

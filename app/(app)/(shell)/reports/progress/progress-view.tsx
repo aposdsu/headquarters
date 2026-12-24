@@ -5,7 +5,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   Check,
-  Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -16,9 +15,9 @@ import { CopyContactButtons } from "@/components/copy-contact-buttons";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { attendedWords } from "@/lib/attended-words";
 import { averageAttendance, totalFigure } from "@/lib/chapter-progress";
 import { money } from "@/lib/money";
@@ -292,20 +291,12 @@ export function ProgressView({
     >
       {tabs}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-[min(12rem,100%)] flex-1 md:max-w-[320px]">
-          <span className="sr-only">Search members</span>
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search members"
-            className={cn(fieldClass(), "pl-9")}
-          />
-        </label>
+        <SearchField
+          label="Search members"
+          className="min-w-[min(12rem,100%)] flex-1 md:max-w-[320px]"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
         <div className="flex flex-wrap gap-2 max-md:hidden">
           <Select
             aria-label="Show"

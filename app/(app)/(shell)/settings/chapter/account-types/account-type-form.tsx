@@ -68,6 +68,7 @@ function OpenAccountTypeForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [name.trim(), pluralName.trim(), buildsOnId],
+    showsSaved: !!editing,
     saving,
   });
   const [checking, setChecking] = useState(false);

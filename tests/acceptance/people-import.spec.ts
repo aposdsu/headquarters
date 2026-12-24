@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { expect } from "../support/test";
+import { NEEDS_EMAIL, test } from "./sending-account-helpers";
 import {
   SEEDED,
   click,
@@ -173,12 +174,12 @@ test("Confirm an officer chooses a CSV, sees a preview of every row's result bef
   expect(await tablesHolding(`spare-${t}`)).toEqual([]);
   expect(await tablesHolding(fileName)).toEqual([]);
 
-  // They are in the invitation list, waiting.
+  // They are in the invitation list, going out until their emails have gone.
   await click(control(page, "See invitations").first());
   await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
   for (const p of people) {
     await expect(
-      invitationRow(page, `${p.first} ${p.last}`).getByText("Waiting", {
+      invitationRow(page, `${p.first} ${p.last}`).getByText("Going out", {
         exact: true,
       }),
     ).toBeVisible();
@@ -391,54 +392,57 @@ test("Confirm a row without an email shows No email in the preview, is imported 
   await expect(invitationRow(page, pat.name)).toHaveCount(0);
 });
 
-test("Confirm Add email on a person imported without one asks for an address in a dialog, sends them their invitation, and the row becomes waiting with that address", async ({
-  context,
-  page,
-}, testInfo) => {
-  const t = tag();
-  const officer = await makeInviter(`Importer${t}`);
-  const nia = { name: `Nia Nobody${t}`, email: "" };
-  const address = `nia-${t}@example.test`;
+test(
+  "Confirm Add email on a person imported without one asks for an address in a dialog, sends them their invitation, and the row is going out to that address",
+  { tag: NEEDS_EMAIL },
+  async ({ context, page }, testInfo) => {
+    const t = tag();
+    const officer = await makeInviter(`Importer${t}`);
+    const nia = { name: `Nia Nobody${t}`, email: "" };
+    const address = `nia-${t}@example.test`;
 
-  await signIn(context, officer.email);
-  await importThroughTheScreens(page, [nia]);
-  await click(control(page, "See invitations").first());
-  await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
-  await click(
-    invitationRow(page, nia.name).getByRole("button", { name: "Add email" }),
-  );
+    await signIn(context, officer.email);
+    await importThroughTheScreens(page, [nia]);
+    await click(control(page, "See invitations").first());
+    await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+    await click(
+      invitationRow(page, nia.name).getByRole("button", { name: "Add email" }),
+    );
 
-  const dialog = page.getByRole("dialog");
-  await expect(
-    dialog.getByRole("heading", { name: `Add an email for ${nia.name}` }),
-  ).toBeVisible();
-  const field = dialog.getByLabel("Email", { exact: true });
-  await expect(field).toHaveValue("");
-  await expect(
-    dialog.getByText("HQ sends a new invitation to this address."),
-  ).toBeVisible();
-  await shot(page, testInfo, "add-email");
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: `Add an email for ${nia.name}` }),
+    ).toBeVisible();
+    const field = dialog.getByLabel("Email", { exact: true });
+    await expect(field).toHaveValue("");
+    await expect(
+      dialog.getByText("HQ sends a new invitation to this address."),
+    ).toBeVisible();
+    await shot(page, testInfo, "add-email");
 
-  // An empty address is refused and the dialog stays.
-  await click(dialog.getByRole("button", { name: "Send invitation" }));
-  await expect(
-    dialog.getByText("Enter an email address, like name@example.com."),
-  ).toBeVisible();
+    // An empty address is refused and the dialog stays.
+    await click(dialog.getByRole("button", { name: "Send invitation" }));
+    await expect(
+      dialog.getByText("Enter an email address, like name@example.com."),
+    ).toBeVisible();
 
-  await field.fill(address);
-  await click(dialog.getByRole("button", { name: "Send invitation" }));
-  await expect(page.getByText(`Invitation sent to ${address}.`)).toBeVisible();
-  await expect(dialog).toBeHidden();
+    await field.fill(address);
+    await click(dialog.getByRole("button", { name: "Send invitation" }));
+    await expect(
+      page.getByText(`Invitation sent to ${address}.`),
+    ).toBeVisible();
+    await expect(dialog).toBeHidden();
 
-  const row = invitationRow(page, nia.name);
-  await expect(row).toContainText(address);
-  await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
-  await expect(row.getByRole("button", { name: "Add email" })).toHaveCount(0);
+    const row = invitationRow(page, nia.name);
+    await expect(row).toContainText(address);
+    await expect(row.getByText("Going out", { exact: true })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Add email" })).toHaveCount(0);
 
-  const [saved] = await memberRow(address);
-  expect(saved, "the address was saved").toBeTruthy();
-  expect(await queuedKindsFor(saved!.id)).toEqual(["invite-email"]);
-});
+    const [saved] = await memberRow(address);
+    expect(saved, "the address was saved").toBeTruthy();
+    expect(await queuedKindsFor(saved!.id)).toEqual(["invite-email"]);
+  },
+);
 
 test("Confirm the Invitations page's Import button opens an import that asks before a menu link, Back or Cancel leaves a chosen file, never between its steps and not once imported", async ({
   context,

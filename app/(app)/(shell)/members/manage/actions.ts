@@ -9,6 +9,7 @@ import {
 import { graduateMembers } from "@/server/actions/graduation";
 import { isSignedOut } from "@/lib/signed-out";
 import { getDb } from "@/server/db";
+import { emailNow } from "@/server/email/now";
 import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getRequestActor } from "@/server/request";
 
@@ -21,8 +22,16 @@ export async function saveRows(rows: unknown, checked: CheckedAddress[] = []) {
   if (!actor) return { ok: false, error: "not-signed-in" } as const;
   const result = await saveMemberRows(getDb(), actor, rows, askAbout(checked));
   // Even a refused row can mean the table is out of date.
-  if (result) refresh();
-  return result;
+  if (!result) return result;
+  refresh();
+  return {
+    ...result,
+    // Whether an invitation just queued goes now, for what the officer is told.
+    email:
+      "invited" in result && result.invited.length > 0
+        ? await emailNow()
+        : ("works" as const),
+  };
 }
 
 export async function saveView(input: unknown) {

@@ -3,7 +3,11 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { invitations, members, profileAnswers } from "../db/schema.ts";
-import { queueInvitationMoved, startEmailChange } from "../email-change.ts";
+import {
+  queueInvitationMoved,
+  startEmailChange,
+  tellsOldAddress,
+} from "../email-change.ts";
 import {
   heldUntil,
   bookHeldInvitations,
@@ -15,6 +19,7 @@ import {
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { correctedBy } from "../members/address-check.ts";
+import { countOfficerWork, officerWorkLeft } from "../officer-limits.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { deletedAmong } from "../members/name.ts";
@@ -60,10 +65,45 @@ export const previewMemberUpdate = defineRead({
   permission: "manage-the-roster",
   feature: "invitations",
   run: async ({ db, actor, input }) => {
-    const { writes: _, ...shown } = await plan(db, actor.memberId, input);
-    return { ...shown, invitationsFrom: await heldUntil(db) };
+    const { writes, ...shown } = await plan(db, actor.memberId, input);
+    return {
+      ...shown,
+      invitationsFrom: await heldUntil(db),
+      // What the day's limit on sign-in emails allows of it.
+      signInEmails: {
+        changes: await signInEmailChanges(db, writes),
+        left: await officerWorkLeft(db, "sign-in-emails", actor.memberId),
+      },
+    };
   },
 });
+
+/** The address an invitation to be sent again may already have gone to. */
+async function movedFrom(tx: Database, w: Write) {
+  if (!w.oldEmail || !w.invite?.invitationId) return null;
+  const [before] = await tx
+    .select({ sentAt: invitations.sentAt, expiresAt: invitations.expiresAt })
+    .from(invitations)
+    .where(eq(invitations.id, w.invite.invitationId));
+  return (
+    before && {
+      invitationId: w.invite.invitationId,
+      from: { ...w.oldEmail, ...before },
+      newEmail: w.columns.email!,
+    }
+  );
+}
+
+/** How many of the changes count as changing a sign-in email. */
+async function signInEmailChanges(db: Database, writes: Write[]) {
+  let changes = 0;
+  for (const w of writes) {
+    if (w.linkEmail) changes++;
+    const move = await movedFrom(db, w);
+    if (move && (await tellsOldAddress(db, move))) changes++;
+  }
+  return changes;
+}
 
 /** Sends each new or renewed invitation, many to one queued job. */
 async function invite(
@@ -79,20 +119,12 @@ async function invite(
     const { token, columns } = newLink(actorId, sentAt);
     let { invitationId } = w.invite;
     if (invitationId) {
-      const [before] = await tx
-        .select({
-          sentAt: invitations.sentAt,
-          expiresAt: invitations.expiresAt,
-        })
-        .from(invitations)
-        .where(eq(invitations.id, invitationId));
-      if (w.oldEmail && before) {
+      const move = await movedFrom(tx, w);
+      if (move) {
         await queueInvitationMoved(tx, {
           memberId: w.memberId,
           byMemberId: actorId,
-          invitationId,
-          from: { ...w.oldEmail, ...before },
-          newEmail: w.columns.email!,
+          ...move,
         });
       }
       await tx
@@ -155,6 +187,13 @@ export const updateMembers = defineAction({
       planned.map((w) => w.memberId),
     );
     const writes = planned.filter((w) => !deleted.has(w.memberId));
+    // All of it or none: before anything changes.
+    await countOfficerWork(
+      tx,
+      "sign-in-emails",
+      actor.memberId,
+      await signInEmailChanges(tx, writes),
+    );
     const corrector = correctedBy(await loadAccess(tx, actor.memberId));
     let links = 0;
     const moved: string[] = [];

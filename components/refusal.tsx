@@ -14,6 +14,13 @@ type Result = { ok: boolean; fieldErrors?: Record<string, string[]> };
 export const refusalOf = (result: Result): string | null =>
   result.fieldErrors?.[""]?.[0] ?? null;
 
+/**
+ * Why nothing more of this can be done today, or null: a limit for one day was
+ * reached. The dialog shows it at the top and turns its button off.
+ */
+export const dayLimitOf = (result: Result): string | null =>
+  result.fieldErrors?.today?.[0] ?? null;
+
 /** The reason on its own lines in an error toast, or `failed` without one. */
 export function toastRefusal(result: Result, failed: string) {
   toast.error(

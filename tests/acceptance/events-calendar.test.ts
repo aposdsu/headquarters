@@ -16,7 +16,9 @@
 //       calendars: [{ id, name, color, hidden }]   every chapter calendar the member can see
 //       google: "ok" | "not-connected" | "failed" | "access-ended"
 //       counts: { signedUp: number, fits: number | null }
-//                                    signedUp: their upcoming sign-ups and waiting-list places;
+//                                    signedUp: their upcoming sign-ups, held spots and
+//                                    waiting-list places, but not a place on an event they may
+//                                    no longer sign up for;
 //                                    fits: how many "fits" returns from now on (all of them, whatever
 //                                    from and to are), null while Google Calendar isn't connected
 //     }
@@ -948,6 +950,92 @@ describe("Waiting-list places and held spots", () => {
     expect(
       all.entries.filter((e) => e.waiting !== null).map((e) => e.title),
     ).toEqual(["Still waiting"]);
+  });
+});
+
+describe("Who can sign up narrowed while the member waits", () => {
+  it("Confirm an event they're passed over for isn't among their sign-ups, their count or what Home reads, while a spot already held still is", async () => {
+    const w = await waitingWorld();
+    const m = await w.member();
+    const officers = await w.insert(w.s.accountTypes, {
+      name: "Officer",
+      pluralName: "Officers",
+      sortOrder: 9,
+    });
+    const narrowed = {
+      attendanceLimit: 2,
+      whoCanSignUp: { accountTypeIds: [officers.id] },
+    };
+    const passed = await w.event("Passed over", 20, narrowed);
+    const held = await w.event("Held though narrowed", 21, narrowed);
+    await w.wait(passed, m.id);
+    await w.wait(held, m.id, {
+      holdUntil: new Date("2027-02-10T23:00:00Z"),
+    });
+
+    const all = await w.look(m);
+    expect(all.lists.signedUp.map((e) => e.title)).toEqual([
+      "Held though narrowed",
+    ]);
+    expect(all.counts.signedUp).toBe(1);
+    expect(w.titles(await w.look(m, { show: "signed-up" }))).toEqual([
+      "Held though narrowed",
+    ]);
+    expect(await w.standings(m.id)).toEqual([["Held though narrowed", "held"]]);
+    const { open } = await w.upcoming(m.id);
+    expect(open.map((e) => e.title)).toEqual([]);
+  });
+});
+
+describe("Held spots on Home", () => {
+  it("Confirm held spots come first, the soonest to end at the top, and all of them show even when that is more than 5", async () => {
+    const w = await waitingWorld();
+    const { homeEvents } = await load("@root/server/home-events.ts");
+    const { loadAccess } = await load("@root/server/permissions/check.ts");
+    const rows = async (memberId: string) =>
+      (
+        await homeEvents(w.db, await loadAccess(w.db, memberId))
+      ).signedUp.rows.map((e: { title: string }) => e.title);
+    const limited = { attendanceLimit: 1 };
+    const hold = async (memberId: string, day: number, hour: number) =>
+      w.wait(await w.event(`Held ${day}`, day, limited), memberId, {
+        holdUntil: new Date(`2027-02-11T${hour}:00:00Z`),
+      });
+
+    // A few: the held ones first, then the rest by date, 5 in all.
+    const few = await w.member();
+    for (const day of [11, 12, 13, 14])
+      await w.signUp(await w.event(`Signed up ${day}`, day), few.id);
+    await hold(few.id, 20, 12);
+    await hold(few.id, 21, 10);
+    expect(await rows(few.id)).toEqual([
+      "Held 21",
+      "Held 20",
+      "Signed up 11",
+      "Signed up 12",
+      "Signed up 13",
+    ]);
+
+    // Six held: none is left behind "See all", and no other row joins them.
+    const many = await w.member();
+    await w.signUp(await w.event("Signed up 15", 15), many.id);
+    for (const [day, hour] of [
+      [22, 15],
+      [23, 13],
+      [24, 16],
+      [25, 11],
+      [26, 14],
+      [27, 12],
+    ] as const)
+      await hold(many.id, day, hour);
+    expect(await rows(many.id)).toEqual([
+      "Held 25",
+      "Held 27",
+      "Held 23",
+      "Held 26",
+      "Held 22",
+      "Held 24",
+    ]);
   });
 });
 

@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import type { BetterAuthOptions } from "better-auth";
 import {
   APIError,
+  getAuthoritativeSessionFromCtx,
   getIP,
-  getSessionFromCtx,
+  isAPIError,
   type createAuthMiddleware,
 } from "better-auth/api";
-import { like } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { TOO_MANY_TODAY, tooManyResets } from "../lib/sign-in.ts";
 import type { Database } from "./db/index.ts";
-import { rateLimits } from "./db/schema.ts";
+import { rateLimits, twoFactors } from "./db/schema.ts";
 import {
   giveTriesBack,
   LONGEST_SECONDS,
@@ -171,7 +172,9 @@ export async function takeSignInTry(db: Database, ctx: HookContext) {
   } else if (ctx.path === "/request-password-reset") {
     if (email !== undefined) await take(db, askingForReset(ctx, email));
   } else if (asksForPassword(ctx)) {
-    const session = await getSessionFromCtx(ctx);
+    // Read from the database, as Better Auth does here: the browser's own copy
+    // of a session is trusted for a few minutes after it ends.
+    const session = await getAuthoritativeSessionFromCtx(ctx);
     if (!session) return;
     const { id } = session.user;
     await take(db, [
@@ -185,11 +188,51 @@ export async function takeSignInTry(db: Database, ctx: HookContext) {
 export const takeCodeTry = (db: Database, path: string, accountId: string) =>
   take(db, checking(path, accountId));
 
-/** A code to be emailed. The browser's own wait starts again on a reload. */
+/** Codes emailed to one account. The browser's own wait starts again on a reload. */
+const emailedCodes = (accountId: string): Limit[] => [
+  { key: `emailed-code|${accountId}`, max: 5, seconds: 10 * MINUTE },
+  { key: `emailed-code-today|${accountId}`, max: 20, seconds: LONGEST_SECONDS },
+];
+
+/** Takes one of the codes that may be emailed. */
 export const takeEmailedCode = (db: Database, accountId: string) =>
-  take(db, [
-    { key: `emailed-code|${accountId}`, max: 5, seconds: 10 * MINUTE },
-  ]);
+  take(db, emailedCodes(accountId));
+
+/**
+ * For an account whose two-step sign-in was reset: the codes it's emailed and
+ * the ones it enters start again, Better Auth's own count of wrong ones too.
+ */
+export async function forgetCodes(db: Database, accountId: string) {
+  const limits = [
+    ...emailedCodes(accountId),
+    ...CODES.flatMap((path) => checking(path, accountId)),
+  ];
+  await db.delete(rateLimits).where(
+    inArray(
+      rateLimits.key,
+      limits.map(({ key }) => key),
+    ),
+  );
+  await db
+    .update(twoFactors)
+    .set({ failedVerificationCount: 0, lockedUntil: null })
+    .where(eq(twoFactors.userId, accountId));
+}
+
+/**
+ * For someone who set a new password from a link: codes that whoever had the
+ * old one was sent, or got wrong, don't hold them up. Only so often, so there's
+ * still a most in a day.
+ */
+export async function forgetCodesForNewPassword(
+  db: Database,
+  accountId: string,
+) {
+  const again = { max: 3, seconds: LONGEST_SECONDS };
+  if (await takeTry(db, `codes-again-today|${accountId}`, again)) {
+    await forgetCodes(db, accountId);
+  }
+}
 
 /**
  * Better Auth's after hook: only wrong passwords and codes count, and only
@@ -197,8 +240,9 @@ export const takeEmailedCode = (db: Database, accountId: string) =>
  */
 export async function giveSignInTryBack(db: Database, ctx: HookContext) {
   if (!ctx.request) return;
-  if (ctx.context.returned instanceof APIError) {
-    const session = changesPassword(ctx) && (await getSessionFromCtx(ctx));
+  if (isAPIError(ctx.context.returned)) {
+    const session =
+      changesPassword(ctx) && (await getAuthoritativeSessionFromCtx(ctx));
     if (session) await giveTriesBack(db, [passwordChange(session.user.id)]);
     return;
   }
@@ -209,7 +253,8 @@ export async function giveSignInTryBack(db: Database, ctx: HookContext) {
   }
   const code = checksCode(ctx.path);
   if (!code && !asksForPassword(ctx)) return;
-  const session = ctx.context.newSession ?? (await getSessionFromCtx(ctx));
+  const session =
+    ctx.context.newSession ?? (await getAuthoritativeSessionFromCtx(ctx));
   if (!session) return;
   const { id } = session.user;
   await giveTriesBack(db, code ? checking(ctx.path, id) : [ownPassword(id)]);

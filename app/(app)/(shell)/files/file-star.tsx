@@ -94,9 +94,9 @@ export function ForEveryone({ className }: { className?: string }) {
 }
 
 const button = cn(
-  "relative flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-control-hover aria-expanded:bg-control-hover lg:size-8",
-  // A 44px tap area around the 40px button.
-  "before:absolute before:-inset-0.5 lg:before:hidden",
+  "relative flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-control-hover aria-expanded:bg-control-hover md:size-10 lg:size-8",
+  // The tap area is 44px whatever its size.
+  "before:absolute before:-inset-1 md:before:-inset-0.5 lg:before:hidden",
 );
 
 /**
@@ -124,7 +124,7 @@ export function StarButton({
         by={everyone.by}
         focusable
         className={cn(
-          "size-10 items-center justify-center lg:size-8",
+          "size-9 items-center justify-center md:size-10 lg:size-8",
           className,
         )}
       />

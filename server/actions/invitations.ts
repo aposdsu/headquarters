@@ -9,6 +9,7 @@ import { correctedBy } from "../members/address-check.ts";
 import { queueInvitationMoved } from "../email-change.ts";
 import {
   emailOwner,
+  isGoingOut,
   newLink,
   queueInvitationEmail,
   sendAgain,
@@ -18,6 +19,7 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { countOfficerWork, countResend } from "../officer-limits.ts";
 import { firstEmailRefused } from "../members/sign-in-guard.ts";
 import {
   accessNow,
@@ -119,7 +121,10 @@ export const inviteMember = defineAction({
       : null,
 });
 
-/** Sends a waiting or expired invitation again, with a new link. The old one stops working. */
+/**
+ * Sends an invitation again, with a new link. The old one stops working. One
+ * that hasn't gone yet is left as it is: it goes by itself.
+ */
 export const resendInvitation = defineAction({
   name: "invitations.resend",
   input: z.object({ invitationId: z.uuid() }),
@@ -133,6 +138,12 @@ export const resendInvitation = defineAction({
         email: members.email,
         bouncedAt: members.emailBouncedAt,
         acceptedAt: invitations.acceptedAt,
+        invitation: {
+          id: invitations.id,
+          tokenHash: invitations.tokenHash,
+          sentAt: invitations.sentAt,
+          expiresAt: invitations.expiresAt,
+        },
       })
       .from(invitations)
       .innerJoin(members, eq(members.id, invitations.memberId))
@@ -150,15 +161,24 @@ export const resendInvitation = defineAction({
         "Fix their email before sending the invitation again.",
       );
     }
+    const person = { id: row.id, name: memberName(row) };
+    // Another would only send them the same email later.
+    if (await isGoingOut(tx, row.invitation)) {
+      return { ...person, heldUntil: null, goingOut: true };
+    }
+    await countResend(tx, input.invitationId);
     const heldUntil = await sendAgain(tx, input.invitationId, actor.memberId);
-    return { id: row.id, name: memberName(row), heldUntil };
+    return { ...person, heldUntil, goingOut: false };
   },
-  audit: (_input, member) => ({
-    summary: "Sent an invitation again",
-    recordType: "member",
-    recordId: member.id,
-    recordName: member.name,
-  }),
+  audit: (_input, member) =>
+    member.goingOut
+      ? null
+      : {
+          summary: "Sent an invitation again",
+          recordType: "member",
+          recordId: member.id,
+          recordName: member.name,
+        },
 });
 
 /**
@@ -202,13 +222,15 @@ export const changeInvitationEmail = defineAction({
     if (refused) throw new InvalidInput("email", refused);
     await refuseTakenEmail(tx, input.email, row.id);
     const changed = row.email?.toLowerCase() !== input.email.toLowerCase();
-    await queueInvitationMoved(tx, {
+    const told = await queueInvitationMoved(tx, {
       memberId: row.id,
       byMemberId: actor.memberId,
       invitationId: row.invitationId,
       from: row,
       newEmail: input.email,
     });
+    if (told) await countOfficerWork(tx, "sign-in-emails", actor.memberId);
+    if (!changed) await countResend(tx, row.invitationId);
     await tx
       .update(members)
       .set({

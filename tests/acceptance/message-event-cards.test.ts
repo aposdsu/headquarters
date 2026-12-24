@@ -467,6 +467,24 @@ describe("where the member stands", () => {
       is: "not-for-you",
     });
     expect(await standing({ ...some }, mine)).toEqual({ is: "signed-up" });
+    // Narrowed while they were on the list: a held spot stays theirs, and a
+    // place in line is kept but no longer counted out to them.
+    expect(
+      await standing({ ...some, ...later, attendanceLimit: 2 }, async (id) => {
+        await taken(id);
+        await w.wait(
+          id,
+          me.id,
+          "2027-03-09T20:00:00Z",
+          new Date("2027-03-11T00:00:00Z"),
+        );
+      }),
+    ).toEqual({ is: "held" });
+    expect(
+      await standing({ ...some, ...later, attendanceLimit: 2 }, (id) =>
+        w.wait(id, me.id, "2027-03-09T20:00:00Z"),
+      ),
+    ).toEqual({ is: "not-for-you", inLine: true });
     // A place comes before when sign-ups open: someone can be added early, or
     // the opening moved later.
     expect(await standing({ ...later }, mine)).toEqual({ is: "signed-up" });
@@ -569,6 +587,7 @@ describe("where the member stands", () => {
     // They see it, but only the committee may sign up.
     expect(await inLine({ whoCanSignUp: w.only })).toEqual({
       is: "not-for-you",
+      inLine: true,
     });
   });
 

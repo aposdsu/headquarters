@@ -24,6 +24,9 @@ const SIZE = {
   small: "h-7 px-2 text-xs leading-4.5 md:text-sm lg:text-xs",
   // Buttons that share a bar too narrow for them wrap their labels.
   bar: "min-h-11 shrink px-4 py-1 font-semibold whitespace-normal lg:h-11 lg:min-h-0",
+  // Full width on a page with no app bar or menu around it, such as signing in:
+  // the action bar's button, 40px on desktop.
+  page: "min-h-11 w-full px-4 py-1 whitespace-normal max-lg:font-semibold lg:min-h-10",
   /** A square icon button, as tall as a control beside it. */
   icon: "size-9 md:size-10 lg:size-8",
 };
@@ -49,18 +52,24 @@ export type ButtonProps = ComponentProps<"button"> & {
   busy?: boolean;
 };
 
+/**
+ * Grows what a finger can tap to 44px, without changing the look. For a
+ * `relative` control that's drawn smaller; `buttonClass` has it already.
+ */
+export const tapArea =
+  "before:absolute before:top-1/2 before:left-1/2 before:size-full before:min-h-11 before:min-w-11 before:-translate-1/2 lg:before:hidden pointer-coarse:before:block";
+
 export function buttonClass(
   variant: keyof typeof VARIANT = "default",
   size: keyof typeof SIZE = "control",
   className?: string,
 ) {
   return cn(
-    // The ::before grows the tap area to 44px without changing the look.
     "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-md whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-not-allowed aria-busy:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
     // Opacity would fade the focus ring too, so a busy button with the ring is
     // faded by a veil of the page's color over it instead.
     "aria-busy:focus-visible:opacity-100 aria-busy:focus-visible:after:absolute aria-busy:focus-visible:after:inset-0 aria-busy:focus-visible:after:rounded-[inherit] aria-busy:focus-visible:after:bg-canvas/50",
-    "before:absolute before:top-1/2 before:left-1/2 before:size-full before:min-h-11 before:min-w-11 before:-translate-1/2 lg:before:hidden pointer-coarse:before:block",
+    tapArea,
     VARIANT[variant],
     SIZE[size],
     className,
