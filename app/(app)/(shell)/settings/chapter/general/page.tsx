@@ -6,6 +6,7 @@ import { getDb } from "@/server/db";
 import { positions } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { googleAddress } from "@/server/google/accounts";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { KeptPage } from "@/components/kept-page";
@@ -46,7 +47,7 @@ export default async function GeneralPage() {
           progressSoFar: settings.progressSoFar,
           showEndedPositions: settings.showEndedPositions,
         }}
-        sendingEmail={settings.sendingEmail}
+        sendingEmail={googleAddress("sending")}
         requirements={requirements}
         accountsOnDomain={accounts?.count ?? 0}
         logoUrl={await chapterLogoUrl(settings.logoFileKey)}

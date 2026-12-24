@@ -21,11 +21,7 @@ import {
   type Service,
   type StopReason,
 } from "../stopped.ts";
-import {
-  commandFor,
-  GOOGLE_ACCOUNTS,
-  type GoogleAccount,
-} from "./accounts.ts";
+import { commandFor, GOOGLE_ACCOUNTS, type GoogleAccount } from "./accounts.ts";
 import {
   markGoogleConnectionBroken,
   noteGoogleRefused,

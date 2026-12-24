@@ -23,12 +23,13 @@ import { stopsOf } from "./stopped.ts";
 import { emailLimit } from "./email/limit.ts";
 import { emailsSentToday } from "./email/send.ts";
 import { errorsRefusedAt } from "./error-quota.ts";
+import type { GoogleAccount } from "./google/accounts.ts";
+import { tryNewAccess } from "./google/ask-again.ts";
 import {
   loadGoogleStatus,
   oldestWaiting,
   type AccountStatus,
 } from "./google/status.ts";
-import { googleKeyWorks, type GoogleAccount } from "./google/tokens.ts";
 import { cannotWork } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
@@ -106,11 +107,8 @@ function accountTrouble<A extends GoogleAccount>(
   account: A,
   { state, cantSend }: Pick<AccountStatus, "state" | "cantSend">,
 ) {
-  if (state === "broken" || state === "unreadable") {
-    return `${account}-disconnected` as const;
-  }
+  if (state === "broken") return `${account}-disconnected` as const;
   if (state === "refused") return `${account}-not-working` as const;
-  if (state === "wrong-account") return `${account}-wrong-account` as const;
   return cantSend === true && ("sending-cant-send" as const);
 }
 
@@ -140,6 +138,7 @@ export function startSystemPage(deps: Deps) {
   const database = readDatabase(fetchImpl, env, readAt, timeZone);
 
   const google = attempt(async () => {
+    await tryNewAccess(db, { env, fetch: deps.fetch });
     const accounts = await loadGoogleStatus(db, env);
     const held = (["sending", "calendar"] as const).filter(
       (a) => accounts[a].waiting > 0,
@@ -356,8 +355,6 @@ export function startSystemPage(deps: Deps) {
     storage,
     unrecordedFiles,
     google,
-    /** False when no Google account can be used or connected. */
-    googleKeyWorks: googleKeyWorks(env),
     backups,
     messages,
     push,

@@ -4,7 +4,10 @@ import {
   createOnRequestError,
   watchBackgroundFailures,
 } from "./server/errors.ts";
-import { checkTestSettings } from "./server/features/startup.ts";
+import {
+  checkTestSettings,
+  reportGoogleAccounts,
+} from "./server/features/startup.ts";
 import { cleanConsole } from "./server/log.ts";
 import { setUpMocks } from "./server/mocks/set-up.ts";
 
@@ -16,6 +19,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") await setUpMocks();
   if (process.env.NODE_ENV === "production") cleanConsole();
   if (process.env.NEXT_RUNTIME === "nodejs" && isLive(process.env)) {
+    reportGoogleAccounts(process.env, errors);
     watchBackgroundFailures(errors);
   }
 }

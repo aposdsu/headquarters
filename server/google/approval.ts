@@ -3,6 +3,7 @@ import { outsideFetch } from "../mocks/outside.ts";
 import {
   accountValue,
   GOOGLE_ACCOUNTS,
+  sameAddress,
   type GoogleAccount,
 } from "./accounts.ts";
 import { googleConsentUrl, googleUrl } from "./urls.ts";
@@ -130,7 +131,7 @@ export async function finishApproval(
     }
     const tokens = Tokens.parse(answer);
     const email = signedInEmail(tokens.id_token);
-    if (email.toLowerCase() !== address.toLowerCase()) {
+    if (!sameAddress(email, address)) {
       return { kind: "wrong-account", signedInAs: email };
     }
     const given = tokens.scope.split(" ");

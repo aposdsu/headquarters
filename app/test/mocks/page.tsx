@@ -3,17 +3,19 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { GOOGLE_ACCOUNTS } from "@/server/google/accounts";
 import { FAILURES, type ServiceName } from "@/server/mocks/failures";
 import { loadMocks } from "@/server/mocks/load";
+import { Act } from "./act";
 import { ChapterCalendars } from "./chapter-calendars";
 import { Drive } from "./drive";
 import { Files } from "./files";
 import { Push } from "./push";
 import {
-  connectSending,
   deleteCopy,
   deliverNow,
   endAccess,
+  putBack,
   runDaily,
   setAnswer,
 } from "./actions";
@@ -31,9 +33,9 @@ export default async function MocksPage() {
   if (!mocks) notFound();
   // Nothing runs on a timer, so opening this page is what sends late messages.
   await mocks.qstash.deliverDue();
-  const [emails, isConnected, messages, connected, copies] = await Promise.all([
+  const [emails, own, messages, connected, copies] = await Promise.all([
     mocks.gmail.inbox(),
-    mocks.gmail.isConnected(),
+    mocks.ownAccounts.list(),
     mocks.qstash.messages(),
     mocks.googleSignIn.connected(),
     mocks.membersCalendars.copies(),
@@ -44,17 +46,6 @@ export default async function MocksPage() {
       <h1 className="text-xl font-semibold">Mocks</h1>
       <p>Never type a real person&apos;s address here.</p>
       <Service service="gmail" name="Gmail" set={await mocks.failure("gmail")}>
-        <form
-          action={connectSending}
-          className="flex flex-wrap items-center gap-3"
-        >
-          <Button type="submit">Connect the sending account</Button>
-          <p>
-            {isConnected
-              ? "Connected as hq-sending@example.test"
-              : "Not connected"}
-          </p>
-        </form>
         <h3 className="font-semibold">Emails HQ sent</h3>
         {emails.length === 0 && <p>None yet.</p>}
         <ul className="flex flex-col gap-2">
@@ -76,6 +67,26 @@ export default async function MocksPage() {
         name="Google sign-in"
         set={await mocks.failure("google-sign-in")}
       >
+        <h3 className="font-semibold">HQ&apos;s own accounts</h3>
+        <ul className="flex flex-col gap-2">
+          {own.map(({ account, email, works }) => (
+            <li key={account} className="flex flex-wrap items-center gap-3">
+              <span>
+                {GOOGLE_ACCOUNTS[account].label}, {email}:{" "}
+                {works ? "works" : "access ended"}
+              </span>
+              {!works && (
+                <Act
+                  action={putBack}
+                  fields={{ account }}
+                  aria-label={`Give ${email} access again`}
+                >
+                  Give access again
+                </Act>
+              )}
+            </li>
+          ))}
+        </ul>
         <h3 className="font-semibold">Accounts that gave HQ access</h3>
         {connected.length === 0 && <p>None yet.</p>}
         <ul className="flex flex-col gap-2">

@@ -1,3 +1,10 @@
+import type { ErrorClient } from "../errors.ts";
+import {
+  accountProblem,
+  GOOGLE_ACCOUNT_IDS,
+  GOOGLE_ACCOUNTS,
+} from "../google/accounts.ts";
+import { logError } from "../log.ts";
 import { isMadeUp } from "../mocks/on.ts";
 import { siteOf } from "../site.ts";
 
@@ -43,6 +50,9 @@ export const testOnlySet = (env: Env) => TEST_ONLY.filter((name) => env[name]);
  */
 const REACHES_PEOPLE: [key: string, mock: string | null][] = [
   ["GOOGLE_INTERNAL_CLIENT_SECRET", "GOOGLE_TEST_URL"],
+  ["GOOGLE_SENDING_ACCOUNT", "GOOGLE_TEST_URL"],
+  ["GOOGLE_CALENDAR_ACCOUNT", "GOOGLE_TEST_URL"],
+  ["GOOGLE_FILES_ACCOUNT", "GOOGLE_TEST_URL"],
   ["GOOGLE_MEMBERS_CLIENT_SECRET", "GOOGLE_TEST_URL"],
   ["GOOGLE_API_KEY", "GOOGLE_TEST_URL"],
   ["GITHUB_APP_PRIVATE_KEY", "GITHUB_TEST_URL"],
@@ -95,5 +105,23 @@ export function checkTestSettings(env: Env): void {
     throw new Error(
       `${name} is a test-only setting. HQ won't start with it in production.`,
     );
+  }
+}
+
+/**
+ * Says what's wrong with how HQ's own Google accounts are set when the live
+ * site starts, which it does all the same: without them email, calendar changes
+ * and uploads wait, and everything else works. One that was never set only goes
+ * in the log. A value that can't be right is a mistake someone just made, so it
+ * goes to whoever looks after HQ. Names only, never values.
+ */
+export function reportGoogleAccounts(env: Env, errors: ErrorClient): void {
+  for (const account of GOOGLE_ACCOUNT_IDS) {
+    const problem = accountProblem(account, env);
+    if (!problem) continue;
+    logError("One of HQ's Google accounts can't be used", new Error(problem));
+    if (env[GOOGLE_ACCOUNTS[account].setting]) {
+      errors.captureException(new Error(problem));
+    }
   }
 }

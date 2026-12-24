@@ -36,12 +36,7 @@ export type AccountStatus = {
    * clears by itself.
    */
   state:
-    | "never"
-    | "connected"
-    | "broken"
-    | "not-working"
-    | "refused"
-    | "paused";
+    "never" | "connected" | "broken" | "not-working" | "refused" | "paused";
   /** Why Google refuses it, and since when, while it does. */
   stopped?: Stop & {
     /** For email: whose limit it is, and when HQ asks again. */

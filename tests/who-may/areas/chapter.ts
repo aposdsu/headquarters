@@ -151,43 +151,21 @@ export default {
     refused: ["plain"],
     saysYes: (answer) => (answer as { error?: string }).error === "closed",
   },
-  "chapter-settings.changeChapterSettings": {
-    who: "with Manage HQ's Google connection too for its accounts' addresses",
-    input: () => ({ sendingEmail: "hq@example.test" }),
-    allowed: ["admin", "all-but:manage-the-ledger"],
-    refused: ["plain", "only:change-chapter-settings"],
-  },
-  "google-connection.setGoogleAddresses": {
-    who: "with Manage HQ's Google connection too",
-    input: () => ({ sending: "hq@example.test" }),
-    allowed: ["admin", "all-but:manage-the-ledger"],
-    refused: ["plain", "only:change-chapter-settings"],
-  },
-  "/settings/chapter/google/actions.startGoogleConnect": {
-    who: "Manage HQ's Google connection",
-    input: () => {
-      const form = new FormData();
-      form.set("account", "sending");
-      return form;
-    },
-    allowed: ["only:manage-hqs-google-connection", "admin"],
-    refused: ["plain", "all-but:manage-hqs-google-connection"],
-    // Let in, it stops at the sign-in client a test doesn't have.
-    saysYes: (answer) =>
-      (answer as Response).headers.get("location")!.includes("result=failed"),
-  },
-  "GET /api/google/callback": {
-    who: "Manage HQ's Google connection",
-    allowed: ["only:manage-hqs-google-connection", "admin"],
-    refused: ["plain", "all-but:manage-hqs-google-connection"],
-    saysYes: (answer) =>
-      !(answer as Response).headers.get("location")!.includes("result=refused"),
-  },
   "/_shell/try-now-action.tryServiceNow": {
-    who: "Manage HQ's Google connection, and the system admin",
+    who: "an admin who may see the System page, and the system admin",
     input: () => "client",
-    allowed: ["only:manage-hqs-google-connection", "admin", "system-admin"],
-    refused: ["plain", "all-but:manage-hqs-google-connection"],
+    allowed: [
+      {
+        as: "admin",
+        given: (w) =>
+          w.db.insert(w.tables.systemGrants).values({
+            memberId: w.people.admin,
+            permission: "see-the-system-page",
+          }),
+      },
+      "system-admin",
+    ],
+    refused: ["plain", "admin"],
     saysYes: (answer) => answer !== null,
   },
 

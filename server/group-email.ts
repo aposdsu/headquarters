@@ -27,6 +27,7 @@ import {
 } from "./db/schema.ts";
 import { emailLimit } from "./email/limit.ts";
 import { isOn } from "./features/check.ts";
+import { googleAddress } from "./google/accounts.ts";
 import { loadGoogleStatus } from "./google/status.ts";
 import { cannotWork } from "./google/warning.ts";
 import { filterMembers } from "./members/filter-members.ts";
@@ -191,7 +192,7 @@ export async function groupEmailForm(db: Database, access: Access) {
     app: appName(settings),
     /** The name each copy comes from, as sending sets it. */
     fromName: settings.senderName ?? appName(settings),
-    sendingEmail: settings.sendingEmail,
+    sendingEmail: googleAddress("sending"),
     sender: {
       name: memberName(me!),
       firstName: shownFirstName(me!),

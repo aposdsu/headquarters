@@ -20,6 +20,7 @@ import {
   SIGN_IN_URLS,
 } from "./google-sign-in.ts";
 import { CALENDAR_URL, createMembersCalendars } from "./members-calendars.ts";
+import { createOwnAccounts } from "./own-accounts.ts";
 import { createPush, isPushAddress } from "./push.ts";
 import { createQStash } from "./qstash.ts";
 import { createR2 } from "./r2.ts";
@@ -149,6 +150,7 @@ export function createMocks({
     fetch: mockFetch,
     fromBrowser,
     googleSignIn,
+    ownAccounts: createOwnAccounts(store, env, googleSignIn),
     gmail,
     membersCalendars,
     chapterCalendars,

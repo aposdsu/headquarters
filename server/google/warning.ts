@@ -27,10 +27,7 @@ export function whatStops({
     : `${n} calendar ${changes(n).slice(`${n} `.length)} waiting.`;
 }
 
-type Status = Pick<
-  AccountStatus,
-  "state" | "waiting" | "stopped" | "cantSend"
->;
+type Status = Pick<AccountStatus, "state" | "waiting" | "stopped" | "cantSend">;
 
 /** Under the sending account when it lacks the permission to send. */
 export const CANT_SEND =

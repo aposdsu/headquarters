@@ -21,10 +21,7 @@ export type GoogleConnection = {
 };
 
 const noteFor = (account: GoogleAccount, tokenHash: string) =>
-  and(
-    eq(googleAccess.account, account),
-    eq(googleAccess.tokenHash, tokenHash),
-  );
+  and(eq(googleAccess.account, account), eq(googleAccess.tokenHash, tokenHash));
 
 /** What Google has said about the account's token, or null before its first use. */
 export async function accessNote(

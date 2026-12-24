@@ -91,9 +91,19 @@ export const googleAddress = (
   env: Env = process.env,
 ): string | null => googleAccount(account, env)?.email ?? null;
 
-/** What's wrong with how the accounts are set. Names only, never a value. */
+/** Whether two addresses are the same account's. */
+export const sameAddress = (one: string, other: string) =>
+  one.toLowerCase() === other.toLowerCase();
+
+/** What's wrong with how an account is set, or null. Names only, never a value. */
+export function accountProblem(
+  account: GoogleAccount,
+  env: Env = process.env,
+): string | null {
+  if (googleAccount(account, env)) return null;
+  const { setting } = GOOGLE_ACCOUNTS[account];
+  return `${setting} ${env[setting] ? "isn't a value the command gave" : "is missing"}. Run \`${commandFor(account)}\` on a computer with HQ's code, save what it gives as ${setting} in HQ's settings on Vercel, then redeploy.`;
+}
+
 export const accountProblems = (env: Env = process.env): string[] =>
-  GOOGLE_ACCOUNT_IDS.filter((id) => !googleAccount(id, env)).map((id) => {
-    const { setting } = GOOGLE_ACCOUNTS[id];
-    return `${setting} ${env[setting] ? "isn't a value the command gave" : "is missing"}. Run \`${commandFor(id)}\` on a computer with HQ's code, save what it gives as ${setting}, then redeploy.`;
-  });
+  GOOGLE_ACCOUNT_IDS.flatMap((id) => accountProblem(id, env) ?? []);

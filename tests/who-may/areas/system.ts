@@ -282,7 +282,7 @@ export default {
     service: "gmail",
     answer: "refused",
   }),
-  "/test/mocks/actions.connectSending": mocksPage("connectSending"),
+  "/test/mocks/actions.putBack": mocksPage("putBack"),
   "/test/mocks/actions.bounceEmail": mocksPage("bounceEmail", {
     id: "made-up",
     why: "blocked",

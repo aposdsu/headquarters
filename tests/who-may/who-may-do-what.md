@@ -5,7 +5,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | What | Who may do it |
 | --- | --- |
 | /_shell/sign-out-action.signOutAction | No sign-in |
-| /_shell/try-now-action.tryServiceNow | Manage HQ's Google connection, and the system admin |
+| /_shell/try-now-action.tryServiceNow | An admin who may see the System page, and the system admin |
 | /announcements/actions.linkPreview | Everyone signed in |
 | /announcements/actions.reachOf | Post announcements; an executive-board one only for its poster, the executive board and admins |
 | /blog/actions.linkPreview | Everyone signed in |
@@ -17,7 +17,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /group-email/actions.cover | Email a group |
 | /settings/account/actions.connectGoogleSignIn | The member themself, with their password |
 | /settings/account/password/actions.setFirstPassword | The member themself, while they have none |
-| /settings/chapter/google/actions.startGoogleConnect | Manage HQ's Google connection |
 | /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |
 | /system/admins/actions.allowSwitches | System admin |
 | /system/admins/actions.dropAdmin | System admin |
@@ -39,11 +38,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /test/mocks/actions.changeCalendar | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.changeDevice | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.changeDriveFile | Anyone on the dev site or a computer with mocks, and nobody in the live app |
-| /test/mocks/actions.connectSending | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deleteCopy | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deleteFromOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deliverNow | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.endAccess | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.putBack | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.runDaily | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.setAnswer | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.turnPushOn | Anyone on the dev site or a computer with mocks, and nobody in the live app |
@@ -54,7 +53,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/blog/posts | Everyone signed in |
 | GET /api/email-state | No sign-in |
 | GET /api/google-sign-in | No sign-in |
-| GET /api/google/callback | Manage HQ's Google connection |
 | GET /api/invitations-from | Everyone signed in |
 | GET /api/link-preview/image | Everyone signed in |
 | GET /api/messages/events | Everyone signed in |
@@ -173,7 +171,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | chapter-chats.setChapterChatPeople | The chat's admins, and Manage chapter chats |
 | chapter-chats.setChapterChatPermission | The chat's admins, and Manage chapter chats |
 | chapter-chats.undoDeleteChapterChat | Whoever deleted the chat, for 10 minutes |
-| chapter-settings.changeChapterSettings | Change chapter settings, with Manage HQ's Google connection too for its accounts' addresses |
+| chapter-settings.changeChapterSettings | Change chapter settings |
 | chapter-settings.describeTimeZoneChange | Change chapter settings |
 | chapter-settings.setChapterLogo | Change chapter settings |
 | chapter-settings.setReplyAddress | Change chapter settings |
@@ -246,8 +244,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | google-calendar.disconnectGoogleCalendar | Everyone signed in |
 | google-calendar.setAddSignedUpEvents | Everyone signed in |
 | google-calendar.setGoogleCalendarShown | Everyone signed in |
-| google-connection.connectGoogleAccount | Manage HQ's Google connection |
-| google-connection.setGoogleAddresses | Change chapter settings, with Manage HQ's Google connection too |
 | google-sign-in.disconnectGoogleSignIn | Everyone signed in |
 | graduation.graduateMembers | Change a member's status |
 | graduation.setGraduationOrder | Change chapter settings |
