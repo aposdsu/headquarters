@@ -3154,7 +3154,8 @@ test.describe("Cancelling and deleting an event", () => {
     await click(
       dialog.getByRole("button", { name: "Cancel event", exact: true }),
     );
-    const said = `${other.name} had already cancelled this event, so your message wasn't sent.`;
+    // "Pat" is the first name a made member has when none is given.
+    const said = `Pat Raman${t} had already cancelled this event, so your message wasn't sent.`;
     const shown = page
       .locator("[data-sonner-toast]")
       .filter({ has: page.getByText(said, { exact: true }) });
