@@ -48,15 +48,7 @@ As a Workspace admin, in the Google Admin console:
    2. Make a token for each bucket as in step 7, with permission **Object Read & Write** on that bucket only. The live site's keys go into Vercel for Production, the previews' for Preview (section 10).
    3. Browsers may upload to a bucket only from an address it allows. In `<slug>-files`, open **Settings › CORS Policy › Add CORS policy › JSON**, replace what's there with what `node scripts/storage-cors.ts` prints, and click **Save**. It allows only the live address in `agency.json` (`production_url`). If that address changes, do this step again.
    4. Don't use that rule on `<slug>-files-dev`: it allows only the live site. To try uploads from a preview or your own computer, give that bucket a rule of its own with that address.
-10. **Private messages.** Only when the chapter wants them. They run in a service of their own on Cloudflare's free plan, in two copies: one for the live site and one for previews.
-    1. Under **Workers & Pages**, turn on Workers, on the **Free** plan, and pick the account's `workers.dev` name. The addresses are then `https://app-messages.<name>.workers.dev` and `https://app-messages-dev.<name>.workers.dev`.
-    2. **R2 › Create bucket**, twice: `app-messages-files` and `app-messages-files-dev`, with location **Automatic**, storage class **Standard**, and public access and the `r2.dev` address off. They need no token and no CORS rule: only the service opens them.
-    3. **Manage account › Account API tokens › Create token.** Name it `app-messages-deploy`, for this account only, with one permission: **Workers: Admin** (older screens say **Workers Scripts: Edit**). Whoever has it could read members' messages, so it goes only into the GitHub environment in the next step.
-    4. On GitHub, **Settings › Environments › New environment**, named `messages-live`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `main`. Then add its secrets: `CLOUDFLARE_DEPLOY_TOKEN`, and `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`, two different random values (`openssl rand -base64 32`). The account's ID is the repository secret `R2_ACCOUNT_ID`.
-    5. In Vercel, add `MESSAGES_URL` and `MESSAGES_SECRET`: for **Production**, the first address and the value of `MESSAGES_SECRET`; for **Preview**, the `-dev` address and the value of `MESSAGES_SECRET_DEV`. Never give Preview the live ones.
-    6. Run **Actions › messages-load-test** with **load**. It plays a whole chapter against a throwaway copy, and the first deploy waits until it has passed.
-    7. Run **Actions › messages** with **deploy**. When something from these steps is missing, it says what. Going back to an earlier version is in `docs/environment-variables.md`, "Private messages".
-    8. For restoring a damaged chat, make a second environment, `messages-restore`: only `main`, as in step 4, and under **Required reviewers** add yourself. Leave **Prevent self-review** off, or you couldn't approve a run you started. Give it the same three secrets as `messages-live`. Then do "The first try" in `docs/runbooks/restore-a-chat.md`.
+10. **Private messages** have steps of their own, for when the chapter wants them: section 12.
 
 ## 3. Neon (the database)
 
@@ -161,7 +153,7 @@ Every variable is in `docs/environment-variables.md`: what each one is for, wher
 
 1. **Vercel:** every variable marked Vercel, for the environments it names.
 2. **GitHub repository secrets:** the nightly backup's six, and `VERCEL_TOKEN`, which builds previews. Until they're set, those two jobs fail and say what's missing.
-3. **GitHub environments `messages-live` and `messages-restore`:** only when you set up private messages (section 2, step 10).
+3. **GitHub environments `messages-live` and `messages-restore`:** only when you set up private messages (section 12).
 
 Add each value we make ourselves to the chapter's password manager as you go, because neither Vercel nor GitHub shows it again.
 
@@ -178,6 +170,72 @@ Opens the design file inside the app: `/design` shows every screen, and `/design
 To change the password, edit the value and redeploy. To take the design file offline, delete the variable and redeploy.
 
 To use it on your own computer, add `DESIGN_PASSWORD=` with a password of your choice to `.env.local`, then run `pnpm dev` and open `http://localhost:3000/design`.
+
+## 12. Private messages, in one sitting
+
+Only when the chapter wants private messages. They run in a service of their own at Cloudflare, on its free plan, in two copies: one for members, and one for previews and the dev site. It costs $0. Allow about 40 minutes for everything, or 25 for "Needed to go online" alone.
+
+You type every value yourself, straight into the page it belongs on. Nobody else needs to see one, and none ever goes in a chat, a ticket or a file. The links and names are APOSDSU's. What APOSDSU has done already is in `docs/accounts.md`, "Private messages": check those steps, and skip the ones that are right.
+
+**You need** three sign-ins, open in one browser: Cloudflare, with the chapter's account chosen, GitHub, as an admin of the repository, and Vercel. And the chapter's password manager.
+
+### Needed to go online
+
+**First, make two passwords (3 minutes).** In Git Bash on Windows, or Terminal on a Mac, run `openssl rand -base64 32` twice. Save the results in the password manager as `MESSAGES_SECRET (live)` and `MESSAGES_SECRET (previews)`. They have to be different.
+
+**At Cloudflare**
+
+1. **Turn on Workers (3 minutes).** Open [**Workers & Pages**](https://dash.cloudflare.com/?to=/:account/workers-and-pages). If it asks for a plan, choose **Free**. Find **Your subdomain**. If it isn't the short name you want, select **Change** beside it. It becomes part of both addresses, `https://app-messages.<name>.workers.dev` and `https://app-messages-dev.<name>.workers.dev`, and changing it later breaks them.
+   - *Check:* the page shows your name, ending in `.workers.dev`. APOSDSU's is `aposdsu`.
+2. **Make two private buckets (4 minutes).** Open [**R2 object storage**](https://dash.cloudflare.com/?to=/:account/r2/overview) and select **Create bucket**. Name it `app-messages-files`, leave the location automatic and the storage class **Standard**, and select **Create bucket**. Then again, for `app-messages-files-dev`. They need no token and no CORS rule.
+   - *Check:* both names are in the list. Open each one's **Settings**: **Public Development URL** isn't enabled, and **Custom Domains** is empty.
+3. **Make the deploy key (4 minutes).** Open [**Account API tokens**](https://dash.cloudflare.com/?to=/:account/api-tokens) and select **Create Token**.
+   1. Name it `app-messages-deploy`.
+   2. Under **Permission policies**, start from scratch, choose the scope **Entire Account**, and pick one permission: **Workers**, with **Admin**. If your screen has no such choice, it's the older **Workers Scripts**, with **Edit**. Nothing else. It has to be Admin: a weaker one can't make a new Worker.
+   3. Leave the expiration empty, so that deploys don't stop one day. Select **Review token**, then **Create token**.
+   4. It's shown once. **Leave this tab open** until step 4 is done, and step 8 if you're doing that today. Whoever has this key could read members' messages, so it goes nowhere but there.
+   - *Check:* the list has `app-messages-deploy`, with that one permission.
+
+**At GitHub**
+
+4. **Make the environment `messages-live` (6 minutes).** Open [**Settings › Environments**](https://github.com/aposdsu/headquarters/settings/environments). If `messages-live` is there already, open it. GitHub makes an empty one, open to every branch, when a workflow asks for it first. Otherwise click **New environment**, type `messages-live` and click **Configure environment**. **Do these in this order,** so that the keys are never within reach of another branch:
+   1. In the dropdown under **Deployment branches and tags**, choose **Selected branches and tags**. Click **Add deployment branch or tag rule**, keep **Branch**, type `main`, and click **Add rule**.
+   2. Leave **Required reviewers** off, or every deploy waits for a click.
+   3. Under **Environment secrets**, click **Add environment secret** three times:
+
+      | Name | Value |
+      |---|---|
+      | `CLOUDFLARE_DEPLOY_TOKEN` | The key from step 3 |
+      | `MESSAGES_SECRET` | The live password |
+      | `MESSAGES_SECRET_DEV` | The previews' password |
+
+   - *Check:* the branch list says `main` and nothing else, and the three names are listed. GitHub never shows the values. On [**Settings › Secrets and variables › Actions**](https://github.com/aposdsu/headquarters/settings/secrets/actions), `R2_ACCOUNT_ID` is among the repository secrets: it's there since the backups were set up.
+
+**At Vercel**
+
+5. **Tell HQ where the service is (5 minutes).** Open the project's [**Environment Variables**](https://vercel.com/kingsley-ramos-projects/headquarters/settings/environment-variables). Add four entries, each for **one** environment only, and click **Save** after each:
+
+   | Name | Environment | Type | Value |
+   |---|---|---|---|
+   | `MESSAGES_URL` | Production | Config | `https://app-messages.<name>.workers.dev` |
+   | `MESSAGES_SECRET` | Production | Secret | The live password |
+   | `MESSAGES_URL` | Preview | Config | `https://app-messages-dev.<name>.workers.dev` |
+   | `MESSAGES_SECRET` | Preview | Secret | The previews' password |
+
+   They reach the site with its next version. Private messages are switched off, so there's no need to redeploy for them.
+   - *Check:* search the page for `MESSAGES`. Each name is there twice, once marked **Production** and once **Preview**, and only Preview's address has `-dev`. HQ doesn't use the wrong one, but Messages wouldn't work.
+
+**Then the first deploy:** [Put the messages service online](runbooks/messages-service.md#the-first-time). It's two clicks and a wait, and the run lists by name anything that's still missing. Until these steps are done, that run ends green and changes nothing.
+
+### Can wait
+
+Nothing above depends on these.
+
+6. **At Cloudflare: a key that only reads usage (3 minutes).** For the System page, which shows how much of the free plan messages use. On [**Account API tokens**](https://dash.cloudflare.com/?to=/:account/api-tokens), make a second token as in step 3, named `app-messages-usage`, with one permission: **Account Analytics**, with **Read**. It's shown once, so go straight on to step 7. Do it before members use messages.
+7. **At Vercel: save it (1 minute).** Add `CLOUDFLARE_ANALYTICS_TOKEN`, for **Production** only, type **Secret**.
+   - *Check:* the name is listed, marked **Production**. The day after the next version goes live, the **System** page shows numbers for messages.
+8. **At GitHub: the environment `messages-restore` (6 minutes).** For putting one damaged chat back. Make it as in step 4, with the same rule for `main` and the same three secrets. Then select **Required reviewers**, add yourself, leave **Prevent self-review** off, or you couldn't approve a run you started, and click **Save protection rules**. Easiest in the same sitting, while the key from step 3 is still on screen. Later, make a second key for it as in step 3, named `app-messages-restore`.
+   - *Check:* it lists `main`, you as reviewer, and the three names. Then, once the service is online, do "The first try" in `docs/runbooks/restore-a-chat.md`.
 
 ## When you're done
 

@@ -18,6 +18,8 @@ Before you start, the change that added this guide has landed, and `https://app.
 
 Also before step 7, under **Settings › Environment Variables**, check that none of these is set for **Preview**. The dev site won't start with one: `GOOGLE_INTERNAL_CLIENT_SECRET`, `GOOGLE_MEMBERS_CLIENT_SECRET`, `GOOGLE_API_KEY`, `GITHUB_APP_PRIVATE_KEY`, `QSTASH_TOKEN`, `VAPID_PRIVATE_KEY`.
 
+**Private messages:** the dev site uses the previews' copy of the messages service, because it reads Vercel's **Preview** values. For Preview, `MESSAGES_URL` has to be the address with `-dev`. HQ ignores the live one there, and Messages then shows only made-up chats. [Which copy a site uses](messages-service.md#which-copy-a-site-uses).
+
 ## After the switch
 
 1. **It works.** Land something harmless. **Deployments** shows a Preview from `main`, then a Production build from `live`. **Actions › dev site** is green, and `https://app.aposdsu.org/api/version` names the commit.
@@ -30,6 +32,6 @@ Also before step 7, under **Settings › Environment Variables**, check that non
 1. Set `DEV_SITE` to `hold`.
 2. In **Actions › dev site**, cancel every run that's waiting or running. One that has already called Vercel can't be taken back: if Vercel is building `live`, cancel that build under **Deployments**. Its database change may already be made.
 
-`main` goes on updating the dev site, and the live site and its database stay as they are. Set it back to `on`, and the next landing goes live with everything before it.
+`main` goes on updating the dev site, and the live site, its database and the live copy of the messages service stay as they are. Set it back to `on`, and the next landing goes live with everything before it. If a run of **Actions › messages** said the live copy was on hold, run that by hand too, with **deploy**.
 
 Use `hold`, not `off`: with `hold`, CI still tries each database change with the version members have.

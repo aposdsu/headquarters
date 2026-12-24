@@ -10,7 +10,7 @@ Puts one damaged chat back as it was at a time in the last 30 days. Every other 
 
 ## Before the first run
 
-GitHub needs the environment `messages-restore`: see `docs/setup-accounts.md`, section 2, step 10. The messages service has to be deployed from a version of `main` that has this workflow.
+GitHub needs the environment `messages-restore`: see `docs/setup-accounts.md`, section 12, step 8. The messages service has to be deployed from a version of `main` that has this workflow.
 
 ## The first try, on the previews' copy
 

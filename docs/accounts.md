@@ -48,6 +48,21 @@ Steps suggested during setup that nobody has confirmed. Tick them off here once 
 - Cloudflare: the buckets `app-messages-files` and `app-messages-files-dev` exist, with public access off. The first deploy of private messages needs both.
 - Optional: Kingsley's personal login invited to Neon's APOSDSU organization.
 
+### Private messages
+
+Where the setup stands on 2026-12-24. The steps are in `docs/setup-accounts.md`, section 12. Update this as each is done.
+
+| Step | What | State |
+|---|---|---|
+| 1 | The `workers.dev` name, `aposdsu` | Done 2026-12-23 |
+| 2 | The buckets `app-messages-files` and `app-messages-files-dev`, private | Not confirmed |
+| 3 | The token `app-messages-deploy` | Done 2026-12-23 |
+| 4 | The GitHub environment `messages-live` | Its three secrets are in (2026-12-23). That only `main` can use it: check |
+| 5 | `MESSAGES_URL` and `MESSAGES_SECRET` in Vercel, for Production and Preview | Recorded as set up on 2026-12-23. Check all four |
+| 6, 7 | The usage token, and `CLOUDFLARE_ANALYTICS_TOKEN` in Vercel | To do. Can wait |
+| 8 | The GitHub environment `messages-restore` | To do. Can wait |
+| | The load test on Cloudflare, and the first deploy | To do |
+
 ### PostHog settings
 
 Set at sign-up, before any data arrives, as `docs/adr/0015-recording-how-members-use-hq.md` requires:
