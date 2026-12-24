@@ -10,6 +10,8 @@
 //       removeHolder { positionId, termId, memberId, addedByMistake?: boolean }
 //       setPositionHolders { termId, positions: [{ positionId, memberIds,
 //           addedByMistake?: member ids }] }
+//       removeEndedHolding { positionId, termId, memberId, until }, needs
+//           "manage-groups-and-positions", as removeHolder does
 //   server/actions/officer-table.ts
 //       setMemberPositions { memberId, positionIds,
 //           addedByMistake?: position ids }
@@ -344,6 +346,67 @@ describe("Taken off a position while its term runs", () => {
     expect(await w.holders()).toEqual([]);
     expect(await w.records()).toEqual([]);
   });
+
+  it("Confirm a record that someone held a position can be removed on a later day, only by someone who can manage positions, and the removal is audited without their name", async () => {
+    const w = await world();
+    const m = await w.holderTakenOffLater();
+    await w.remove(m.id);
+    w.clock.pinClock(new Date("2026-12-01T20:00:00Z"));
+    const input = {
+      positionId: w.position,
+      termId: w.fall.id,
+      memberId: m.id,
+      until: HELD.until,
+    };
+
+    const other = await w.member();
+    expect(
+      await w.groups.removeEndedHolding(w.db, { memberId: other.id }, input),
+    ).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await w.listed()).toEqual([{ memberId: m.id, ...HELD }]);
+
+    await w.ok(w.groups.removeEndedHolding(w.db, w.actor, input));
+
+    expect(await w.listed()).toEqual([]);
+    expect(await w.onTimeline(m.id)).toEqual([]);
+    const audited = (
+      (await w.db.select().from(w.s.auditLog)) as { summary: string }[]
+    ).filter(
+      (r) => r.summary === "Removed the record that someone held a position",
+    );
+    expect(audited).toHaveLength(1);
+    expect(JSON.stringify(audited)).not.toContain("Person");
+  });
+
+  it("Confirm after an early hand-over, taking off an outgoing holder keeps that they held it until the hand-over, and an incoming holder that they held it from then", async () => {
+    const w = await world();
+    const [outgoing, incoming] = [await w.member(), await w.member()];
+    await w.assign(w.position, [outgoing.id]);
+    await w.assign(w.position, [incoming.id], w.next.id);
+    w.clock.pinClock(new Date("2026-11-01T20:00:00Z"));
+    const [transition] = (await w.db
+      .select()
+      .from(w.s.positionTransitions)) as { id: string }[];
+    const { completeTransition } = await load(
+      "@root/server/actions/transitions.ts",
+    );
+    await w.ok(
+      completeTransition(w.db, w.actor, { transitionId: transition.id }),
+    );
+    w.clock.pinClock(TAKEN_OFF);
+
+    await w.remove(outgoing.id);
+    expect(await w.listed()).toEqual([
+      { memberId: outgoing.id, from: HELD.from, until: "2026-11-01" },
+    ]);
+    await w.remove(incoming.id, { termId: w.next.id });
+    // Kept under the running term, when they had what the position gives.
+    expect(await w.listed()).toContainEqual({
+      memberId: incoming.id,
+      from: "2026-11-01",
+      until: HELD.until,
+    });
+  });
 });
 
 /** A member whose first term with an account type is Fall 2024. */
@@ -478,7 +541,7 @@ describe("Correcting a PNM class", () => {
     });
   });
 
-  it("Confirm each correction is audited with the old and new class", async () => {
+  it("Confirm each correction is audited without naming either class", async () => {
     const w = await classWorld();
     await w.ok(w.correct({ termId: w.fall2025.id }));
     await w.ok(w.correct({ termId: null }));
@@ -489,13 +552,11 @@ describe("Correcting a PNM class", () => {
     const summaries = rows
       .map((r) => r.summary)
       .filter((x) => x.includes("PNM class"));
-    expect(summaries.sort()).toEqual(
-      [
-        "Changed a member's PNM class from Fall 2024 to Fall 2025",
-        "Changed a member's PNM class from Fall 2025 to none",
-        "Changed a member's PNM class from none to Fall 2024",
-      ].sort(),
-    );
+    expect(summaries.sort()).toEqual([
+      "Corrected a member's PNM class",
+      "Corrected a member's PNM class",
+      "Undid the correction to a member's PNM class",
+    ]);
   });
 
   it("Confirm someone without 'Manage the roster' is refused, on their own record too, and nothing changes", async () => {

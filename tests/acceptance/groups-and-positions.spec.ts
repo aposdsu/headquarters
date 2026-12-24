@@ -986,6 +986,26 @@ test("Confirm taking someone off this term's holders leaves the dates on their p
   await page.goto(`/members/${mistake.id}`);
   await expect(timeline).toContainText("Joined the chapter");
   await expect(timeline).not.toContainText(position);
+
+  await page.goto(positionUrl);
+  await expect(main(page)).toContainText(`No longer holds it · ${dates}`);
+  // Written straight to the table, which keeps the record as putting them
+  // back on a later day does.
+  await db.$client.query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+    [id, held.id, THIS_TERM],
+  );
+  await page.reload();
+  await expect(main(page)).toContainText(`Held it · ${dates}`);
+  await expect(main(page)).not.toContainText("No longer holds it");
+  await click(
+    page.getByRole("button", {
+      name: `Remove the record of Pat ${held.lastName}`,
+    }),
+  );
+  await click(dialog(page).getByRole("button", { name: "Remove" }));
+  await expect(dialog(page)).toBeHidden();
+  await expect(main(page)).not.toContainText(dates);
   await deleteGroup(page, url);
 });
 
