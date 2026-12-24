@@ -13,6 +13,7 @@ import {
   chatOf,
   closedWith,
   end,
+  list,
   newChat,
   openChat,
   putChat,
@@ -335,6 +336,13 @@ it("tells someone who left since the copy only how the chat looked in it", async
   // One that stopped, and the one that carries on.
   await putBack(chatId, copy, 1);
   const run = await putBack(chatId, copy, 1);
+  // Until HQ says who's in it, their list can't give away what's newer.
+  const theirs = await connect(sam);
+  const meanwhile = JSON.stringify(await list(theirs));
+  expect(meanwhile).not.toContain("The new name");
+  expect(meanwhile).not.toContain(pat.name);
+  const search = { type: "list", requestId: uuid(), search: "pat" } as const;
+  expect(await theirs.ask(search)).toMatchObject({ type: "list", chats: [] });
   await open(
     chatId,
     run,

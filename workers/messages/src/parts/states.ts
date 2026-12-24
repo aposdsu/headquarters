@@ -7,6 +7,7 @@ import type {
   MemberState,
   ServiceSettings,
 } from "../../../../lib/messages/contract.ts";
+import { outSince } from "../../../../lib/messages/may.ts";
 import { isErased } from "../erased.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
@@ -146,7 +147,7 @@ function savePeople(
           ? null
           : !cameBack.has(person.memberId)
             ? keep(person.memberId)
-            : was.seat.here
+            : outSince(JSON.parse(was.seat.periods)) === null
               ? lookInCopy(sql, copied, person.memberId)
               : was.kept;
     const from = firstFrom(person.periods);

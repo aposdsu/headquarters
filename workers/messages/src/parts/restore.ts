@@ -153,8 +153,9 @@ const marksOf = (
 
 /**
  * People's places. One that's here stays as it is, except for the marks above.
- * A missing one comes back with all it held, and HQ's state then says whether
- * they're in the chat and what they can read.
+ * A missing one comes back with all it held, but out of the chat: they may have
+ * gone since, and would see its newer name and people on their list. HQ's state
+ * then says whether they're in it and what they can read.
  */
 function putSeats(
   sql: SqlStorage,
@@ -190,6 +191,7 @@ function putSeats(
     const { kept = null } = row;
     insert(sql, "seats", {
       ...row,
+      here: 0,
       kept: kept === null ? null : withoutErased(sql, kept as string),
     });
     back.add(memberId);
