@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
@@ -26,19 +25,13 @@ import { googleWarning } from "@/server/google/warning.ts";
 import { stopsOf } from "@/server/stopped.ts";
 import { createFakeGoogle, type Reply } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
+import gmailTurnedOff from "../support/service-answers/gmail/error-403-gmail-turned-off.json";
 
 // What HQ does with each answer Gmail's own error page lists for a send. The
 // bodies are that page's examples, except a 429's: it gives those messages but
 // no body, so theirs is made from the shape of the rest.
 
 const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
-// Gmail's own example, kept as a file beside what's written about Gmail.
-const GMAIL_TURNED_OFF: unknown = JSON.parse(
-  readFileSync(
-    "docs/services/examples/gmail/error-403-gmail-turned-off.json",
-    "utf8",
-  ),
-);
 const OK: Reply = { status: 200, json: { id: "m" } };
 const START = new Date("2027-02-10T20:00:00Z");
 const MINUTE = 60_000;
@@ -260,7 +253,7 @@ describe("each answer Gmail documents", () => {
 
   // Gmail is turned off for the account, so every email would be refused.
   it("waits on a 403 domainPolicy without using a try, says who can fix it, and goes once it works", async () => {
-    google.respond(SEND, { status: 403, json: GMAIL_TURNED_OFF });
+    google.respond(SEND, { status: 403, json: gmailTurnedOff });
     await queue("group-email");
     expect(await deliver()).toMatchObject({ processed: 0, failed: 0 });
     expect(asked()).toBe(1);

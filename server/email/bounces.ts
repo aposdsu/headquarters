@@ -92,7 +92,8 @@ export async function isEmailBouncing(
 // How much one read takes. The rest waits for the next, which it books, so
 // however many notices come, no delivery or sweep is held up by them. Gmail
 // allows an account 6,000 units a minute: HQ sends at 4,500, and a notice is up
-// to 85, with finding the email it's about in Sent.
+// to 125, with finding the email it's about in Sent. A full read during a burst
+// of email can go over, and Gmail's refusal is then waited out and tried again.
 const MOST_NOTICES = 17;
 const LONGEST_READ_MS = 60 * 1000;
 const MOST_PAGES = 10;
