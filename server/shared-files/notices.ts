@@ -91,7 +91,6 @@ function noticeOf(adder: string, files: Listed[]) {
   const [first] = files;
   const one = files.length === 1;
   const sameFolder = files.every((f) => f.folderSlug === first!.folderSlug);
-  // Placeholder copy for more than one file, not yet worded by the designer.
   const what = one ? first!.name : `${files.length} files`;
   return {
     text: [

@@ -112,7 +112,6 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   behindEmailDays: "days before the term ends for the behind email",
   progressSoFar: "how percentage requirements show",
   closeTaskTo: "who gets the Close task",
-  // Placeholder copy, not yet worded by the designer.
   showEndedPositions: "positions members were taken off",
 };
 

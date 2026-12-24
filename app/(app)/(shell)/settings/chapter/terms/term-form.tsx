@@ -403,11 +403,10 @@ function OpenTermForm({
           </p>
         </div>
 
-        {/* Placeholder copy, not yet worded by the designer. */}
         <Field
           id="term-requirementsStartOn"
           label="Requirements start on"
-          hint="The day members start being measured, such as the first day of classes. Before it, and until you choose it, nobody is behind."
+          hint="Such as the first day of classes. Events before it don't count toward a percentage, and nobody is behind before it or until you choose it."
           error={errors.requirementsStartOn}
         >
           {(props) => (

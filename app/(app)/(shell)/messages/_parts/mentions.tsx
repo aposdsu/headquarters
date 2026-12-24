@@ -54,7 +54,6 @@ export default {
     const found = matching(mentionable(model.state, chatId), typing.words);
     if (found.length === 0) return null;
     return {
-      // Placeholder words, until the design has some for a screen reader.
       label: "People to mention",
       says: `${found.length} ${found.length === 1 ? "person" : "people"} to mention`,
       from: typing.from,

@@ -80,7 +80,7 @@ async function addArticle(
   await nameField.fill(name);
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added ${name}. Members were notified.`),
+    page.getByText(`Added ${name}. Members will be notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
 }
@@ -627,7 +627,7 @@ test("Confirm a saved Drive file keeps its id, resource key, name and dates, a s
   expect(tokens.length).toBeGreaterThan(0);
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added ${file.name}. Members were notified.`),
+    page.getByText(`Added ${file.name}. Members will be notified.`),
   ).toBeVisible();
 
   const row = rowFor(page, file.name);

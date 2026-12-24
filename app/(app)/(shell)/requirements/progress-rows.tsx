@@ -35,7 +35,6 @@ export function ProgressLabel({
   startsOn,
 }: Pick<ProgressRow, "status" | "startsOn">) {
   if (status === "not-started")
-    // Placeholder copy, not yet worded by the designer.
     return (
       <StatusLabel>
         {startsOn ? `Starts ${monthDay(startsOn)}` : "Not started"}
@@ -262,7 +261,6 @@ export function neededWords(r: {
   status: ProgressStatus;
   attendance?: Attendance;
 }): string {
-  // Placeholder copy, not yet worded by the designer.
   if (r.status === "not-started") return "Requirements haven't started";
   const need = stillNeeded(r);
   const left = r.attendance?.left ?? 0;

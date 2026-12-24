@@ -198,7 +198,6 @@ async function setEnded(
     ended,
   });
   if (answer?.type === "done") return true;
-  // Placeholder words, until the design has some for these.
   toast.error(
     ended
       ? "Couldn't end the poll. Try again."

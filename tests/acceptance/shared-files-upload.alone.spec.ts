@@ -168,7 +168,7 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
   await shot(page, testInfo, "uploaded");
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added ${name}. Members were notified.`),
+    page.getByText(`Added ${name}. Members will be notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(rowFor(page, name)).toBeVisible();
@@ -234,7 +234,7 @@ test("Confirm a file uploaded from inside a folder on Manage shared files lands 
   await dialog.getByRole("textbox", { name: "Name in HQ" }).fill(renamed);
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added ${renamed}. Members were notified.`),
+    page.getByText(`Added ${renamed}. Members will be notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(entries(page, renamed)).toHaveCount(1);
@@ -331,7 +331,7 @@ test("Confirm when an upload stops partway, Try again picks it up where it stopp
   expect((await drive.file(after!.fileId!))!.sha256).toBe(sha256(content));
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added First ${t}. Members were notified.`),
+    page.getByText(`Added First ${t}. Members will be notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
 
@@ -505,7 +505,7 @@ test("Confirm when Google won't share an uploaded file just yet, Try again adds 
 
   await click(tryAgain);
   await expect(
-    page.getByText(`Added ${name}. Members were notified.`),
+    page.getByText(`Added ${name}. Members will be notified.`),
   ).toBeVisible();
   await expect(rowFor(page, name)).toBeVisible();
   // The file already in Drive was used, not sent a second time.
@@ -592,7 +592,7 @@ test("Confirm with no upload folder an officer is told uploads aren't set up and
   await expect(uploadDone(dialog)).toBeVisible();
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added Flyer ${t}. Members were notified.`),
+    page.getByText(`Added Flyer ${t}. Members will be notified.`),
   ).toBeVisible();
 });
 
@@ -860,7 +860,7 @@ test("Confirm the name typed for an upload comes back when the file is chosen ag
 
   await click(addButton(last));
   await expect(
-    page.getByText(`Added ${typed}. Members were notified.`),
+    page.getByText(`Added ${typed}. Members will be notified.`),
   ).toBeVisible();
   await expect.poll(kept).not.toContain(typed);
 });
@@ -879,7 +879,7 @@ test("Confirm a file with a different name, chosen after signing in again, shows
   // What's added is what the dialog still holds by then.
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added Minutes ${t}. Members were notified.`),
+    page.getByText(`Added Minutes ${t}. Members will be notified.`),
   ).toBeVisible();
   await expect(page.getByText(typed)).toHaveCount(0);
 });
