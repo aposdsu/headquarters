@@ -83,7 +83,9 @@ async function words() {
     before = html;
     html = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "");
   }
-  return html.replace(/<[^>]+>/g, "").replace(/[<>]/g, "");
+  // Each tag ends at its first ">"; React writes a "<" in text as "&lt;".
+  const [first, ...tags] = html.split("<");
+  return first + tags.map((tag) => tag.slice(tag.indexOf(">") + 1)).join("");
 }
 
 const hold = (account: "sending" | "calendar") =>
