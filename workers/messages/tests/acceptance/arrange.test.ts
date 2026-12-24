@@ -266,6 +266,9 @@ describe("Marking", () => {
     const { chatId, mine, theirs } = await pair();
     const first = await say(theirs, chatId, "One");
     await read(mine, chatId, first.id);
+    // The first message in a chat changes it for everyone in it.
+    await theirs.caughtUp();
+    const theirsBefore = changes(theirs).length;
 
     await done(mine, "mark", {
       chatIds: [chatId],
@@ -301,6 +304,6 @@ describe("Marking", () => {
     });
     expect((await rowOf(mine, chatId)).you.unread).toBe(0);
     await theirs.caughtUp();
-    expect(changes(theirs)).toEqual([]);
+    expect(changes(theirs).length).toBe(theirsBefore);
   });
 });

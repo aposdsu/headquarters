@@ -268,17 +268,24 @@ describe("A push", () => {
     await putMember(me, pushed());
     await putChat(
       chapterChat,
-      chatOf([seat(jordan), seat(me, { isAdmin: true })], {
-        kind: "chapter",
-        settings: {
-          write: "everyone",
-          react: "everyone",
-          add: "everyone",
-          pin: "admins",
-          remove: "admins",
-          edit: "admins",
+      chatOf(
+        [
+          // In a chapter chat HQ sends what each person may do.
+          seat(jordan, { lets: ["write"] }),
+          seat(me, { isAdmin: true, lets: ["write", "remove"] }),
+        ],
+        {
+          kind: "chapter",
+          settings: {
+            write: "everyone",
+            react: "everyone",
+            add: "everyone",
+            pin: "admins",
+            remove: "admins",
+            edit: "admins",
+          },
         },
-      }),
+      ),
     );
     const removed = { jordan, me, phone: device(), chatId: chapterChat };
     chats.push(removed);
