@@ -78,7 +78,7 @@ Look at splitting it again at 100 messages a second or 500 MB. Every table start
 
 ### The load test, and the fallback
 
-This is the first ticket once the service can send, list and catch up. It brings its own search, since the real one comes later.
+This is the first ticket once the service can send, list and catch up. It brought its own search, until the real one was built. The test uses that one now.
 
 - **The test:** 150 connections, 10 messages a second for 5 minutes, to a mix of small chats and one with everybody in it, with everyone reading.
 - **It passes if** no message is lost or doubled, 95% arrive within 300 ms, nothing hits a processor or memory limit, and the rows written match this record's count for a message.
@@ -254,7 +254,8 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 ### Search, mentions and the pinned message
 
-- **Search** looks through one chat's newest 20,000 messages in code, 5,000 at a time, for text the person can see. There's no index: rows read are the allowance with the most room, and an index would add rows written to every message.
+- **Search** looks through one chat's newest 20,000 messages in code, 2,000 at a time, for text the person can see: messages, polls' options and files' names. There's no index: rows read are the allowance with the most room, and an index would add rows written to every message. Measured on 2026-12-24 on an engineer's computer: a search through all 20,000 read 20,035 rows in about 0.1 seconds, and nobody else waited for more than 2,000 of them. So one member's 300,000 rows are about 15 such searches a day, and 200 in smaller chats.
+- **Media** has small indexes of only the messages with a link, a photo or a file. Each costs one row for a message that has one, and none for any other.
 - **Mentions** are kept only for people in the group, 10 at most in a message. A mention skips the waits between pushes, and gets past a mute unless the person turned that off. A one-to-one has none, because nobody there could turn that off. The object keeps only one at an "@" in the text whose next words are exactly that person's name as the object has it. An edit also keeps the words that person's mention already has in the message, so an old mention survives a new name or their leaving. Whatever else is asked for stays plain words and tells nobody. The answer to a message sent with mentions has the message as it was saved, so its sender sees which names count. Naming someone in an edit marks them and tells nobody.
 - **Who mentioned someone** is worked out when their list is made, only for a chat with something unread, from an index of the messages that have mentions. It reads about 2 rows for each of those that's unread, the newest 100 at most, and none of the rest.
 - **The pinned message** is one id on the chat, and isn't sent to someone added after it was written.
