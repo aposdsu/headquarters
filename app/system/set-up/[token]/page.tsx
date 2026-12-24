@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { Suspense } from "react";
 import { AuthScreen } from "@/components/auth-screen";
 import { getDb } from "@/server/db";
 import { setupLinkFor } from "@/server/system-admins";
@@ -18,19 +17,15 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-type Props = { params: Promise<{ token: string }> };
+// The link is looked up as the page is asked for, and the page waits for it,
+// so it's whole without JavaScript too.
+export const instant = false;
 
-// The link is looked up as the page is asked for, so nothing of it is built
-// ahead; the rest of the page streams in once it's known.
-export default function SetUpPage({ params }: Props) {
-  return (
-    <Suspense>
-      <SetUp params={params} />
-    </Suspense>
-  );
-}
-
-async function SetUp({ params }: Props) {
+export default async function SetUpPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
   await connection();
   const { token } = await params;
   const admin = await setupLinkFor(getDb(), token);
