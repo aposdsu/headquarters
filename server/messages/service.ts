@@ -47,8 +47,11 @@ export class ServiceUnavailable extends Error {}
  * without counting as failed, or it would be left until the next morning.
  */
 export class MessagesPaused extends Waiting {
-  constructor(readonly until: Date) {
+  readonly until: Date;
+
+  constructor(until: Date) {
     super(`The messages service is paused until ${until.toISOString()}.`);
+    this.until = until;
   }
 }
 
