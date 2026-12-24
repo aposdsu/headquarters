@@ -4,7 +4,7 @@
 // "Manage chapter chats" who isn't in the chat, and the audit entry for a
 // removed message. The service's own answers to writing, reacting, adding and
 // removing are tested in workers/messages/tests/acceptance/permissions.test.ts,
-// and the screens in chapter-chats-permissions.spec.ts.
+// and the screens in messages-live-permissions.spec.ts.
 //
 // The service is the stand-in: HQ's signed calls go to it in place of `fetch`.
 //
