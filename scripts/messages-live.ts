@@ -131,7 +131,9 @@ async function cloudflare(env: Env, what: string): Promise<Reply> {
       signal: AbortSignal.timeout(30_000),
     },
   ).catch(() => {
-    throw new Stop("Cloudflare didn't answer. Nothing was changed. Try again.");
+    throw new Stop(
+      "Cloudflare didn't answer. If the steps above show a deploy or going back, it may have gone through: see in Cloudflare which version is running. Then try again.",
+    );
   });
   const body = (await response.json().catch(() => null)) as {
     result?: unknown;
