@@ -1,0 +1,62 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import { featureSwitches } from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { checkMessageUsage, lastUsage } from "@/server/messages/usage.ts";
+import { createTestDb } from "../support/db.ts";
+
+let close = async () => {};
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  unpinClock();
+  clearSwitchCache();
+  await close();
+});
+
+const REQUESTS = "durableObjectsInvocationsAdaptiveGroups";
+
+/** Sweeps with Cloudflare answering these rows for each data set, or refusing it. */
+async function sweeps() {
+  const t = await createTestDb();
+  close = t.close;
+  pinClock(new Date("2027-02-20T14:00:00Z"));
+  vi.stubEnv("APP_SWITCHES", undefined);
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "messages", state: "everyone" });
+  clearSwitchCache();
+  return async (rowsOf: (dataset: string) => unknown[] | "refused") => {
+    await checkMessageUsage({
+      errors: { captureException() {} },
+      env: { CLOUDFLARE_ANALYTICS_TOKEN: "token", R2_ACCOUNT_ID: "account" },
+      fetch: async (_url, init) => {
+        const { query } = JSON.parse(init!.body as string) as { query: string };
+        const dataset = /durableObjects\w+/.exec(query)![0];
+        const rows = rowsOf(dataset);
+        return rows === "refused"
+          ? Response.json({ data: null, errors: [{ message: "no" }] })
+          : Response.json({
+              data: { viewer: { accounts: [{ [dataset]: rows }] } },
+              errors: null,
+            });
+      },
+    })({ db: t.db, qstash: null });
+    const usage = await lastUsage(t.db);
+    return usage.read && usage.limits.map((l) => l.used);
+  };
+}
+
+it("Confirm a day nobody used Messages reads as 0, and missing rows on a day with requests as not read", async () => {
+  const sweep = await sweeps();
+  expect(await sweep(() => [])).toEqual([0, 0, 0, 0, null]);
+  pinClock(new Date("2027-02-21T14:00:00Z"));
+  expect(
+    await sweep((set) => (set === REQUESTS ? [{ sum: { requests: 7 } }] : [])),
+  ).toEqual([7, null, null, null, null]);
+});
+
+it("Confirm a sweep that runs again keeps what the first one could read", async () => {
+  const sweep = await sweeps();
+  await sweep((set) => (set === REQUESTS ? [{ sum: { requests: 7 } }] : []));
+  expect(await sweep(() => "refused")).toEqual([7, null, null, null, null]);
+});
