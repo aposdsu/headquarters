@@ -25,6 +25,12 @@ export const LIMITS = {
   pollOption: 80,
   pollOptions: 10,
   files: 10,
+  /** Photos and files a member can send in a day. */
+  filesADay: 30,
+  /** Bytes in a photo once it's made smaller, in its small copy, and in a file. */
+  photoBytes: 5 * 1024 * 1024,
+  smallPhotoBytes: 1024 * 1024,
+  fileBytes: 10 * 1024 * 1024,
   mentions: 10,
   chatName: 60,
   chatDescription: 140,
@@ -282,14 +288,21 @@ export const DOCUMENT_TYPES = [
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 ] as const;
 export const fileType = z.enum([...PHOTO_TYPES, ...DOCUMENT_TYPES]);
+/** What the service may keep: a page's own picture, for a link's card, can be a PNG. */
+export const keptType = z.enum([...fileType.options, "image/png"]);
 export const fileName = z.string().min(1).max(255);
 const address = z.string().max(4_000);
 
-/** Signed addresses that show a file for a while. */
+/**
+ * Signed addresses that show a file for a while: paths on the service's own
+ * address, the same for everyone until they end.
+ */
 export const fileAddresses = z.object({
   full: address,
   /** A photo's small copy. */
   small: address.nullable(),
+  /** Saves it to the device in place of opening it. */
+  download: address,
   until: at,
 });
 
@@ -455,6 +468,7 @@ export const chatView = z.object({
   kind: chatKind,
   name: z.string().nullable(),
   description: z.string().nullable(),
+  /** `address` is a path on the service's own address, as a file's are. */
   photo: z.object({ fileId: id, address, until: at }).nullable(),
   everyone: z.boolean(),
   event: chatEvent.nullable(),

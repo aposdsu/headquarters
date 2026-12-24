@@ -6,6 +6,7 @@ import {
   removeReportedMessage,
   reopenReport,
   reportAfter,
+  reportFiles,
   turnOffSending,
   turnOnSending,
 } from "@/server/actions/message-reports";
@@ -32,6 +33,9 @@ async function then<T>(
     data: { report: showReport(report.data, timeZone), did: done.data },
   };
 }
+
+export const files = async (input: { reportId: string; fileIds: string[] }) =>
+  reportFiles(getDb(), await getRequestActor(), input);
 
 type OfMember = { reportId: string; memberId: string };
 

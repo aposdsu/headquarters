@@ -24,6 +24,9 @@ import { inOrder, type ScreenPart, type Tools } from "./part";
 /** Clear of the screen's edges. */
 const EDGE = 8;
 
+/** The id of what holds a menu with this one, and the reactions over it. */
+const aroundOf = (menuId: string) => `${menuId}-around`;
+
 type At = { chat: ChatView; message: MessageView; mine: boolean };
 
 const optionsOf = (parts: readonly ScreenPart[], at: At, tools: Tools) =>
@@ -135,9 +138,9 @@ export function useMessageOptions(
     button: {
       "aria-haspopup": "dialog",
       "aria-expanded": open,
-      // Also while it's closed: a dialog that one of the options opens finds the
-      // button by this, to give the focus back to once it closes.
-      "aria-controls": menuId,
+      // Also while it's closed: a dialog that one of the options or reactions
+      // opens finds the button by this, to give the focus back to once it closes.
+      "aria-controls": `${menuId} ${aroundOf(menuId)}`,
       onClick: (e: MouseEvent<HTMLElement>) => openFrom(e.currentTarget),
     } as const,
     view: open && at && (
@@ -209,6 +212,7 @@ function MessageOptions({
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 animate-in bg-canvas/90 duration-150 fade-in-0 motion-reduce:animate-none pointer-fine:bg-transparent" />
         <DialogPrimitive.Content
           ref={content}
+          id={aroundOf(id)}
           aria-label="Message options"
           aria-describedby={undefined}
           className="fixed inset-0 z-40 outline-none"

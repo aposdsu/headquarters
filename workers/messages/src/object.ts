@@ -10,6 +10,7 @@ import {
   type EventOf,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
+import type { Copy } from "../../../lib/messages/files.ts";
 import { pauseEnds } from "../../../lib/messages/reset.ts";
 import {
   accessEnded,
@@ -31,6 +32,7 @@ import { gone } from "./presence.ts";
 import * as registry from "./registry.ts";
 import { isClosed } from "./restoring.ts";
 import { runSteps } from "./steps.ts";
+import { fileSigner, newFilesIn, takeUpload, uploadStored } from "./storage.ts";
 import { tables } from "./tables.ts";
 import { unseenChat } from "./unseen.ts";
 import { mayUse, visible } from "./visible.ts";
@@ -84,6 +86,7 @@ export class ChapterMessages extends DurableObject<Env> {
   private readonly connections: Connections;
   private readonly due: Due;
   private readonly limits: Limits;
+  private readonly signFile: Chapter["signFile"];
   /** The day's limit is reached, and nothing works until then. */
   private pausedUntil: number | null = null;
   /** The load test sends more over one connection than any tab does. */
@@ -93,6 +96,7 @@ export class ChapterMessages extends DurableObject<Env> {
     super(ctx, env);
     this.connections = new Connections(ctx);
     this.limits = new Limits(ctx.storage.sql, this.connections);
+    this.signFile = fileSigner(env.MESSAGES_SECRET);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     const chapter = this.chapter((act) => act());
     this.due = new Due(
@@ -179,6 +183,21 @@ export class ChapterMessages extends DurableObject<Env> {
   /** Until when messages are paused, or null. */
   async status(): Promise<number | null> {
     return this.paused();
+  }
+
+  /**
+   * Uses up an address that sends a file, and then notes that the file is in the
+   * bucket. False when the Worker mustn't take it, or keep it.
+   */
+  async upload(
+    does: "takes" | "stored",
+    id: string,
+    copy: Copy,
+  ): Promise<boolean | { pausedUntil: number }> {
+    const paused = await this.paused();
+    if (paused !== null) return { pausedUntil: paused };
+    const note = does === "takes" ? takeUpload : uploadStored;
+    return note(this.ctx.storage.sql, id, copy);
   }
 
   /** Where the service's own errors go, for the Worker in front to ask. */
@@ -296,7 +315,11 @@ export class ChapterMessages extends DurableObject<Env> {
       }
       const handler = registry.commands.get(command.type);
       if (!handler) throw new Error("Nothing handles this command");
-      this.limits.check(memberId, command);
+      const files =
+        command.type === "attach"
+          ? newFilesIn(this.ctx.storage.sql, memberId, command)
+          : 0;
+      this.limits.check(memberId, command, files);
       const cursors: { readonly rowsWritten: number }[] = [];
       const event = this.keep(
         (chapter) => {
@@ -306,7 +329,7 @@ export class ChapterMessages extends DurableObject<Env> {
             { memberId, connection, place: place! },
             command,
           );
-          this.limits.count(connection, command, rowsWritten(cursors));
+          this.limits.count(connection, command, rowsWritten(cursors), files);
           return answer;
         },
         watched(this.ctx.storage.sql, cursors),
@@ -374,6 +397,8 @@ export class ChapterMessages extends DurableObject<Env> {
         }
       },
       later: (at, kind, what) => this.due.add(at, kind, what),
+      bucket: this.env.FILES,
+      signFile: this.signFile,
       askHq: (name, body) =>
         askHq(sql, { current: this.env.MESSAGES_SECRET }, name, body),
       tell: (memberId, event) => {

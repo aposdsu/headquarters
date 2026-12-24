@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { draftKey } from "@/lib/drafts";
 import { forgetMember } from "@/lib/leave";
 import { startBrowserPostHog } from "@/lib/posthog";
+import { keepSkinTone } from "@/lib/messages/skin-tone";
 import { createWindowState } from "@/lib/messages/window";
 import { FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY } from "@/lib/sign-in";
 
@@ -56,6 +57,13 @@ test("drops the email kept for a page about passwords", async () => {
   pushOn(async () => true);
   await forgetMember();
   expect(sessionStorage.length).toBe(0);
+});
+
+test("drops the skin tone chosen for emoji", async () => {
+  keepSkinTone(localStorage, "medium");
+  pushOn(async () => true);
+  await forgetMember();
+  expect(localStorage.length).toBe(0);
 });
 
 test("drops where the small Messages window was", async () => {

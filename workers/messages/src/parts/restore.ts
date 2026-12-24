@@ -21,6 +21,7 @@ import {
   type Copied,
   type Restore,
 } from "../restoring.ts";
+import { workOnFiles } from "../storage.ts";
 import { lookFrom, type ChatRow, type MessageRow } from "../view.ts";
 import type { Kept } from "../visible.ts";
 import { eraseMessages, KEPT } from "./retention.ts";
@@ -223,8 +224,9 @@ function putWithMessages(
       missing.set(messageId, messageNow(sql, messageId) === null);
     if (!missing.get(messageId)) continue;
     const { member_id = null } = row;
-    if (member_id === null || !isErased(sql, member_id as string))
-      insert(sql, table, row);
+    if (member_id !== null && isErased(sql, member_id as string)) continue;
+    // The copy can't say whether a file is still in the bucket.
+    insert(sql, table, table === "files" ? { ...row, place: "unknown" } : row);
   }
 }
 
@@ -599,6 +601,7 @@ function finish(
          AND NOT EXISTS (SELECT 1 FROM messages WHERE id = message_id)`,
       chatId,
     );
+  workOnFiles(chapter);
   settleSeats(sql, chatId);
   // What was pinned, or was before that, may have been deleted since the copy,
   // or never came back.
@@ -648,8 +651,12 @@ export default {
           chatId,
         )
         .one().count,
-      // The service keeps none yet.
-      files: 0,
+      files: sql
+        .exec<{ count: number }>(
+          "SELECT COUNT(*) AS count FROM files WHERE chat_id = ? AND kind <> 'link'",
+          chatId,
+        )
+        .one().count,
       closed: isClosed(sql, chatId),
     }),
     "restore-compare": compare,

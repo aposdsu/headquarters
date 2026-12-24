@@ -2,8 +2,19 @@ import type {
   CallAnswer,
   CallBody,
 } from "../../../../lib/messages/contract.ts";
+import { fileKey } from "../../../../lib/messages/files.ts";
 import { hideMessage, isGone, wordsErased } from "../changing.ts";
 import type { Chapter, Part } from "../part.ts";
+import {
+  addressesOf,
+  bytesOf,
+  countSpace,
+  eraseFiles,
+  FILE_COLUMNS,
+  filesOf,
+  workOnFiles,
+  type FileRow,
+} from "../storage.ts";
 import { knowsOf } from "../unseen.ts";
 import {
   asWordedFor,
@@ -50,19 +61,115 @@ function earlierWording(
   return earlier;
 }
 
+/** Has a report keep copies of its own, which last as long as it does. */
+function copyFiles(
+  chapter: Chapter,
+  reportId: string,
+  chatId: string,
+  files: readonly FileRow[],
+): void {
+  const { sql } = chapter;
+  for (const file of files) {
+    const { rowsWritten } = sql.exec(
+      `INSERT INTO report_files
+         (report_id, file_id, chat_id, name, type, size, small_type, small_size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      reportId,
+      file.id,
+      chatId,
+      file.name,
+      file.type,
+      file.size,
+      file.small_type,
+      file.small_size,
+    );
+    if (rowsWritten > 0) countSpace(sql, bytesOf(file));
+  }
+  if (files.length > 0) workOnFiles(chapter);
+}
+
+type ReportFile = Omit<FileRow, "kind" | "width" | "height">;
+const REPORT_COLUMNS =
+  "file_id AS id, name, type, size, small_type, small_size";
+
+/** Addresses for a report's own copies. HQ asks only for someone who may open it. */
+function reportLinks(
+  chapter: Chapter,
+  reportId: string,
+  { fileIds }: CallBody<"report-links">,
+): CallAnswer<"report-links"> {
+  const copies = new Map(
+    chapter.sql
+      .exec<ReportFile>(
+        `SELECT ${REPORT_COLUMNS} FROM report_files WHERE report_id = ? AND copied = 1`,
+        reportId,
+      )
+      .toArray()
+      .map((file) => [file.id, file]),
+  );
+  return {
+    files: [...new Set(fileIds)].map((id) => {
+      const file = copies.get(id);
+      return {
+        id,
+        addresses: file
+          ? addressesOf(chapter, { of: "report", about: reportId }, file)
+          : null,
+      };
+    }),
+  };
+}
+
+function deleteReport(chapter: Chapter, reportId: string): { ok: true } {
+  const { sql } = chapter;
+  const copies = sql
+    .exec<ReportFile>(
+      `SELECT ${REPORT_COLUMNS} FROM report_files WHERE report_id = ?`,
+      reportId,
+    )
+    .toArray();
+  sql.exec("DELETE FROM report_files WHERE report_id = ?", reportId);
+  eraseFiles(
+    chapter,
+    copies.map((file) => ({
+      key: fileKey({ of: "report", about: reportId, id: file.id }),
+      bytes: bytesOf(file),
+    })),
+  );
+  sql.exec("DELETE FROM removed_for_reports WHERE report_id = ?", reportId);
+  return { ok: true };
+}
+
 /**
  * A copy of a message and the 10 before it, for HQ to keep. It reads as the
  * reporter and never as HQ: nothing they couldn't read is ever in it.
  */
 function report(
-  { sql }: Chapter,
+  chapter: Chapter,
   chatId: string,
-  { messageId, reporterId }: CallBody<"report">,
+  { reportId, messageId, reporterId }: CallBody<"report">,
 ): CallAnswer<"report"> {
+  const { sql } = chapter;
   const place = visible(sql, reporterId, chatId);
   if (!place) return notFound();
-  if (messageId === null)
-    return knowsOf(sql, place) ? { found: true, messages: [] } : notFound();
+  if (messageId === null) {
+    if (!knowsOf(sql, place)) return notFound();
+    // Only as they're shown it: whoever went isn't shown a later one.
+    if (place.seat.inChat)
+      copyFiles(
+        chapter,
+        reportId,
+        chatId,
+        sql
+          .exec<FileRow>(
+            `SELECT ${FILE_COLUMNS} FROM chat_photos
+             WHERE chat_id = ? AND place = 'here'`,
+            chatId,
+          )
+          .toArray(),
+      );
+    return { found: true, messages: [] };
+  }
 
   const { where, values } = place;
   const now = Date.now();
@@ -86,6 +193,12 @@ function report(
     place,
     rows.filter((row) => !wordsErased(row, now)),
   );
+  const files = filesOf(
+    sql,
+    chatId,
+    rows.filter((row) => !wordsErased(row, now)).map((row) => row.id),
+  );
+  copyFiles(chapter, reportId, chatId, files);
   return {
     found: true,
     messages: rows.map((row): Reported => {
@@ -101,7 +214,9 @@ function report(
         gone: goneOf(row),
         eventId: card?.kind === "event" ? card.eventId : null,
         poll: poll && { options: poll.options },
-        files: [],
+        files: files
+          .filter((file) => file.message_id === row.id)
+          .map(({ id, name, type, size }) => ({ id, name, type, size })),
       };
     }),
   };
@@ -148,10 +263,7 @@ function removeReported(
   return { removed: true };
 }
 
-/**
- * HQ's calls about reports. The service has no photos or files yet, so all it
- * keeps for a report is which message was removed for it.
- */
+/** HQ's calls about reports. The words are HQ's to keep, and the files are kept here. */
 export default {
   name: "reports",
   steps: {
@@ -165,14 +277,16 @@ export default {
   calls: {
     report,
     "remove-reported": removeReported,
-    "report-links": (_chapter, _reportId, { fileIds }) => ({
-      files: [...new Set(fileIds)].map((id) => ({ id, addresses: null })),
+    "report-links": reportLinks,
+    "delete-report": deleteReport,
+    reports: ({ sql }) => ({
+      reportIds: sql
+        .exec<{ id: string }>(
+          "SELECT DISTINCT report_id AS id FROM report_files",
+        )
+        .toArray()
+        .map((row) => row.id),
     }),
-    "delete-report": ({ sql }, reportId) => {
-      sql.exec("DELETE FROM removed_for_reports WHERE report_id = ?", reportId);
-      return { ok: true };
-    },
-    reports: () => ({ reportIds: [] }),
   },
   erased: {
     message: ({ sql }, chatId, messageId) =>

@@ -336,11 +336,19 @@ export function lastSays(
   return `${shortName(nameOf(last.from), others)}: ${words}`;
 }
 
+const ONE_EMOJI = [
+  // One picture, a flag of two letters, or several joined, in any skin tone. The
+  // flags of England, Scotland and Wales end in letters nobody sees.
+  /(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*[\u{E0020}-\u{E007F}]*/u,
+  // A key, such as 1️⃣.
+  /[\d#*]\uFE0F?\u20E3/u,
+]
+  .map((one) => one.source)
+  .join("|");
+const ONE_TO_THREE = new RegExp(`^(?:(?:${ONE_EMOJI})\\s*){1,3}$`, "u");
+
 /** One to three emoji and nothing else, which are drawn large. */
-export const isOnlyEmoji = (text: string) =>
-  /^(?:(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*\s*){1,3}$/u.test(
-    text,
-  );
+export const isOnlyEmoji = (text: string) => ONE_TO_THREE.test(text);
 
 export type Piece = {
   text: string;

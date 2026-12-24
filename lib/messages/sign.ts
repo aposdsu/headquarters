@@ -7,7 +7,7 @@
 // messages. Web Crypto only, so the same code runs in Node and in a Worker.
 
 import { z } from "zod";
-import { at, fileName, fileType, id } from "./shapes.ts";
+import { at, fileName, id, keptType } from "./shapes.ts";
 
 /** `MESSAGES_SECRET`, and `MESSAGES_SECRET_NEXT` while it's being changed. */
 export type Secrets = { current: string; next?: string };
@@ -315,14 +315,15 @@ export const fileGrant = z.object({
   key: z.string().min(1).max(500),
   until: at,
   size: z.int().nonnegative(),
-  type: fileType,
+  type: keptType,
   name: fileName,
   /** Whether it's saved to the device instead of opened. */
   download: z.boolean(),
 });
 export type FileGrant = z.infer<typeof fileGrant>;
 
-const grantText = (grant: FileGrant) =>
+/** What's signed for an address, and the only text its key signs. */
+export const grantText = (grant: FileGrant) =>
   JSON.stringify([
     grant.method,
     grant.key,
