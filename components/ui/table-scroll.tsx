@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * The box a table scrolls sideways in, with its right edge shaded while there
@@ -18,17 +18,38 @@ export function TableScroll({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
-  useEffect(() => {
+  // Before the first paint, so a page opened from another never shows both.
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const look = () =>
       setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-    // Rows and columns come and go, which changes the table's width.
-    const resized = new ResizeObserver(look);
+    // Tried with its words wrapped first, in columns of up to 128px and then as
+    // narrow as their longest word. Only a table that's too wide even so gives
+    // them the room to be read on fewer lines, since it scrolls anyway.
+    const fit = () => {
+      const left = el.scrollLeft;
+      for (const text of ["wrapped", "narrow", "roomy"]) {
+        el.dataset.text = text;
+        if (el.scrollWidth <= el.clientWidth + 1) break;
+      }
+      el.scrollLeft = left;
+      look();
+    };
+    // Rows and columns come and go, which changes the table's width. It's
+    // measured in the next frame, as changing it inside an observer would set
+    // that off again.
+    let frame = 0;
+    const resized = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
+    fit();
     resized.observe(el);
     for (const table of el.children) resized.observe(table);
     el.addEventListener("scroll", look, { passive: true });
     return () => {
+      cancelAnimationFrame(frame);
       resized.disconnect();
       el.removeEventListener("scroll", look);
     };
@@ -39,7 +60,7 @@ export function TableScroll({
       <div
         ref={box}
         {...(label && { role: "region", "aria-label": label, tabIndex: 0 })}
-        className="@container overflow-x-auto"
+        className="group/table @container overflow-x-auto"
       >
         {children}
       </div>
