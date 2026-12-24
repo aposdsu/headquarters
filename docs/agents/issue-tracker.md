@@ -54,12 +54,12 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 Every ticket and PR gets every field filled in when it's created, so the client can read the history and the state of the work at a glance.
 
 **Every ticket sits under an epic, and every PR closes a ticket.**
-- A new ticket is created as a sub-issue of its epic (`--parent <epic>`), including follow-ups, bugs and design gaps found mid-work. Only epics and the Decisions needed issue have no parent.
-- Work that isn't a product feature, such as CI, process, agency files, dependency updates or docs, still gets a ticket first, usually under the Foundation epic. Then the PR says `Closes #<ticket>`. A fix that follows a merged feature PR goes on the same ticket.
+- A new ticket is created as a sub-issue of its epic (`--parent <epic>`), including follow-ups, bugs and design gaps found mid-work. Only epics and the client's lists (Decisions needed, What we need from you) have no parent.
+- Work that isn't a product feature, such as CI, process, agency files, dependency updates or docs, still gets a ticket first, usually under the epic Services, testing and releases (#830). The Foundation epic is full: GitHub allows 100 sub-issues on one. Then the PR says `Closes #<ticket>`. A fix that follows a merged feature PR goes on the same ticket.
 
 **Tickets**
-- **Milestone:** the milestone it belongs to. Epics and the Decisions needed issue have none.
-- **Labels:** the workflow labels (`ready-for-agent`, `blocked`, `needs-client`, `change-request`), plus `bug` or `accessibility` where they apply.
+- **Milestone:** the milestone it belongs to, or the label `no-milestone` when it belongs to none, so a forgotten one shows up. Epics and the client's lists have neither.
+- **Labels:** the workflow labels (`ready-for-agent`, `blocked`, `needs-client`, `needs-lead` when the tech lead or the designer has to settle something, `change-request`), plus `bug` or `accessibility` where they apply.
 - **Type** (`updateIssueIssueType`, ids from `organization(login:"aposdsu"){issueTypes}`):
   - **Bug:** something built behaves wrongly or misses its spec.
   - **Feature:** a new capability, epics included.
