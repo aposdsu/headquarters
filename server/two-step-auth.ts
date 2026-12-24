@@ -43,11 +43,13 @@ type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 const TWO_FACTOR_COOKIE = "two_factor";
 /** How long that step lasts, as Better Auth's own: 10 minutes. */
 const STEP_SECONDS = 10 * 60;
+/** How the name of a sign-in waiting for its code starts when Google began it. */
+const FROM_GOOGLE = "2fa-google-";
 
 const notFound = () => new APIError("NOT_FOUND");
 
 /** The account a sign-in waiting for its code belongs to, from its cookie. */
-async function waitingAccount(ctx: HookContext): Promise<string | null> {
+export async function waitingAccount(ctx: HookContext): Promise<string | null> {
   const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
   const identifier = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
   if (!identifier) return null;
@@ -55,6 +57,16 @@ async function waitingAccount(ctx: HookContext): Promise<string | null> {
     await ctx.context.internalAdapter.findVerificationValue(identifier);
   if (!waiting || waiting.expiresAt <= now()) return null;
   return waiting.value;
+}
+
+/** Whether this request is the code after a password, which finishes a sign-in. */
+export async function finishesPasswordSignIn(
+  ctx: HookContext,
+): Promise<boolean> {
+  if (!checksCode(ctx.path)) return false;
+  const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
+  const identifier = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+  return !!identifier && !identifier.startsWith(FROM_GOOGLE);
 }
 
 /** Whoever is asking: the signed-in account, or one signing in. */
@@ -91,9 +103,10 @@ async function mayUseTwoStep(db: Database, ctx: HookContext) {
     case "/two-factor/send-otp":
     case "/two-factor/verify-otp": {
       const id = await askingAccount(ctx);
-      const rule = id && (await twoStepRule(db, id));
-      if (!id || !rule || !(await mayEmailCodes(db, id, rule)))
-        throw notFound();
+      // Better Auth answers that the sign-in ran out.
+      if (!id) return;
+      const rule = await twoStepRule(db, id);
+      if (!rule || !(await mayEmailCodes(db, id, rule))) throw notFound();
       return;
     }
     case "/two-factor/generate-backup-codes": {
@@ -179,7 +192,7 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
   const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE, {
     maxAge: STEP_SECONDS,
   });
-  const identifier = `2fa-${generateRandomString(20)}`;
+  const identifier = `${FROM_GOOGLE}${generateRandomString(20)}`;
   const expiresAt = new Date(now().getTime() + STEP_SECONDS * 1000);
   await ctx.context.internalAdapter.createVerificationValue({
     value: made.user.id,

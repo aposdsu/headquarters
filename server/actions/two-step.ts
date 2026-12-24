@@ -124,8 +124,8 @@ async function clearTwoStep(
     .set({ twoFactorEnabled: false, twoStepResetAt: now() })
     .where(eq(accounts.id, accountId));
   await cancelEmailChange(tx, memberId);
-  // Better Auth keeps remembered devices and sign-ins waiting for their code
-  // here, as well as things a reset leaves alone, such as password links.
+  // Better Auth keeps remembered devices here, as well as things a reset
+  // leaves alone, such as password links.
   await tx
     .delete(verifications)
     .where(
@@ -133,10 +133,7 @@ async function clearTwoStep(
         eq(verifications.identifier, changeKey(accountId)),
         and(
           eq(verifications.value, accountId),
-          or(
-            like(verifications.identifier, "trust-device-%"),
-            like(verifications.identifier, "2fa-%"),
-          ),
+          like(verifications.identifier, "trust-device-%"),
         ),
       ),
     );
