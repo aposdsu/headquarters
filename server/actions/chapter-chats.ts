@@ -34,6 +34,7 @@ import { lockPeople, saveChat, type NewLine } from "../messages/chats.ts";
 import { tellNow } from "../messages/jobs.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
+  accessNow,
   defineAction,
   defineRead,
   Forbidden,
@@ -123,6 +124,8 @@ const create = defineAction({
   feature: "messages",
   run: async ({ tx, actor, input }) => {
     await lockLastAdminCheck(tx);
+    // Who may was checked before the wait.
+    await accessNow(tx, actor, "manage-chapter-chats");
     /** The chat a first try made, if this is a second. */
     const madeBefore = async () => {
       const [chat] = await tx
