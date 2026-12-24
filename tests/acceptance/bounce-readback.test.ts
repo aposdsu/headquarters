@@ -28,6 +28,10 @@
 //       changed }>  permission "manage-the-roster". Clears the mark for an
 //       address that works again; only an email sent afterwards, by when its
 //       copy in Sent was sent, can bring it back.
+//   An invitation whose own email Google gives up on, for a reason that isn't
+//   the address, is listed by listInvitations (server/invitations.ts) with
+//   state "not-sent" and notSentReason "not-delivered". The fake's copy in
+//   Sent has every header of the email HQ sent, as Gmail's does.
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
@@ -277,8 +281,13 @@ async function world() {
   const mailCalls: { method: string; url: string }[] = [];
   const sentRaw: string[] = [];
   // The account's Sent mail: a copy of everything HQ sends.
-  const inSent: { id: string; messageId: string; to: string; at: number }[] =
-    [];
+  const inSent: {
+    id: string;
+    messageId: string;
+    to: string;
+    at: number;
+    headers: { name: string; value: string }[];
+  }[] = [];
   // Which of them each notice returns, filled in when the notice is read.
   const returning = new Map<
     string,
@@ -301,6 +310,13 @@ async function world() {
         messageId: header("Message-ID"),
         to: header("To"),
         at: clock.now().getTime(),
+        headers: headers.split("\r\n").map((line) => {
+          const colon = line.indexOf(":");
+          return {
+            name: line.slice(0, colon),
+            value: line.slice(colon + 1).trim(),
+          };
+        }),
       });
     }
     if (!url.startsWith(BASE) || url === SEND) return google.fetch(url, init);
@@ -334,10 +350,11 @@ async function world() {
         labelIds: ["SENT"],
         internalDate: String(copy.at),
         payload: {
-          headers: [
-            { name: "To", value: copy.to },
-            { name: id, value: copy.messageId },
-          ].filter((h) => !asked.length || asked.includes(h.name)),
+          headers: copy.headers
+            .map((h) =>
+              h.name.toLowerCase() === "message-id" ? { ...h, name: id } : h,
+            )
+            .filter((h) => !asked.length || asked.includes(h.name)),
         },
       });
     }
@@ -1356,5 +1373,239 @@ describe("Marking a bouncing email as working", () => {
     });
     expect(await w.bouncing(w.pat.id)).toBe(false);
     expect(await entriesAbout(w, w.pat.id)).toHaveLength(1);
+  });
+});
+
+/** The world, with people invited by the real actions and their emails sent. */
+async function invitationWorld() {
+  const w = await world();
+  const actions = await load("@root/server/actions/invitations.ts");
+  const onboarding = await load("@root/server/actions/onboarding.ts");
+  const lib = await load("@root/server/invitations.ts");
+  const invite = await load("@root/server/email/invite.ts");
+  const [type] = await w.db
+    .insert(w.s.accountTypes)
+    .values({ name: "Potential New Member" })
+    .returning();
+  const officer = { memberId: w.admin.id };
+  const handlers = {
+    ...w.handlers,
+    "invite-email": invite.sendInvitationEmail((input: unknown) =>
+      w.send.sendEmails(input, w.deps),
+    ),
+  };
+  const tick = () =>
+    w.clock.pinClock(new Date(w.clock.now().getTime() + 60_000));
+
+  const row = async (memberId: string): Promise<any> =>
+    (await lib.listInvitations(w.db)).find((r: any) => r.memberId === memberId);
+  /** The token in the invitation email that's waiting to go. */
+  const queuedToken = async (invitationId: string): Promise<string> =>
+    ((await w.db.select().from(w.s.outbox)) as any[]).find(
+      (r) =>
+        r.kind === "invite-email" &&
+        r.payload.invitationId === invitationId &&
+        r.payload.token,
+    )!.payload.token;
+  /** Sends the waiting email, and says which one it was. */
+  const sendWaiting = async (memberId: string, address: string) => {
+    const token = await queuedToken((await row(memberId)).id);
+    tick();
+    await w.outbox.processOutbox(w.db, handlers);
+    expect((await row(memberId)).state).toBe("waiting");
+    return { token, messageId: w.sentId(address) as string };
+  };
+  const invited = async (firstName: string) => {
+    const email = `${firstName.toLowerCase()}.invited@example.test`;
+    const made = await actions.inviteMember(w.db, officer, {
+      firstName,
+      lastName: "Invited",
+      email,
+      accountTypeId: type.id,
+    });
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const memberId: string = (
+      (await w.db.select().from(w.s.members)) as any[]
+    ).find((m) => m.email === email)!.id;
+    return { memberId, email, ...(await sendWaiting(memberId, email)) };
+  };
+
+  let notices = 0;
+  /** A notice arrives, and the bounce job reads it. */
+  const comesBack = async (
+    address: string,
+    person: Partial<Person> = {},
+    returns?: NoticeOptions["returns"],
+  ) => {
+    tick();
+    w.report(
+      `back-${++notices}`,
+      w.clock.now().toISOString(),
+      [{ address, action: "failed", status: "5.7.1", ...person }],
+      { returns },
+    );
+    tick();
+    await w.handlers["bounce-check"]!({ db: w.db });
+  };
+  const link = async (token: string): Promise<string> =>
+    (await lib.readInvitationLink(w.db, token)).state;
+  const join = async (memberId: string, token: string) => {
+    const joined = await onboarding.acceptInvitation(
+      w.db,
+      { memberId },
+      { token, password: "a made-up password" },
+    );
+    expect(joined.ok, JSON.stringify(joined)).toBe(true);
+  };
+
+  return {
+    ...w,
+    actions,
+    officer,
+    tick,
+    row,
+    invited,
+    sendWaiting,
+    comesBack,
+    link,
+    join,
+  };
+}
+
+const notDelivered = { state: "not-sent", notSentReason: "not-delivered" };
+
+describe("An invitation's email that comes back for a reason that isn't the address", () => {
+  it("Confirm an invitation reads Not sent, keeping the day it was sent, when Google gives up on its email over a limit, a block or too many tries, and the address isn't marked bouncing", async () => {
+    const w = await invitationWorld();
+    const people = [];
+    for (const [name, status] of [
+      ["Limit", "5.4.5"],
+      ["Block", "5.7.1"],
+      ["Tries", "4.4.7"],
+    ] as const) {
+      const person = await w.invited(name);
+      const { sentAt } = await w.row(person.memberId);
+      people.push({ ...person, status, sentAt });
+    }
+    for (const p of people) {
+      w.report(`n-${p.status}`, w.clock.now().toISOString(), [
+        { address: p.email, action: "failed", status: p.status },
+      ]);
+    }
+    // The check the sends booked.
+    w.clock.pinClock(SLOT);
+    await w.deliver();
+
+    for (const p of people) {
+      expect(await w.row(p.memberId), p.status).toMatchObject({
+        ...notDelivered,
+        sentAt: p.sentAt,
+        bouncedAt: null,
+      });
+      expect(await w.bouncing(p.memberId)).toBe(false);
+      expect(await w.link(p.token)).toBe("open");
+    }
+  });
+
+  it("Confirm an invitation changes only for a notice that gave up on exactly the email HQ sent for it, so one with no Message-ID or another, a delay, or one about another email changes nothing and is at most counted", async () => {
+    const w = await invitationWorld();
+    const liam = await w.invited("Liam");
+    const nora = await w.invited("Nora");
+    // Another email to the same address, which isn't an invitation.
+    w.tick();
+    await w.sendBatch([liam.email]);
+    const otherEmail = w.sentId(liam.email);
+    const before = [await w.row(liam.memberId), await w.row(nora.memberId)];
+    const unchanged = async (what: string) =>
+      expect(
+        [await w.row(liam.memberId), await w.row(nora.memberId)],
+        what,
+      ).toEqual(before);
+
+    for (const [what, messageId] of [
+      ["no Message-ID", ""],
+      ["a Message-ID HQ never sent", "<never-sent@elsewhere.example>"],
+      ["another email's", otherEmail],
+    ] as const) {
+      const told = w.reported.length;
+      await w.comesBack(liam.email, {}, { messageId });
+      await unchanged(what);
+      expect(w.reported.length, `${what} is counted`).toBeGreaterThan(told);
+    }
+    await w.comesBack(liam.email, {}, { messageId: nora.messageId });
+    await unchanged("the invitation sent to someone else");
+    await w.comesBack(
+      liam.email,
+      { action: "delayed", status: "4.4.1" },
+      { messageId: liam.messageId },
+    );
+    await unchanged("Google is still trying");
+    w.tick();
+    w.post(
+      "words",
+      w.clock.now().toISOString(),
+      wordsOnlyNotice(liam.email, "Your message was blocked."),
+    );
+    w.tick();
+    await w.read();
+    await unchanged("only words");
+    expect(w.told()).not.toContain(liam.email);
+
+    await w.comesBack(liam.email, {}, { messageId: liam.messageId });
+    expect(await w.row(liam.memberId)).toMatchObject(notDelivered);
+    expect(await w.row(nora.memberId)).toEqual(before[1]);
+  });
+
+  it("Confirm the link in an email that came back still works, and someone who joins with it, before or after the notice, is Accepted", async () => {
+    const w = await invitationWorld();
+    const early = await w.invited("Early");
+    const late = await w.invited("Late");
+
+    await w.join(early.memberId, early.token);
+    await w.comesBack(early.email, {}, { messageId: early.messageId });
+    expect(await w.row(early.memberId)).toMatchObject({
+      state: "accepted",
+      notSentReason: null,
+    });
+
+    await w.comesBack(late.email, {}, { messageId: late.messageId });
+    expect(await w.row(late.memberId)).toMatchObject(notDelivered);
+    expect(await w.link(late.token)).toBe("open");
+    await w.join(late.memberId, late.token);
+    expect(await w.row(late.memberId)).toMatchObject({
+      state: "accepted",
+      notSentReason: null,
+    });
+  });
+
+  it("Confirm Resend sends a new invitation that stops the old link and no longer reads Not sent, and a notice about an older email, resent or sent to a corrected address, changes nothing", async () => {
+    const w = await invitationWorld();
+    const resent = await w.invited("Resent");
+    const moved = await w.invited("Moved");
+
+    await w.comesBack(resent.email, {}, { messageId: resent.messageId });
+    expect(await w.row(resent.memberId)).toMatchObject(notDelivered);
+    const again = await w.actions.resendInvitation(w.db, w.officer, {
+      invitationId: (await w.row(resent.memberId)).id,
+    });
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    expect(await w.link(resent.token)).not.toBe("open");
+    const second = await w.sendWaiting(resent.memberId, resent.email);
+    expect(await w.link(second.token)).toBe("open");
+
+    const corrected = "moved.corrected@example.org";
+    const changed = await w.actions.changeInvitationEmail(w.db, w.officer, {
+      memberId: moved.memberId,
+      email: corrected,
+    });
+    expect(changed.ok, JSON.stringify(changed)).toBe(true);
+    await w.sendWaiting(moved.memberId, corrected);
+
+    for (const old of [resent, moved]) {
+      const before = await w.row(old.memberId);
+      expect(before).toMatchObject({ state: "waiting", notSentReason: null });
+      await w.comesBack(old.email, {}, { messageId: old.messageId });
+      expect(await w.row(old.memberId)).toEqual(before);
+    }
   });
 });
