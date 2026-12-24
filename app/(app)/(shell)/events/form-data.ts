@@ -28,6 +28,7 @@ import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { getLinkedSet, linkChoices } from "@/server/linked-events";
 import { loadMemberNames } from "@/server/members/name";
+import { chatChoice } from "@/server/messages/event-chats";
 import { weekRange } from "@/server/free-time";
 import {
   calendarsToEdit,
@@ -390,6 +391,9 @@ export async function loadFormData(
       : null;
 
   return {
+    chat: (await isOn(db, "messages", access))
+      ? await chatChoice(db, event)
+      : null,
     initial,
     defaultEnds,
     findTime,

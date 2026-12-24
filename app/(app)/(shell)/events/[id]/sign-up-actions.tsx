@@ -21,6 +21,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { TypedCodeForm } from "@/components/typed-code-form";
 import { ordinal } from "@/lib/leaderboard";
+import { signedUpSays } from "@/lib/messages/shared-event";
 import { cn, within15s } from "@/lib/utils";
 import {
   acceptHeldSpot,
@@ -177,20 +178,25 @@ export function SignUpActions({
     return false;
   };
 
-  const doSignUp = (note?: Note) =>
-    run(
+  const doSignUp = (note?: Note) => {
+    let inChat = false;
+    return run(
       "sign-up",
-      () =>
-        signUp({
+      async () => {
+        const result = await signUp({
           id,
           ...(note && { note: note.text, noteForEveryone: note.forEveryone }),
-        }),
+        });
+        inChat = result.ok && result.data.chat?.isIn === true;
+        return result;
+      },
       () => {
         setJustDid(true);
-        toast.success("Signed up.");
+        toast.success(signedUpSays(inChat));
       },
       "Couldn't sign you up. Check your connection and try again.",
     );
+  };
   const doCancel = () =>
     run(
       "cancel",

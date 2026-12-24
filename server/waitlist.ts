@@ -32,6 +32,7 @@ import {
 } from "./events.ts";
 import { isOnForAnyone } from "./features/check.ts";
 import { queueMemberCopy } from "./google/member-copies.ts";
+import { followEventChat, type ListChange } from "./messages/event-chats.ts";
 import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
@@ -308,7 +309,7 @@ export async function leaveForSignUpList(
   await settleOffer(tx, eventId, memberId, gone.offeredAt, null);
 }
 
-/** Puts the member on the event's sign-up list as a fresh sign-up, with no note. */
+/** Puts the member on the event's sign-up list as a fresh sign-up, with no note. The caller has its chat follow. */
 export async function putOnList(
   tx: Database,
   eventId: string,
@@ -588,12 +589,27 @@ async function endHold(
  * out are passed on first. The caller holds the event's row lock
  * (lockEvent), so the spots are counted once for the whole change and never
  * go past the limit.
+ *
+ * The event's chat then follows its list, so this comes after whoever gave the
+ * spot up is off it. Work on several events passes `later` to collect what
+ * changed, and follows all their chats at once at its end.
  */
-export async function fillSpot(tx: Database, eventId: string): Promise<void> {
-  if (!(await waitlistSwitchedOn(tx))) return;
+export async function fillSpot(
+  tx: Database,
+  eventId: string,
+  later?: ListChange[],
+): Promise<void> {
+  const signedUp = await moveUp(tx, eventId);
+  if (later) later.push({ eventId, signedUp });
+  else await followEventChat(tx, eventId, signedUp);
+}
+
+/** `fillSpot` without the chat: who was moved onto the sign-up list. */
+async function moveUp(tx: Database, eventId: string): Promise<string[]> {
+  if (!(await waitlistSwitchedOn(tx))) return [];
   const at = now();
   const event = await getEvent(tx, eventId);
-  if (!event) return;
+  if (!event) return [];
   // A hold that ran out passes its spot on, whether or not its job has run.
   const lapsed = await tx
     .select({
@@ -625,24 +641,25 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
     await leaveForSignUpList(tx, eventId, memberId);
   }
 
-  if (event.cancelled || event.closedAt) return;
+  if (event.cancelled || event.closedAt) return [];
   const closes = waitlistClosesAt(event);
-  if (at >= closes) return;
+  if (at >= closes) return [];
   const list = await loadWaitlist(tx, eventId);
-  if (list.length === 0) return;
+  if (list.length === 0) return [];
 
   const held = list.filter((w) => w.holdUntil).length;
   let room =
     event.attendanceLimit === null
       ? Infinity
       : event.attendanceLimit - event.spotsTaken - held;
-  if (room <= 0) return;
+  if (room <= 0) return [];
 
   const [settings, { timeZone }] = await Promise.all([
     getWaitlistSettings(tx),
     getChapterSettings(tx),
   ]);
   const asking = settings.askFirst && !closesSoon(event, at);
+  const moved: string[] = [];
   for (const entry of list) {
     if (room <= 0) break;
     if (entry.holdUntil) continue;
@@ -676,9 +693,11 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
       );
     } else {
       await moveIn(tx, event, entry, timeZone);
+      moved.push(entry.memberId);
     }
     room--;
   }
+  return moved;
 }
 
 /**
@@ -715,6 +734,7 @@ export async function takeHeldSpot(
   if (from === "event-page") {
     await settleOffer(tx, eventId, memberId, entry.offeredAt!, "accept-spot");
   }
+  await followEventChat(tx, eventId, [memberId]);
   return true;
 }
 
@@ -747,13 +767,14 @@ export async function offerStands(
  * The member leaves the waiting list, or turns down the spot held for them:
  * a spot they held goes to the next person. Says whether they were on the
  * list and whether a spot was held for them. The caller holds the event's
- * row lock.
+ * row lock. `later` is `fillSpot`'s.
  */
 export async function giveUpPlace(
   tx: Database,
   eventId: string,
   memberId: string,
   from: "event-page" | "notification",
+  later?: ListChange[],
 ): Promise<{ was: "none" | "waiting" | "held" }> {
   const gone = await removeFromWaitlist(tx, eventId, memberId);
   if (!gone) return { was: "none" };
@@ -762,7 +783,7 @@ export async function giveUpPlace(
   if (from === "event-page") {
     await settleOffer(tx, eventId, memberId, gone.offeredAt, "decline-spot");
   }
-  await fillSpot(tx, eventId);
+  await fillSpot(tx, eventId, later);
   return { was: "held" };
 }
 

@@ -23,7 +23,7 @@ function show(chapter: Chapter, { memberId, chatId }: Visible): void {
 }
 
 /** Changes someone's own place in a chat. The columns are this file's, never sent. */
-function arrange(
+export function arrange(
   chapter: Chapter,
   place: Visible,
   columns: Record<string, number | null>,

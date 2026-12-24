@@ -10,6 +10,7 @@ import { timeEventReminders } from "../event-reminders.ts";
 import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { canSeeEvent, getEvent } from "../events.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { followEventChats } from "../messages/event-chats.ts";
 import type { TextPart } from "../notifications/model.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { canEditCalendar, loadAccess } from "../permissions/check.ts";
@@ -210,6 +211,11 @@ export const approveSuggestion = defineAction({
     await timeEventReminders(tx, ids);
     await timeGuestAnswerReads(tx, ids);
     await scheduleAttendanceNotices(tx, ids);
+    // Its organiser and chairs, in the chat it was suggested with.
+    await followEventChats(
+      tx,
+      ids.map((eventId) => ({ eventId, signedUp: [] })),
+    );
     await tellSuggester(tx, actor, deciding, {
       kind: "suggestion-approved",
       icon: "calendar-check",

@@ -1198,6 +1198,18 @@ export function createStandIn({
         );
       return { done: true };
     },
+    "archive-chats"({ chatIds }) {
+      for (const chat of chatIds.flatMap((id) => chats.get(id) ?? []))
+        for (const person of chat.state.people) {
+          const was = arrangedBy(chat, person.memberId);
+          if (person.leftHow === "left" || was.pinnedAt !== null) continue;
+          if (isArchived(chat, person)) continue;
+          const archivedN = chat.items.at(-1)?.n ?? 0;
+          chat.arranged.set(person.memberId, { ...was, archivedN });
+          tellChat(chat, person);
+        }
+      return { ok: true };
+    },
     "delete-chat"(_body, id) {
       chats.delete(id);
       return { ok: true };

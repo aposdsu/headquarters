@@ -26,6 +26,7 @@ import {
   typedCodes,
 } from "../check-in/codes.ts";
 import { now } from "../clock.ts";
+import { followEventChat } from "../messages/event-chats.ts";
 import type { Database } from "../db/index.ts";
 import {
   chapterSettings,
@@ -113,13 +114,15 @@ async function checkIn(
 ): Promise<string[]> {
   if (!memberIds.length) return [];
   const at = now();
-  await tx
+  const signedUp = await tx
     .insert(eventSignUps)
     .values(memberIds.map((memberId) => ({ eventId, memberId })))
     .onConflictDoUpdate({
       target: [eventSignUps.eventId, eventSignUps.memberId],
       set: { cancelledAt: null },
-    });
+      setWhere: isNotNull(eventSignUps.cancelledAt),
+    })
+    .returning({ memberId: eventSignUps.memberId });
   const added = await tx
     .insert(eventCheckIns)
     .values(
@@ -134,6 +137,12 @@ async function checkIn(
     )
     .onConflictDoNothing()
     .returning({ memberId: eventCheckIns.memberId });
+  if (signedUp.length > 0)
+    await followEventChat(
+      tx,
+      eventId,
+      signedUp.map((one) => one.memberId),
+    );
   return added.map((a) => a.memberId);
 }
 

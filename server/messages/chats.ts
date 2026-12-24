@@ -126,6 +126,7 @@ export async function saveChat(
     Omit<typeof chats.$inferInsert, "id" | "version" | "peopleKey" | "twin">
   > = {},
   lines: NewLine[] = [],
+  { tryNow }: { tryNow?: boolean } = {},
 ): Promise<Chat> {
   const [chat] = await tx
     .update(chats)
@@ -142,6 +143,7 @@ export async function saveChat(
       key: `${chat.id}:${chat.version}:${i}`,
       at,
     })) as Line[],
+    { tryNow },
   );
   return chat;
 }
@@ -157,6 +159,10 @@ export type PeopleChange = {
   };
   /** Who's doing it, or null when it's HQ itself. */
   by: string | null;
+  /** Who runs it, where HQ decides that: an event's organiser and chairs. Nobody else in it does. */
+  admins?: ReadonlySet<string>;
+  /** False when whoever does it waits for the service to have it. */
+  tryNow?: boolean;
 };
 
 /**
@@ -167,7 +173,7 @@ export type PeopleChange = {
 export async function chatPeople(
   tx: Database,
   chatId: string,
-  { add = [], remove, by }: PeopleChange,
+  { add = [], remove, by, admins, tryNow }: PeopleChange,
 ): Promise<Chat> {
   if (add.length > 0) await holdMembership(tx, by ? [...add, by] : add);
   await lockPeople(tx);
@@ -187,7 +193,13 @@ export async function chatPeople(
   const here = new Set(inIt.map((r) => r.memberId));
   const leaving = new Set(remove?.memberIds.filter((id) => here.has(id)));
   const joining = [...new Set(add)].filter((id) => !here.has(id));
-  if (leaving.size === 0 && joining.length === 0) return chat;
+  const changing = inIt.filter(
+    (r) =>
+      admins &&
+      !leaving.has(r.memberId) &&
+      r.isAdmin !== admins.has(r.memberId),
+  );
+  if (leaving.size + joining.length + changing.length === 0) return chat;
 
   const at = now();
   const lines: NewLine[] = [];
@@ -232,6 +244,7 @@ export async function chatPeople(
         joinedAt: at,
         seesFrom: seesFrom(memberId),
         addedByMemberId: by,
+        isAdmin: admins?.has(memberId) ?? false,
       })),
     );
     say(
@@ -240,6 +253,12 @@ export async function chatPeople(
         : { what: "added", byMemberId, memberIds: joining },
     );
   }
+
+  for (const { id, isAdmin } of changing)
+    await tx
+      .update(chatMembers)
+      .set({ isAdmin: !isAdmin })
+      .where(eq(chatMembers.id, id));
 
   const staying = inIt.filter((r) => !leaving.has(r.memberId));
   // A group always has someone who can run it: whoever has been in longest.
@@ -259,6 +278,7 @@ export async function chatPeople(
     chatId,
     { emptiedAt: people.length === 0 ? at : null },
     lines,
+    { tryNow },
   );
 }
 

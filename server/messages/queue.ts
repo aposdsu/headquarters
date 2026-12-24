@@ -35,6 +35,7 @@ export const MESSAGES_REPORT_GONE = "messages-report-gone";
 export const MESSAGES_ACCOUNT_DELETED = "messages-account-deleted";
 export const MESSAGES_CHAT_DELETED = "messages-chat-deleted";
 export const MESSAGES_CHECK = "messages-check";
+export const MESSAGES_ARCHIVE = "messages-archive";
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
@@ -108,6 +109,7 @@ const WORTH_NOTHING_LATER = [
   MESSAGES_SETTINGS,
   MESSAGES_FOLLOW,
   MESSAGES_CHECK,
+  MESSAGES_ARCHIVE,
 ];
 
 /**
@@ -135,13 +137,17 @@ export const TRY_MS = 5_000;
 
 /**
  * Sends a chat's whole state, with the gray lines of this change. `tryNow` is
- * false for a caller that sends it itself and waits for the answer.
+ * false for a caller that sends it itself and waits for the answer. `key` names
+ * what happened, for a job that can ask for the same lines again.
  */
 export const queueChat = (
   tx: Database,
   chat: { id: string; version: number },
   lines: Line[] = [],
-  { tryNow = true } = {},
+  {
+    tryNow = true,
+    key = chatKey(chat),
+  }: { tryNow?: boolean; key?: string } = {},
 ) => {
   const payload = { chatId: chat.id, lines } satisfies z.input<
     typeof chatPayload
@@ -150,7 +156,7 @@ export const queueChat = (
     tx,
     MESSAGES_CHAT,
     payload,
-    { key: chatKey(chat) },
+    { key },
     tryNow ? (db) => sendChat(db, payload, { timeoutMs: TRY_MS }) : undefined,
   );
 };
@@ -272,6 +278,10 @@ export async function queueCheck(tx: Database, day: string): Promise<void> {
     );
   await queue(tx, MESSAGES_CHECK, {}, { key: day });
 }
+
+/** Archives the chats of events a week ago. Once a day, however often it's asked. */
+export const queueArchive = (tx: Database, day: string) =>
+  queue(tx, MESSAGES_ARCHIVE, {}, { key: day });
 
 /**
  * A switch was changed from someone's computer, which knows neither whether the
