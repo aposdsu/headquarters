@@ -15,7 +15,7 @@ import { chatName, firstName } from "../words";
 import { row } from "./list";
 import { useChange } from "./use-change";
 
-// A group's own lines under Settings: its name and description, and leaving.
+// A group's own lines under Settings: its name, description and photo, and leaving.
 
 export function GroupSettings({ chat }: { chat: ChatView }) {
   const { showSheet } = useMessages();
@@ -49,7 +49,7 @@ export function GroupSettings({ chat }: { chat: ChatView }) {
   );
 }
 
-/** A group's name and description, or a chapter chat's, which always has a name. */
+/** A group's name, description and photo, or a chapter chat's, which always has a name. */
 export function EditGroup({ chatId }: { chatId: string }) {
   const { model, nav, service } = useMessages();
   const chat = useModel((state) => state.chats[chatId]);
@@ -81,6 +81,7 @@ export function EditGroup({ chatId }: { chatId: string }) {
         ? service?.chapter?.saveDetails(chatId, {
             ...(name.trim() !== was.name && { name }),
             ...(description.trim() !== was.description && { description }),
+            ...(sent.id !== undefined && { photoFileId: sent.id }),
           })
         : service?.saveDetails(chatId, {
             ...(name.trim() !== was.name && { name: name.trim() || null }),
@@ -121,7 +122,7 @@ export function EditGroup({ chatId }: { chatId: string }) {
         onSubmit={submit}
         className="flex flex-col gap-4"
       >
-        {!isChapter && <GroupPhoto chat={chat} photo={photo} />}
+        <GroupPhoto chat={chat} photo={photo} />
         <Field id="edit-group-name" label="Name" error={problem}>
           {(props) => (
             <input
