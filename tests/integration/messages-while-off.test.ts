@@ -297,7 +297,7 @@ it("takes a deleted member's name out even when the service was down and the swi
     name: "Former member",
     gone: "account-deleted",
   });
-  expect(service.held.member(b)).toMatchObject({ mayUse: false, devices: [] });
+  expect(service.held.member(b)).toBeNull();
 });
 
 it("ends everyone's access in a preview when the command line turns off a switch nobody had set", async () => {

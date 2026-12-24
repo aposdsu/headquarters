@@ -28,9 +28,12 @@ const withDue = (
   handlers: Record<string, WhenDue>,
   run: (due: Due, storage: DurableObjectStorage) => Promise<void>,
 ) =>
-  runInDurableObject(env.CHAPTER.getByName(name), (_, { storage }) =>
-    run(new Due(storage, new Map(Object.entries(handlers))), storage),
-  );
+  runInDurableObject(env.CHAPTER.getByName(name), async (_, { storage }) => {
+    // The object notes work of its own as it's made.
+    storage.sql.exec("DELETE FROM due");
+    await storage.deleteAlarm();
+    await run(new Due(storage, new Map(Object.entries(handlers))), storage);
+  });
 
 it("sets the alarm for the first thing due, whatever order they're noted in", () =>
   withDue("order", {}, async (due, storage) => {
