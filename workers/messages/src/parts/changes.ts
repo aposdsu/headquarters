@@ -99,10 +99,20 @@ export default {
     // For erasing one person's, among everyone's.
     "earlier-wording-by-member":
       "CREATE INDEX earlier_wording_by_member ON earlier_wording (member_id)",
+    // Which messages were deleted or removed, for longer than a copy to restore
+    // from reaches back: a message's own row can be what was lost.
+    "gone-messages": `CREATE TABLE gone_messages (
+      chat_id TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      removed INTEGER NOT NULL,
+      PRIMARY KEY (chat_id, message_id)
+    ) WITHOUT ROWID`,
   },
   commands: { edit, delete: remove },
   due: { "erase-words": eraseWords },
   erased: {
+    // Its mark stays: that's what keeps a message gone once its words are erased.
     message: ({ sql }, chatId, messageId) =>
       void sql.exec(
         "DELETE FROM earlier_wording WHERE chat_id = ? AND message_id = ?",
@@ -114,7 +124,9 @@ export default {
         "DELETE FROM earlier_wording WHERE member_id = ?",
         memberId,
       ),
-    chat: ({ sql }, chatId) =>
-      void sql.exec("DELETE FROM earlier_wording WHERE chat_id = ?", chatId),
+    chat: ({ sql }, chatId) => {
+      sql.exec("DELETE FROM earlier_wording WHERE chat_id = ?", chatId);
+      sql.exec("DELETE FROM gone_messages WHERE chat_id = ?", chatId);
+    },
   },
 } satisfies Part;

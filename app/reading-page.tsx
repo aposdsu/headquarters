@@ -16,12 +16,19 @@ export function readingMetadata(file: File): Metadata {
 export function ReadingPage({
   file,
   className,
+  messages,
 }: {
   file: File;
   /** Extra styling for one page's text, after "reading-text". */
   className?: string;
+  /** Includes the text about Messages. */
+  messages?: boolean;
 }) {
-  const { appName, html, footerHtml } = readingPage(file);
+  const { appName, html, footerHtml } = readingPage(
+    file,
+    process.env,
+    messages,
+  );
   const padding = "px-4 md:px-6 lg:px-8";
   const column = `mx-auto w-full max-w-[720px] ${padding}`;
   return (

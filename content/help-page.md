@@ -15,6 +15,9 @@ On this page:
 - [Tasks](#tasks)
 - [Dues and what you owe](#dues)
 - [Notifications](#notifications)
+<!-- messages -->
+- [Messages](#messages)
+<!-- /messages -->
 - [Reporting a bug](#report-a-bug)
 
 ## Signing in {#signing-in}
@@ -74,6 +77,57 @@ Some tasks you tick off yourself. The app ticks off some when it sees them happe
 
 The bell at the top shows what's new: changes to events you signed up for, credit, tasks, and announcements. Everything comes in the app. Choose which ones also come by email or push in **Settings**, under **Notifications**.
 
+<!-- messages -->
+## Messages {#messages}
+
+Open **Messages** to write to other members. You can write to one person or a group, and the chapter has chats of its own.
+
+### Writing to someone
+
+Choose **New message** (**New** on a computer) and pick a person. You can also open their profile and choose **Message**.
+
+You can edit a message for 5 minutes after you send it. You can delete your own message at any time.
+
+### Groups
+
+Choose **New message**, then **New group**. Pick at least two people, add a name if you like, and choose **Start group**. Someone added later sees messages from then on.
+
+To leave, open the group's details and choose **Leave group**. Anyone in the group can add you back.
+
+### Chapter chats
+
+The chapter can have chats for everyone, a committee or a position. The app can add you and take you out as your groups, positions and account type change. In some of these chats, only certain people can write.
+
+### Muting, pinning, archiving and deleting
+
+Each chat in your list has a menu with these:
+
+- **Mute:** for an hour, until tomorrow, or until you unmute it. Nobody is told.
+- **Pin to the top:** keeps the chat first in your list. You can pin up to 5.
+- **Archive:** moves the chat out of your list until someone writes. A muted chat stays archived.
+- **Delete chat:** clears the chat for you only, and you can't get it back. Everyone else keeps theirs.
+
+### Blocking
+
+Open your chat with someone, or tap their name in a group, and choose **Block**. They can't message you or add you to a group. In groups you're both in, their messages are hidden from you. They aren't told. To undo it, go to **Settings**, then **Privacy**, and choose **Unblock**.
+
+### Reporting
+
+Open the menu on someone's message and choose **Report**. Pick what's wrong and choose **Send report**. The executive board and admins get the message and the 10 before it. The person you reported isn't told. You can also report a group's name and description from its details.
+
+If someone is in danger, call 911.
+
+### When messages are paused
+
+The app can only carry so many messages in a day. If it reaches that limit, Messages says it's paused and until what time. Nothing you sent is lost.
+
+The executive board and admins can also turn off sending for one person. If that happens to you, you can still read your chats.
+
+### Settings
+
+To choose whether new messages reach you by push or email, go to **Settings**, then **Notifications**, and find **Someone messages you**. The email comes at most once a day, in the morning, if you haven't opened the message. People you blocked are listed in **Settings**, under **Privacy**.
+
+<!-- /messages -->
 ## Reporting a bug {#report-a-bug}
 
 Choose **Report a bug** in the menu, on any page. Describe what you did, what you expected, and what happened instead.

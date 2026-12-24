@@ -15,6 +15,7 @@ const PATHS = [
   "/system/feature-switches/not-a-real-switch",
   "/system/settings",
   "/system/settings/alerts",
+  "/system/settings/messages",
   "/system/settings/alerts/database-hours",
   "/system/settings/two-step",
   "/system/settings/uploads",

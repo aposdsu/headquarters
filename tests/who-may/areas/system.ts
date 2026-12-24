@@ -95,6 +95,9 @@ export default {
     advisor: false,
     memberIds: [],
   })),
+  "/system/settings/actions.saveMessages": systemAdmin(() => ({
+    mostPeople: 40,
+  })),
   "/system/settings/actions.saveUploadFolder": systemAdmin(
     () => ({ folderId: "made-up-folder" }),
     { stopsLater: true },

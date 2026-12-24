@@ -1,16 +1,21 @@
 import type {
+  CallAnswer,
+  CallBody,
   ChatPerson,
   ChatState,
   Line,
   MemberState,
   ServiceSettings,
 } from "../../../../lib/messages/contract.ts";
+import { outSince } from "../../../../lib/messages/may.ts";
 import { isErased } from "../erased.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
-import { showChat, unseenChat } from "../unseen.ts";
+import { knowsOf, showChat, unseenChat } from "../unseen.ts";
+import { copiedOf, lookInCopy, restoreOf } from "../restoring.ts";
 import { lookOf, peopleIn, youOf } from "../view.ts";
 import type { Kept } from "../visible.ts";
+import { LOST } from "./access.ts";
 
 const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
 const flag = (value: boolean) => (value ? 1 : 0);
@@ -87,6 +92,9 @@ function savePeople(
   people: readonly ChatPerson[],
   keep: (memberId: string) => string | null,
 ): Set<string> {
+  // Empty but while the chat is closed for a restore.
+  const copied = copiedOf(sql, chatId);
+  const cameBack = new Set(copied.back);
   const before = new Map(
     sql
       .exec<
@@ -135,9 +143,13 @@ function savePeople(
       ? null
       : sameStays
         ? was.kept
-        : was
-          ? keep(person.memberId)
-          : null;
+        : !was
+          ? null
+          : !cameBack.has(person.memberId)
+            ? keep(person.memberId)
+            : outSince(JSON.parse(was.seat.periods)) === null
+              ? lookInCopy(sql, copied, person.memberId)
+              : was.kept;
     const from = firstFrom(person.periods);
     const after =
       was && firstFrom(JSON.parse(was.seat.periods)) === from
@@ -202,14 +214,34 @@ function saveLine(chapter: Chapter, chatId: string, line: Line): void {
   }));
 }
 
+/** Opens a chat that was closed for a restore, for everyone afresh. */
+function reopen(chapter: Chapter, chatId: string): void {
+  const { sql, connections, close } = chapter;
+  sql.exec("DELETE FROM restores WHERE chat_id = ?", chatId);
+  showChat(chapter, chatId, (place) => knowsOf(sql, place), {
+    withPeople: true,
+  });
+  // What they have on screen is from before, and connecting again loads it.
+  for (const one of connections.all())
+    if (connections.attached(one).chatId === chatId) close(one, LOST);
+}
+
 function chat(
   chapter: Chapter,
   chatId: string,
-  { state, lines }: { state: ChatState; lines: Line[] },
-): { version: number } {
+  { state, lines, restored }: CallBody<"chat">,
+): CallAnswer<"chat"> {
   const { sql } = chapter;
   const before = held(sql, "chats", chatId);
-  const newer = before === null || state.version > before;
+  const restore = restoreOf(sql, chatId);
+  const asked =
+    restore !== null && restore.opens_with !== null && restore.run === restored;
+  // The one a restore asked for is taken again at the version held, because the
+  // copy may have changed what HQ says. An older one never is.
+  const newer =
+    before === null ||
+    state.version > before ||
+    (asked && state.version === before);
   let were = new Set<string>();
   if (newer) {
     const keep = keeper(sql, chatId);
@@ -230,6 +262,10 @@ function chat(
       { withPeople: true },
     );
   }
+  if (newer && (asked || restore?.opens_with === "newer"))
+    reopen(chapter, chatId);
+  else if (restore)
+    return { version: newer ? state.version : before, closed: true };
   return { version: newer ? state.version : before };
 }
 

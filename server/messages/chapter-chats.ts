@@ -12,7 +12,12 @@ import {
   type OfferedType,
 } from "../../lib/included-types.ts";
 import { CHAPTER_START } from "../../lib/messages/may.ts";
-import { LIMITS, type ChapterSettings } from "../../lib/messages/shapes.ts";
+import {
+  LIMITS,
+  THINGS,
+  type ChapterSettings,
+  type Thing,
+} from "../../lib/messages/shapes.ts";
 import { loadReach, typesInOrder } from "../audience.ts";
 import { recordAudit } from "../audit-record.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -22,6 +27,7 @@ import type { Database } from "../db/index.ts";
 import {
   chatAudiences,
   chatMembers,
+  chatPermissionAudiences,
   chats,
   groups,
   memberAccountTypes,
@@ -271,6 +277,7 @@ const peopleIn = async (db: Database, chatIds: readonly string[]) =>
           .select({
             chatId: chatMembers.chatId,
             memberId: chatMembers.memberId,
+            reachedBy: chatMembers.reachedBy,
           })
           .from(chatMembers)
           .where(
@@ -282,6 +289,82 @@ const peopleIn = async (db: Database, chatIds: readonly string[]) =>
     (row) => row.chatId,
   );
 
+// ---- Whom its settings reach ----
+
+type SettingRow = typeof chatPermissionAudiences.$inferSelect;
+
+/**
+ * Which of a chat's settings reach each of these people, for the ones it's not
+ * what's kept for. Nobody's changes while there's no term to go by.
+ */
+function reachedChanges(
+  reaching: Reaching,
+  settings: readonly SettingRow[],
+  people: ReadonlyMap<string, readonly Thing[]>,
+): Map<string, Thing[]> {
+  const changes = new Map<string, Thing[]>();
+  if (!reaching.reach) return changes;
+  const reaches = THINGS.map((thing) => {
+    const rows = settings.filter((r) => r.permission === thing);
+    return [thing, reachedBy(reaching, audienceOf(rows))] as const;
+  });
+  for (const [memberId, was] of people) {
+    const things = reaches.flatMap(([thing, them]) =>
+      them.has(memberId) ? thing : [],
+    );
+    if (things.join() !== was.join()) changes.set(memberId, things);
+  }
+  return changes;
+}
+
+/** Keeps those, without telling the service: the caller's next `saveChat` does. */
+async function saveReached(
+  tx: Database,
+  chatId: string,
+  changes: ReadonlyMap<string, Thing[]>,
+) {
+  for (const same of Map.groupBy(changes, ([, things]) =>
+    things.join(),
+  ).values())
+    await tx
+      .update(chatMembers)
+      .set({ reachedBy: same[0]![1] })
+      .where(
+        and(
+          eq(chatMembers.chatId, chatId),
+          inArray(
+            chatMembers.memberId,
+            same.map(([memberId]) => memberId),
+          ),
+          isNull(chatMembers.leftAt),
+        ),
+      );
+}
+
+const WHAT_IT_LETS: Record<Thing, string> = {
+  write: "write",
+  react: "react and vote",
+  add: "add photos, files, events and polls",
+  pin: "pin a message",
+  remove: "remove other people's messages",
+  edit: "edit the name, photo and description",
+};
+
+/** One setting's change, for the audit log, with everything chosen by name. */
+const settingSays = (
+  thing: Thing,
+  allows: ChapterSettings[Thing],
+  names: readonly string[],
+) => {
+  const who = {
+    everyone: "everyone in the chat",
+    admins: "only group admins",
+    // British English leaves out the comma before "and", as HQ does.
+    some: new Intl.ListFormat("en-GB").format(["group admins", ...names]),
+  }[allows];
+  return `Changed who can ${WHAT_IT_LETS[thing]} in a chapter chat: ${who}`;
+};
+
 type Plan = {
   chat: Chat;
   change: Change;
@@ -291,6 +374,12 @@ type Plan = {
   deleted: Target[];
   /** Deleting them left nobody in it. */
   nobodyLeft: boolean;
+  /** Whom its settings reach now, for whom that changed. */
+  reached: Map<string, Thing[]>;
+  /** What its settings were for that was deleted. */
+  deletedSettings: SettingRow[];
+  /** What's left of each setting that lost something, which can be nothing. */
+  settingsLeft: Map<Thing, SettingRow[]>;
 };
 
 /**
@@ -315,6 +404,13 @@ async function planChanges(
       .where(inArray(chatAudiences.chatId, ids)),
     (row) => row.chatId,
   );
+  const settings = Map.groupBy(
+    await db
+      .select()
+      .from(chatPermissionAudiences)
+      .where(inArray(chatPermissionAudiences.chatId, ids)),
+    (row) => row.chatId,
+  );
   const inside = await peopleIn(db, ids);
   const { live } = await targetNames(db);
   for (const id of without) live.delete(id);
@@ -324,25 +420,53 @@ async function planChanges(
     const deleted = targets.filter((t) => !live.has(idOf(t)));
     const left = targets.filter((t) => live.has(idOf(t)));
     const audience = chat.everyone ? "everyone" : audienceOf(left);
-    const inIt = new Set((inside.get(chat.id) ?? []).map((r) => r.memberId));
+    const people = inside.get(chat.id) ?? [];
+    const inIt = new Set(people.map((r) => r.memberId));
     const change = changeTo(reaching, audience, inIt);
     const { add, remove } = change;
     const waiting = change.waiting ?? chat.waiting;
     const nobodyLeft =
       deleted.length > 0 && inIt.size - remove.length + add.length === 0;
+    const chosen = settings.get(chat.id) ?? [];
+    const deletedSettings = chosen.filter((r) => !live.has(idOf(r)));
+    const stay = chosen.filter((r) => live.has(idOf(r)));
+    const settingsLeft = new Map(
+      THINGS.filter((thing) =>
+        deletedSettings.some((r) => r.permission === thing),
+      ).map((thing) => [thing, stay.filter((r) => r.permission === thing)]),
+    );
+    const staying = new Map<string, Thing[]>([
+      ...people.map((r): [string, Thing[]] => [r.memberId, r.reachedBy]),
+      ...add.map((id): [string, Thing[]] => [id, []]),
+    ]);
+    for (const id of remove) staying.delete(id);
+    const reached = reachedChanges(reaching, stay, staying);
     if (
       add.length + remove.length + deleted.length === 0 &&
+      reached.size + deletedSettings.length === 0 &&
       waiting === chat.waiting
     )
       return [];
-    return [{ chat, change: { add, remove }, waiting, deleted, nobodyLeft }];
+    return [
+      {
+        chat,
+        change: { add, remove },
+        waiting,
+        deleted,
+        nobodyLeft,
+        reached,
+        deletedSettings,
+        settingsLeft,
+      },
+    ];
   });
 }
 
 /**
  * Brings every chapter chat in step with the groups, positions and account
- * types it's for. Call it in the transaction of anything that changes them, or
- * who has an account or Messages. It changes only the chats it has to.
+ * types it's for, and that its settings are for. Call it in the transaction of
+ * anything that changes them, or who has an account or Messages. It changes
+ * only the chats it has to.
  */
 export async function followChapterChats(
   tx: Database,
@@ -388,13 +512,49 @@ export async function followChapterChats(
       ]);
     }
     if (waiting !== chat.waiting) await noteWaiting(tx, chat, waiting);
-    if (add.length + change.remove.length === 0) continue;
-    await chatPeople(tx, chat.id, {
-      add,
-      remove: { memberIds: change.remove, how: "followed" },
-      by: null,
+    const peopleChanged = add.length + change.remove.length > 0;
+    if (peopleChanged)
+      await chatPeople(tx, chat.id, {
+        add,
+        remove: { memberIds: change.remove, how: "followed" },
+        by: null,
+      });
+    // After its people, so those who just came have a row to keep it on.
+    await saveReached(tx, chat.id, plan.reached);
+    if (plan.deletedSettings.length > 0) await dropSettings(tx, plan);
+    // Changing its people sends the service the chat as it is once this commits.
+    if (!peopleChanged && plan.reached.size + plan.deletedSettings.length > 0)
+      await saveChat(tx, chat.id);
+  }
+}
+
+/**
+ * Takes what was deleted out of a chat's settings, and leaves those with
+ * nothing else to its group admins. The caller tells the service.
+ */
+async function dropSettings(
+  tx: Database,
+  { chat, deletedSettings, settingsLeft }: Plan,
+) {
+  await tx.delete(chatPermissionAudiences).where(
+    inArray(
+      chatPermissionAudiences.id,
+      deletedSettings.map((r) => r.id),
+    ),
+  );
+  const permissions = { ...(chat.permissions ?? CHAPTER_START) };
+  const { names } = await targetNames(tx);
+  for (const [thing, left] of settingsLeft) {
+    if (left.length === 0) permissions[thing] = "admins";
+    await recordAudit(tx, "hq", {
+      action: "chapter-chats.set-permission",
+      summary: settingSays(thing, permissions[thing], named(left, names)),
+      recordType: "chat",
+      recordId: chat.id,
+      recordName: chat.name ?? "",
     });
   }
+  await tx.update(chats).set({ permissions }).where(eq(chats.id, chat.id));
 }
 
 /**
@@ -618,6 +778,64 @@ export async function changeAudience(
   return true;
 }
 
+/**
+ * Changes who can do one thing in a chat, and answers with what the audit log
+ * says of it, or null when that's how it was. Call `lockPeople` first.
+ */
+export async function changeSetting(
+  tx: Database,
+  chat: Chat,
+  thing: Thing,
+  allows: ChapterSettings[Thing],
+  audience: Audience,
+): Promise<string | null> {
+  const before = await tx
+    .select()
+    .from(chatPermissionAudiences)
+    .where(eq(chatPermissionAudiences.chatId, chat.id));
+  const was = before.filter((r) => r.permission === thing).map(idOf);
+  const targets = allows === "some" ? targetsOf(audience) : [];
+  const permissions = chat.permissions ?? CHAPTER_START;
+  if (
+    allows === permissions[thing] &&
+    was.length === targets.length &&
+    targets.every((t) => was.includes(idOf(t)))
+  )
+    return null;
+
+  await tx
+    .delete(chatPermissionAudiences)
+    .where(
+      and(
+        eq(chatPermissionAudiences.chatId, chat.id),
+        eq(chatPermissionAudiences.permission, thing),
+      ),
+    );
+  const made =
+    targets.length > 0
+      ? await tx
+          .insert(chatPermissionAudiences)
+          .values(
+            targets.map((t) => ({ ...t, chatId: chat.id, permission: thing })),
+          )
+          .returning()
+      : [];
+  const inside = (await peopleIn(tx, [chat.id])).get(chat.id) ?? [];
+  await saveReached(
+    tx,
+    chat.id,
+    reachedChanges(
+      await readReaching(tx),
+      [...before.filter((r) => r.permission !== thing), ...made],
+      new Map(inside.map((r) => [r.memberId, r.reachedBy])),
+    ),
+  );
+  await saveChat(tx, chat.id, {
+    permissions: { ...permissions, [thing]: allows },
+  });
+  return settingSays(thing, allows, named(made, (await targetNames(tx)).names));
+}
+
 // ---- What its settings show ----
 
 export const mayManage = (access: Access) =>
@@ -638,6 +856,8 @@ export type ChapterChatSettings = {
   /** Since when new people see what was said, or null while they don't. */
   earlierSince: number | null;
   permissions: ChapterSettings;
+  /** Whom each setting that's "some" lets besides the group admins. */
+  some: Partial<Record<Thing, { audience: Audience; names: string[] }>>;
   admins: { id: string; name: string }[];
   /** Whether whoever asks is in it, and so can read it. */
   inChat: boolean;
@@ -671,6 +891,10 @@ export async function chatSettings(
     .select()
     .from(chatAudiences)
     .where(eq(chatAudiences.chatId, chatId));
+  const settings = await db
+    .select()
+    .from(chatPermissionAudiences)
+    .where(eq(chatPermissionAudiences.chatId, chatId));
   const targets = await targetNames(db);
   const audience = chat.everyone
     ? {
@@ -692,6 +916,12 @@ export async function chatSettings(
     waiting: chat.waiting,
     earlierSince: chat.earlierVisibleSince?.getTime() ?? null,
     permissions: chat.permissions ?? CHAPTER_START,
+    some: Object.fromEntries(
+      [...Map.groupBy(settings, (r) => r.permission)].map(([thing, those]) => [
+        thing,
+        { audience: audienceOf(those), names: named(those, targets.names) },
+      ]),
+    ),
     admins: [...people.values()]
       .map(({ id, name }) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name)),

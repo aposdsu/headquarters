@@ -19,6 +19,7 @@
 //   moves that call, so end-to-end tests can point it at a fake.
 // - The interface these tests build to:
 //   server/system-page.ts
+//     `messages` is the messages service's usage, tested in message-usage.test.ts.
 //     readSystemPage({ db, fetch?, env? }) -> {
 //       readAt: Date,                         // when the reading was made (the pinned clock)
 //       database:

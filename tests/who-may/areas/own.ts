@@ -46,7 +46,31 @@ const hasPassword = async (w: World) => {
 };
 const isOk = (answer: unknown) => !!(answer as { ok?: boolean } | null)?.ok;
 
+// A sign-in email change an officer asked for, waiting for its link.
+const officer = "only:force-a-password-reset" as const;
+const resendFor = (target: (w: World) => string) => ({
+  as: officer,
+  input: (w: World) => ({ memberId: target(w) }),
+  given: (w: World) =>
+    w.db.insert(w.tables.verifications).values({
+      id: crypto.randomUUID(),
+      identifier: `email-change:${target(w)}`,
+      value: JSON.stringify({
+        email: "new@example.test",
+        tokenHash: w.sha256("made-up-token"),
+        requestedByMemberId: w.only["force-a-password-reset"],
+        sentAt: w.hours(-1).toISOString(),
+      }),
+      expiresAt: w.hours(24),
+    }),
+});
+
 export default {
+  "email-change.resendEmailChange": {
+    who: "for someone else, but not a change an officer asked for if that member can change permissions",
+    allowed: [resendFor((w) => w.people.plain)],
+    refused: [resendFor((w) => w.people.admin)],
+  },
   "/settings/account/actions.connectGoogleSignIn": {
     who: "the member themself, with their password",
     given: (w) => hasPassword(w),

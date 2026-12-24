@@ -28,6 +28,34 @@ export function wordsErased(row: MessageRow, now: number): boolean {
   return goneAt !== null && now >= goneAt + KEPT_MS;
 }
 
+/** Has the words of a message that went at this time erased when that's over. */
+export const eraseWordsLater = (
+  { later }: Chapter,
+  messageId: string,
+  goneAt: number,
+) => later(goneAt + KEPT_MS, "erase-words", messageId);
+
+/**
+ * When each message of a chat was deleted or removed, for the last 60 days.
+ * It's known here even when the message itself was lost.
+ */
+export const goneMarks = (
+  sql: SqlStorage,
+  chatId: string,
+): ReadonlyMap<string, { at: number; how: "deleted_at" | "removed_at" }> =>
+  new Map(
+    sql
+      .exec<{ message_id: string; at: number; removed: number }>(
+        "SELECT message_id, at, removed FROM gone_messages WHERE chat_id = ?",
+        chatId,
+      )
+      .toArray()
+      .map(({ message_id, at, removed }) => [
+        message_id,
+        { at, how: removed === 1 ? "removed_at" : "deleted_at" },
+      ]),
+  );
+
 /**
  * Takes a message from every screen: deleted by whoever sent it, or removed by
  * someone else. Its words are erased once nobody can report it any more.
@@ -45,7 +73,15 @@ export function hideMessage(
     chatId,
     row.n,
   );
-  chapter.later(now + KEPT_MS, "erase-words", row.id);
+  chapter.sql.exec(
+    `INSERT INTO gone_messages (chat_id, message_id, at, removed)
+     VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    chatId,
+    row.id,
+    now,
+    how === "removed_at" ? 1 : 0,
+  );
+  eraseWordsLater(chapter, row.id, now);
   tellGone(chapter, chatId, { ...row, [how]: now });
 }
 

@@ -53,7 +53,36 @@ type File = {
   tops: Map<string, Top>;
   imports: Map<string, { from: string; name: string }>;
   serverActions: boolean;
+  /** What `export { … }` sends out of it. */
+  sentOut: string[];
+  /** Its functions that are Server Actions by their own "use server". */
+  inline: { name: string; node: ts.Node }[];
 };
+
+const saysUseServer = (s: ts.Statement | undefined) =>
+  s !== undefined &&
+  ts.isExpressionStatement(s) &&
+  ts.isStringLiteral(s.expression) &&
+  s.expression.text === "use server";
+
+function inlineActions(source: ts.SourceFile): File["inline"] {
+  const found: File["inline"] = [];
+  const look = (n: ts.Node): void => {
+    if (
+      ts.isFunctionLike(n) &&
+      "body" in n &&
+      n.body &&
+      ts.isBlock(n.body as ts.Node) &&
+      saysUseServer((n.body as ts.Block).statements[0])
+    ) {
+      const holder = n.name ? n : (n.parent as ts.NamedDeclaration);
+      found.push({ name: holder.name?.getText() ?? "inline", node: n });
+    }
+    ts.forEachChild(n, look);
+  };
+  look(source);
+  return found;
+}
 
 const slashes = (path: string) => path.replaceAll("\\", "/");
 
@@ -90,13 +119,10 @@ function readSource(root: string) {
     );
     const tops = new Map<string, Top>();
     const imports: File["imports"] = new Map();
-    const first = source.statements[0];
-    const serverActions =
-      first !== undefined &&
-      ts.isExpressionStatement(first) &&
-      ts.isStringLiteral(first.expression) &&
-      first.expression.text === "use server";
-    const opened = { tops, imports, serverActions };
+    const serverActions = saysUseServer(source.statements[0]);
+    const sentOut: string[] = [];
+    const inline = inlineActions(source);
+    const opened = { tops, imports, serverActions, sentOut, inline };
     read.set(file, opened);
     const add = (name: ts.BindingName, node: ts.Node, exported: boolean) => {
       if (ts.isIdentifier(name)) tops.set(name.text, { node, file, exported });
@@ -120,17 +146,21 @@ function readSource(root: string) {
         add(s.name, s, exported);
       } else if (ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) {
         const to = s.moduleSpecifier;
-        const from = to && ts.isStringLiteral(to) && pathOf(file, to.text);
+        const from = !to
+          ? file
+          : ts.isStringLiteral(to) && pathOf(file, to.text);
         const names = ts.isImportDeclaration(s)
           ? s.importClause?.namedBindings
           : s.exportClause;
         if (!from || !names) continue;
         if (ts.isNamedImports(names) || ts.isNamedExports(names)) {
-          for (const e of names.elements)
-            imports.set(e.name.text, {
-              from,
-              name: (e.propertyName ?? e.name).text,
-            });
+          for (const e of names.elements) {
+            const name = (e.propertyName ?? e.name).text;
+            if (ts.isExportDeclaration(s)) sentOut.push(e.name.text);
+            // `export { GET }` names what's already here.
+            if (from !== file || name !== e.name.text)
+              imports.set(e.name.text, { from, name });
+          }
         } else imports.set(names.name.text, { from, name: "*" });
       }
     }
@@ -292,15 +322,37 @@ export function everythingAsked(root: string): Asked[] {
     }
   }
 
-  for (const file of filesIn(join(root, "app"))) {
-    const route = `/${slashes(relative(join(root, "app"), dirname(file)))}`
+  const app = join(root, "app");
+  for (const file of [app, join(root, "components")].flatMap(filesIn)) {
+    const from = file.startsWith(app) ? app : root;
+    const route = `/${slashes(relative(from, dirname(file)))}`
       .replace(/\/\([^/]+\)/g, "")
       .replace(/^$/, "/");
+    const inFile = `${route === "/" ? "" : route}/${basename(file).replace(/\.tsx?$/, "")}`;
     const isRoute = /^route\.tsx?$/.test(basename(file));
-    const { tops, serverActions } = source.open(file);
+    const { tops, serverActions, sentOut, inline } = source.open(file);
+    const row = {
+      file: pathOf(file),
+      exported: true,
+      permission: null,
+      orOwnRecord: false,
+      refusesInWork: false,
+    };
+    if (!serverActions)
+      for (const { name } of inline)
+        asked.push({
+          ...row,
+          key: `${inFile}.${name}`,
+          kind: "server-action",
+          name,
+          exported: false,
+          runs: [],
+        });
     if (!isRoute && !serverActions) continue;
-    for (const [name, top] of tops) {
-      if (!top.exported || (isRoute && !METHOD.test(name))) continue;
+    const out = [...tops].filter(([, t]) => t.exported).map(([name]) => name);
+    for (const name of new Set([...out, ...sentOut])) {
+      const top = source.find(file, name);
+      if (!top || (isRoute && !METHOD.test(name))) continue;
       // One that passes on to a member's action has that action's row. The
       // system admin's actions check nobody, so whatever runs one has its own.
       const actions = isRoute
@@ -309,16 +361,10 @@ export function everythingAsked(root: string): Asked[] {
       const runs = actions.filter((a) => a.kind === "system").map((a) => a.key);
       if (actions.length > 0 && runs.length === 0) continue;
       asked.push({
-        key: isRoute
-          ? `${name} ${route}`
-          : `${route === "/" ? "" : route}/${basename(file).replace(/\.tsx?$/, "")}.${name}`,
+        ...row,
+        key: isRoute ? `${name} ${route}` : `${inFile}.${name}`,
         kind: isRoute ? "route" : "server-action",
-        file: pathOf(file),
         name,
-        exported: true,
-        permission: null,
-        orOwnRecord: false,
-        refusesInWork: false,
         runs,
       });
     }

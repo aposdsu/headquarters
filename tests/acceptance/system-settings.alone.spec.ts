@@ -27,8 +27,10 @@ import { holdUploadSettings } from "./upload-settings-helpers";
 // - Uploads: "Quality" and "Longest side" for photos, then the same two labels
 //   for graphics, "Images", "Documents", and "Put back the defaults".
 // - Both save with "Save changes", through a Server Action.
-// - Alerts tests leave every alert as it started: database hours on, the other
-//   three off.
+// - A fifth meter, "Messages", shows while the messages switch is on for
+//   anyone, as every switch is in this run.
+// - Alerts tests leave every alert as it started: database hours and Messages
+//   on, the other three off.
 // - The e2e database has no advisor address.
 // - The advisor's address: below the alerts list, a box headed "The advisor"
 //   with one field "Advisor email" (Optional), "No advisor email is set." while
@@ -147,17 +149,19 @@ async function replay(as: Page, sent: Request, path?: string) {
   });
 }
 
-test("Confirm the alert settings open with database hours on at 50% and 80% to the system admin and the advisor, and emails, jobs and storage off", async ({
+test("Confirm the alert settings open with database hours on at 50% and 80% to the system admin and the advisor, Messages on, and emails, jobs and storage off", async ({
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
     await page.goto("/system/settings");
     await expect(
-      page.getByRole("main").getByText("Database hours on; 3 off").first(),
+      page.getByRole("main").getByText("2 on; 3 off").first(),
     ).toBeVisible();
 
     await page.goto(ALERTS);
-    await expect(row(page, "Database hours")).toContainText(/On(?![a-z])/);
+    for (const meter of ["Database hours", "Messages"]) {
+      await expect(row(page, meter)).toContainText(/On(?![a-z])|At \d/);
+    }
     for (const meter of [
       "Emails sent today",
       "Jobs run today",
@@ -576,24 +580,25 @@ test("Confirm the info button after First alert at explains alert levels on focu
   });
 });
 
-test("Confirm the Alerts summary on Settings counts the alerts that are on: 2 on; 2 off, 3 on; 1 off, All 4 on and All off", async ({
+test("Confirm the Alerts summary on Settings counts the alerts that are on: 3 on; 2 off, 4 on; 1 off, All 5 on and All off", async ({
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
     try {
       await turnAlertOn(page, "Jobs run today");
-      await expectSummary(page, "2 on; 2 off");
+      await expectSummary(page, "3 on; 2 off");
       await proven(page, testInfo, "alerts-summary-two");
       await turnAlertOn(page, "Emails sent today");
-      await expectSummary(page, "3 on; 1 off");
+      await expectSummary(page, "4 on; 1 off");
       await turnAlertOn(page, "Files stored");
-      await expectSummary(page, "All 4 on");
+      await expectSummary(page, "All 5 on");
       await proven(page, testInfo, "alerts-summary-all");
       for (const meter of [
         "Database hours",
         "Emails sent today",
         "Jobs run today",
         "Files stored",
+        "Messages",
       ]) {
         await turnAlertOff(page, meter);
       }
@@ -607,6 +612,7 @@ test("Confirm the Alerts summary on Settings counts the alerts that are on: 2 on
         await turnAlertOff(page, meter);
       }
       await turnAlertOn(page, "Database hours");
+      await turnAlertOn(page, "Messages");
     }
   });
 });

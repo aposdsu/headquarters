@@ -80,7 +80,53 @@ const starred = (w: World) =>
     .insert(w.tables.sharedFileFolders)
     .values({ id, name: "A folder", slug: "a-folder" });
 
+// An announcement for the executive board only: posted, or still waiting.
+const boardOnly = "80000000-0000-4000-8000-000000000001";
+const forBoard =
+  (poster: (w: World) => string, waiting = false) =>
+  (w: World) =>
+    w.db.insert(w.tables.announcements).values({
+      id: boardOnly,
+      text: "Hello",
+      postedBy: poster(w),
+      audience: { kind: "executive-board" },
+      ...(waiting ? { postAt: w.hours(24) } : { postedAt: w.hours(-1) }),
+    } as never);
+const managesBoards = (more: object, waiting = false): Line => {
+  const officer = "only:post-announcements" as const;
+  const theirs = forBoard((w) => w.people.onBoard, waiting);
+  return {
+    who: "an executive-board one only for its poster, the executive board and admins",
+    add: { id: boardOnly, ...more },
+    allowed: [
+      { as: "admin", given: theirs },
+      {
+        as: officer,
+        given: forBoard((w) => w.only["post-announcements"], waiting),
+      },
+      {
+        as: officer,
+        given: async (w) => {
+          await theirs(w);
+          await w.db.insert(w.tables.positionHolders).values({
+            positionId: w.boardPosition,
+            memberId: w.only["post-announcements"],
+            termId: w.term,
+          });
+        },
+      },
+    ],
+    refused: [{ as: officer, given: theirs }],
+  };
+};
+
 export default {
+  "announcements.updateAnnouncement": managesBoards({
+    audience: { kind: "executive-board" },
+  }),
+  "announcements.deleteAnnouncement": managesBoards({}),
+  "announcements.postScheduledAnnouncementNow": managesBoards({}, true),
+
   "transitions.markTransitionStep": transition({
     who: "whoever takes the position over",
     input: () => ({ transitionId: id, step: "password", done: true }),
@@ -200,7 +246,7 @@ export default {
   "GET /api/link-preview/image": {
     who: "everyone",
     allowed: ["plain"],
-    saysYes: (answer) => (answer as Response).status !== 401,
+    saysYes: (answer) => ![401, 500].includes((answer as Response).status),
   },
 
   "shared-files.starSharedItem": {
@@ -240,7 +286,7 @@ export default {
       }),
     input: () => ({ query: { id, size: "small" } }),
     allowed: ["plain"],
-    saysYes: (answer) => (answer as Response).status !== 401,
+    saysYes: (answer) => ![401, 500].includes((answer as Response).status),
   },
 
   "feature-switches.saveSwitch": {

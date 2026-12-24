@@ -20,6 +20,7 @@ import {
   putSettings,
   request,
   savedWith,
+  SECRETS,
   sendCommand,
   signed,
   tokenFor,
@@ -116,7 +117,14 @@ async function eraseChat(chatId: string): Promise<void> {
 
 // ---- What's held ----
 
-const whole = async () => JSON.stringify(await everything());
+/**
+ * Everything held, but for the marks of deleted chats, which keep a chat's id
+ * so that nothing can bring it back.
+ */
+const whole = async () => {
+  const { erased_chats: _marks, ...rest } = await everything();
+  return JSON.stringify(rest);
+};
 
 /**
  * Every row that says something about a member. Their bare id may stay in other
@@ -495,6 +503,31 @@ describe("A deleted chat", () => {
     await eraseChat(uuid());
     expect(await keptOf(other)).toEqual(untouched);
   }, 60_000);
+
+  it("Confirm the mark of a deleted chat is only its id and time, kept 59 days later and gone after 61", async () => {
+    startClock();
+    const ana = person("Made Up Ana");
+    const ben = person("Made Up Ben");
+    const chatId = await newChat([ana, ben]);
+    await say(await connect(ana), chatId, "Words that go");
+    closeTabs();
+
+    const before = Date.now();
+    await eraseChat(chatId);
+    const mark = (await everything()).erased_chats;
+    expect(mark).toEqual([{ chat_id: chatId, at: expect.any(Number) }]);
+    const { at } = mark[0] as { at: number };
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(Date.now());
+
+    clock(59 * DAY);
+    await alarms();
+    expect((await everything()).erased_chats).toEqual(mark);
+
+    clock(62 * DAY);
+    await alarms();
+    expect((await everything()).erased_chats).toEqual([]);
+  });
 });
 
 // ---- Every table ----
@@ -502,10 +535,12 @@ describe("A deleted chat", () => {
 describe("Every table", () => {
   it("Confirm no row about an erased account or a deleted chat is left in any table, with every table filled first", async () => {
     startClock();
-    // Someone erased before the rest, so the marks' table has a row in it.
+    // Someone and a chat erased before the rest, so each table of marks has a
+    // row in it.
     const earlier = person("Made Up Earlier");
     await putMember(earlier);
     await eraseMember(earlier);
+    await eraseChat(await newChat([person("Made Up Early Bird")]));
 
     const pat = person("Made Up Quentin Vanishing");
     const ana = person("Made Up Ana");
@@ -597,6 +632,58 @@ describe("Every table", () => {
     );
     await endAccess([pat], Date.now());
 
+    // A chat closed for a restore has a row of its own until it opens or goes.
+    const restoreCall = async (
+      name: "restore-start" | "restore-rows",
+      sent: object,
+    ) => {
+      const path = callPath(name, doomed);
+      const body = JSON.stringify(sent);
+      return request(
+        "POST",
+        path,
+        body,
+        await signCall(
+          SECRETS,
+          { method: "POST", path, body },
+          Date.now(),
+          "restore",
+        ),
+      );
+    };
+    const run = uuid();
+    const started = await restoreCall("restore-start", {
+      run,
+      restoredTo: Date.now(),
+      newest: 100,
+    });
+    expect(await started.json()).toEqual({ closed: true });
+
+    // Restores count what they write, so one message that's missing is put back.
+    const like = await inObject((state) =>
+      state.storage.sql
+        .exec<Record<string, string | number | null>>(
+          "SELECT * FROM messages WHERE id = ?",
+          anasDoomed.id,
+        )
+        .one(),
+    );
+    const lost = {
+      ...like,
+      id: uuid(),
+      n: 100,
+      sent_at: Date.now(),
+      text: "Doomed words put back",
+      edited_at: null,
+    };
+    const put = await restoreCall("restore-rows", {
+      run,
+      table: "messages",
+      columns: Object.keys(lost),
+      rows: [Object.values(lost)],
+    });
+    expect(await put.json()).toEqual({ added: 1, repaired: 0 });
+
     // A table added later is empty here until this test fills it.
     for (const [table, rows] of Object.entries(await everything())) {
       expect(rows.length, `the table "${table}" is filled`).toBeGreaterThan(0);
@@ -612,6 +699,7 @@ describe("Every table", () => {
     expect(await rowsAbout(pat)).toEqual([]);
     // These rows name no member, so the line above can't see them.
     expect((await everything()).removed_for_reports).toEqual([]);
+    expect((await everything()).restores).toEqual([]);
     const held = await whole();
     expect(held).not.toContain("Vanishing words");
     expect(held).not.toContain("Doomed");

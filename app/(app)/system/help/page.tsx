@@ -1,3 +1,5 @@
+import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireSystemPage } from "@/server/system-page-access";
 import { HelpArticle } from "../../_shell/help-article";
 
@@ -6,5 +8,6 @@ import { HelpArticle } from "../../_shell/help-article";
 export const instant = false;
 export default async function SystemHelp() {
   await requireSystemPage("/system/help");
-  return <HelpArticle />;
+  // The system admin isn't a member, so only a switch that's on for everyone.
+  return <HelpArticle messages={await isOn(getDb(), "messages", null)} />;
 }

@@ -33,6 +33,7 @@ import { cannotWork } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
+import { messageUsage } from "./messages/usage.ts";
 import { loadPushStatus } from "./notifications/push-refusals.ts";
 import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
@@ -225,6 +226,14 @@ export function startSystemPage(deps: Deps) {
     };
   }).then((r) => r ?? { read: false as const });
 
+  // Saved by the daily sweep, so nothing is asked of Cloudflare here. Null
+  // while Messages is off for everyone.
+  const messages = attempt(async () => ({
+    usage: await messageUsage(db, env),
+  })).then((r) =>
+    r ? r.usage : { read: false as const, why: "no-answer" as const },
+  );
+
   const push = attempt(async () => ({
     read: true as const,
     ...(await loadPushStatus(db, env)),
@@ -245,6 +254,7 @@ export function startSystemPage(deps: Deps) {
     unrecordedFiles,
     google,
     backups,
+    messages,
     push,
     errors,
   ]).then((readings) => {
@@ -258,6 +268,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      messages,
       push,
       errors,
     ] = readings;
@@ -301,6 +312,11 @@ export function startSystemPage(deps: Deps) {
       !backups.read
         ? "backups-unreadable"
         : backups.overdue && "backup-overdue",
+      messages &&
+        (messages.read
+          ? messages.limits.some((l) => l.status !== "within-limit") &&
+            "messages-near-limit"
+          : messages.why === "no-answer" && "messages-unreadable"),
       push.read &&
         (push.keysWrong || push.refused.length > 0) &&
         "push-refused",
@@ -324,6 +340,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      messages,
       push,
       errors,
       needsLook,
@@ -342,6 +359,7 @@ export function startSystemPage(deps: Deps) {
     /** False when no Google account can be used or connected. */
     googleKeyWorks: googleKeyWorks(env),
     backups,
+    messages,
     push,
     errors,
     all,

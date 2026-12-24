@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { PATH_HEADER } from "@/server/path-header";
 import { isSignedInPath } from "@/server/menu";
+import { readsAboutMessages } from "@/server/features/gate";
 import { guardDesignRequest, NOINDEX } from "@/lib/design-access";
 import { contentSecurityPolicy } from "@/server/csp";
 import routeRules from "@/server/route-rules/index.generated";
@@ -107,9 +108,24 @@ async function route(request: NextRequest): Promise<Response> {
     );
   }
 
+  // The reading pages' text about Messages is in a static copy of each, served
+  // at the page's own address while the switch is on.
+  if (/^\/(privacy|help)\/with-messages$/.test(pathname)) {
+    return notFoundPage(request);
+  }
+  if (
+    (pathname === "/privacy" ||
+      (pathname === "/help" && !getSessionCookie(request))) &&
+    (await readsAboutMessages(pathname))
+  ) {
+    return NextResponse.rewrite(
+      new URL(`${pathname}/with-messages`, request.url),
+    );
+  }
+
   // `/help` is a static page for everyone, and for a signed-in member the same
-  // text inside the app shell, chosen from the cookie alone so the static page
-  // never needs a database read.
+  // text inside the app shell, chosen from the cookie alone. Only the signed-out
+  // page reads the database, above, for whether to include Messages.
   if (pathname === "/help" && getSessionCookie(request)) {
     return NextResponse.rewrite(new URL("/help/in-app", request.url), {
       request: { headers: withPath(request) },

@@ -783,6 +783,10 @@
     var pushDo = other ? (sysadmin ? 'If HQ’s push key wasn’t meant to change, put back both copies from the password manager, then redeploy, and they get push again. If it was, each member turns push on again in Settings, under Notifications.' : 'If that was on purpose, each member turns push on again in Settings, under Notifications. If not, ask the system admin to open this page.')
       : sysadmin ? mono('VAPID_PUBLIC_KEY') + ' and ' + mono('VAPID_PRIVATE_KEY') + ' in HQ’s settings on Vercel have to be from the same pair. Put back both copies from the password manager, then redeploy.' + (st.push === 'pair' ? '' : ' This goes away once a push gets through.') : 'A setting HQ needs is missing or wrong, and only the system admin can fix it.';
     var pushBox = st.push && !st.loading ? U.box({ title: 'Push notifications', body: (other ? pushRow('12 devices', ['They turned push on with another key, so push is off there.']) : st.push === 'pair' ? pushRow('Every device', ['HQ’s two push keys are wrong or don’t belong together, so nobody gets push.']) : pushRow('Apple', ['iPhones, iPads and Safari', 'Apple has refused HQ’s push key since Mar 14 at 9:20 AM, so these devices get no push.'])) + '<div class="row t-small muted" style="display:block">' + pushDo + '</div>' }) : '';
+    // Messages: only while it's switched on. Run time and storage are numbers HQ doesn't ask Cloudflare for yet.
+    var msgMeter = function (name, pct, fig) { return U.meterRow({ name: name, state: 'ok', pct: pct, fig: fig, note: 'Counted for Mar 14', aria: name + ', ' + fig + ', within limit' }, st.loading); };
+    var unchecked = function (name) { return '<div class="row" style="display:block"><div class="row-title ad-gtop"><span>' + name + '</span>' + U.lbl('', 'Not checked') + '</div><div class="row-meta">HQ doesn’t read this number yet. Cloudflare’s dashboard shows it.</div></div>'; };
+    var msgBox = ctx.msgs ? U.box({ title: 'Messages', aside: 'Cloudflare Workers free plan', body: msgMeter('Requests', 1, '1,234 of 100,000') + msgMeter('Rows written', 2, '2,000 of 100,000') + msgMeter('Rows read', 1, '30,000 of 5,000,000') + unchecked('Run time') + unchecked('Storage') }) : '';
     var ext = function (t, s) { return '<a href="#" class="row row-link" data-act="toast:Opens ' + t + ' in a new tab.">' + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + s + '</div></div>' + I('external-link', 16, 'chev') + '</a>'; };
     boxes.push(U.box({ title: 'Usage elsewhere', body: ext('PostHog', st.errs ? '<span style="color:var(--attention-fg)">PostHog dropped an error report on Mar 12. The month’s free amount was used up, so new ones may not reach it until its month starts again.</span>' : 'Errors and recordings') + ext('Vercel', 'Hosting') }));
     // What needs a look, at the top (DESIGN.md › System page: email, jobs, storage and Google): each problem a link to its row.
@@ -802,7 +806,7 @@
     if (st.errs) look.push('PostHog dropped an error report on Mar 12');
     var summary = st.loading ? '' : look.length ? U.flash(danger ? 'danger' : 'attention', look.length === 1 ? '1 thing needs a look' : look.length + ' things need a look', null, { extra: '<ul class="ad-look">' + look.map(function (t) { return '<li><a href="#" data-act="dx-jump" data-to="' + esc(LOOK_TO[t] || '') + '">' + esc(t) + '</a></li>'; }).join('') + '</ul>' }) : '<p class="t-small muted">Everything is within its limit.</p>';
     // Desktop: the service boxes in two alternating columns, as Home's blocks; Usage elsewhere full width under both.
-    var grid = isD(ctx) ? '<div class="ad-syscols"><div class="stack">' + [boxes[0], boxes[2], boxes[4]].join('') + '</div><div class="stack">' + [boxes[1], boxes[3], boxes[5], pushBox].join('') + '</div></div>' + boxes[6] : '<div class="stack">' + boxes.slice(0, 6).join('') + pushBox + boxes[6] + '</div>';
+    var grid = isD(ctx) ? '<div class="ad-syscols"><div class="stack">' + [boxes[0], boxes[2], boxes[4]].join('') + msgBox + '</div><div class="stack">' + [boxes[1], boxes[3], boxes[5], pushBox].join('') + '</div></div>' + boxes[6] : '<div class="stack">' + boxes.slice(0, 6).join('') + msgBox + pushBox + boxes[6] + '</div>';
     return { sys: sysadmin, nav: 'system', body: '<h1 class="t-page">System</h1><p class="t-small muted" style="margin:4px 0 16px">Read when you opened this page, 9:41 AM. <a href="#" data-act="toast:Read again.">Read again</a></p>' + (summary ? '<div class="ad-sum">' + summary + '</div>' : '') + grid, banner: !sysadmin && gb && gb !== 'limit' ? gWarn(gd ? 'down' : gb === 'unread' ? 'sendunread' : gb === 'blocked' ? 'blocked' : 'send') : !sysadmin && st.jobsStopped ? gWarn('late') : !sysadmin && st.push && st.push !== 'some' ? gWarn(st.push === 'refused' ? 'pushsome' : 'push') : '', toast: st.toast };
   };
 
@@ -846,9 +850,9 @@
   S.sysset = function (ctx, st) {
     st = st || {};
     if (!isP(ctx)) return S.ssAlerts(ctx, st);
-    return home(ctx, ctx.msgs ? SYSM : SYS, { alerts: 'Database hours on; 3 off', uploads: 'Photos 80, graphics 92', twostep: 'Off for admins and members', messages: 'Groups up to everyone' }, st);
+    return home(ctx, ctx.msgs ? SYSM : SYS, { alerts: ctx.msgs ? '2 on; 3 off' : 'Database hours on; 3 off', uploads: 'Photos 80, graphics 92', twostep: 'Off for admins and members', messages: 'Groups up to everyone' }, st);
   };
-  var ALERTS = [['Database hours', 'At 50% and 80% · System admin, Advisor', true], ['Emails sent today', 'Off'], ['Jobs run today', 'Off'], ['Files stored', 'Off']];
+  var ALERTS = [['Database hours', 'At 50% and 80% · System admin, Advisor', true], ['Emails sent today', 'Off'], ['Jobs run today', 'Off'], ['Files stored', 'Off'], ['Messages', 'At 60% and 80% · System admin, Advisor', true]];
   S.ssAlerts = function (ctx, st) {
     st = st || {};
     var box = U.box({ title: 'Alerts', body: ALERTS.map(function (a, i) { return U.row({ title: a[0], meta: a[1], right: a[2] ? U.lbl('success', 'On') : U.lbl('', 'Off'), link: true, go: a[2] ? 'ss-alert' : 'ss-alert-off' }); }).join('') });

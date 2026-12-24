@@ -25,6 +25,7 @@ import { googleWarning } from "@/server/google/warning.ts";
 import { stopsOf } from "@/server/stopped.ts";
 import { createFakeGoogle, type Reply } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
+import gmailTurnedOff from "../support/service-answers/gmail/error-403-gmail-turned-off.json";
 
 // What HQ does with each answer Gmail's own error page lists for a send. The
 // bodies are that page's examples, except a 429's: it gives those messages but
@@ -252,14 +253,7 @@ describe("each answer Gmail documents", () => {
 
   // Gmail is turned off for the account, so every email would be refused.
   it("waits on a 403 domainPolicy without using a try, says who can fix it, and goes once it works", async () => {
-    google.respond(
-      SEND,
-      refusal(
-        403,
-        "The domain administrators have disabled Gmail apps.",
-        "domainPolicy",
-      ),
-    );
+    google.respond(SEND, { status: 403, json: gmailTurnedOff });
     await queue("group-email");
     expect(await deliver()).toMatchObject({ processed: 0, failed: 0 });
     expect(asked()).toBe(1);

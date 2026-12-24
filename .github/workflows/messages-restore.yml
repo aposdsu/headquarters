@@ -1,0 +1,82 @@
+name: messages-restore
+# What the owner sees when asked to approve it.
+run-name: "${{ inputs.do }} (${{ inputs.copy }}): chat ${{ inputs.chat }}, time ${{ inputs.time || 'none' }}"
+
+# Puts one damaged chat of the messages service back as it was at a time in the
+# last 30 days, while every other chat goes on. "look" only counts what would
+# come back. "open" opens a chat that a restore left closed, as it is. Each run
+# waits for the owner's approval.
+#
+# The copy it works from holds every chat, so it stays on this machine, which is
+# erased at the end, and nothing from it is printed or uploaded.
+#
+# Only on main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      do:
+        description: "Look at what would come back, restore the chat, or open one that a restore left closed"
+        type: choice
+        options: [look, restore, open]
+        default: look
+      copy:
+        description: "The previews' copy of the messages, or the live one"
+        type: choice
+        options: [previews, live]
+        default: previews
+      chat:
+        description: "The chat's ID"
+        type: string
+        required: true
+      time:
+        description: "A few minutes before the damage, such as 2027-03-14T09:00:00-07:00. Leave it empty for open"
+        type: string
+        required: false
+      hq:
+        description: "Only for previews: the preview's address, or none if GitHub can't open it"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# One at a time. A second waits, and never stops one that's halfway.
+concurrency:
+  group: messages-restore
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Only main can use it, the owner approves each run, and it holds the key
+    # that can read every message.
+    environment: messages-restore
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # This job holds that key, so nothing in it can be changed from outside:
+      # someone else's action is one exact commit, which a tag isn't, and no
+      # packages come from a cache that other runs write to.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+
+      - name: Look, restore or open the chat
+        env:
+          CLOUDFLARE_DEPLOY_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          MESSAGES_SECRET: ${{ secrets.MESSAGES_SECRET }}
+          MESSAGES_SECRET_DEV: ${{ secrets.MESSAGES_SECRET_DEV }}
+          DO: ${{ inputs.do }}
+          COPY: ${{ inputs.copy }}
+          CHAT: ${{ inputs.chat }}
+          TIME: ${{ inputs.time }}
+          HQ: ${{ inputs.hq }}
+        run: node scripts/messages/restore-chat.ts

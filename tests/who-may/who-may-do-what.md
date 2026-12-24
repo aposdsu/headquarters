@@ -28,6 +28,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/files/actions.deleteFiles | System admin |
 | /system/settings/actions.saveAdvisor | System admin |
 | /system/settings/actions.saveAlert | System admin |
+| /system/settings/actions.saveMessages | System admin |
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
@@ -43,6 +44,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/link-preview/image | Everyone signed in |
 | GET /api/messages/events | Everyone signed in |
 | GET /api/messages/people | Everyone signed in |
+| GET /api/messages/restored/[id] | The workflow that restores a chat, by its signature; no sign-in |
 | GET /api/notifications | Everyone signed in |
 | GET /api/search | Everyone signed in |
 | GET /api/shared-files/picture | Everyone signed in |
@@ -68,6 +70,8 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
 | POST /api/messages/push | The messages service, by its signature; no sign-in |
+| POST /api/messages/removed | The messages service, by its signature; no sign-in |
+| POST /api/messages/restored | The workflow that restores a chat, by its signature; no sign-in |
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |
@@ -83,11 +87,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | alert-settings.saveAdvisorEmail | System admin |
 | alert-settings.saveAlertSettings | System admin |
 | announcements.closeBanner | Everyone signed in |
-| announcements.deleteAnnouncement | Post announcements |
+| announcements.deleteAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.markPopupsSeen | Everyone signed in |
 | announcements.postAnnouncement | Post announcements |
-| announcements.postScheduledAnnouncementNow | Post announcements |
-| announcements.updateAnnouncement | Post announcements |
+| announcements.postScheduledAnnouncementNow | Post announcements, an executive-board one only for its poster, the executive board and admins |
+| announcements.updateAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | blog.addBlogCategory | Publish blog posts |
 | blog.addBlogComment | Whoever is signed in, on a published post |
 | blog.approveBlogPost | Publish blog posts |
@@ -124,9 +128,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | calendars.findSubscribedCalendar | Manage calendars |
 | calendars.readCalendarNow | Manage calendars |
 | calendars.setCalendarEditors | The calendar's editors, and Edit all calendars |
-| calendars.shareCalendar | Share calendars |
+| calendars.shareCalendar | Share calendars, only a calendar they can see |
 | calendars.subscribeCalendar | Manage calendars |
-| calendars.unshareCalendar | Share calendars |
+| calendars.unshareCalendar | Share calendars, only a calendar they can see |
 | calendars.unsubscribeCalendar | Manage calendars |
 | calendars.updateCalendar | Manage calendars |
 | carpools.changeSeats | The car's driver, signed up for the event |
@@ -141,8 +145,10 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | chapter-chats.readChatSettings | The chat's admins, and Manage chapter chats |
 | chapter-chats.readWhatChatIsFor | Whoever is in the chat, and Manage chapter chats |
 | chapter-chats.saveChapterChatDetails | The people in the chat its own setting lets, its admins at first |
+| chapter-chats.setChapterChatAdmin | The chat's admins, and Manage chapter chats |
 | chapter-chats.setChapterChatEarlier | The chat's admins, and Manage chapter chats |
 | chapter-chats.setChapterChatPeople | The chat's admins, and Manage chapter chats |
+| chapter-chats.setChapterChatPermission | The chat's admins, and Manage chapter chats |
 | chapter-chats.undoDeleteChapterChat | Whoever deleted the chat, for 10 minutes |
 | chapter-settings.changeChapterSettings | Change chapter settings, with Manage HQ's Google connection too for its accounts' addresses |
 | chapter-settings.describeTimeZoneChange | Change chapter settings |
@@ -176,7 +182,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | email-change.cancelEmailChange | The member themself, or Force a password reset |
 | email-change.confirm | Whoever opens the link in the email, for its member; no sign-in |
 | email-change.request | The member themself, with their password |
-| email-change.resendEmailChange | The member themself, or Force a password reset |
+| email-change.resendEmailChange | The member themself, or Force a password reset, for someone else, but not a change an officer asked for if that member can change permissions |
 | event-files.addEventFiles | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | event-files.discardEventUpload | The member who uploaded it |
 | event-files.removeEventFile | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
@@ -293,7 +299,8 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | message-reports.saveRemoval | The executive board and admins, unless it's about them |
 | message-reports.saveReport | Whoever is or was in the chat, about someone else's message |
 | message-reports.turnOffSending | The executive board and admins, unless it's about them |
-| message-reports.turnOnSending | The executive board and admins, unless it's about them |
+| message-reports.turnOnSending | The executive board and admins, never for themselves |
+| message-settings.saveMessageSettings | System admin |
 | messages.start | Everyone signed in |
 | notification-settings.setNotificationChoice | Everyone signed in |
 | notifications.actOnNotification | The member it was sent to |

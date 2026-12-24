@@ -447,21 +447,24 @@ function ChatRow({ chat }: { chat: ChatView }) {
           </span>
         </a>
       </SwipeRow>
-      {/* A finger holds the row. This is for a keyboard and screen readers. */}
+      {/* A finger holds the row. This is for screen readers, and for a keyboard,
+          where it shows once it has the focus. */}
       {actions.length > 0 && (
         <button
           type="button"
           aria-label={`Options for ${chatName(chat)}`}
           aria-haspopup="dialog"
           onClick={openChoices}
-          className="sr-only pointer-fine:hidden"
-        />
+          className="sr-only border-border-default bg-canvas focus-visible:not-sr-only focus-visible:absolute focus-visible:top-1/2 focus-visible:right-3 focus-visible:flex focus-visible:size-8 focus-visible:-translate-y-1/2 focus-visible:items-center focus-visible:justify-center focus-visible:rounded-md focus-visible:border pointer-fine:hidden"
+        >
+          <Ellipsis aria-hidden className="size-4" />
+        </button>
       )}
       {actions.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`Options for ${chatName(chat)}`}
-            className="absolute top-1/2 right-3 hidden size-8 -translate-y-1/2 items-center justify-center rounded-md border border-border-default bg-canvas group-focus-within:flex group-hover:flex data-[state=open]:flex pointer-coarse:hidden"
+            className="absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-md border border-border-default bg-canvas opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden"
           >
             <Ellipsis aria-hidden className="size-4" />
           </DropdownMenuTrigger>

@@ -33,9 +33,12 @@ What HQ depends on from Vercel, on the free Hobby plan.
 
 ## Going back to an older version
 
-Vercel can put the version before the current one back at once [V4]. On Hobby it's only the one before, not any older one.
+The steps, when something has gone wrong: [Put the version before back](../runbooks/go-back-a-version.md).
+
+Vercel can put the version before the current one back, usually within seconds [V4]. On Hobby it's only the one before, not any older one.
 - The database doesn't go back with it, so the older code has to work with the newer database.
 - **New versions stop going live by themselves** afterwards, until someone undoes the rollback or promotes a newer one [V4].
+- Merges still build while rolled back, and each build changes the live database (**HQ**: `vercel.json`).
 
 ## How it fails
 

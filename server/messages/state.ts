@@ -105,7 +105,9 @@ export async function loadChatState(
       periods: periodsOf(theirs),
       lets:
         now && chat.permissions
-          ? letsFrom(chat.permissions, isAdmin, () => false)
+          ? letsFrom(chat.permissions, isAdmin, (thing) =>
+              now.reachedBy.includes(thing),
+            )
           : [],
     };
   });

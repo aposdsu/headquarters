@@ -13,6 +13,7 @@
       "design/**": false,
       "decisions/**": false,
       "docs/**": false,
+      "revert-*/**": false,
       "gh-readonly-queue/**": false,
       "pr-assets": false
     }

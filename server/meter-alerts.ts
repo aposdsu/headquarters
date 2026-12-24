@@ -26,15 +26,22 @@ import {
   sendEmails,
   type Email,
 } from "./email/send.ts";
+import { isOnForAnyone } from "./features/check.ts";
 import type { GoogleDeps } from "./google/client.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
 import { deliverSoon, queueSideEffect, type Handlers } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
+import {
+  lastUsage,
+  MESSAGE_LIMITS,
+  type MessageLimit,
+} from "./messages/usage.ts";
 import { getStorageUsed } from "./storage/check.ts";
 
 // The usage alerts: the system admin's choices for each meter, who gets one,
-// and the daily sweep's check of the meters that count emails, background jobs
-// and stored files. Database hours are checked in database-hours.ts.
+// and the daily sweep's check of the meters that count emails, background jobs,
+// stored files and what Messages used. Database hours are checked in
+// database-hours.ts.
 
 const rowName = (meter: Meter) => `alert:${meter}`;
 
@@ -55,6 +62,12 @@ export async function getAlertSettings(
       },
     ]),
   ) as Record<Meter, Alert>;
+}
+
+/** The meters there are now: Messages has one only while it's on for anyone. */
+export async function shownMeters(db: Database): Promise<Meter[]> {
+  const messages = await isOnForAnyone(db, "messages");
+  return METERS.filter((meter) => meter !== "messages" || messages);
 }
 
 export async function storeAlert(db: Database, meter: Meter, alert: Alert) {
@@ -176,14 +189,26 @@ export const STORAGE_BYTES = 10_000_000_000;
 export const gigabytes = (bytes: number) => Math.round(bytes / 1e8) / 10;
 
 /** The storage figures, never "0.0 GB" for something small. */
-export function storageFigures(usedBytes: number): string {
+export function storageFigures(
+  usedBytes: number,
+  limitBytes: number = STORAGE_BYTES,
+): string {
   const used =
     usedBytes >= 1e9
       ? `${gigabytes(usedBytes)}`
       : usedBytes >= 1e6
         ? `${Math.round(usedBytes / 1e6)} MB`
         : `${Math.ceil(usedBytes / 1e3)} KB`;
-  return `${used} of ${gigabytes(STORAGE_BYTES)} GB`;
+  return `${used} of ${gigabytes(limitBytes)} GB`;
+}
+
+/** One of the messages service's limits in words, as the System page and the alert say it. */
+export function messageFigures(name: MessageLimit, used: number): string {
+  const { limit } = MESSAGE_LIMITS[name];
+  if (name === "stored") return storageFigures(used, limit);
+  const n = (value: number) => Math.round(value).toLocaleString("en-US");
+  const unit = name === "runTime" ? " GB-seconds" : "";
+  return `${n(used)} of ${n(limit)}${unit}`;
 }
 
 /**
@@ -205,7 +230,13 @@ export function alertMessage(subject: string, lines: string[]) {
 }
 
 /** One count against its limit, for the day or month it's counted over. */
-type Reading = { period: string; used: number; limit: number };
+type Reading = {
+  period: string;
+  used: number;
+  limit: number;
+  /** Which of the messages service's limits it is. */
+  of?: MessageLimit;
+};
 
 // The sweep runs once a day, early, so a daily count passed after it would
 // never be seen: each sweep reads the day so far and the day before.
@@ -244,17 +275,42 @@ const READINGS: Record<
       limit: STORAGE_BYTES,
     },
   ],
+  // Each limit has its own levels: any one of them stops Messages. What's
+  // stored never resets, so it reminds once a month as files do.
+  messages: async (db, at, timeZone) => {
+    if (!(await isOnForAnyone(db, "messages"))) return [];
+    const usage = await lastUsage(db);
+    if (!usage.read) return [];
+    const month = format(new TZDate(at, timeZone), "yyyy-MM");
+    return usage.limits.flatMap(({ name, used, limit }) =>
+      used === null
+        ? []
+        : {
+            period: `${name}:${name === "stored" ? month : usage.day}`,
+            used,
+            limit,
+            of: name,
+          },
+    );
+  },
 };
 
-function composeMessage(meter: Meter, { used, limit }: Reading) {
+function composeMessage(meter: Meter, { used, limit, of }: Reading) {
   const percent = Math.floor((used / limit) * 100);
   const n = (value: number) => value.toLocaleString("en-US");
-  const figures =
-    meter === "storage" ? storageFigures(used) : `${n(used)} of ${n(limit)}`;
-  const name = METER_LABELS[meter];
-  return alertMessage(`HQ alert: ${name.toLowerCase()} at ${percent}%`, [
-    `${name}: ${figures} (${percent}%).`,
-  ]);
+  const figures = of
+    ? messageFigures(of, used)
+    : meter === "storage"
+      ? storageFigures(used)
+      : `${n(used)} of ${n(limit)}`;
+  // "Messages" is the feature's name, so it keeps its capital in the subject.
+  const name = of
+    ? `${METER_LABELS[meter]} ${MESSAGE_LIMITS[of].label.toLowerCase()}`
+    : METER_LABELS[meter];
+  return alertMessage(
+    `HQ alert: ${of ? name : name.toLowerCase()} at ${percent}%`,
+    [`${name}: ${figures} (${percent}%).`],
+  );
 }
 
 /** The levels of an alert that this much of the limit has reached. */
@@ -324,7 +380,7 @@ export function checkMeterAlerts(): DailyTask {
       getChapterSettings(db),
     ]);
     let queued = false;
-    for (const meter of ["emails", "jobs", "storage"] as const) {
+    for (const meter of ["emails", "jobs", "storage", "messages"] as const) {
       const alert = settings[meter];
       if (!alert.on) continue;
       for (const reading of await READINGS[meter](db, now(), timeZone)) {

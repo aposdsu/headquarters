@@ -44,6 +44,7 @@ One file for each case, meant for the tests and mocks as well as for these pages
 | `github/issue-filed-without-its-label.json` | built | H1: labels are dropped without saying so |
 | `github/issue-filed.json` | published | H1, shortened |
 | `github/token.json` | published | H2, shortened, with GitHub's sample token replaced |
+| `gmail/error-403-gmail-turned-off.json` | published | M1 |
 | `google-sign-in/error-access-ended.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
 | `google-sign-in/error-code-already-used.json` | built | G2 names the code, G6 gives the shape |
 | `google-sign-in/error-wrong-client-secret.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
@@ -71,6 +72,6 @@ One file for each case, meant for the tests and mocks as well as for these pages
 | `web-push/apple-vapid-pk-hash-mismatch.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
 | `web-push/mozilla-error.json` | published | P6 |
 
-**Missing on purpose,** because no source shows it: a refused permission from Calendar. The letter and number is the source, listed at the end of its page: C `chapter-calendars.md`, Q `qstash.md`, P `web-push.md`, G `google-sign-in.md`, D `drive.md`, R `r2.md`, H `github.md`, N `neon.md`, T `posthog.md`.
+**Missing on purpose,** because no source shows it: a refused permission from Calendar. The letter and number is the source, listed at the end of its page: C `chapter-calendars.md`, Q `qstash.md`, P `web-push.md`, G `google-sign-in.md`, D `drive.md`, R `r2.md`, H `github.md`, N `neon.md`, T `posthog.md`, M `gmail.md`.
 
 The examples marked "published" keep their owner's terms: Google's developer pages are under CC BY 4.0 with code samples under Apache 2.0, GitHub's and Cloudflare's documentation under CC BY 4.0. Mozilla's comes from its Autopush documentation, and Neon's from its OpenAPI file.

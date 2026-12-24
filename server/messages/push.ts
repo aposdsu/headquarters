@@ -1,4 +1,5 @@
 import type { CallAnswer, CallBody } from "../../lib/messages/contract.ts";
+import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import {
   DAY_S,
@@ -36,7 +37,7 @@ export async function sendMessagePushes(
     const topic = chatId.replaceAll("-", "");
     return devices.map((device) => ({ device, message, topic }));
   });
-  const until = Date.now() + LONGEST_MS;
+  const until = now().getTime() + LONGEST_MS;
   const gone: string[] = [];
   const untried: string[] = [];
   const failed = new Map<string, number>();
@@ -45,7 +46,7 @@ export async function sendMessagePushes(
     Array.from({ length: AT_ONCE }, async () => {
       for (const { device, message, topic } of each) {
         const { endpoint, p256dh, auth } = device;
-        if (Date.now() > until) {
+        if (now().getTime() > until) {
           untried.push(endpoint);
           continue;
         }
