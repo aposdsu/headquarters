@@ -116,7 +116,7 @@ import {
 } from "../event-edits.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { holdMembership } from "../members/lock.ts";
-import { loadMemberNames } from "../members/name.ts";
+import { loadMemberNames, loadNamesOrFormer } from "../members/name.ts";
 import {
   can,
   canEditCalendar,
@@ -2092,10 +2092,20 @@ export const cancelEvent = defineAction({
         actor.memberId,
         requestOf("events.cancel", cancelSent(input))!,
       ));
+    // Another officer cancelled this date while the dialog was open, so its
+    // people were told what they wrote, and nothing of this one's.
+    const byId = event.cancelled?.byId ?? null;
+    const already = event.cancelled !== null && byId !== actor.memberId;
     return {
       id: event.id,
       title: event.title,
       cancelled: ids.length,
+      /** Who had cancelled this date already, "" when that isn't known. */
+      cancelledBy: already
+        ? byId
+          ? ((await loadNamesOrFormer(tx, [byId])).get(byId)?.name ?? "")
+          : ""
+        : null,
       /** How many dates that earlier try cancelled, this one being the first. */
       keptDates: keptMessage
         ? dates.filter(

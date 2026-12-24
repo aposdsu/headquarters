@@ -329,6 +329,46 @@ describe("cancelling the rest of a series after a first try", () => {
     expect(await cancel(first!, "all")).toMatchObject({ keptDates: 1 });
   });
 
+  it("says who had cancelled it when another officer was first, and keeps their message", async () => {
+    const [first] = (await series()) as string[];
+    const [other] = await t.db
+      .insert(s.members)
+      .values({ firstName: "Priya", lastName: "Raman" })
+      .returning();
+    await t.db.insert(s.admins).values({ memberId: other!.id });
+    const theirs = await cancelEvent(
+      t.db,
+      { memberId: other!.id },
+      { id: first, applyTo: "this", message: "The hall is closed." },
+    );
+    expect(theirs).toMatchObject({ ok: true, data: { cancelledBy: null } });
+
+    const mine = await cancelEvent(t.db, admin, {
+      id: first,
+      applyTo: "this",
+      message: "It's raining.",
+    });
+    expect(mine).toMatchObject({
+      ok: true,
+      data: { cancelled: 0, cancelledBy: "Priya Raman", keptDates: 0 },
+    });
+    expect(mine).not.toHaveProperty("keptFirst");
+    // The rest of the series is still theirs to cancel, with their own words.
+    expect(await cancel(first!, "all", "It's raining.")).toMatchObject({
+      cancelled: 3,
+      cancelledBy: "Priya Raman",
+      keptDates: 0,
+    });
+    const said = await t.db
+      .select({ message: s.events.cancelMessage })
+      .from(s.events)
+      .orderBy(s.events.startsAt);
+    expect(said.map((e) => e.message)).toEqual([
+      "The hall is closed.",
+      ...Array<string>(3).fill("It's raining."),
+    ]);
+  });
+
   it("has nothing to say when only the dates changed", async () => {
     const [first] = (await series()) as string[];
     await cancel(first!, "this", "It's raining.");

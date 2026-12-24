@@ -79,6 +79,30 @@ function keptMessage(day: string, dates: number, hasMessage: boolean) {
     : `${first}, with the message you had then. The dates cancelled just now have none.`;
 }
 
+/**
+ * What to say when another officer had cancelled this date first. `more`: this
+ * one still cancelled other dates of the series. Placeholder copy, not yet
+ * worded by the designer.
+ */
+function alreadyCancelled(
+  by: string,
+  {
+    day,
+    more,
+    hasMessage,
+  }: { day: string; more: boolean; hasMessage: boolean },
+) {
+  const who = by || "An organiser";
+  if (!more) {
+    return hasMessage
+      ? `${who} had already cancelled this event, so your message wasn't sent.`
+      : `${who} had already cancelled this event.`;
+  }
+  return hasMessage
+    ? `${who} had already cancelled ${day}, so people signed up for it didn't get your message. The dates cancelled just now have it.`
+    : `${who} had already cancelled ${day}. The other dates are cancelled now too.`;
+}
+
 const list = (words: string[]) =>
   new Intl.ListFormat("en", { type: "conjunction" }).format(words);
 
@@ -163,8 +187,16 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
       }
       // The event's page, where they are next, shows the message that went out.
       const keptFirst = saidKeptFirst(result);
-      const { keptDates } = result.data;
-      if (keptDates > 0) {
+      const { keptDates, cancelledBy, cancelled } = result.data;
+      if (cancelledBy !== null) {
+        toast.error(
+          alreadyCancelled(cancelledBy, {
+            day: event.day,
+            more: cancelled > 0,
+            hasMessage: message.trim() !== "",
+          }),
+        );
+      } else if (keptDates > 0) {
         toast.error(keptMessage(event.day, keptDates, message.trim() !== ""));
       } else if (!keptFirst) {
         toast.success("Cancelled. Everyone signed up is being told.");
