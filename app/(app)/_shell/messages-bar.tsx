@@ -49,18 +49,21 @@ export type MessagesBarSetup = {
 /** Someone "Message" was pressed for: a new object for each press. */
 export type AskedFor = { memberId: string };
 
-type Bar = {
+type Shared = {
   setup: MessagesBarSetup;
-  /** This page has the bar or the window. */
-  isHere: boolean;
-  isWide: boolean;
-  state: WindowState;
-  change: (change: Partial<WindowState>) => void;
+  kept: ReturnType<typeof createWindowState>;
   askedFor: AskedFor | null;
   askFor: (asked: AskedFor | null) => void;
 };
 
-const Context = createContext<Bar | null>(null);
+/**
+ * Every page is inside it, so it holds nothing that differs between the server
+ * and the browser, such as the screen's width or whether the window is open.
+ * If it changed as the page starts, React would throw away the parts of the
+ * page still arriving and draw them again. `useBar` reads those where they're
+ * needed instead.
+ */
+const Context = createContext<Shared | null>(null);
 
 export const useOnMessages = () =>
   /^\/messages(\/|$)/.test(usePathname() ?? "");
@@ -81,15 +84,8 @@ export function MessagesBarProvider({
   setup: MessagesBarSetup | undefined;
   children: ReactNode;
 }) {
-  const isWide = useMedia(DESKTOP);
-  const onMessages = useOnMessages();
   const me = setup?.me ?? "";
   const kept = useMemo(() => createWindowState(me, storage), [me]);
-  const state = useSyncExternalStore(
-    kept.subscribe,
-    kept.get,
-    () => CLOSED_WINDOW,
-  );
   const [askedFor, askFor] = useState<AskedFor | null>(null);
   // Turned off with the window open, it stays closed once it's turned on again.
   const isOff = !setup;
@@ -97,36 +93,48 @@ export function MessagesBarProvider({
     const from = isOff ? storage() : null;
     if (from) forgetWindow(from);
   }, [isOff]);
-  return (
-    <Context
-      value={
-        setup
-          ? {
-              setup,
-              isHere: !onMessages,
-              isWide,
-              state,
-              change: kept.change,
-              askedFor,
-              askFor,
-            }
-          : null
-      }
-    >
-      {children}
-    </Context>
+  const shared = useMemo(
+    () => (setup ? { setup, kept, askedFor, askFor } : null),
+    [setup, kept, askedFor],
   );
+  return <Context value={shared}>{children}</Context>;
+}
+
+type Bar = Omit<Shared, "kept"> & {
+  /** This page has the bar or the window. */
+  isHere: boolean;
+  isWide: boolean;
+  state: WindowState;
+  change: (change: Partial<WindowState>) => void;
+};
+
+const never = () => () => {};
+const closedWindow = () => CLOSED_WINDOW;
+
+/** The bar as it is now; null for a member without it. */
+function useBar(): Bar | null {
+  const shared = use(Context);
+  const isWide = useMedia(DESKTOP);
+  const onMessages = useOnMessages();
+  const state = useSyncExternalStore(
+    shared?.kept.subscribe ?? never,
+    shared?.kept.get ?? closedWindow,
+    closedWindow,
+  );
+  if (!shared) return null;
+  const { kept, ...rest } = shared;
+  return { ...rest, isHere: !onMessages, isWide, state, change: kept.change };
 }
 
 /** Whether the window is open on this page. */
 export function useMessagesWindowShown(): boolean {
-  const bar = use(Context);
+  const bar = useBar();
   return Boolean(bar?.isHere && bar.isWide && bar.state.open);
 }
 
 /** Opens the chat with a member in the window; null where there's no window. */
 export function useOpenChatWith(): ((memberId: string) => void) | null {
-  const bar = use(Context);
+  const bar = useBar();
   if (!bar?.isHere || !bar.isWide) return null;
   return (memberId) => {
     bar.askFor({ memberId });
@@ -136,7 +144,7 @@ export function useOpenChatWith(): ((memberId: string) => void) | null {
 
 /** With the page's own padding, 64px under its last row, so the bar never hides it. */
 export function MessagesBarRoom() {
-  return use(Context)?.isHere ? (
+  return useBar()?.isHere ? (
     <div
       aria-hidden
       data-messages-bar-room=""
@@ -151,7 +159,7 @@ const corner =
   "width-before-scroll-bar fixed right-6 bottom-0 z-30 hidden rounded-t-lg border border-b-0 border-border-default text-sm leading-5 shadow-overlay lg:flex noscript:hidden! print:hidden!";
 
 export function MessagesBar() {
-  const bar = use(Context);
+  const bar = useBar();
   const count = useMessagesCount();
   const button = useRef<HTMLButtonElement>(null);
   /** The bar was pressed, so the focus goes in; the window was closed, so it comes back. */
