@@ -565,20 +565,17 @@ test("Confirm a file dropped on a chat while adding is off never opens in HQ's p
   const chapter = await chapterChat([alice, bob], "admins");
   const b = await signedIn(browser, testInfo, bob);
   const service = await gate(b.page);
-  const parts = (chat: string) => [
-    log(b.page),
-    box(b.page, chat),
-    b.page.getByRole("button", { name: /about this chat/ }).filter({
-      visible: true,
-    }),
-  ];
-  const dropEverywhere = async (chat: string) => {
+  /** `bottom` is the box, or what stands in its place. */
+  const dropEverywhere = async (bottom: Locator) => {
     const held = await heldPhoto(
       b.page,
       await picture(b.page, "image/jpeg", "a.jpg"),
     );
-    for (const [i, part] of parts(chat).entries()) {
-      expect(await drop(part, held), `part ${i} of ${chat}`).toBe(true);
+    const header = b.page
+      .getByRole("button", { name: /about this chat/ })
+      .filter({ visible: true });
+    for (const [i, part] of [log(b.page), bottom, header].entries()) {
+      expect(await drop(part, held), `part ${i} of the chat`).toBe(true);
     }
     await expect(b.page.getByText("Drop to add to your message")).toBeHidden();
     await expect(removes(b.page)).toHaveCount(0);
@@ -588,22 +585,17 @@ test("Confirm a file dropped on a chat while adding is off never opens in HQ's p
   await expect(
     b.page.getByRole("button", { name: PLUS, exact: true }),
   ).toHaveCount(0);
-  await dropEverywhere(chapter.groupName);
+  await dropEverywhere(box(b.page, chapter.groupName));
 
   await openChat(b.page, direct.id, alice.name);
+  service.say({ type: "paused", until: Date.now() + 3_600_000 });
   service.refuse();
-  await service.drop(1006);
-  // A computer says it over the list too.
-  const reconnecting = b.page
+  await service.drop(4005);
+  const paused = b.page
     .getByRole("region", { name: "Chat", exact: true })
-    .getByText("Reconnecting…");
-  await expect(reconnecting).toBeVisible();
-  await dropEverywhere(alice.name);
-  await service.allow();
-  await expect(reconnecting).toBeHidden({
-    timeout: 30_000,
-  });
-  await expect(removes(b.page)).toHaveCount(0);
+    .getByText(/Messages are paused until .* What you typed is kept\./);
+  await expect(paused).toBeVisible();
+  await dropEverywhere(paused);
 });
 
 test("Confirm a deleted message's photo says it's no longer available to someone who has it open", async ({
