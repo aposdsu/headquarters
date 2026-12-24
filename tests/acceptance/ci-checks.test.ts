@@ -2426,6 +2426,88 @@ describe("A change to docs and to settings in agency.json", () => {
         expectEverything(what, ["agency.json"], event, { base, head });
     }
   }, 600_000);
+
+  it("Confirm moving a file into docs/ is not a docs-only change", () => {
+    // Nobody's own git settings, and git's own default of following renames.
+    const config = path.join(tempDir(), "gitconfig");
+    writeFileSync(config, "");
+    const own = {
+      GIT_CONFIG_GLOBAL: config,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.test",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.test",
+    };
+    const words = "a line that stays the same\n".repeat(20);
+    for (const [from, to] of [
+      ["app/page.tsx", "docs/page.tsx"],
+      ["agency.json", "docs/agency.json"],
+    ]) {
+      const cwd = tempDir();
+      const git = (...args: string[]) => {
+        const done = spawnSync("git", args, {
+          cwd,
+          encoding: "utf8",
+          env: { ...process.env, ...own },
+        });
+        expect(done.status, `git ${args.join(" ")}: ${done.stderr}`).toBe(0);
+        return done.stdout.trim();
+      };
+      git("init", "-q", "-b", "main");
+      git("config", "diff.renames", "true");
+      mkdirSync(path.dirname(path.join(cwd, from)), { recursive: true });
+      writeFileSync(
+        path.join(cwd, from),
+        from === "agency.json" ? json(SETTINGS) : words,
+      );
+      git("add", "-A");
+      git("commit", "-q", "-m", "start");
+      const base = git("rev-parse", "HEAD");
+      mkdirSync(path.join(cwd, "docs"));
+      git("mv", from, to);
+      git("commit", "-q", "-m", "move");
+      expect(
+        git("diff", "--name-only", base, "HEAD"),
+        "git follows the move, so it names only where the file went",
+      ).toBe(to);
+
+      for (const event of [
+        "pull_request",
+        "merge_group",
+        "workflow_dispatch",
+      ]) {
+        const lines = diffStep(
+          event,
+          [
+            'git() { case "$1" in fetch) ;; ls-remote) printf "%s\\trefs/heads/main\\n" "$BASE" ;; *) command git "$@" ;; esac; }',
+            'gh() { [ "$1" = api ] || return 9; echo "$BASE"; }',
+          ],
+          { cwd, env: { ...own, BASE: base } },
+        );
+        expect(lines, `${from} moved, ${event}`).toContain(`base=${base}`);
+        expect(lines, `${from} moved, ${event}`).not.toContain(
+          "docs_only=true",
+        );
+      }
+    }
+  }, 120_000);
+
+  it("Confirm Prettier leaves agency.json alone, since a settings change can skip lint", () => {
+    const ignored = (file: string) => {
+      const r = spawnSync(
+        process.execPath,
+        [at("node_modules/prettier/bin/prettier.cjs"), "--file-info", file],
+        { cwd: ROOT, encoding: "utf8", timeout: 30_000 },
+      );
+      expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+      return (JSON.parse(r.stdout) as { ignored: boolean }).ignored;
+    };
+    expect(ignored("agency.json"), "agency.json is ignored").toBe(true);
+    expect(ignored("package.json"), "package.json is still checked").toBe(
+      false,
+    );
+  }, 60_000);
 });
 
 describe("The pull request description check", () => {
@@ -2461,8 +2543,6 @@ describe("The pull request description check", () => {
   });
 });
 
-// The messages service is a package of its own in workers/messages/, deployed
-// to Cloudflare. The app never installs, checks or builds it.
 /**
  * agency.json as the compared commit and as the change have it, each as the
  * file's text, or null where that commit has no such file.
@@ -2477,11 +2557,16 @@ const UNCHANGED: Settings = {
 const PYTHON_STAND_IN =
   'python3 -c "" > /dev/null 2>&1 || python3() { py -3 "$@"; }';
 
-/** The `changes` job's own shell step, run on a made-up list of files. */
-function changes(
-  files: string[],
-  event = "pull_request",
-  settings = UNCHANGED,
+const slashes = (p: string) => p.replaceAll("\\", "/");
+
+/**
+ * The `changes` job's own shell step, run for real after `standIns`, the shell
+ * lines that answer for what it can't reach. Returns the outputs it wrote.
+ */
+function diffStep(
+  event: string,
+  standIns: string[],
+  { cwd, env }: { cwd?: string; env: Record<string, string> },
 ) {
   const job = workflow("ci.yml").jobs.get("changes") ?? "";
   const step = job.slice(job.indexOf("id: diff"));
@@ -2495,51 +2580,66 @@ function changes(
   }
 
   const dir = tempDir();
-  const slashes = (p: string) => p.replaceAll("\\", "/");
   const output = path.join(dir, "output");
   writeFileSync(output, "");
-  for (const side of ["base", "head"] as const) {
-    const text = settings[side];
-    if (text !== null) writeFileSync(path.join(dir, side), text);
-  }
   const script = path.join(dir, "step.sh");
-  writeFileSync(
-    script,
-    [
-      // Git answers with the made-up change, where main is and either side's
-      // agency.json, and fetches nothing. GitHub answers where a branch left
-      // main.
-      'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; ls-remote) [ "$3" = refs/heads/main ] || return 9; printf "main-now\\trefs/heads/main\\n" ;; show) case "$2" in "$COMPARED:agency.json") cat "$SETTINGS/base" 2> /dev/null || return 128 ;; HEAD:agency.json) cat "$SETTINGS/head" 2> /dev/null || return 128 ;; *) return 9 ;; esac ;; fetch) ;; *) return 9 ;; esac; }',
-      'gh() { [ "$1" = api ] || return 9; echo branch-point; }',
-      PYTHON_STAND_IN,
-      ...body,
-    ].join("\n"),
-  );
+  writeFileSync(script, [...standIns, PYTHON_STAND_IN, ...body].join("\n"));
   const r = spawnSync(bashPath(), ["-e", slashes(script)], {
+    cwd,
     encoding: "utf8",
     timeout: 30_000,
     env: {
       ...process.env,
-      FILES: files.join("\n"),
-      SETTINGS: slashes(dir),
-      COMPARED:
-        event === "pull_request"
-          ? "base"
-          : event === "merge_group"
-            ? "main-now"
-            : "branch-point",
       GITHUB_REPOSITORY: "owner/repository",
       GITHUB_SHA: "change",
       GITHUB_EVENT_NAME: event,
       GITHUB_OUTPUT: slashes(output),
-      // What GitHub says the queued change was merged onto.
-      QUEUE_BASE: "queued-ahead",
+      ...env,
     },
   });
   expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
   return readFileSync(output, "utf8").split(/\r?\n/);
 }
 
+/** The `changes` job's own shell step, run on a made-up list of files. */
+function changes(
+  files: string[],
+  event = "pull_request",
+  settings = UNCHANGED,
+) {
+  const dir = tempDir();
+  for (const side of ["base", "head"] as const) {
+    const text = settings[side];
+    if (text !== null) writeFileSync(path.join(dir, side), text);
+  }
+  return diffStep(
+    event,
+    [
+      // Git answers with the made-up change, where main is and either side's
+      // agency.json, and fetches nothing. GitHub answers where a branch left
+      // main.
+      'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; ls-remote) [ "$3" = refs/heads/main ] || return 9; printf "main-now\\trefs/heads/main\\n" ;; show) case "$2" in "$COMPARED:agency.json") cat "$SETTINGS/base" 2> /dev/null || return 128 ;; HEAD:agency.json) cat "$SETTINGS/head" 2> /dev/null || return 128 ;; *) return 9 ;; esac ;; fetch) ;; *) return 9 ;; esac; }',
+      'gh() { [ "$1" = api ] || return 9; echo branch-point; }',
+    ],
+    {
+      env: {
+        FILES: files.join("\n"),
+        SETTINGS: slashes(dir),
+        COMPARED:
+          event === "pull_request"
+            ? "base"
+            : event === "merge_group"
+              ? "main-now"
+              : "branch-point",
+        // What GitHub says the queued change was merged onto.
+        QUEUE_BASE: "queued-ahead",
+      },
+    },
+  );
+}
+
+// The messages service is a package of its own in workers/messages/, deployed
+// to Cloudflare. The app never installs, checks or builds it.
 const SERVICE_DIR = "workers/messages";
 
 describe("The messages service's checks", () => {
