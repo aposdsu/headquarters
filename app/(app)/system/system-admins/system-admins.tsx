@@ -20,7 +20,11 @@ import { add, remove, reset, type ShownLink } from "./actions";
 const OFFLINE = "Couldn't save. Check your connection and try again.";
 const SIGNED_OUT = "You've been signed out. Sign in again to continue.";
 
-type Refusal = { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+type Refusal = {
+  ok: false;
+  error: string;
+  fieldErrors?: Record<string, string[]>;
+};
 
 /** What a refusal says, for the page's own flash. */
 function refusalText(result: Refusal): string {
@@ -48,9 +52,8 @@ export function SystemAdmins({
     if (!asking) return;
     setBusy(true);
     const input = { id: asking.admin.id };
-    const result = await (asking.what === "reset"
-      ? reset(input)
-      : remove(input)
+    const result = await (
+      asking.what === "reset" ? reset(input) : remove(input)
     ).catch(() => null);
     setBusy(false);
     setAsking(null);

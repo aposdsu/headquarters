@@ -561,12 +561,7 @@ export function useSetupCode(
     if (busy) return;
     setBusy(true);
     // Finishing setup signs the other devices out. This one keeps push.
-    const result = await checkCode(
-      path,
-      code,
-      await pushDeviceHeader(),
-      base,
-    );
+    const result = await checkCode(path, code, await pushDeviceHeader(), base);
     if (result.ok) {
       onVerified();
       return;

@@ -14,9 +14,7 @@ import type { Request } from "./first-try.ts";
  * who isn't a member. "system-admin" alone is for code that doesn't know which.
  */
 export type AuditActor =
-  | { memberId: string }
-  | { systemAdmin: string }
-  | Exclude<ActorKind, "member">;
+  { memberId: string } | { systemAdmin: string } | Exclude<ActorKind, "member">;
 
 export type AuditRecord = {
   action: string;

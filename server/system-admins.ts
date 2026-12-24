@@ -60,9 +60,7 @@ function newSetupLink(at: Date) {
 
 /** One system admin's change at a time, so two can't each leave the other the last. */
 const takeTurn = (tx: Database) =>
-  tx.execute(
-    sql`select pg_advisory_xact_lock(hashtext('last-system-admin'))`,
-  );
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-system-admin'))`);
 
 /** The acting system admin's email, or null when they're no longer one. */
 async function actorEmail(tx: Database, by: string) {
@@ -88,7 +86,10 @@ async function keepSomeoneWhoCanSignIn(tx: Database, leaving: string) {
     .select({ n: count() })
     .from(systemAdmins)
     .where(
-      and(ne(systemAdmins.id, leaving), eq(systemAdmins.twoFactorEnabled, true)),
+      and(
+        ne(systemAdmins.id, leaving),
+        eq(systemAdmins.twoFactorEnabled, true),
+      ),
     );
   if (!left?.n) throw new InvalidInput("", LAST_SYSTEM_ADMIN);
 }
@@ -108,7 +109,8 @@ async function asSystemAdmin<T>(
     });
     return { ok: true, data };
   } catch (error) {
-    if (error instanceof SignedOut) return { ok: false, error: "not-signed-in" };
+    if (error instanceof SignedOut)
+      return { ok: false, error: "not-signed-in" };
     if (error instanceof NotFound) return { ok: false, error: "not-found" };
     if (error instanceof InvalidInput) {
       return {
@@ -285,7 +287,9 @@ export type SystemAdminRow = {
 };
 
 /** The System admins page's list, oldest first. */
-export async function listSystemAdmins(db: Database): Promise<SystemAdminRow[]> {
+export async function listSystemAdmins(
+  db: Database,
+): Promise<SystemAdminRow[]> {
   return db
     .select({
       id: systemAdmins.id,
@@ -327,7 +331,9 @@ export async function setPasswordFromLink(
   db: Database,
   token: string,
   password: unknown,
-): Promise<{ ok: true; email: string } | { ok: false; error: "expired" | "password" }> {
+): Promise<
+  { ok: true; email: string } | { ok: false; error: "expired" | "password" }
+> {
   if (!newPassword.safeParse(password).success) {
     return { ok: false, error: "password" };
   }

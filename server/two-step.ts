@@ -225,10 +225,7 @@ export async function twoStepCounts(db: Database): Promise<TwoStepCounts> {
       count: sql<number>`count(*)::int`,
     })
     .from(members)
-    .innerJoin(
-      accounts,
-eq(accounts.id, members.accountId),
-    )
+    .innerJoin(accounts, eq(accounts.id, members.accountId))
     .leftJoin(admins, eq(admins.memberId, members.id))
     .where(isNull(members.removedAt))
     .groupBy(sql`1`, accounts.twoFactorEnabled);

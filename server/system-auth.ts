@@ -25,10 +25,7 @@ import {
   giveSignInTryBack,
   takeSignInTry,
 } from "./sign-in-limits.ts";
-import {
-  endPasswordOnlySessions,
-  systemAdminRules,
-} from "./system-admin.ts";
+import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
 
 /**
  * The system admins' own Better Auth: its own tables, its own cookies (named

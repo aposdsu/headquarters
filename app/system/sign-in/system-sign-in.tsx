@@ -94,52 +94,52 @@ export function SystemSignIn({ heading }: { heading: string }) {
 
   return (
     <AuthPath value={SYSTEM_AUTH_PATH}>
-    <AuthScreen heading={screen.heading} line={screen.line}>
-      {flash && (
-        <Flash variant="danger" className="mt-4">
-          {flash}
-        </Flash>
-      )}
-      <NeedsJavaScriptNote>
-        Signing in needs JavaScript. Turn it on in your browser to continue.
-      </NeedsJavaScriptNote>
-      {step.name === "password" && (
-        <PasswordStep
-          onFlash={setFlash}
-          onSignedIn={(next) => {
-            setFlash(undefined);
-            setStep(next);
-          }}
-        />
-      )}
-      {step.name === "code" && (
-        <CodeStep
-          step={openCode(step.mode)}
-          methods={METHODS}
-          onMode={(mode) => setStep({ name: "code", mode })}
-          onDone={open}
-          onFlash={setFlash}
-          onExpired={restart}
-        />
-      )}
-      {step.name === "setup" && (
-        <>
-          <AuthenticatorSetup
-            uri={step.uri}
+      <AuthScreen heading={screen.heading} line={screen.line}>
+        {flash && (
+          <Flash variant="danger" className="mt-4">
+            {flash}
+          </Flash>
+        )}
+        <NeedsJavaScriptNote>
+          Signing in needs JavaScript. Turn it on in your browser to continue.
+        </NeedsJavaScriptNote>
+        {step.name === "password" && (
+          <PasswordStep
             onFlash={setFlash}
-            onVerified={() => {
+            onSignedIn={(next) => {
               setFlash(undefined);
-              setStep({ name: "codes", codes: step.codes });
+              setStep(next);
             }}
           />
-          <SignOutLink onFlash={setFlash} onSignedOut={() => restart()} />
-        </>
-      )}
-      {step.name === "codes" && (
-        <BackupCodesStep codes={step.codes} button="Continue" onDone={open} />
-      )}
-      <Toaster />
-    </AuthScreen>
+        )}
+        {step.name === "code" && (
+          <CodeStep
+            step={openCode(step.mode)}
+            methods={METHODS}
+            onMode={(mode) => setStep({ name: "code", mode })}
+            onDone={open}
+            onFlash={setFlash}
+            onExpired={restart}
+          />
+        )}
+        {step.name === "setup" && (
+          <>
+            <AuthenticatorSetup
+              uri={step.uri}
+              onFlash={setFlash}
+              onVerified={() => {
+                setFlash(undefined);
+                setStep({ name: "codes", codes: step.codes });
+              }}
+            />
+            <SignOutLink onFlash={setFlash} onSignedOut={() => restart()} />
+          </>
+        )}
+        {step.name === "codes" && (
+          <BackupCodesStep codes={step.codes} button="Continue" onDone={open} />
+        )}
+        <Toaster />
+      </AuthScreen>
     </AuthPath>
   );
 }
