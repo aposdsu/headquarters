@@ -156,7 +156,7 @@ Writing one event takes HQ about three requests, so a hundred at once would use 
 
 The last four are for paid accounts [C8]. **Accounts with stricter limits include "Customers of Google for Nonprofits",** and Google keeps those numbers to itself. Its advice if we hit one: invite fewer people, or try later [C8].
 
-What that means for us: the first weeks after launch, when many events with guests are written at once, are when we'd meet a limit we can't look up. *Find out:* ask Google Workspace support, or watch for the first `quotaExceeded`.
+What that means for us: the first weeks after launch, when many events with guests are written at once, are when we'd meet a limit we can't look up. *Find out:* run the invitation test (`server/google/invite-limit.ts`). It takes the access someone has just approved as the calendar account, invites up to 300 made-up guests in events of 10, one after another, to a calendar it deletes afterwards, and prints Google's reason if one is refused. Every guest is the tester's own outside address with something added after a `+`. **Unknown:** whether Google counts such addresses as separate people.
 
 ## The mock
 
