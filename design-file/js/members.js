@@ -179,7 +179,7 @@
       body = intro + '</div><div class="im-wide">' + tabs + inner;
       next = same ? '' : U.btn('Update ' + nC + ' members', { v: 'primary', size: sz, cls: d ? '' : 'grow', act: 'rs:' + R2 + ':overlay:confirm' });
     } else {
-      body = U.box({ body: U.empty({ icon: 'check', title: UP_CHANGES.length + ' members updated', text: 'Invitations go out over the next few minutes. Jordan Lee’s sign-in email changes once Jordan opens the link.', btn: U.btn('Back to Membership', { size: d ? 'md' : 'lg', go: 'members' }) }) });
+      body = U.box({ body: U.empty({ icon: 'check', title: UP_CHANGES.length + ' members updated', text: U.goOutLine(st.mail) + ' Jordan Lee’s sign-in email changes once Jordan opens the link.', btn: U.btn('Back to Membership', { size: d ? 'md' : 'lg', go: 'members' }) }) });
     }
     var backBtn = step === 2 ? U.btn('Back', { size: sz, act: 'rsm:' + R2 + ':step=1|tab=' }) : step === 1 ? U.btn('Cancel', { v: 'invisible', size: sz, go: 'members' }) : '';
     var overlay = st.overlay === 'confirm' ? modal(ctx, { title: 'Update ' + UP_CHANGES.length + ' members?', body: '<p>HQ changes ' + nDetails + ' details. 2 invitations go out, and 1 member gets a link to confirm a new sign-in email.</p>',

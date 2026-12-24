@@ -567,7 +567,13 @@
     // An admin warning is a banner under the page header, with no x: it stays until the connection is fixed (Components › Banner).
     return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1] + (which === 'down' || /^(blocked|late|push|pushsome|drive)$/.test(which) ? '' : ' <a href="#" data-go="ch-google">Reconnect</a>'));
   }
-  S.googleWarn = function (ctx, st) { var r = S.home(ctx, {}); r.banner = gWarn((st || {}).which); return r; };
+  // No sending account was ever connected: never | neverdue (invitations are held for a coming day) | neverdue1 (one is) ; senddue: Google ended its access before that day
+  var G_HELD = { never: ['HQ can’t send email.', 'The sending account isn’t connected. 37 emails are waiting.'], neverdue: ['HQ can’t send email yet.', '600 invitations are due to go out on January 1. They won’t until the sending account is connected.'], neverdue1: ['HQ can’t send email yet.', '1 invitation is due to go out on January 1. It won’t until the sending account is connected.'], senddue: ['HQ can’t send email.', 'Google ended its access to the sending account. 600 invitations are due to go out on January 1, and won’t until this is fixed.'] };
+  S.googleWarn = function (ctx, st) {
+    var r = S.home(ctx, {}), w = (st || {}).which, h = G_HELD[w];
+    r.banner = h ? U.banner('attention', '<b>' + h[0] + '</b> ' + h[1] + ' <a href="#" data-go="ch-google">' + (w === 'senddue' ? 'Reconnect' : 'Connect it') + '</a>') : gWarn(w);
+    return r;
+  };
   var errors0 = S.errors;
   S.errors = function (ctx, st) { if (st && st.kind === 'google') return S.googleWarn(ctx, { which: 'send' }); return errors0(ctx, st); };
 

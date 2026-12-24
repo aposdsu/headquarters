@@ -192,6 +192,12 @@ window.U = (function () {
   function toast(text, kind, action, keys) {
     return '<div class="toast" role="status">' + (kind === 'error' ? I('circle-alert', 16, 'bad') : kind === 'info' ? I('info', 16, 'muted') : I('check', 16, 'ok')) + '<span>' + esc(text) + '</span>' + (action ? btn(action, { v: 'invisible', size: 'sm', act: 'undo', cls: 'act' }) + (keys ? '<kbd class="kbd" aria-hidden="true">' + (keys === 'mac' ? '⌥T' : 'Alt+T') + '</kbd><span class="sr-only">Press ' + (keys === 'mac' ? 'Option+T' : 'Alt+T') + ', then Enter, to undo.</span>' : '') : '') + (kind === 'error' || kind === 'info' ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'sm', act: 'dismiss-toast' }) : '') + '</div>';
   }
+  // When invitations just made go out, on the last step of an import or an update. mail: 'paused' (Gmail takes no more for now) | 'stopped' (HQ can't send email)
+  function goOutLine(mail) {
+    return mail === 'paused' ? 'Gmail isn’t taking more email from HQ for now. HQ sends the invitations by itself, within a day or so. You don’t need to resend any.'
+      : mail === 'stopped' ? 'HQ can’t send email right now. The invitations go out by themselves once an admin fixes it. You don’t need to resend any.'
+      : 'Invitations go out over the next few minutes.';
+  }
   function fact(icon, value, second, o) {
     o = o || {};
     var tag = o.link ? 'a' : 'div';
@@ -566,6 +572,6 @@ window.U = (function () {
 
   return { esc: esc, plain: plain, ATYPES: ATYPES, atype: atype, atAbove: atAbove, atInclude: atInclude, atCount: atCount, atCovers: atCovers, atNames: atNames, atMembers: atMembers, attrs: attrs, name: name, initials: initials, av: av, lbl: lbl, posLbl: posLbl, counter: counter, mark: mark, btn: btn, box: box, row: row, emptyRow: emptyRow,
     progRow: progRow, meterRow: meterRow, tabs: tabs, input: input, field: field, check: check, radio: radio, switchRow: switchRow, flash: flash, banner: banner, toast: toast,
-    fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
+    goOutLine: goOutLine, fact: fact, empty: empty, skelRows: skelRows, segs: segs, steps: steps, bell: bell, chosen: chosen, fileRow: fileRow, qr: qr, md: md, colorOf: colorOf, reqLbl: reqLbl, calDot: calDot, swatches: swatches,
     selectBtn: selectBtn, selectItems: selectItems, pager: pager, showMore: showMore, descSelect: descSelect, duration: duration, readDuration: readDuration, linkMeta: linkMeta, linkCard: linkCard, linkText: linkText, annCards: annCards, isUrl: lpIsUrl };
 })();
