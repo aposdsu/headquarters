@@ -1010,13 +1010,18 @@
       return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name only in the chapter’s own records.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
         foot: foot(ctx, dangerBtn('Delete account', 'rsx:members:tab:removed:Account deleted.', { disabled: !typed })) });
     }
+    // st.mail, on any of the resets: 'stopped' (HQ can't send email) | 'paused' (Gmail takes no more for now). The reset still works.
+    var ANYWAY = ' If someone else may be using the account, reset it anyway: it signs them out at once.';
+    var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
+      : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
+    var after = st.mail === 'stopped' ? name + ' can’t sign in until HQ can send email again.' : st.mail === 'paused' ? 'HQ will try to send ' + name + ' a link.' : name + ' was emailed a link.';
     // They sign in with Google only: a reset disconnects it and emails a link to set a password.
-    if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>',
-      foot: foot(ctx, dangerBtn('Reset sign-in', 'rsx:profile:overlay::Sign-in reset. ' + name + ' was emailed a link.')) });
+    if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>' + noMail,
+      foot: foot(ctx, dangerBtn('Reset sign-in', 'rsx:profile:overlay::Sign-in reset. ' + after)) });
     if (ov === 'reset' || ov === 'reset-bounce' || ov === 'reset-both') {
       var bounce = ov === 'reset-bounce' ? '<div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' bounce, so the link may not arrive. Fix their email first. <a href="#" data-act="rs:profile:overlay:email-bounce">Fix email</a>') + '</div>' : '';
-      return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.' + (ov === 'reset-both' ? ' Google sign-in is disconnected too. They can connect it again afterwards, in Settings.' : '') + '</p>' + bounce,
-        foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + name + ' was emailed a link.')) });
+      return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.' + (ov === 'reset-both' ? ' Google sign-in is disconnected too. They can connect it again afterwards, in Settings.' : '') + '</p>' + bounce + noMail,
+        foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + after)) });
     }
     if (ov === 'reset2-held') return modal(ctx, { title: 'Reset ' + name + '’s two-step sign-in?', body: U.flash('danger', mm.first + '’s two-step sign-in can’t be reset until Tue, Mar 16 at 4:12 PM, a day after an officer changed ' + mm.first + '’s sign-in email.', 'The wait stops someone pretending to be ' + mm.first + ' from changing both at once.'), foot: foot(ctx, function (s) { return U.btn('Reset two-step sign-in', { v: 'danger', size: s, disabled: true }); }) });
     if (/^reset2/.test(ov)) return modal(ctx, reset2(ctx, mm, ov === 'reset2-bounce', 'rsx:profile:overlay::', ov === 'reset2-bounce'));
