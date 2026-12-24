@@ -389,10 +389,11 @@ export async function loadAccessOfMany(
   db: Database,
   memberIds: readonly string[],
 ): Promise<(memberId: string) => Access> {
-  const { timeZone } = await getChapterSettings(db);
+  const settings = await getChapterSettings(db);
   const term = await termIncludingToday(db);
   const accessIn = await readAccess(db, term ? [term.id] : [], memberIds, {
-    day: chapterToday(timeZone),
+    day: chapterToday(settings.timeZone),
+    settings,
   });
   return (memberId) => accessIn(term?.id ?? "", memberId);
 }
@@ -402,13 +403,21 @@ async function readAccess(
   db: Database,
   termIds: readonly string[],
   memberIds: readonly string[],
-  { carrying = [], day }: { carrying?: readonly Carrying[]; day?: string },
+  {
+    carrying = [],
+    day,
+    settings: read,
+  }: {
+    carrying?: readonly Carrying[];
+    day?: string;
+    settings?: Awaited<ReturnType<typeof getChapterSettings>>;
+  },
 ): Promise<(termId: string, memberId: string) => Access> {
   const inTerms = [...new Set([...termIds, ...carrying.map((c) => c.from)])];
   const who = [...memberIds];
   const some = who.length > 0;
   // One after another: inside a transaction they share one connection.
-  const settings = await getChapterSettings(db);
+  const settings = read ?? (await getChapterSettings(db));
   const admin = some
     ? await db
         .select({ memberId: admins.memberId })

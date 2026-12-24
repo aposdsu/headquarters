@@ -51,14 +51,14 @@ async function chosenPositions(db: Database): Promise<EveryBudgetPositions> {
   };
 }
 
-/** Who holds any of these positions now, or over a break in the current term. */
+/** Who holds any of these positions now: between terms nobody does. */
 async function holdersNow(
   db: Database,
   positionIds: (string | null)[],
 ): Promise<Set<string>> {
   const ids = positionIds.filter((id): id is string => id !== null);
   const now = ids.length ? await dayThatCounts(db) : null;
-  if (!now) return new Set();
+  if (!now || now.day !== now.today) return new Set();
   const held = await db
     .select({ memberId: positionHolders.memberId })
     .from(positionHolders)
@@ -86,7 +86,7 @@ export async function isPresident(
 /**
  * Whether this member sees every budget, whatever each one's "Who can see
  * this" says: anyone with "Manage the ledger", and whoever holds the position
- * the chapter picked as Treasurer or President in the current term.
+ * the chapter picked as Treasurer or President, while they hold it.
  */
 export async function seesEveryBudget(
   db: Database,

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { describeCalendarAudienceChange } from "@/server/actions/calendars.ts";
 import { completeTransition } from "@/server/actions/transitions.ts";
 import { listCalendarEditors } from "@/server/calendar-editors.ts";
-import { isPresident, listBudgets } from "@/server/budgets.ts";
+import { isPresident, listBudgets, seesEveryBudget } from "@/server/budgets.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
@@ -23,6 +23,7 @@ import {
   positions,
   positionTransitions,
   roles,
+  savedFilters,
   tasks,
   terms,
 } from "@/server/db/schema.ts";
@@ -61,6 +62,7 @@ let outgoing: string;
 let incoming: string;
 let handOver: string;
 let calendar: string;
+let savedFilter: string;
 
 beforeEach(async () => {
   vi.stubEnv("APP_SWITCHES", undefined);
@@ -153,6 +155,15 @@ beforeEach(async () => {
   await t.db
     .insert(calendarAudiences)
     .values({ calendarId: calendar, positionId: position });
+  const [filter] = await t.db
+    .insert(savedFilters)
+    .values({
+      memberId: admin,
+      name: "President",
+      filter: { position: [position] },
+    })
+    .returning();
+  savedFilter = filter!.id;
 });
 afterEach(async () => {
   unpinClock();
@@ -179,13 +190,20 @@ const toPosition = () => ({
 });
 const toGroup = () => ({ ...toPosition(), groupIds: [group], positionIds: [] });
 
-/** Whom a group email to the position and to its group goes to, as the picker counts them. */
+/** Whom a group email to the position, its group or a saved filter on it goes to. */
 async function emailed() {
   const access = await asAdmin();
   const covered = async (audience: GroupAudience) =>
     (await coveredMembers(t.db, access, audience)).map((m) => m.id);
   const byPosition = await covered(toPosition());
   expect(await covered(toGroup())).toEqual(byPosition);
+  expect(
+    await covered({
+      ...toPosition(),
+      positionIds: [],
+      savedFilterId: savedFilter,
+    }),
+  ).toEqual(byPosition);
   const counts = (await groupEmailChoices(t.db, access)).flatMap((c) =>
     c.id === group || c.id === position ? c.members : [],
   );
@@ -342,6 +360,19 @@ it("gives everything else that asks the same answer", async () => {
   expect(await holders()).toEqual(all(outgoing, "Olive"));
   await handedOver();
   expect(await holders()).toEqual(all(incoming, "Iris"));
+});
+
+it("gives no position holder the budgets between terms", async () => {
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: PRESIDENT_ROW, value: position });
+  const sees = async () => [
+    await isPresident(t.db, outgoing),
+    await seesEveryBudget(t.db, await loadAccess(t.db, outgoing)),
+  ];
+  expect(await sees()).toEqual([true, true]);
+  pinClock(IN_THE_BREAK);
+  expect(await sees()).toEqual([false, false]);
 });
 
 it("shows this term's budget for a position to whoever holds it now, and next term's to its own holder", async () => {
