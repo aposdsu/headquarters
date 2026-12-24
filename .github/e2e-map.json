@@ -157,7 +157,10 @@
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
-  "app/(app)/(shell)/message-reports": ["message-reports"],
+  "app/(app)/(shell)/message-reports": [
+    "message-reports",
+    "messages-live-files"
+  ],
   "app/(app)/(shell)/messages": [
     "chapter-chats-people",
     "event-chats",
@@ -165,11 +168,17 @@
     "message-event-cards",
     "message-groups",
     "messages-changes",
+    "messages-emoji",
+    "messages-links",
     "messages-live",
     "messages-live-changes",
+    "messages-live-files",
+    "messages-live-links",
     "messages-live-permissions",
+    "messages-live-search",
     "messages-measure",
-    "messages-page"
+    "messages-page",
+    "messages-search"
   ],
   "app/(app)/(shell)/money": [
     "budgets",
@@ -247,7 +256,6 @@
     "chair-credit",
     "chapter-settings",
     "failed-pages",
-    "google-connection",
     "hq-tasks",
     "notifications",
     "notifications-filter",
@@ -295,11 +303,6 @@
     "chapter-settings",
     "file-picker-focus",
     "percentage-progress",
-    "workspace-domain"
-  ],
-  "app/(app)/(shell)/settings/chapter/google": [
-    "google-connection",
-    "stopped-work",
     "workspace-domain"
   ],
   "app/(app)/(shell)/settings/chapter/money": ["chapter-settings", "late-fees"],
@@ -388,6 +391,7 @@
     "failed-pages",
     "feature-switches-page",
     "forms-without-javascript",
+    "google-accounts",
     "loading-screens",
     "messages-live",
     "push-notifications",
@@ -400,7 +404,8 @@
     "system-page-access",
     "system-settings",
     "two-step-reset",
-    "two-step-sign-in"
+    "two-step-sign-in",
+    "workspace-domain"
   ],
   "app/(app)/welcome": [
     "announcements-popups-onboarding",
@@ -430,7 +435,6 @@
   "app/api/email-state": ["stopped-work"],
   "app/api/error-check": ["error-check"],
   "app/api/event-minutes": ["event-minutes"],
-  "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
   "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
@@ -475,8 +479,11 @@
     "message-event-cards",
     "message-groups",
     "messages-changes",
+    "messages-emoji",
+    "messages-links",
     "messages-measure",
-    "messages-page"
+    "messages-page",
+    "messages-search"
   ],
   "app/test/components/signed-out": ["signed-out-late-list"],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],

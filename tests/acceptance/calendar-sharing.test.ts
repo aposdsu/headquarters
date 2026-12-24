@@ -16,13 +16,13 @@
 //     calendarSharing(db, calendarId, { fetch?, sleep? }?)
 //       -> { publicUrl: string | null, icalUrl: string | null, people: string[] }
 //     eventPublicLink(db, access, eventId) -> string | null
-import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFakeCalendarApi,
   type FakeCalendarApi,
 } from "./fake-google-calendar-api.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -58,10 +58,10 @@ const noWait = { sleep: async () => {} };
 async function world({ sharing = true } = {}) {
   (await load("@root/server/clock.ts")).pinClock(PINNED);
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     BETTER_AUTH_URL: "https://hq.example.test",
+    ...accountSetting("calendar", "calendar@example.test", CALENDAR_REFRESH),
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
@@ -114,18 +114,6 @@ async function world({ sharing = true } = {}) {
     state: sharing ? "everyone" : "off",
   });
   (await load("@root/server/features/check.ts")).clearSwitchCache();
-
-  const tokens = await load("@root/server/google/tokens.ts");
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "calendar",
-      email: "calendar@example.test",
-      refreshToken: CALENDAR_REFRESH,
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
-    env,
-  );
 
   const calActions = await load("@root/server/actions/calendars.ts");
   const evActions = await load("@root/server/actions/events.ts");

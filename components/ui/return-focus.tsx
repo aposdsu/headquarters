@@ -45,7 +45,7 @@ if (typeof document !== "undefined") {
 /** What opens this: of two buttons, the one that's on the screen. */
 function controls(id: string): Element | null {
   const all = [
-    ...document.querySelectorAll(`[aria-controls="${CSS.escape(id)}"]`),
+    ...document.querySelectorAll(`[aria-controls~="${CSS.escape(id)}"]`),
   ];
   return all.find((one) => one.getClientRects().length > 0) ?? all[0] ?? null;
 }

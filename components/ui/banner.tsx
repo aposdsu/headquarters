@@ -41,7 +41,7 @@ export function Banner({
   icon?: LucideIcon;
   /** The text, with its lead in a <strong>. */
   children: ReactNode;
-  /** The link after the text ("Reconnect"). */
+  /** The link after the text ("Choose a treasurer"). */
   action?: ReactNode;
   /** Previous, "1 of 3" and Next, before the x. */
   paging?: ReactNode;

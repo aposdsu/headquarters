@@ -133,3 +133,15 @@ for (const [who, email] of Object.entries(PEOPLE)) {
     expect(await problems(page, pages)).toEqual([]);
   });
 }
+
+test("HQ's own Google accounts work, with nothing connected by hand", async ({
+  page,
+}) => {
+  await page.goto("/test/mocks");
+  const accounts = page.getByRole("region", { name: "Google sign-in" });
+  for (const name of ["Sending", "Calendar", "Files"])
+    await expect(
+      accounts.getByText(new RegExp(`^${name} account, .+: works$`)),
+      "it works. If someone ended its access there, press Give access again.",
+    ).toBeVisible();
+});

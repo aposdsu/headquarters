@@ -6,7 +6,7 @@ What Google does when someone signs in with it, and when an account is connected
 - **Last checked:** 2026-12-23, by reading each source below. Nobody signed in.
 - **Compared with:** Google's [description of its sign-in addresses](https://accounts.google.com/.well-known/openid-configuration), as it was on 2026-12-23. It has no revision number, and lists no errors.
 - **How to read it:** a fact ends with its source, such as [G1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
-- **Where HQ does this:** `server/auth.ts` with the package `better-auth` and `server/google/members-code.ts` (members), `server/google/sign-in.ts`, `connect.ts` and `client.ts` (HQ's own accounts), `member-calendar.ts` and `revoke.ts`.
+- **Where HQ does this:** `server/auth.ts` with the package `better-auth` and `server/google/members-code.ts` (members), `server/google/approval.ts`, `accounts.ts`, `tokens.ts` and `client.ts` (HQ's own accounts), with the commands in `scripts/google/`, `member-calendar.ts` and `revoke.ts`.
 
 ## The short version
 
@@ -21,7 +21,7 @@ What Google does when someone signs in with it, and when an account is connected
 | | Project | We ask for | Kept |
 |---|---|---|---|
 | A. Sign in with Google | Members | `openid email profile` | The connection. The person has to connect it in settings first |
-| B. Connect one of the app's accounts | Internal | `openid email` and that account's permissions | A refresh token, encrypted |
+| B. Approve one of the app's accounts, with a command on a computer | Internal | `openid email` and that account's permissions | A refresh token, in the hosting's settings |
 | C. Connect a member's own calendar (off at launch) | Members | Two calendar permissions | A refresh token, encrypted |
 | D. Pick a file from Drive | Internal | `drive.file openid email` | Nothing. See `drive.md` |
 
@@ -57,7 +57,7 @@ What Google does when someone signs in with it, and when an account is connected
 |---|---|---|
 | `disallowed_useragent` | They opened our link inside another app, and that app shows pages in its own window instead of the real browser | Google's error page. Can happen to members who open a link from a chat app. Their password still works, and so does opening the page in Safari or Chrome |
 | `redirect_uri_mismatch` | The return address isn't listed in Google Cloud | Google's error page, for everyone. It's a setup mistake |
-| `org_internal` | Someone outside the organization used the internal project | Google's error page, for a member who tried to connect one of the app's accounts |
+| `org_internal` | Someone outside the organization used the internal project | Google's error page, for someone who tried to approve one of the app's accounts as themselves |
 | `admin_policy_enforced` | Their Workspace admin doesn't allow the app | Google's error page. Could happen with a university account |
 | `invalid_client`, `deleted_client` | The client is wrong or gone. A deleted one can be brought back for 30 days | Google's error page, for everyone |
 
@@ -84,7 +84,7 @@ What Google does when someone signs in with it, and when an account is connected
 - The person has more than 100 of them for this client. The oldest stops, with no warning
 - The project is External and in "Testing": 7 days, unless we only ask who the person is
 
-**HQ** marks the connection as ended only on a 400 with `invalid_grant`.
+**HQ** marks the access as ended only on a 400 with `invalid_grant`.
 
 ## Request 4: who is this?
 
@@ -128,9 +128,9 @@ Members' calendars stay off until Google has approved the permissions they need,
 
 An app the Workspace admin has marked as trusted skips the boxes, and gets everything or nothing [G2]. That's a setting of the whole Workspace, so it's not ours to change.
 
-**Unknown:** whether the boxes start ticked. *Find out:* connect any account.
+**Unknown:** whether the boxes start ticked. *Find out:* approve any account.
 
-**HQ:** B refuses the connection unless every permission is there, and names the ones that are missing. C saves it, and calls the access ended when one is missing.
+**HQ:** B keeps nothing unless every permission is there, and names the ones that are missing. C saves it, and calls the access ended when one is missing.
 
 ## What a person notices
 
@@ -139,11 +139,11 @@ An app the Workspace admin has marked as trusted skips the boxes, and gets every
 | A, they said no, or Google sent any error | "Couldn't sign in with Google. Use your email and password, or connect Google from Settings first." |
 | Connecting A with another address | "That Google account uses ..." and what to do |
 | Connecting A, already used by someone else | "That Google account is connected to another HQ account. Choose a different one." |
-| B, they said no | "Google wasn't connected. Connect it when you're ready." |
-| B, the wrong account | "You signed in as ...", and which one to use |
-| B, a box was left unticked | Which box it was, such as "The box that lets HQ upload files wasn't ticked on Google's page.", and to connect again and tick every box |
+| B, they said no | In the terminal: "It wasn't approved on Google's page." |
+| B, the wrong account | In the terminal: who approved, and who has to |
+| B, a box was left unticked | In the terminal: what HQ couldn't do, such as "upload files", and to tick every box |
 | C, a box was left unticked | "Google Calendar stopped working. Reconnect it to see your own events." |
-| Google is down | "Couldn't connect to Google. Try again.", or for A the first line above |
+| Google is down | C: "Couldn't connect to Google. Try again." A: the first line above. B: "Google's answer couldn't be used." |
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 

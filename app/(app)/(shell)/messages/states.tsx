@@ -189,13 +189,19 @@ export function CouldNotLoad({
 const bar =
   "animate-pulse rounded-full bg-control-hover motion-reduce:animate-none";
 
-/** Rows of the list, before they're here. */
-export function SkeletonChats({ widths }: { widths: readonly number[] }) {
+/** Rows of the list, or others with a photo, before they're here. */
+export function SkeletonChats({
+  widths,
+  photo = "size-[min(3.5rem,18vw)]",
+}: {
+  widths: readonly number[];
+  photo?: string;
+}) {
   return (
     <div aria-hidden>
       {widths.map((width, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-2">
-          <span className={cn("size-[min(3.5rem,18vw)] shrink-0", bar)} />
+          <span className={cn("shrink-0", photo, bar)} />
           <span className="grid flex-1 gap-2.5">
             <span className={cn("h-3", bar)} style={{ width: `${width}%` }} />
             <span

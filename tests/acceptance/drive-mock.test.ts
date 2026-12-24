@@ -20,8 +20,7 @@ import {
   terms,
 } from "../../server/db/schema.ts";
 import { clearSwitchCache } from "../../server/features/check.ts";
-import { consentUrl } from "../../server/google/connect.ts";
-import { saveGoogleConnection } from "../../server/google/tokens.ts";
+import { approvalUrl, RETURN_ADDRESS } from "../../server/google/approval.ts";
 import { checkLinkedFile } from "../../server/links/check.ts";
 import { createMocks, type Mocks } from "../../server/mocks/index.ts";
 import { mockSettings } from "../../server/mocks/settings.ts";
@@ -35,6 +34,7 @@ import {
   startUpload,
 } from "../../server/shared-files/uploads.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // This server's mocks, on the test's database in place of the app's.
 const onHand = vi.hoisted(() => ({ mocks: null as unknown }));
@@ -43,7 +43,6 @@ vi.mock("../../server/mocks/here.ts", () => ({
 }));
 
 const HQ = "http://localhost:3000";
-const RETURN = `${HQ}/api/google/callback`;
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API = "https://www.googleapis.com/drive/v3/files";
 const LOST = "https://connection-lost.invalid/";
@@ -68,7 +67,7 @@ afterEach(async () => {
   for (const call of network.splice(0)) expect(call).not.toHaveBeenCalled();
 });
 
-/** HQ with its files account connected through the mock's consent page. */
+/** HQ with its files account set from what the mock's consent page gave. */
 async function world() {
   pinClock(new Date());
   const t = await createTestDb();
@@ -112,9 +111,9 @@ async function world() {
   const clientId = process.env.GOOGLE_INTERNAL_CLIENT_ID!;
   const appId = clientId.split("-")[0]!;
   const query = new URL(
-    consentUrl({
+    approvalUrl({
       state: "made-up-state",
-      redirectUri: RETURN,
+      clientId,
       account: "files",
       address: ACCOUNT,
     }),
@@ -134,25 +133,17 @@ async function world() {
     body: new URLSearchParams({
       grant_type: "authorization_code",
       code: back.searchParams.get("code")!,
-      redirect_uri: RETURN,
+      redirect_uri: RETURN_ADDRESS,
       client_id: clientId,
       client_secret: process.env.GOOGLE_INTERNAL_CLIENT_SECRET!,
     }).toString(),
   });
   expect(answer.status).toBe(200);
-  const tokens = (await answer.json()) as {
-    refresh_token: string;
-    scope: string;
-  };
-  await saveGoogleConnection(db, {
-    account: "files",
-    email: ACCOUNT,
-    refreshToken: tokens.refresh_token,
-    scopes: tokens.scope.split(" ").filter((s) => s.startsWith("https://")),
-  });
-  await db
-    .insert(chapterSettings)
-    .values({ name: "filesEmail", value: ACCOUNT });
+  const tokens = (await answer.json()) as { refresh_token: string };
+  for (const [name, value] of Object.entries(
+    accountSetting("files", ACCOUNT, tokens.refresh_token),
+  ))
+    vi.stubEnv(name, value);
 
   const day = (from: number) =>
     new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);

@@ -1,6 +1,6 @@
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { control, needsDatabase, shot } from "./shell-helpers";
+import { control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   bellName,
   closeFilter,
@@ -70,6 +70,59 @@ test("Confirm coming back to the tab or focusing the window checks for new notif
   await note(m, { text: "While you were away." });
   await comeBack(page);
   await expect(row(page, "While you were away.")).toBeVisible();
+});
+
+test.describe("while a check is still going", () => {
+  // The first check's answer is held back here, and a page the service worker
+  // has can ask HQ without Playwright seeing it.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm coming back while a check for new notifications is still going shows what arrived after that check looked", async ({
+    context,
+    page,
+  }) => {
+    test.skip(!isPhone(page), "Coming back doesn't depend on the width");
+    const m = await makeMember();
+    await note(m, { text: "Already here.", ago: 3_600_000 });
+    await signIn(context, m.email);
+
+    let asked = 0;
+    const firstRead = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route(/\/api\/notifications(\?|$)/, async (route) => {
+      asked += 1;
+      if (asked > 1) return route.continue();
+      // Read from the database now, and answer only when released.
+      const response = await route.fetch();
+      firstRead.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    });
+    await openNotifications(page);
+    await expect(row(page, "Already here.")).toBeVisible();
+    await firstRead.promise;
+
+    await note(m, { text: "Arrived during the check." });
+    // A visibility and a focus event within 100 ms of a check starting count as
+    // the same return, so come back clearly later than that.
+    const read = await page.evaluate(() => performance.now());
+    await page.waitForFunction((from) => performance.now() - from > 150, read);
+    await comeBack(page);
+    release.resolve();
+    await expect(row(page, "Arrived during the check.")).toBeVisible();
+
+    // With no check going, one return (both its events) asks once.
+    const before = asked;
+    const later = await page.evaluate(() => performance.now());
+    await page.waitForFunction((from) => performance.now() - from > 150, later);
+    await note(m, { text: "Arrived afterwards." });
+    await comeBack(page);
+    await expect(row(page, "Arrived afterwards.")).toBeVisible();
+    // Working the filter gives a second request time to be seen.
+    await openFilter(page);
+    expect(asked - before, "one check for one return").toBe(1);
+    await closeFilter(page);
+  });
 });
 
 test("Confirm a member scrolled down keeps their place when one arrives, and a pill counts the new ones and scrolls to the top when pressed", async ({

@@ -8,7 +8,7 @@
 //     type Email = { kind, to: { memberId?, name?, address }, subject, text,
 //                    html, replyTo?, unsubscribe?: { url } }
 //     buildMessage(db, email): Promise<Buffer>   the RFC 822 message. From is
-//       "<senderName ?? appName>" <sendingEmail>; Reply-To is email.replyTo, or
+//       "<senderName ?? appName>" <the sending account's address>; Reply-To is email.replyTo, or
 //       the chapter's contactEmail; text + html alternatives; with `unsubscribe`
 //       a List-Unsubscribe: <url> header, List-Unsubscribe-Post:
 //       List-Unsubscribe=One-Click, and a link to /settings/notifications in
@@ -26,9 +26,9 @@
 // is asked again at a later quarter hour: 15 minutes on when it gave no time.
 // A password reset not tried yet still gets one try at once, and once an email
 // goes through everything waiting is sent.
-import { randomBytes } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle, type FakeGoogle } from "./fake-google.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -154,7 +154,6 @@ async function world(settings: Record<string, unknown> = {}) {
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
-  const tokens = await load("@root/server/google/tokens.ts");
   const send = await load("@root/server/email/send.ts");
   const { changeChapterSettings } = await load(
     "@root/server/actions/chapter-settings.ts",
@@ -176,7 +175,6 @@ async function world(settings: Record<string, unknown> = {}) {
     {
       name: "Delta Chapter",
       contactEmail: CONTACT,
-      sendingEmail: SENDING,
       senderName: null,
       ...settings,
     },
@@ -184,20 +182,13 @@ async function world(settings: Record<string, unknown> = {}) {
   expect(changed.ok).toBe(true);
 
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
   };
-  await tokens.saveGoogleConnection(
-    db,
-    {
-      account: "sending",
-      email: SENDING,
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
-    env,
-  );
+  const setting = accountSetting("sending", SENDING, "1//0g-refresh-token");
+  Object.assign(env, setting);
+  // Pages and actions read the server's own environment.
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
 
   const google: FakeGoogle = createFakeGoogle();
   google.respond(SEND, OK);

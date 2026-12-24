@@ -411,7 +411,11 @@ export const undoDeleteChapterChat = defineAction({
   audit: (_input, chat) => record("Brought back a deleted chapter chat", chat),
 });
 
-/** Saves a chat's name and description, for whoever its own setting lets. */
+/**
+ * Saves a chat's name, description and photo, for whoever its own setting lets.
+ * The photo is one the browser sent to the messages service for this chat,
+ * which shows none when it's anything else.
+ */
 export const saveChapterChatDetails = defineAction({
   name: "chapter-chats.save-details",
   input: z.object({
@@ -424,6 +428,7 @@ export const saveChapterChatDetails = defineAction({
       .max(LIMITS.chatDescription)
       .transform((typed) => typed || null)
       .optional(),
+    photoFileId: z.uuid().lowercase().nullable().optional(),
   }),
   permission: "any-member",
   feature: "messages",
@@ -465,8 +470,14 @@ export const saveChapterChatDetails = defineAction({
     const setBy = { memberId: actor.memberId, at: now().toISOString() };
     const detailsSet = { ...chat.detailsSet };
     const lines: NewLine[] = [];
-    const { name = chat.name, description = chat.description } = input;
+    const {
+      name = chat.name,
+      description = chat.description,
+      photoFileId = chat.photoFileId,
+    } = input;
+    const what: string[] = [];
     if (name !== chat.name) {
+      what.push("name");
       detailsSet.name = setBy;
       lines.push({
         what: "named",
@@ -474,21 +485,34 @@ export const saveChapterChatDetails = defineAction({
         value: name,
       });
     }
+    if (photoFileId !== chat.photoFileId) {
+      what.push("photo");
+      detailsSet.photo = setBy;
+      lines.push({ what: "photographed", byMemberId: actor.memberId });
+    }
     if (description !== chat.description) {
+      what.push("description");
       detailsSet.description = setBy;
       lines.push({ what: "described", byMemberId: actor.memberId });
     }
-    const result = { id: chat.id, name };
-    const what = lines.map((l) =>
-      l.what === "named" ? "name" : "description",
+    const result = { id: chat.id, name, what };
+    if (lines.length === 0) return result;
+    await saveChat(
+      tx,
+      chat.id,
+      { name, description, photoFileId, detailsSet },
+      lines,
     );
-    if (lines.length === 0) return { ...result, what };
-    await saveChat(tx, chat.id, { name, description, detailsSet }, lines);
-    return { ...result, what };
+    return result;
   },
   audit: (_input, chat) =>
     chat.what.length > 0
-      ? record(`Changed a chapter chat's ${chat.what.join(" and ")}`, chat)
+      ? // Placeholder copy, not yet worded by the designer: only the name's and
+        // the description's are.
+        record(
+          `Changed a chapter chat's ${new Intl.ListFormat("en-GB").format(chat.what)}`,
+          chat,
+        )
       : null,
 });
 

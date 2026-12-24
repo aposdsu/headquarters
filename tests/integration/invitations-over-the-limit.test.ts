@@ -28,7 +28,6 @@ import {
 import { EMAIL_LIMIT_KIND, retryHeldEmails } from "@/server/email/limit.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import {
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
@@ -40,6 +39,7 @@ import {
 } from "@/server/invitations.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // A chapter's invitations when Gmail stops taking email partway: the rest go
 // later by themselves, once each, every link works for 7 days from when its
@@ -51,7 +51,7 @@ const DAY = 24 * HOUR;
 const PEOPLE = 60;
 const KEEPS = { ...process.env };
 const env = {
-  GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+  ...accountSetting("sending", "notifications@example.test"),
   GOOGLE_INTERNAL_CLIENT_ID: "id",
   GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
 };
@@ -78,23 +78,12 @@ beforeEach(async () => {
   t = await createTestDb();
   went = [];
   gmail = () => "takes it";
-  await t.db.insert(chapterSettings).values([
-    { name: "sendingEmail", value: "notifications@example.test" },
-    { name: "timeZone", value: "America/Los_Angeles" },
-  ]);
+  await t.db
+    .insert(chapterSettings)
+    .values([{ name: "timeZone", value: "America/Los_Angeles" }]);
   await t.db
     .insert(featureSwitches)
     .values({ name: "invitations", state: "everyone" });
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "r",
-      scopes: [],
-    },
-    env,
-  );
   const [m] = await t.db
     .insert(members)
     .values({ firstName: "Ina", lastName: "Lee" })

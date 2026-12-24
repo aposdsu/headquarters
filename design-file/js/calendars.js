@@ -13,9 +13,9 @@
   var bsz = function (ctx) { return isD(ctx) ? 'md' : 'lg'; };
   var CALA = 'calendar@app.aposdsu.org';
 
-  // The group, before Google connection (where DESIGN.md puts a group added later), and its summary line on phones.
+  // The group, before Events, and its summary line on phones.
   if (window.CH_GROUPS && !window.CH_GROUPS.some(function (g) { return g[0] === 'calendars'; })) {
-    var at = -1; window.CH_GROUPS.forEach(function (g, i) { if (at < 0 && (g[0] === 'events' || g[0] === 'google')) at = i; }); // Events (admin.js) follows Calendars
+    var at = -1; window.CH_GROUPS.forEach(function (g, i) { if (at < 0 && g[0] === 'events') at = i; }); // Events (admin.js) follows Calendars
     window.CH_GROUPS.splice(at < 0 ? window.CH_GROUPS.length : at, 0, ['calendars', 'Calendars', 'calendar-days', 'ch-calendars']);
   }
   if (window.CH_SUM) window.CH_SUM.calendars = '7 calendars · 1 subscribed';

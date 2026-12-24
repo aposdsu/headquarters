@@ -6,6 +6,7 @@ import type {
   ReportView,
   SendingOffRow,
 } from "@/server/message-reports";
+import { detailOf } from "../messages/files/choose";
 import { clockTime, dayName, people, some } from "../messages/words";
 
 // Reports in the words and times the pages show.
@@ -85,6 +86,13 @@ export const showOff = (
   line: `Off since ${dateWithYear(since, timeZone)} · Turned off by ${by.name}`,
 });
 
+export type ShownFile = {
+  id: string;
+  name: string;
+  /** "PDF · 240 KB". */
+  detail: string;
+};
+
 export type ShownMessage = {
   id: string;
   from: Person;
@@ -96,6 +104,9 @@ export type ShownMessage = {
   /** A poll's options; its question is the text. */
   options: string[];
   event: boolean;
+  /** The ids of its photos, which stay hidden until they're chosen. */
+  photos: string[];
+  files: ShownFile[];
   reported: boolean;
 };
 
@@ -109,7 +120,13 @@ export type ShownReport = {
   where: { text: string; label: string } | null;
   note: string | null;
   days: { day: string; messages: ShownMessage[] }[];
-  details: { label: string; value: string | null; set: string | null }[];
+  details: {
+    label: string;
+    value: string | null;
+    /** The photo's id, when it had one. */
+    photo: string | null;
+    set: string | null;
+  }[];
   deletesOn: string;
   closed: { by: string; note: string | null } | null;
   removed: string | null;
@@ -133,6 +150,8 @@ function whereOf({ kind, chat }: ReportView): ShownReport["where"] {
   const names = chat.people.map((p) => p.firstName);
   return { text: `Group: ${chat.name ?? some(names)}`, label };
 }
+
+const isPhoto = ({ type }: { type: string }) => type.startsWith("image/");
 
 function daysOf(
   { kind, messages }: ReportView,
@@ -159,6 +178,14 @@ function daysOf(
       earlier: m.earlier.map((e) => e.text),
       options: m.poll?.options ?? [],
       event: m.eventId !== null,
+      photos: m.files.filter(isPhoto).map((file) => file.id),
+      files: m.files
+        .filter((file) => !isPhoto(file))
+        .map((file) => ({
+          id: file.id,
+          name: file.name,
+          detail: detailOf(file),
+        })),
       reported: kind === "message" && m === messages.at(-1),
     });
   }
@@ -188,8 +215,8 @@ export function showReport(view: ReportView, timeZone: string): ShownReport {
     days: daysOf(view, timeZone),
     details: view.details.map(({ what, value, setBy, at }) => ({
       label: DETAILS[what],
-      // A photo's value is only its file's id.
       value: what === "photo" ? null : value,
+      photo: what === "photo" && value ? value : null,
       set: setBy
         ? [`Set by ${setBy.name}`, at && moment(at, timeZone)]
             .filter(Boolean)

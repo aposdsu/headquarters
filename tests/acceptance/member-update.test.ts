@@ -34,6 +34,7 @@ import { eq } from "drizzle-orm";
 import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -57,7 +58,6 @@ beforeEach(() => {
   saved = {
     APP_SWITCHES: process.env.APP_SWITCHES,
     VERCEL_ENV: process.env.VERCEL_ENV,
-    GOOGLE_TOKEN_ENCRYPTION_KEY: process.env.GOOGLE_TOKEN_ENCRYPTION_KEY,
     GOOGLE_INTERNAL_CLIENT_ID: process.env.GOOGLE_INTERNAL_CLIENT_ID,
     GOOGLE_INTERNAL_CLIENT_SECRET: process.env.GOOGLE_INTERNAL_CLIENT_SECRET,
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
@@ -1045,37 +1045,24 @@ describe("importing the member list back", () => {
 
 /** Connects a made-up sending account, and lists who Gmail is asked to email. */
 async function mailbox(w: Awaited<ReturnType<typeof world>>) {
-  process.env.GOOGLE_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString(
-    "base64",
-  );
   process.env.GOOGLE_INTERNAL_CLIENT_ID = "internal-client-id";
   process.env.GOOGLE_INTERNAL_CLIENT_SECRET = "internal-client-secret";
-  const tokens = await load("@root/server/google/tokens.ts");
-  const settings = await load("@root/server/actions/chapter-settings.ts");
   const outbox = await load("@root/server/jobs/outbox.ts");
   const { handlers } = await load("@root/server/jobs/handlers.ts");
   const admin = await w.member({ first: "Ad", last: "Min" });
   await w.db.insert(w.s.admins).values({ memberId: admin.id });
-  const changed = await settings.changeChapterSettings(
-    w.db,
-    { memberId: admin.id },
-    { sendingEmail: "notifications@example.test" },
-  );
-  expect(changed.ok, JSON.stringify(changed)).toBe(true);
   // Saved straight to the table: changing it through the action also queues
   // other work that these tests have no queue service to deliver.
   await w.db
     .insert(w.s.chapterSettings)
     .values({ name: "timeZone", value: "America/Los_Angeles" });
-  await tokens.saveGoogleConnection(
-    w.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "1//0g-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/gmail.send"],
-    },
+  Object.assign(
     process.env,
+    accountSetting(
+      "sending",
+      "notifications@chapter.example",
+      "1//0g-refresh-token",
+    ),
   );
   const send = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
   const google = createFakeGoogle();

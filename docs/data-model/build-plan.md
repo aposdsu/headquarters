@@ -15,7 +15,7 @@ One pull request, in milestone 1 under the Foundation epic, builds every table, 
 | Events and calendars | `event_attendance_decisions`; `events.closed_by_member_id`, `events.guest_answers_read_at`, `events.link_id`, `events.reminder`, `events.close_approved_by_member_id`, `events.close_approved_at` and `events.offers_typed_code`; the waiting-to-close index; `event_chair_credits`; `calendar_editors`, filled so every calendar's editors are the roles holding Create events today, except the starter Chair role; `credits.event_id` and `credits.source`; `event_check_ins` photo and typed methods; `event_guests`, `event_waitlist`, `event_links`, `event_cars`, `event_car_riders`, `event_minutes`; `calendar_audiences`, `calendars` subscribed columns, `subscribed_calendar_events` |
 | Tasks, members and reports | `tasks.how` values 'transition', 'dues' and 'form'; `tasks.dues_term_id`, `tasks.delete_uploads`, `tasks.approver_member_id`; `task_form_sections`, `task_questions`, `task_submissions`; `position_transitions`; `member_preferences`; `saved_filters`; `saved_reports` |
 | Money and store | the `dues_amounts` check relaxed to `cents` >= 0; `dues_payments.dues_term_id`, `fee_id` and `late_fee_term_id` (the charge a payment is for, at most one); `budgets` (with its two visibility flags), `budget_audiences`, `ledger_entries.budget_id`; `store_items`, `store_item_sizes`, `store_orders` |
-| Notifications and files | `announcements` banner and pop-up columns, `announcement_dismissals`; `group_emails`, `group_email_audiences`; `push_subscriptions`; `shared_files.thumbnail_file_id`, `unavailable_at`, `checked_at`, `uploaded`, `slug`, `folder_id` and the starred-for-everyone columns; `shared_file_folders`, `shared_file_stars`; `google_connections.account` 'files' |
+| Notifications and files | `announcements` banner and pop-up columns, `announcement_dismissals`; `group_emails`, `group_email_audiences`; `push_subscriptions`; `shared_files.thumbnail_file_id`, `unavailable_at`, `checked_at`, `uploaded`, `slug`, `folder_id` and the starred-for-everyone columns; `shared_file_folders`, `shared_file_stars` |
 
 - **Before it starts:** the open pull requests with tables (#395, #402, #404, #407) land first with their own migrations; the schema pull request treats their tables as existing.
 - **Reviewed area by area:** its commits follow the areas above, one commit each, so a reviewer can read one area at a time. It splits into separate pull requests only if review truly can't cope, at the same lines, landed back to back.
@@ -81,7 +81,7 @@ Features the brief, `GLOSSARY.md` and `DESIGN.md` put in launch that no open tic
 | Calendars settings page and who can see each calendar | 2 | #17 Calendar | #404 (#119's views), the audience resolver enabler |
 | Edit access per calendar | 2 | #17 Calendar | The Calendars settings ticket, whose calendar page holds the editors list |
 | Extra credit for chairs | 2 | #16 Events and attendance | #97, whose closing writes the credit |
-| Subscribed calendars | 2 | #17 Calendar | The Calendars settings ticket. The read-only Google permission was chosen on 2026-12-10 (Decisions needed, question 35); its switch goes on once an admin reconnects HQ's calendar account to grant it. |
+| Subscribed calendars | 2 | #17 Calendar | The Calendars settings ticket. The read-only Google permission was chosen on 2026-12-10 (Decisions needed, question 35); its switch goes on once HQ's calendar account has approved it. |
 | Folders in shared files | 3 | #19 Telling people things and documents | #139 |
 | Stars in shared files | 3 | #19 Telling people things and documents | Folders in shared files |
 | Dues amounts inherit through "Builds on" | 3 | #18 Money | The schema pull request (the `dues_amounts` check); the Designer Agent's dues hint below |
@@ -129,7 +129,7 @@ With the chapter setting `chairCredit` on, the organiser gives chosen chairs ext
 
 #### Subscribed calendars (switch `subscribed-calendars`)
 
-- **Tables read:** `calendars`, `calendar_audiences`, `google_connections`.
+- **Tables read:** `calendars`, `calendar_audiences`.
 - **Tables added:**
   - `calendars` gains `subscribed_google_id` text, unique (the Google calendar HQ reads; null for HQ's own), `google_name` text, `subscribed_public` boolean not null default false (whether Google's public iCal address answers; checked on add and on each read, kept when the check fails), `sync_token` text, `read_at` and `read_failed_at` timestamptz; check that `subscribed_google_id` and `requirement_id` are never both set.
   - `subscribed_calendar_events`: `id`; `calendar_id` → calendars cascade; `google_event_id` text; unique (`calendar_id`, `google_event_id`); `title`, `starts_at`, `ends_at`, `all_day`, `location`, `description` (sanitised HTML), `html_link`. Index on (`calendar_id`, `starts_at`). It holds 30 days back to 6 months ahead.

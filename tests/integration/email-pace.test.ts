@@ -11,7 +11,6 @@ import {
   events,
   eventSignUps,
   featureSwitches,
-  googleConnections,
   groupEmails,
   invitations,
   members,
@@ -37,7 +36,6 @@ import {
 } from "@/server/email/weekly-events.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { GoogleStopped, type GoogleDeps } from "@/server/google/client.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { groupEmailKey } from "@/server/group-email.ts";
 import {
   bookHeldInvitations,
@@ -68,6 +66,7 @@ import {
 import { sendNotification } from "@/server/notifications/send.ts";
 import { createFakeQstash, qstashRequest } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // Emails to many people: sent at a pace Gmail allows, in deliveries that end
 // before Vercel stops them, and all of them sent once even when one is cut off.
@@ -89,14 +88,13 @@ beforeEach(async () => {
   t = await createTestDb();
   pinClock(START);
   env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    ...accountSetting("sending", "notifications@example.test"),
     GOOGLE_INTERNAL_CLIENT_ID: "id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
   };
   sent = [];
   gmail = null;
-  await connect();
-  await saveAddress();
+  connect();
   await t.db
     .insert(chapterSettings)
     .values({ name: "timeZone", value: "America/Los_Angeles" });
@@ -114,30 +112,11 @@ afterEach(async () => {
   await t.close();
 });
 
-const connect = () =>
-  saveGoogleConnection(
-    t.db,
-    {
-      account: "sending",
-      email: "notifications@example.test",
-      refreshToken: "r",
-      scopes: [],
-    },
-    env,
-  );
+const ACCOUNT = accountSetting("sending", "notifications@example.test");
+const connect = () => void Object.assign(env, ACCOUNT);
 
-const saveAddress = () =>
-  t.db
-    .insert(chapterSettings)
-    .values({ name: "sendingEmail", value: "notifications@example.test" });
-
-/** As a chapter that hasn't set the sending account up yet. */
-async function neverSetUp() {
-  await t.db.delete(googleConnections);
-  await t.db
-    .delete(chapterSettings)
-    .where(eq(chapterSettings.name, "sendingEmail"));
-}
+/** As a server that hasn't been given the sending account yet. */
+const neverSetUp = () => void delete env.GOOGLE_SENDING_ACCOUNT;
 
 const pass = (ms: number) => pinClock(new Date(now().getTime() + ms));
 
@@ -509,7 +488,7 @@ const inviting = (): Handlers => {
 
 describe("a sending account that isn't ready", () => {
   it("keeps 600 invitations without using their tries, then sends them all the day it's connected", async () => {
-    await neverSetUp();
+    neverSetUp();
     await invited(600, START);
     const qstash = createFakeQstash();
     const handlers = inviting();
@@ -518,11 +497,6 @@ describe("a sending account that isn't ready", () => {
     const sweep = () =>
       handleSweep(qstashRequest("/api/jobs/sweep"), { ...deps, tasks: [] });
 
-    // Without an address, then with one and still no connection.
-    for (let i = 0; i < DELIVERY_MAX_ATTEMPTS + 1; i++) {
-      expect((await deliver()).status).toBe(200);
-    }
-    await saveAddress();
     for (let i = 0; i < DELIVERY_MAX_ATTEMPTS + 1; i++) {
       expect((await deliver()).status).toBe(200);
     }
@@ -534,7 +508,7 @@ describe("a sending account that isn't ready", () => {
       true,
     );
 
-    await connect();
+    connect();
     const connectedAt = now().getTime();
     await qstash.publish({ url: DELIVER, body: {} });
     await playQstash(handlers, qstash);
@@ -543,7 +517,7 @@ describe("a sending account that isn't ready", () => {
   }, 120_000);
 
   it("does nothing, quickly and once, with 200 rows waiting for a connection", async () => {
-    await t.db.delete(googleConnections);
+    neverSetUp();
     const ids = await people(200);
     for (const [i, memberId] of ids.entries()) {
       const email = await groupEmail([memberId]);

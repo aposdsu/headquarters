@@ -1,6 +1,6 @@
 # Private messages on Cloudflare Durable Objects
 
-- **Status:** Proposed. Planned in December 2026 and built behind the feature switch `messages`. Building starts before launch, as soon as there's capacity; launch work goes first. Switched off at launch.
+- **Status:** Proposed. Planned in December 2026 and built behind the feature switch `messages`. Part of the January 1 launch: the switch goes on once messages are finished and checked.
 - **Decided by:** tech lead, with the client's answers on what members see and who can do what (see "Client decisions")
 - **Date:** 2026-12-02. Rewritten 2026-12-22, after the design was finished: one object for the whole chapter in place of one for each chat and each member, chapter chats with their own permissions, event chats members join themselves, and a way to restore one chat.
 
@@ -78,7 +78,7 @@ Look at splitting it again at 100 messages a second or 500 MB. Every table start
 
 ### The load test, and the fallback
 
-This is the first ticket once the service can send, list and catch up. It brings its own search, since the real one comes later.
+This is the first ticket once the service can send, list and catch up. It brought its own search, until the real one was built. The test uses that one now.
 
 - **The test:** 150 connections, 10 messages a second for 5 minutes, to a mix of small chats and one with everybody in it, with everyone reading.
 - **It passes if** no message is lost or doubled, 95% arrive within 300 ms, nothing hits a processor or memory limit, and the rows written match this record's count for a message.
@@ -244,7 +244,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 - The page is read once, **when the link is pasted**, so the sender sees the card before sending. The browser sends only the address, and never the title or picture. The card is kept for a few minutes so sending doesn't read the page twice.
 - `LinkReader` follows the rules HQ's own reader does (`server/links/`): `http` and `https` on their usual ports, no addresses given as numbers, none of HQ's or the Worker's own, 3 redirects with each one checked, 5 seconds, the first 1 MB of the page, and a picture of up to 2 MB that is really a JPEG, PNG or WebP. YouTube puts its title about 830 KB in, so it must read the whole 1 MB. What both readers need moves to `lib/links/`.
-- **A private Google file:** HQ asks Google on the sender's behalf, and only the sender sees the name. Everyone else gets a plain link, because a card would give the file's name to people who can't open it.
+- **A private Google file:** HQ opens it as a stranger would. When Google asks the stranger to sign in, only the sender is told, above the box, that only people given access can open it, so they can share it first. HQ never knows its name: our API key reads public files only, and we don't ask members for access to their Drive for this. Everyone gets a plain link.
 - **Privacy:** the site sees one visit from Cloudflare, with nothing that names the member or the chat, even if the link is never sent. Cloudflare adds a `CF-Worker` header naming the Worker's domain, which can't be taken off. HQ keeps no count of which sites are shared.
 
 ### Event cards and polls
@@ -254,7 +254,8 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 ### Search, mentions and the pinned message
 
-- **Search** looks through one chat's newest 20,000 messages in code, 5,000 at a time, for text the person can see. There's no index: rows read are the allowance with the most room, and an index would add rows written to every message.
+- **Search** looks through one chat's newest 20,000 messages in code, 2,000 at a time, for text the person can see: messages, polls' options and files' names. There's no index: rows read are the allowance with the most room, and an index would add rows written to every message. Measured on 2026-12-24 on an engineer's computer: a search through all 20,000 read 20,035 rows in about 0.1 seconds, and nobody else waited for more than 2,000 of them. So one member's 300,000 rows are about 15 such searches a day, and 200 in smaller chats.
+- **Media** has small indexes of only the messages with a link, a photo or a file. Each costs one row for a message that has one, and none for any other.
 - **Mentions** are kept only for people in the group, 10 at most in a message. A mention skips the waits between pushes, and gets past a mute unless the person turned that off. A one-to-one has none, because nobody there could turn that off. The object keeps only one at an "@" in the text whose next words are exactly that person's name as the object has it. An edit also keeps the words that person's mention already has in the message, so an old mention survives a new name or their leaving. Whatever else is asked for stays plain words and tells nobody. The answer to a message sent with mentions has the message as it was saved, so its sender sees which names count. Naming someone in an edit marks them and tells nobody.
 - **Who mentioned someone** is worked out when their list is made, only for a chat with something unread, from an index of the messages that have mentions. It reads about 2 rows for each of those that's unread, the newest 100 at most, and none of the rest.
 - **The pinned message** is one id on the chat, and isn't sent to someone added after it was written.
@@ -421,7 +422,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 | A mistake in one check shows a chat to the wrong person | One place decides, and the tests try every command as an outsider |
 | The export doesn't work on the free plan, or changes: it's new | Tried early, with Cloudflare's older recovery behind it |
 | A second small app for students to maintain | It has no packages of its own when it runs, one deploy job, and runs whole on one computer |
-| `workers.dev` isn't recommended for production | The switch is off at launch. The chapter's own domain can take over by changing one variable |
+| `workers.dev` isn't recommended for production | The chapter's own domain can take over by changing one variable |
 | iPhones stack or drop pushes | Tried on a real iPhone before the switch goes on. The growing waits limit the harm |
 
 ## Consequences
@@ -464,6 +465,8 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 8. **A damaged chat** is restored: "if a chat is damanged, we want to restore it."
 9. **Removing a reported message:** the executive board and admins can.
 10. **Measuring:** how Messages works, with no tally of which sites are shared.
+
+**2026-12-24:** private messages are part of the January 1 launch, switched on once they're finished and checked.
 
 ## Sources
 

@@ -16,13 +16,12 @@
 //     updateCalendar (as for a chapter calendar) also takes a subscribed one
 //   server/jobs/handlers.ts   an outbox kind "subscribed-calendar-read" with
 //     payload { calendarId }; dailyTasks reads or queues every subscribed one
-//   server/google/connect.ts   the calendar account is asked for
+//   server/google/accounts.ts   the calendar account is asked for
 //     calendar.events.readonly too
 //   server/calendar-view.ts   loadCalendarView's entries include
 //     { kind: "subscribed", calendarId, calendarName, color, title, starts,
 //       ends, allDay, place } with no eventId and no action
-// The address to share with is the chapter's "calendarEmail" setting.
-import { randomBytes } from "node:crypto";
+// The address to share with is the calendar account's, from the server's settings.
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -33,6 +32,7 @@ import {
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { readMessage } from "./mail-reading.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -86,10 +86,15 @@ async function world() {
   (await load("@root/server/clock.ts")).pinClock(PINNED);
   vi.spyOn(console, "error").mockImplementation(() => {});
   const env = {
-    GOOGLE_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     BETTER_AUTH_SECRET: "subscribed-calendars-test-secret",
+    ...accountSetting("calendar", HQ_ADDRESS, "calendar-refresh-token"),
+    ...accountSetting(
+      "sending",
+      "sending@example.test",
+      "sending-refresh-token",
+    ),
     BETTER_AUTH_URL: "https://hq.example.test",
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
@@ -107,10 +112,6 @@ async function world() {
   const insert = async (table: unknown, values: any) =>
     (await db.insert(table).values(values).returning())[0] as { id: string };
 
-  await db.insert(s.chapterSettings).values([
-    { name: "calendarEmail", value: HQ_ADDRESS },
-    { name: "sendingEmail", value: "sending@example.test" },
-  ]);
   const term = await insert(s.terms, {
     name: "Spring 2027",
     startsOn: "2027-01-19",
@@ -157,19 +158,6 @@ async function world() {
   ])
     await insert(s.featureSwitches, { name, state: "everyone" });
   (await load("@root/server/features/check.ts")).clearSwitchCache();
-  const tokens = await load("@root/server/google/tokens.ts");
-  for (const account of ["calendar", "sending"])
-    await tokens.saveGoogleConnection(
-      db,
-      {
-        account,
-        email: `${account}@example.test`,
-        refreshToken: `${account}-refresh-token`,
-        scopes: [],
-      },
-      env,
-    );
-
   const cal = await load("@root/server/actions/calendars.ts");
   const reqActions = await load("@root/server/actions/requirements.ts");
   const evActions = await load("@root/server/actions/events.ts");
@@ -330,7 +318,7 @@ describe("Finding a calendar", () => {
   });
 
   it("Confirm the calendar account is asked for the read-only permission that reading a shared calendar needs", async () => {
-    const { GOOGLE_ACCOUNTS } = await load("@root/server/google/connect.ts");
+    const { GOOGLE_ACCOUNTS } = await load("@root/server/google/accounts.ts");
     expect(GOOGLE_ACCOUNTS.calendar.scopes).toContain(
       "https://www.googleapis.com/auth/calendar.events.readonly",
     );

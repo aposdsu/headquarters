@@ -5,6 +5,8 @@
   "name": "app-messages",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
+  // Signing a file's address without waiting takes Node's own crypto.
+  "compatibility_flags": ["nodejs_compat"],
   "send_metrics": false,
   "workers_dev": true,
   "durable_objects": {

@@ -86,7 +86,6 @@ export const GeneralForm = startsAfresh(OpenGeneralForm);
 function OpenGeneralForm({
   requirements,
   saved,
-  sendingEmail,
   logoUrl,
   otherZones,
   accountsOnDomain,
@@ -94,8 +93,6 @@ function OpenGeneralForm({
   /** The requirements switch is on, so its section shows and is saved. */
   requirements: boolean;
   saved: Fields;
-  /** The account HQ sends from, where replies go while the field is empty. */
-  sendingEmail: string | null;
   /** How many position accounts are on the saved Workspace domain. */
   accountsOnDomain: number;
   logoUrl: string | null;
@@ -315,10 +312,9 @@ function OpenGeneralForm({
         setLogo({ kind: "saved" });
         setChecked(false);
         // Named, so a slip in the address shows.
-        const goTo = contactEmail || sendingEmail;
         toast.success(
-          contactEmail !== replies && goTo
-            ? `Saved. Replies go to ${goTo}.`
+          contactEmail && contactEmail !== replies
+            ? `Saved. Replies go to ${contactEmail}.`
             : "Saved.",
         );
         setReplies(contactEmail);
@@ -409,12 +405,12 @@ function OpenGeneralForm({
           hint="When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn't change with each term."
           error={errors.contactEmail}
           below={
-            !fields.contactEmail.trim() &&
-            sendingEmail && (
+            !fields.contactEmail.trim() && (
               <span className="flex gap-2 text-attention-fg">
                 <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
                 <span className="min-w-0 break-words">
-                  Replies go to {sendingEmail}, where nobody may read them.
+                  Replies go to the account HQ sends from, where nobody may read
+                  them.
                 </span>
               </span>
             )

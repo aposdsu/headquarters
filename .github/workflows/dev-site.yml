@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     # Only main can use it. It holds the secret that opens the dev site.
-    environment: dev-site
+    environment: dev
     permissions:
       contents: read
       # To see whether Vercel's build failed.
@@ -110,7 +110,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     # It holds the deploy hook, which can only build the branch `live`.
-    environment: dev-site
+    environment: dev
     permissions:
       contents: read
     steps:

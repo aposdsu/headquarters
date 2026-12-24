@@ -1,18 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { allow, connectAccount, signIn } from "./google";
+import { allow, signIn } from "./google";
 
 // An event's whole way through Google with no outside account: HQ puts it on
 // the chapter's calendar and invites a guest there, a member who signs up gets a
 // copy in their own calendar, the guest answers, and a change reaches everyone.
-// It connects accounts of the made-up chapter, so it runs on a throwaway copy
+// It makes events and connects a member's calendar, so it runs on a throwaway copy
 // and never on the dev site itself.
 
 const ADMIN = "riley.nguyen@example.test";
 const OFFICER = "avery.lin@example.test";
 /** Connecting a calendar is still only for the made-up chapter's Testers. */
 const MEMBER = "sam.okafor@example.test";
-const HQ_CALENDAR = "hq-calendar@example.test";
 
 const chapter = (page: Page) =>
   page.getByRole("region", { name: "The chapter's calendars" });
@@ -42,7 +41,6 @@ test("Confirm an officer's event is on the chapter's calendar, a guest's No ther
   try {
     const admin = await admins.newPage();
     await signIn(admin, ADMIN);
-    await connectAccount(admin, "Calendar account", HQ_CALENDAR);
 
     // The officer makes the event. Its calendar is its requirement's.
     await signIn(officer, OFFICER);

@@ -77,7 +77,7 @@ Google's own window, from two of Google's scripts [D4].
 | Status, reason | Meaning [D1] | What to do | What HQ does | What a person notices |
 |---|---|---|---|---|
 | 400 `badRequest` | Something in the request is wrong | Fix it | Fails | "Google didn't answer. Try again in a minute." |
-| 401 `authError` | The token is invalid | A new one, or connect again | Fails. The files account has to be connected again | "HQ can't upload files right now. Ask an admin to reconnect the files account in Settings." |
+| 401 `authError` | The token is invalid | A new one, or approve again | Fails. The files account has to be approved again | "HQ can't upload files right now. Ask the system admin to fix it. The System page tells them how." |
 | 403 `appNotAuthorizedToFile` | The person never gave this file to our app | Have them pick it | Fails. What it says depends on the step | A new file: "HQ can't add files to its folder anymore. Ask the system admin to choose it again." A new version: "Google won't let HQ change this file.", with who can fix it, or to add the version as a new file. Sharing: "Google won't let HQ share this file with anyone who has the link." |
 | 403 `insufficientFilePermissions` | They can see it but not change it | Ask the owner | The same | The same. For a file someone picked from their own Drive: "It asks people to sign in." |
 | 403 `storageQuotaExceeded` | **The account's Drive is full** | Make room | Fails | "The chapter's Google storage is full. Ask whoever manages the chapter's Google Workspace to make room." |
@@ -91,7 +91,7 @@ Google's own window, from two of Google's scripts [D4].
 **Example answers** are in `server/mocks/answers/drive/`. `examples/README.md` says which are Google's own.
 
 **Other things HQ says about uploads**
-- "Uploads aren't set up yet. Ask the system admin to choose where HQ keeps them." Only when the files account was never connected, or no folder was ever chosen. Google isn't asked.
+- "Uploads aren't set up yet. Ask the system admin to choose where HQ keeps them." Only when the files account isn't set up, or no folder was ever chosen. Google isn't asked.
 - "HQ can't upload files right now. Ask the system admin to fix it." When a setting is missing or wrong, or when the Drive API is off in our own Google project (403 `accessNotConfigured`, which isn't on Google's list of Drive errors).
 - Where a link would do, the words end with "You can attach a link instead."
 

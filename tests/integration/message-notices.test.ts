@@ -17,7 +17,6 @@ import {
   queueUnreadEmails,
 } from "@/server/email/message-unread.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { sendMessagePushes } from "@/server/messages/push.ts";
@@ -27,6 +26,7 @@ import { createStandIn, STAND_IN_SECRETS } from "@/lib/messages/stand-in.ts";
 import { createFakeGoogle } from "../acceptance/fake-google.ts";
 import { readMessage } from "../acceptance/mail-reading.ts";
 import { createTestDb } from "../support/db.ts";
+import { accountSetting } from "../support/google-accounts.ts";
 
 // Message pushes and the morning email when something is off or stops halfway.
 
@@ -51,10 +51,6 @@ beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-0123456789-abcdefghijklmnop");
   vi.stubEnv("MESSAGES_URL", SERVICE);
   vi.stubEnv("MESSAGES_SECRET", STAND_IN_SECRETS.current);
-  vi.stubEnv(
-    "GOOGLE_TOKEN_ENCRYPTION_KEY",
-    Buffer.alloc(32, 7).toString("base64"),
-  );
   vi.stubEnv("GOOGLE_INTERNAL_CLIENT_ID", "internal-client-id");
   vi.stubEnv("GOOGLE_INTERNAL_CLIENT_SECRET", "internal-client-secret");
   clearSwitchCache();
@@ -91,7 +87,6 @@ beforeEach(async () => {
     return standIn.fetch(input, init);
   }) as typeof fetch);
   await t.db.insert(chapterSettings).values([
-    { name: "sendingEmail", value: "notifications@example.test" },
     { name: "contactEmail", value: "contact@example.test" },
     { name: "timeZone", value: "America/Los_Angeles" },
   ]);
@@ -104,13 +99,10 @@ afterEach(async () => {
   await t.close();
 });
 
-const connectGmail = () =>
-  saveGoogleConnection(t.db, {
-    account: "sending",
-    email: "notifications@example.test",
-    refreshToken: "1//0g-refresh-token",
-    scopes: ["https://www.googleapis.com/auth/gmail.send"],
-  });
+const connectGmail = () => {
+  const setting = accountSetting("sending", "notifications@example.test");
+  for (const [name, value] of Object.entries(setting)) vi.stubEnv(name, value);
+};
 
 async function person(firstName: string, wantsEmail = false) {
   const accountId = randomUUID();
@@ -156,7 +148,7 @@ it("sends one email after days without Gmail, naming who wrote as it is then", a
   // Nothing is asked of the service for an email that can't go.
   expect([mails.length, asked]).toEqual([0, 0]);
   unread = [wrote(maya, [ben], 1)];
-  await connectGmail();
+  connectGmail();
   await morning(2);
   await deliver();
   expect(mails.map((mail) => mail.subject)).toEqual([
@@ -172,7 +164,7 @@ it("doesn't email about messages opened while it waited", async () => {
   unread = [wrote(maya, [ana])];
   await morning(0);
   unread = [];
-  await connectGmail();
+  connectGmail();
   await deliver();
   expect(mails).toEqual([]);
 });
@@ -183,7 +175,7 @@ it("never emails twice about the same messages when the service didn't hear of t
     await person("Ana"),
     await person("Ben"),
   ];
-  await connectGmail();
+  connectGmail();
   unread = [wrote(maya, [ana])];
   deaf = true;
   await morning(0);
@@ -201,7 +193,7 @@ it("tells the service of those it reached before Gmail's limit, and emails the r
     await person("Nia", true),
     await person("Ana"),
   ];
-  await connectGmail();
+  connectGmail();
   unread = [wrote(maya, [ana]), wrote(nia, [ana])];
   google.respond(
     SEND,

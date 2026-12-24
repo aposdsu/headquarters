@@ -16,8 +16,9 @@ export function recordPages(browser: Browser, spec: string): () => void {
       // Also when the app changes the address without loading a page.
       page.on("framenavigated", (frame) => {
         if (frame !== page.mainFrame()) return;
-        const url = new URL(frame.url());
-        if (url.hostname === "localhost") opened.add(url.pathname);
+        // A tab opened for a download has no address.
+        const url = URL.parse(frame.url());
+        if (url?.hostname === "localhost") opened.add(url.pathname);
       }),
     );
     return context;

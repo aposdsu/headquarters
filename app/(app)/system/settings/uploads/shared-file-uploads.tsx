@@ -80,7 +80,7 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
     case "ready":
       return (
         <p className={cn("break-words text-fg-muted", TYPE.small)}>
-          In the HQ shared drive · as {setup.address}
+          In the HQ shared drive
         </p>
       );
     case "no-folder":
@@ -90,28 +90,11 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
           folder.
         </p>
       );
-    case "not-working":
-      return (
-        <p className={cn("font-semibold text-danger-fg", TYPE.small)}>
-          HQ can&apos;t use any of its Google accounts right now, so uploads to
-          shared files are off. The System page tells you how to fix it.
-        </p>
-      );
     case "not-connected":
       return (
-        <p className={cn("text-attention-fg", TYPE.small)}>
-          HQ&apos;s files account isn&apos;t connected, so uploads to shared
-          files are off. An admin connects it in Settings › Google connection.
-        </p>
-      );
-    case "wrong-account":
-      return (
-        <p
-          className={cn("font-semibold break-words text-danger-fg", TYPE.small)}
-        >
-          HQ&apos;s files account is connected as {setup.connectedAs}, not{" "}
-          {setup.address}, so uploads to shared files are off. An admin
-          reconnects it as {setup.address} in Settings › Google connection.
+        <p className={cn("font-semibold text-danger-fg", TYPE.small)}>
+          HQ&apos;s files account isn&apos;t working, so uploads to shared files
+          are off. The System page tells you how to fix it.
         </p>
       );
   }

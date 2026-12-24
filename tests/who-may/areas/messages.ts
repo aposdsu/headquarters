@@ -394,6 +394,10 @@ export default {
   "message-reports.reportedByMe": { who: "everyone" },
   "message-reports.openReport": handles(),
   "message-reports.reportAfter": handles(undefined, { stopsLater: true }),
+  "message-reports.reportFiles": handles(
+    () => ({ fileIds: ["0b8e4a52-0000-4000-8000-000000000001"] }),
+    { stopsLater: true },
+  ),
   "message-reports.closeReport": handles(() => ({ note: "Done" })),
   "message-reports.reopenReport": handles(undefined, {
     given: reported({ closedAt: new Date("2027-03-02T17:30:00Z") }),
@@ -446,6 +450,12 @@ export default {
         input: (w) => ({ body: { event: w.events.coming, chat: otherGroup } }),
       },
     ],
+  },
+  // An address that's no Google file, so HQ asks nobody about it.
+  "POST /api/messages/google-file": {
+    who: "everyone",
+    input: () => ({ body: { address: "https://made-up.test/" } }),
+    allowed: ["plain"],
   },
   "GET /api/messages/people": { who: "everyone", allowed: ["plain"] },
   "POST /api/messages/push": byService(

@@ -32,12 +32,6 @@ export type ChapterSettings = {
   contactEmail: string | null;
   /** The chapter's Google Workspace domain. */
   workspaceDomain: string | null;
-  /** HQ's Google account that sends all app email. */
-  sendingEmail: string | null;
-  /** HQ's Google account that owns the calendars and sends invitations. */
-  calendarEmail: string | null;
-  /** HQ's Google account that uploads shared files to the chapter's Drive. */
-  filesEmail: string | null;
   /** The Drive folder uploaded shared files go in, which the system admin chose. */
   sharedFileUploadFolderId: string | null;
   /** The name app email is sent from, or null for the app's name. */
@@ -75,9 +69,6 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   logoFileKey: null,
   contactEmail: null,
   workspaceDomain: null,
-  sendingEmail: null,
-  calendarEmail: null,
-  filesEmail: null,
   sharedFileUploadFolderId: null,
   senderName: null,
   chairsCanEditEvents: false,
@@ -100,9 +91,6 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   logoFileKey: "logo",
   contactEmail: "address for replies",
   workspaceDomain: "Google Workspace domain",
-  sendingEmail: "sending account",
-  calendarEmail: "calendar account",
-  filesEmail: "files account",
   sharedFileUploadFolderId: "shared file upload folder",
   senderName: "sender name",
   chairsCanEditEvents: "chairs editing their events",
@@ -124,11 +112,7 @@ function isTimeZone(value: string): boolean {
   }
 }
 
-const email = z.email().max(254);
 export const EMAIL_ERROR = "Enter an email address, like name@example.com.";
-/** For one of the app's own Google accounts, whose address can be replaced but not emptied. */
-export const NEEDS_ADDRESS =
-  "An address can't be removed, only changed. Type the new one.";
 const driveId = z.string().regex(/^[\w-]{10,200}$/);
 
 /**
@@ -159,9 +143,6 @@ export const chapterSettingsSchema = z.object({
     .transform(normalizeDomain)
     .pipe(z.string().max(253, DOMAIN_ERROR).regex(DOMAIN, DOMAIN_ERROR))
     .nullable(),
-  sendingEmail: email.nullable(),
-  calendarEmail: email.nullable(),
-  filesEmail: email.nullable(),
   sharedFileUploadFolderId: driveId.nullable(),
   senderName: z.string().trim().min(1).max(80).nullable(),
   chairsCanEditEvents: z.boolean(),

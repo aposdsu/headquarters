@@ -33,7 +33,8 @@ function OpenFindCalendar({
   data,
   timeZone,
 }: {
-  shareWith: string;
+  /** Null while HQ's calendar account isn't set up. */
+  shareWith: string | null;
   data: CalendarFormData;
   timeZone: string;
 }) {
@@ -150,11 +151,24 @@ function OpenFindCalendar({
           </div>
           <section className="rounded-md border border-border-default bg-canvas-subtle p-4">
             <h4 className={TYPE.itemTitle}>It has to be shared with HQ</h4>
-            <p className={cn("mt-1 mb-2 text-fg-muted", TYPE.small)}>
-              Ask its owner to make it public, or to share it with HQ&apos;s
-              calendar account with See all event details:
-            </p>
-            <CodeToCopy code={shareWith} label="Copy HQ's calendar address" />
+            {shareWith ? (
+              <>
+                <p className={cn("mt-1 mb-2 text-fg-muted", TYPE.small)}>
+                  Ask its owner to make it public, or to share it with HQ&apos;s
+                  calendar account with See all event details:
+                </p>
+                <CodeToCopy
+                  code={shareWith}
+                  label="Copy HQ's calendar address"
+                />
+              </>
+            ) : (
+              <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+                Ask its owner to make it public. Sharing it with HQ&apos;s
+                calendar account isn&apos;t available yet, because that account
+                isn&apos;t set up.
+              </p>
+            )}
           </section>
           <div>
             <Button type="submit" busy={finding} className="w-full md:w-auto">
