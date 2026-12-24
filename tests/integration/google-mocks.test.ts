@@ -12,6 +12,7 @@ import {
   CALENDAR_PROVIDER,
   CALENDAR_SCOPES,
   loadOwnEvents,
+  primaryCalendarUser,
 } from "@/server/google/member-calendar.ts";
 import { ADDING_SCOPE } from "@/server/google/member-copies.ts";
 import { tradeMembersCode } from "@/server/google/members-code.ts";
@@ -433,8 +434,58 @@ describe("a member's calendars", () => {
       expect(titles).toContain("Shift at the library");
       expect(titles).not.toContain("Family dinner");
     }
-    if (failure === "more-calendars") expect(seen.calendars).toHaveLength(1);
-    if (failure === "empty-page") expect(seen.events).toEqual([]);
+    // Nothing on a later page is left out.
+    if (failure === "more-calendars") expect(seen.calendars).toHaveLength(4);
+    if (failure === "empty-page")
+      expect(seen.events.map((e) => e.title)).toContain("Shift at the library");
+  });
+
+  it.each([
+    ["their main one can't be found", { status: 404 }, "failed"],
+    [
+      "its pages never end",
+      { page: { items: [], nextPageToken: "more" } },
+      "failed",
+    ],
+  ] as const)("fails the read when %s", async (_, answer, status) => {
+    const person = await browser();
+    await person.connect(CALENDAR_PROVIDER);
+    let asked = 0;
+    const seen = await loadOwnEvents(
+      t.db,
+      person.memberId,
+      { from: now(), to: addDays(now(), 7) },
+      {
+        fetch: async (input, init) => {
+          const url = String(input);
+          if (!url.includes(`/calendars/${encodeURIComponent(EMAIL)}/events`))
+            return mocks.fetch(url, init);
+          asked++;
+          return "page" in answer
+            ? Response.json(answer.page)
+            : new Response("{}", { status: answer.status });
+        },
+      },
+    );
+    expect(seen.status).toBe(status);
+    expect(asked).toBeLessThanOrEqual(20);
+  });
+
+  it("connects someone whose main calendar is on a later page of their list", async () => {
+    const list = [
+      { id: "other", primary: false },
+      { id: EMAIL, primary: true },
+    ];
+    const user = await primaryCalendarUser("made-up-token", {
+      fetch: async (input) => {
+        const at = Number(new URL(String(input)).searchParams.get("pageToken"));
+        return Response.json({
+          items: [list[at]],
+          ...(at === 0 && { nextPageToken: "1" }),
+        });
+      },
+    });
+    expect(user?.email).toBe(EMAIL);
   });
 
   const call = async (path: string, init: RequestInit = {}, token?: string) => {

@@ -22,6 +22,7 @@ import {
   CALENDAR_LIST_URL,
   CalendarList,
   connectionRow,
+  everyPage,
   type MemberGoogleDeps,
 } from "./member-calendar.ts";
 import { googleUrl } from "./urls.ts";
@@ -256,10 +257,12 @@ async function memberCalendars(access: MemberAccess, owned = false) {
   const query = owned
     ? "?minAccessRole=owner&maxResults=250"
     : "?maxResults=250";
-  const list = CalendarList.parse(
-    await call(access, `${CALENDAR_LIST_URL}${query}`),
+  const list = await everyPage(async (next) =>
+    CalendarList.parse(
+      await call(access, `${CALENDAR_LIST_URL}${query}${next}`),
+    ),
   );
-  return list.items.map((c) => ({
+  return list.map((c) => ({
     id: c.id,
     name: c.summaryOverride ?? c.summary ?? c.id,
     primary: Boolean(c.primary),
@@ -282,6 +285,7 @@ const FoundEvents = z.object({
       }),
     )
     .default([]),
+  nextPageToken: z.string().optional(),
 });
 
 /**
@@ -312,15 +316,15 @@ async function findInGoogle(
     maxResults: "2500",
   });
   for (const calendar of await memberCalendars(access)) {
-    const answer = await call(
-      access,
-      eventsUrl(calendar.id, `?${query}`),
+    const items = await everyPage(async (next) =>
+      FoundEvents.parse(
+        await call(access, eventsUrl(calendar.id, `?${query}${next}`)),
+      ),
     ).catch((error: unknown) => {
       // One calendar that's gone or can't be read doesn't hide the others.
-      if (error instanceof Gone || error instanceof NotWritable) return {};
+      if (error instanceof Gone || error instanceof NotWritable) return [];
       throw error;
     });
-    const { items } = FoundEvents.parse(answer);
     for (const item of items) {
       if (item.status === "cancelled") continue;
       for (const { id } of rows) {
