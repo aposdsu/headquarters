@@ -104,17 +104,20 @@ it("Confirm a database with members keeps every member's user, account, session 
     expect(twoStep.rows).toEqual([
       { secret: "secret-admin", backup_codes: "codes-admin" },
     ]);
-    // The old login is no longer a member's sign-in, and its column is gone.
+    // The old login is no longer a member's sign-in. The column may stay so the
+    // previous version keeps running, but no member row is marked as an admin.
     expect(
       (await client.query(`select id from "user" where id = 'old-admin'`)).rows,
     ).toEqual([]);
-    expect(
-      (
-        await client.query(
-          `select 1 from information_schema.columns where table_name = 'user' and column_name = 'is_system_admin'`,
-        )
-      ).rows,
-    ).toEqual([]);
+    const stillMarked = await client.query(
+      `select 1 from information_schema.columns where table_name = 'user' and column_name = 'is_system_admin'`,
+    );
+    if (stillMarked.rows.length > 0) {
+      expect(
+        (await client.query(`select id from "user" where is_system_admin`))
+          .rows,
+      ).toEqual([]);
+    }
   } finally {
     await client.close();
     rmSync(before, { recursive: true, force: true });
