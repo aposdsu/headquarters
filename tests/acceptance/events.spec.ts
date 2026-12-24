@@ -48,6 +48,7 @@ import { officer } from "./closing-helpers";
 import { pickDate as chooseDay } from "./announcements-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
+import { loseAnswer } from "./lost-answer-helpers";
 import { pickAudience } from "./audience-picker-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
@@ -3059,6 +3060,137 @@ test.describe("Cancelling and deleting an event", () => {
     expect((await read(ids[0]!)).cancelled).toBeNull();
     expect((await read(ids[1]!)).cancelled).not.toBeNull();
     expect((await read(ids[2]!)).cancelled).not.toBeNull();
+  });
+
+  for (const { again, title, said } of [
+    {
+      again: "Moved to the gym",
+      title: "another message",
+      said: "Your first try did go through for Tue, Mar 12, so people signed up for it didn't get your new message. The dates cancelled just now have it.",
+    },
+    {
+      again: null,
+      title: "the message taken out",
+      said: "Your first try did go through for Tue, Mar 12, with the message you had then. The dates cancelled just now have none.",
+    },
+  ]) {
+    test(`Confirm cancelling a whole series after one date's answer was lost, with ${title}, says what that date's people were told`, async ({
+      context,
+      page,
+    }, testInfo) => {
+      await signIn(context, SEEDED.exec);
+      const { ids } = await makeSeriesEvent();
+      const t = tag();
+      const first = `Rain ${t}`;
+      const second = again ? `${again} ${t}` : "";
+      await openFromPage(page, ids[1]!, CANCEL);
+      const dialog = dialogNamed(page, "Cancel this event?");
+      const message = dialog.getByLabel("Message");
+      const confirm = dialog.getByRole("button", {
+        name: "Cancel event",
+        exact: true,
+      });
+      const usual = page.getByText(
+        "Cancelled. Everyone signed up is being told.",
+      );
+
+      // The first try is saved, and the page never hears that it was.
+      const seen = await loseAnswer(page, first);
+      await message.fill(first);
+      await click(confirm);
+      await expect(
+        toast(page, "Couldn't cancel the event. Try again."),
+      ).toBeVisible();
+      expect(seen.lost, "the answer to the cancellation was lost").toBe(1);
+      expect((await read(ids[1]!)).cancelled).not.toBeNull();
+      expect((await read(ids[0]!)).cancelled).toBeNull();
+      await expect(dialog).toBeVisible();
+
+      await click(dialog.getByRole("radio", { name: /^All events/ }));
+      await message.fill(second);
+      await click(confirm);
+
+      const shown = page
+        .locator("[data-sonner-toast]")
+        .filter({ has: page.getByText(said, { exact: true }) });
+      await expect(shown).toBeVisible();
+      // An error's toast, with nothing to press but what dismisses it.
+      await expect(shown.getByRole("button")).toHaveCount(1);
+      await expect(
+        shown.getByRole("button", { name: "Dismiss" }),
+      ).toBeVisible();
+      await expect(usual).toHaveCount(0);
+      await expect(page.getByText(/Your first try did go through/)).toHaveCount(
+        1,
+      );
+      await expect(dialog).toHaveCount(0);
+      await shot(page, testInfo, `series-cancelled-twice-${again ? 1 : 2}`);
+
+      // The date cancelled first keeps what its people were told.
+      const flash = MAIN(page)
+        .getByText(/cancelled this event on/)
+        .filter({ visible: true })
+        .first();
+      await expect(flash).toBeVisible();
+      await expect(
+        MAIN(page).getByText(first).filter({ visible: true }).first(),
+      ).toBeVisible();
+      if (second) await expect(MAIN(page).getByText(second)).toHaveCount(0);
+
+      // A date cancelled just now has the second try's message, or none.
+      await page.goto(`/events/${ids[0]}`);
+      await expect(flash).toBeVisible();
+      await expect(MAIN(page).getByText(first)).toHaveCount(0);
+      if (second)
+        await expect(
+          MAIN(page).getByText(second).filter({ visible: true }).first(),
+        ).toBeVisible();
+    });
+  }
+
+  test("Confirm an event someone else cancelled while the cancel dialog was open keeps their message and says yours wasn't sent", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 1 });
+    await openFromPage(page, ev.id, CANCEL);
+    const dialog = dialogNamed(page, "Cancel this event?");
+    await expect(dialog).toBeVisible();
+
+    const t = tag();
+    const theirs = `The field is flooded ${t}`;
+    const mine = `Rain moved us indoors ${t}`;
+    // Someone else who may cancel it, as an editor of every calendar.
+    const other = await officer(`Raman${t}`, "edit-all-calendars");
+    const done = await (
+      await lifecycle()
+    ).cancelEvent!(
+      getDb(),
+      { memberId: other.id },
+      { id: ev.id, message: theirs },
+    );
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+
+    await dialog.getByLabel("Message").fill(mine);
+    await click(
+      dialog.getByRole("button", { name: "Cancel event", exact: true }),
+    );
+    const said = `${other.name} had already cancelled this event, so your message wasn't sent.`;
+    const shown = page
+      .locator("[data-sonner-toast]")
+      .filter({ has: page.getByText(said, { exact: true }) });
+    await expect(shown).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Dismiss" })).toBeVisible();
+    await expect(
+      page.getByText("Cancelled. Everyone signed up is being told."),
+    ).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      MAIN(page).getByText(theirs).filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expect(MAIN(page).getByText(mine)).toHaveCount(0);
+    await shot(page, testInfo, "cancelled-by-someone-else");
   });
 
   test("Confirm deleting a date of a series asks which events, and All events deletes every date while This event, the default, deletes only that one", async ({
