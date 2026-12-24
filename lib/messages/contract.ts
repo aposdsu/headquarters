@@ -261,9 +261,18 @@ const core = part({
       key: "call",
       method: "PUT",
       path: "/v1/chats/{id}",
-      body: z.object({ state: chatState, lines: z.array(line).max(100) }),
-      /** The version it holds now, which is newer when this one was late. */
-      answer: z.object({ version }),
+      body: z.object({
+        state: chatState,
+        lines: z.array(line).max(100),
+        /** The restore that asked for it, which it opens the chat after. */
+        restored: id.optional(),
+      }),
+      answer: z.object({
+        /** The version it holds now, which is newer when this one was late. */
+        version,
+        /** The chat is still closed for a restore. */
+        closed: z.literal(true).optional(),
+      }),
     },
     {
       name: "member",

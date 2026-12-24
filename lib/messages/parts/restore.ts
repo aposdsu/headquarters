@@ -2,9 +2,32 @@ import { z } from "zod";
 import { nothing, part } from "../part.ts";
 import { at, id } from "../shapes.ts";
 
+/**
+ * What belongs to messages: tables with a `chat_id`, a `message_id` and, for
+ * what one person did, a `member_id`.
+ */
+export const WITH_MESSAGES = ["reactions", "earlier_wording"] as const;
+/**
+ * The service's tables that a chat is put back in, in the order to send them.
+ * What belongs to messages goes before them, because it comes back only with one
+ * that's missing. Places go last, by when the numbers they point to are right.
+ */
+export const RESTORED_TABLES = [
+  "chats",
+  ...WITH_MESSAGES,
+  "messages",
+  "seats",
+] as const;
+
 const count = z.int().nonnegative();
 /** One row of a table in the copy, by column. The service checks each column itself. */
 const row = z.array(z.union([z.string(), z.number(), z.null()])).max(50);
+
+/** Rows of one table of the copy: a few hundred, each with its columns in this order. */
+const rows = {
+  columns: z.array(z.string().min(1).max(50)).min(1).max(50),
+  rows: z.array(row).min(1).max(500),
+};
 
 /** Putting one chat back as it was. These have a key no other call uses. */
 export default part({
@@ -22,17 +45,38 @@ export default part({
       answer: z.object({ messages: count, files: count, closed: z.boolean() }),
     },
     {
-      /** Closes the chat to everyone until HQ's state arrives at the end. */
+      /**
+       * What putting these messages of the copy back would do. Only counts, and
+       * it changes nothing.
+       */
+      name: "restore-compare",
+      to: "service",
+      key: "restore",
+      method: "POST",
+      path: "/v1/restore/{id}/compare",
+      body: z.object(rows),
+      answer: z.object({ missing: count, damaged: count }),
+    },
+    {
+      /**
+       * Closes the chat to everyone until HQ's state arrives at the end. It
+       * answers that it isn't closed, and nothing can be put back, when HQ
+       * deleted the chat.
+       */
       name: "restore-start",
       to: "service",
       key: "restore",
       method: "POST",
       path: "/v1/restore/{id}/start",
-      body: z.object({ run: id, restoredTo: at }),
-      answer: nothing,
+      body: z.object({
+        run: id,
+        /** The highest number of a message in the copy. */
+        newest: count,
+      }),
+      answer: z.object({ closed: z.boolean() }),
     },
     {
-      /** A few hundred rows, safe to send again. */
+      /** Rows of the copy, those of messages by their number. Safe to send again. */
       name: "restore-rows",
       to: "service",
       key: "restore",
@@ -40,20 +84,24 @@ export default part({
       path: "/v1/restore/{id}/rows",
       body: z.object({
         run: id,
-        table: z.string().min(1).max(50),
-        columns: z.array(z.string().min(1).max(50)).min(1).max(50),
-        rows: z.array(row).min(1).max(500),
+        table: z.enum(RESTORED_TABLES),
+        ...rows,
       }),
       answer: z.object({ added: count, repaired: count }),
     },
     {
-      /** Forgets which version of the chat it held, so HQ's next state is newer. */
+      /**
+       * Everything is back, and the chat stays closed until HQ's state arrives.
+       * "asked" waits for the one sent for this run, which may have the version
+       * it holds already. "newer" takes the next one HQ sends by itself, for a
+       * copy of HQ that can't be asked.
+       */
       name: "restore-finish",
       to: "service",
       key: "restore",
       method: "POST",
       path: "/v1/restore/{id}/finish",
-      body: z.object({ run: id }),
+      body: z.object({ run: id, opensWith: z.enum(["asked", "newer"]) }),
       answer: nothing,
     },
     {

@@ -23,7 +23,7 @@ export const newestNumber = (sql: SqlStorage, chatId: string): number =>
     .one().n ?? 0;
 
 /** Room for the service's clock having once been behind. */
-const MARGIN = 60_000;
+export const MARGIN = 60_000;
 
 /**
  * A number everything from this time on comes after. Found by halving, so it
