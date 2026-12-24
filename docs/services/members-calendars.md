@@ -81,7 +81,7 @@ The same as in `chapter-calendars.md`: 600 requests a minute for each person, an
 - **It keeps what HQ adds,** and refuses what this page says Google refuses: a permission that wasn't given, a calendar they can only read or don't have, an ID that's taken or malformed, and more than 600 requests a minute for a person or 10,000 for everyone.
 - **It plays:** refused, permission missing, access ended, sign-in refused, too many requests, the use limit, service down, no answer, a lost answer (the change is kept), one calendar ("Family") that can't be read, isn't found or is too slow, the second calendar ("Classes") deleted, a second page of calendars, and an empty page of events with more after it.
 - **On `/test/mocks`** the events HQ added are listed, with a button that deletes one as the person would.
-- **It doesn't answer for the chapter's own calendars,** which have the same address: those calls are refused until their mock is built.
+- **The chapter's own calendars** have the same address and [a mock of their own](chapter-calendars.md#the-mock). Whose access token it is tells them apart.
 
 **Guesses in it:** the answers for a missing permission, and for writing to a calendar they can only read.
 

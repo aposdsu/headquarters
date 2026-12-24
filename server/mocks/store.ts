@@ -38,7 +38,7 @@ const failures = mocks.table("failures", {
 });
 
 const KEPT_DAYS = 30;
-/** Any number that nothing else locks with. */
+/** Any number that nothing else locks with, nor with the one after it. */
 const LOCK = 7_301_552;
 
 export type Store = ReturnType<typeof createStore>;
@@ -117,25 +117,46 @@ export function createStore(database: () => Database) {
     },
 
     /** Keeps something, and lets go of its kind's that are older than `days`. */
-    async keep(
-      kind: string,
-      id: string,
-      at: Date,
-      data: unknown,
-      days = KEPT_DAYS,
-    ) {
+    async keep(...what: Keeping) {
+      await keepIn(await tables(), ...what);
+    },
+
+    /**
+     * Does `work` while nothing else here does its own, so what it reads is
+     * still so when it writes. Inside, use only the database it's given.
+     */
+    async alone<T>(work: (tx: Database) => Promise<T>): Promise<T> {
       const db = await tables();
-      await db
-        .insert(kept)
-        .values({ kind, id, at, data })
-        .onConflictDoUpdate({
-          target: [kept.kind, kept.id],
-          set: { at, data },
-        });
-      const old = new Date(now().getTime() - days * 24 * 60 * 60 * 1000);
-      await db.delete(kept).where(and(eq(kept.kind, kind), lt(kept.at, old)));
+      return db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(${LOCK + 1})`);
+        return work(tx);
+      });
     },
   };
+}
+
+type Keeping = [
+  kind: string,
+  id: string,
+  at: Date,
+  data: unknown,
+  days?: number,
+];
+
+/** `keep`, for work that has the database already. */
+export async function keepIn(
+  db: Database,
+  ...[kind, id, at, data, days = KEPT_DAYS]: Keeping
+) {
+  await db
+    .insert(kept)
+    .values({ kind, id, at, data })
+    .onConflictDoUpdate({
+      target: [kept.kind, kept.id],
+      set: { at, data },
+    });
+  const old = new Date(now().getTime() - days * 24 * 60 * 60 * 1000);
+  await db.delete(kept).where(and(eq(kept.kind, kind), lt(kept.at, old)));
 }
 
 const left = or(isNull(failures.times), gt(failures.times, 0));

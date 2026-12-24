@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { FAILURES, type ServiceName } from "@/server/mocks/failures";
 import { loadMocks } from "@/server/mocks/load";
+import { ChapterCalendars } from "./chapter-calendars";
 import {
   connectSending,
   deleteCopy,
@@ -129,6 +130,13 @@ export default async function MocksPage() {
             </li>
           ))}
         </ul>
+      </Service>
+      <Service
+        service="chapter-calendars"
+        name="The chapter's calendars"
+        set={await mocks.failure("chapter-calendars")}
+      >
+        <ChapterCalendars mock={mocks.chapterCalendars} at={at} />
       </Service>
       <Service
         service="qstash"

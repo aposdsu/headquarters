@@ -1,12 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import { TZDate } from "@date-fns/tz";
-import { and, count, desc, eq, lt, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { now } from "../clock.ts";
 import badRequest from "./answers/calendar/error-400-bad-request.json";
 import signInRefused from "./answers/calendar/error-401-invalid-token.json";
 import notAllowed from "./answers/calendar/error-403-not-allowed.json";
 import tooFast from "./answers/calendar/error-403-too-fast-for-user.json";
-import tooFastForAll from "./answers/calendar/error-403-too-fast.json";
 import useLimit from "./answers/calendar/error-403-use-limit.json";
 import notFound from "./answers/calendar/error-404-not-found.json";
 import idTaken from "./answers/calendar/error-409-id-taken.json";
@@ -14,6 +12,19 @@ import alreadyDeleted from "./answers/calendar/error-410-already-deleted.json";
 import down from "./answers/calendar/error-500.json";
 import emptyPage from "./answers/calendar/list-empty-page-with-more.json";
 import permissionMissing from "./answers/gmail/error-403-permission-missing.json";
+import {
+  createSpeedLimit,
+  type Event,
+  EVENT_ID,
+  MOST_EVENTS,
+  PAGE,
+  pageOf,
+  refuse,
+  timeOf,
+  type Weekly,
+  weeklyEvents,
+  ZONE,
+} from "./calendar-parts.ts";
 import { json, loseAnswer, neverAnswer } from "./failures.ts";
 import { allows, type GoogleSignIn, nameOf } from "./google-sign-in.ts";
 import { kept, type Store } from "./store.ts";
@@ -28,19 +39,9 @@ export const CALENDAR_URL = "https://www.googleapis.com/calendar/v3/";
 
 const SERVICE = "members-calendars";
 const COPY = "member-calendar-event";
-const CALL = "member-calendar-call";
 
-const ZONE = "America/Los_Angeles";
-const MINUTE_MS = 60 * 1000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
 const COPY_DAYS = 366;
 const MOST_CALENDARS = 250;
-const MOST_EVENTS = 2_500;
-const MOST_A_MINUTE = 600;
-const MOST_A_MINUTE_FOR_ALL = 10_000;
-/** Google's rule for an event's ID: the letters a to v and digits. */
-const EVENT_ID = /^[a-v0-9]{5,1024}$/;
-const PAGE = "made-up-page-";
 
 type Role = "owner" | "reader" | "freeBusyReader";
 type Calendar = {
@@ -49,29 +50,6 @@ type Calendar = {
   role: Role;
   primary?: true;
   weekly: Weekly[];
-};
-type Weekly = {
-  title: string;
-  /** 0 is Sunday. */
-  day: number;
-  /** Hours and minutes, or a whole day without them. */
-  from?: [number, number];
-  to?: [number, number];
-  /** Doesn't make them busy. */
-  free?: true;
-  declined?: true;
-};
-type When = { date?: string; dateTime?: string; timeZone?: string };
-type Event = {
-  id: string;
-  status: "confirmed" | "cancelled";
-  summary?: string;
-  description?: string;
-  location?: string;
-  start: When;
-  end: When;
-  transparency?: "transparent";
-  attendees?: object[];
 };
 type Copy = { email: string; calendarId: string; event: Event };
 
@@ -133,71 +111,12 @@ function calendarsOf(email: string): Calendar[] {
   ];
 }
 
-/** Everything that happens each week on a calendar, between two times. */
-function weeklyEvents({ weekly }: Calendar, from: Date, to: Date): Event[] {
-  const found: Event[] = [];
-  const first = new TZDate(from.getTime() - DAY_MS, ZONE);
-  for (let n = 0; ; n++) {
-    const at = (days: number, [h, m]: [number, number] = [0, 0]) =>
-      new TZDate(
-        first.getFullYear(),
-        first.getMonth(),
-        first.getDate() + n + days,
-        h,
-        m,
-        0,
-        ZONE,
-      );
-    const day = at(0);
-    if (day >= to) return found;
-    for (const [i, one] of weekly.entries()) {
-      if (one.day !== day.getDay()) continue;
-      const when = (time: Date): When =>
-        one.from
-          ? { dateTime: new Date(time.getTime()).toISOString(), timeZone: ZONE }
-          : { date: dateOf(time) };
-      found.push({
-        id: `madeup${i}${dateOf(day).replaceAll("-", "")}`,
-        status: "confirmed",
-        summary: one.title,
-        start: when(at(0, one.from)),
-        end: when(one.to ? at(0, one.to) : at(1)),
-        ...(one.free && { transparency: "transparent" }),
-        ...(one.declined && {
-          attendees: [{ self: true, responseStatus: "declined" }],
-        }),
-      });
-    }
-  }
-}
-
-const dateOf = (time: Date) => {
-  const day = new TZDate(time.getTime(), ZONE);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
-};
-
-/** When it is, as a time in milliseconds, or NaN. */
-function timeOf(when: When | undefined): number {
-  if (when?.dateTime) return Date.parse(when.dateTime);
-  const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(when?.date ?? "") ?? [];
-  return y ? new TZDate(+y, +m! - 1, +d!, 0, 0, 0, ZONE).getTime() : NaN;
-}
-
-/** Google's answer for a bad request, with a reason of its own. */
-const refuse = (reason: string, message: string) =>
-  json(400, {
-    error: {
-      errors: [{ domain: "global", reason, message }],
-      code: 400,
-      message,
-    },
-  });
-
 export function createMembersCalendars(
   store: Store,
   signIn: Pick<GoogleSignIn, "accessOf">,
 ) {
+  const spend = createSpeedLimit(store, "member-calendar-call");
+
   async function answer(request: Request): Promise<Response> {
     const isRead = request.method === "GET";
     const url = new URL(request.url);
@@ -264,32 +183,6 @@ export function createMembersCalendars(
     throw new Error(
       `The mock member calendar doesn't know ${request.method} ${url.pathname}. Teach it what Google's documentation says.`,
     );
-  }
-
-  /** Counts the call, and answers which limit it's over. */
-  async function spend(email: string) {
-    const db = await store.tables();
-    const at = now();
-    await db
-      .delete(kept)
-      .where(
-        and(
-          eq(kept.kind, CALL),
-          lt(kept.at, new Date(at.getTime() - MINUTE_MS)),
-        ),
-      );
-    const theirs = sql`${kept.data}->>'email' = ${email}`;
-    const [row] = await db
-      .select({
-        all: count(),
-        theirs: sql<number>`(count(*) filter (where ${theirs}))::int`,
-      })
-      .from(kept)
-      .where(eq(kept.kind, CALL));
-    if (row!.theirs >= MOST_A_MINUTE) return tooFast;
-    if (row!.all >= MOST_A_MINUTE_FOR_ALL) return tooFastForAll;
-    await store.keep(CALL, randomBytes(8).toString("hex"), at, { email });
-    return null;
   }
 
   async function list(
@@ -361,7 +254,7 @@ export function createMembersCalendars(
     const added = (await copiesOf(email, calendar.id)).filter(
       ({ status }) => status !== "cancelled",
     );
-    const found = [...weeklyEvents(calendar, from, to), ...added]
+    const found = [...weeklyEvents(calendar.weekly, from, to), ...added]
       .filter((e) => timeOf(e.end) > +from && timeOf(e.start) < +to)
       .sort((a, b) => timeOf(a.start) - timeOf(b.start));
     const page = pageOf(found, query, MOST_EVENTS, 250);
@@ -497,20 +390,3 @@ const shown = (event: Event) => ({
   iCalUID: `${event.id}@google.com`,
   ...event,
 });
-
-/** One page of a list, and where the next starts. */
-function pageOf<T>(
-  all: T[],
-  query: URLSearchParams,
-  most: number,
-  usual: number,
-): { items: T[]; nextPageToken?: string } {
-  const from = Number(query.get("pageToken")?.slice(PAGE.length) ?? 0);
-  const size = Math.min(Number(query.get("maxResults") ?? usual), most);
-  return {
-    items: all.slice(from, from + size),
-    ...(all.length > from + size && {
-      nextPageToken: `${PAGE}${from + size}`,
-    }),
-  };
-}

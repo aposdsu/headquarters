@@ -104,6 +104,7 @@ type Stop = (typeof STOPS)[keyof typeof STOPS];
 const MEMBERS = [
   { name: "Riley Nguyen", email: "riley.nguyen@example.test" },
   { name: "Casey Patel", email: "casey.patel@example.test" },
+  { name: "Sam Okafor", email: "sam.okafor@example.test" },
   { name: "Jamie Chen", email: "jamie.chen@example.test" },
   { name: "Someone Else", email: "someone.else@example.test" },
 ];
@@ -479,6 +480,17 @@ export function createGoogleSignIn(store: Store, env: Env) {
     // A service says how signing in to it fails.
     if (scopes.some((s) => GMAIL_SCOPES.includes(s))) {
       const failure = await store.takeFailure("gmail", [
+        "access-ended",
+        "wrong-secret",
+      ]);
+      if (failure === "wrong-secret") return json(401, wrongSecret);
+      if (failure) return json(400, accessEnded);
+    }
+    if (
+      project === "internal" &&
+      scopes.some((s) => s.startsWith(`${SCOPE}calendar`))
+    ) {
+      const failure = await store.takeFailure("chapter-calendars", [
         "access-ended",
         "wrong-secret",
       ]);

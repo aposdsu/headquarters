@@ -18,6 +18,7 @@ One file for each case, used by the tests and mocks as well as by these pages. A
 | `server/mocks/answers/calendar/error-404-not-found.json` | published | C2 |
 | `server/mocks/answers/calendar/error-409-id-taken.json` | published | C2 |
 | `server/mocks/answers/calendar/error-410-already-deleted.json` | published | C2 |
+| `server/mocks/answers/calendar/error-410-sync-token-expired.json` | published | C2 |
 | `server/mocks/answers/calendar/error-412-changed-since.json` | published | C2 |
 | `server/mocks/answers/calendar/error-429-too-fast.json` | published | C2 |
 | `server/mocks/answers/calendar/error-500.json` | published | C2 |

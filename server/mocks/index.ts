@@ -6,6 +6,10 @@ import {
   neverAnswer,
   type ServiceName,
 } from "./failures.ts";
+import {
+  createChapterCalendars,
+  PUBLIC_ICAL_URL,
+} from "./chapter-calendars.ts";
 import { createGmail, GMAIL_URL } from "./gmail.ts";
 import {
   createGoogleSignIn,
@@ -41,6 +45,7 @@ export function createMocks({
   const googleSignIn = createGoogleSignIn(store, env);
   const gmail = createGmail(store, env, googleSignIn);
   const membersCalendars = createMembersCalendars(store, googleSignIn);
+  const chapterCalendars = createChapterCalendars(store, googleSignIn);
   const qstash = createQStash(store, env, callHQ, pause);
 
   function answer(request: Request): Promise<Response> {
@@ -48,8 +53,12 @@ export function createMocks({
     if (SIGN_IN_URLS.includes(url)) return googleSignIn.answer(request);
     if (url.startsWith(GMAIL_URL)) return gmail.answer(request);
     // The chapter's own calendars have the same address and another project.
-    if (url.startsWith(CALENDAR_URL) && projectOf(request) === "members")
-      return membersCalendars.answer(request);
+    if (url.startsWith(CALENDAR_URL))
+      return projectOf(request) === "members"
+        ? membersCalendars.answer(request)
+        : chapterCalendars.answer(request);
+    if (url.startsWith(PUBLIC_ICAL_URL))
+      return chapterCalendars.publicFile(request);
     if (env.QSTASH_URL && url.startsWith(`${env.QSTASH_URL}/`))
       return qstash.answer(request);
     throw new Error(
@@ -69,6 +78,7 @@ export function createMocks({
     googleSignIn,
     gmail,
     membersCalendars,
+    chapterCalendars,
     qstash,
     settled: qstash.settled,
 
