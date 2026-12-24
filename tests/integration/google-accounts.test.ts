@@ -220,7 +220,8 @@ it("tries a token nobody has used when the System page opens, once, and says wha
   let asked = 0;
   let ended = false;
   const google = (async (url: string | URL | Request) => {
-    if (!String(url).includes("googleapis.com")) return Response.error();
+    const { hostname } = new URL(url instanceof Request ? url.url : url);
+    if (!hostname.endsWith(".googleapis.com")) return Response.error();
     if (!String(url).includes("/token")) return Response.json({});
     asked++;
     return ended
