@@ -1381,6 +1381,7 @@ export const invitations = pgTable("invitations", {
     | "no-email"
     | "expired"
     | "too-late"
+    | "not-delivered"
     | "email-changed"
   >(),
   createdAt: timestamp("created_at", { withTimezone: true })

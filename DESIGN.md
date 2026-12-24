@@ -4010,6 +4010,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
     - "Their link had run out.",
     - "HQ stopped trying after 30 days." (2026-12-23), for one that still couldn't go 30 days after its day. Nothing is wrong with the address, so Resend is all it needs, or
     - "Their email was changed, so the old invitation stopped.", without the date before it.
+    One that left HQ and came back, for a reason that isn't the address (2026-12-23), reads "Gmail couldn't deliver it on Jan 1. It may go through now." in place of all that, since it was sent that day. Resend's toast is then the usual one, "Sent a new invitation. The old link no longer works.", because that email held a link.
     When HQ doesn't know why, only the date. The table's Sent and Expires columns both show "—".
   - **Expired** (attention "Expired"): "Resend".
   - **No email** (default "No email"): "Add email".
