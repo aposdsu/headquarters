@@ -150,6 +150,7 @@
     "messages-changes",
     "messages-live",
     "messages-live-changes",
+    "messages-live-permissions",
     "messages-page"
   ],
   "app/(app)/(shell)/money": [
