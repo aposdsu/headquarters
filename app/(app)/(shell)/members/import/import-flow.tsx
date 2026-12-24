@@ -404,8 +404,9 @@ export function ImportFlow({
       }
       if (!result.ok) throw new Error(result.error);
       const { madeBefore, updated = 0, invitationsOn } = result.data;
-      // An earlier try that timed out may have made them.
-      const imported = result.data.imported + madeBefore;
+      // An earlier try that timed out may have made them. Those the preview
+      // already said are in HQ from it aren't counted again.
+      const imported = result.data.imported + madeBefore - checked.fromFirstTry;
       const { keptAsMade = 0 } = result.data;
       if (keptAsMade > 0) {
         toast.error(
