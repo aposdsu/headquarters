@@ -7,6 +7,7 @@ import { getDb } from "../../server/db/index.ts";
 import { members, messagesMemberVersion } from "../../server/db/schema.ts";
 import { callMessages } from "../../server/messages/service.ts";
 import { MESSAGES_SECRET, messagesURL } from "../support/messages-service";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import {
   box,
@@ -23,6 +24,7 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { makeMember, tag } from "./signed-out-helpers";
 
 needsDatabase();
+test.skip(!switchOn("messages"), "Messages is off.");
 test.beforeEach(() => test.setTimeout(120_000));
 test.afterEach(closeBrowsers);
 

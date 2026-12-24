@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db";
 import { chapterSettings } from "../../server/db/schema";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeMember } from "./google-sign-in-helpers";
 import { click, isPhone, needsDatabase, SEEDED } from "./shell-helpers";
@@ -28,9 +29,9 @@ import { holdUploadSettings } from "./upload-settings-helpers";
 //   for graphics, "Images", "Documents", and "Put back the defaults".
 // - Both save with "Save changes", through a Server Action.
 // - A fifth meter, "Messages", shows while the messages switch is on for
-//   anyone, as every switch is in this run.
-// - Alerts tests leave every alert as it started: database hours and Messages
-//   on, the other three off.
+//   anyone. While it's off there are four meters and no "Messages" row.
+// - Alerts tests leave every alert as it started: database hours (and Messages,
+//   where it's there) on, the other three off.
 // - The e2e database has no advisor address.
 // - The advisor's address: below the alerts list, a box headed "The advisor"
 //   with one field "Advisor email" (Optional), "No advisor email is set." while
@@ -153,17 +154,23 @@ async function replay(as: Page, sent: Request, path?: string) {
   });
 }
 
-test("Confirm the alert settings open with database hours on at 50% and 80% to the system admin and the advisor, Messages on, and emails, jobs and storage off", async ({
+test("Confirm the alert settings open with database hours on at 50% and 80% to the system admin and the advisor, Messages on where it's switched on, and emails, jobs and storage off", async ({
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
     await page.goto("/system/settings");
     await expect(
-      page.getByRole("main").getByText("2 on; 3 off").first(),
+      page
+        .getByRole("main")
+        .getByText(switchOn("messages") ? "2 on; 3 off" : "1 on; 3 off")
+        .first(),
     ).toBeVisible();
 
     await page.goto(ALERTS);
-    for (const meter of ["Database hours", "Messages"]) {
+    const onToStart = switchOn("messages")
+      ? ["Database hours", "Messages"]
+      : ["Database hours"];
+    for (const meter of onToStart) {
       await expect(row(page, meter)).toContainText(/On(?![a-z])|At \d/);
     }
     for (const meter of [
@@ -172,6 +179,9 @@ test("Confirm the alert settings open with database hours on at 50% and 80% to t
       "Files stored",
     ]) {
       await expect(row(page, meter)).toContainText("Off");
+    }
+    if (!switchOn("messages")) {
+      await expect(row(page, "Messages")).toHaveCount(0);
     }
     await proven(page, testInfo, "alerts");
 
@@ -584,25 +594,31 @@ test("Confirm the info button after First alert at explains alert levels on focu
   });
 });
 
-test("Confirm the Alerts summary on Settings counts the alerts that are on: 3 on; 2 off, 4 on; 1 off, All 5 on and All off", async ({
+test("Confirm the Alerts summary on Settings counts the alerts that are on, up to all of them and then none", async ({
   page,
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
     try {
       await turnAlertOn(page, "Jobs run today");
-      await expectSummary(page, "3 on; 2 off");
+      await expectSummary(
+        page,
+        switchOn("messages") ? "3 on; 2 off" : "2 on; 2 off",
+      );
       await proven(page, testInfo, "alerts-summary-two");
       await turnAlertOn(page, "Emails sent today");
-      await expectSummary(page, "4 on; 1 off");
+      await expectSummary(
+        page,
+        switchOn("messages") ? "4 on; 1 off" : "3 on; 1 off",
+      );
       await turnAlertOn(page, "Files stored");
-      await expectSummary(page, "All 5 on");
+      await expectSummary(page, switchOn("messages") ? "All 5 on" : "All 4 on");
       await proven(page, testInfo, "alerts-summary-all");
       for (const meter of [
         "Database hours",
         "Emails sent today",
         "Jobs run today",
         "Files stored",
-        "Messages",
+        ...(switchOn("messages") ? ["Messages"] : []),
       ]) {
         await turnAlertOff(page, meter);
       }
@@ -616,7 +632,7 @@ test("Confirm the Alerts summary on Settings counts the alerts that are on: 3 on
         await turnAlertOff(page, meter);
       }
       await turnAlertOn(page, "Database hours");
-      await turnAlertOn(page, "Messages");
+      if (switchOn("messages")) await turnAlertOn(page, "Messages");
     }
   });
 });

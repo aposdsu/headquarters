@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { cutShort, enlarge } from "./large-text-helpers";
 import { sidewaysScroll } from "./layout-helpers";
@@ -32,6 +33,7 @@ import {
 } from "./shell-helpers";
 
 needsDatabase();
+test.skip(!switchOn("messages"), "Messages is off.");
 test.afterEach(removeReports);
 
 const LIST = "/message-reports";

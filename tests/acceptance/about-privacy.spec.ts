@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test, expect } from "../support/test";
+import { switchOn } from "../support/switches";
 
 // The About page and the privacy notice.
 // The e2e server is built with CHAPTER_NAME=APO and
@@ -166,11 +167,27 @@ test("Confirm /about and /privacy are served as static pages", async ({
   }
 });
 
-// The main server has every feature switch on.
-test("Confirm /privacy covers private messages while they're switched on", async ({
+test("Confirm /privacy covers private messages only while they're switched on", async ({
   page,
 }) => {
   await page.goto("/privacy");
+  if (!switchOn("messages")) {
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Privacy notice" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Private messages", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("cell", { name: "Cloudflare", exact: true }),
+    ).toHaveCount(0);
+    const text = await bodyText(page);
+    expect(text).not.toContain("how Messages is used");
+    expect(text).not.toContain("your private messages in every chat");
+    expect(text).not.toContain("Messages of yours that are in a report");
+    expect(text).not.toContain("Cloudflare's recovery history");
+    return;
+  }
   await expect(
     page.getByRole("heading", {
       level: 2,

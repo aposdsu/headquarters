@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db";
 import { chapterSettings } from "../../server/db/schema";
 import { checkAccessibility, expect, test } from "../support/test";
+import { switchOn } from "../support/switches";
 import { click, needsDatabase } from "./shell-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
 
@@ -21,6 +22,8 @@ import { asSystemAdmin } from "./system-page-helpers";
 //   "Groups up to 40 people".
 // - The System page has a box headed "Messages". The browser run has no
 //   Cloudflare token.
+// - While the messages switch is off there is no "Messages" row, the settings
+//   page is not found, and the System page has no Messages box.
 
 const PAGE = "/system/settings/messages";
 
@@ -49,6 +52,22 @@ test("Confirm the system admin sets the most people a group can have, a number o
 }, testInfo) => {
   const isLimit = eq(chapterSettings.name, "messages:group-limit");
   await asSystemAdmin(page, async () => {
+    if (!switchOn("messages")) {
+      await page.goto("/system/settings");
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("link", { name: /^Two-step sign-in/ })
+          .first(),
+      ).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Messages/ })).toHaveCount(
+        0,
+      );
+      const response = await page.goto(PAGE);
+      expect(response!.status()).toBe(404);
+      await expect(choices(page)).toHaveCount(0);
+      return;
+    }
     const db = getDb();
     const before = await db.select().from(chapterSettings).where(isLimit);
     await db.delete(chapterSettings).where(isLimit);
@@ -121,6 +140,13 @@ test("Confirm the System page's Messages box says HQ can't read Cloudflare's num
 }, testInfo) => {
   await asSystemAdmin(page, async () => {
     const box = page.locator("#messages");
+    if (!switchOn("messages")) {
+      // A whole load, so a box that streams in late would be there by now.
+      await page.goto("/system");
+      await expect(page.locator("#backups")).toBeVisible();
+      await expect(box).toHaveCount(0);
+      return;
+    }
     await expect(box).toContainText("HQ can't read Cloudflare's numbers yet.");
     await checkAccessibility(page);
     await page.screenshot({

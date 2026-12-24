@@ -4,6 +4,7 @@
 // service; what needs the page's clock runs on the stand-in service.
 import type { Browser, Page, TestInfo } from "@playwright/test";
 import { checkAccessibility, expect, test } from "../support/test";
+import { switchOn } from "../support/switches";
 import {
   box,
   browserFor,
@@ -70,6 +71,7 @@ async function between(browser: Browser, testInfo: TestInfo, groups = 1) {
 test("Confirm a chat can be pinned to the top on every device, and a sixth is refused", async ({
   browser,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const { me, chats, mine } = await between(browser, testInfo, 6);
   const other = await browserFor(browser, testInfo, me);
   await other.page.goto("/messages");
@@ -102,6 +104,7 @@ test("Confirm a chat can be pinned to the top on every device, and a sixth is re
 test("Confirm a muted chat doesn't count on the Messages tab, and unmuting can be undone", async ({
   browser,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const { chats, mine, writes } = await between(browser, testInfo);
   const { name } = chats[0]!;
   await choose(mine, name, /^Mute\b/);
@@ -157,6 +160,7 @@ test("Confirm a mute until tomorrow ends at 8 AM over a clock change, and a mute
 test("Confirm an archived chat is under Archived until someone writes, or stays there while muted", async ({
   browser,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const { chats, mine, writes } = await between(browser, testInfo, 9);
   const { name } = chats[0]!;
   const archived = button(mine, /^Archived/);
@@ -194,6 +198,7 @@ test("Confirm an archived chat is under Archived until someone writes, or stays 
 test("Confirm a chat can be marked unread and read, and Mark all read can be undone", async ({
   browser,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   // The filters show only with more than 8 chats.
   const { chats, mine, writes } = await between(browser, testInfo, 9);
   const [quiet, loud] = [chats[0]!.name, chats[1]!.name];
@@ -221,6 +226,7 @@ test("Confirm a chat can be marked unread and read, and Mark all read can be und
 test("Confirm a deleted chat is gone on every device and comes back with only what's new, for you alone", async ({
   browser,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const { me, chats, mine, theirs, writes } = await between(browser, testInfo);
   const { id, name } = chats[0]!;
   await writes(0, "Before deleting");
@@ -275,6 +281,7 @@ test("Confirm a swiped row shows its actions, and past halfway Unread or Archive
   browser,
   page,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   test.skip(!isPhone(page), "Swipes are for phones.");
   const { chats, mine } = await between(browser, testInfo);
   const { name } = chats[0]!;
@@ -302,6 +309,7 @@ test("Confirm a swiped row shows its actions, and past halfway Unread or Archive
 test("Confirm /silent sends at once without a notification, and pressing and holding Send asks first", async ({
   browser,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const { chats, mine, theirs } = await between(browser, testInfo);
   const { id, name } = chats[0]!;
   await openChat(mine, id, name);
@@ -335,6 +343,7 @@ test("Confirm /silent sends at once without a notification, and pressing and hol
 test("Confirm the first message ever asks once whether to turn notifications on", async ({
   browser,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const [me, bob] = [await liveMember(), await liveMember()];
   const chat = await liveChat(me, bob);
   const mine = await browserFor(browser, testInfo, me);
