@@ -1,8 +1,10 @@
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { peopleBlockedBy } from "@/server/messages/blocks";
 import { getPreference } from "@/server/preferences";
 import { memberRecordsVisits } from "@/server/recording";
 import { getRequestAccess, getRequestActor } from "@/server/request";
+import { BlockedPeople } from "./blocked-people";
 import { MessagesPrivacy } from "./messages-box";
 import { PrivacySettings } from "./settings";
 
@@ -20,7 +22,10 @@ export default async function PrivacySettingsPage() {
         records={await memberRecordsVisits(db, access.memberId)}
       />
       {(await isOn(db, "messages", access)) && (
-        <MessagesPrivacy start={await getPreference(db, actor, "messages")} />
+        <>
+          <MessagesPrivacy start={await getPreference(db, actor, "messages")} />
+          <BlockedPeople start={await peopleBlockedBy(db, access.memberId)} />
+        </>
       )}
     </div>
   );

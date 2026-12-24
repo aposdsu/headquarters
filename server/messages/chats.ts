@@ -353,3 +353,17 @@ export async function leaveChats(tx: Database, memberId: string) {
   }
   await queueResend(tx, [memberId]);
 }
+
+/** Who's in a chat now. Null for a member who isn't in it, as for one that never was. */
+export async function whoIsIn(
+  db: Database,
+  chatId: string,
+  memberId: string,
+): Promise<string[] | null> {
+  const here = await db
+    .select({ id: chatMembers.memberId })
+    .from(chatMembers)
+    .where(and(eq(chatMembers.chatId, chatId), isNull(chatMembers.leftAt)));
+  const ids = here.map((one) => one.id);
+  return ids.includes(memberId) ? ids : null;
+}

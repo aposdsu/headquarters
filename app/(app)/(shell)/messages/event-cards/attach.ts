@@ -59,11 +59,10 @@ export const sent = (model: MessagesModel, chatId: string) =>
 
 /** Finds out whether some people in the chat can't see the event. */
 async function askWhoSees(model: MessagesModel, chatId: string, event: string) {
-  const people = model.state.rooms[chatId]?.people.map((p) => p.memberId) ?? [];
   const answer = await fetch(ADDRESS, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ event, people }),
+    body: JSON.stringify({ event, chat: chatId }),
     signal: inTime(),
   })
     .then((r) => (r.ok ? (r.json() as Promise<{ everyone: boolean }>) : null))

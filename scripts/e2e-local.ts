@@ -36,17 +36,18 @@ function isFree(port: number) {
   });
 }
 
-// Eight ports in a row for the app, the switched-off app, the screenshots' app,
-// the fake Google, the fake R2, the fake Neon, the fake GitHub and the fake web.
+// Nine ports in a row for the app, the switched-off app, the screenshots' app,
+// the fake Google, the fake R2, the fake Neon, the fake GitHub, the fake web and
+// the messages service.
 async function freePorts() {
   for (let tries = 0; tries < 50; tries++) {
-    const base = 20000 + 8 * Math.floor(Math.random() * 3000);
+    const base = 20000 + 9 * Math.floor(Math.random() * 3000);
     const free = await Promise.all(
-      [0, 1, 2, 3, 4, 5, 6, 7].map((i) => isFree(base + i)),
+      [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => isFree(base + i)),
     );
     if (free.every(Boolean)) return base;
   }
-  throw new Error("Couldn't find eight free ports for the test servers.");
+  throw new Error("Couldn't find nine free ports for the test servers.");
 }
 
 function pnpm(pnpmArgs: string[], env: NodeJS.ProcessEnv) {
@@ -79,6 +80,10 @@ try {
     DATABASE_URL: url,
     DATABASE_URL_UNPOOLED: url,
     E2E_PORT: String(await freePorts()),
+    // The messages service starts only for the specs that need it.
+    ...(args.some((a) => a.includes("messages-live")) && {
+      E2E_MESSAGES: "1",
+    }),
   };
   // Only the named specs: without --no-deps, naming an *.alone spec would run
   // the whole suite first. With one in the list everything runs one at a time,
