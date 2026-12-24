@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -33,13 +33,25 @@ export type Service = {
   /** Asks the throwaway Worker for something the real one doesn't do. */
   ask(what: object): Promise<{ status: number; answer: unknown }>;
   stop(): Promise<void>;
+  /** What time it is for the service. */
+  now(): number;
+  /** Moves its clock on. Only a copy on this computer can. */
+  moveOn(by: number): Promise<void>;
+  /** Stops it and starts it again with everything it had saved. */
+  restart(): Promise<void>;
+};
+
+const onlyHere = async (): Promise<void> => {
+  throw new Error("Only a copy on this computer can do that.");
 };
 
 function talkTo(
   address: string,
   secret: string,
   stop: () => Promise<void>,
+  ahead = () => 0,
 ): Service {
+  const now = () => Date.now() + ahead();
   const signed = async (method: string, at: string, body: string) =>
     fetch(address + at, {
       method,
@@ -49,7 +61,7 @@ function talkTo(
         ...(await signCall(
           { current: secret },
           { method, path: at, body },
-          Date.now(),
+          now(),
         )),
       },
     });
@@ -57,6 +69,9 @@ function talkTo(
     address,
     secret,
     stop,
+    now,
+    moveOn: onlyHere,
+    restart: onlyHere,
     async call(name, about, body) {
       const answer = await signed(
         name === "close" || name === "versions" ? "POST" : "PUT",
@@ -99,23 +114,31 @@ async function onThisComputer(): Promise<Service> {
   )![1];
   const kept = mkdtempSync(path.join(tmpdir(), "messages-load-"));
   const port = await freePort();
-  const dev = spawn(
-    process.execPath,
-    [
-      path.join(root, "node_modules/wrangler/bin/wrangler.js"),
-      ...["dev", "--config", "load/wrangler.jsonc"],
-      ...["--env-file", "example.vars", "--persist-to", kept],
-      ...["--ip", "127.0.0.1", "--port", String(port)],
-      ...["--inspector-port", "0", "--log-level", "error"],
-    ],
-    // A group of its own elsewhere than on Windows, so all of it can be stopped.
-    { cwd: root, stdio: ["ignore", "ignore", "inherit"], detached: !windows },
-  );
-  let ended = false;
-  dev.once("exit", () => {
-    ended = true;
-  });
-  const stop = async () => {
+  const address = `http://127.0.0.1:${port}`;
+  let ahead = 0;
+  let dev: ChildProcess;
+  let ended = true;
+  const start = async () => {
+    dev = spawn(
+      process.execPath,
+      [
+        path.join(root, "node_modules/wrangler/bin/wrangler.js"),
+        ...["dev", "--config", "load/wrangler.jsonc"],
+        ...["--env-file", "example.vars", "--persist-to", kept],
+        ...["--var", `CLOCK_AHEAD:${ahead}`],
+        ...["--ip", "127.0.0.1", "--port", String(port)],
+        ...["--inspector-port", "0", "--log-level", "error"],
+      ],
+      // A group of its own elsewhere than on Windows, so all of it can be stopped.
+      { cwd: root, stdio: ["ignore", "ignore", "inherit"], detached: !windows },
+    );
+    ended = false;
+    dev.once("exit", () => {
+      ended = true;
+    });
+    await answering(address, () => ended);
+  };
+  const end = async () => {
     if (!ended && dev.pid !== undefined) {
       const gone = new Promise((resolve) => dev.once("exit", resolve));
       if (windows)
@@ -125,20 +148,34 @@ async function onThisComputer(): Promise<Service> {
       else process.kill(-dev.pid, "SIGKILL");
       await gone;
     }
+  };
+  const stop = async () => {
+    await end();
     try {
       rmSync(kept, { recursive: true, force: true, maxRetries: 10 });
     } catch {
       // Windows can hold a file of a program that just stopped for a moment.
     }
   };
-  const address = `http://127.0.0.1:${port}`;
   try {
-    await answering(address, () => ended);
+    await start();
   } catch (error) {
     await stop();
     throw error;
   }
-  return talkTo(address, secret, stop);
+  const service = talkTo(address, secret, stop, () => ahead);
+  return {
+    ...service,
+    async moveOn(by) {
+      const { status } = await service.ask({ do: "clock", ahead: ahead + by });
+      if (status !== 200) throw new Error("The clock couldn't be moved.");
+      ahead += by;
+    },
+    async restart() {
+      await end();
+      await start();
+    },
+  };
 }
 
 async function answering(address: string, ended = () => false): Promise<void> {

@@ -1,3 +1,4 @@
+import { env as settings } from "cloudflare:workers";
 import { readCommand } from "../../../lib/messages/contract.ts";
 import { checkCall } from "../../../lib/messages/sign.ts";
 import service, { ChapterMessages as Chapter } from "../src/index.ts";
@@ -5,12 +6,16 @@ import type { Attached } from "../src/connections.ts";
 import type { Chapter as Parts } from "../src/part.ts";
 import { itemsFor, MESSAGE_COLUMNS, type MessageRow } from "../src/view.ts";
 import { visible } from "../src/visible.ts";
+import { keepTimeBy, setAhead } from "./clock.ts";
 import type { Failure, Usage } from "./usage.ts";
 
 export { LinkReader } from "../src/index.ts";
 
 const SEARCHED = 20_000;
 const AT_A_TIME = 5_000;
+
+// Where its clock was, when a copy that had been moved on is started again.
+setAhead(Number((settings as { CLOCK_AHEAD?: string }).CLOCK_AHEAD ?? 0));
 
 /** The real object, counting what it uses, with a search and a way to fill it. */
 export class ChapterMessages extends Chapter {
@@ -23,6 +28,7 @@ export class ChapterMessages extends Chapter {
   };
 
   constructor(ctx: DurableObjectState, env: Env) {
+    keepTimeBy(ctx);
     super(ctx, env);
     const { storage } = ctx;
     const { sql } = storage;
@@ -57,6 +63,13 @@ export class ChapterMessages extends Chapter {
 
   usage(): Usage {
     return { ...this.used };
+  }
+
+  /** Moves the clock on. What has come up since then is done at once. */
+  async moveOn(ahead: number): Promise<void> {
+    const alarm = await this.ctx.storage.getAlarm();
+    setAhead(ahead);
+    if (alarm !== null) await this.ctx.storage.setAlarm(alarm);
   }
 
   async alarm(): Promise<void> {
@@ -153,6 +166,7 @@ const failureOf = (error: unknown): Failure =>
 
 type Ask =
   | { do: "usage" }
+  | { do: "clock"; ahead: number }
   | { do: "fill"; chatId: string; senderId: string; count: number }
   | { do: "burn"; most: number };
 
@@ -176,6 +190,11 @@ export default {
       switch (ask.do) {
         case "usage":
           return Response.json(await chapter.usage());
+        case "clock":
+          await chapter.moveOn(ask.ahead);
+          // The object can run somewhere else than this does.
+          setAhead(ask.ahead);
+          return Response.json({ ok: true });
         case "fill":
           await chapter.fill(ask.chatId, ask.senderId, ask.count);
           return Response.json({ ok: true });

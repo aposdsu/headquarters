@@ -19,6 +19,7 @@
     "tests",
     "load/worker.ts",
     "load/judge.ts",
+    "load/week/judge.ts",
     "load/gone"
   ],
   "exclude": ["tests/browsers"]

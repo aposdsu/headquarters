@@ -7,12 +7,16 @@
 //   ... load --report file.md                       adds what it says to a file
 //   ... load --part limits --address https://...    what the free plan's limits do.
 //                                                   It says what to add first
+//   ... load --part costs                           what each thing people do costs in rows
+//   ... load --part clock                           whether a moved clock holds
 
 import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { busyChapter } from "./chapter.ts";
 import { refusal } from "./guards.ts";
-import { judge, percentile } from "./judge.ts";
+import { checkClock } from "./clock-check.ts";
+import { findCosts } from "./costs.ts";
+import { judge, percentile, type Check } from "./judge.ts";
 import { findLimits } from "./limits.ts";
 import { serviceAt } from "./service.ts";
 
@@ -28,10 +32,11 @@ const { values } = parseArgs({
 const seconds = Number(values.seconds);
 if (!Number.isInteger(seconds) || seconds < 10)
   throw new Error("--seconds is a whole number, 10 or more.");
-if (values.part !== "load" && values.part !== "limits")
-  throw new Error('--part is "load" or "limits".');
+const parts = ["load", "limits", "costs", "clock"] as const;
+const part = parts.find((one) => one === values.part);
+if (!part) throw new Error(`--part is one of: ${parts.join(", ")}.`);
 const refused = refusal({
-  part: values.part,
+  part: part === "limits" ? "limits" : "load",
   address: values.address,
   confirm: values.confirm,
 });
@@ -46,19 +51,27 @@ const service = await serviceAt(values.address);
 const stopped = () => void service.stop().finally(() => process.exit(1));
 process.once("SIGINT", stopped).once("SIGTERM", stopped);
 try {
-  if (values.part === "limits") {
+  const tell = (checks: readonly Check[]) => {
+    for (const check of checks)
+      say(`${check.passed ? "pass" : "FAIL"}  ${check.name}: ${check.found}`);
+    const passed = checks.every((check) => check.passed);
+    say(passed ? "PASS" : "FAIL");
+    if (!passed) process.exitCode = 1;
+  };
+  if (part === "limits") {
     await findLimits(service, say);
+  } else if (part === "costs") {
+    await findCosts(service, say);
+  } else if (part === "clock") {
+    tell(await checkClock(service));
   } else {
     const result = await busyChapter(service, seconds, say);
-    const { passed, checks } = judge(result);
+    const { checks } = judge(result);
     const at = (share: number) => Math.round(percentile(result.waits, share));
     say(
       `Arrived after ${at(0.5)} ms (half), ${at(0.95)} ms (95%), ${at(0.99)} ms (99%), ${at(1)} ms (all).`,
     );
-    for (const check of checks)
-      say(`${check.passed ? "pass" : "FAIL"}  ${check.name}: ${check.found}`);
-    say(passed ? "PASS" : "FAIL");
-    if (!passed) process.exitCode = 1;
+    tell(checks);
   }
 } finally {
   await service.stop();
