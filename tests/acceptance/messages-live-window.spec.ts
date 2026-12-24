@@ -341,7 +341,15 @@ test("Confirm a page's dialog covers the open window", async ({
   await expect(listHeading(page)).toBeVisible();
   const close = await boundsOf(button(smallWindow(page), "Close"));
 
-  await click(button(page.getByRole("main"), "Set up two-step sign-in"));
+  // Opening it asks for the password first, so nothing goes to Google.
+  await click(
+    button(
+      page
+        .getByRole("main")
+        .getByRole("region", { name: "Sign in with Google" }),
+      "Continue with Google",
+    ),
+  );
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect
     .poll(() =>
@@ -369,15 +377,19 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
     window.scrollTo(0, document.documentElement.scrollHeight),
   );
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-  const lastBottom = await page
-    .getByRole("main")
-    .evaluate((main) =>
-      Math.max(
-        ...[...main.querySelectorAll("*")]
-          .filter((el) => el.childElementCount === 0 && el.checkVisibility())
-          .map((el) => el.getBoundingClientRect().bottom),
-      ),
-    );
+  const lastBottom = await page.getByRole("main").evaluate((main) =>
+    Math.max(
+      ...[...main.querySelectorAll("*")]
+        .filter(
+          (el) =>
+            el.childElementCount === 0 &&
+            el.checkVisibility() &&
+            // The empty space that makes room for the bar isn't a row.
+            !el.closest('[aria-hidden="true"]'),
+        )
+        .map((el) => el.getBoundingClientRect().bottom),
+    ),
+  );
   expect(lastBottom).toBeLessThanOrEqual((await boundsOf(bar(page))).y + 1);
 
   const settings = page
