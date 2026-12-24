@@ -224,7 +224,10 @@ export default defineConfig({
       env: { ...E2E_ENV, ...SERVER_ENV },
       // Never one already running: there's no telling which database it's on.
       reuseExistingServer: false,
-      timeout: 240_000,
+      // Locally the command builds first, which can take longer than CI's start
+      // on a busy computer. Timing out there leaves the server running and the
+      // run never ends.
+      timeout: ci ? 240_000 : 900_000,
     },
     {
       command: `pnpm start --port ${OFF_PORT}`,
