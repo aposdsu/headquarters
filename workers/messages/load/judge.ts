@@ -22,6 +22,16 @@ export type Result = {
   problems: readonly string[];
 };
 
+/** A refused message was never saved, so nobody was owed it. */
+export function takeBack(
+  sent: Map<string, { to: ReadonlySet<string> }>,
+  deliveries: Result["deliveries"],
+  messageId: string,
+): void {
+  deliveries.expected -= sent.get(messageId)?.to.size ?? 0;
+  sent.delete(messageId);
+}
+
 export type Check = { name: string; passed: boolean; found: string };
 
 const SLOWEST = 300;

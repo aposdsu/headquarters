@@ -3,13 +3,13 @@
 // reading the big one as it goes.
 
 import { setTimeout as wait } from "node:timers/promises";
-import type { Result } from "./judge.ts";
+import { keptAwake } from "./awake.ts";
+import { takeBack, type Result } from "./judge.ts";
 import { allow, command, makeChat, people, Tab, type Chat } from "./people.ts";
+import { CHATS, MEMBERS, schedule } from "./schedule.ts";
 import type { Service } from "./service.ts";
 import type { Usage } from "./usage.ts";
 
-const MEMBERS = 150;
-const SMALL_CHATS = 40;
 const A_SECOND = 10;
 const SEARCHED = 20_000;
 const LISTS = 20;
@@ -29,15 +29,13 @@ export async function busyChapter(
   await allow(service, members);
   const everyone = await makeChat(service, members);
   const small: Chat[] = [];
-  for (let i = 0; i < SMALL_CHATS; i += 1) {
-    // From 2 to 12 people, spread over the chapter.
-    const size = 2 + (i % 11);
-    const some = Array.from(
-      { length: size },
-      (_, j) => members[(i * 7 + j * 13) % MEMBERS],
+  for (const places of CHATS.slice(1))
+    small.push(
+      await makeChat(
+        service,
+        places.map((place) => members[place]),
+      ),
     );
-    small.push(await makeChat(service, some));
-  }
   const old = await makeChat(service, members.slice(0, 5));
   await ask({
     do: "fill",
@@ -136,6 +134,8 @@ export async function busyChapter(
   const asked = { lists: 0, searches: 0 };
   const answers: Promise<unknown>[] = [];
   const total = seconds * A_SECOND;
+  const chats = [everyone, ...small];
+  const plan = schedule(total);
   const began = performance.now();
   for (let i = 0; i < total; i += 1) {
     // By the clock and not one after another, so a slow service falls behind.
@@ -143,8 +143,8 @@ export async function busyChapter(
     const early = due - performance.now();
     if (early > 0) await wait(early);
 
-    const chat = i % 2 === 0 ? everyone : small[i % small.length];
-    const from = chat.people[(i * 31) % chat.people.length].memberId;
+    const chat = chats[plan[i].chat];
+    const from = members[plan[i].from].memberId;
     const messageId = crypto.randomUUID();
     const to = new Set(inChat.get(chat.chatId));
     to.delete(from);
@@ -162,6 +162,8 @@ export async function busyChapter(
         )
         .then(({ type }) => {
           if (type === "sent") messages += 1;
+          // Why is noted with everything else that was refused.
+          else if (type === "refused") takeBack(sent, deliveries, messageId);
         }),
     );
 
@@ -190,11 +192,13 @@ export async function busyChapter(
   }
 
   // The last ones have a while to arrive, and the last reads to be sent.
-  const late = [...sent.values()];
-  for (let i = 0; i < 40 && late.some(({ to }) => to.size > 0); i += 1)
-    await wait(250);
-  await Promise.race([Promise.all(answers), wait(5_000)]);
-  await wait(READ_EVERY + 500);
+  // Waiting can take longer than an object stays up with nothing to do.
+  await keptAwake(usage, async () => {
+    const waiting = () => [...sent.values()].some(({ to }) => to.size > 0);
+    for (let i = 0; i < 40 && waiting(); i += 1) await wait(250);
+    await Promise.race([Promise.all(answers), wait(5_000)]);
+    await wait(READ_EVERY + 500);
+  });
   clearInterval(pings);
   for (const { to } of sent.values()) deliveries.lost += to.size;
 
