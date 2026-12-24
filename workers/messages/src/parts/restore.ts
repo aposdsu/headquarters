@@ -597,6 +597,16 @@ function finish(
       chatId,
     );
   settleSeats(sql, chatId);
+  // What was pinned, or was before that, may have been deleted since the copy,
+  // or never came back.
+  for (const pin of ["pinned_message", "replaced_pin"])
+    sql.exec(
+      `UPDATE chats SET ${pin} = NULL
+       WHERE id = ? AND ${pin} IS NOT NULL AND NOT EXISTS (
+         SELECT 1 FROM messages WHERE id = ${pin} AND chat_id = chats.id
+           AND deleted_at IS NULL AND removed_at IS NULL)`,
+      chatId,
+    );
   sql.exec(
     "UPDATE restores SET opens_with = ? WHERE chat_id = ?",
     opensWith,

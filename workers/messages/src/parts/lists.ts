@@ -6,6 +6,7 @@ import {
   type MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
 import type { Chapter, From, Part } from "../part.ts";
+import { sayWhosOnline } from "../presence.ts";
 import { knowsOf } from "../unseen.ts";
 import { chatFor, youOf } from "../view.ts";
 import { placesOf } from "../visible.ts";
@@ -69,7 +70,7 @@ export function countsOf(
 
 function list(
   chapter: Chapter,
-  { memberId }: From<"list">,
+  { memberId, connection }: From<"list">,
   { requestId, after, only, search }: CommandOf<"list">,
 ): MessagesEvent {
   const { sql } = chapter;
@@ -103,6 +104,8 @@ function list(
   );
   const from = after ? shown.findIndex((chat) => chat.chatId === after) + 1 : 0;
   const to = from + LIMITS.chatsAtATime;
+  // The list on its own: a page that has just opened hasn't been told yet.
+  if (!after && !only && !words) sayWhosOnline(chapter, connection);
   return {
     type: "list",
     requestId,

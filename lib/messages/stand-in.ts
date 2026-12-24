@@ -2,7 +2,7 @@
 // and HQ's side without the real one. It keeps to the same contract, asks the
 // same `may` and checks the same signatures. It does what every chat needs:
 // lists, opening, older messages, sending and reading, reacting to a message,
-// editing or deleting your own, arranging your own list, and HQ's calls about
+// editing or deleting your own, replying, pinning a message, arranging your own list, and HQ's calls about
 // reports. Any other command is refused.
 //
 // It never goes to the live site: screens reach it through load-stand-in.ts.
@@ -31,6 +31,7 @@ import {
   type PersonView,
   type Refusal,
   type ServiceSettings,
+  type ShownLine,
 } from "./contract.ts";
 import {
   mayPost,
@@ -104,7 +105,7 @@ type SavedLine = {
   id: string;
   n: number;
   at: number;
-  line: Line;
+  line: ShownLine;
 };
 type Item = Message | SavedLine;
 
@@ -121,6 +122,10 @@ type Chat = {
   read: Map<string, number>;
   /** What each member did to it on their own list. */
   arranged: Map<string, Arranged>;
+  /** The id of the message pinned for everyone. */
+  pinned: string | null;
+  /** The id of the one it took the place of. */
+  replaced: string | null;
 };
 
 type Arranged = {
@@ -172,6 +177,8 @@ export type StandIn = {
     text: string;
     /** The event it shares. */
     event?: string;
+    /** The id of the message it answers. */
+    replyTo?: string;
   }): void;
   /**
    * Someone reacts, edits, deletes or removes, as if from a tab of theirs. Answers why
@@ -187,12 +194,17 @@ export type StandIn = {
   ): Refusal | null;
   /** Sends any event to a member's tabs, for what the stand-in doesn't do itself. */
   tell(memberId: string, event: MessagesEvent): void;
+  /** Someone pins a message, or unpins it with null. Answers why not when it's refused. */
+  pin(
+    memberId: string,
+    pin: { chatId: string; messageId: string | null },
+  ): Refusal | null;
   /** What HQ's calls have left it holding, for tests. */
   readonly held: {
     chat(id: string): ChatState | null;
     /** The id of the newest message in a chat that says exactly this now. */
     messageSaying(chatId: string, text: string): string | null;
-    /** The lines saved for a chat, in the order they came. */
+    /** The lines HQ sent for a chat, in the order they came. */
     lines(id: string): Line[];
     member(id: string): MemberState | null;
     readonly settings: ServiceSettings | null;
@@ -336,9 +348,10 @@ export function createStandIn({
     person: ChatPerson,
     messageId: string,
   ): MessageView["replyTo"] {
-    const quoted = chat.items.find((item) => item.id === messageId);
-    if (quoted?.kind !== "message" || !canSee(person, quoted))
-      return { state: "earlier", messageId };
+    if (!chat.items.some((item) => item.id === messageId))
+      return { state: "deleted", messageId };
+    const quoted = visible(chat, person).find((item) => item.id === messageId);
+    if (quoted?.kind !== "message") return { state: "earlier", messageId };
     if (quoted.removed) return { state: "removed", messageId };
     if (quoted.deleted) return { state: "deleted", messageId };
     if (hasBlocked(person.memberId, quoted.from))
@@ -356,6 +369,15 @@ export function createStandIn({
         eventId: quoted.sent.event ?? null,
       },
     };
+  }
+
+  /** The pinned message, only for someone in the chat who may read it. */
+  function pinnedFor(chat: Chat, person: ChatPerson): ChatView["pinned"] {
+    if (chat.pinned === null || !person.inChat) return null;
+    const quote = quoteOf(chat, person, chat.pinned);
+    return quote?.state === "shown" || quote?.state === "blocked"
+      ? quote
+      : null;
   }
 
   function itemView(chat: Chat, person: ChatPerson, item: Item): ChatItem {
@@ -472,7 +494,7 @@ export function createStandIn({
       },
       last: last ? itemView(chat, person, last) : null,
       movedAt: last?.at ?? person.periods.at(-1)?.from ?? 0,
-      pinned: null,
+      pinned: pinnedFor(chat, person),
     };
   }
 
@@ -607,6 +629,10 @@ export function createStandIn({
       }
       case "send":
         return send(tab, chat, person, command);
+      case "pin": {
+        const why = pin(chat, person, command.messageId, command.undo);
+        return why ? refuse(why) : { type: "done", requestId };
+      }
       case "react":
       case "edit":
       case "remove":
@@ -624,6 +650,34 @@ export function createStandIn({
       default:
         return refuse("bad-request");
     }
+  }
+
+  /** Pins a message for everyone, or none, or takes that back, or says why not. */
+  function pin(
+    chat: Chat,
+    person: ChatPerson,
+    messageId: string | null,
+    undo = false,
+  ): Refusal | null {
+    if (messageId !== null && !undo) {
+      const message = visible(chat, person).find((one) => one.id === messageId);
+      if (message?.kind !== "message" || isGone(message)) return "gone";
+    }
+    const why = whyNot(mayPerson(person), mayChat(chat), "pin");
+    if (why || (chat.pinned === messageId) !== undo) return why;
+    if (undo && messageId === null) return null;
+    [chat.pinned, chat.replaced] = undo
+      ? [chat.replaced, null]
+      : [messageId, messageId && chat.pinned];
+    if (chat.state.kind !== "direct") {
+      const key = crypto.randomUUID();
+      const at = now();
+      const what = messageId === null || undo ? "unpinned" : "pinned";
+      const line = { key, at, byMemberId: person.memberId, what } as const;
+      save(chat, { kind: "line", id: key, at, line });
+    }
+    for (const one of chat.state.people) if (one.inChat) tellChat(chat, one);
+    return null;
   }
 
   /** Changes a message, or says why not. */
@@ -688,6 +742,10 @@ export function createStandIn({
    * Only that changes the chat too: it may have been unread.
    */
   function tellChanged(chat: Chat, message: Message) {
+    if (isGone(message)) {
+      if (chat.pinned === message.id) chat.pinned = null;
+      if (chat.replaced === message.id) chat.replaced = null;
+    }
     for (const person of chat.state.people) {
       if (!canSee(person, message)) continue;
       if (!person.inChat && !isGone(message)) continue;
@@ -897,6 +955,13 @@ export function createStandIn({
       return refuse(
         whyNot(mayPerson(person), mayChat(chat), "write") ?? "not-allowed",
       );
+    if (
+      sent.replyTo &&
+      !visible(chat, person).some(
+        (item) => item.kind === "message" && item.id === sent.replyTo,
+      )
+    )
+      return refuse("gone");
     // Files are never here to send: nothing gave them an address.
     if (sent.files?.length) return refuse("bad-request");
     const mentions = sent.mentions?.filter(
@@ -1048,6 +1113,8 @@ export function createStandIn({
       items: [],
       read: new Map(),
       arranged: new Map(),
+      pinned: null,
+      replaced: null,
     };
     follow(chat, state);
     chats.set(id, chat);
@@ -1192,11 +1259,28 @@ export function createStandIn({
     "delete-member"(_body, id) {
       members.delete(id);
       for (const tab of tabsOf(id)) end(tab, now());
-      for (const chat of chats.values())
+      for (const chat of chats.values()) {
         chat.items = chat.items.filter(
           (item) => item.kind === "line" || item.from !== id,
         );
+        const isThere = (one: string | null) =>
+          chat.items.some((item) => item.id === one);
+        if (!isThere(chat.pinned)) chat.pinned = null;
+        if (!isThere(chat.replaced)) chat.replaced = null;
+      }
       return { done: true };
+    },
+    "archive-chats"({ chatIds }) {
+      for (const chat of chatIds.flatMap((id) => chats.get(id) ?? []))
+        for (const person of chat.state.people) {
+          const was = arrangedBy(chat, person.memberId);
+          if (person.leftHow === "left" || was.pinnedAt !== null) continue;
+          if (isArchived(chat, person)) continue;
+          const archivedN = chat.items.at(-1)?.n ?? 0;
+          chat.arranged.set(person.memberId, { ...was, archivedN });
+          tellChat(chat, person);
+        }
+      return { ok: true };
     },
     "delete-chat"(_body, id) {
       chats.delete(id);
@@ -1309,6 +1393,11 @@ export function createStandIn({
       const person = chat && personIn(chat, memberId);
       return person ? change(chat, person, command) : "not-found";
     },
+    pin(memberId, { chatId, messageId }) {
+      const chat = chats.get(chatId);
+      const person = chat && personIn(chat, memberId);
+      return person ? pin(chat, person, messageId) : "not-found";
+    },
     tell(memberId, event) {
       for (const tab of tabsOf(memberId)) tab.tell(event);
     },
@@ -1324,9 +1413,13 @@ export function createStandIn({
               item.sent.text === text,
           )?.id ?? null,
       lines: (id) =>
-        (chats.get(id)?.items ?? []).flatMap((item) =>
-          item.kind === "line" ? [item.line] : [],
-        ),
+        (chats.get(id)?.items ?? []).flatMap((item) => {
+          if (item.kind !== "line") return [];
+          const { line } = item;
+          return line.what === "pinned" || line.what === "unpinned"
+            ? []
+            : [line];
+        }),
       member: (id) => members.get(id) ?? null,
       get settings() {
         return settings;

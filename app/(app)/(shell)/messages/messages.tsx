@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { toast } from "sonner";
@@ -27,7 +28,7 @@ import { Sheets } from "./sheets";
 import { Nothing } from "./states";
 import { useDrag } from "./use-drag";
 import { useStartChat } from "./use-start-chat";
-import { MESSAGES, useView, type Addresses } from "./use-view";
+import { MESSAGES, useView, type Addresses, type Nav } from "./use-view";
 
 // The whole Messages page: the list, a chat and a chat's page. Phones show one
 // at a time, each sliding over the one before; wider screens show them side by
@@ -35,18 +36,44 @@ import { MESSAGES, useView, type Addresses } from "./use-view";
 
 const PARTS: readonly ScreenPart[] = builtParts;
 
-export function MessagesPage({
-  load,
-  timeZone,
-  parts = PARTS,
-  addresses = MESSAGES,
-}: {
+type ScreensProps = {
   /** Reaches the service; null when there's none. It never changes. */
   load: () => Promise<MessagesService | null>;
   timeZone: string;
   parts?: readonly ScreenPart[];
-  addresses?: Addresses;
-}) {
+};
+
+export function MessagesPage({
+  addresses = MESSAGES,
+  ...props
+}: ScreensProps & { addresses?: Addresses }) {
+  return (
+    <MessagesScreens {...props} nav={useView(addresses)}>
+      <NeedsJavaScriptNote>
+        Messages need JavaScript. Turn it on in your browser to read and send
+        them.
+      </NeedsJavaScriptNote>
+      <Panes />
+      <StartWith />
+    </MessagesScreens>
+  );
+}
+
+const always = () => true;
+
+/** What every screen of Messages reaches, on the page or in the small window. */
+export function MessagesScreens({
+  load,
+  timeZone,
+  parts = PARTS,
+  nav,
+  corner,
+  mayTakeFocus = always,
+  children,
+}: ScreensProps & {
+  nav: Nav;
+  children: ReactNode;
+} & Partial<Pick<Messages, "corner" | "mayTakeFocus">>) {
   const [model] = useState(() => createModel());
   const [service, setService] = useState<MessagesService | null>(null);
   const [people, setPeople] = useState<ReadonlyMap<string, Person> | null>(
@@ -58,7 +85,6 @@ export function MessagesPage({
   const [extra, setExtra] = useState<PartSheet | null>(null);
   /** What New message starts out looking for. */
   const [search, setSearch] = useState("");
-  const nav = useView(addresses);
   const { chatId } = nav.view;
 
   const readPeople = useCallback(async (from: MessagesService | null) => {
@@ -92,11 +118,14 @@ export function MessagesPage({
     return () => {
       here = false;
       for (const stop of stops) stop();
+      // The menu's count keeps the connection, which still has the chat open.
+      model.open(null);
       model.stop();
     };
   }, [load, model, parts, readPeople]);
 
-  useEffect(() => model.open(chatId), [model, chatId]);
+  // Also after `load` changes, which closes the open chat with its connection.
+  useEffect(() => model.open(chatId), [load, model, chatId]);
 
   const says = useMemo(
     () => (message: Parameters<Messages["says"]>[0]) => {
@@ -144,6 +173,8 @@ export function MessagesPage({
         : "Former member";
     },
     says,
+    corner,
+    mayTakeFocus,
     signedOut: ended === "signed-out",
   };
   // The app is on its way to the sign-in screen. Until it's there, nobody else
@@ -152,13 +183,8 @@ export function MessagesPage({
 
   return (
     <MessagesProvider value={messages}>
-      <NeedsJavaScriptNote>
-        Messages need JavaScript. Turn it on in your browser to read and send
-        them.
-      </NeedsJavaScriptNote>
-      <Panes />
+      {children}
       <Sheets extra={extra} />
-      {service && <StartWith />}
     </MessagesProvider>
   );
 }
@@ -170,7 +196,8 @@ export function MessagesPage({
  */
 function StartWith() {
   const memberId = useSearchParams().get("with");
-  const { nav, people, peopleFailed, findInNewMessage } = useMessages();
+  const { nav, service, people, peopleFailed, findInNewMessage } =
+    useMessages();
   const { start } = useStartChat();
   const done = useRef<string | null>(null);
   useEffect(() => {
@@ -180,7 +207,7 @@ function StartWith() {
       return;
     }
     if (done.current === memberId) return;
-    if (!people && !peopleFailed) return;
+    if (!service || (!people && !peopleFailed)) return;
     done.current = memberId;
     // This address isn't one to come back to.
     nav.go({ chatId: null, about: false }, { replace: true });

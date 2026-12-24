@@ -159,6 +159,7 @@ const uploadedBy =
     });
 
 const file = "10000000-0000-4000-8000-000000000004";
+const series = "50000000-0000-4000-8000-000000000001";
 const otherFile = "10000000-0000-4000-8000-000000000005";
 const files = (w: World) =>
   w.db.insert(w.tables.eventFiles).values([
@@ -501,6 +502,35 @@ export default {
     allowed: ["inGroup"],
     refused: ["plain", "inOtherGroup"],
     saysYes: (answer) => (answer as Response).status === 200,
+  },
+  "GET /events/series/[id]": {
+    who: "whoever has Messages and can see one of its dates",
+    given: async (w) => {
+      await w.db.insert(w.tables.eventSeries).values({
+        id: series,
+        repeat: { every: 1, unit: "week", ends: { after: 2 } },
+      });
+      await w.db
+        .update(w.tables.events)
+        .set({ seriesId: series })
+        .where(w.is(w.tables.events.id, w.events.forGroup));
+    },
+    input: () => ({ params: { id: series } }),
+    allowed: ["inGroup"],
+    refused: [
+      "plain",
+      "inOtherGroup",
+      {
+        as: "inGroup",
+        given: (w) =>
+          w.db
+            .insert(w.tables.featureSwitches)
+            .values({ name: "messages", state: "off" }),
+      },
+    ],
+    // It leads to the date, or to the calendar with none to show.
+    saysYes: (answer) =>
+      (answer as Response).headers.get("Location") !== "/events",
   },
   "/events/actions.freeTime": {
     who: "whoever edits a calendar, and Edit all calendars",

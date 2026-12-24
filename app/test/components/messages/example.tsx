@@ -28,6 +28,15 @@ type Happening =
       text: string;
       /** The event it shares. */
       event?: string;
+      /** The words of the message it answers. */
+      replyTo?: string;
+    }
+  /** Someone pins the message that says this, or unpins with none. */
+  | {
+      kind: "pin";
+      chat: ChatKey;
+      from: keyof typeof PEOPLE;
+      message?: string;
     }
   /** Hannah takes Alex out of a group she runs, or adds them back. */
   | { kind: "removed" | "added"; chat: ChatKey }
@@ -143,14 +152,21 @@ async function readAll(standIn: StandIn, chatIds: readonly string[]) {
   connection.close();
 }
 
+/** The id of the message in a chat that says exactly this now. */
+function saying(standIn: StandIn, chat: ChatKey, words: string): string {
+  const id = standIn.held.messageSaying(CHAT_IDS[chat], words);
+  if (!id) throw new Error(`Nothing in ${chat} says that.`);
+  return id;
+}
+
 function change(
   standIn: StandIn,
   it: Extract<Happening, { kind: "react" | "edit" | "delete" }>,
 ) {
-  const chatId = CHAT_IDS[it.chat];
-  const messageId = standIn.held.messageSaying(chatId, it.message);
-  if (!messageId) throw new Error(`Nothing in ${it.chat} says that.`);
-  const at = { chatId, messageId };
+  const at = {
+    chatId: CHAT_IDS[it.chat],
+    messageId: saying(standIn, it.chat, it.message),
+  };
   const why = standIn.change(
     PEOPLE[it.from].id,
     it.kind === "react"
@@ -193,8 +209,18 @@ function listen(standIn: StandIn, staged: Staged, hannahs: MessagesService) {
           from: PEOPLE[it.from].id,
           text: it.text,
           event: it.event,
+          replyTo: it.replyTo && saying(standIn, it.chat, it.replyTo),
         });
         break;
+      case "pin": {
+        const messageId = it.message
+          ? saying(standIn, it.chat, it.message)
+          : null;
+        const chatId = CHAT_IDS[it.chat];
+        const why = standIn.pin(PEOPLE[it.from].id, { chatId, messageId });
+        if (why) throw new Error(`The stand-in refused it: ${why}.`);
+        break;
+      }
       case "react":
       case "edit":
       case "delete":

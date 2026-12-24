@@ -56,6 +56,20 @@ export const goneMarks = (
       ]),
   );
 
+/** Unpins a message that's going, or keeps an undo from pinning it again. */
+export const unpin = (
+  sql: SqlStorage,
+  chatId: string,
+  messageId: string,
+): void =>
+  void sql.exec(
+    `UPDATE chats SET pinned_message = NULLIF(pinned_message, ?2),
+       replaced_pin = NULLIF(replaced_pin, ?2)
+     WHERE id = ?1 AND ?2 IN (pinned_message, replaced_pin)`,
+    chatId,
+    messageId,
+  );
+
 /**
  * Takes a message from every screen: deleted by whoever sent it, or removed by
  * someone else. Its words are erased once nobody can report it any more.
@@ -73,6 +87,7 @@ export function hideMessage(
     chatId,
     row.n,
   );
+  unpin(chapter.sql, chatId, row.id);
   chapter.sql.exec(
     `INSERT INTO gone_messages (chat_id, message_id, at, removed)
      VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,

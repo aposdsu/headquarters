@@ -236,6 +236,16 @@ export function lineSays(
       case "unpinned":
         return did("unpinned a message", "A message was unpinned");
       case "event": {
+        if (line.day) {
+          // Placeholder copy, not yet worded by the designer: one date of several.
+          return {
+            time: `The time changed for ${line.day}`,
+            place: `The place changed for ${line.day}`,
+            "time-and-place": `The time and place changed for ${line.day}`,
+            cancelled: `${line.day} was cancelled`,
+            "back-on": `${line.day} is back on`,
+          }[line.value];
+        }
         const [what, alone] = {
           time: ["changed the event's time", "The event's time changed"],
           place: ["changed the event's place", "The event's place changed"],
@@ -265,6 +275,10 @@ export const goneSays = (gone: "deleted" | "removed", mine: boolean) =>
       ? "You deleted this message."
       : "Message deleted";
 
+export const BLOCKED = "Message from someone you blocked";
+
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
 /** A message on one line. `says` is what the parts call one without words. */
 export function messageSays(
   message: MessageView,
@@ -272,8 +286,8 @@ export function messageSays(
 ): string {
   if (message.gone === "removed") return "Message removed";
   if (message.gone === "deleted") return "Message deleted";
-  if (message.hidden) return "Message from someone you blocked";
-  return says(message) ?? message.text.replace(/\s+/g, " ").trim();
+  if (message.hidden) return BLOCKED;
+  return says(message) ?? oneLine(message.text);
 }
 
 /** The second line of a chat's row: "Maya: The deposit is paid." */

@@ -23,12 +23,13 @@ import { Button } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { withUndo } from "@/components/ui/undo";
 import { ordinal } from "@/lib/leaderboard";
-import type { SharedEvent } from "@/lib/messages/shared-event";
+import { signedUpSays, type SharedEvent } from "@/lib/messages/shared-event";
 import type { MessageView } from "@/lib/messages/shapes";
 import { cn, within15s } from "@/lib/utils";
 import { ROOM_NOW } from "@/lib/waiting-words";
 import { cancelSignUp, signUp } from "../../events/actions";
-import { Bubble } from "../message";
+import { useJoinChat } from "../../events/use-join-chat";
+import { Bubble, WENT_TO } from "../message";
 import { refusalSays } from "./refusal";
 import { eventCards, type Known } from "./store";
 
@@ -69,7 +70,8 @@ export function EventInChat({
     <div
       ref={place}
       className={cn(
-        "flex max-w-full flex-col",
+        "flex max-w-full flex-col rounded-2xl",
+        known?.event && WENT_TO,
         mine ? "items-end" : "items-start",
       )}
     >
@@ -164,15 +166,36 @@ function Card({ event }: { event: NonNullable<Known["event"]> }) {
   );
 }
 
+const linked =
+  "relative font-semibold text-link before:absolute before:-inset-x-0.5 before:-inset-y-3 hover:underline";
+
+/** "Join chat", and once they're in it "Open chat". */
+function ToChat({
+  event,
+  chat,
+}: {
+  event: SharedEvent;
+  chat: NonNullable<SharedEvent["chat"]>;
+}) {
+  const { busy, join } = useJoinChat(event.id, () =>
+    eventCards.put({ ...event, chat: { ...chat, isIn: true } }),
+  );
+  return chat.isIn ? (
+    <Link href={`/messages/${chat.id}`} className={linked}>
+      Open chat
+    </Link>
+  ) : (
+    <button type="button" disabled={busy} onClick={join} className={linked}>
+      {busy ? "Joining…" : "Join chat"}
+    </button>
+  );
+}
+
 /** Where the member stands, at the bottom of the card. */
 function Stands({ event }: { event: SharedEvent }) {
   const { standing } = event;
   const link = (words: string) => (
-    <Link
-      href={`/events/${event.id}`}
-      prefetch={false}
-      className="relative font-semibold text-link before:absolute before:-inset-x-0.5 before:-inset-y-3 hover:underline"
-    >
+    <Link href={`/events/${event.id}`} prefetch={false} className={linked}>
       {words}
     </Link>
   );
@@ -214,7 +237,13 @@ function Stands({ event }: { event: SharedEvent }) {
             className="size-4.5 shrink-0 text-success-fg"
           />
           <span>{"You're signed up"}</span>
-          <span className="ml-auto">{link("View event")}</span>
+          <span className="ml-auto">
+            {event.chat ? (
+              <ToChat event={event} chat={event.chat} />
+            ) : (
+              link("View event")
+            )}
+          </span>
         </span>
       );
     case "locked":
@@ -262,9 +291,10 @@ function SignUp({ event }: { event: SharedEvent }) {
       ...event,
       spots: { ...event.spots, taken: event.spots.taken + 1 },
       standing: { is: "signed-up" },
+      chat: answer.data.chat ?? undefined,
     });
     toast.success(
-      "Signed up.",
+      signedUpSays(answer.data.chat?.isIn ?? false),
       withUndo(() => void undo()),
     );
   }

@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { may } from "../../lib/messages/may.ts";
 import { LIMITS } from "../../lib/messages/shapes.ts";
@@ -40,6 +40,7 @@ type Group = {
   people: (typeof chatMembers.$inferSelect)[];
   isAdmin: boolean;
 };
+type Kinds = (typeof chats.$inferSelect)["kind"][];
 
 /**
  * The group, with its people held still until this is saved. One the member
@@ -49,6 +50,7 @@ async function theirGroup(
   tx: Database,
   id: string,
   actor: string,
+  kinds: Kinds = ["group"],
 ): Promise<Group> {
   await lockPeople(tx);
   await tx
@@ -56,18 +58,19 @@ async function theirGroup(
     .from(chats)
     .where(eq(chats.id, id))
     .for("update");
-  return readGroup(tx, id, actor);
+  return readGroup(tx, id, actor, kinds);
 }
 
 async function readGroup(
   db: Database,
   id: string,
   actor: string,
+  kinds: Kinds = ["group"],
 ): Promise<Group> {
   const [chat] = await db
     .select()
     .from(chats)
-    .where(and(eq(chats.id, id), eq(chats.kind, "group")));
+    .where(and(eq(chats.id, id), inArray(chats.kind, kinds)));
   const people = await db
     .select()
     .from(chatMembers)
@@ -149,7 +152,8 @@ export const nextGroupAdmin = defineRead({
 /**
  * Leaves a group. When its last group admin does, whoever has been in it
  * longest becomes one. Two groups can end up with the same people this way,
- * and both stay.
+ * and both stay. An event's chat can be left too: the sign-up stays, and they
+ * can join it again.
  */
 export const leave = defineAction({
   name: "messages.leave",
@@ -157,7 +161,7 @@ export const leave = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
-    await theirGroup(tx, input.chatId, actor.memberId);
+    await theirGroup(tx, input.chatId, actor.memberId, ["group", "event"]);
     await chatPeople(tx, input.chatId, {
       remove: { memberIds: [actor.memberId], how: "left" },
       by: actor.memberId,

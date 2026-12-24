@@ -70,7 +70,7 @@ export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
 }
 
 function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
-  const { model, nav, timeZone } = useMessages();
+  const { model, nav, timeZone, mayTakeFocus } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const { chatId } = chat;
@@ -137,8 +137,9 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   useEffect(() => {
     // On a phone or tablet the keyboard would cover the chat.
-    if (open && !touch()) field.current?.focus({ preventScroll: true });
-  }, [open]);
+    if (open && !touch() && mayTakeFocus())
+      field.current?.focus({ preventScroll: true });
+  }, [open, mayTakeFocus]);
 
   function run(command: (typeof commands)[number], rest = "") {
     setText("");

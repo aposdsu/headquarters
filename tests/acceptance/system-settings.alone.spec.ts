@@ -55,8 +55,12 @@ const quality = (page: Page) => field(page, /^Quality/);
 const longestSide = (page: Page) => field(page, /^Longest side/);
 const images = (page: Page) => field(page, /^Images/);
 const documents = (page: Page) => field(page, /^Documents/);
+// The settings menu has a "Messages" link too, ahead of the page's own.
 const row = (page: Page, meter: string) =>
-  page.getByRole("main").getByRole("link", { name: new RegExp(`^${meter}`) });
+  page
+    .getByRole("main")
+    .getByRole("link", { name: new RegExp(`^${meter}`) })
+    .last();
 
 /** Screenshot and axe for a page reached by a click as much as by its address. */
 async function proven(page: Page, testInfo: TestInfo, name: string) {

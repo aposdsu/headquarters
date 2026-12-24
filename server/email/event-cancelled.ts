@@ -29,6 +29,8 @@ export function eventCancelledKey(eventIds: string[]): string {
 
 const Payload = z.object({ eventIds: z.array(z.uuid()).min(1) });
 
+export const readEventCancelled = (payload: unknown) => Payload.parse(payload);
+
 type Cancelled = {
   id: string;
   title: string;
@@ -118,7 +120,7 @@ export function eventCancelledEmail(input: {
  */
 export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
   return async ({ payload, step, db, lastTry }) => {
-    const { eventIds } = Payload.parse(payload);
+    const { eventIds } = readEventCancelled(payload);
     const jobKey = eventCancelledKey(eventIds);
     const { timeZone } = await getChapterSettings(db);
     const dates = await cancelledDates(db, eventIds);

@@ -25,6 +25,11 @@ export interface Chapter {
    * stays when the command then fails, so do it last.
    */
   update(connection: WebSocket, changes: Partial<Attached>): void;
+  /**
+   * Whether a member has any of the day's looks left. Past them, what working
+   * out who's online and who has read would cost isn't spent on them.
+   */
+  mayLook(memberId: string): boolean;
   /** Closes a connection, after everything sent to it before. */
   close(connection: WebSocket, code: number): void;
   /**
@@ -36,6 +41,8 @@ export interface Chapter {
   later(at: number, kind: string, what: string): void;
   /** Makes one of the signed calls HQ answers. Throws when it isn't answered well. */
   askHq<N extends CallName>(name: N, body: CallBody<N>): Promise<CallAnswer<N>>;
+  /** Sends to one connection. */
+  send(to: WebSocket, event: MessagesEvent): void;
   /** Sends to every connection of one member. */
   tell(memberId: string, event: MessagesEvent): void;
   /**

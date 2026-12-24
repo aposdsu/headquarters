@@ -6,7 +6,7 @@ import { useEffect, useRef, type RefObject } from "react";
 // away, and from anywhere else, to the left, it shows every message's time.
 
 /** This close to the left edge, a swipe goes back. */
-const EDGE = 26;
+export const EDGE = 26;
 /** The room the times need. */
 const TIMES = 76;
 

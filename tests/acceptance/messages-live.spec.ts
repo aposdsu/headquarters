@@ -1259,6 +1259,10 @@ test("Confirm Message on a profile does the same thing each time it's pressed", 
   const [alice, bob] = [await liveMember(), await liveMember()];
   const { page } = await browserFor(browser, testInfo, alice);
   const profile = `/members/${bob.id}`;
+  // At 1024px and up, Message opens the small window instead of the page.
+  if (!isPhone(page)) {
+    await page.setViewportSize({ width: 1000, height: 800 });
+  }
   await page.goto(profile);
   const main = page.getByRole("main");
   const message = main

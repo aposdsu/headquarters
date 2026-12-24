@@ -24,6 +24,7 @@ import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
 import { Refused, type Chapter } from "./part.ts";
 import { letIn } from "./parts/access.ts";
+import { gone } from "./presence.ts";
 import * as registry from "./registry.ts";
 import { isClosed } from "./restoring.ts";
 import { runSteps } from "./steps.ts";
@@ -113,7 +114,7 @@ export class ChapterMessages extends DurableObject<Env> {
     // One that was closed can go on sending until it answers.
     if (!isOpen(connection)) return;
     if (!this.limits.mayGoOn(connection, this.mostAMinute)) {
-      this.limits.leaving(connection);
+      this.leaving(connection);
       this.connections.close(connection, CLOSED.tooFast);
       return;
     }
@@ -123,7 +124,12 @@ export class ChapterMessages extends DurableObject<Env> {
   }
 
   webSocketClose(connection: WebSocket): void {
-    if (this.pausedUntil === null) this.limits.leaving(connection);
+    if (this.pausedUntil === null) this.leaving(connection);
+  }
+
+  /** One that breaks is as good as closed. It can be told of both. */
+  webSocketError(connection: WebSocket): void {
+    this.webSocketClose(connection);
   }
 
   /** Until when messages are paused, or null. */
@@ -188,6 +194,20 @@ export class ChapterMessages extends DurableObject<Env> {
     this.pausedUntil = null;
     await this.due.recover();
     return null;
+  }
+
+  /** What a connection leaves behind when it closes. */
+  private leaving(connection: WebSocket): void {
+    this.limits.leaving(connection);
+    try {
+      gone(
+        this.chapter((act) => act()),
+        connection,
+      );
+    } catch (error) {
+      // Their dot stays until those tabs are next told who's online.
+      logFailure("tell that a connection closed", error);
+    }
   }
 
   /** Tells every tab that messages are paused, and closes it. */
@@ -275,7 +295,7 @@ export class ChapterMessages extends DurableObject<Env> {
       then(() => this.connections.send(to, event));
     const close = (connection: WebSocket, code: number) =>
       then(() => {
-        this.limits.leaving(connection);
+        this.leaving(connection);
         this.connections.close(connection, code);
       });
     const chapter: Chapter = {
@@ -283,7 +303,9 @@ export class ChapterMessages extends DurableObject<Env> {
       connections: this.connections,
       update: (connection, changes) =>
         this.connections.update(connection, changes),
+      mayLook: (memberId) => this.limits.mayLook(memberId),
       close,
+      send,
       end: (memberId, endedAt) => {
         for (const one of this.connections.of(memberId)) {
           const { signedInAt } = this.connections.attached(one);
