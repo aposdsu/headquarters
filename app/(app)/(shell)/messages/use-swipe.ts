@@ -118,11 +118,11 @@ export function useSwipe(
     };
     const end = (e: PointerEvent) => {
       clearTimeout(holding);
-      if (quietUntil === Infinity) quietUntil = Date.now() + CLICK_MS;
+      if (quietUntil === Infinity) quietUntil = performance.now() + CLICK_MS;
       if (!from || e.pointerId !== from.id) return;
       from = null;
       if (!moving) return;
-      quietUntil = Date.now() + CLICK_MS;
+      quietUntil = performance.now() + CLICK_MS;
       front.style.removeProperty("transition");
       const lifted = e.type === "pointerup";
       const does = lifted && far ? behind().atOnce : undefined;
@@ -139,7 +139,7 @@ export function useSwipe(
       } else close();
     };
     const click = (e: MouseEvent) => {
-      if (Date.now() < quietUntil) {
+      if (performance.now() < quietUntil) {
         quietUntil = 0;
         e.preventDefault();
         e.stopPropagation();
