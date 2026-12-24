@@ -13,6 +13,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 import { fieldClass, fieldTap } from "@/components/ui/field";
@@ -87,6 +88,7 @@ export function Picker({ onChoose, onFailed, children }: PickerProps) {
       columns={columns}
       skinTone={tone}
       onEmojiSelect={({ emoji }) => onChoose(emoji)}
+      onPointerMove={noteMouse}
       className="flex min-h-0 flex-col"
     >
       <div className="mb-2 flex items-center gap-1">
@@ -189,6 +191,20 @@ function Row(props: EmojiPickerListRowProps) {
   return <div {...props} aria-rowindex={fromOne(props["aria-rowindex"])} />;
 }
 
+/** Where the mouse last moved to. */
+let mouse: { x: number; y: number } | null = null;
+const noteMouse = ({ screenX: x, screenY: y }: PointerEvent) => {
+  mouse = { x, y };
+};
+/**
+ * Whether the mouse went over an emoji, and not the emoji under the mouse. As
+ * the arrow keys scroll the list, one that lies still would take their place.
+ */
+function hasMoved(e: PointerEvent) {
+  if (!mouse) noteMouse(e);
+  return mouse?.x !== e.screenX || mouse.y !== e.screenY;
+}
+
 function Emoji({ emoji, ...props }: EmojiPickerListEmojiProps) {
   const button = useRef<HTMLButtonElement>(null);
   // The picker finds the row to scroll to by the number it gave it.
@@ -203,6 +219,8 @@ function Emoji({ emoji, ...props }: EmojiPickerListEmojiProps) {
       {...props}
       role="gridcell"
       ref={button}
+      onPointerEnter={(e) => hasMoved(e) && props.onPointerEnter?.(e)}
+      onPointerLeave={(e) => hasMoved(e) && props.onPointerLeave?.(e)}
       aria-colindex={fromOne(props["aria-colindex"])}
       // Clear of the kind's name, which stays at the top.
       className="flex h-11 w-[calc(100%/var(--frimousse-list-columns))] shrink-0 scroll-mt-8 items-center justify-center rounded-[0.5rem] text-[1.625rem] leading-none hover:bg-control-hover data-active:bg-control-hover"
