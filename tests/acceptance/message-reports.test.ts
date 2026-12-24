@@ -35,6 +35,7 @@ import {
   accounts,
   admins,
   auditLog,
+  chatMembers,
   chats,
   featureSwitchAudience,
   featureSwitches,
@@ -1252,6 +1253,45 @@ describe("How long a report stays", () => {
     }
 
     expect((await w.reports()).map((r) => r.id)).toEqual([young]);
+  });
+
+  it("Confirm deleting a finished chat keeps a report about one of its messages, with its copy and no chat", async () => {
+    const w = await world();
+    const ana = await w.person("Ana");
+    const ben = await w.person("Ben");
+    const cal = await w.person("Cal");
+    const chatId = await w.start(ana, [ben, cal], "Made Up Group");
+    const messageId = await w.say(ben, chatId, "Something unkind");
+    const reportId = await w.reported(ana, chatId, messageId);
+    await w.deliver();
+    const before = (await w.rowOf(reportId))!;
+    expect(before.chatId).toBe(chatId);
+    // Everyone left over 12 months ago, so nobody needs the chat.
+    const at = new Date(now().getTime() - 397 * 24 * 60 * MINUTE);
+    await w.db
+      .update(chatMembers)
+      .set({ leftAt: at, leftHow: "left" })
+      .where(eq(chatMembers.chatId, chatId));
+    await w.db.update(chats).set({ emptiedAt: at }).where(eq(chats.id, chatId));
+
+    const qstash = { publish: async () => {}, verify: async () => true };
+    for (const task of dailyTasks) {
+      // Other features' daily work isn't set up here and may fail.
+      await task({ db: w.db, qstash }).catch(() => {});
+    }
+    await settled();
+    // The check, then the deletion it queues.
+    await processOutbox(w.db, handlers);
+    await w.deliver();
+
+    expect(await w.db.select().from(chats).where(eq(chats.id, chatId))).toEqual(
+      [],
+    );
+    expect(w.service.held.chat(chatId)).toBeNull();
+    const after = await w.rowOf(reportId);
+    expect(after).toBeDefined();
+    expect(after!.messages).toEqual(before.messages);
+    expect(after!.chatId).toBeNull();
   });
 
   it("Confirm deleting the account of the person reported or of the reporter keeps the report and its copy", async () => {

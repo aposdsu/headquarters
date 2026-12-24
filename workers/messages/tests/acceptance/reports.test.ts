@@ -263,6 +263,34 @@ describe("The copy of a reported message", () => {
     );
   });
 
+  it("Confirm someone who is out of a chat reports a message as it was worded when they left, with no later edit in the copy", async () => {
+    startClock();
+    const { chatId, a } = await threeInAGroup();
+    const message = await say(a, chatId, "First wording");
+    tick();
+    const editBefore = Date.now();
+    await done(a, editTo(chatId, message.id, "Second wording"));
+    tick();
+    await stays(chatId, [{ from: 1_000, until: Date.now() }], "left");
+    tick();
+    const editAfter = Date.now();
+    await done(a, editTo(chatId, message.id, "Third wording"));
+
+    const first = { text: "First wording", until: editBefore };
+    expect(await report(chatId, message.id, me)).toEqual(
+      found(copied(message, ana, { text: "Second wording", earlier: [first] })),
+    );
+    // Someone still in the chat reports it as it is now.
+    expect(await report(chatId, message.id, ben)).toEqual(
+      found(
+        copied(message, ana, {
+          text: "Third wording",
+          earlier: [first, { text: "Second wording", until: editAfter }],
+        }),
+      ),
+    );
+  });
+
   it("Confirm the copy includes messages from someone the reporter blocked", async () => {
     startClock();
     const chatId = await newChat(

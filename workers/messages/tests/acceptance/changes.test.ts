@@ -505,6 +505,76 @@ describe("Deleting", () => {
     await settled(after);
     toldDeleted(after, message);
   });
+
+  it("Confirm someone who is out of a chat sees each message as it was worded when they left, however they load it", async () => {
+    startClock();
+    const [ana, ben, gone] = four();
+    const chatId = await newChat([ana, ben, gone]);
+    const a = await connect(ana);
+    const untouched = await say(a, chatId, "Worded this way when they left");
+    const message = await say(a, chatId, "First wording");
+    tick();
+    await done(a, editTo(chatId, message.id, "Second wording"));
+    tick();
+    const lastEditBefore = Date.now();
+    await done(a, editTo(chatId, message.id, "Third wording"));
+    tick();
+    const left = Date.now();
+    const goneSeat = seat(gone, {
+      inChat: false,
+      leftHow: "removed",
+      periods: [{ from: 1_000, until: left }],
+    });
+    await putChat(
+      chatId,
+      chatOf([seat(ana), seat(ben), goneSeat], { version: 2 }),
+    );
+    tick();
+    const editedAfter = Date.now();
+    await done(a, editTo(chatId, untouched.id, "Reworded after they went"));
+    await done(a, editTo(chatId, message.id, "Fourth wording"));
+
+    const after = await connect(gone);
+    const asLeft = { text: "Third wording", editedAt: lastEditBefore };
+    expect(await shownIn(after, chatId, message.id)).toMatchObject(asLeft);
+    const unchanged = await shownIn(after, chatId, untouched.id);
+    expect(unchanged).toMatchObject({ text: untouched.text, editedAt: null });
+    expect((await list(after)).chats[0].last).toMatchObject({
+      id: message.id,
+      ...asLeft,
+    });
+
+    // Someone still in it sees the current words.
+    const b = await connect(ben);
+    expect(await shownIn(b, chatId, message.id)).toMatchObject({
+      text: "Fourth wording",
+      editedAt: editedAfter,
+    });
+    expect((await list(b)).chats[0].last).toMatchObject({
+      text: "Fourth wording",
+    });
+
+    // And so does the one who left, once they're back in.
+    tick();
+    const backSeat = seat(gone, {
+      periods: [
+        { from: 1_000, until: left },
+        { from: Date.now(), until: null },
+      ],
+    });
+    await putChat(
+      chatId,
+      chatOf([seat(ana), seat(ben), backSeat], { version: 3 }),
+    );
+    const back = await connect(gone);
+    expect(await shownIn(back, chatId, message.id)).toMatchObject({
+      text: "Fourth wording",
+      editedAt: editedAfter,
+    });
+    expect(await shownIn(back, chatId, untouched.id)).toMatchObject({
+      text: "Reworded after they went",
+    });
+  });
 });
 
 describe("A message sent again", () => {
