@@ -60,14 +60,16 @@ There's no bill on the free plan. **What a member notices at a daily limit:** by
 
 **HQ:** the daily sweep asks how much of the free plan the day before used, saves the answer, and the System page and the usage alert read what was saved. Nothing is asked when a page opens.
 
-`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, five requests, one for each number. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
+`POST https://api.cloudflare.com/client/v4/graphql` with `Authorization: Bearer <CLOUDFLARE_ANALYTICS_TOKEN>` and a JSON body of `query` and `variables` [W18]. Once a day, three requests, one for each number it asks for. We wait 10 seconds. The account is `R2_ACCOUNT_ID`, and the numbers are the whole account's, previews included, as the limits are.
 
 | Number | Data set | Field | Source |
 |---|---|---|---|
 | Requests | `durableObjectsInvocationsAdaptiveGroups` | `sum.requests` | [W19] |
-| Stored | `durableObjectsStorageGroups` | `max.storedBytes` | [W19] |
 | Rows written, rows read | `durableObjectsPeriodicGroups` | `sum.rowsWritten`, `sum.rowsRead` | The data set is in [W19]. **Unknown:** the field names, and whether they're in this set |
-| Run time | `durableObjectsPeriodicGroups` | `sum.duration` | The same, and **unknown** whether it's in GB-seconds |
+| Run time | Not asked for | | **Unknown:** its field, and its unit |
+| Stored | Not asked for | | `durableObjectsStorageGroups` with `max.storedBytes` is in [W19]. **Unknown:** how its rows add up to what the limit counts |
+
+**HQ:** run time and stored are treated as not read until Cloudflare's schema has been checked: the System page says it couldn't read them, and they never alert.
 
 - **What comes back:** `data.viewer.accounts[0].<data set>`, a list of rows, and `errors`, which is `null` when all is well [W18].
 - **An error can come with a 200** [W20]. An unknown field is a 400 for the whole query [W20], so each number is asked for alone: a wrong name loses only its own.
@@ -83,7 +85,7 @@ The sender's tab sends the same message again with the same ID, and gets the fir
 
 ## Unknown
 
-- The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its largest value is the account's or one class's. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then those numbers may read "Couldn't read".
+- The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
 - The exact error at a daily limit. *Find out:* the same test.
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.

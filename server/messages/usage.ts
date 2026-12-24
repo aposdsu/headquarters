@@ -26,36 +26,27 @@ export type MessageLimit = keyof typeof MESSAGE_LIMITS;
 const NAMES = Object.keys(MESSAGE_LIMITS) as MessageLimit[];
 
 // Each number is asked for by itself: Cloudflare refuses a whole query for one
-// field it doesn't know, and its documentation names only `requests` and
-// `storedBytes`. The other names are a guess until its own schema is read.
-const FIELDS: Record<
-  MessageLimit,
-  { dataset: string; of: "sum" | "max"; field: string }
+// field it doesn't know, and its documentation names only `requests` among
+// these. The rows' names are a guess until its own schema is read.
+//
+// Run time and stored aren't asked for, so they read as not read and never
+// alert: the run time's unit is unknown, and storage comes as several rows that
+// may need adding up, not taking the largest. Asking Cloudflare's GraphQL API
+// for its schema, with the token, settles both.
+const FIELDS: Partial<
+  Record<MessageLimit, { dataset: string; field: string }>
 > = {
   requests: {
     dataset: "durableObjectsInvocationsAdaptiveGroups",
-    of: "sum",
     field: "requests",
   },
   rowsWritten: {
     dataset: "durableObjectsPeriodicGroups",
-    of: "sum",
     field: "rowsWritten",
   },
   rowsRead: {
     dataset: "durableObjectsPeriodicGroups",
-    of: "sum",
     field: "rowsRead",
-  },
-  runTime: {
-    dataset: "durableObjectsPeriodicGroups",
-    of: "sum",
-    field: "duration",
-  },
-  stored: {
-    dataset: "durableObjectsStorageGroups",
-    of: "max",
-    field: "storedBytes",
   },
 };
 
@@ -93,14 +84,16 @@ type Env = Record<string, string | undefined>;
 
 const utcDay = (at: Date) => at.toISOString().slice(0, 10);
 
-/** One number for one day, or null when Cloudflare has no rows about it. */
+/** One number for one day, or null when it isn't asked for or there are no rows. */
 async function readOne(
   name: MessageLimit,
   day: string,
   { account, token }: { account: string; token: string },
   fetchImpl: typeof fetch,
 ): Promise<number | null> {
-  const { dataset, of, field } = FIELDS[name];
+  const asked = FIELDS[name];
+  if (!asked) return null;
+  const { dataset, field } = asked;
   const response = await fetchImpl(ENDPOINT, {
     method: "POST",
     headers: {
@@ -109,7 +102,7 @@ async function readOne(
       Accept: "application/json",
     },
     body: JSON.stringify({
-      query: `query ($account: String!) { viewer { accounts(filter: {accountTag: $account}) { ${dataset}(filter: {date_geq: "${day}", date_leq: "${day}"}, limit: 1000) { ${of} { ${field} } } } } }`,
+      query: `query ($account: String!) { viewer { accounts(filter: {accountTag: $account}) { ${dataset}(filter: {date_geq: "${day}", date_leq: "${day}"}, limit: 1000) { sum { ${field} } } } } }`,
       variables: { account },
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -124,14 +117,12 @@ async function readOne(
   const values = z
     .array(
       z
-        .object({ [of]: z.object({ [field]: z.number().nonnegative() }) })
-        .transform((row) => row[of]![field]!),
+        .object({ sum: z.object({ [field]: z.number().nonnegative() }) })
+        .transform((row) => row.sum[field]!),
     )
     .parse(answer.data.data.viewer.accounts[0]![dataset]);
   if (values.length === 0) return null;
-  return of === "max"
-    ? Math.max(...values)
-    : values.reduce((total, value) => total + value, 0);
+  return values.reduce((total, value) => total + value, 0);
 }
 
 async function readSaved(db: Database) {
@@ -139,7 +130,13 @@ async function readSaved(db: Database) {
     .select({ value: chapterSettings.value })
     .from(chapterSettings)
     .where(eq(chapterSettings.name, NAME));
-  return row ? Saved.parse(JSON.parse(row.value)) : null;
+  if (!row) return null;
+  // A row that can't be read counts as none, so the next reading replaces it.
+  try {
+    return Saved.safeParse(JSON.parse(row.value)).data ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -154,12 +151,19 @@ export function checkMessageUsage(deps: {
 }): DailyTask {
   return async ({ db }) => {
     const env = deps.env ?? process.env;
-    const { CLOUDFLARE_ANALYTICS_TOKEN: token, R2_ACCOUNT_ID: account } = env;
+    const { R2_ACCOUNT_ID: account } = env;
+    const token = env.CLOUDFLARE_ANALYTICS_TOKEN?.trim();
     if (!token || !(await isOnForAnyone(db, "messages"))) return;
     const day = utcDay(subDays(now(), 1));
     const answers = await Promise.allSettled(
       NAMES.map(async (name) => {
         if (!account) throw new Error("R2_ACCOUNT_ID isn't set.");
+        // fetch quotes a header it can't send in its error, which is reported.
+        if (/[^!-~]/.test(token)) {
+          throw new Error(
+            "CLOUDFLARE_ANALYTICS_TOKEN can't be used: it holds a space, a line break or another character no token has. Set it again.",
+          );
+        }
         return readOne(name, day, { account, token }, deps.fetch ?? fetch);
       }),
     );
@@ -172,7 +176,7 @@ export function checkMessageUsage(deps: {
     // No rows at all is a day nobody used Messages, unless there were
     // requests: then something is missing, and 0 would hide it.
     for (const [i, name] of NAMES.entries()) {
-      if (name === "stored" || answers[i]!.status === "rejected") continue;
+      if (!FIELDS[name] || answers[i]!.status === "rejected") continue;
       if (name === "requests" || used.requests === 0) used[name] ??= 0;
     }
     // A sweep that runs again keeps what the first one could read.
