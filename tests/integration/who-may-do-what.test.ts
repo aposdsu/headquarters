@@ -92,6 +92,13 @@ vi.mock("@/server/auth.ts", async (original) => {
     getAuth: () => betterAuth(real.authOptions(asking.db as Database)),
   };
 });
+vi.mock("@/server/system-auth.ts", async (original) => {
+  const real = await original<typeof import("@/server/system-auth.ts")>();
+  return {
+    ...real,
+    getSystemAuth: () => real.createSystemAuth(asking.db as Database),
+  };
+});
 vi.mock("@/server/jobs/qstash.ts", async (original) => {
   const { createFakeQstash } = await import("../acceptance/fake-qstash.ts");
   const qstash = createFakeQstash();
