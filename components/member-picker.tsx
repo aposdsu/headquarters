@@ -833,7 +833,7 @@ export function PickOne({
               size="icon"
               aria-label={`Clear ${chosen.called ?? chosen.name}`}
               onClick={() => onChange(null)}
-              className="size-8 lg:size-6"
+              className="size-8 md:size-8 lg:size-6"
             >
               <X aria-hidden className="text-fg-muted" />
             </Button>

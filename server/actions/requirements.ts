@@ -237,14 +237,18 @@ async function lockCurrent(tx: Database, id: string, termId: string) {
   return row;
 }
 
-const audit = (summary: string) => (_input: unknown, r: Saved) => ({
-  summary,
-  recordType: "requirement",
-  recordId: r.id,
-  recordName: r.name,
-});
+const audit = (summary: string) => (_input: unknown, r: Saved) =>
+  r.repeat
+    ? null
+    : {
+        summary,
+        recordType: "requirement",
+        recordId: r.id,
+        recordName: r.name,
+      };
 
-type Saved = { id: string; name: string };
+/** `repeat` when the first try had made it already. */
+type Saved = { id: string; name: string; repeat?: true };
 
 /**
  * Makes a requirement for the current term. The form sends a new id each
@@ -263,6 +267,7 @@ export const createRequirement = defineAction({
     .transform(withCap),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }): Promise<Saved> => {
     const termId = await termNow(tx);
     if (input.id) {
@@ -270,7 +275,7 @@ export const createRequirement = defineAction({
         .select({ id: requirements.id, name: requirements.name })
         .from(requirements)
         .where(eq(requirements.id, input.id));
-      if (made) return made;
+      if (made) return { ...made, repeat: true };
     }
     // Its calendar takes its name, and no two calendars share one.
     await checkCalendarNameFree(tx, input.name);

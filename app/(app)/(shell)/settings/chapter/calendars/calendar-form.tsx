@@ -4,6 +4,7 @@ import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
 import {
+  startTransition,
   useEffect,
   useRef,
   useState,
@@ -11,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { startsAfresh } from "@/components/starts-afresh";
+import { startsAfresh, useStartOver } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { ColorField } from "@/components/color-field";
 import { MemberPicker } from "@/components/member-picker";
@@ -29,6 +30,7 @@ import { CHANGED_MEANWHILE } from "@/lib/event-changes";
 import { includedWith, typeLine } from "@/lib/included-types";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { plural } from "../../../groups/parts";
 import {
@@ -140,6 +142,7 @@ function OpenCalendarForm({
   footer?: ReactNode;
 }) {
   const router = useRouter();
+  const startOver = useStartOver();
   const [id] = useState(() => calendar?.id ?? crypto.randomUUID());
   const [name, setName] = useState(
     calendar?.name ?? subscribed?.googleName ?? "",
@@ -300,12 +303,23 @@ function OpenCalendarForm({
       if (result.ok) {
         leaving.saved();
         if (create) {
-          toast.success(
-            subscribed
-              ? "Calendar added. Its events are on Events now."
-              : "Calendar created. Organisers can put events on it now.",
-          );
-          router.push(LIST);
+          if (
+            !saidKeptFirst(result, {
+              label: "Edit",
+              onClick: () =>
+                router.push(`${LIST}/${subscribed ? "subscribed/" : ""}${id}`),
+            })
+          ) {
+            toast.success(
+              subscribed
+                ? "Calendar added. Its events are on Events now."
+                : "Calendar created. Organisers can put events on it now.",
+            );
+          }
+          startTransition(() => {
+            startOver();
+            router.push(LIST);
+          });
         } else {
           setBase((b) => b && { ...b, ...changes });
           toast.success("Saved.");

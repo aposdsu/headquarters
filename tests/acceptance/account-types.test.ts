@@ -332,7 +332,7 @@ describe("Creating account types", () => {
     expect(await w.names()).toEqual(["Zeta", "Alpha", "Mid"]);
   });
 
-  it("Confirm sending the same id twice makes one type", async () => {
+  it("Confirm sending the same id twice makes one type, logged once", async () => {
     const w = await world();
     const input = { id: UNKNOWN_ID, name: "Active", pluralName: "Actives" };
     const first = await w.actions.createAccountType(w.db, w.actor, input);
@@ -340,6 +340,10 @@ describe("Creating account types", () => {
     expect(first.data.id).toBe(UNKNOWN_ID);
     await w.actions.createAccountType(w.db, w.actor, input);
     expect(await w.names()).toEqual(["Active"]);
+    const logged = (await w.auditRows()).filter(
+      (row) => row.recordId === UNKNOWN_ID,
+    );
+    expect(logged).toHaveLength(1);
   });
 
   it("Confirm the names are trimmed and must be 1 to 40 characters", async () => {

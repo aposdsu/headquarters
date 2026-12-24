@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { keySaved } from "@/lib/kept-rows";
 import { moneyText, readMoney } from "@/lib/money";
 import { renderSquare, startCrop } from "@/lib/photo-crop";
@@ -265,7 +266,14 @@ function Form({
       );
       if (result.ok) {
         setChanged(false);
-        toast.success(saved ? "Saved." : "Item created.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`/store/${id}/edit`),
+          })
+        ) {
+          toast.success(saved ? "Saved." : "Item created.");
+        }
         startTransition(() => {
           if (saved) setSaving(false);
           else created();

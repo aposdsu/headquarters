@@ -146,7 +146,7 @@ export function ShareCalendar({
           size="icon"
           aria-label={`Share ${calendar.name} calendar`}
           onClick={() => change(true)}
-          className="size-8"
+          className="size-8 md:size-8"
         >
           <Share aria-hidden />
         </Button>
