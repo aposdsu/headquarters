@@ -32,7 +32,10 @@ export type Moment =
   | LimitMoment
   | "older-failed"
   | "older-slow"
-  | "report-fails";
+  | "report-fails"
+  | "search-limit"
+  | "search-failed"
+  | "search-slow";
 
 export type Staged = Connection & {
   /** Lets go of everything that was waiting for an answer. */
@@ -114,6 +117,10 @@ export function stage(
         return type === "older" ? "refuse" : null;
       case "older-slow":
         return type === "older" ? "hold" : null;
+      case "search-failed":
+        return type === "search" ? "refuse" : null;
+      case "search-slow":
+        return type === "search" ? "hold" : null;
       default:
         return null;
     }
@@ -130,6 +137,18 @@ export function stage(
         const until = moment === "too-fast" ? undefined : nextDay();
         setTimeout(() =>
           tell({ type: "refused", requestId, why: moment, until }),
+        );
+        return "sent";
+      }
+      if (moment === "search-limit" && command.type === "search") {
+        const { requestId } = command;
+        setTimeout(() =>
+          tell({
+            type: "refused",
+            requestId,
+            why: "search-day-limit",
+            until: nextDay(),
+          }),
         );
         return "sent";
       }

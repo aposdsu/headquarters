@@ -19,7 +19,7 @@ import {
   type SignIn,
 } from "../../../lib/messages/sign.ts";
 import { Connections, isOpen } from "./connections.ts";
-import { rowsWritten, watched } from "./counting.ts";
+import { rowsWritten, watched, type Cursor } from "./counting.ts";
 import { isDailyLimit } from "./daily-limit.ts";
 import { Due } from "./due.ts";
 import { askHq } from "./hq.ts";
@@ -349,7 +349,7 @@ export class ChapterMessages extends DurableObject<Env> {
           ? newFilesIn(this.ctx.storage.sql, memberId, command)
           : 0;
       this.limits.check(memberId, command, files);
-      const cursors: { readonly rowsWritten: number }[] = [];
+      const cursors: Cursor[] = [];
       const event = this.keep(
         (chapter) => {
           // Only a command about a chat has a place, and its handler asks for one.
@@ -415,6 +415,7 @@ export class ChapterMessages extends DurableObject<Env> {
       update: (connection, changes) =>
         this.connections.update(connection, changes),
       mayLook: (memberId) => this.limits.mayLook(memberId),
+      mayReadOn: (connection, rows) => this.limits.mayReadOn(connection, rows),
       close,
       send,
       end: (memberId, endedAt) => {

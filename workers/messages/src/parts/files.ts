@@ -22,6 +22,7 @@ import {
   FILE_COLUMNS,
   FILE_WORK,
   filesOf,
+  HOLDS,
   homeOf,
   isStored,
   spaceLeft,
@@ -138,13 +139,15 @@ function attach(
 /**
  * Makes these files part of a message that's being saved. All of them have to
  * be this sender's, sent for this chat, in no other message, and in the bucket.
+ * Answers what the message holds, for its own row.
  */
 export function putInMessage(
   { sql }: Chapter,
   { memberId, chatId }: Pick<Visible, "memberId" | "chatId">,
   messageId: string,
   fileIds: readonly string[],
-): void {
+): number {
+  let holds = 0;
   for (const [position, id] of fileIds.entries()) {
     const upload = uploadOf(sql, id);
     if (
@@ -163,7 +166,9 @@ export function putInMessage(
       id,
     );
     sql.exec("DELETE FROM uploads WHERE id = ?", id);
+    holds |= upload.kind === "photo" ? HOLDS.photos : HOLDS.files;
   }
+  return holds;
 }
 
 /** New addresses for files whose old ones ended, only of messages they may read. */

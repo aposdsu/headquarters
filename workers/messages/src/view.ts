@@ -85,11 +85,11 @@ function pollView(row: MessageRow, { outSince }: Visible): MessageView["poll"] {
  * These messages with the words this person may read: for someone who's out of
  * the chat, what each said when they went, whatever it was edited to since.
  */
-export function asWordedFor(
+export function asWordedFor<Row extends MessageRow>(
   sql: SqlStorage,
   { chatId, outSince }: Visible,
-  rows: readonly MessageRow[],
-): MessageRow[] {
+  rows: readonly Row[],
+): Row[] {
   const isLater = (row: MessageRow) =>
     outSince !== null && row.edited_at !== null && row.edited_at >= outSince;
   const later = rows.filter(isLater).map((row) => row.id);

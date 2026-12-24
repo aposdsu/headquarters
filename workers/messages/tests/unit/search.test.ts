@@ -1,0 +1,145 @@
+// What searching a chat and paging through its links and photos cost, by the database's own
+// count: a day of reading is shared by the whole chapter.
+import { afterEach, beforeEach, expect, it } from "vitest";
+import type {
+  EventOf,
+  MessagesEvent,
+} from "../../../../lib/messages/contract.ts";
+import { found, links, searching } from "../acceptance/finding.ts";
+import { begin, end, newChat, say, tick } from "../acceptance/helpers.ts";
+import {
+  connect,
+  inObject,
+  person,
+  uuid,
+  type Person,
+} from "../acceptance/service.ts";
+import { file, photo, share } from "../acceptance/uploading.ts";
+
+beforeEach(begin);
+afterEach(end);
+
+async function costOf(run: () => Promise<unknown>) {
+  const cursors: { rowsWritten: number; rowsRead: number }[] = [];
+  await inObject((state) => {
+    const { sql } = state.storage;
+    const { exec } = sql;
+    Object.defineProperty(sql, "exec", {
+      configurable: true,
+      value: (query: string, ...values: unknown[]) => {
+        const cursor = exec.call(sql, query, ...values);
+        cursors.push(cursor);
+        return cursor;
+      },
+    });
+  });
+  await run();
+  return inObject((state) => {
+    Reflect.deleteProperty(state.storage.sql, "exec");
+    const sum = (of: "rowsWritten" | "rowsRead") =>
+      cursors.reduce((all, one) => all + one[of], 0);
+    return { written: sum("rowsWritten"), read: sum("rowsRead") };
+  });
+}
+
+/** Messages of about 90 characters, one in a hundred with a link. */
+const fill = (chatId: string, sender: Person, count: number) =>
+  inObject((state) => {
+    state.storage.sql.exec(
+      `WITH RECURSIVE made(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM made WHERE i < ?3)
+       INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at)
+       SELECT ?1, base + i, lower(hex(randomblob(16))), 'message', ?2,
+         'Made-up message ' || i || ' ' || hex(randomblob(30))
+           || iif(i % 100 = 0, ' https://made-up.org/' || i, ''), ?4
+       FROM made, (SELECT COALESCE(MAX(n), 0) AS base FROM messages WHERE chat_id = ?1)`,
+      chatId,
+      sender.memberId,
+      count,
+      Date.now(),
+    );
+  });
+
+async function bigChat(count: number) {
+  const me = person("Made Up Me");
+  const writer = person("Made Up Writer");
+  const chatId = await newChat([me, writer]);
+  await fill(chatId, writer, count);
+  return { chatId, tab: await connect(me), w: await connect(writer) };
+}
+
+it("reads about one row for each message it goes through, and stops at 50 found", async () => {
+  const { chatId, tab } = await bigChat(25_000);
+
+  const all = await costOf(() => found(tab, chatId, "zebrawood"));
+  expect(all.read).toBeGreaterThan(20_000);
+  expect(all.read).toBeLessThan(20_300);
+  expect(all.written).toBe(0);
+
+  const few = await costOf(() => found(tab, chatId, "made-up message"));
+  expect(few.read).toBeLessThan(2_300);
+}, 60_000);
+
+it("shares the day's rows between searches that run at once", async () => {
+  const { chatId, tab } = await bigChat(20_000);
+  for (let i = 0; i < 12; i += 1) await found(tab, chatId, "zebrawood");
+  // Room for three more.
+  const answers = (await Promise.all(
+    Array.from({ length: 10 }, () => tab.ask(searching(chatId, "zebrawood"))),
+  )) as MessagesEvent[];
+  const refused = answers.filter((one) => one.type === "refused");
+  expect(refused.length).toBeGreaterThanOrEqual(7);
+  for (const one of refused)
+    expect(one).toMatchObject({ why: "search-day-limit" });
+}, 60_000);
+
+it("reads only messages with a link for a page of links, and writes one row more for each", async () => {
+  const { chatId, tab, w } = await bigChat(20_000);
+
+  const page = await costOf(async () => {
+    expect((await links(tab, chatId)).more).toBe(true);
+  });
+  expect(page.read).toBeLessThan(200);
+
+  const without = await costOf(() => say(w, chatId, "No link"));
+  tick();
+  const one = await costOf(() => say(w, chatId, "See made-up.org"));
+  expect(one.written).toBe(without.written + 1);
+}, 60_000);
+
+it("reads only messages with photos for a page of them, and names of files only where there are some", async () => {
+  const { chatId, tab, w } = await bigChat(20_000);
+  const id = await share(w, chatId, [photo(), file("Zebrawood plan.pdf")]);
+  // As many again under made-up ids, spread over the chat.
+  await inObject(({ storage: { sql } }) => {
+    sql.exec(
+      "UPDATE messages SET holds = 3 WHERE chat_id = ? AND n % 100 = 1",
+      chatId,
+    );
+    sql.exec(
+      `INSERT INTO files (chat_id, message_id, position, place, id, kind, name, type, size, small_type, small_size)
+       SELECT messages.chat_id, messages.id, position, place, '00000000-0000-4000-8000-' || printf('%012d', 10 * n + position), files.kind, 'IMG ' || n || '.jpg', type, size, small_type, small_size
+       FROM messages JOIN files ON message_id = ? WHERE messages.chat_id = ? AND n % 100 = 1 AND messages.id <> message_id`,
+      id,
+      chatId,
+    );
+  });
+
+  const page = await costOf(async () => {
+    const answer = await tab.ask({
+      type: "media",
+      requestId: uuid(),
+      chatId,
+      kind: "photos",
+      before: null,
+    });
+    expect(answer).toMatchObject({ type: "media", more: true });
+    expect((answer as EventOf<"media">).items).toHaveLength(30);
+  });
+  expect(page.read).toBeLessThan(400);
+
+  const named = await costOf(async () => {
+    expect(await found(tab, chatId, "zebrawood PLAN")).toEqual([id]);
+  });
+  // About two for each file, on top of one for each message.
+  expect(named.read).toBeLessThan(21_000);
+}, 60_000);

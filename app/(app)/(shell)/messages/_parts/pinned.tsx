@@ -8,10 +8,11 @@ import { may } from "@/lib/messages/may";
 import type { ChatView, Quote } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { OFFLINE } from "../changing/model";
-import { useMessages } from "../context";
+import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
 import type { ScreenPart } from "../part";
 import { goTo, useQuoted } from "../quoted";
+import { searchIn } from "../searching/model";
 
 // The one message pinned in a chat, for everyone in it.
 
@@ -66,7 +67,11 @@ async function pin(
 }
 
 function PinnedBar({ chat }: { chat: ChatView }) {
-  return chat.pinned && <Bar chatId={chat.chatId} quote={chat.pinned} />;
+  // The way back to a search takes its place.
+  const searched = useModel((state) => searchIn(state, chat.chatId)?.left);
+  return (
+    chat.pinned && !searched && <Bar chatId={chat.chatId} quote={chat.pinned} />
+  );
 }
 
 function Bar({ chatId, quote }: { chatId: string; quote: Quote }) {

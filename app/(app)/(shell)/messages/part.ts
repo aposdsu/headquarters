@@ -212,6 +212,8 @@ export type ScreenPart = {
   headerSays?: (at: InChat & Tools) => string | null;
   /** In the header, after how many people a group has: "2 online". */
   besidePeople?: (at: InChat & Tools) => string | null;
+  /** In front of a whole chat while the sheet of this name is open. The chat waits under it, out of reach. */
+  covers?: { sheet: string; Show: ComponentType<InChat> };
   /** Between the header and the messages: the pinned message. */
   UnderHeader?: ComponentType<InChat>;
   /** Over the messages, which it's a sibling of: "@ Hannah mentioned you". */

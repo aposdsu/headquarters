@@ -143,7 +143,7 @@ function send(
     throw new Refused(whyNot(person, chat, "write") ?? "not-allowed");
   // Refused and not left out: whoever sent it would think it was all there.
   const files = message.files ?? [];
-  putInMessage(chapter, place, messageId, files);
+  const holds = putInMessage(chapter, place, messageId, files);
   // Only to one of this chat that they may read. One deleted while they wrote
   // is still answered, and the quote says it's gone.
   const replyTo = message.replyTo ?? null;
@@ -172,8 +172,8 @@ function send(
     ? JSON.stringify({ ...message.poll, endedAt: null } satisfies KeptPoll)
     : null;
   sql.exec(
-    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, mentions, card, poll, silent)
-     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, mentions, card, poll, silent, holds)
+     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     chatId,
     n,
     messageId,
@@ -185,6 +185,7 @@ function send(
     card,
     poll,
     silent ? 1 : 0,
+    holds,
   );
   const row: MessageRow = {
     id: messageId,

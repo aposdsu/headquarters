@@ -29,6 +29,8 @@ const MOST: Record<Kind, { minute: number; day: number; why: Refusal }> = {
     why: "files-day-limit",
   },
 };
+/** Rows that a member's searches may read in a day. One of a big chat reads 20,000. */
+const SEARCHED_ROWS = 300_000;
 const KINDS = Object.keys(MOST) as Kind[];
 
 /** What each command counts as. Null for what costs little. */
@@ -61,7 +63,7 @@ const COUNTED: Record<CommandType, Kind | null> = {
   // Never refused: past the limit, nobody is told of it.
   visible: "looks",
   links: null,
-  media: null,
+  media: "looks",
   typing: null,
 };
 
@@ -86,6 +88,8 @@ export type Counts = {
   /** How many things in all today, and at how many it was last saved. */
   all: number;
   saved: number;
+  /** The rows their searches read today. */
+  searched: number;
 } & Record<Kind, Tally>;
 /** Rows written in chats through one connection that aren't saved yet. */
 export type Unsaved = { day: number; rows: Record<string, number> };
@@ -96,6 +100,7 @@ const nothing = (day: number): Counts => ({
   day,
   all: 0,
   saved: 0,
+  searched: 0,
   messages: none(),
   changes: none(),
   searches: none(),
@@ -107,7 +112,7 @@ const nothing = (day: number): Counts => ({
 /** The same counts on a later day: a minute goes on over midnight. */
 function onDay(counts: Counts, day: number): Counts {
   if (counts.day >= day) return counts;
-  const next: Counts = { ...counts, day, all: 0, saved: 0 };
+  const next: Counts = { ...counts, day, all: 0, saved: 0, searched: 0 };
   for (const kind of KINDS) next[kind] = { ...counts[kind], today: 0 };
   return next;
 }
@@ -148,11 +153,12 @@ export class Limits {
     const kind = COUNTED[command.type];
     if (!kind || command.type === "visible") return;
     const now = Date.now();
-    const { today: soFar, from, inMinute } = this.countsOf(memberId)[kind];
+    const counts = this.countsOf(memberId);
+    const { today: soFar, from, inMinute } = counts[kind];
     const { minute, day, why } = MOST[kind];
     const writes = kind === "messages" || kind === "changes";
     const refusal =
-      soFar >= day
+      soFar >= day || (kind === "searches" && !this.maySearch(counts))
         ? new Refused(why, why === "too-fast" ? undefined : nextReset(now))
         : now - from < MINUTE && inMinute >= minute
           ? new Refused("too-fast")
@@ -167,6 +173,23 @@ export class Limits {
   /** Whether someone has any of the day's looks left. */
   mayLook(memberId: string): boolean {
     return this.countsOf(memberId).looks.today < MOST.looks.day;
+  }
+
+  /**
+   * Counts rows that a search read, and says whether it may read more. They're
+   * saved with the next thing that is.
+   */
+  mayReadOn(connection: WebSocket, rows: number): boolean {
+    const { memberId } = this.connections.attached(connection);
+    const counts = this.countsOf(memberId);
+    const next = { ...counts, searched: counts.searched + rows };
+    this.members.set(memberId, next);
+    this.connections.update(connection, { counts: next });
+    return this.maySearch(next);
+  }
+
+  private maySearch({ searched }: Counts): boolean {
+    return searched < SEARCHED_ROWS;
   }
 
   /** Counts a command that was done, and the rows it wrote. */
@@ -265,7 +288,7 @@ export class Limits {
         .map((one) => this.connections.attached(one).counts),
     ]
       .filter((one) => one != null)
-      .sort((a, b) => b.day - a.day || b.all - a.all)
+      .sort((a, b) => b.day - a.day || b.all - a.all || b.searched - a.searched)
       .at(0);
     // What was saved before a kind was added doesn't have it.
     const counts = onDay({ ...nothing(day), ...newest }, day);

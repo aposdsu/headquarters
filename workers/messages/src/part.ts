@@ -43,6 +43,11 @@ export interface Chapter {
    * out who's online and who has read would cost isn't spent on them.
    */
   mayLook(memberId: string): boolean;
+  /**
+   * Counts rows a search read against its member's day, and says whether it may
+   * read more.
+   */
+  mayReadOn(connection: WebSocket, rows: number): boolean;
   /** Closes a connection, after everything sent to it before. */
   close(connection: WebSocket, code: number): void;
   /**

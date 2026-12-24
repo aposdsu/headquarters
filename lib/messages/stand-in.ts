@@ -2,8 +2,8 @@
 // and HQ's side without the real one. It keeps to the same contract, asks the
 // same `may` and checks the same signatures. It does what every chat needs:
 // lists, opening, older messages, sending and reading, reacting to a message, polls,
-// editing or deleting your own, replying, pinning a message, arranging your own list, and HQ's calls about
-// reports. Any other command is refused.
+// editing or deleting your own, replying, pinning a message, searching a chat and
+// listing its links, arranging your own list, and HQ's calls about reports. Any other command is refused.
 //
 // It never goes to the live site: screens reach it through load-stand-in.ts.
 
@@ -34,6 +34,8 @@ import {
   type ShownLine,
 } from "./contract.ts";
 import { isOnly, websitesIn } from "./addresses.ts";
+import { itemsOf, MEDIA_PAGE, type MediaItem } from "./media-items.ts";
+import { isFound, soughtIn } from "./matching.ts";
 import {
   mayPost,
   mayRead,
@@ -245,6 +247,12 @@ export type StandIn = {
     readonly settings: ServiceSettings | null;
   };
 };
+
+/** How many messages a search answers with at most. */
+const FOUND = 50;
+/** The messages among these, the newest first. */
+const messagesFrom = (items: readonly ChatItem[]) =>
+  items.filter((item) => item.kind === "message").reverse();
 
 export function createStandIn({
   secrets = STAND_IN_SECRETS,
@@ -704,6 +712,30 @@ export function createStandIn({
           more: from + size < items.length,
           hidden: false,
         };
+      }
+      case "search":
+        return {
+          type: "found",
+          requestId,
+          chatId: chat.id,
+          messages: messagesFrom(view(items))
+            .filter((message) => isFound(message, soughtIn(command.text)))
+            .slice(0, FOUND),
+        };
+      case "media": {
+        const end = command.before
+          ? items.findIndex((item) => item.id === command.before)
+          : items.length;
+        if (end === -1) return refuse("gone");
+        const page: MediaItem[] = [];
+        let more = false;
+        for (const message of messagesFrom(view(items.slice(0, end)))) {
+          const found = itemsOf(command.kind, message);
+          more = page.length + found.length > MEDIA_PAGE;
+          if (more) break;
+          page.push(...found);
+        }
+        return { type: "media", requestId, chatId: chat.id, items: page, more };
       }
       case "pin-chat":
       case "mute":
