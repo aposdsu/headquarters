@@ -229,7 +229,6 @@ export function readyRows(
     });
   }
   if (can.dates && noStartDay) {
-    // Placeholder copy, not yet worded by the designer.
     rows.push({
       href: startDayHref(id),
       title: "Nobody has chosen when requirements start",

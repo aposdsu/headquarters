@@ -53,6 +53,7 @@ import {
   notificationSeen,
   officerTableViews,
   outbox,
+  pnmClassCorrections,
   requirementOverrides,
   savedFilters,
   savedReports,
@@ -323,6 +324,9 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     .where(
       and(eq(savedReports.memberId, member.id), eq(savedReports.shared, false)),
     );
+  await tx
+    .delete(pnmClassCorrections)
+    .where(eq(pnmClassCorrections.memberId, member.id));
   await tx
     .update(members)
     .set({

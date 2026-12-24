@@ -4,9 +4,9 @@ import { checkAccessibility, expect } from "../support/test";
 import { click, isPhone, shot } from "./shell-helpers";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
-// What a member sees when a page can't load. Each test takes a table away for
-// as long as it needs, which every page reading it would notice, so these run
-// apart from all other specs. The page fails as it would for a fault of HQ's
+// What a member sees when a page can't load. Each test takes a table or a
+// column away for as long as it needs, which every page reading it would
+// notice, so these run apart from all other specs. The page fails as it would for a fault of HQ's
 // own: the menu stays wherever HQ's frame could still be drawn.
 
 const PAGE_FAILED =
@@ -23,6 +23,23 @@ async function without(table: string, body: () => Promise<void>) {
   }
 }
 
+/** The same for one column, leaving the rest of its table readable. */
+async function withoutColumn(
+  table: string,
+  column: string,
+  body: () => Promise<void>,
+) {
+  const { $client } = getDb();
+  const rename = (from: string, to: string) =>
+    $client.query(`alter table ${table} rename column ${from} to ${to}`);
+  await rename(column, `${column}_away`);
+  try {
+    await body();
+  } finally {
+    await rename(`${column}_away`, column);
+  }
+}
+
 const title = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true });
 const failed = (page: Page) => page.getByText(PAGE_FAILED);
@@ -34,7 +51,10 @@ test("Confirm Home that can't load says so under its title with the menu still t
   context,
 }, testInfo) => {
   await signInMember(context, {});
-  await without("member_preferences", async () => {
+  // A column, not a table: HQ's frame reads everything else Home reads outside
+  // its boxes, other columns of the terms included, and would fail with it.
+  // Only Home's own body reads a term's name.
+  await withoutColumn("terms", "name", async () => {
     await page.goto("/");
     await expect(failed(page)).toBeVisible();
     await expect(title(page, "Home")).toBeVisible();

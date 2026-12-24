@@ -32,6 +32,7 @@ import {
   putMember,
   request,
   SECRETS,
+  sendCommand,
   signed,
   uuid,
   type Person,
@@ -416,7 +417,12 @@ it("keeps what was archived or cleared after the damage that way, though newer m
   const mine = await openChat(await connect(me), chatId);
   expect(mine.items.map(({ id }) => id)).toEqual([first.id, last.id]);
   expect(mine.chat.you.archived).toBe(true);
-  expect((await openChat(await connect(sam), chatId)).items).toEqual([]);
+  const sams = await connect(sam);
+  const { items, chat } = await openChat(sams, chatId);
+  expect(items).toEqual([]);
+  expect(chat.you.unread).toBe(0);
+  await say(await connect(me), chatId, "three");
+  expect((await openChat(sams, chatId)).chat.you.unread).toBe(1);
 });
 
 it("forgets that a message was deleted only after longer than a copy reaches back", async () => {
@@ -461,4 +467,39 @@ it("doesn't mark a closed chat read, or tell HQ to email about it", async () => 
   expect(await unread()).toBe(0);
   await open(chatId, run, chatOf([seat(me), seat(sam)]));
   expect(await unread()).toBe(1);
+});
+
+it("puts back who a lost message mentions, still unread and still quiet if an edit added them", async () => {
+  const [me, sam, kim] = [person("Me"), person("Sam"), person("Kim")];
+  const chatId = await newChat([me, sam, kim]);
+  const a = await connect(me);
+  tick();
+  const at = (who: Person, start: number) => ({
+    memberId: who.memberId,
+    start,
+    length: 4,
+  });
+  const { messageId, ...sent } = sendCommand(chatId, "@Sam come");
+  await a.ask({ ...sent, messageId, mentions: [at(sam, 0)] });
+  const mentions = [at(sam, 0), at(kim, 5)];
+  await a.ask({
+    type: "edit",
+    requestId: uuid(),
+    chatId,
+    messageId,
+    text: "@Sam @Kim come",
+    mentions,
+  });
+  const copy = await take(chatId);
+  await sql("DELETE FROM messages WHERE chat_id = ?", chatId);
+  const run = await putBack(chatId, copy, 1);
+  await open(chatId, run, chatOf([seat(me), seat(sam), seat(kim)]));
+
+  const seenBy = async (who: Person) => {
+    const { chat, items } = await openChat(await connect(who), chatId);
+    expect(items.at(-1)).toMatchObject({ mentions });
+    return chat.you.mentionedIn;
+  };
+  expect(await seenBy(sam)).toBe(messageId);
+  expect(await seenBy(kim)).toBeNull();
 });

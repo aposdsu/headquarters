@@ -177,8 +177,9 @@ function useIsPhone() {
 
 /**
  * Sizes an element to the height left on screen under it, inside the page's
- * bottom padding (the tab bar's room on phones), so the page itself never
- * scrolls and the views scroll inside.
+ * bottom padding (the tab bar's room on phones) and above the room the Messages
+ * bar takes on desktop, so the page itself never scrolls and the views scroll
+ * inside.
  */
 function useFillHeight(on: boolean) {
   const ref = useRef<HTMLDivElement>(null);
@@ -192,7 +193,9 @@ function useFillHeight(on: boolean) {
     const fit = () => {
       const main = element.closest("main");
       const bottom = main
-        ? parseFloat(getComputedStyle(main).paddingBottom) || 0
+        ? (parseFloat(getComputedStyle(main).paddingBottom) || 0) +
+          (main.querySelector<HTMLElement>("[data-messages-bar-room]")
+            ?.offsetHeight ?? 0)
         : 0;
       const top = element.getBoundingClientRect().top + window.scrollY;
       element.style.height = `${Math.max(240, window.innerHeight - top - bottom)}px`;

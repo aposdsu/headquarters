@@ -11,7 +11,14 @@ import {
   Settings,
   SquarePen,
 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +39,7 @@ import {
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { asSent, inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
+import { SaysOnline } from "./presence/online";
 import { markAllRead } from "./arranging/model";
 import { line, Words } from "./sheets";
 import {
@@ -53,7 +61,14 @@ import { chatName, lastSays, listTime, messageSays } from "./words";
 const iconButton =
   "flex size-11 shrink-0 items-center justify-center rounded-md text-fg-default hover:bg-control-hover lg:size-8 pointer-coarse:size-11";
 
-export function ChatList({ className }: { className?: string }) {
+export function ChatList({
+  className,
+  title,
+}: {
+  className?: string;
+  /** The small window's, in place of the page's title and buttons. */
+  title?: ReactNode;
+}) {
   const { model, nav, findInNewMessage } = useMessages();
   const { load, only, many, archived, archivedUnread } = useModel(
     (state) => state.list,
@@ -91,7 +106,7 @@ export function ChatList({ className }: { className?: string }) {
 
   return (
     <section
-      aria-labelledby="page-title"
+      aria-labelledby={title ? undefined : "page-title"}
       className={cn(
         "@container flex min-w-0 flex-col bg-canvas",
         // On a phone turned sideways the rows alone would have no room to
@@ -100,31 +115,33 @@ export function ChatList({ className }: { className?: string }) {
         className,
       )}
     >
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-2.5">
-        <h1
-          id="page-title"
-          tabIndex={-1}
-          className="flex-1 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
-        >
-          Messages
-        </h1>
-        <button
-          type="button"
-          aria-label="Message settings"
-          onClick={() => nav.openSheet("settings")}
-          className={iconButton}
-        >
-          <Settings aria-hidden className="size-5 lg:size-4" />
-        </button>
-        <Button
-          aria-label="New message"
-          onClick={() => findInNewMessage("")}
-          className="max-md:size-11 max-md:px-0"
-        >
-          <SquarePen aria-hidden />
-          <span className="max-md:hidden">New</span>
-        </Button>
-      </div>
+      {title ?? (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-2.5">
+          <h1
+            id="page-title"
+            tabIndex={-1}
+            className="flex-1 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+          >
+            Messages
+          </h1>
+          <button
+            type="button"
+            aria-label="Message settings"
+            onClick={() => nav.openSheet("settings")}
+            className={iconButton}
+          >
+            <Settings aria-hidden className="size-5 lg:size-4" />
+          </button>
+          <Button
+            aria-label="New message"
+            onClick={() => findInNewMessage("")}
+            className="max-md:size-11 max-md:px-0"
+          >
+            <SquarePen aria-hidden />
+            <span className="max-md:hidden">New</span>
+          </Button>
+        </div>
+      )}
       <div className="relative mx-4 mb-2.5 shrink-0">
         <Search
           aria-hidden
@@ -176,7 +193,7 @@ export function ChatList({ className }: { className?: string }) {
         </div>
       )}
       <ConnectionBand over="list" />
-      <div className="min-h-0 flex-1 two-panes:overflow-y-auto two-panes:overscroll-contain [@media(max-height:499px)]:two-panes:flex-none [@media(max-height:499px)]:two-panes:overflow-visible">
+      <div className="min-h-0 flex-1 in-data-messages-window:overflow-y-auto in-data-messages-window:overscroll-contain two-panes:overflow-y-auto two-panes:overscroll-contain [@media(max-height:499px)]:two-panes:flex-none [@media(max-height:499px)]:two-panes:overflow-visible">
         {load === "loading" || load === "slow" ? (
           <>
             <SkeletonChats widths={CHAT_WIDTHS} />
@@ -292,7 +309,7 @@ function More({ onSeen }: { onSeen: () => void }) {
 
 /** What a row says besides its last message: an unsent one, or what's typed. */
 function useOwnWords(chat: ChatView): RowSays | null {
-  const { nav, me, says } = useMessages();
+  const { nav, me, says, nameOf } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const draft = useModel((state) => state.drafts[chat.chatId]);
@@ -328,7 +345,7 @@ function useOwnWords(chat: ChatView): RowSays | null {
     (a, b) => a.order - b.order,
   );
   for (const one of all) {
-    const words = one.says({ chat, ...tools });
+    const words = one.says({ chat, nameOf, ...tools });
     if (words) return words;
   }
   return null;
@@ -386,7 +403,10 @@ function ChatRow({ chat }: { chat: ChatView }) {
                 )}
               >
                 {chatName(chat)}
-              </span>{" "}
+              </span>
+              {chat.kind === "direct" && (
+                <SaysOnline memberId={chat.first[0]?.memberId} />
+              )}{" "}
               <RowIcon icon={Pin} says="Pinned" on={you.pinnedAt !== null} />
               <RowIcon
                 icon={BellOff}

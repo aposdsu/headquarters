@@ -19,6 +19,7 @@ import {
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadRoster } from "../members/roster.ts";
+import { holdsOn } from "../permissions/check.ts";
 import { CHANGE_FEATURE_SWITCHES } from "../system-access.ts";
 import { defaultState, listReach } from "./check.ts";
 import { FEATURES, type Feature } from "./list.ts";
@@ -184,7 +185,7 @@ export async function loadChoices(db: Database) {
         .from(positionHolders)
         .innerJoin(positions, eq(positions.id, positionHolders.positionId))
         .innerJoin(terms, eq(terms.id, positionHolders.termId))
-        .where(and(termToday, isNull(positions.deletedAt))),
+        .where(and(holdsOn(db, today), isNull(positions.deletedAt))),
       db
         .select({
           memberId: memberAccountTypes.memberId,

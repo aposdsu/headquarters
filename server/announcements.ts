@@ -24,12 +24,12 @@ import { reachedLine, type OfferedType } from "../lib/included-types.ts";
 import type { Actor } from "./actions/define.ts";
 import {
   audienceReader,
+  heldToday,
   reachedMembers,
   reachesMember,
   typesInOrder,
 } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterToday } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -47,7 +47,6 @@ import { loadPhotoUrls } from "./members/photos.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { signDownload } from "./storage/client.ts";
-import { termIncludingToday } from "./terms.ts";
 
 /** Where an announcement's image is read from, checked for each reader. */
 const imagePath = (id: string) => `/announcements/image/${id}`;
@@ -56,21 +55,12 @@ const imagePath = (id: string) => `/announcements/image/${id}`;
 // read. The audience is checked when it's read, never stored as a list of
 // people, so a member who joins an account type sees what was posted to it.
 
-/** Today's term and day, which decide who holds a position, as for reading one. */
-async function audienceDay(
-  db: Database,
-): Promise<[termId: string | null, on: { day: string }]> {
-  const { timeZone } = await getChapterSettings(db);
-  const term = await termIncludingToday(db);
-  return [term?.id ?? null, { day: chapterToday(timeZone) }];
-}
-
 /** The members an audience reaches today, each once: who is notified when it posts. */
 export async function audienceMembers(
   db: Database,
   audience: AnnouncementAudience,
 ): Promise<string[]> {
-  return reachedMembers(db, audience, ...(await audienceDay(db)));
+  return reachedMembers(db, audience, ...(await heldToday(db)));
 }
 
 /** A banner's tone while its window hasn't ended, else null. */
@@ -90,7 +80,7 @@ export async function newlyReached(
   row: Pick<Row, "id" | "postedBy" | "audience">,
   audience: AnnouncementAudience,
 ): Promise<{ before: string[]; reached: string[]; added: string[] }> {
-  const read = await audienceReader(db, ...(await audienceDay(db)));
+  const read = await audienceReader(db, ...(await heldToday(db)));
   const before = read(row.audience);
   const recorded = await db
     .select({ memberId: announcementReached.memberId })

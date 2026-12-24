@@ -792,7 +792,7 @@ test("Confirm a link and name typed in Add file come back after signing in again
 
   await click(add);
   await expect(
-    page.getByText(`Added ${typed}. Members were notified.`),
+    page.getByText(`Added ${typed}. Members will be notified.`),
   ).toBeVisible();
   await expectNotStored(page, file.link, typed);
 });
@@ -815,7 +815,7 @@ test("Confirm a different link put in place of the restored one in Add file show
   // What's added is what the dialog still holds by then.
   await click(add);
   await expect(
-    page.getByText(`Added ${other.name}. Members were notified.`),
+    page.getByText(`Added ${other.name}. Members will be notified.`),
   ).toBeVisible();
   await expect(page.getByText(typed)).toHaveCount(0);
 });

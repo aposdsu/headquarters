@@ -10,6 +10,7 @@ import {
   cardOf,
   goneOf,
   MESSAGE_COLUMNS,
+  pollOf,
   type MessageRow,
 } from "../view.ts";
 import { visible, type Visible } from "../visible.ts";
@@ -90,6 +91,7 @@ function report(
     messages: rows.map((row): Reported => {
       const erased = wordsErased(row, now);
       const card = erased ? null : cardOf(row);
+      const poll = erased ? null : pollOf(row);
       return {
         id: row.id,
         from: row.sender_id!,
@@ -98,7 +100,7 @@ function report(
         earlier: earlier.get(row.id) ?? [],
         gone: goneOf(row),
         eventId: card?.kind === "event" ? card.eventId : null,
-        poll: null,
+        poll: poll && { options: poll.options },
         files: [],
       };
     }),

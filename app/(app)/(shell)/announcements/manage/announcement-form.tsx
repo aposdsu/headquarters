@@ -113,7 +113,6 @@ const MANAGE = "/announcements/manage";
 // Placeholder copy, not yet worded by the designer.
 const notSaved = lastingError("Couldn't save the announcement. Try again.");
 
-// Placeholder copy, not yet worded by the designer.
 const notCounted = lastingError("Couldn't count who it goes to. Try again.");
 
 /** One text for an audience, whatever order it was chosen in. */
@@ -957,7 +956,6 @@ function Form({ data, draft }: Props) {
         nowIso={data.nowIso}
         timeZone={data.timeZone}
         busy={saving}
-        // Placeholder copy, not yet worded by the designer.
         back="Back to editing"
         onConfirm={() => void save(asking!.input)}
         onClose={stopAsking}
@@ -978,7 +976,6 @@ function Form({ data, draft }: Props) {
   );
 }
 
-// Placeholder copy, not yet worded by the designer, where anyone is notified.
 const are = (count: number) => (count === 1 ? "is" : "are");
 
 const savedLine = (notified: number, mayHaveTold: boolean) =>

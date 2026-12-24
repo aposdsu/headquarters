@@ -4,8 +4,9 @@ import { MessagesExample } from "./example";
 
 // Test-only: the whole Messages page on a stand-in service with made-up people.
 // `?chat=` opens one of its chats, `?moment=` shows a moment such as
-// "offline", and `?commands=1` adds a made-up "/" command. Only served when
-// APP_TEST_PAGES=1.
+// "offline", and `?commands=1` adds a made-up "/" command. `?posthog=on` starts
+// PostHog as on the live site, and `?posthog=off` as for a member who turned
+// "Record my visits" off. Only served when APP_TEST_PAGES=1.
 
 export const instant = false;
 export default async function MessagesExamplePage() {

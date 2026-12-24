@@ -4,6 +4,7 @@ import { addressOf, EventInChat, eventOf } from "../event-cards/card";
 import { EventAboveBox, ShareEvent } from "../event-cards/share";
 import { eventsOffered } from "../event-cards/offered";
 import { eventCards } from "../event-cards/store";
+import { EventChatSettings } from "../event-cards/settings";
 import type { ScreenPart, Tools } from "../part";
 
 const choose = ({ showSheet }: Tools, chatId: string, search: string) =>
@@ -64,6 +65,14 @@ export default {
     return eventsOffered() ? commands : undefined;
   },
   AboveBox: EventAboveBox,
+  pageTabs: [
+    {
+      order: 30,
+      name: "Settings",
+      has: (chat) => chat.kind === "event" && chat.you.inChat,
+      Show: EventChatSettings,
+    },
+  ],
   sendsWith({ chat, model }) {
     const { attached } = writingIn(model.state, chat.chatId);
     return attached && { event: attached.id };

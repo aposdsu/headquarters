@@ -20,8 +20,6 @@ import {
 } from "../../lib/messages/shapes.ts";
 import { loadReach, typesInOrder } from "../audience.ts";
 import { recordAudit } from "../audit-record.ts";
-import { getChapterSettings } from "../chapter-settings.ts";
-import { chapterToday } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -41,7 +39,7 @@ import { holdMembership } from "../members/lock.ts";
 import { loadNamesOrFormer } from "../members/name.ts";
 import { can, type Access } from "../permissions/check.ts";
 import { loadPositionNames } from "../position-names.ts";
-import { termForToday } from "../terms.ts";
+import { dayThatCounts } from "../terms.ts";
 import {
   chatPeople,
   lockPeople,
@@ -86,31 +84,6 @@ type Reaching = {
    */
   canJoin: string[];
 };
-
-/**
- * The day to read positions and account types on: today, or between terms the
- * nearest day of the one still marked current, so nobody drops out of a chat
- * over a break.
- */
-async function dayThatCounts(
-  db: Database,
-): Promise<{ day: string; termId: string; today: string } | null> {
-  const term = await termForToday(db);
-  if (!term) return null;
-  const [dates] = await db
-    .select({ startsOn: terms.startsOn, endsOn: terms.endsOn })
-    .from(terms)
-    .where(eq(terms.id, term.id));
-  if (!dates) return null;
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const day =
-    today < dates.startsOn
-      ? dates.startsOn
-      : today > dates.endsOn
-        ? dates.endsOn
-        : today;
-  return { day, termId: term.id, today };
-}
 
 /**
  * Everyone whose latest status, up to this day, is the one former members have.

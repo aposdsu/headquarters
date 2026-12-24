@@ -6,13 +6,7 @@ import { eventsWithCalendar } from "./calendars.ts";
 import { now } from "./clock.ts";
 import type { CreditLabel } from "./closing.ts";
 import type { Database } from "./db/index.ts";
-import {
-  calendarEditors,
-  calendars,
-  eventCredits,
-  events,
-  members,
-} from "./db/schema.ts";
+import { calendars, eventCredits, events, members } from "./db/schema.ts";
 import {
   canSeeEvent,
   countsTowardProgress,
@@ -31,11 +25,10 @@ import { withNotificationsOn } from "./notifications/switch.ts";
 import {
   canEditCalendar,
   editsACalendar,
-  loadTermAccess,
+  loadAccessOfMany,
   type Access,
 } from "./permissions/check.ts";
 import { holdersOf } from "./permissions/last-admin.ts";
-import { termIncludingToday } from "./terms.ts";
 
 // Suggested events: who approves them, what waits for them, and telling them.
 // Approving and declining are in server/actions/event-suggestions.ts. A
@@ -56,19 +49,9 @@ async function whoCanEdit(
       .from(members)
       .where(isNull(members.removedAt))
   ).map((m) => m.id);
-  const term = await termIncludingToday(db);
-  if (term) {
-    const accessIn = await loadTermAccess(db, [term.id], live);
-    for (const id of live) {
-      if (canEditCalendar(accessIn(term.id, id), calendarId)) editing.add(id);
-    }
-  } else if (calendarId) {
-    // Between terms, only editors chosen by name are anyone.
-    const named = await db
-      .select({ memberId: calendarEditors.memberId })
-      .from(calendarEditors)
-      .where(eq(calendarEditors.calendarId, calendarId));
-    for (const { memberId } of named) if (memberId) editing.add(memberId);
+  const accessOf = await loadAccessOfMany(db, live);
+  for (const id of live) {
+    if (canEditCalendar(accessOf(id), calendarId)) editing.add(id);
   }
   return live.filter((id) => editing.has(id));
 }

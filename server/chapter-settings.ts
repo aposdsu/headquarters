@@ -59,6 +59,11 @@ export type ChapterSettings = {
   progressSoFar: boolean;
   /** Who gets the task to close an event once it has ended. */
   closeTaskTo: (typeof CLOSE_TASK_TO)[number];
+  /**
+   * Profiles and positions' pages show who was taken off a position while its
+   * term ran, with the dates. HQ keeps those whichever it is.
+   */
+  showEndedPositions: boolean;
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
@@ -82,6 +87,7 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   behindEmailDays: 14,
   progressSoFar: false,
   closeTaskTo: "organiser-and-chairs",
+  showEndedPositions: true,
 };
 
 export type ChapterSettingName = keyof ChapterSettings;
@@ -106,6 +112,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   behindEmailDays: "days before the term ends for the behind email",
   progressSoFar: "how percentage requirements show",
   closeTaskTo: "who gets the Close task",
+  showEndedPositions: "positions members were taken off",
 };
 
 function isTimeZone(value: string): boolean {
@@ -169,6 +176,7 @@ export const chapterSettingsSchema = z.object({
     .max(60, "Enter 60 days or fewer."),
   progressSoFar: z.boolean(),
   closeTaskTo: z.enum(CLOSE_TASK_TO),
+  showEndedPositions: z.boolean(),
 }) satisfies z.ZodType<ChapterSettings>;
 
 /**

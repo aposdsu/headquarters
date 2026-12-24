@@ -72,7 +72,6 @@ export function ManageView({
     if (!reach.ok) throw new Error(reach.error);
     const { view, version } = reach.data.saved!;
     if (view.postedAt) {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("It has already been posted.");
       setPosting(null);
       router.refresh();
@@ -95,7 +94,6 @@ export function ManageView({
     try {
       await showBeforePosting(id);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't do that. Try again.");
     }
     setBusy(null);
@@ -114,7 +112,6 @@ export function ManageView({
         toast.error(result.fieldErrors.seen[0]);
       } else throw new Error(result.error);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't do that. Try again.");
     }
     setBusy(null);

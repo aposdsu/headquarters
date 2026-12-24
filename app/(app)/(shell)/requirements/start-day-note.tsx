@@ -15,7 +15,6 @@ import { getTerm } from "@/server/terms";
  * Why nobody is behind in a term whose requirements haven't started, for
  * officers: the day they do, or that nobody has chosen it, with the way to
  * choose it for whoever may. Nothing once they've started.
- * Placeholder copy, not yet worded by the designer.
  */
 export async function StartDayNote({
   termId,

@@ -16,6 +16,7 @@ import {
 } from "./part.ts";
 import parts from "./parts/index.generated.ts";
 import {
+  askedMentions,
   at,
   chatItem,
   chatState,
@@ -24,7 +25,6 @@ import {
   line,
   LIMITS,
   memberState,
-  mentions,
   messageId,
   messageView,
   personView,
@@ -115,8 +115,8 @@ const send = z
     messageId: id,
     text: z.string().max(LIMITS.text),
     replyTo: messageId.optional(),
-    /** One of someone who isn't in the chat is left out. */
-    mentions: mentions.optional(),
+    /** One the service doesn't allow is left out, and stays plain words. */
+    mentions: askedMentions.optional(),
     /** Files already sent to their addresses. */
     files: z.array(id).max(LIMITS.files).optional(),
     /** The event it shares. An event's address in the text is only a link. */
@@ -244,7 +244,10 @@ const core = part({
       messageId: id,
       n: z.int().positive(),
       at,
-      /** For a repeat, the message as it is now, if it has changed since it was sent. */
+      /**
+       * The message as it is now, when the tab that sent it can't tell: it was
+       * sent with mentions, or this is a repeat and it has changed since.
+       */
       message: messageView.optional(),
     }),
     /** Answers every command that has nothing more to say. */

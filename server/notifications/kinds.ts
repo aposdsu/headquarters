@@ -399,12 +399,10 @@ const ROWS = [
   {
     id: "requirements-start-due",
     group: "officers",
-    // Placeholder copy, not yet worded by the designer.
     label: "A term needs the day its requirements start",
     push: true,
     email: true,
     happenings: ["requirements-start-due"],
-    // Placeholder copy, not yet worded by the designer.
     about: "choosing the day requirements start",
     feature: "requirements",
     permission: "change-term-dates",

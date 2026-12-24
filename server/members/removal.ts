@@ -26,6 +26,7 @@ import {
 import { isOn } from "../features/check.ts";
 import { leaveChats } from "../messages/chats.ts";
 import { can, type Access } from "../permissions/check.ts";
+import { keepEnded } from "../position-holdings.ts";
 import { endSessions } from "../sessions.ts";
 import { statusesNotCarried } from "../term-start.ts";
 import { syncTransitions } from "../transitions.ts";
@@ -68,7 +69,8 @@ export async function mayOpenRemoved(
 
 /**
  * Takes a member out of the chapter inside the caller's transaction: they
- * leave their positions in terms that haven't ended, every session of theirs
+ * leave their positions in terms that haven't ended (HQ keeps when they held
+ * the running one's), every session of theirs
  * ends, and they're marked removed, so they can't sign in again. Push stops
  * too: signed out, they couldn't turn it off themselves. Google stops sharing
  * the chapter's calendars with them. They leave their chats, but for their
@@ -89,10 +91,8 @@ export async function removeFromChapter(
           inArray(positionHolders.termId, termIds),
         ),
       )
-      .returning({
-        positionId: positionHolders.positionId,
-        termId: positionHolders.termId,
-      });
+      .returning();
+    await keepEnded(tx, gone);
     if (byMemberId) await syncTransitions(tx, gone, byMemberId);
   }
   await tx

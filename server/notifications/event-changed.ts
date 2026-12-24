@@ -39,6 +39,8 @@ const Payload = z.object({
     .min(1),
 });
 
+export const readEventChanged = (payload: unknown) => Payload.parse(payload);
+
 type Change = z.infer<typeof Payload>["changes"][number];
 
 /** What events' times and places are, to tell what a save changed. */
@@ -143,7 +145,7 @@ function notice(
  */
 export function sendEventChangedNotices(send = sendEmails): Handler {
   return async ({ payload, db, lastTry }) => {
-    const { at, changes } = Payload.parse(payload);
+    const { at, changes } = readEventChanged(payload);
     const jobKey = `${EVENT_CHANGED_KIND}:${changes[0]!.eventId}:${at}`;
     const settings = await getChapterSettings(db);
     const dates = await db

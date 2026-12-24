@@ -2,9 +2,18 @@
 // and under it that term's entries, newest first. Joining is always the last
 // entry of all. Dates are "yyyy-mm-dd" days in the chapter's time zone.
 
+import type { HeldDates } from "../../lib/held-dates.ts";
+
 export type TimelineEntry =
   | { kind: "account-type"; date: string; name: string }
-  | { kind: "position"; date: string; name: string; group: string }
+  | {
+      kind: "position";
+      date: string;
+      name: string;
+      group: string;
+      /** When they held it, once they were taken off it while the term ran. */
+      held?: HeldDates;
+    }
   | { kind: "joined"; date: string; pnmClass: string | null }
   | {
       kind: "note";
@@ -30,7 +39,7 @@ export function buildTimeline({
   accountTypes,
   positions,
   notes,
-  importedPnmClass = null,
+  givenPnmClass,
 }: {
   today: string;
   /** The day the member was added to HQ. */
@@ -39,10 +48,18 @@ export function buildTimeline({
   terms: { id: string; name: string; startsOn: string; endsOn: string }[];
   /** The term officers are changing now, which may not have begun. */
   currentTermId: string | null;
-  /** Named in place of the class their terms give. */
-  importedPnmClass?: string | null;
+  /**
+   * The class an officer or an import gave them, in place of the one their
+   * terms give: null for none at all, left out when nobody gave one.
+   */
+  givenPnmClass?: string | null;
   accountTypes: { termId: string; changedOn: string | null; name: string }[];
-  positions: { termId: string; name: string; group: string }[];
+  positions: {
+    termId: string;
+    name: string;
+    group: string;
+    held?: HeldDates;
+  }[];
   /** Newest written first, which same-day notes keep. */
   notes: {
     id: string;
@@ -80,9 +97,10 @@ export function buildTimeline({
       if (p.termId !== term.id) continue;
       add(term.id, {
         kind: "position",
-        date: term.startsOn,
+        date: p.held?.from ?? term.startsOn,
         name: p.name,
         group: p.group,
+        ...(p.held && { held: p.held }),
       });
     }
   }
@@ -111,7 +129,8 @@ export function buildTimeline({
   const entry: TimelineEntry = {
     kind: "joined",
     date: joined,
-    pnmClass: importedPnmClass ?? first?.name ?? null,
+    pnmClass:
+      givenPnmClass === undefined ? (first?.name ?? null) : givenPnmClass,
   };
   if (groups.length) groups[groups.length - 1].entries.push(entry);
   else {

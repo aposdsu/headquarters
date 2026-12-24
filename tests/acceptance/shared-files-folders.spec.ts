@@ -764,7 +764,7 @@ test("Confirm Add file inside a folder on Manage shared files adds the file to t
   await expectPassed(dialog, file.name);
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added ${file.name}. Members were notified.`),
+    page.getByText(`Added ${file.name}. Members will be notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(entries(page, file.name)).toHaveCount(1);

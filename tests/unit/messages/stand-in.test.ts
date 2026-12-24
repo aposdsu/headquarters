@@ -484,23 +484,30 @@ describe("Changing a message", () => {
 });
 
 describe("Mentions", () => {
-  it("are kept only for people in the chat", async () => {
+  it("are kept only for people in the chat, by their own names, and the sender is told which", async () => {
     const service = createStandIn();
     const tab = await tabOf(service, maya);
-    const inIt = { memberId: hannah, start: 0, length: 7 };
-    const notInIt = { memberId: jordan, start: 8, length: 7 };
-    await tab.ask(
-      {
-        ...say(CHATS.formal, "@Hannah @Jordan"),
-        mentions: [inIt, notInIt],
-      },
-      "sent",
+    const { people } = await tab.ask(
+      { type: "open", chatId: CHATS.formal },
+      "chat",
     );
+    const { name } = people.find((one) => one.memberId === hannah)!;
+    const text = `@${name} @Jordan @Everyone`;
+    const inIt = { memberId: hannah, start: 0, length: name.length + 1 };
+    const notInIt = { memberId: jordan, start: text.indexOf("@J"), length: 7 };
+    const notHers = { memberId: hannah, start: text.indexOf("@E"), length: 9 };
+    const command = {
+      ...say(CHATS.formal, text),
+      mentions: [inIt, notInIt, notHers],
+    };
+    const kept = { text, mentions: [inIt] };
+    expect((await tab.ask(command, "sent")).message).toMatchObject(kept);
+    expect((await tab.ask(command, "sent")).message).toMatchObject(kept);
     const { items } = await tab.ask(
       { type: "open", chatId: CHATS.formal },
       "chat",
     );
-    expect(items.at(-1)).toMatchObject({ mentions: [inIt] });
+    expect(items.at(-1)).toMatchObject(kept);
   });
 });
 

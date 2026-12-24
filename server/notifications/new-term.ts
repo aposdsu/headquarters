@@ -40,7 +40,6 @@ export const noNextText = (term: Term): TextPart[] => [
 export const noNextSubject = (term: Term, days: number) =>
   `${term.name} ends ${inDays(days)}, and there's no term after it`;
 
-// Placeholder copy, not yet worded by the designer.
 export const startDayText = (term: Term): TextPart[] => [
   { text: term.name, bold: true },
   {

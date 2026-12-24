@@ -44,9 +44,13 @@
   }
 }
 
-/* Messages with one thing at a time, each over the last: phones, and tablets
-   whose list would be too narrow to read. And with its list beside the chat. */
+/* Messages with one thing at a time, each over the last: phones, tablets whose
+   list would be too narrow to read, and the small window on computers. And with
+   its list beside the chat. */
 @custom-variant one-pane {
+  :where([data-messages-window]) & {
+    @slot;
+  }
   @media (width < 48rem) {
     @slot;
   }
@@ -58,7 +62,9 @@
 }
 @custom-variant two-panes {
   @media (width >= 64rem) {
-    @slot;
+    &:where(:not([data-messages-window] *)) {
+      @slot;
+    }
   }
   @media (width >= 48rem) and (width < 64rem) {
     :where(html:not([data-one-message-pane])) & {
@@ -690,6 +696,19 @@ body {
 @keyframes appear {
   from {
     visibility: hidden;
+  }
+}
+
+/* One of the three dots of someone typing, each a little after the one before. */
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
   }
 }
 

@@ -18,6 +18,8 @@ export type Column = {
   /** The order a select lists the choices in, when it isn't the sort order. */
   editOptions?: { value: string; label: string }[];
   editable: boolean;
+  /** For positions: the term is running, so HQ keeps when each one was held. */
+  keepsDates?: boolean;
   /** The profile field whose answer this column is. */
   fieldId?: string;
 };
@@ -569,6 +571,31 @@ export const chosenFromAfter = (
     }),
   );
 
+// A position cell holds the ids of the positions someone will have, and, with
+// this before it, of any they come off that they were only given by mistake.
+const BY_MISTAKE = "!";
+
+/** What a position cell holds, as the positions and the ones given by mistake. */
+export function readPositions(cell: string) {
+  const parts = cell ? cell.split(",") : [];
+  return {
+    held: parts.filter((p) => !p.startsWith(BY_MISTAKE)),
+    byMistake: parts
+      .filter((p) => p.startsWith(BY_MISTAKE))
+      .map((p) => p.slice(BY_MISTAKE.length)),
+  };
+}
+
+/** The cell for these; a position they hold can't be off it by mistake too. */
+export const writePositions = (held: string[], byMistake: string[] = []) =>
+  [
+    ...[...held].sort(),
+    ...byMistake
+      .filter((id) => !held.includes(id))
+      .sort()
+      .map((id) => BY_MISTAKE + id),
+  ].join(",");
+
 /** One row as the save action takes it, with the positions it was chosen from. */
 export function toRow(
   memberId: string,
@@ -582,6 +609,7 @@ export function toRow(
     status?: string;
     positionIds?: string[];
     loadedPositionIds?: string[];
+    positionsAddedByMistake?: string[];
     email?: string;
     answers?: Record<string, string | null>;
   } = { memberId };
@@ -589,8 +617,10 @@ export function toRow(
     if (id === "status") row.status = value;
     else if (id === "email") row.email = value;
     else if (id === "position") {
-      row.positionIds = value ? value.split(",") : [];
+      const { held, byMistake } = readPositions(value);
+      row.positionIds = held;
       row.loadedPositionIds = loadedPositionIds;
+      if (byMistake.length) row.positionsAddedByMistake = byMistake;
     } else {
       const fieldId = columns.find((c) => c.id === id)?.fieldId;
       if (fieldId) answers[fieldId] = value || null;

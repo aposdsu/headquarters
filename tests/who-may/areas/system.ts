@@ -191,6 +191,7 @@ export default {
   },
   "GET /session-ended": { who: "no sign-in", allowed: ["signed-out"] },
   "GET /health": { who: "no sign-in", allowed: ["signed-out"] },
+  "GET /api/version": { who: "no sign-in", allowed: ["signed-out"] },
   "GET /icons/[name]": {
     who: "no sign-in",
     input: () => ({ params: { name: "any-192.png" } }),

@@ -160,8 +160,6 @@ function Row({ r }: { r: ChapterRequirement }) {
             r.behind > 0 ? "font-semibold text-danger-fg" : "text-fg-muted",
           )}
         >
-          {/* "Not started" is placeholder copy, not yet worded by the
-              designer. */}
           {r.behind > 0
             ? `${r.behind} behind${cant}`
             : r.notStarted > 0

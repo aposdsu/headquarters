@@ -527,6 +527,47 @@ test("Confirm a member changes their own preferred first name, pronouns and phon
   });
 });
 
+test("Confirm an officer corrects a member's PNM class on Edit profile, and undoes it", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "An officer's correction; one width shows it.");
+  const t = tag();
+  const type = await makeAccountType(`Class${t}`);
+  const member = await makeMember({
+    lastName: `Cl${t}`,
+    typeId: type.id,
+    termId: LAST_TERM,
+  });
+  const officer = await makeOfficer(`Fix${t}`);
+  const workedOut = "Worked out by HQ (Spring 2026)";
+  const timeline = page.getByRole("region", { name: "Timeline", exact: true });
+  const setClass = async (option: string) => {
+    await page.goto(`${profilePath(member.id)}/edit`);
+    await choose(page, "PNM class", option);
+    await click(
+      page.getByRole("button", { name: "Save changes", exact: true }),
+    );
+    await expect(page).toHaveURL(new RegExp(`${profilePath(member.id)}$`));
+  };
+
+  await signIn(context, officer.email);
+  await page.goto(`${profilePath(member.id)}/edit`);
+  const select = page.getByRole("combobox", { name: "PNM class" });
+  await expect(select).toContainText(workedOut);
+  expect((await optionTexts(select)).slice(0, 2)).toEqual([
+    workedOut,
+    "No PNM class",
+  ]);
+
+  await setClass("Fall 2026");
+  await expect(timeline).toContainText("Fall 2026 PNM class");
+  await shot(page, testInfo, "pnm-class-corrected");
+
+  await setClass(workedOut);
+  await expect(timeline).toContainText("Spring 2026 PNM class");
+});
+
 test("Confirm a member can save Edit profile again in the same visit, opened from their profile and gone back to", async ({
   context,
   page,

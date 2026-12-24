@@ -19,6 +19,8 @@ const SIZE = {
   page: "min(6.5rem, 40vw)",
   /** Beside a message, 30px. */
   message: "min(1.875rem, 9vw)",
+  /** Under a message, for who has seen it, 18px. */
+  seen: "min(1.125rem, 6vw)",
 };
 export type PhotoSize = keyof typeof SIZE;
 
@@ -37,9 +39,12 @@ const initialsOf = (name: string) =>
 export function PersonPhoto({
   memberId,
   size,
+  withDot = false,
 }: {
   memberId: string;
   size: PhotoSize;
+  /** Whether it shows that they're online: only where that's looked for. */
+  withDot?: boolean;
 }) {
   const { parts } = useMessages();
   return (
@@ -49,9 +54,11 @@ export function PersonPhoto({
       style={sized(SIZE[size])}
     >
       <Face memberId={memberId} />
-      {parts.map(
-        ({ OnPhoto }, i) => OnPhoto && <OnPhoto key={i} memberId={memberId} />,
-      )}
+      {withDot &&
+        parts.map(
+          ({ OnPhoto }, i) =>
+            OnPhoto && <OnPhoto key={i} memberId={memberId} />,
+        )}
     </span>
   );
 }
@@ -82,7 +89,9 @@ function Face({
 export function ChatPhoto({ chat, size }: { chat: ChatView; size: PhotoSize }) {
   const { me } = useMessages();
   if (chat.kind === "direct" && chat.first[0])
-    return <PersonPhoto memberId={chat.first[0].memberId} size={size} />;
+    return (
+      <PersonPhoto memberId={chat.first[0].memberId} size={size} withDot />
+    );
   if (chat.photo) {
     return (
       <span aria-hidden className="flex shrink-0" style={sized(SIZE[size])}>

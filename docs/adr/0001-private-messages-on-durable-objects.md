@@ -6,7 +6,7 @@
 
 ## In plain English
 
-Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use less than a fifth of the free daily allowance.
+Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use about a fifth of the free daily allowance for writing, and about half of the one for reading.
 
 Messages are kept in Cloudflare, apart from HQ's main database, so reading and writing them never uses that database's small free allowance. HQ still decides who is in each chat and what they may do there.
 
@@ -66,7 +66,7 @@ flowchart LR
   T -- a token, people's names, event cards --> H
 ```
 
-**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 18%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
+**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 21%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
 
 What it costs us:
 
@@ -221,11 +221,12 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 ### Seen, typing and who's online
 
-- All three are worked out from the open connections and never stored, except how far each person has read.
-- **Seen** shows under your own last message, in chats of up to 20 people. A tab reports reading at most every 3 seconds.
-- **Typing** is sent at most every 8 seconds, only to people with the chat on screen.
+- All three are worked out from the open connections and never stored, except how far each person has read. The limit on lists and chats opened saves how many a member had that day, without when.
+- Chats of more than 20 people have none of the three. Two people are told of each other only when they share a smaller chat or a one-to-one.
+- **Seen** shows under your own last message. A tab reports reading at most every 3 seconds, and the others are sent only what that person read. Deleting a chat for yourself changes nothing in what others see of you: how far you had read stays as it was.
+- **Typing** is sent at most every 8 seconds for each person in a chat, however many tabs they have or open again, only to tabs that show Messages: the list says it too.
 - **Online** means HQ is open in a tab on their screen. It's sent only to tabs that show Messages, never between two people when either blocked the other. There's no history, and none of it is in logs.
-- One setting turns Seen and typing off both ways, and another does the same for the dot. The Worker leaves them out, not the browser.
+- One setting turns Seen and typing off both ways, and another does the same for the dot. The Worker leaves them out, not the browser. Nor is anything sent that would say, by when it came, that someone hidden had just read. Someone who's hidden goes offline with the same words as someone who closed HQ.
 
 ### Photos and files
 
@@ -254,7 +255,8 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 ### Search, mentions and the pinned message
 
 - **Search** looks through one chat's newest 20,000 messages in code, 5,000 at a time, for text the person can see. There's no index: rows read are the allowance with the most room, and an index would add rows written to every message.
-- **Mentions** are kept only for people in the group, 10 at most in a message. A mention skips the waits between pushes, and gets past a mute unless the person turned that off.
+- **Mentions** are kept only for people in the group, 10 at most in a message. A mention skips the waits between pushes, and gets past a mute unless the person turned that off. A one-to-one has none, because nobody there could turn that off. The object keeps only one at an "@" in the text whose next words are exactly that person's name as the object has it. An edit also keeps the words that person's mention already has in the message, so an old mention survives a new name or their leaving. Whatever else is asked for stays plain words and tells nobody. The answer to a message sent with mentions has the message as it was saved, so its sender sees which names count. Naming someone in an edit marks them and tells nobody.
+- **Who mentioned someone** is worked out when their list is made, only for a chat with something unread, from an index of the messages that have mentions. It reads about 2 rows for each of those that's unread, the newest 100 at most, and none of the rest.
 - **The pinned message** is one id on the chat, and isn't sent to someone added after it was written.
 
 ### Notifications
@@ -262,6 +264,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 HQ's `sendNotification` isn't used for each message: it writes to the database, and messages have their own list and count.
 
 - 10 seconds after a message, the object's alarm works out who is owed a push: not looking, not read, not muted, the sender not blocked. It makes **one** signed call to HQ with every device (`POST /api/messages/push`). That route sends with `web-push` and never opens a database connection. A push says who wrote or which group, never what.
+- **A mention** has a look of its own at 10 seconds, at the 10 people it can name and not at everyone, so a big chat doesn't delay it. The chat's own look leaves that message out for them.
 - **Waits between pushes from one chat:** 5, 10, 20, 40, then 60 minutes, then 3 hours, starting over when it's opened. An iPhone may stack pushes where other devices replace them (WebKit 319860, not confirmed by Apple), so fewer is kinder.
 - **A silent message** skips every push, mentions included. It still counts as unread.
 - A failed call is tried 3 times, then dropped. The message still shows as unread. This is an exception to [0005](0005-background-jobs.md), which sends everything outside HQ through the outbox, because the outbox is in the database.
@@ -320,6 +323,7 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 | Photos and files | 10 in a message, 30 a day, 10 MB each |
 | Links read | 100 a day |
 | Searches | 200 a day, or 300,000 rows read |
+| Lists and chats opened, who voted in a poll, and a tab hidden or shown | 2,000 a day together |
 | New chats | 20 an hour |
 | A message, a poll | 2,000 characters; a 200-character question and 10 options of 80 |
 | One thing sent over the connection | 16 KB |
@@ -330,7 +334,9 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 | People in a group | the system setting, 500 at most |
 | People in a chapter chat | 500 |
 
-Counts are kept in memory and on the connection, and saved at most every 25, so counting doesn't cost a row for each message. A crash can let someone have up to 25 more. These stop mistakes and ordinary abuse. They don't stop a deliberate flood by several people; the answer to that is turning off sending, or the switch.
+**Why 2,000 lists, chats and tabs.** The busy day below has about 15,000 of them: 7,500 times a tab is shown, hidden or opened, 1,500 times it goes to Messages, 3,000 lists and 3,000 chats opened. That's 150 for each of 100 members, so someone ten times as busy stays under it. The most one costs is about 250 rows read, for the list of someone in 13 chats, so one member can use at most about 10% of a day's rows with them. Past it, lists and chats are refused as too fast until 00:00 UTC. A tab can still say it's on screen, which pushes go by, but nobody is told, and it isn't told who's online.
+
+Counts are kept in memory and on the connection, and saved at most every 25, so counting doesn't cost a row for each message. They're saved too when a member's last connection closes, so connecting again doesn't start them over. A crash can let someone have up to 25 more. These stop mistakes and ordinary abuse. They don't stop a deliberate flood by several people; the answer to that is turning off sending, or the switch.
 
 Cloudflare's pages don't say what it answers past a daily limit. Two public reports have "Exceeded allowed duration in Durable Objects free tier." (seen 2026-12-23), so the service takes an error of that shape about duration, requests or rows for a daily limit, in one place, until the limits run on Cloudflare has shown the real one. Full storage isn't one: it doesn't start again each day. Whatever looks like a limit is logged in Cloudflare's own words, so the real wording can be learned. Its pages do say that past the limit for rows an object can't start at all, so the Worker in front tells tabs about the pause when the object can't.
 
@@ -356,14 +362,18 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 | Pushes to send, each noted and then cleared | 3,200 |
 | Checks for lost connections every 2 minutes, each noted and then cleared | 1,400 |
 | When each person was last pushed | 800 |
+| Mentions (in 160 messages: an index entry made and later erased, a look noted and then cleared, and who was pushed) | 800 |
 | Reactions, votes and edits | 500 |
 | Files and links | 300 |
 | Who's in what, from HQ | 500 |
+| Counts for the limit on lists, chats and tabs: 600 for every 25, and at most one for each connection that closes | 2,000 |
 | Everything else | 500 |
-| **Total** | **about 18,000 (18%)** |
+| **Total** | **about 21,000 (21%)** |
 
-- **Rows read:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
-- **At three times a busy day:** 15% of requests, 55% of rows written, 54% of rows read.
+- **Seen, typing and who's online** (counted 2026-12-23) add 460 requests, with every tab hidden and shown again twice, and no rows written but the counts above. They read 1.7 million rows (34%) if every member were as busy as the busiest: in 12 small chats, with 10 tabs showing Messages. Most aren't, so expect less. `workers/messages/src/presence.ts` has the count for each.
+- **A poll everyone answers** (counted 2026-12-24): 70 people voting within minutes, all with HQ open, write 140 rows (0.1%) and read about 18,000 (0.4%), because each vote has the poll's votes read once, and a few rows for each person looking. They cost 4 requests and 4,900 sends, which are free. A vote that moves writes one row, and the same one again none. Rows read grow with the square of the people, so 150 of them, all online, read about 80,000 (1.6%). `workers/messages/tests/unit/polls.test.ts` counts it. When a voter's account is erased, their votes go at once and their polls are counted again five a minute, about 4,000 rows each time with 150 online.
+- **Rows read by the rest:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
+- **At three times a busy day:** 15% of requests, 63% of rows written, 54% of rows read. Seen, typing and who's online are on top of that: 1.4% of requests, and 102% of rows read if everyone were that busy, which would go past what's free.
 - **If the daily cut-off turns out to count every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't.
 - **Stored:** 240,000 short messages took 40 MB in a local test, so a year is well under the 1 GB to plan for. Photos and files: about 4 GB in R2 once a year's worth is kept.
 - **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page. The alert starts on, at 60% and 80%.

@@ -954,7 +954,7 @@ export async function addByLink(page: Page, link: string, name: string) {
   await dialog.getByRole("textbox", { name: "Name in HQ" }).fill(name);
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added ${name}. Members were notified.`),
+    page.getByText(`Added ${name}. Members will be notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
 }

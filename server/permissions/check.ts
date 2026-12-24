@@ -32,6 +32,7 @@ import {
   roles,
   terms,
 } from "../db/schema.ts";
+import { termIncludingToday } from "../terms.ts";
 import { isPermission, PERMISSIONS, type Permission } from "./list.ts";
 
 /** Where one of a member's permissions comes from. */
@@ -373,18 +374,50 @@ export type Carrying = {
  * but from what they held in that term: its positions, its account type and
  * its grants. Gives a lookup by term and member, in a fixed number of queries
  * however many terms and members. What's in `carrying` counts as there already.
+ * For what they may do today, use `loadAccessOfMany`: a position can be handed
+ * over before its term ends.
  */
-export async function loadTermAccess(
+export const loadTermAccess = (
   db: Database,
   termIds: readonly string[],
   memberIds: readonly string[],
   carrying: readonly Carrying[] = [],
+) => readAccess(db, termIds, memberIds, { carrying });
+
+/** What `loadAccess` gives for each of these members, in a fixed number of queries. */
+export async function loadAccessOfMany(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<(memberId: string) => Access> {
+  const settings = await getChapterSettings(db);
+  const term = await termIncludingToday(db);
+  const accessIn = await readAccess(db, term ? [term.id] : [], memberIds, {
+    day: chapterToday(settings.timeZone),
+    settings,
+  });
+  return (memberId) => accessIn(term?.id ?? "", memberId);
+}
+
+/** With `day`, the one term given is that day's, and its positions count for whoever holds them then. */
+async function readAccess(
+  db: Database,
+  termIds: readonly string[],
+  memberIds: readonly string[],
+  {
+    carrying = [],
+    day,
+    settings: read,
+  }: {
+    carrying?: readonly Carrying[];
+    day?: string;
+    settings?: Awaited<ReturnType<typeof getChapterSettings>>;
+  },
 ): Promise<(termId: string, memberId: string) => Access> {
   const inTerms = [...new Set([...termIds, ...carrying.map((c) => c.from)])];
   const who = [...memberIds];
-  const some = inTerms.length > 0 && who.length > 0;
+  const some = who.length > 0;
   // One after another: inside a transaction they share one connection.
-  const settings = await getChapterSettings(db);
+  const settings = read ?? (await getChapterSettings(db));
   const admin = some
     ? await db
         .select({ memberId: admins.memberId })
@@ -406,19 +439,22 @@ export async function loadTermAccess(
         .from(positionHolders)
         .innerJoin(positions, eq(positions.id, positionHolders.positionId))
         .innerJoin(groups, eq(groups.id, positions.groupId))
+        .innerJoin(terms, eq(terms.id, positionHolders.termId))
         .leftJoin(
           positionOverrides,
           eq(positionOverrides.positionId, positionHolders.positionId),
         )
         .where(
           and(
-            inArray(positionHolders.termId, inTerms),
+            day ? holdsOn(db, day) : inArray(positionHolders.termId, inTerms),
             inArray(positionHolders.memberId, who),
             // A deleted position gives nothing; its rows stay for past terms.
             isNull(positions.deletedAt),
           ),
         )
     : [];
+  // Someone it was handed to early holds it in the term they'll start in.
+  if (day) for (const h of held) h.termId = inTerms[0]!;
   const typed = some
     ? await db
         .select({

@@ -24,7 +24,6 @@ import {
 /** What pressing the green button does. */
 type Way = "post" | "schedule" | "save";
 
-// Placeholder copy, not yet worded by the designer.
 const WAYS: Record<
   Way,
   { action: string; busy: string; below: string; belowNobody: string }
@@ -52,16 +51,16 @@ const WAYS: Record<
 };
 
 function question(way: Way, reach: AnnouncementReach) {
-  // Placeholder copy, not yet worded by the designer.
   if (way === "save") {
     return `Save and notify ${plural(reach.notified, "member")}?`;
   }
   const who =
     reach.everyone && reach.members > 1
       ? `all ${reach.members.toLocaleString()} members`
-      : reach.members
-        ? plural(reach.members, "member")
-        : "nobody";
+      : plural(reach.members, "member");
+  if (!reach.members) {
+    return `Nobody is in this audience. ${way === "post" ? "Post" : "Schedule"} it anyway?`;
+  }
   return way === "post" ? `Post this to ${who}?` : `Schedule this for ${who}?`;
 }
 
@@ -147,7 +146,6 @@ function AsMembersSee({
     <div
       tabIndex={0}
       role="group"
-      // Placeholder copy, not yet worded by the designer.
       aria-label="Who it goes to, and what they see"
       className="flex flex-col gap-4"
     >

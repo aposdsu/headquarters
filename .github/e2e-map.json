@@ -51,6 +51,7 @@
     "closing",
     "ended-session-links",
     "event-actions",
+    "event-chats",
     "event-files",
     "event-minutes",
     "events",
@@ -144,6 +145,7 @@
   "app/(app)/(shell)/message-reports": ["message-reports"],
   "app/(app)/(shell)/messages": [
     "chapter-chats-people",
+    "event-chats",
     "message-blocks",
     "message-event-cards",
     "message-groups",
@@ -151,6 +153,7 @@
     "messages-live",
     "messages-live-changes",
     "messages-live-permissions",
+    "messages-measure",
     "messages-page"
   ],
   "app/(app)/(shell)/money": [
@@ -438,6 +441,7 @@
     "message-event-cards",
     "message-groups",
     "messages-changes",
+    "messages-measure",
     "messages-page"
   ],
   "app/test/components/signed-out": ["signed-out-late-list"],

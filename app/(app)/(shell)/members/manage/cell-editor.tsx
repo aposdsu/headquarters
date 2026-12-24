@@ -2,10 +2,16 @@
 
 import { X } from "lucide-react";
 import type { KeyboardEvent } from "react";
+import { CheckboxRow } from "@/components/ui/checkbox";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import { MONTHS, type Column } from "@/server/members/table-view";
+import {
+  MONTHS,
+  readPositions,
+  writePositions,
+  type Column,
+} from "@/server/members/table-view";
 
 // The control for one column's value, in a table cell, on the Edit details
 // page and in Edit….
@@ -56,7 +62,8 @@ export function CellEditor({
   };
 
   if (column.type === "positions") {
-    const held = value ? value.split(",") : [];
+    const { held, byMistake } = readPositions(value);
+    const off = readPositions(saved).held.filter((id) => !held.includes(id));
     const name = (option: string) =>
       column.options?.find((o) => o.value === option)?.label ?? option;
     return (
@@ -69,7 +76,12 @@ export function CellEditor({
                   type="button"
                   aria-label={`Remove ${name(option)}`}
                   onClick={() =>
-                    onChange(held.filter((h) => h !== option).join(","))
+                    onChange(
+                      writePositions(
+                        held.filter((h) => h !== option),
+                        byMistake,
+                      ),
+                    )
                   }
                   className={cn(
                     "flex items-center gap-1 rounded-full border border-border-default px-2 whitespace-nowrap",
@@ -90,7 +102,7 @@ export function CellEditor({
             // Not every browser focuses a select on picking, and a text cell
             // left focused would still take the next Escape.
             e.target.focus();
-            onChange([...held, e.target.value].sort().join(","));
+            onChange(writePositions([...held, e.target.value], byMistake));
           }}
         >
           <option value="" disabled>
@@ -104,6 +116,24 @@ export function CellEditor({
               </option>
             ))}
         </select>
+        {column.keepsDates &&
+          off.map((id) => (
+            <CheckboxRow
+              key={id}
+              className={TYPE.small}
+              checked={byMistake.includes(id)}
+              onCheckedChange={(on) =>
+                onChange(
+                  writePositions(
+                    held,
+                    on ? [...byMistake, id] : byMistake.filter((m) => m !== id),
+                  ),
+                )
+              }
+            >
+              Added to {name(id)} by mistake
+            </CheckboxRow>
+          ))}
       </div>
     );
   }

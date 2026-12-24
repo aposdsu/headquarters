@@ -36,7 +36,10 @@ test.afterEach(async () => {
   for (const step of undo) await step();
 });
 
-async function choose(page: Page, option: "Over the whole term" | "So far") {
+async function choose(
+  page: Page,
+  option: "Including events to come" | "So far",
+) {
   const radio = page.getByRole("radio", { name: new RegExp(`^${option}`) });
   await expect(radio).toBeVisible();
   await click(radio);
@@ -63,7 +66,7 @@ test("Confirm with the 'so far' view turned on in chapter settings, progress rea
     page.getByText("How percentage requirements show"),
   ).toBeVisible();
   await expect(
-    page.getByRole("radio", { name: /^Over the whole term/ }),
+    page.getByRole("radio", { name: /^Including events to come/ }),
   ).toBeChecked();
   await expect(
     page.getByText("Attended 3 of 12, needs 6 of the 8 left."),
@@ -98,7 +101,7 @@ test("Confirm with the 'so far' view turned on in chapter settings, progress rea
   await context.clearCookies();
   await signIn(context, SEEDED.admin);
   await page.goto("/settings/chapter/general");
-  await choose(page, "Over the whole term");
+  await choose(page, "Including events to come");
   await context.clearCookies();
   await signIn(context, s.member.email);
   await page.goto("/tasks");

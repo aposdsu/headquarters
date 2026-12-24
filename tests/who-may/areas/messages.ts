@@ -11,6 +11,7 @@ const group = "40000000-0000-4000-8000-000000000001";
 const otherGroup = "40000000-0000-4000-8000-000000000002";
 const chapter = "40000000-0000-4000-8000-000000000003";
 const otherChapter = "40000000-0000-4000-8000-000000000004";
+const eventChat = "40000000-0000-4000-8000-000000000006";
 const report = "40000000-0000-4000-8000-000000000005";
 const message = "1772474400000-00000";
 
@@ -284,6 +285,25 @@ export default {
         asker,
         input,
       ),
+  },
+  "event-chats.join": {
+    who: "whoever is signed up for the event, and its organiser and chairs",
+    given: (w) =>
+      w.db.insert(w.tables.chats).values({
+        id: eventChat,
+        kind: "event",
+        name: "An event's chat",
+        eventId: w.events.coming,
+      }),
+    input: (w) => ({ eventId: w.events.coming }),
+    call: async (w, asker, input) =>
+      (await import("@/server/actions/event-chats.ts")).joinEventChat(
+        w.db,
+        asker,
+        input,
+      ),
+    allowed: ["goer", "organiser", "chair"],
+    refused: ["plain", "admin"],
   },
   "message-blocks.block": { who: "everyone" },
   "message-blocks.unblock": { who: "everyone" },

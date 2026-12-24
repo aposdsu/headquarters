@@ -37,7 +37,7 @@ const optionsOf = (parts: readonly ScreenPart[], at: At, tools: Tools) =>
   );
 
 /** A finger held this long opens the options, unless it moves this far. */
-const HOLD_MS = 450;
+export const HOLD_MS = 450;
 const STILL_PX = 10;
 /** Two taps this close together are one double tap. */
 const DOUBLE_MS = 300;
@@ -174,7 +174,7 @@ function MessageOptions({
   const tools = useTools();
   const parts = useParts();
   const content = useRef<HTMLDivElement>(null);
-  /** A press began since it opened: the end of the one that opened it doesn't close it. */
+  /** A press began since it opened: the end of the one that opened it does nothing. */
   const pressed = useRef(false);
   const chosen = useRef(false);
   const options = optionsOf(parts, at, tools);
@@ -213,12 +213,19 @@ function MessageOptions({
           aria-describedby={undefined}
           className="fixed inset-0 z-40 outline-none"
           onKeyDown={move}
-          onPointerDown={() => {
+          onPointerDownCapture={() => {
             pressed.current = true;
           }}
+          onClickCapture={(e) => {
+            // The finger that opened it lets go over whatever is under it now,
+            // which can be an option. A click from the keyboard has no detail.
+            if (pressed.current || e.detail === 0) return;
+            pressed.current = true;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           onClick={(e) => {
-            const outside = !(e.target as Element).closest("button");
-            if (outside && pressed.current) onClose();
+            if (!(e.target as Element).closest("button")) onClose();
           }}
           onContextMenu={(e) => e.preventDefault()}
           onOpenAutoFocus={(e) => {
