@@ -13,7 +13,6 @@ import {
   row,
   said,
   send,
-  switchTo,
 } from "./messages-live-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -118,7 +117,11 @@ test("Confirm a reaction, an edit and a deletion reach the other member at once,
   await inChat();
   await shot(b.page, testInfo, "messages-live-deleted");
   await inList();
-  if (isPhone(b.page)) await switchTo(b.page, alice.name);
+  // Already on the list, though the chat that's sliding away still shows.
+  if (isPhone(b.page)) {
+    await click(row(b.page, alice.name));
+    await expect(box(b.page, alice.name)).toBeVisible();
+  }
 
   await b.page.reload();
   await inChat();

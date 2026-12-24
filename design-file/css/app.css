@@ -1221,6 +1221,12 @@
 .app-ui .mn-ptools .btn { flex: 1; }
 .app-ui .mn-ptools + .chips { margin-top: -4px; }
 .app-ui .tbl td.mn-what { min-width: 180px; }
+/* What and Amount: two columns that fit every phone, the note at most 4 lines (DESIGN.md › Table page › One thing that happened and one figure) */
+.app-ui .mn-two { width: 100%; }
+.app-ui .mn-two td:first-child { overflow-wrap: anywhere; }
+.app-ui .mn-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+/* A text column on a table that scrolls: as wide as its longest text, up to 240px with its 32px of padding */
+.app-ui .mn-txt { width: max-content; max-width: 208px; }
 .app-ui .mn-kind { font-weight: 400; margin-left: 4px; }
 .app-ui .mn-budget { align-items: center; }
 .app-ui .mn-budget .pbar { margin: 10px 0 8px; }
@@ -2014,10 +2020,10 @@
 .app-ui .cm-kb { position: absolute; z-index: 41; left: 0; right: 0; bottom: 0; height: 291px; display: grid; place-items: center; background: var(--canvas-subtle); border-top: 1px solid var(--border-default); color: var(--fg-muted); font-size: var(--fs-small); }
 
 /* ---------- Mobile-first pass: money, permissions, admin ---------- */
-/* Money: the phone's tab action under the title; the To pay total in the box header; the sticky name column at most 128px */
+/* Money: the phone's tab action under the title; the To pay total in the box header; the sticky name column at most 160px, with its avatar */
 .app-ui .btn.mn-under { margin: -4px 0 16px; }
 .app-ui .mn-aside-amt { font-size: var(--fs-body); color: var(--fg-default); }
-:where(.app-ui.sz-phone, .app-ui.sz-tablet) .tbl td.mn-who { max-width: 128px; white-space: normal; }
+:where(.app-ui.sz-phone, .app-ui.sz-tablet) .tbl td.mn-who { max-width: 160px; white-space: normal; }
 .app-ui.sz-desktop .tbl td.mn-who { white-space: nowrap; }
 .app-ui .mn-btotal { margin: 0 0 8px; }
 .app-ui .mn-pfacts { margin-bottom: 16px; }
@@ -2064,8 +2070,8 @@
 /* Requirements: Term 200px and Who 240px on tablets too */
 .app-ui.sz-tablet .rq-term { width: 200px; }
 .app-ui.sz-tablet .rq-who .field { flex: none; width: 240px; }
-/* The progress table: phones keep the Member column to 128px so Status is in the first view; tablets put the account type under the name */
-.app-ui.sz-phone .tbl.rq-prog .sticky-col { width: 128px; min-width: 128px; max-width: 128px; white-space: normal; }
+/* The progress table: phones keep the Member column to 160px, with its avatar; tablets put the account type under the name */
+.app-ui.sz-phone .tbl.rq-prog .sticky-col { width: 160px; min-width: 160px; max-width: 160px; white-space: normal; }
 .app-ui.sz-phone .tbl.rq-prog .sticky-col .who { align-items: flex-start; }
 .app-ui .rq-ty { margin: 2px 0 0 32px; }
 /* Required amounts: the two boxes side by side on desktop; the phone's Adjust a member row */
@@ -3551,7 +3557,7 @@
 .app-ui .at-tbl .at-evn { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: inherit; text-decoration: none; }
 .app-ui .at-tbl .at-evn:hover { color: var(--fg-default); text-decoration: underline; }
 .app-ui .at-tbl .at-evd { display: block; font-weight: 400; font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
-.app-ui.sz-phone .at-tbl .sticky-col { width: 128px; min-width: 128px; max-width: 128px; }
+.app-ui.sz-phone .at-tbl .sticky-col { width: 160px; min-width: 160px; max-width: 160px; }
 .app-ui.sz-phone .at-tbl .sticky-col .who { align-items: flex-start; }
 .app-ui .mn-ltools.at-err { margin-bottom: 0; }
 .app-ui .at-rowerr { margin: 4px 0 16px; }

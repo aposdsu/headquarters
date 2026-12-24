@@ -150,6 +150,81 @@ test("Confirm every state a card can be in says what was designed", async ({
   expect(await sidewaysScroll(page)).toBe(0);
 });
 
+const ROOM = "There's room now, so you can sign up.";
+
+test("Confirm a card for someone in line says there's room and offers Sign up, not leaving the list", async ({
+  page,
+}, testInfo) => {
+  const withRoom = madeUp(1, {
+    standing: { is: "waiting", place: 4, room: true },
+  });
+  const full = madeUp(2, {
+    spots: { taken: 20, limit: 20 },
+    standing: { is: "waiting", place: 4 },
+  });
+  const opens = "Tue, Mar 16 at 5:00 PM";
+  const early = madeUp(3, {
+    standing: { is: "waiting", place: 4, opens },
+  });
+  await answerWith(page, [withRoom, full, early]);
+  await page.goto(PAGE);
+  await share(page, withRoom);
+  await share(page, full);
+  await share(page, early);
+  const cardOf = (event: SharedEvent) =>
+    log(page)
+      .locator("[data-row]")
+      .filter({ has: page.getByRole("link", { name: event.title }) });
+
+  const card = cardOf(withRoom);
+  const parts = [
+    card.getByText("You're 4th in line", { exact: true }),
+    card.getByText(ROOM, { exact: true }),
+    button(card, "Sign up"),
+  ];
+  const tops: number[] = [];
+  for (const part of parts) {
+    await expect(part).toBeVisible();
+    await part.scrollIntoViewIfNeeded();
+    // Measured from the card, so scrolling between readings doesn't count.
+    tops.push(
+      await part.evaluate(
+        (el) =>
+          el.getBoundingClientRect().top -
+          el.closest("[data-row]")!.getBoundingClientRect().top,
+      ),
+    );
+  }
+  expect(tops, "in line, then room, then the button").toEqual(
+    [...tops].sort((a, b) => a - b),
+  );
+  await expect(button(card, "Leave waiting list")).toHaveCount(0);
+  await expect(
+    card.getByRole("link", { name: "Leave waiting list" }),
+  ).toHaveCount(0);
+
+  await expect(
+    cardOf(full).getByText("You're 4th in line", { exact: true }),
+  ).toBeVisible();
+  await expect(cardOf(full).getByText(ROOM)).toHaveCount(0);
+  await expect(button(cardOf(full), "Sign up")).toHaveCount(0);
+
+  // In line before sign-ups open: their place, then when they open.
+  const inLine = cardOf(early).getByText("You're 4th in line", { exact: true });
+  const when = cardOf(early).getByText(`Sign-ups open ${opens}.`, {
+    exact: true,
+  });
+  await expect(inLine).toBeVisible();
+  await expect(when).toBeVisible();
+  expect((await when.boundingBox())!.y).toBeGreaterThan(
+    (await inLine.boundingBox())!.y,
+  );
+  await expect(cardOf(early).getByText(ROOM)).toHaveCount(0);
+  await expect(button(cardOf(early), "Sign up")).toHaveCount(0);
+  await checkAccessibility(page);
+  await shot(page, testInfo, "event-card-waiting-with-room");
+});
+
 test("Confirm a card says what the event overlaps, in light and dark", async ({
   page,
 }, testInfo) => {

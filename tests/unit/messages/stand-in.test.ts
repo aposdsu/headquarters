@@ -272,6 +272,25 @@ describe("A message someone sends", () => {
   });
 });
 
+describe("A message sent twice", () => {
+  it("gets the same answer, with the message as it is now once it has changed", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const message = say(CHATS.jordan, "Meet at five");
+    const { requestId: _first, ...first } = await tab.ask(message, "sent");
+    const { requestId: _again, ...again } = await tab.ask(message, "sent");
+    expect(again).toEqual(first);
+
+    const { chatId, messageId } = message;
+    const text = "Meet at six";
+    service.change(maya, { type: "edit", chatId, messageId, text });
+    expect(await tab.ask(message, "sent")).toMatchObject({
+      ...first,
+      message: { id: messageId, text, reactions: [] },
+    });
+  });
+});
+
 describe("How far someone has read when they send a message", () => {
   const unreadIn = async (
     tab: Awaited<ReturnType<typeof tabOf>>,

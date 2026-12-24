@@ -15,11 +15,7 @@ export function NewTask() {
     <Link
       href="/tasks/new"
       aria-label="New task"
-      className={buttonClass(
-        "primary",
-        "control",
-        "max-md:size-10 max-md:px-0",
-      )}
+      className={buttonClass("primary", "control", "max-md:size-9 max-md:px-0")}
     >
       <Plus aria-hidden className="md:hidden" />
       <span aria-hidden className="max-md:hidden">

@@ -113,7 +113,7 @@ function Pills({ chat, message, mine }: At & { mine: boolean }) {
       {more > 0 && (
         <button
           type="button"
-          aria-label={`All ${reactions.length} kinds of reaction`}
+          aria-label={`+${more}, all ${reactions.length} kinds of reaction`}
           onClick={() => open(reactions[0]!.emoji)}
           className={cn(
             pill,

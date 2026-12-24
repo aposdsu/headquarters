@@ -1258,6 +1258,22 @@ describe("what goes first", () => {
     ]);
   });
 
+  it("is the rest before what was refused itself, unless someone waits for it", () => {
+    const row = (kind: string, wasRefused = false) => ({
+      kind,
+      leftToSweep: false,
+      wasRefused,
+    });
+    expect(
+      inOrder([
+        row("push", true),
+        row("group-email"),
+        row("two-step-code-email", true),
+        row("invite-email"),
+      ]).map((r) => r.kind),
+    ).toEqual(["two-step-code-email", "invite-email", "group-email", "push"]);
+  });
+
   it("names only kinds HQ has", () => {
     expect(PRIORITY_KINDS.filter((k) => !(k in realHandlers))).toEqual([]);
   });

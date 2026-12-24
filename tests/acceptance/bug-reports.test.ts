@@ -243,6 +243,23 @@ describe("Filing the issue", () => {
       ok: true,
       data: { url: first.data.url },
     });
+    // Another page and recording alone aren't something else in the report.
+    expect(second).not.toHaveProperty("keptFirst");
+    const moved = await w.report(me.actor, {
+      key,
+      path: "/members",
+      recordingUrl: RECORDING,
+    });
+    expect(moved).not.toHaveProperty("keptFirst");
+    const changed = await w.report(me.actor, {
+      key,
+      description: "The events page is blank, on my laptop too.",
+    });
+    expect(changed).toMatchObject({
+      ok: true,
+      data: { url: first.data.url },
+      keptFirst: true,
+    });
     expect(github.issues).toHaveLength(1);
   });
 

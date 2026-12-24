@@ -221,6 +221,55 @@ describe("deleting", () => {
   });
 });
 
+describe("a message sent again that had arrived after all", () => {
+  /** It arrives, this tab never hears so, and another tab changes it. */
+  async function sentAgain(change: { edit: string } | "delete") {
+    const service = createStandIn();
+    const model = createModel();
+    const tab = service.connect(maya);
+    let hears = true;
+    const connection: typeof tab = Object.assign(Object.create(tab), {
+      onEvent: (listener: Parameters<typeof tab.onEvent>[0]) =>
+        tab.onEvent((event) => {
+          if (hears || event.type !== "sent") listener(event);
+        }),
+    });
+    model.start(connection, maya);
+    model.open(chatId);
+    await settle();
+    hears = false;
+    model.send(chatId, "Meet at five");
+    await settle();
+    const messageId = model.state.unsent[0]!.id;
+    service.change(
+      maya,
+      change === "delete"
+        ? { type: "delete", chatId, messageId }
+        : { type: "edit", chatId, messageId, text: change.edit },
+    );
+    await settle();
+    hears = true;
+    model.sendAgain(messageId);
+    await settle();
+    expect(model.state.unsent).toEqual([]);
+    return model.state.rooms[chatId]!.items.filter(
+      (item) => item.id === messageId,
+    );
+  }
+
+  it("shows the newer words", async () => {
+    expect(await sentAgain({ edit: "Meet at six" })).toMatchObject([
+      { text: "Meet at six", editedAt: expect.any(Number) },
+    ]);
+  });
+
+  it("stays deleted", async () => {
+    expect(await sentAgain("delete")).toMatchObject([
+      { text: "", gone: "deleted" },
+    ]);
+  });
+});
+
 it("follows what someone else does to a message", async () => {
   const { service, newest } = await begin();
   service.write({ chatId, from: jordan, text: "Running late" });

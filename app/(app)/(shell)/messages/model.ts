@@ -396,14 +396,15 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     }
   }
 
-  function onSent({ requestId, chatId, messageId, n, at }: EventOf<"sent">) {
+  function onSent(event: EventOf<"sent">) {
+    const { requestId, chatId, messageId, n, at, message } = event;
     sends.delete(requestId);
     const one = state.unsent.find((unsent) => unsent.id === messageId);
     if (!one) return;
     // The tab that sent it gets only this answer, so it draws the message from
-    // what it sent.
+    // what it sent, unless it's there already and has changed since.
     const { items } = state.rooms[chatId] ?? NOWHERE;
-    onMessage(asSent(one, me, items, { n, at }));
+    onMessage(message ?? asSent(one, me, items, { n, at }));
     // Writing in the chat on screen reads it. Any other keeps what's new.
     const chat = state.chats[chatId];
     if (!chat || opened?.chatId !== chatId) return;

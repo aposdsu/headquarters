@@ -81,6 +81,9 @@ type Message = {
   /** Removed for everyone, its words kept only for a report. */
   removed?: true;
 };
+const isChanged = (item: Item) =>
+  item.kind === "message" &&
+  (item.deleted || item.editedAt !== null || item.reactions.size > 0);
 /** What a new message has none of yet. */
 const unchanged = () => ({
   editedAt: null,
@@ -681,6 +684,10 @@ export function createStandIn({
       messageId,
       n: message.n,
       at: message.at,
+      ...(isChanged(message) &&
+        canSee(person, message) && {
+          message: itemView(chat, person, message) as MessageView,
+        }),
     });
     for (const other of chats.values()) {
       const there = other.items.find((item) => item.id === messageId);

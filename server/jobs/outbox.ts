@@ -46,9 +46,24 @@ export type Handlers = Record<string, Handler>;
  * Work that can't go out until something outside the row changes, such as a
  * Google account an admin has to reconnect, or Gmail's daily limit passing.
  * The row stays pending without counting an attempt, so it isn't left to the
- * daily sweep and goes out, in its turn, on the first delivery after that.
+ * daily sweep and goes out, in its turn, on the first delivery after that. Only
+ * one left until a time counts each wait (LeftUntil).
  */
 export class Waiting extends Error {}
+
+/**
+ * Work its service asked to be left until a time. The row is held until then, so
+ * no delivery tries it before. Whoever throws this saves a job first that wakes a
+ * delivery after it: a request to QStash alone could get lost. Each wait counts
+ * as a try, so one its service never takes is left to the daily sweep in the end.
+ */
+export class LeftUntil extends Waiting {
+  readonly until: Date;
+  constructor(until: Date, message: string) {
+    super(message);
+    this.until = until;
+  }
+}
 
 /**
  * Work the service it's for refuses, where asking again soon won't help but
@@ -56,6 +71,13 @@ export class Waiting extends Error {}
  * reported as a failure each time.
  */
 export class UntilSweep extends Error {}
+
+/**
+ * In the error of work that a service refused itself, while others may be let
+ * through. It goes after everything else from then on, so it isn't always what
+ * finds out for the rest.
+ */
+export const WAS_REFUSED = "(This one was refused itself.)";
 
 /**
  * A row that has failed this often waits for the daily sweep, so one broken
@@ -74,6 +96,7 @@ export const ROUTE_LIMIT_MS = 300 * 1000;
 // A delivery holds a row this long: longer than it can run, so past it that
 // delivery has died and another may take the row over.
 const CLAIM_MS = ROUTE_LIMIT_MS + 60 * 1000;
+const CLOCKS_DIFFER_MS = 60 * 1000;
 
 // QStash's clock and ours can differ by a moment, so a job counts as due this
 // close to its slot when the call is its own. Otherwise that call could find
@@ -311,6 +334,7 @@ export async function processOutbox(
       id: outbox.id,
       kind: outbox.kind,
       leftToSweep: sql<boolean>`${outbox.attempts} >= ${DELIVERY_MAX_ATTEMPTS}`,
+      wasRefused: sql<boolean>`coalesce(${outbox.lastError} like ${`%${WAS_REFUSED}%`}, false)`,
     })
     .from(outbox)
     .where(
@@ -358,7 +382,16 @@ export async function processOutbox(
         .select({ until: outbox.claimedUntil })
         .from(outbox)
         .where(and(eq(outbox.id, id), isNull(outbox.doneAt)));
-      if (other?.until && (!heldUntil || other.until > heldUntil)) {
+      // One held for longer than a delivery can is waiting for its time, which
+      // has a job of its own. Servers' clocks can differ by a moment.
+      const isWaiting =
+        other?.until &&
+        other.until.getTime() > now().getTime() + CLAIM_MS + CLOCKS_DIFFER_MS;
+      if (
+        other?.until &&
+        !isWaiting &&
+        (!heldUntil || other.until > heldUntil)
+      ) {
         heldUntil = other.until;
       }
       continue;
@@ -399,9 +432,18 @@ export async function processOutbox(
       // 500 would only spend QStash's retries.
       if (error instanceof Waiting) {
         if (error instanceof OutOfTime) stoppedAt ??= i;
+        const until = error instanceof LeftUntil ? error.until : null;
         await db
           .update(outbox)
-          .set({ lastError: error.message, claimedUntil: null })
+          .set({
+            // Waiting beside others doesn't change that it was refused.
+            lastError:
+              row.lastError?.includes(WAS_REFUSED) &&
+              !error.message.includes(WAS_REFUSED)
+                ? `${error.message} ${WAS_REFUSED}`
+                : error.message,
+            claimedUntil: until,
+          })
           .where(eq(outbox.id, id));
         continue;
       }

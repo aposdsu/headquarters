@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { back } from "./discard-helpers";
+import { loseAnswer } from "./lost-answer-helpers";
 import { pick } from "./feature-switches-page-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -65,6 +67,15 @@ async function createTask(
   await expect(
     page.getByRole("heading", { name: "New task", level: 1 }),
   ).toBeVisible();
+  await fillAndCreate(page, title, typeName, dueOn);
+}
+
+async function fillAndCreate(
+  page: Page,
+  title: string,
+  typeName: string,
+  dueOn = inDays(3),
+) {
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Due date", { exact: true }).fill(dueOn);
   const picker = page.getByRole("combobox", {
@@ -196,6 +207,19 @@ test("Confirm an officer follows a task on Manage requirements and sees who has 
   const a = await newAudience();
   await signIn(context, SEEDED.exec);
   await createTask(page, a.title, a.type.name);
+  // Back finds the form empty, and saving it makes a second task.
+  if (!isPhone(page)) {
+    const second = `Second waiver ${a.t}`;
+    await back(page);
+    await expect(page).toHaveURL(/\/tasks\/new$/);
+    await expect(page.getByLabel("Title")).toHaveValue("");
+    await fillAndCreate(page, second, a.type.name);
+    const saved = await getDb().$client.query(
+      "select title from tasks where title in ($1, $2)",
+      [a.title, second],
+    );
+    expect(saved.rows).toHaveLength(2);
+  }
 
   const memberContext = await browser.newContext(testInfo.project.use);
   try {
@@ -553,4 +577,46 @@ test("Confirm after making a task a form and saving its questions, Edit task ope
     .fill(`Bylaws again ${task.a.t}`);
   await save.click();
   await expect(page.getByText("Saved.", { exact: true }).last()).toBeVisible();
+});
+
+test("Confirm a task saved with its answer lost, then changed and saved again, says the first try went through, with a toast that stays and whose Edit opens what was kept", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "the same at both widths");
+  const officer = await makeOfficer();
+  const a = await newAudience();
+  await signIn(context, officer.email);
+  // A clock the test can move, to show the toast doesn't time out.
+  await page.clock.install();
+  await page.goto("/tasks/new");
+  const lost = await loseAnswer(page, a.title);
+  await page.getByLabel("Title").fill(a.title);
+  await page.getByLabel("Due date", { exact: true }).fill(inDays(3));
+  const picker = page.getByRole("combobox", {
+    name: /Search account types, groups, positions and members/,
+  });
+  await pick(page, picker, a.type.name, new RegExp(a.type.name));
+  await expect(MAIN(page).getByText(/Covers 1 members?/)).toBeVisible();
+  const create = page.getByRole("button", { name: "Create task" });
+  await create.click();
+  await expect(
+    page.getByText("Couldn't save the task. Try again."),
+  ).toBeVisible();
+  expect(lost.lost, "the answer to the save was lost").toBe(1);
+
+  await page.getByLabel("Title").fill(`${a.title} today`);
+  await create.click();
+  const toast = page.getByText(
+    "Your first try did go through. What you changed after it wasn't saved.",
+  );
+  await expect(toast).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/\/tasks\/new/);
+  await page.clock.runFor("01:00");
+  await expect(toast).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]+\/edit/);
+  await expect(page.getByLabel("Title")).toHaveValue(a.title);
 });

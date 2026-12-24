@@ -28,6 +28,7 @@ import {
   type AccountStatus,
 } from "./google/status.ts";
 import { googleKeyWorks, type GoogleAccount } from "./google/tokens.ts";
+import { cannotWork } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
@@ -101,13 +102,14 @@ export { storageFigures } from "./meter-alerts.ts";
 /** What needs a look about one of HQ's Google accounts, if anything does. */
 function accountTrouble<A extends GoogleAccount>(
   account: A,
-  { state }: Pick<AccountStatus, "state">,
+  { state, cantSend }: Pick<AccountStatus, "state" | "cantSend">,
 ) {
   if (state === "broken" || state === "unreadable") {
     return `${account}-disconnected` as const;
   }
   if (state === "refused") return `${account}-not-working` as const;
-  return state === "wrong-account" && (`${account}-wrong-account` as const);
+  if (state === "wrong-account") return `${account}-wrong-account` as const;
+  return cantSend === true && ("sending-cant-send" as const);
 }
 
 type Deps = { db: Database; fetch?: typeof fetch; env?: Env };
@@ -129,12 +131,32 @@ export function startSystemPage(deps: Deps) {
 
   const database = readDatabase(fetchImpl, env, readAt, timeZone);
 
+  const google = attempt(async () => {
+    const accounts = await loadGoogleStatus(db, env);
+    const held = (["sending", "calendar"] as const).filter(
+      (a) => accounts[a].waiting > 0,
+    );
+    return {
+      read: true as const,
+      accounts,
+      waiting: {
+        emails: accounts.sending.waiting,
+        calendarChanges: accounts.calendar.waiting,
+        oldestAt: await oldestWaiting(db, held),
+      },
+    };
+  }).then((r) => r ?? { read: false as const });
+
   const emails = attempt(async () => {
     // The chapter's own: another zone's midnight would count another day.
     const zone = await chapterZone;
     const day = startOfDay(new TZDate(readAt, zone));
     // What Gmail itself says, which counts whatever HQ's own count is.
-    const held = await emailLimit(db);
+    const connection = await google;
+    const held =
+      connection.read && cannotWork(connection.accounts.sending)
+        ? null
+        : await emailLimit(db);
     return {
       ...dayPace(
         await emailsSentToday(db),
@@ -184,22 +206,6 @@ export function startSystemPage(deps: Deps) {
   const unrecordedFiles = attempt(
     async () => (await getUnrecordedFiles(db)).length,
   );
-
-  const google = attempt(async () => {
-    const accounts = await loadGoogleStatus(db, env);
-    const held = (["sending", "calendar"] as const).filter(
-      (a) => accounts[a].waiting > 0,
-    );
-    return {
-      read: true as const,
-      accounts,
-      waiting: {
-        emails: accounts.sending.waiting,
-        calendarChanges: accounts.calendar.waiting,
-        oldestAt: await oldestWaiting(db, held),
-      },
-    };
-  }).then((r) => r ?? { read: false as const });
 
   const backups = attempt(async () => {
     const newest = await newestBackupAt(db);

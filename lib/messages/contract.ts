@@ -230,6 +230,8 @@ const core = part({
       messageId: id,
       n: z.int().positive(),
       at,
+      /** For a repeat, the message as it is now, if it has changed since it was sent. */
+      message: messageView.optional(),
     }),
     /** Answers every command that has nothing more to say. */
     z.object({ type: z.literal("done"), ...asked }),

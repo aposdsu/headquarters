@@ -163,9 +163,14 @@ export const pushStep = (deviceId: string) => `push:${deviceId}`;
 /** Done inside that step when the push service refused the device for good. */
 export const refusedStep = (deviceId: string) => `refused:${deviceId}`;
 
-/** Whether a push whose job has done these steps was refused for good by any device. */
-export const refusedOne = (done: readonly string[]) =>
-  done.some((step) => step.startsWith(refusedStep("")));
+/** Done when a push finds no device left to try: removed since, or refused before. */
+export const NO_DEVICE_STEP = "no-device";
+
+/** Whether a push whose job has done these steps had no device to try, or one that refused it for good. */
+export const missedOne = (done: readonly string[]) =>
+  done.some(
+    (step) => step === NO_DEVICE_STEP || step.startsWith(refusedStep("")),
+  );
 
 /** Whether a push whose job has done these steps got to any device. */
 export const reachedOne = (done: readonly string[]) =>
