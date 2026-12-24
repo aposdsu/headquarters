@@ -19,7 +19,7 @@ import {
 import { isDailyLimit } from "./daily-limit.ts";
 import { logFailure } from "./log.ts";
 import { askWhereToMeasure, learnWhereToMeasure } from "./measure.ts";
-import { PAUSED_HEADER, WHO_HEADER } from "./object.ts";
+import { PAUSED_HEADER, WHO_HEADER, type Who } from "./object.ts";
 import { answered, learned, pausedStatus, statusNow } from "./status.ts";
 
 export { ChapterMessages } from "./object.ts";
@@ -94,12 +94,15 @@ async function connect(request: Request, env: Settings): Promise<Response> {
       Date.now(),
     ));
   if (!who) return refuse(401);
+  const service = new URL(request.url).origin;
   // A request of our own: nothing the browser sent goes further.
   const opened = await orPaused(() =>
     chapter(env).fetch("https://chapter/connect", {
       headers: {
         Upgrade: "websocket",
-        [WHO_HEADER]: encodeURIComponent(JSON.stringify(who)),
+        [WHO_HEADER]: encodeURIComponent(
+          JSON.stringify({ ...who, service } satisfies Who),
+        ),
       },
     }),
   );

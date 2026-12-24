@@ -251,6 +251,8 @@ function mended(
     const { text, mentions, edited_at } = here;
     if (text !== null && (edited_at ?? 0) > (copy.edited_at ?? 0))
       Object.assign(mend, { text, mentions, edited_at });
+    // A link's may have been taken off since.
+    mend.card = here.card ?? null;
     // It may have been ended since.
     mend.poll = here.poll ?? copy.poll ?? null;
   }

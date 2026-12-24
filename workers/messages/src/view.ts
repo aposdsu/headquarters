@@ -8,6 +8,7 @@ import type {
   Quote,
 } from "../../../lib/messages/contract.ts";
 import { quoteOf } from "../../../lib/messages/quote.ts";
+import { cardView } from "./link-cards.ts";
 import { mentionedIn, mentionsOf } from "./mentions.ts";
 import type { Chapter, Once } from "./part.ts";
 import { isClosed } from "./restoring.ts";
@@ -52,8 +53,7 @@ export const goneOf = (
       ? "deleted"
       : null;
 
-export const cardOf = (row: MessageRow) =>
-  parsed<NonNullable<MessageView["card"]>>(row.card);
+export const cardOf = (row: MessageRow) => cardView(row.card);
 
 /** A poll as it's kept with its message. */
 export type KeptPoll = {

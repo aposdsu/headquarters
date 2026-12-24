@@ -1,6 +1,7 @@
 import { LIMITS, type CommandOf } from "../../../../lib/messages/contract.ts";
 import { whyNot } from "../../../../lib/messages/may.ts";
 import { hideMessage, isGone, messageFor, tellChanged } from "../changing.ts";
+import { cardAfterEdit } from "../link-cards.ts";
 import { mentionsToKeep, toldBy } from "../mentions.ts";
 import { Refused, type Chapter, type From, type Part } from "../part.ts";
 import { showChat } from "../unseen.ts";
@@ -27,8 +28,8 @@ function edit(
   if (now > row.sent_at + LIMITS.editMs) throw new Refused("edit-too-late");
   const [view] = itemsFor(chapter, place, [row]);
   if (view?.kind === "message") {
-    // A photo or a card can go without words.
-    const holds = view.files.length > 0 || view.card;
+    // A photo or an event can go without words. A link's card goes with them.
+    const holds = view.files.length > 0 || view.card?.kind === "event";
     if (text.trim() === "" && !holds) throw new Refused("empty");
   }
 
@@ -50,10 +51,12 @@ function edit(
     row.text,
     row.mentions,
   );
+  const card = cardAfterEdit(row.card, text);
   sql.exec(
-    "UPDATE messages SET text = ?, mentions = ?, edited_at = ? WHERE chat_id = ? AND n = ?",
+    "UPDATE messages SET text = ?, mentions = ?, card = ?, edited_at = ? WHERE chat_id = ? AND n = ?",
     text,
     kept,
+    card,
     now,
     chatId,
     row.n,
@@ -62,6 +65,7 @@ function edit(
     ...row,
     text,
     mentions: kept,
+    card,
     edited_at: now,
   });
   // The list of whoever it no longer mentions may have said that it does.

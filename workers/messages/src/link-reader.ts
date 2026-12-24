@@ -11,6 +11,7 @@ import { logFailure } from "./log.ts";
 
 /** What a page gives for its link's card. */
 export type FoundPage = {
+  /** The link's own site and not where it led: that's the address being shown. */
   site: string;
   title: string;
   video: boolean;
@@ -108,13 +109,13 @@ export class LinkReader extends DurableObject<Env> {
     address: string,
     own: readonly string[],
   ): Promise<FoundPage | null> {
+    const stop = new AbortController();
     // Not `AbortSignal.timeout`: its timer runs on after an answer, and the
     // object can't sleep while one does.
-    const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), READ_TIMEOUT_MS);
-    const late = new Promise<null>((resolve) =>
-      stop.signal.addEventListener("abort", () => resolve(null)),
-    );
+    let timer: ReturnType<typeof setTimeout>;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), READ_TIMEOUT_MS);
+    });
     const page = this.page(address, own, stop.signal).catch((error) => {
       if (!stop.signal.aborted) logFailure("read a link", error);
       return null;
@@ -122,7 +123,7 @@ export class LinkReader extends DurableObject<Env> {
     try {
       return await Promise.race([page, late]);
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timer!);
       // Whatever is still arriving isn't wanted.
       stop.abort();
     }
@@ -141,7 +142,6 @@ export class LinkReader extends DurableObject<Env> {
     const chosen = tags && choosePreview(tags, url.href);
     if (!chosen) return null;
     const { title, video } = chosen;
-    // The link's own site and not where it led: that's the address being shown.
     return { site: siteOf(new URL(address)), title, video };
   }
 

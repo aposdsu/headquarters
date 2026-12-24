@@ -334,17 +334,17 @@ describe("A slow page", () => {
           controller.enqueue(bytes.encode("<html><head>"));
           timer = setInterval(() => controller.enqueue(bytes.encode(" ")), 200);
           signal?.addEventListener("abort", () => {
-            clearInterval(timer);
+            clearInterval(timer ?? null);
             controller.error(signal.reason);
           });
         },
-        cancel: () => clearInterval(timer),
+        cancel: () => clearInterval(timer ?? null),
       });
       return new Response(body, { headers: { "content-type": "text/html" } });
     });
     const answer = await slowly(a, PAGE);
     expect(await answer()).toMatchObject({ type: "link", card: null });
-    clearInterval(timer);
+    clearInterval(timer ?? null);
   }, 20_000);
 });
 
@@ -357,7 +357,7 @@ describe("A message's card", () => {
     expect(web.visits).toEqual([]);
 
     await readLink(a, PAGE);
-    for (const asked of [false, undefined]) {
+    for (const asked of [false, null]) {
       const id = await sendLink(a, chatId, PAGE, asked);
       expect(await cardIn(b, chatId, id), `card: ${asked}`).toBeNull();
     }

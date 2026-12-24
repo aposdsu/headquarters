@@ -94,15 +94,21 @@ export async function readLink(tab: Tab, address: string) {
   return (answer as EventOf<"link">).card;
 }
 
-/** Sends a message, asking for its first link's card unless told not to. */
+/**
+ * Sends a message, asking for its first link's card unless told not to. With
+ * null the command doesn't say either way.
+ */
 export async function sendLink(
   tab: Tab,
   chatId: string,
   text: string,
-  card: boolean | undefined = true,
+  card: boolean | null = true,
 ): Promise<string> {
   tick();
-  const command = { ...sendCommand(chatId, text), card };
+  const command = {
+    ...sendCommand(chatId, text),
+    ...(card !== null && { card }),
+  };
   expect(await tab.ask(command), text).toMatchObject({ type: "sent" });
   return command.messageId;
 }

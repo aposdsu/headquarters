@@ -11,19 +11,31 @@ import { noteMeta, type PageTags } from "../../../lib/links/page.ts";
 /** The charset a page names in its first bytes, for one that doesn't in its header. */
 const NAMED = /<meta[^>]{0,200}?charset\s*=\s*["']?([\w-]+)/i;
 
+/**
+ * Reads a body that may break off. Whoever reads from it is told so, and without
+ * this the runtime also logs it as an error nobody dealt with.
+ */
+function readerOf(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  reader.closed.catch(() => {});
+  return reader;
+}
+
+const ENDED = { done: true, value: undefined } as const;
+
 /** A body's bytes up to a number of them, and the charset they're in. */
 async function start(
   response: Response,
   max: number,
 ): Promise<{ body: ReadableStream<Uint8Array>; charset: string }> {
-  const reader = response.body!.getReader();
+  const reader = readerOf(response.body!);
   const first = await reader.read();
   let left = max;
   const give = (
     { done, value }: ReadableStreamReadResult<Uint8Array>,
     to: ReadableStreamDefaultController<Uint8Array>,
   ) => {
-    if (!done && value.byteLength > 0) to.enqueue(value.subarray(0, left));
+    if (!done) to.enqueue(value.subarray(0, left));
     left -= value?.byteLength ?? 0;
     if (!done && left > 0) return;
     to.close();
@@ -39,7 +51,8 @@ async function start(
     charset: inHeader ?? NAMED.exec(words)?.[1] ?? "utf-8",
     body: new ReadableStream<Uint8Array>({
       start: (to) => give(first, to),
-      pull: async (to) => give(await reader.read(), to),
+      // One that breaks off has said all it's going to say.
+      pull: async (to) => give(await reader.read().catch(() => ENDED), to),
       cancel: (why) => reader.cancel(why),
     }),
   };
@@ -62,7 +75,7 @@ export async function tagsOf(response: Response): Promise<PageTags | null> {
   const tags: PageTags = { meta: {} };
   let isOver = false;
   let inTitle = false;
-  const reader = new HTMLRewriter()
+  const page = new HTMLRewriter()
     .on("head", {
       element: (head) =>
         head.onEndTag(() => {
@@ -93,8 +106,8 @@ export async function tagsOf(response: Response): Promise<PageTags | null> {
       new Response(body, {
         headers: { "content-type": `text/html; charset=${known(charset)}` },
       }),
-    )
-    .body!.getReader();
+    );
+  const reader = readerOf(page.body!);
   while (!isOver && !(await reader.read()).done);
   await reader.cancel().catch(() => {});
   return tags;
