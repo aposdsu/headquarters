@@ -19,6 +19,7 @@ type Pull = {
   body: string | null;
   state: string;
   merged_at: string | null;
+  base: { ref: string };
   head: { sha: string; repo: { full_name: string } | null };
 };
 
@@ -81,6 +82,9 @@ export function testedAlready({
   for (const pull of held) {
     if (pull.head.repo?.full_name !== github.repo)
       return no(`#${pull.number} comes from a fork`);
+    // Its checks compared it with that branch, and never looked at what's on it.
+    if (pull.base.ref !== "main")
+      return no(`#${pull.number} was opened against ${pull.base.ref}, not main`);
     const runs = github
       .checks(pull.head.sha)
       .filter((run) => run.app?.slug === "github-actions");
@@ -90,7 +94,8 @@ export function testedAlready({
     // Its own run compared it with this one, so it says nothing about what's below.
     const parent = parentOf(pull.body, []);
     if (parent && !held.some((other) => other.number === parent)) {
-      if (!github.pull(parent).merged_at)
+      const below = github.pull(parent);
+      if (!below.merged_at || below.base.ref !== "main")
         return no(
           `#${pull.number} builds on #${parent}, whose latest commit isn't here`,
         );
