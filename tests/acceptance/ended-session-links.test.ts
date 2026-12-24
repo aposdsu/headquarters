@@ -11,15 +11,15 @@ import {
 import { GET as calendarFile } from "@/app/(app)/(shell)/events/[id]/calendar.ics/route.ts";
 import { createAccount } from "@/server/accounts.ts";
 import {
-  accounts,
   events,
   featureSwitches,
   members,
   sessions,
+  systemAdmins,
+  systemAdminSessions,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { recoverSystemAdmin } from "@/server/recovery.ts";
-import { sessionCookies } from "../support/auth.ts";
+import { sessionCookies, systemSessionCookies } from "../support/auth.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Who a page's lookup sends to sign in when there's no member, with Next's
@@ -92,9 +92,17 @@ beforeAll(async () => {
     })
     .returning({ id: members.id });
   memberId = member!.id;
-  systemEmail = (
-    await recoverSystemAdmin(t.db, { email: "system@example.test" })
-  ).email;
+  systemEmail = "system@example.test";
+  const now = new Date();
+  await t.db.insert(systemAdmins).values({
+    id: "system-admin-1",
+    name: systemEmail,
+    email: systemEmail,
+    emailVerified: true,
+    twoFactorEnabled: true,
+    createdAt: now,
+    updatedAt: now,
+  });
 });
 afterAll(async () => {
   if (forced !== undefined) process.env.APP_SWITCHES = forced;
@@ -103,6 +111,7 @@ afterAll(async () => {
 beforeEach(async () => {
   clearSwitchCache();
   await t.db.delete(sessions);
+  await t.db.delete(systemAdminSessions);
 });
 
 /** The cookie header of a new session, without the 5-minute cached copy. */
@@ -157,17 +166,21 @@ describe("a page's lookup", () => {
     await expect(getRequestActor()).resolves.toEqual({ memberId });
   });
 
-  it("Confirm the system admin goes to the system pages", async () => {
-    expect(
-      await t.db
-        .select({ is: accounts.isSystemAdmin })
-        .from(accounts)
-        .where(eq(accounts.email, systemEmail)),
-    ).toEqual([{ is: true }]);
-    request(await cookieFor(systemEmail), "/members");
-    await expect(getRequestActor()).rejects.toMatchObject({ to: "/system" });
-    // Looked up, not signed out.
-    expect(await t.db.select().from(sessions)).toHaveLength(1);
+  it("Confirm a system admin's session alone is not a member's: a member's page sends it to sign in", async () => {
+    const cookies = await systemSessionCookies(t.db, systemEmail);
+    request(
+      cookies
+        .filter((c) => !/session_data/.test(c.name))
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; "),
+      "/members",
+    );
+    await expect(getRequestActor()).rejects.toMatchObject({
+      to: expect.stringMatching(/^\/(sign-in|session-ended)/),
+    });
+    // Looked up, not signed out: the system admin's session is still there.
+    expect(await t.db.select().from(systemAdminSessions)).toHaveLength(1);
+    expect(await t.db.select().from(sessions)).toHaveLength(0);
   });
 
   it("Confirm a database failure while the session is read is thrown, not taken for signed out", async () => {

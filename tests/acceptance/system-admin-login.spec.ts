@@ -1,26 +1,32 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { hashPassword } from "better-auth/crypto";
+import { createAccount } from "../../server/accounts.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test as base } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { accounts } from "../../server/db/schema.ts";
-import { recoverSystemAdmin } from "../../server/recovery.ts";
+import {
+  members,
+  systemAdminSessions,
+  systemAdminSignInMethods,
+  systemAdmins,
+} from "../../server/db/schema.ts";
 import { SEEDED, click, expectMenuOrder, isPhone, shot } from "./shell-helpers";
-import { signInSystemAdmin } from "./system-page-helpers";
+import { makeSystemAdmin, signInSystemAdmin } from "./system-page-helpers";
 import { mistypedBackupCode } from "./two-step-sign-in-helpers";
 
 // The system admin's own login at /system/sign-in, with its required two-step
 // sign-in, and the pages under /system.
 //
 // Assumptions the build must meet:
-// - The login is made with recoverSystemAdmin (it has no member record). There
-//   is only ever one, so each test takes a database lock, resets that login to
-//   "new" (new password, nothing set up) and has it to itself.
+// - Each test makes a system admin of its own, with a fresh email, a password
+//   and nothing set up, and takes it away again, so tests here run side by side.
 // - The system admin's pages are /system (title "System"), /system/admins
-//   ("Admins"), /system/feature-switches ("Feature switches") and
-//   /system/settings ("Settings"), each with its title as the page's h1 and the
-//   four names in the menu in that order.
+//   ("Admins"), /system/system-admins ("System admins"), /system/feature-switches
+//   ("Feature switches") and /system/settings ("Settings"), each with its title
+//   as the page's h1 and the five names in the menu in that order.
+// - The system admin's shell has a "Sign out" button (on phones in the menu).
 // - Setup shows the key as text (desktop) or in the "Add to authenticator app"
 //   otpauth:// link (phones and tablets, below 1024px), and the backup codes
 //   as ten codes shaped xxxxx-xxxxx.
@@ -30,7 +36,7 @@ import { mistypedBackupCode } from "./two-step-sign-in-helpers";
 // - A sign-in's rate limit is per client address, so every sign-in here comes
 //   from a fresh made-up address.
 
-const LOCK = 40_000_038;
+const PASSWORD = "a-long-made-up-password-for-tests";
 const SIGN_IN_HEADING = "Sign in to APO App";
 const REFUSED = "Incorrect email or password.";
 const BAD_CODE = "That code didn't work. Try the newest code in the app.";
@@ -40,11 +46,15 @@ const BAD_BACKUP_CODE =
 const SYSTEM_PAGES: [path: string, title: string][] = [
   ["/system", "System"],
   ["/system/admins", "Admins"],
+  ["/system/system-admins", "System admins"],
   ["/system/feature-switches", "Feature switches"],
   ["/system/settings", "Settings"],
 ];
 
 type Admin = { email: string; password: string };
+
+const MEMBER_COOKIE = "better-auth.session_token";
+const SYSTEM_COOKIE = "hq-system.session_token";
 
 const test = base.extend<{ admin: Admin }>({
   admin: [
@@ -54,26 +64,28 @@ const test = base.extend<{ admin: Admin }>({
         base.skip(true, "Needs DATABASE_URL (a seeded Postgres).");
       }
       const db = getDb();
-      const lock = await db.$client.connect();
+      const email = `system-${randomUUID().slice(0, 8)}@example.test`;
+      const { id } = await makeSystemAdmin(email);
+      const now = new Date();
+      await db
+        .update(systemAdmins)
+        .set({ twoFactorEnabled: false })
+        .where(eq(systemAdmins.id, id));
+      await db.insert(systemAdminSignInMethods).values({
+        id: randomUUID(),
+        accountId: id,
+        providerId: "credential",
+        userId: id,
+        password: await hashPassword(PASSWORD),
+        createdAt: now,
+        updatedAt: now,
+      });
       try {
-        await lock.query("select pg_advisory_lock($1)", [LOCK]);
-        const [existing] = await db
-          .select({ email: accounts.email })
-          .from(accounts)
-          .where(eq(accounts.isSystemAdmin, true));
-        const made = existing
-          ? await recoverSystemAdmin(db, { reset: true })
-          : await recoverSystemAdmin(db, {
-              email: `system-${randomUUID().slice(0, 8)}@example.test`,
-            });
-        await use({ email: made.email, password: made.password });
+        await use({ email, password: PASSWORD });
       } finally {
-        await lock.query("select pg_advisory_unlock($1)", [LOCK]);
-        lock.release();
+        await db.delete(systemAdmins).where(eq(systemAdmins.id, id));
       }
     },
-    // Every test here takes the lock, so waiting counts as set-up time.
-    { timeout: 600_000 },
   ],
 });
 
@@ -463,6 +475,10 @@ test("Confirm the signed-in system admin sees each system page with its title, i
   context,
   admin,
 }, testInfo) => {
+  await getDb()
+    .update(systemAdmins)
+    .set({ twoFactorEnabled: true })
+    .where(eq(systemAdmins.email, admin.email));
   await signInSystemAdmin(context, admin.email);
   for (const [path, title] of SYSTEM_PAGES) {
     await page.goto(path);
@@ -513,5 +529,150 @@ test("Confirm nobody without a session who opens /system is sent to /system/sign
     await expect(
       page.getByRole("heading", { name: SIGN_IN_HEADING }),
     ).toBeVisible();
+  }
+});
+
+// --- both logins in one browser --------------------------------------------------------
+
+/** A member with a password (and a member record, so Home opens), on the given email. */
+async function makeMemberWithPassword(email: string, password = PASSWORD) {
+  const db = getDb();
+  const account = await createAccount(db, {
+    email,
+    password,
+    name: "Pat Member",
+  });
+  await db.insert(members).values({
+    firstName: "Pat",
+    lastName: `Both${randomUUID().slice(0, 6)}`,
+    email,
+    accountId: account.id,
+  });
+  return { email, password };
+}
+
+const cookieNames = async (context: BrowserContext) =>
+  (await context.cookies()).map((c) => c.name.replace(/^__Secure-/, ""));
+
+async function signOutOf(page: Page) {
+  if (isPhone(page))
+    await click(page.getByRole("button", { name: "Open menu" }));
+  await click(
+    page.getByRole("button", { name: "Sign out", exact: true }).first(),
+  );
+}
+
+test("Confirm one browser can be signed in as a member and as a system admin at the same time, each opening only its own pages", async ({
+  page,
+  context,
+  admin,
+}, testInfo) => {
+  const member = await makeMemberWithPassword(
+    `both-${randomUUID().slice(0, 8)}@example.test`,
+  );
+  await firstSignIn(page, admin);
+
+  await page.goto("/sign-in");
+  await submitPassword(page, member);
+  await expect(page).not.toHaveURL(/\/sign-in/);
+  await expect(
+    page.getByRole("heading", { name: SIGN_IN_HEADING }),
+  ).toHaveCount(0);
+
+  const names = await cookieNames(context);
+  expect(names).toContain(MEMBER_COOKIE);
+  expect(names).toContain(SYSTEM_COOKIE);
+
+  await page.goto("/system");
+  await expect(page).toHaveURL(/\/system$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "System" }),
+  ).toBeVisible();
+  await page.goto("/events");
+  await expect(page).toHaveURL(/\/events/);
+  await shot(page, testInfo, "both-logins");
+});
+
+test("Confirm each login refuses the other's password with the same words, even when a member and a system admin share an email", async ({
+  page,
+  admin,
+}) => {
+  const MEMBER_PASSWORD = "the-members-own-long-password-1";
+  await makeMemberWithPassword(admin.email, MEMBER_PASSWORD);
+
+  // The members' sign-in takes the member's password and refuses the admin's.
+  await page.goto("/sign-in");
+  await submitPassword(page, admin);
+  await expect(page.getByText(REFUSED)).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue(admin.email);
+  await submitPassword(page, admin, "not-the-password");
+  const wrong = await page.getByText(REFUSED).innerText();
+
+  // The system admins' sign-in takes the admin's password and refuses the member's.
+  await page.goto("/system/sign-in");
+  await submitPassword(page, admin, MEMBER_PASSWORD);
+  await expect(page.getByText(REFUSED)).toBeVisible();
+  expect(await page.getByText(REFUSED).innerText()).toBe(wrong);
+  await expect(page).toHaveURL(/\/system\/sign-in/);
+
+  // And each still signs in with its own.
+  await submitPassword(page, admin);
+  await expect(
+    page.getByRole("heading", { name: "Set up two-step sign-in" }),
+  ).toBeVisible();
+});
+
+test("Confirm signing out of the system admin login leaves the member signed in, and signing out of the member login leaves the system admin signed in", async ({
+  page,
+  context,
+}) => {
+  const other = await makeSystemAdmin();
+  try {
+    await signIn(context, SEEDED.plain);
+    await signInSystemAdmin(context, other.email);
+
+    await page.goto("/system");
+    await expect(page).toHaveURL(/\/system$/);
+    await signOutOf(page);
+    await expect(page).toHaveURL(/\/system\/sign-in/);
+    let names = await cookieNames(context);
+    expect(names).toContain(MEMBER_COOKIE);
+    expect(names).not.toContain(SYSTEM_COOKIE);
+    expect(
+      await getDb()
+        .select()
+        .from(systemAdminSessions)
+        .where(eq(systemAdminSessions.userId, other.id)),
+    ).toHaveLength(0);
+    await page.goto("/events");
+    await expect(page).toHaveURL(/\/events/);
+
+    await signInSystemAdmin(context, other.email);
+    await signOutOf(page);
+    await expect(page).toHaveURL(/\/sign-in/);
+    names = await cookieNames(context);
+    expect(names).not.toContain(MEMBER_COOKIE);
+    expect(names).toContain(SYSTEM_COOKIE);
+    await page.goto("/system");
+    await expect(page).toHaveURL(/\/system$/);
+  } finally {
+    await getDb().delete(systemAdmins).where(eq(systemAdmins.id, other.id));
+  }
+});
+
+test("Confirm a member's session alone never opens a system page, and a system admin's session alone never opens a member's page", async ({
+  page,
+  context,
+}) => {
+  const other = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, other.email);
+    for (const path of ["/", "/events", "/members"]) {
+      await page.goto(path);
+      await expect(page, path).toHaveURL(/\/(sign-in|session-ended)/);
+      await expect(page, path).not.toHaveURL(/\/system/);
+    }
+  } finally {
+    await getDb().delete(systemAdmins).where(eq(systemAdmins.id, other.id));
   }
 });

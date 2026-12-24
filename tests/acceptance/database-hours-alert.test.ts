@@ -17,7 +17,7 @@
 //       100 CU-hours = 360,000 CU-seconds; the month runs from
 //       consumption_period_start (UTC) to the same time a calendar month later.
 //       Sends (by queueing outbox work, never calling Gmail itself) one email
-//       to each of: every account with is_system_admin, and the chapter setting
+//       to each of: every system admin, and the chapter setting
 //       `advisorEmail` (chapter_settings row, name "advisorEmail"; skipped when
 //       unset), when
 //         - usage first reaches 50% of the month's hours, and again at 80%
@@ -119,12 +119,18 @@ async function world(
   open.push(t);
   const db = t.db;
 
-  const account = (id: string, email: string, isSystemAdmin: boolean) =>
-    db
-      .insert(s.accounts)
-      .values({ id, name: id, email, emailVerified: true, isSystemAdmin });
-  await account("a1", ADMIN, true);
-  await account("a2", OTHER, false);
+  await db.insert(s.systemAdmins).values({
+    id: "a1",
+    name: "a1",
+    email: ADMIN,
+    emailVerified: true,
+    twoFactorEnabled: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  await db
+    .insert(s.accounts)
+    .values({ id: "a2", name: "a2", email: OTHER, emailVerified: true });
   await db
     .insert(s.chapterSettings)
     .values([

@@ -1,12 +1,11 @@
 // Helpers for the two-step sign-in specs. Not a test file.
 //
-// Shared state: the system admin's two-step settings (and the kinds allowed)
-// are one set for the whole e2e database, and the seed has one admin. Every
-// test here takes the system admin login through asSystemAdmin (which holds its
-// lock, so tests here run one at a time), changes the settings through the
-// System page's Settings, and puts them back in a finally. A test that adds an
-// admin holds the admin role's lock (taken after the system admin lock) and
-// removes the row. Each test makes its own members, so nothing else is shared.
+// Shared state: the members' two-step settings (and the kinds allowed) are one
+// set for the whole e2e database, and the seed has one admin. Every test here
+// signs in as a system admin of its own through asSystemAdmin, changes the
+// settings through the System page's Settings, and puts them back in a
+// finally. A test that adds an admin holds the admin role's lock and removes
+// the row. Each test makes its own members, so nothing else is shared.
 import { createHmac } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
 import pg from "pg";
