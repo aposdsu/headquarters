@@ -1,5 +1,5 @@
-import { asc, eq, like } from "drizzle-orm";
-import { daysBetween } from "../lib/term-dates.ts";
+import { and, asc, eq, gte, isNull, like, lte } from "drizzle-orm";
+import { addDays, daysBetween } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart, chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
@@ -10,10 +10,13 @@ import type { About, Words } from "./notifications/late.ts";
 import {
   askForNextTerm,
   askForReview,
+  askForStartDay,
   noNextSubject,
   noNextText,
   reviewSubject,
   reviewText,
+  startDaySubject,
+  startDayText,
 } from "./notifications/new-term.ts";
 import { switchedOn, termToCopy } from "./term-source.ts";
 import {
@@ -88,6 +91,25 @@ export async function termsComingUp(db: Database): Promise<ComingUp> {
   };
 }
 
+/**
+ * The term running now, and one starting soon, whose officers haven't chosen
+ * the day requirements start: until they do, nobody in it is ever behind.
+ */
+export async function termsWithNoStartDay(db: Database): Promise<Term[]> {
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  return db
+    .select()
+    .from(terms)
+    .where(
+      and(
+        isNull(terms.requirementsStartOn),
+        gte(terms.endsOn, today),
+        lte(terms.startsOn, addDays(today, REVIEW_WITHIN)),
+      ),
+    )
+    .orderBy(asc(terms.startsOn));
+}
+
 /** The reminder due with this many days left: the nearest one, so a missed day sends one, not two. */
 const stepAt = (days: number, steps: number[]) =>
   days < 0 ? undefined : steps.filter((s) => days <= s).at(-1);
@@ -126,6 +148,15 @@ export const remindAboutTerms: DailyTask = async ({ db }) => {
     const key = `no-next-term:${term.id}:${term.endsOn}:${step}`;
     await once(key, (tx) => askForNextTerm(tx, key, term, { days, until }));
   }
+  if (!(await switchedOn(db))) return;
+  for (const term of await termsWithNoStartDay(db)) {
+    const days = daysBetween(chapterToday(timeZone), term.startsOn);
+    // Before the first day, the two reminders; from it, one a week.
+    const due =
+      stepAt(days, BEFORE_START) ?? `week-${Math.floor(-days / 7) + 1}`;
+    const key = `requirements-start-due:${term.id}:${term.startsOn}:${due}`;
+    await once(key, (tx) => askForStartDay(tx, key, term));
+  }
 };
 
 /** What a reminder says when it goes late, or null once there's nothing to do. */
@@ -134,6 +165,12 @@ export async function termReminderNow(
   { key }: About,
 ): Promise<Words | null> {
   const [kind, termId] = key.split(":");
+  if (kind === "requirements-start-due") {
+    const term = (await termsWithNoStartDay(db)).find((t) => t.id === termId);
+    return term
+      ? { text: startDayText(term), subject: startDaySubject(term) }
+      : null;
+  }
   const { unreviewed, last } = await termsComingUp(db);
   const { timeZone } = await getChapterSettings(db);
   const trueUntil = chapterDayStart(chapterToday(timeZone), timeZone, 1);

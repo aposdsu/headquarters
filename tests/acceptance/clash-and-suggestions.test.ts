@@ -157,6 +157,7 @@ async function world() {
   const term = await insert(s.terms, {
     name: "Spring 2027",
     startsOn: "2027-01-19",
+    requirementsStartOn: "2027-01-19",
     endsOn: "2027-05-14",
     isCurrent: true,
   });

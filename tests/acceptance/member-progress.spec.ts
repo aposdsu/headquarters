@@ -295,6 +295,7 @@ async function withEarlierYearTerm(
     .values({
       name: `Earlier ${tag()}`,
       startsOn: day,
+      requirementsStartOn: day,
       endsOn: day,
       isCurrent: false,
     })

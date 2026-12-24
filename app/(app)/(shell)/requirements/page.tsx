@@ -26,6 +26,7 @@ import { amountFigure, KIND_WORDS, outsideCreditLine } from "./figures";
 import { NeedsJavaScript } from "./needs-javascript";
 import { ManagedTasks, NewTask } from "./managed-tasks";
 import { ManageTabs, type ManageTab } from "./manage-tabs";
+import { StartDayNote } from "./start-day-note";
 import { TermSelect } from "./term-select";
 
 // Manage requirements, behind `requirements`: the requirements list and, for
@@ -184,89 +185,96 @@ async function List({
   const termQuery = editable || !termId ? "" : `?term=${termId}`;
   if (!rows.length) return <Empty editable={editable && sets} />;
   return (
-    <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
-      <ul className="lg:hidden">
-        {rows.map((r) => (
-          <li
-            key={r.id}
-            className="border-t border-border-muted first:border-0"
-          >
-            <Link
-              href={`/requirements/${r.id}${termQuery}`}
-              prefetch={false}
-              className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
-            >
-              <span className="min-w-20 flex-1">
-                <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
-                <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
-                  {[KIND_WORDS[r.kind], required(r).join(", ")]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                {outsideCreditLine(r) && (
-                  <span className={cn("block text-fg-muted", TYPE.small)}>
-                    {outsideCreditLine(r)}
-                  </span>
-                )}
-              </span>
-              {behindOn(r) > 0 && (
-                <StatusLabel variant="danger">{behindOn(r)} behind</StatusLabel>
-              )}
-              <ChevronRight aria-hidden className="size-4 text-fg-muted" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <table className="hidden w-full text-sm leading-5 lg:table">
-        <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
-          <tr className="h-9 text-left">
-            <th className="px-4 font-semibold">Requirement</th>
-            <th className="px-4 font-semibold">Kind</th>
-            <th className="px-4 font-semibold">Required</th>
-            <th className="px-4 font-semibold">Outside credit</th>
-            <th className="px-4 text-right font-semibold">Behind</th>
-          </tr>
-        </thead>
-        <tbody>
+    <>
+      {termId && <StartDayNote termId={termId} className="mb-4" />}
+      <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
+        <ul className="lg:hidden">
           {rows.map((r) => (
-            <tr
+            <li
               key={r.id}
-              className="relative h-11 border-t border-border-muted hover:bg-control-hover"
+              className="border-t border-border-muted first:border-0"
             >
-              <td className="px-4 py-2">
-                {/* The link covers the row, so the whole row opens it. */}
-                <Link
-                  href={`/requirements/${r.id}${termQuery}`}
-                  prefetch={false}
-                  className="after:absolute after:inset-0"
-                >
-                  <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
-                </Link>
-              </td>
-              <td className="px-4 py-2">{KIND_WORDS[r.kind]}</td>
-              <td className="px-4 py-2 tabular-nums">
-                {required(r).join(" · ") || (
-                  <span className="text-fg-muted">–</span>
-                )}
-              </td>
-              <td className="px-4 py-2">
-                <OutsideCredit r={r} />
-              </td>
-              <td
-                className={cn(
-                  "px-4 py-2 text-right tabular-nums",
-                  behindOn(r) > 0
-                    ? "font-semibold text-danger-fg"
-                    : "text-fg-muted",
-                )}
+              <Link
+                href={`/requirements/${r.id}${termQuery}`}
+                prefetch={false}
+                className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
               >
-                {behindOn(r)}
-              </td>
-            </tr>
+                <span className="min-w-20 flex-1">
+                  <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
+                  <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
+                    {[KIND_WORDS[r.kind], required(r).join(", ")]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {outsideCreditLine(r) && (
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      {outsideCreditLine(r)}
+                    </span>
+                  )}
+                </span>
+                {behindOn(r) > 0 && (
+                  <StatusLabel variant="danger">
+                    {behindOn(r)} behind
+                  </StatusLabel>
+                )}
+                <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+              </Link>
+            </li>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </ul>
+        <table className="hidden w-full text-sm leading-5 lg:table">
+          <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
+            <tr className="h-9 text-left">
+              <th className="px-4 font-semibold">Requirement</th>
+              <th className="px-4 font-semibold">Kind</th>
+              <th className="px-4 font-semibold">Required</th>
+              <th className="px-4 font-semibold">Outside credit</th>
+              <th className="px-4 text-right font-semibold">Behind</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr
+                key={r.id}
+                className="relative h-11 border-t border-border-muted hover:bg-control-hover"
+              >
+                <td className="px-4 py-2">
+                  {/* The link covers the row, so the whole row opens it. */}
+                  <Link
+                    href={`/requirements/${r.id}${termQuery}`}
+                    prefetch={false}
+                    className="after:absolute after:inset-0"
+                  >
+                    <RequirementLabel color={r.color}>
+                      {r.name}
+                    </RequirementLabel>
+                  </Link>
+                </td>
+                <td className="px-4 py-2">{KIND_WORDS[r.kind]}</td>
+                <td className="px-4 py-2 tabular-nums">
+                  {required(r).join(" · ") || (
+                    <span className="text-fg-muted">–</span>
+                  )}
+                </td>
+                <td className="px-4 py-2">
+                  <OutsideCredit r={r} />
+                </td>
+                <td
+                  className={cn(
+                    "px-4 py-2 text-right tabular-nums",
+                    behindOn(r) > 0
+                      ? "font-semibold text-danger-fg"
+                      : "text-fg-muted",
+                  )}
+                >
+                  {behindOn(r)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

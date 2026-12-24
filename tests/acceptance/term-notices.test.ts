@@ -128,11 +128,13 @@ async function world() {
   const older = await insert(s.terms, {
     name: "Fall 2026",
     startsOn: "2026-08-24",
+    requirementsStartOn: "2026-08-24",
     endsOn: "2026-12-18",
   });
   const spring = await insert(s.terms, {
     name: "Spring 2027",
     startsOn: "2027-01-19",
+    requirementsStartOn: "2027-01-19",
     endsOn: "2027-05-14",
     isCurrent: true,
   });
@@ -188,8 +190,17 @@ async function world() {
     endsOn = "2027-12-17",
     starts?: boolean,
   ) =>
-    (await ok(terms.createTerm(db, admin, { name, startsOn, endsOn, starts })))
-      .id as string;
+    (
+      await ok(
+        terms.createTerm(db, admin, {
+          name,
+          startsOn,
+          requirementsStartOn: startsOn,
+          endsOn,
+          starts,
+        }),
+      )
+    ).id as string;
   const review = async (termId: string) => {
     const { reviewStart } = await load("@root/server/actions/term-start.ts");
     await ok(

@@ -143,6 +143,8 @@ export async function shownKinds(
     if (k.id === "event-to-approve" && !approving) return false;
     if (k.boardOnly && !handlesReports(access)) return false;
     if (!k.permission || can(access, k.permission)) return true;
+    // Also whoever is asked for the day requirements start.
+    if (k.id === "new-term") return can(access, "change-term-dates");
     // Also whoever hears that minutes they linked stopped opening.
     if (k.id === "file-broken") return linkedMinutes;
     // Whoever can close an event: also its organiser and chairs, and anyone

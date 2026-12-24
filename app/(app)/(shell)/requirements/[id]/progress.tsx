@@ -384,7 +384,7 @@ export function ProgressTable({
                       )}
                     </td>
                     <td className="px-3 py-2 md:hidden">
-                      <ProgressLabel status={m.status} />
+                      <ProgressLabel status={m.status} startsOn={m.startsOn} />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap tabular-nums lg:px-4">
                       {m.attendance
@@ -417,7 +417,7 @@ export function ProgressTable({
                           : fig(m.neededByNow)}
                     </td>
                     <td className="px-3 py-2 max-md:hidden lg:px-4">
-                      <ProgressLabel status={m.status} />
+                      <ProgressLabel status={m.status} startsOn={m.startsOn} />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap md:hidden">
                       {m.accountType}

@@ -3,6 +3,7 @@
 // keep the same members: a download or a copy holds what the list shows, never
 // just a page of it.
 
+import type { ProgressStatus } from "../server/progress.ts";
 import { money } from "./money.ts";
 
 export const PROGRESS_SHOWS = ["everyone", "behind", "on-pace", "met"] as const;
@@ -20,10 +21,7 @@ export type ProgressFilterRow = {
   name: string;
   accountTypeId: string | null;
   behindOn: number;
-  progress: Record<
-    string,
-    { status: "on-pace" | "behind" | "cant-meet" | "met" | "counter" }
-  >;
+  progress: Record<string, { status: ProgressStatus }>;
 };
 
 const hasName = (name: string, search: string | undefined) => {
@@ -31,17 +29,22 @@ const hasName = (name: string, search: string | undefined) => {
   return !words || name.toLocaleLowerCase().includes(words);
 };
 
+/** Whether a member still has something to do once the term's requirements start. */
+export const isNotStarted = (row: ProgressFilterRow) =>
+  Object.values(row.progress).some((p) => p.status === "not-started");
+
 /**
  * Whether a member belongs to a "Show" choice: behind on at least one
  * requirement; behind on none and on pace on at least one; or behind on
  * none, on pace on none and meeting at least one (a counter has no target,
- * so it counts neither way).
+ * so it counts neither way). Before the term's requirements start, someone
+ * with any left to meet belongs to "everyone" alone.
  */
 export function inProgressShow(row: ProgressFilterRow, show: ProgressShow) {
   if (show === "everyone") return true;
   if (show === "behind") return row.behindOn > 0;
   const states = Object.values(row.progress).map((p) => p.status);
-  if (row.behindOn > 0) return false;
+  if (row.behindOn > 0 || isNotStarted(row)) return false;
   if (show === "on-pace") return states.includes("on-pace");
   return !states.includes("on-pace") && states.includes("met");
 }

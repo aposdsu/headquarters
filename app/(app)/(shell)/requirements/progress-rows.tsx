@@ -6,6 +6,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { attendedWords } from "@/lib/attended-words";
 import { isBehind } from "@/lib/progress-status";
+import { monthDay } from "@/lib/term-changes";
 import { cn } from "@/lib/utils";
 import type {
   Attendance,
@@ -25,10 +26,21 @@ const WORDS: Record<ProgressStatus, string> = {
   "cant-meet": "can't meet",
   met: "met",
   counter: "",
+  "not-started": "not started",
 };
 
 /** The status label a progress row and a progress table show. */
-export function ProgressLabel({ status }: { status: ProgressStatus }) {
+export function ProgressLabel({
+  status,
+  startsOn,
+}: Pick<ProgressRow, "status" | "startsOn">) {
+  if (status === "not-started")
+    // Placeholder copy, not yet worded by the designer.
+    return (
+      <StatusLabel>
+        {startsOn ? `Starts ${monthDay(startsOn)}` : "Not started"}
+      </StatusLabel>
+    );
   if (status === "on-pace")
     return <StatusLabel variant="success">On pace</StatusLabel>;
   if (status === "behind")
@@ -127,7 +139,7 @@ export function ProgressRows({
             {r.adjusted && <AdjustedMarker />}
           </span>
           <span className="ml-auto">
-            <ProgressLabel status={r.status} />
+            <ProgressLabel status={r.status} startsOn={r.startsOn} />
           </span>
         </div>
         {r.target !== null && (
@@ -176,7 +188,7 @@ export function ProgressRows({
                 </span>
               ) : own ? (
                 <ToSignUp r={r} left={toSignUp} />
-              ) : (
+              ) : r.neededByNow === null ? null : (
                 // Placeholder copy while behind, not yet worded by the
                 // designer: "Needs 7 of the 8 left" needs the events still
                 // to come, which aren't counted yet.
@@ -187,7 +199,7 @@ export function ProgressRows({
                       behind ? "font-semibold text-danger-fg" : "text-fg-muted",
                     )}
                   >
-                    {fig(r.neededByNow ?? 0)} needed by now
+                    {fig(r.neededByNow)} needed by now
                   </span>
                   <InfoButton term="needed by now">
                     {
@@ -399,13 +411,17 @@ function Figures({
   );
 }
 
-/** "3 on pace · 1 behind", or null when nothing has a required amount. */
+/**
+ * "3 on pace · 1 behind", or null when nothing has a required amount. Until
+ * the term's requirements start, "1 on pace · 3 not started".
+ */
 export function ProgressSummary({ rows }: { rows: ProgressRow[] }) {
   const behind = rows.filter((r) => isBehind(r.status)).length;
   const onPace = rows.filter(
     (r) => r.status === "on-pace" || r.status === "met",
   ).length;
-  if (behind + onPace === 0) return null;
+  const notStarted = rows.filter((r) => r.status === "not-started").length;
+  if (behind + onPace + notStarted === 0) return null;
   return (
     <>
       {onPace > 0 && `${onPace} on pace`}
@@ -413,6 +429,8 @@ export function ProgressSummary({ rows }: { rows: ProgressRow[] }) {
       {behind > 0 && (
         <span className="font-semibold text-danger-fg">{behind} behind</span>
       )}
+      {onPace > 0 && notStarted > 0 && " · "}
+      {notStarted > 0 && `${notStarted} not started`}
     </>
   );
 }

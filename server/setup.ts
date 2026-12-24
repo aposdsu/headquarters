@@ -18,7 +18,11 @@ import {
   type Permission,
 } from "./permissions/list.ts";
 import { setupGaps, type Gap } from "./setup-gaps.ts";
-import { REVIEW_WITHIN, termsComingUp } from "./term-notices.ts";
+import {
+  REVIEW_WITHIN,
+  termsComingUp,
+  termsWithNoStartDay,
+} from "./term-notices.ts";
 import type { NothingToCopy } from "./term-start.ts";
 import { listTerms } from "./terms.ts";
 import {
@@ -414,6 +418,8 @@ export type TermToReady = {
   empty: string[];
   /** It's nearly here, and nobody has reviewed what carries over to it. */
   unreviewed: boolean;
+  /** Nobody has chosen the day its requirements start. */
+  noStartDay: boolean;
   /** Why nothing carries over to it, while its officers can't work. */
   nothingToCopy: NothingToCopy | null;
 };
@@ -449,12 +455,16 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
   const soon = new Set(
     unreviewed.flatMap((u) => (u.days <= REVIEW_WITHIN ? u.term.id : [])),
   );
+  const undecided = new Set((await termsWithNoStartDay(db)).map((t) => t.id));
   return terms
     .toSorted((a, b) => a.startsOn.localeCompare(b.startsOn))
     .flatMap((term) => {
       const gap = gaps.find((g) => g.id === term.id && g.soon);
       const unfilled = term.id === running?.id ? empty : [];
-      if (!gap && !unfilled.length && !soon.has(term.id)) return [];
+      const noStartDay = undecided.has(term.id);
+      if (!gap && !unfilled.length && !soon.has(term.id) && !noStartDay) {
+        return [];
+      }
       return {
         id: term.id,
         name: term.name,
@@ -469,6 +479,7 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
         },
         empty: unfilled,
         unreviewed: soon.has(term.id),
+        noStartDay,
         // Only while its officers can't work: someone may have set it up.
         nothingToCopy: (gap && nothingToCopy.get(term.id)) ?? null,
       };

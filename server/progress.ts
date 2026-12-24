@@ -1,9 +1,10 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { isBehind } from "../lib/progress-status.ts";
+import { requirementsStarted } from "../lib/requirements-start.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { against, NO_EVENTS, tallies, type Tally } from "./attendance.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterDayStart } from "./chapter-time.ts";
+import { chapterDayStart, chapterToday } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import { countCredits } from "./credit.ts";
 import { uncountedCredit } from "./uncounted-credit.ts";
@@ -34,7 +35,7 @@ import {
 // shows the next time a page loads.
 
 export type ProgressStatus =
-  "on-pace" | "behind" | "cant-meet" | "met" | "counter";
+  "on-pace" | "behind" | "cant-meet" | "met" | "counter" | "not-started";
 
 /**
  * A percentage requirement's figures, in events. The row's target is the
@@ -79,7 +80,10 @@ export type ProgressRow = {
    * never drop out between an event ending and someone closing it.
    */
   waiting: number;
-  /** Where they'd be if the term's amount were spread evenly over the term. */
+  /**
+   * Where they'd be if the term's amount were spread evenly from the day
+   * requirements start to the term's last; null until then.
+   */
   neededByNow: number | null;
   /**
    * What events they're signed up for this term would give, for events not
@@ -92,6 +96,11 @@ export type ProgressRow = {
   blockHandCredit: boolean;
   cap: number | null;
   status: ProgressStatus;
+  /**
+   * Only while the status is "not-started": the day requirements start, or
+   * null when nobody has chosen it.
+   */
+  startsOn?: string | null;
   /** Only on percentage requirements. */
   attendance?: Attendance;
 };
@@ -104,6 +113,7 @@ const ORDER: Record<ProgressStatus, number> = {
   behind: 0,
   "cant-meet": 0,
   "on-pace": 1,
+  "not-started": 1,
   met: 2,
   counter: 3,
 };
@@ -119,6 +129,7 @@ export type Standing = Pick<
   | "waiting"
   | "neededByNow"
   | "status"
+  | "startsOn"
   | "attendance"
 >;
 
@@ -134,13 +145,19 @@ type Given = {
 
 /**
  * The terms a term's figures add up (itself, its calendar year, everything
- * before it) and the share of it gone by, from midnight on its first day to
- * midnight after its last, in the chapter's time zone.
+ * before it) and the share gone by between midnight on the day its
+ * requirements start and midnight after its last day, in the chapter's time
+ * zone: null until they start.
  */
 async function termWindow(db: Database, termId: string) {
   const [allTerms, { timeZone, progressSoFar }] = await Promise.all([
     db
-      .select({ id: terms.id, startsOn: terms.startsOn, endsOn: terms.endsOn })
+      .select({
+        id: terms.id,
+        startsOn: terms.startsOn,
+        endsOn: terms.endsOn,
+        requirementsStartOn: terms.requirementsStartOn,
+      })
       .from(terms),
     getChapterSettings(db),
   ]);
@@ -154,6 +171,9 @@ async function termWindow(db: Database, termId: string) {
     end: chapterDayStart(t.endsOn, timeZone, 1),
   });
   const { start, end } = dates(term);
+  const paceFrom = requirementsStarted(term, chapterToday(timeZone))
+    ? chapterDayStart(term.requirementsStartOn, timeZone).getTime()
+    : null;
   return {
     termId,
     start,
@@ -165,13 +185,14 @@ async function termWindow(db: Database, termId: string) {
     sameYear: new Set(
       upTo.filter((t) => t.startsOn.slice(0, 4) === year).map((t) => t.id),
     ),
-    gone: Math.min(
-      1,
-      Math.max(
-        0,
-        (now().getTime() - start.getTime()) / (end.getTime() - start.getTime()),
-      ),
-    ),
+    startsOn: term.requirementsStartOn,
+    gone:
+      paceFrom === null
+        ? null
+        : Math.min(
+            1,
+            (now().getTime() - paceFrom) / (end.getTime() - paceFrom),
+          ),
   };
 }
 
@@ -207,15 +228,19 @@ function standing(
   if (target === null && allTime === 0) return null;
   // Whole units, rounded up: 2.4 meetings needed by now means 3.
   const neededByNow =
-    target === null ? null : Math.ceil(target * w.gone - 1e-9);
+    target === null || w.gone === null
+      ? null
+      : Math.ceil(target * w.gone - 1e-9);
   const status: ProgressStatus =
     target === null
       ? "counter"
       : done >= target
         ? "met"
-        : done < neededByNow!
-          ? "behind"
-          : "on-pace";
+        : neededByNow === null
+          ? "not-started"
+          : done < neededByNow
+            ? "behind"
+            : "on-pace";
   return {
     target,
     adjusted: owed.source === "override",
@@ -225,6 +250,7 @@ function standing(
     waiting,
     neededByNow,
     status,
+    ...(status === "not-started" && { startsOn: w.startsOn }),
   };
 }
 
@@ -316,6 +342,7 @@ function attendanceStanding(
 ): Standing {
   const { term } = record;
   const { needed, behind, cantMeet } = against(percent, term);
+  const started = w.gone !== null;
   const status: ProgressStatus =
     percent === 0
       ? "met"
@@ -324,14 +351,18 @@ function attendanceStanding(
         term.total === 0
         ? w.ended
           ? "met"
-          : "on-pace"
+          : started
+            ? "on-pace"
+            : "not-started"
         : term.attended >= needed
           ? "met"
-          : cantMeet
-            ? "cant-meet"
-            : behind
-              ? "behind"
-              : "on-pace";
+          : !started
+            ? "not-started"
+            : cantMeet
+              ? "cant-meet"
+              : behind
+                ? "behind"
+                : "on-pace";
   return {
     target: needed,
     adjusted: owed.source === "override",
@@ -341,6 +372,7 @@ function attendanceStanding(
     waiting: term.waiting,
     neededByNow: null,
     status,
+    ...(status === "not-started" && { startsOn: w.startsOn }),
     attendance: {
       percent,
       total: term.total,

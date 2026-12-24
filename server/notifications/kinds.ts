@@ -387,12 +387,20 @@ const ROWS = [
     group: "officers",
     label: "A new term needs you",
     detail:
-      "To review before it starts, started without a review, or missing after the last one",
+      // "with no day for requirements to start" is placeholder copy, not yet
+      // worded by the designer.
+      "To review before it starts, started without a review, with no day for requirements to start, or missing after the last one",
     push: true,
     email: true,
-    happenings: ["term-review-due", "term-started-unreviewed", "no-next-term"],
+    happenings: [
+      "term-review-due",
+      "term-started-unreviewed",
+      "requirements-start-due",
+      "no-next-term",
+    ],
     about: "new terms that need you",
     feature: "start-a-term",
+    // Also shown to whoever can change term dates.
     permission: "change-chapter-settings",
   },
   {

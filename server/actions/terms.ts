@@ -1,5 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { startDayError } from "../../lib/requirements-start.ts";
 import { leavesToday, recordsText } from "../../lib/term-changes.ts";
 import { termRange } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -46,6 +47,20 @@ const replaces = z.uuid().optional();
 
 /** They were told HQ starts the term as soon as it's saved, and said yes. */
 const starts = z.boolean().optional();
+
+/**
+ * The day requirements start: null while nobody has chosen it. Left out, it
+ * stays as it is.
+ */
+const requirementsStartOn = day.nullable().optional();
+
+function checkStartDay(
+  start: string | null,
+  term: { startsOn: string; endsOn: string },
+) {
+  const error = startDayError(start, term);
+  if (error) throw new InvalidInput("requirementsStartOn", error);
+}
 
 const NAME_TAKEN = (name: string) => `There's already a term called ${name}.`;
 
@@ -137,6 +152,7 @@ export const createTerm = defineAction({
     name: termName,
     startsOn: day,
     endsOn: day,
+    requirementsStartOn,
     isCurrent: z.boolean().optional(),
     replaces,
     starts,
@@ -152,6 +168,7 @@ export const createTerm = defineAction({
     await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
+    checkStartDay(input.requirementsStartOn ?? null, input);
     const [term] = await changingTerm(
       tx,
       actor,
@@ -164,6 +181,7 @@ export const createTerm = defineAction({
             name: input.name,
             startsOn: input.startsOn,
             endsOn: input.endsOn,
+            requirementsStartOn: input.requirementsStartOn,
           })
           .returning({ id: terms.id, name: terms.name }),
     );
@@ -274,6 +292,7 @@ export const changeTermDates = defineAction({
     termId: z.uuid(),
     startsOn: day,
     endsOn: day,
+    requirementsStartOn,
     /** They were told officers lose their permissions today, and said yes. */
     confirmed: z.boolean().optional(),
     starts,
@@ -293,6 +312,7 @@ export const changeTermDates = defineAction({
         name: terms.name,
         startsOn: terms.startsOn,
         endsOn: terms.endsOn,
+        requirementsStartOn: terms.requirementsStartOn,
       })
       .from(terms)
       .where(eq(terms.id, input.termId))
@@ -300,6 +320,16 @@ export const changeTermDates = defineAction({
     if (!term) throw new NotFound("That term");
     // Before the question below, so nobody answers one and is then refused.
     await setDates(tx, actor, input);
+    const { requirementsStartOn = term.requirementsStartOn } = input;
+    checkStartDay(requirementsStartOn, input);
+    await tx
+      .update(terms)
+      .set({ requirementsStartOn })
+      .where(eq(terms.id, term.id));
+    const datesMoved =
+      input.startsOn !== term.startsOn || input.endsOn !== term.endsOn;
+    // Nothing else goes by this day, so there's nothing to ask or to start.
+    if (!datesMoved) return { ...term, datesMoved };
     const today = chapterToday((await getChapterSettings(tx)).timeZone);
     if (!input.confirmed && leavesToday(term, input, today)) {
       throw new InvalidInput(
@@ -314,9 +344,14 @@ export const changeTermDates = defineAction({
       actor.memberId,
       input.starts,
     );
-    return term;
+    return { ...term, datesMoved };
   },
-  audit: audit("Changed a term's dates"),
+  audit: (input, term) =>
+    audit(
+      term.datesMoved
+        ? "Changed a term's dates"
+        : "Changed when a term's requirements start",
+    )(input, term),
 });
 
 export const deleteTerm = defineAction({
