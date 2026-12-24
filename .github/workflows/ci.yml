@@ -95,9 +95,10 @@ jobs:
             echo "Nothing that draws a component changed, so the screenshot comparison is skipped."
           fi
           # Besides its own folder, the messages service is built from
-          # lib/messages/, and its checks use the app's packages, the script that
-          # lists its parts, the commands in agency.json and this workflow.
-          messages=$(grep -E '^(workers/messages/|lib/messages/|scripts/lists\.ts$|agency\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files" || true)
+          # lib/messages/, and from lib/links/ for reading links, and its checks use
+          # the app's packages, the script that lists its parts, the commands in
+          # agency.json and this workflow.
+          messages=$(grep -E '^(workers/messages/|lib/messages/|lib/links/|scripts/lists\.ts$|agency\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files" || true)
           if [ -z "$files" ] || [ -n "$messages" ] || [ "$GITHUB_EVENT_NAME" = merge_group ]; then
             echo "messages=true" >> "$GITHUB_OUTPUT"
           else
@@ -150,6 +151,12 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/setup
+      - name: Object classes of the messages service change on their own
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-messages-classes.ts "$BASE"
       # Vercel's preview build runs the same check before it migrates the shared
       # development database (vercel.json).
       - name: Migrations can land beside main's
