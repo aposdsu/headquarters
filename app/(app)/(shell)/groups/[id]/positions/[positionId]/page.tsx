@@ -3,6 +3,7 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { TYPE } from "@/components/ui/type";
+import { heldDates } from "@/lib/held-dates";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
@@ -19,6 +20,7 @@ import {
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { hiddenPermissions } from "@/server/permissions/offered";
+import { listEndedHoldings } from "@/server/position-holdings";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listGrants, listRoles } from "@/server/roles";
@@ -30,6 +32,7 @@ import { Page } from "../../../../../_shell/page-frame";
 import { grantLine } from "../../../../permissions/parts";
 import { NoPermission } from "../../../../settings/frame";
 import { Box, DetailGrid, Facts, MutedRow, plural } from "../../../parts";
+import { losesAndShows, theirProfile } from "../../../still-shows";
 import {
   DeletePosition,
   Holders,
@@ -88,6 +91,8 @@ export default async function PositionPage({ params }: Props) {
     isOn(db, "roles-and-grants", access),
     isOn(db, "transitions", access),
   ]);
+  // Who was taken off it while this term ran, when the chapter shows that.
+  const ended = term ? await listEndedHoldings(db, position.id, term.id) : [];
   const [
     names,
     impact,
@@ -101,7 +106,11 @@ export default async function PositionPage({ params }: Props) {
     adminIds,
     hidden,
   ] = await Promise.all([
-    loadMemberNames(db, [...position.holderIds, ...nextIds]),
+    loadMemberNames(db, [
+      ...position.holderIds,
+      ...nextIds,
+      ...ended.map((e) => e.memberId),
+    ]),
     term && manage ? deleteDetail(db, [position.id], term.id) : null,
     createdBy(db, "position", position.id),
     manage
@@ -158,6 +167,8 @@ export default async function PositionPage({ params }: Props) {
     manage && next ? (await whoCarriesOn(db, next.id))[position.id] : undefined;
   const running = term?.id === (await termIncludingToday(db))?.id;
 
+  const endedShow = running && settings.showEndedPositions;
+
   const facts = [
     `${plural(position.holderIds.length, "holder")} this term`,
     next && `${nextIds.length} next term`,
@@ -207,13 +218,22 @@ export default async function PositionPage({ params }: Props) {
                       ? `Also holds it in ${next.name}`
                       : undefined,
                 }))}
+                ended={ended.flatMap(({ memberId, ...held }) => {
+                  const m = names.get(memberId);
+                  return m ? [{ ...m, dates: heldDates(held) }] : [];
+                })}
                 members={members}
+                keepsDates={running}
                 removed={
                   handedOver && running
-                    ? `They've handed it over, so nothing changes now. Their profile no longer shows they held it in ${term.name}.`
+                    ? `They've handed it over, so nothing changes now. ${theirProfile(term.name, endedShow)}`
                     : !running
-                      ? `Their profile no longer shows they held it in ${term.name}. What they can do now doesn't change.`
-                      : `They lose what ${position.name} gives them now, and their profile no longer shows they held it in ${term.name}.`
+                      ? `${theirProfile(term.name, false)} What they can do now doesn't change.`
+                      : losesAndShows(
+                          `They lose what ${position.name} gives them now`,
+                          term.name,
+                          endedShow,
+                        )
                 }
                 editable={manage}
               />

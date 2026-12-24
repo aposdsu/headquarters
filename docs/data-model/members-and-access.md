@@ -21,6 +21,11 @@ erDiagram
     positions ||--o{ position_holders : ""
     members ||--o{ position_holders : ""
     terms ||--o{ position_holders : ""
+    positions ||--o{ ended_position_holdings : ""
+    members ||--o{ ended_position_holdings : ""
+    terms ||--o{ ended_position_holdings : ""
+    members ||--o| pnm_class_corrections : ""
+    terms |o--o{ pnm_class_corrections : ""
     roles ||--o{ role_permissions : ""
     roles ||--o{ grants : ""
     terms ||--o{ grants : ""
@@ -70,7 +75,11 @@ erDiagram
 
 **`positions`**: a job inside a group. Key: `group_id`, `name` (unique in its group among live), `account_email` (its **Position account**). Delete: soft.
 
-**`position_holders`**: who holds a position in a term. Primary key (`position_id`, `member_id`, `term_id`). Delete: hard (`groups.remove-holder`, `groups.assign-positions`).
+**`position_holders`**: who holds a position in a term. Primary key (`position_id`, `member_id`, `term_id`). `held_from` is the day they were given it, null when that was before HQ kept it. A row means they hold it: nothing that has ended is ever in this table. Written through `giveHoldings` (`server/position-holdings.ts`). Delete: hard (`groups.remove-holder`, `groups.assign-positions`, `members.set-positions`, `members.remove`).
+
+**`ended_position_holdings`**: who was taken off a position while its term ran. Key: `position_id`, `member_id`, `term_id`, `held_from`, `ended_on`. History only: `server/position-holdings.ts` writes it always (unless they were added by mistake) and reads it for the profile's timeline and the position's page while the chapter setting `showEndedPositions` is on (it starts on). Nothing that decides permissions, chats, audiences or officers reads it; a test checks. Someone put back the same day has their row taken out and keeps their first day.
+
+**`pnm_class_corrections`**: a member's PNM class as an officer corrected it. Key: `member_id` (primary), `term_id` (null for no class). It wins over `members.imported_pnm_class`, which wins over the first term with an account type (`server/members/pnm-class.ts`). Delete: hard, when it's undone or the account is deleted.
 
 **`roles`**: a named set of permissions. Key: `name` (unique). Delete: hard, cascading to its permissions and grants.
 
@@ -113,6 +122,7 @@ erDiagram
 - **invitations** (`invitations.ts`, `import-people.ts`, feature `invitations`): `invitations.invite`, `invitations.resend`, `invitations.change-email`, `invitations.import` · invite-and-import-members; reads `previewPeopleImport`, `readInvitationsFrom` (any member: when waiting invitations go out).
 - **email change** (`email-change.ts`): `account.request-email-change` · any-member; `account.resend-email-change`, `account.cancel-email-change` · force-a-password-reset; `account.confirm-email-change` (from the emailed link).
 - **profile fields** (`profile-fields.ts`, feature `roster`): `profile-fields.add`, `.edit`, `.move`, `.delete` · change-chapter-settings.
+- **PNM class** (`pnm-class.ts`, feature `roster`): `members.correct-pnm-class` · manage-the-roster.
 - **timeline** (`timeline.ts`, feature `member-timeline`): `members.add-note`, `members.delete-note` · manage-the-roster.
 - **terms** (`terms.ts`, feature `chapter-setup`): `terms.create`, `terms.update`, `terms.delete` · change-chapter-settings; `terms.change-dates` · change-term-dates.
 - **account types** (`account-types.ts`, feature `chapter-setup`): `account-types.create`, `.edit`, `.move`, `.delete`, and the read `readBuildsOnChange` (what changing "Builds on" would change for the type's members, worked out in `server/builds-on-change.ts`) · change-chapter-settings.

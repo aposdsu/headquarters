@@ -8,7 +8,9 @@ import {
   pickedValue,
   shownValue,
   sortMembers,
+  readPositions,
   toRow,
+  writePositions,
   type Column,
   type TableMember,
 } from "../../server/members/table-view.ts";
@@ -118,6 +120,20 @@ describe("edits", () => {
       positionIds: ["p1", "p2"],
       loadedPositionIds: ["p1"],
     });
+  });
+
+  it("marks a position someone comes off as given by mistake, until they're put back on it", () => {
+    const off = writePositions(["p2"], ["p1"]);
+    expect(readPositions(off)).toEqual({ held: ["p2"], byMistake: ["p1"] });
+    expect(toRow("Ann", { position: off }, columns, ["p1", "p2"])).toEqual({
+      memberId: "Ann",
+      positionIds: ["p2"],
+      loadedPositionIds: ["p1", "p2"],
+      positionsAddedByMistake: ["p1"],
+    });
+    // Back to what's saved, so there's nothing left to save.
+    expect(writePositions(["p2", "p1"], ["p1"])).toBe("p1,p2");
+    expect(readPositions("")).toEqual({ held: [], byMistake: [] });
   });
 });
 

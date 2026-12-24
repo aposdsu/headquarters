@@ -79,6 +79,9 @@ const COLUMNS: Record<string, string> = {
   "grants.approver_member_id": "Never set: approval of grants isn't built.",
   "position_overrides.set_by_member_id": did,
   "position_holders.member_id": "Positions they held in terms that have ended.",
+  "ended_position_holdings.member_id":
+    "Positions they were taken off while the term ran, with the ones they held in terms that have ended.",
+  "pnm_class_corrections.member_id": CLEARED,
   "position_transitions.completed_by_member_id": did,
   "position_transition_steps.done_by_member_id": did,
   "term_starts.reviewed_by_member_id": did,
@@ -524,6 +527,7 @@ async function fillEverything() {
     enabled: false,
   });
   await add(s.notificationSeen, { memberId, seenAt: AT });
+  await add(s.pnmClassCorrections, { memberId, termId: ids.term });
   await add(s.pushSubscriptions, {
     memberId,
     endpoint: secret("endpoint"),

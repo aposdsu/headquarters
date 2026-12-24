@@ -19,6 +19,7 @@ import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can } from "../permissions/check.ts";
+import { giveHoldings, keepEnded } from "../position-holdings.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { carryStatusChanges } from "../term-start.ts";
 import { getTerm, termForToday } from "../terms.ts";
@@ -179,6 +180,8 @@ export const setMemberPositions = defineAction({
     memberId: z.uuid(),
     positionIds: z.array(z.uuid()).max(100),
     loaded: z.array(z.uuid()).optional(),
+    // Which of the ones they come off they should never have held.
+    addedByMistake: z.array(z.uuid()).max(100).optional(),
   }),
   permission: "manage-groups-and-positions",
   feature: "groups-and-positions",
@@ -221,28 +224,34 @@ export const setMemberPositions = defineAction({
         });
       }
     }
-    // Deleted positions keep their holders; only live ones are replaced.
-    const gone = liveIds.length
+    // Deleted positions keep their holders; only live ones are replaced. One
+    // they keep stays as it is, with the day they were given it.
+    const leaving = liveIds.filter((id) => !ids.includes(id));
+    const gone = leaving.length
       ? await tx
           .delete(positionHolders)
           .where(
             and(
               eq(positionHolders.memberId, member.id),
               eq(positionHolders.termId, term.id),
-              inArray(positionHolders.positionId, liveIds),
+              inArray(positionHolders.positionId, leaving),
             ),
           )
-          .returning({ positionId: positionHolders.positionId })
+          .returning()
       : [];
-    if (ids.length) {
-      await tx.insert(positionHolders).values(
-        ids.map((positionId) => ({
-          positionId,
-          memberId: member.id,
-          termId: term.id,
-        })),
-      );
-    }
+    await keepEnded(
+      tx,
+      gone,
+      (h) => input.addedByMistake?.includes(h.positionId) ?? false,
+    );
+    await giveHoldings(
+      tx,
+      ids.map((positionId) => ({
+        positionId,
+        memberId: member.id,
+        termId: term.id,
+      })),
+    );
     await syncTransitions(
       tx,
       [...gone.map((g) => g.positionId), ...ids].map((positionId) => ({
@@ -267,6 +276,8 @@ const rowSchema = z.object({
   positionIds: z.array(z.uuid()).optional(),
   // The positions they held when these were chosen, sent with `positionIds`.
   loadedPositionIds: z.array(z.uuid()).optional(),
+  // The ones they come off that they were only given by mistake.
+  positionsAddedByMistake: z.array(z.uuid()).optional(),
   // How long these may be is each cell's own action's to say, so one that's too
   // long fails its row and not the whole save.
   email: z.string().trim().optional(),
@@ -393,6 +404,7 @@ async function saveRow(
           memberId,
           positionIds: row.positionIds,
           loaded: row.loadedPositionIds,
+          addedByMistake: row.positionsAddedByMistake,
         },
         options,
       ),

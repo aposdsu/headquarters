@@ -19,6 +19,8 @@ import {
   saveProfileAnswers,
   setMemberPhoto,
 } from "@/server/actions/members";
+import type { ActionResult } from "@/server/actions/define";
+import { correctPnmClass } from "@/server/actions/pnm-class";
 import { resetTwoStep } from "@/server/actions/two-step";
 import { getDb } from "@/server/db";
 import { emailNow } from "@/server/email/now";
@@ -26,6 +28,7 @@ import {
   askAboutStatus,
   type CheckedAddress,
 } from "@/server/members/address-check";
+import { transactionThenDeliver } from "@/server/jobs/outbox";
 import { lostStatuses } from "@/server/members/removal";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
@@ -40,14 +43,37 @@ export async function add(input: unknown) {
   return result;
 }
 
+/** A step's refusal, thrown to undo the whole save and then returned. */
+class Refused extends Error {
+  readonly result: ActionResult<never> & { ok: false };
+  constructor(result: Refused["result"]) {
+    super("Refused.");
+    this.result = result;
+  }
+}
+
+/** Saves a profile, with an officer's correction of the PNM class when `pnmClass` has one. */
 export async function saveProfile(input: unknown) {
-  const result = await saveProfileAnswers(
-    getDb(),
-    await getRequestActor(),
-    input,
-  );
-  if (result.ok) refresh();
-  return result;
+  const { pnmClass, ...answers } = (input ?? {}) as Record<string, unknown>;
+  const actor = await getRequestActor();
+  try {
+    const result = await transactionThenDeliver(getDb(), async (tx) => {
+      const saved = await saveProfileAnswers(tx, actor, answers);
+      if (!saved.ok) throw new Refused(saved);
+      if (pnmClass === undefined) return saved;
+      const corrected = await correctPnmClass(tx, actor, {
+        memberId: answers.memberId,
+        correction: pnmClass,
+      });
+      if (!corrected.ok) throw new Refused(corrected);
+      return saved;
+    });
+    refresh();
+    return result;
+  } catch (error) {
+    if (error instanceof Refused) return error.result;
+    throw error;
+  }
 }
 
 export async function startPhotoUpload(input: unknown) {
