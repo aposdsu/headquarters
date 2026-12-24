@@ -323,7 +323,7 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 | Photos and files | 10 in a message, 30 a day, 10 MB each |
 | Links read | 100 a day |
 | Searches | 200 a day, or 300,000 rows read |
-| Lists and chats opened, and a tab hidden or shown | 2,000 a day together |
+| Lists and chats opened, who voted in a poll, and a tab hidden or shown | 2,000 a day together |
 | New chats | 20 an hour |
 | A message, a poll | 2,000 characters; a 200-character question and 10 options of 80 |
 | One thing sent over the connection | 16 KB |
@@ -371,6 +371,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 | **Total** | **about 21,000 (21%)** |
 
 - **Seen, typing and who's online** (counted 2026-12-23) add 460 requests, with every tab hidden and shown again twice, and no rows written but the counts above. They read 1.7 million rows (34%) if every member were as busy as the busiest: in 12 small chats, with 10 tabs showing Messages. Most aren't, so expect less. `workers/messages/src/presence.ts` has the count for each.
+- **A poll everyone answers** (counted 2026-12-23): 70 people voting within minutes, all with HQ open, write 140 rows (0.1%) and read about 190,000 (4%), because each vote is counted again for everyone looking. They cost 4 requests and 4,900 sends, which are free. A vote that moves writes one row, and the same one again none. Rows read grow with the square of the people, so 150 of them, all online, would read about 1.8 million (36%). `workers/messages/tests/unit/polls.test.ts` counts it.
 - **Rows read by the rest:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
 - **At three times a busy day:** 15% of requests, 63% of rows written, 54% of rows read. Seen, typing and who's online are on top of that: 1.4% of requests, and 102% of rows read if everyone were that busy, which would go past what's free.
 - **If the daily cut-off turns out to count every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't.

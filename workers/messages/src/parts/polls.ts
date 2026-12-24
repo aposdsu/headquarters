@@ -110,22 +110,26 @@ function endPoll(
   tellChanged(chapter, chatId, { ...row, poll: next });
 }
 
-type Vote = { message_id: string; member_id: string; options: string };
+type Vote = {
+  message_id: string;
+  member_id: string;
+  options: string;
+  at: number;
+};
 
-/** The votes on these messages that this person may be shown, the first ones first. */
+/** The votes on these messages that this person may be shown, in no order. */
 function votesOn(
   sql: SqlStorage,
   { chatId, blocked, outSince }: Visible,
   messageIds: readonly string[],
-): { messageId: string; memberId: string; options: number[] }[] {
-  // Each as its own value: as one, SQLite reads a row more for each. A query
+): { messageId: string; memberId: string; options: number[]; at: number }[] {
+  // Not sorted here: that reads each row twice, for everyone looking. Each as its own value: as one, SQLite reads a row more for each. A query
   // takes 100 at most, and no page has as many messages.
   return sql
     .exec<Vote>(
-      `SELECT message_id, member_id, options FROM votes
+      `SELECT message_id, member_id, options, at FROM votes
        WHERE chat_id = ? AND message_id IN (${messageIds.map(() => "?").join()})
-         AND at < ?
-       ORDER BY at`,
+         AND at < ?`,
       chatId,
       ...messageIds,
       outSince ?? Number.MAX_SAFE_INTEGER,
@@ -136,6 +140,7 @@ function votesOn(
       messageId: one.message_id,
       memberId: one.member_id,
       options: JSON.parse(one.options) as number[],
+      at: one.at,
     }));
 }
 
@@ -146,7 +151,8 @@ function voters(
 ): MessagesEvent {
   const { poll } = pollFor(sql, place, messageId);
   mustVote(sql, place);
-  const votes = votesOn(sql, place, [messageId]);
+  // Whoever voted first is named first.
+  const votes = votesOn(sql, place, [messageId]).sort((a, b) => a.at - b.at);
   return {
     type: "voters",
     requestId,
