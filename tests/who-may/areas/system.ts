@@ -65,8 +65,13 @@ const mocksPage = (
       return true;
     } catch (error) {
       const { digest = "", message } = error as Error & { digest?: string };
-      // It looked for the email or event, so they were let in.
-      if (/^There's no such (email|event)\.$/.test(message)) return true;
+      // It looked for the email, event or guest, so they were let in.
+      if (
+        /^(There's no such (email|event|calendar)|They aren't a guest of such an event)\.$/.test(
+          message,
+        )
+      )
+        return true;
       if (digest === "NEXT_HTTP_ERROR_FALLBACK;404") return false;
       throw error;
     } finally {
@@ -257,6 +262,24 @@ export default {
     email: "made-up@example.test",
   }),
   "/test/mocks/actions.deleteCopy": mocksPage("deleteCopy", { id: "made-up" }),
+  "/test/mocks/actions.answerAsGuest": mocksPage("answerAsGuest", {
+    calendar: "made-up",
+    event: "made-up",
+    email: "made-up@example.test",
+    answer: "declined",
+  }),
+  "/test/mocks/actions.changeCalendar": mocksPage("changeCalendar", {
+    calendar: "made-up",
+    change: "hide",
+  }),
+  "/test/mocks/actions.addToOthers": mocksPage("addToOthers", {
+    calendar: "made-up",
+    title: "Made-up event",
+  }),
+  "/test/mocks/actions.deleteFromOthers": mocksPage("deleteFromOthers", {
+    calendar: "made-up",
+    event: "made-up",
+  }),
   "POST /test/mocks/google/decide": mocksPage("decide", { decision: "cancel" }),
   "GET /test/whoami": {
     who: "anyone on a test server, and nobody in the live app",

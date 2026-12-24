@@ -33,9 +33,13 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
+| /test/mocks/actions.addToOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.answerAsGuest | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.changeCalendar | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.connectSending | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deleteCopy | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.deleteFromOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deliverNow | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.endAccess | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.runDaily | Anyone on the dev site or a computer with mocks, and nobody in the live app |
