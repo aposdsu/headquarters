@@ -378,8 +378,8 @@ type Plan = {
   reached: Map<string, Thing[]>;
   /** What its settings were for that was deleted. */
   deletedSettings: SettingRow[];
-  /** The settings that leaves with nobody but the group admins. */
-  onlyAdmins: Thing[];
+  /** What's left of each setting that lost something, which can be nothing. */
+  settingsLeft: Map<Thing, SettingRow[]>;
 };
 
 /**
@@ -430,10 +430,10 @@ async function planChanges(
     const chosen = settings.get(chat.id) ?? [];
     const deletedSettings = chosen.filter((r) => !live.has(idOf(r)));
     const stay = chosen.filter((r) => live.has(idOf(r)));
-    const onlyAdmins = THINGS.filter(
-      (thing) =>
-        deletedSettings.some((r) => r.permission === thing) &&
-        !stay.some((r) => r.permission === thing),
+    const settingsLeft = new Map(
+      THINGS.filter((thing) =>
+        deletedSettings.some((r) => r.permission === thing),
+      ).map((thing) => [thing, stay.filter((r) => r.permission === thing)]),
     );
     const staying = new Map<string, Thing[]>([
       ...people.map((r): [string, Thing[]] => [r.memberId, r.reachedBy]),
@@ -456,7 +456,7 @@ async function planChanges(
         nobodyLeft,
         reached,
         deletedSettings,
-        onlyAdmins,
+        settingsLeft,
       },
     ];
   });
@@ -512,7 +512,8 @@ export async function followChapterChats(
       ]);
     }
     if (waiting !== chat.waiting) await noteWaiting(tx, chat, waiting);
-    if (add.length + change.remove.length > 0)
+    const peopleChanged = add.length + change.remove.length > 0;
+    if (peopleChanged)
       await chatPeople(tx, chat.id, {
         add,
         remove: { memberIds: change.remove, how: "followed" },
@@ -521,14 +522,19 @@ export async function followChapterChats(
     // After its people, so those who just came have a row to keep it on.
     await saveReached(tx, chat.id, plan.reached);
     if (plan.deletedSettings.length > 0) await dropSettings(tx, plan);
-    else if (plan.reached.size > 0) await saveChat(tx, chat.id);
+    // Changing its people sends the service the chat as it is once this commits.
+    if (!peopleChanged && plan.reached.size + plan.deletedSettings.length > 0)
+      await saveChat(tx, chat.id);
   }
 }
 
-/** Takes what was deleted out of a chat's settings, and leaves those with nothing else to its group admins. */
+/**
+ * Takes what was deleted out of a chat's settings, and leaves those with
+ * nothing else to its group admins. The caller tells the service.
+ */
 async function dropSettings(
   tx: Database,
-  { chat, deletedSettings, onlyAdmins }: Plan,
+  { chat, deletedSettings, settingsLeft }: Plan,
 ) {
   await tx.delete(chatPermissionAudiences).where(
     inArray(
@@ -537,17 +543,18 @@ async function dropSettings(
     ),
   );
   const permissions = { ...(chat.permissions ?? CHAPTER_START) };
-  for (const thing of onlyAdmins) {
-    permissions[thing] = "admins";
+  const { names } = await targetNames(tx);
+  for (const [thing, left] of settingsLeft) {
+    if (left.length === 0) permissions[thing] = "admins";
     await recordAudit(tx, "hq", {
       action: "chapter-chats.set-permission",
-      summary: settingSays(thing, "admins", []),
+      summary: settingSays(thing, permissions[thing], named(left, names)),
       recordType: "chat",
       recordId: chat.id,
       recordName: chat.name ?? "",
     });
   }
-  await saveChat(tx, chat.id, { permissions });
+  await tx.update(chats).set({ permissions }).where(eq(chats.id, chat.id));
 }
 
 /**
