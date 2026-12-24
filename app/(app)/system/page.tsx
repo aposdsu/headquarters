@@ -250,7 +250,6 @@ async function Boxes() {
           <PushTrouble readings={readings} viewer={viewer} />
         </Suspense>
       </div>
-      {/* The title, place and wording of this box are placeholders. */}
       {visit === "system-admin" && (
         <ReadBox id="failed-jobs" title="Jobs that keep failing">
           <FailedJobs
@@ -1244,7 +1243,10 @@ async function FailedJobs({
         ))}
       </ul>
       {more > 0 && <LastRow>{`And ${count(more)} more.`}</LastRow>}
-      <LastRow>HQ tries each one again every morning.</LastRow>
+      <LastRow>
+        HQ tries each one again every morning. One that goes through leaves this
+        list.
+      </LastRow>
     </>
   );
 }
