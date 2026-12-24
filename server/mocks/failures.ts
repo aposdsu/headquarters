@@ -89,6 +89,19 @@ export const FAILURES = {
     "out-of-order": "Delivered out of order",
     "bad-signature": "Signed with the wrong key",
   },
+  push: {
+    "ran-out": "Subscription ran out",
+    gone: "Subscription ended",
+    refused: "Refused",
+    "token-refused": "HQ's signed token refused",
+    "other-key": "Subscribed with another key",
+    "too-large": "Message too large",
+    "too-many": "Too many pushes",
+    down: "Service down",
+    unavailable: "Unavailable, with a time to wait",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+  },
 } as const satisfies Record<string, Record<string, string>>;
 
 export type ServiceName = keyof typeof FAILURES;
@@ -104,6 +117,7 @@ export const MOCK_NAMES: Record<ServiceName, string> = {
   "members-calendars": "member calendar",
   "chapter-calendars": "chapter calendar",
   qstash: "QStash",
+  push: "push",
 };
 export type FailureOf<S extends ServiceName> = keyof (typeof FAILURES)[S] &
   string;

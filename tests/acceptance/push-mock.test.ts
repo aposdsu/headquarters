@@ -6,10 +6,7 @@ import https from "node:https";
 import { addSeconds } from "date-fns";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateVAPIDKeys } from "web-push";
-import {
-  appName,
-  getChapterSettings,
-} from "../../server/chapter-settings.ts";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { now, pinClock, unpinClock } from "../../server/clock.ts";
 import type { Database } from "../../server/db/index.ts";
 import {

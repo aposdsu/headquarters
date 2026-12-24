@@ -1,3 +1,4 @@
+import { createECDH } from "node:crypto";
 import { siteOf } from "../site.ts";
 
 // What a server with mocks runs with. Plain Node loads this file too, when the
@@ -14,6 +15,14 @@ export const SENDING_ADDRESS = "hq-sending@example.test";
 /** Whether an address is a made-up person's: `example.test` can't get mail. */
 export const isMadeUpAddress = (address: string) =>
   /^[^\s@<>",]+@example\.test$/i.test(address);
+
+/** Named as the other made-up keys are, and still a key that can sign a push. */
+const PUSH_PRIVATE_KEY = "made-up-for-the-mocks-push-key-nobody-holds";
+function pushPublicKey(): string {
+  const pair = createECDH("prime256v1");
+  pair.setPrivateKey(PUSH_PRIVATE_KEY, "base64url");
+  return pair.getPublicKey("base64url");
+}
 
 /** The keys and addresses that go with the mocks. */
 export function mockSettings(env: Env = process.env): Record<string, string> {
@@ -33,6 +42,9 @@ export function mockSettings(env: Env = process.env): Record<string, string> {
     QSTASH_TOKEN: "made-up-for-the-mocks-token",
     QSTASH_CURRENT_SIGNING_KEY: "made-up-for-the-mocks-signing-key",
     QSTASH_NEXT_SIGNING_KEY: "made-up-for-the-mocks-next-key",
+    VAPID_PUBLIC_KEY: pushPublicKey(),
+    VAPID_PRIVATE_KEY: PUSH_PRIVATE_KEY,
+    CHAPTER_CONTACT_EMAIL: env.CHAPTER_CONTACT_EMAIL || "contact@example.test",
     // Links in email and QStash's calls need HQ's address. The dev site has
     // two, the branch's and each build's own, and people sign in at both.
     BETTER_AUTH_URL:

@@ -215,11 +215,7 @@ async function world() {
   };
   /** The upload folder, chosen as the system admin does. */
   const chooseFolder = async () => {
-    const folderId = await pick(
-      await signIn(ACCOUNT),
-      "HQ uploads",
-      "FOLDERS",
-    );
+    const folderId = await pick(await signIn(ACCOUNT), "HQ uploads", "FOLDERS");
     await db
       .insert(chapterSettings)
       .values({ name: "sharedFileUploadFolderId", value: folderId });

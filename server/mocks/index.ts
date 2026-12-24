@@ -17,6 +17,7 @@ import {
   SIGN_IN_URLS,
 } from "./google-sign-in.ts";
 import { CALENDAR_URL, createMembersCalendars } from "./members-calendars.ts";
+import { createPush, isPushAddress } from "./push.ts";
 import { createQStash } from "./qstash.ts";
 import { createStore } from "./store.ts";
 
@@ -48,6 +49,8 @@ export function createMocks({
   const chapterCalendars = createChapterCalendars(store, googleSignIn);
   const qstash = createQStash(store, env, callHQ, pause);
 
+  const push = createPush(store, env);
+
   function answer(request: Request): Promise<Response> {
     const { url } = request;
     if (SIGN_IN_URLS.includes(url)) return googleSignIn.answer(request);
@@ -61,6 +64,7 @@ export function createMocks({
       return chapterCalendars.publicFile(request);
     if (env.QSTASH_URL && url.startsWith(`${env.QSTASH_URL}/`))
       return qstash.answer(request);
+    if (isPushAddress(url)) return push.answer(request);
     throw new Error(
       `There's no mock for ${new URL(url).host} yet, and this server never calls a real service.`,
     );
@@ -80,6 +84,7 @@ export function createMocks({
     membersCalendars,
     chapterCalendars,
     qstash,
+    push,
     settled: qstash.settled,
 
     /** Sets what a service answers: a failure for the next `times` calls or until changed, or null. */

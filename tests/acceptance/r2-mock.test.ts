@@ -132,9 +132,7 @@ describe("the mock of the storage for photos and files", () => {
     expect(await readObjectStart(bucket, "photos/a b.png", 3)).toEqual(
       FILE.slice(0, 3),
     );
-    const shown = await w.browser(
-      await signDownload(bucket, "photos/a b.png"),
-    );
+    const shown = await w.browser(await signDownload(bucket, "photos/a b.png"));
     expect(shown.status).toBe(200);
     expect(new Uint8Array(await shown.arrayBuffer())).toEqual(FILE);
     expect((await listKeys()).keys).toEqual(["photos/a b.png"]);

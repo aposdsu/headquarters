@@ -1,6 +1,6 @@
 # Example answers
 
-One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in, Google Calendar and QStash). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
+One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in, Google Calendar, QStash and web push). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
 
 - **published:** the service's own example, word for word, with only stray commas removed so it's valid JSON. A field can stand in another order.
 - **built:** no example is published. Made from the fields or the standard named here. **Replace it with a real answer** the first time we have one, addresses changed.
@@ -78,12 +78,12 @@ One file for each case, used by the tests and mocks as well as by these pages. A
 | `r2/error-no-such-key.xml` | published | R7 |
 | `r2/error-signature-does-not-match.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
 | `r2/error-too-many-requests.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
-| `web-push/apple-bad-jwt-token.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/apple-bad-ttl.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/apple-payload-too-large.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/apple-too-many-requests.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/apple-vapid-pk-hash-mismatch.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/mozilla-error.json` | published | P6 |
+| `server/mocks/answers/web-push/apple-bad-jwt-token.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/apple-bad-ttl.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/apple-payload-too-large.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/apple-too-many-requests.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/apple-vapid-pk-hash-mismatch.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/mozilla-error.json` | published | P6 |
 
 **Missing on purpose,** because no source shows it: a refused permission from Calendar. The letter and number is the source, listed at the end of its page: C `chapter-calendars.md`, Q `qstash.md`, P `web-push.md`, G `google-sign-in.md`, D `drive.md`, R `r2.md`, H `github.md`, N `neon.md`, T `posthog.md`, M `gmail.md`.
 

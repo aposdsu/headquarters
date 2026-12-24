@@ -461,7 +461,6 @@ describe("where they're on", () => {
     for (const key of [
       "GOOGLE_API_KEY",
       "GITHUB_APP_PRIVATE_KEY",
-      "VAPID_PRIVATE_KEY",
       "R2_SECRET_ACCESS_KEY",
     ])
       await expect(

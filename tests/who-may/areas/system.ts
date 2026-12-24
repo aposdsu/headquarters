@@ -65,9 +65,9 @@ const mocksPage = (
       return true;
     } catch (error) {
       const { digest = "", message } = error as Error & { digest?: string };
-      // It looked for the email, event or guest, so they were let in.
+      // It looked for the email, device or guest, so they were let in.
       if (
-        /^(There's no such (email|event|calendar)|They aren't a guest of such an event)\.$/.test(
+        /^(There's no such (email|event|calendar|member|device)|They aren't a guest of such an event)\.$/.test(
           message,
         )
       )
@@ -279,6 +279,14 @@ export default {
   "/test/mocks/actions.deleteFromOthers": mocksPage("deleteFromOthers", {
     calendar: "made-up",
     event: "made-up",
+  }),
+  "/test/mocks/actions.turnPushOn": mocksPage("turnPushOn", {
+    email: "made-up@example.test",
+    maker: "Apple",
+  }),
+  "/test/mocks/actions.changeDevice": mocksPage("changeDevice", {
+    endpoint: "made-up",
+    state: "off",
   }),
   "POST /test/mocks/google/decide": mocksPage("decide", { decision: "cancel" }),
   "GET /test/whoami": {

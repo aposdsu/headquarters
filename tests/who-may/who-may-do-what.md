@@ -37,6 +37,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /test/mocks/actions.answerAsGuest | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.changeCalendar | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.changeDevice | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.connectSending | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deleteCopy | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deleteFromOthers | Anyone on the dev site or a computer with mocks, and nobody in the live app |
@@ -44,6 +45,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /test/mocks/actions.endAccess | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.runDaily | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.setAnswer | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.turnPushOn | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /unsubscribe/[token]/actions.turnEmailsBackOn | Whoever has the link from the email; no sign-in |
 | /unsubscribe/[token]/actions.turnOffEmails | Whoever has the link from the email; no sign-in |
 | GET /announcements/image/[id] | Whoever the announcement is for, and whoever posted or manages it |
