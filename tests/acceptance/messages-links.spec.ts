@@ -245,32 +245,40 @@ test("Confirm Remove preview isn't offered on someone else's message", async ({
   await expect(menuItem(page, "Remove preview")).toHaveCount(0);
 });
 
-test("Confirm only the sender sees a private Google file's name, above the box, and it's sent as a plain link", async ({
+test("Confirm the sender is told above the box that a Google file is private, and it's sent as a plain link", async ({
   page,
 }, testInfo) => {
-  const address =
-    "https://docs.google.com/document/d/1madeUpPrivateDocument00/edit";
-  const name = "Chapter budget 2027";
+  const doc = (id: string) => `https://docs.google.com/document/d/${id}/edit`;
+  const shared = doc("1madeUpSharedDocument000");
+  const address = doc("1madeUpPrivateDocument00");
   const asked: unknown[] = [];
   await page.route("**/api/messages/google-file", (route) => {
-    asked.push(route.request().postDataJSON());
-    return route.fulfill({ json: { name } });
+    const sent = route.request().postDataJSON() as { address: string };
+    asked.push(sent);
+    return route.fulfill({ json: { private: sent.address === address } });
   });
   await open(page);
+  const note = page.getByText(
+    "Only people given access can open this. Share it so anyone with the link can view.",
+    { exact: true },
+  );
+  const answered = page.waitForResponse("**/api/messages/google-file");
+  await paste(page, shared);
+  await answered;
+  await expect(note).toHaveCount(0);
+
+  await box(page).fill("");
   await paste(page, address);
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
-  await expect(
-    page.getByText(
-      "Only people given access can open this. Share it so anyone with the link can view.",
-      { exact: true },
-    ),
-  ).toBeVisible();
+  await expect(note).toBeVisible();
+  expect((await note.boundingBox())!.y).toBeLessThan(
+    (await box(page).boundingBox())!.y,
+  );
   expect(asked).toContainEqual({ address });
   await shot(page, testInfo, "messages-link-private-file");
 
   await sendBox(page);
   await expect(plainLink(page, address)).toBeVisible();
-  await expect(page.getByText(name)).toHaveCount(0);
+  await expect(note).toHaveCount(0);
 });
 
 test("Confirm link cards pass the accessibility check and don't scroll sideways, in light and dark", async ({

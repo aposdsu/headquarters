@@ -1,5 +1,5 @@
-// What HQ tells a member about a pasted Google file: its name, and only when
-// not everyone can open it and HQ can read it. Vitest + PGlite, with a made-up
+// What HQ tells a member about a pasted Google file: whether a stranger opening
+// it is asked to sign in, and never its name. Vitest + PGlite, with a made-up
 // Google Drive and the example web (link-test-pages.ts).
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -51,13 +51,13 @@ vi.mock("@/server/request.ts", async (importOriginal) => {
 const ORIGIN = "http://localhost:3000";
 const NAME = "Chapter budget 2027";
 
-type File = {
-  /** Whether a signed-out visitor gets the page or is asked to sign in. */
-  visitor: "open" | "sign-in" | "error";
-  /** What the Drive API answers. */
-  api: number;
-};
-const files = new Map<string, File>();
+/**
+ * What a signed-out visitor to the file's page gets. The Drive API, asked with
+ * an API key, answers as Google does: a file's details only when anyone can
+ * open it, and otherwise the same "not found" as for a file that isn't there.
+ */
+type Visitor = "open" | "sign-in" | "missing" | "error";
+const files = new Map<string, Visitor>();
 let asked = 0;
 let drive: Server;
 let pages: LinkPages;
@@ -72,25 +72,30 @@ beforeAll(async () => {
     const id = api?.[1] ?? /\/d\/([\w-]+)/.exec(url.pathname)?.[1];
     const file = id ? files.get(id) : undefined;
     if (api) {
-      res.writeHead(file?.api ?? 404, { "content-type": "application/json" });
+      const status = file === "open" ? 200 : file === "error" ? 503 : 404;
+      res.writeHead(status, { "content-type": "application/json" });
       return void res.end(
         JSON.stringify(
-          file?.api === 200
+          status === 200
             ? { name: NAME, mimeType: "application/vnd.google-apps.document" }
-            : { error: {} },
+            : {
+                error: {
+                  code: status,
+                  errors: status === 404 ? [{ reason: "notFound" }] : [],
+                },
+              },
         ),
       );
     }
-    if (file?.visitor === "sign-in") {
+    if (file === "sign-in") {
       res.writeHead(302, {
         location: "https://accounts.google.com/ServiceLogin?continue=x",
       });
       return void res.end();
     }
-    res.writeHead(file?.visitor === "open" ? 200 : 503, {
-      "content-type": "text/html",
-    });
-    res.end("<html><head><title>Drive page</title></head></html>");
+    const status = file === "open" ? 200 : file === "error" ? 503 : 404;
+    res.writeHead(status, { "content-type": "text/html" });
+    res.end(`<html><head><title>${NAME}</title></head></html>`);
   });
   await new Promise<void>((ok) => drive.listen(0, "127.0.0.1", ok));
 });
@@ -149,8 +154,8 @@ async function world(messages: "everyone" | "off" = "everyone") {
   app.actor = { memberId: id };
 }
 
-function doc(file: File, id = "1madeUpDocumentId00000000") {
-  files.set(id, file);
+function doc(visitor: Visitor, id = "1madeUpDocumentId00000000") {
+  files.set(id, visitor);
   return `https://docs.google.com/document/d/${id}/edit`;
 }
 
@@ -172,32 +177,29 @@ async function ask(body: unknown, origin: string | null = ORIGIN) {
   );
 }
 
+/** The whole answer, which never holds the file's name. */
 async function answer(address: string) {
   const response = await ask({ address });
   expect(response.status, address).toBe(200);
-  return response.json();
+  const text = await response.text();
+  expect(text, address).not.toContain(NAME);
+  return JSON.parse(text) as unknown;
 }
 
-const PRIVATE: File = { visitor: "sign-in", api: 200 };
-
-describe("The name of a pasted Google file", () => {
-  it("Confirm a private file HQ can read is answered with its name", async () => {
+describe("Whether a pasted Google file is private", () => {
+  it("Confirm a file that asks a stranger to sign in is answered as private", async () => {
     await world();
-    expect(await answer(doc(PRIVATE))).toEqual({ name: NAME });
+    expect(await answer(doc("sign-in"))).toEqual({ private: true });
   });
 
-  it("Confirm there's no name when anyone can open it, HQ can't read it or Google doesn't answer", async () => {
+  it("Confirm it isn't private when anyone can open it, it isn't there or Google doesn't answer", async () => {
     await world();
-    for (const [what, file] of [
-      ["anyone can open it", { visitor: "open", api: 200 }],
-      ["HQ can't read it", { visitor: "sign-in", api: 404 }],
-      ["Google doesn't answer", { visitor: "error", api: 503 }],
-    ] as const) {
-      expect(await answer(doc(file)), what).toEqual({ name: null });
+    for (const visitor of ["open", "missing", "error"] as const) {
+      expect(await answer(doc(visitor)), visitor).toEqual({ private: false });
     }
   });
 
-  it("Confirm an address that isn't a Drive file gets no name, and HQ doesn't visit it", async () => {
+  it("Confirm an address that isn't a Drive file isn't private, and HQ doesn't visit it", async () => {
     await world();
     const before = pages.connections();
     for (const address of [
@@ -205,7 +207,7 @@ describe("The name of a pasted Google file", () => {
       "https://docs.google.com/",
       "not an address",
     ]) {
-      expect(await answer(address), address).toEqual({ name: null });
+      expect(await answer(address), address).toEqual({ private: false });
     }
     expect(pages.connections()).toBe(before);
     expect(asked).toBe(0);
@@ -213,7 +215,7 @@ describe("The name of a pasted Google file", () => {
 
   it("Confirm someone signed out, another site, a switched-off feature and a bad body are refused without asking Google", async () => {
     await world();
-    const address = doc(PRIVATE);
+    const address = doc("sign-in");
     const refused = async (status: number, response: Response) => {
       expect(response.status).toBe(status);
       expect(await response.text()).not.toContain(NAME);
@@ -231,7 +233,7 @@ describe("The name of a pasted Google file", () => {
 
   it("Confirm with the messages switch off the address isn't found", async () => {
     await world("off");
-    const response = await ask({ address: doc(PRIVATE) });
+    const response = await ask({ address: doc("sign-in") });
     expect(response.status).toBe(404);
     expect(await response.text()).not.toContain(NAME);
     expect(asked).toBe(0);
