@@ -652,8 +652,9 @@ jobs:
   #
   # A skipped job passes only when `changes` found docs, design files, agent
   # settings and unread settings in agency.json alone, when it's the screenshot
-  # job and `changes` found nothing that draws a component, when it's the messages job and `changes` found nothing
-  # the messages service is made of, when it's the live version's job and `changes`
+  # job and `changes` found nothing that draws a component, when it's the
+  # messages job and `changes` found nothing the messages service is made of,
+  # when it's the live version's job and `changes`
   # found the database unchanged, when it's the end-to-end job for picked specs
   # and the plan gave it none, when it's the one for every spec and the plan said
   # it isn't needed, or when it's a job that says no specs ran. The plan itself
