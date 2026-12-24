@@ -115,11 +115,22 @@ function onlineNow(tab: Tab): string[] {
 
 const idsOf = (...people: Person[]) => people.map((one) => one.memberId).sort();
 
-/** The newest list of who has read how far in a chat. */
-const seenNow = (tab: Tab, chatId: string) =>
-  tab.events
-    .flatMap((e) => (e.type === "seen" && e.chatId === chatId ? [e] : []))
-    .at(-1)?.seen;
+/**
+ * How far a screen would show each person has read in a chat, after every event
+ * from the first. Undefined if the tab was never told.
+ */
+function seenNow(tab: Tab, chatId: string) {
+  const told = tab.events.flatMap((e) =>
+    e.type === "seen" && e.chatId === chatId ? [e] : [],
+  );
+  if (!told.length) return undefined;
+  const upTo = new Map<string, (typeof told)[number]["seen"][number]>();
+  for (const event of told) {
+    if (event.all) upTo.clear();
+    for (const one of event.seen) upTo.set(one.memberId, one);
+  }
+  return [...upTo.values()];
+}
 
 const seenBy = (tab: Tab, chatId: string, who: Person) =>
   seenNow(tab, chatId)?.find((one) => one.memberId === who.memberId)?.messageId;
@@ -410,11 +421,18 @@ describe("Seen", () => {
     expect(seenNow(onOther, chatId)).toBeUndefined();
     expect(presence(elsewhere.events)).toEqual([]);
 
+    const from = a.events.length;
     await read(c, chatId, first.id);
     await settled(a);
-    expect(seenBy(a, chatId, ben), "each list replaces the last").toBe(
-      first.id,
-    );
+    expect(a.events.slice(from).filter((e) => e.type === "seen")).toEqual([
+      {
+        type: "seen",
+        chatId,
+        all: false,
+        seen: [{ memberId: cam.memberId, messageId: first.id }],
+      },
+    ]);
+    expect(seenBy(a, chatId, ben), "the others stay").toBe(first.id);
     expect(seenBy(a, chatId, cam)).toBe(first.id);
 
     const later = await watching(ana);
