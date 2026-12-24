@@ -3766,6 +3766,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
   - One event of a series adds Google's radio group above the buttons: "This event", "This and following events", "All events".
   - The buttons: a danger "Cancel event" and a default "Keep event" (never "Cancel", next to "Cancel event"). While saving: "Cancelling…".
   - Afterwards the toast "Cancelled. Everyone signed up is being told."
+    - **A second try that reaches more dates, with another message** (2026-12-23; the first try went through and its answer was lost): the dates already cancelled keep what their people were told. In place of the toast, an error toast that stays: "Your first try did go through for Thu, Mar 18, so people signed up for it didn't get your new message. The dates cancelled just now have it." With the message taken out the second time: "Your first try did go through for Thu, Mar 18, with the message you had then. The dates cancelled just now have none." It has no button.
 - **A cancelled event:**
   - A danger "Cancelled" label under the title, where "Closed" goes.
   - An info flash above the facts: "**Priya Raman** cancelled this event on Mon, Mar 15.", with the message as its second line in quotes when there is one.
