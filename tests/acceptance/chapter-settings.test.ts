@@ -58,6 +58,7 @@ const KEYS = [
   "closeTaskTo",
   "chairCredit",
   "progressSoFar",
+  "showEndedPositions",
 ].sort();
 
 async function world() {

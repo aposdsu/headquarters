@@ -75,7 +75,8 @@ export const members = pgTable(
     // import finds them instead of adding them again. No profile shows it.
     apoonlineId: text("apoonline_id").unique(),
     // The PNM class their APOonline record names, kept as written and shown in
-    // place of the one worked out from their terms. Null for everyone else.
+    // place of the one worked out from their terms, unless an officer corrected
+    // it (pnmClassCorrections). Null for everyone else.
     importedPnmClass: text("imported_pnm_class"),
     // The account they sign in with, once they have one.
     accountId: text("account_id")
@@ -417,10 +418,41 @@ export const positionHolders = pgTable(
     termId: uuid("term_id")
       .notNull()
       .references(() => terms.id),
+    // The day they were given it, which can be before the term begins. Null
+    // when that was before HQ kept it.
+    heldFrom: date("held_from"),
   },
   (t) => [
     primaryKey({ columns: [t.positionId, t.memberId, t.termId] }),
     index("position_holders_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * Who was taken off a position while its term ran, and when: history to show,
+ * never a position they have. It's apart from `position_holders` so nothing
+ * that decides what someone may do or see can count it by accident.
+ */
+export const endedPositionHoldings = pgTable(
+  "ended_position_holdings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    positionId: uuid("position_id")
+      .notNull()
+      .references(() => positions.id),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    // Null when they were given it before HQ kept the day.
+    heldFrom: date("held_from"),
+    endedOn: date("ended_on").notNull(),
+  },
+  (t) => [
+    index("ended_position_holdings_member_idx").on(t.memberId),
+    index("ended_position_holdings_position_idx").on(t.positionId, t.termId),
   ],
 );
 
@@ -1539,6 +1571,18 @@ export const lineFamilies = pgTable("line_families", {
   familyId: uuid("family_id")
     .notNull()
     .references(() => families.id, { onDelete: "cascade" }),
+});
+
+/**
+ * A PNM class an officer corrected, shown in place of the one imported or
+ * worked out. No row means there's no correction, so an import never undoes one.
+ */
+export const pnmClassCorrections = pgTable("pnm_class_corrections", {
+  memberId: uuid("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  // Null when the officer said they have no class.
+  termId: uuid("term_id").references(() => terms.id),
 });
 
 // The day a member's account type last changed part way through a term. No
