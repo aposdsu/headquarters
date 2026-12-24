@@ -84,7 +84,9 @@ export function testedAlready({
       return no(`#${pull.number} comes from a fork`);
     // Its checks compared it with that branch, and never looked at what's on it.
     if (pull.base.ref !== "main")
-      return no(`#${pull.number} was opened against ${pull.base.ref}, not main`);
+      return no(
+        `#${pull.number} was opened against ${pull.base.ref}, not main`,
+      );
     const runs = github
       .checks(pull.head.sha)
       .filter((run) => run.app?.slug === "github-actions");
