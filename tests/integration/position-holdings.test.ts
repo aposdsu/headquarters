@@ -248,7 +248,5 @@ it("refuses a class from a term that's gone, and records nothing for the same co
   await ok(correct(ids.term));
   expect(
     await t.db.select({ summary: auditLog.summary }).from(auditLog),
-  ).toEqual([
-    { summary: "Corrected a member's PNM class" },
-  ]);
+  ).toEqual([{ summary: "Corrected a member's PNM class" }]);
 });

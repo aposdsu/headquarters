@@ -234,6 +234,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | groups.createPosition | Manage groups and positions |
 | groups.deleteGroup | Manage groups and positions |
 | groups.deletePosition | Manage groups and positions |
+| groups.removeEndedHolding | Manage groups and positions |
 | groups.removeHolder | Manage groups and positions |
 | groups.removePositionAccount | Manage groups and positions |
 | groups.removePositionOverride | Change permissions |

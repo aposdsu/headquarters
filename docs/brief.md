@@ -186,6 +186,8 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-22: Decision on who may give out permissions: only someone who can change permissions may change who else can. That covers giving or taking away a position, status, role, grant or the admin role that carries it, and removing, restoring or deleting someone who has it. So the executive board, which can delete accounts by default, can no longer delete an admin's; an admin does.
 - 2026-12-22: The same rule covers a term's dates and the chapter's time zone, when they'd change who can change permissions in a term that hasn't ended.
 - 2026-12-22: Added for Spring, needed before Fall 2027: starting a new term. Just before a term's first day, HQ carries everyone's status, the officers, the roles given and the requirements over from the term before, unless an officer unticked them. Whoever turns it on chooses which of the terms already there it carries over. One that has begun or is current, such as Spring 2027 by then, is always left as it was set up, and people already named in a term stay. Whether officers carry over when nobody has reviewed the term is question 71.
+- 2026-12-23: Client decision: whether a member's profile keeps a position they were taken off while the term ran is a chapter setting that starts on.
+- 2026-12-23: Client decision: officers who manage the roster can correct a member's PNM class.
 
 ## Assumptions
 
@@ -292,11 +294,13 @@ Everything below is in the Launch release unless it's marked otherwise.
 - A family tree of bigs and littles. A family holds several lines. A line is a big, their littles, those littles' littles, and so on, and it's named after its first member ("Ben Carter's line"). Officers put each line in a family. It's drawn as a tree that members drag and zoom, with a list view too, and can expand to fill the window. A member can have more than one big, from the same family or another: an official big puts them in that family's tree too (a solid line), an unofficial one is a dotted line. Editing bigs and littles ("Edit the family tree") and creating families ("Manage families") are permissions, given to the exec board by default (client decision, 2026-12-08). Bigs and littles can also be edited in Membership's table (Kingsley's decision, 2026-12-09).
   - Hiding families and lines from Potential New Members (Kingsley's decision, 2026-12-09): two settings on the Membership screen. One hides Families from Potential New Members; the other, separately, hides Lines and every mention of bigs and littles from them. Both start hidden, and people with "Manage families" turn them on when the time comes.
 - A dated timeline on each member's profile.
+- Officers who manage the roster can correct a member's PNM class (client decision, 2026-12-23).
 - Removing a member from the chapter.
 - Deleting an account, a permission given to the exec board by default. It removes personal details and keeps the name in the chapter's history.
 
 ### 3. Groups, positions and permissions
 - Groups such as the exec board or committees, with positions inside them. Several people can hold the same position. Positions are assigned per term, one position at a time or all on one page. Admins see a warning about positions with nobody in them this term (client decisions, 2026-12-06). The position picker lists only people already in HQ, current members before alumni, and never invites someone new (Kingsley's decision, 2026-12-09, replacing inviting from that page).
+- Whether a member's profile keeps a position they were taken off while the term ran is a chapter setting that starts on (client decision, 2026-12-23).
 - A position can be moved to another group, such as the Historian moving under Fellowship, keeping its holders, without deleting it and making it again (Kingsley's decision, 2026-12-09). The move applies from the current term onward; past terms keep the old group, so who was an officer then doesn't change.
 - Roles (named sets of permissions), given to a group, a position, an account type or one person, for a term.
 - The admin role is the exception: it's given to people by name, to anyone with an HQ account, and has no term. It lasts until an admin removes it, transitions never touch it, and HQ won't remove the last admin.

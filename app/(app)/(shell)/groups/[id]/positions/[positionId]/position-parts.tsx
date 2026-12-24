@@ -22,6 +22,7 @@ import { cn, within15s } from "@/lib/utils";
 import {
   addPositionHolders,
   removeAccount,
+  removeEndedPositionHolding,
   removePosition,
   removePositionHolder,
   renameOnePosition,
@@ -35,7 +36,7 @@ import { Affected, Box, MutedRow, plural, sideButton } from "../../../parts";
 
 type Holder = { id: string; name: string; initials: string; also?: string };
 /** Someone taken off it while the term ran: "Oct 2 to Nov 14, 2026". */
-type Ended = Holder & { dates: string };
+type Ended = Holder & { dates: string; until: string };
 
 export function Holders({
   positionId,
@@ -73,6 +74,7 @@ export function Holders({
 }) {
   const [removing, setRemoving] = useState<Holder | null>(null);
   const [mistake, setMistake] = useState(false);
+  const [forgetting, setForgetting] = useState<Ended | null>(null);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -101,6 +103,33 @@ export function Holders({
         // Placeholder copy, not yet worded by the designer.
         toast.success("Removed.");
         setRemoving(null);
+      } else if (refusalOf(result)) setRefused(refusalOf(result));
+      else toast.error(failed);
+    } catch {
+      toast.error(failed);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function forget(h: Ended) {
+    setSaving(true);
+    setRefused(null);
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't remove it. Try again.";
+    try {
+      const result = await within15s(
+        removeEndedPositionHolding({
+          positionId,
+          termId: term.id,
+          memberId: h.id,
+          until: h.until,
+        }),
+      );
+      if (result.ok) {
+        // Placeholder copy, not yet worded by the designer.
+        toast.success("Removed.");
+        setForgetting(null);
       } else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
     } catch {
@@ -204,9 +233,24 @@ export function Holders({
               </span>
               {/* Placeholder copy, not yet worded by the designer. */}
               <span className={cn("block", TYPE.small)}>
-                No longer holds it · {h.dates}
+                {held.has(h.id) ? "Held it" : "No longer holds it"} · {h.dates}
               </span>
             </span>
+            {editable && (
+              <Button
+                variant="invisible"
+                size="icon"
+                // Placeholder copy, not yet worded by the designer.
+                aria-label={`Remove the record of ${h.name}`}
+                onClick={() => {
+                  setRefused(null);
+                  setForgetting(h);
+                }}
+                className="-mr-2"
+              >
+                <X aria-hidden className="text-fg-muted" />
+              </Button>
+            )}
           </li>
         ))}
         {editable && (
@@ -261,6 +305,35 @@ export function Holders({
               </CheckboxRow>
             )}
             {refused && <RefusalFlash className="mt-3">{refused}</RefusalFlash>}
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={forgetting !== null}
+        onOpenChange={(open) => !open && !saving && setForgetting(null)}
+      >
+        {forgetting && (
+          <DialogContent
+            // Placeholder copy, not yet worded by the designer.
+            title={`Remove the record of ${forgetting.name}?`}
+            description={`HQ will no longer show that they held ${positionName} (${forgetting.dates}). Do this if they were added by mistake.`}
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={saving}>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="danger"
+                  busy={saving}
+                  onClick={() => void forget(forgetting)}
+                >
+                  {saving ? "Removing…" : "Remove"}
+                </Button>
+              </>
+            }
+          >
+            {refused && <RefusalFlash>{refused}</RefusalFlash>}
           </DialogContent>
         )}
       </Dialog>

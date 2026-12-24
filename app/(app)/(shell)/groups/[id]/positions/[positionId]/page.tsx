@@ -220,7 +220,9 @@ export default async function PositionPage({ params }: Props) {
                 }))}
                 ended={ended.flatMap(({ memberId, ...held }) => {
                   const m = names.get(memberId);
-                  return m ? [{ ...m, dates: heldDates(held) }] : [];
+                  return m
+                    ? [{ ...m, dates: heldDates(held), until: held.until }]
+                    : [];
                 })}
                 members={members}
                 keepsDates={running}
@@ -252,6 +254,8 @@ export default async function PositionPage({ params }: Props) {
                     : `They get the position's permissions on ${day(next.startsOn)}. ${term.name} holders keep theirs until ${day(term.endsOn)}.`)
                 }
                 holders={people(nextIds)}
+                // Once handed over, they have what it gives now.
+                keepsDates={handedOver && running}
                 nobody={carriesOn && carriesOnLine(carriesOn)}
                 members={members}
                 removed={

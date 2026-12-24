@@ -27,7 +27,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
-import { giveHoldings, keepEnded } from "../position-holdings.ts";
+import { deleteEnded, giveHoldings, keepEnded } from "../position-holdings.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { transitionsOn, syncTransition } from "../transitions.ts";
 import { changedSince } from "./changed-since.ts";
@@ -695,6 +695,37 @@ export const removeHolder = defineAction({
   audit: (_input, position) =>
     position.removed
       ? audit("Removed a holder from a position", "position", position)
+      : null,
+});
+
+/**
+ * Takes away the record that someone held a position, for one who was added by
+ * mistake and nobody said so when taking them off. What anyone may do doesn't
+ * change.
+ */
+export const removeEndedHolding = defineAction({
+  name: "groups.remove-ended-holding",
+  input: z
+    .object({
+      positionId: z.uuid(),
+      termId: z.uuid(),
+      memberId: z.uuid(),
+      until: z.iso.date(),
+    })
+    .strict(),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const position = await livePosition(tx, input.positionId);
+    return { ...position, removed: await deleteEnded(tx, input) };
+  },
+  audit: (_input, position) =>
+    position.removed
+      ? audit(
+          "Removed the record that someone held a position",
+          "position",
+          position,
+        )
       : null,
 });
 
