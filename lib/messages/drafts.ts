@@ -8,6 +8,7 @@
 
 import { KEPT_FOR_MS } from "../kept-forms.ts";
 import type { CommandOf } from "./contract.ts";
+import type { FileView } from "./shapes.ts";
 
 /** A message the service hasn't answered yet, with all it takes to send it again. */
 export type UnsentMessage = {
@@ -21,6 +22,8 @@ export type UnsentMessage = {
       "type" | "requestId" | "chatId" | "messageId" | "text"
     >
   >;
+  /** What the files it names are, to draw their space until it has gone. */
+  files?: FileView[];
   at: number;
   state: "sending" | "waiting" | "failed";
 };

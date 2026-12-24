@@ -8,7 +8,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { now } from "@/server/clock";
-import { canEdit, changingIn, changingOf } from "../changing/model";
+import { canEdit, changingIn, changingOf, holdsFiles } from "../changing/model";
 import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
 import type { Choice, ScreenPart } from "../part";
@@ -154,7 +154,10 @@ export default {
       text: editing.text,
       setText: (text) => changing.setEdited(chatId, text),
       saves: "Save",
-      ready: !editing.saving && editing.text.trim() !== "",
+      ready:
+        !editing.saving &&
+        (editing.text.trim() !== "" ||
+          holdsFiles(model.state, chatId, editing.messageId)),
       save: () => void changing.saveEdited(chatId),
       cancel: () => changing.stopEditing(chatId),
       problem: null,

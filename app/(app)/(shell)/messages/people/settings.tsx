@@ -10,6 +10,7 @@ import { may } from "@/lib/messages/may";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { useMessages, useModel } from "../context";
+import { GroupPhoto, useGroupPhoto } from "../files/group-photo";
 import { chatName, firstName } from "../words";
 import { row } from "./list";
 import { useChange } from "./use-change";
@@ -50,9 +51,10 @@ export function GroupSettings({ chat }: { chat: ChatView }) {
 
 /** A group's name and description, or a chapter chat's, which always has a name. */
 export function EditGroup({ chatId }: { chatId: string }) {
-  const { nav, service } = useMessages();
+  const { model, nav, service } = useMessages();
   const chat = useModel((state) => state.chats[chatId]);
   const { save, saving } = useChange();
+  const photo = useGroupPhoto(chatId);
   // What it was as this opened, so someone else's change doesn't count as this one's.
   const [was] = useState({
     name: chat?.name ?? "",
@@ -64,14 +66,18 @@ export function EditGroup({ chatId }: { chatId: string }) {
   if (!chat) return null;
   const isChapter = chat.kind === "chapter";
   const changed =
-    name.trim() !== was.name || description.trim() !== was.description;
+    name.trim() !== was.name ||
+    description.trim() !== was.description ||
+    photo.change !== undefined;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!changed) return nav.closeSheet();
     if (isChapter && !name.trim()) return setProblem("Enter a name.");
-    const done = await save(() =>
-      isChapter
+    const done = await save(async () => {
+      const sent = await photo.send(model);
+      if (!sent.ok) return sent;
+      return isChapter
         ? service?.chapter?.saveDetails(chatId, {
             ...(name.trim() !== was.name && { name }),
             ...(description.trim() !== was.description && { description }),
@@ -81,8 +87,9 @@ export function EditGroup({ chatId }: { chatId: string }) {
             ...(description.trim() !== was.description && {
               description: description.trim() || null,
             }),
-          }),
-    );
+            ...(sent.id !== undefined && { photoFileId: sent.id }),
+          });
+    });
     if (!done) return;
     nav.closeSheet();
     toast.success("Saved.");
@@ -114,6 +121,7 @@ export function EditGroup({ chatId }: { chatId: string }) {
         onSubmit={submit}
         className="flex flex-col gap-4"
       >
+        {!isChapter && <GroupPhoto chat={chat} photo={photo} />}
         <Field id="edit-group-name" label="Name" error={problem}>
           {(props) => (
             <input

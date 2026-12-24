@@ -123,6 +123,7 @@ export function stage(
     get state() {
       return real.state;
     },
+    address: real.address,
     send(command) {
       if (isLimit(moment) && command.type === "send") {
         const { requestId } = command;
