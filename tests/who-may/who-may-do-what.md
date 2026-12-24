@@ -67,6 +67,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/jobs/deliver | HQ's own schedule, by its signature; no sign-in |
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
+| POST /api/messages/push | The messages service, by its signature; no sign-in |
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |

@@ -1,3 +1,6 @@
+import { callPath } from "../../../lib/messages/contract.ts";
+import { signCall } from "../../../lib/messages/sign.ts";
+import { now } from "../../../server/clock.ts";
 import type { Area, Line } from "../line.ts";
 import type { World } from "../world.ts";
 
@@ -10,6 +13,21 @@ const chapter = "40000000-0000-4000-8000-000000000003";
 const otherChapter = "40000000-0000-4000-8000-000000000004";
 const report = "40000000-0000-4000-8000-000000000005";
 const message = "1772474400000-00000";
+
+/** No pushes at all, signed with this secret as the messages service does. */
+async function signedPushes(secret: string) {
+  const body = JSON.stringify({ pushes: [] });
+  const headers = await signCall(
+    { current: secret, next: undefined },
+    { method: "POST", path: callPath("push"), body },
+    now().getTime(),
+  );
+  return new Request("http://localhost:3000/api/messages/push", {
+    method: "POST",
+    headers,
+    body,
+  });
+}
 
 const permissions = {
   write: "everyone",
@@ -303,6 +321,31 @@ export default {
     ],
   },
   "GET /api/messages/people": { who: "everyone", allowed: ["plain"] },
+  // Signed with a secret only HQ and the messages service have. These tests have
+  // no service, so its settings are there for each call.
+  "POST /api/messages/push": {
+    who: "the messages service, by its signature; no sign-in",
+    // Nothing is sent: a call with no pushes in it is refused for that, once
+    // its signature is right.
+    saysYes: (answer) => (answer as Response).status === 400,
+    input: () => signedPushes("made-up secret for signing"),
+    call: async (_w, _asker, input) => {
+      const { POST } = await import("@/app/api/messages/push/route.ts");
+      const before = { ...process.env };
+      process.env.MESSAGES_URL = "http://localhost:8787";
+      process.env.MESSAGES_SECRET = "made-up secret for signing";
+      try {
+        return await POST((await input) as Request);
+      } finally {
+        process.env = before;
+      }
+    },
+    allowed: ["signed-out"],
+    refused: ["signed-out", "admin", "system-admin"].map((as) => ({
+      as: as as "admin",
+      input: () => signedPushes("another secret"),
+    })),
+  },
   "POST /api/messages/token": {
     who: "everyone",
     allowed: ["plain"],
