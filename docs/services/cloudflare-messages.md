@@ -1,6 +1,6 @@
 # Cloudflare Workers and Durable Objects: private messages
 
-What the messages service depends on from Cloudflare, on the free plan. **Messages are off at launch.** The design is in [the decision record](../adr/0001-private-messages-on-durable-objects.md); this page is only about Cloudflare. Files are kept in R2: see `r2.md`.
+What the messages service depends on from Cloudflare, on the free plan. **Messages are part of the January 1 launch, switched on once finished and checked.** The design is in [the decision record](../adr/0001-private-messages-on-durable-objects.md); this page is only about Cloudflare. Files are kept in R2: see `r2.md`.
 
 - **Kept true by:** whoever changes what HQ relies on here, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below.

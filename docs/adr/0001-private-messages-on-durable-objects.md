@@ -1,6 +1,6 @@
 # Private messages on Cloudflare Durable Objects
 
-- **Status:** Proposed. Planned in December 2026 and built behind the feature switch `messages`. Building starts before launch, as soon as there's capacity; launch work goes first. Switched off at launch.
+- **Status:** Proposed. Planned in December 2026 and built behind the feature switch `messages`. Part of the January 1 launch: the switch goes on once messages are finished and checked.
 - **Decided by:** tech lead, with the client's answers on what members see and who can do what (see "Client decisions")
 - **Date:** 2026-12-02. Rewritten 2026-12-22, after the design was finished: one object for the whole chapter in place of one for each chat and each member, chapter chats with their own permissions, event chats members join themselves, and a way to restore one chat.
 
@@ -421,7 +421,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 | A mistake in one check shows a chat to the wrong person | One place decides, and the tests try every command as an outsider |
 | The export doesn't work on the free plan, or changes: it's new | Tried early, with Cloudflare's older recovery behind it |
 | A second small app for students to maintain | It has no packages of its own when it runs, one deploy job, and runs whole on one computer |
-| `workers.dev` isn't recommended for production | The switch is off at launch. The chapter's own domain can take over by changing one variable |
+| `workers.dev` isn't recommended for production | The chapter's own domain can take over by changing one variable |
 | iPhones stack or drop pushes | Tried on a real iPhone before the switch goes on. The growing waits limit the harm |
 
 ## Consequences
@@ -464,6 +464,8 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 8. **A damaged chat** is restored: "if a chat is damanged, we want to restore it."
 9. **Removing a reported message:** the executive board and admins can.
 10. **Measuring:** how Messages works, with no tally of which sites are shared.
+
+**2026-12-24:** private messages are part of the January 1 launch, switched on once they're finished and checked.
 
 ## Sources
 

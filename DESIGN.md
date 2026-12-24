@@ -694,8 +694,8 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 | Events | `calendar-days` | Notifications | `bell` |
 | Search | `search` | Collapse the sidebar | `panel-left-close` |
 | Blog (built in milestone 4) | `newspaper` | Manage shared files | `folder-cog` |
-| Manage announcements | `square-pen` | Messages (off at launch) | `message-square` |
-| Message reports (off at launch) | `flag` | | |
+| Manage announcements | `square-pen` | Messages | `message-square` |
+| Message reports | `flag` | | |
 | Expand the sidebar | `panel-left-open` | Free time | `calendar-clock` |
 
   Settings is one page for the member's own settings and the chapter's (see Settings), so it has one name and one icon, `settings`.
@@ -4712,7 +4712,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Don't make a category label do anything but filter by its category.
 - Don't paginate the feed or add "Show more": it's one endless list.
 
-### Messages (private messages, off at launch)
+### Messages (private messages)
 
 **Designed 2026-12-21, redrawn 2026-12-22** behind its own feature switch, `messages` (Feature switches). Kingsley: "similar to linkedin or facebook messanger, something simple as those", then "go through the apps and see what are common between all of them. and use these as a template, and then if you see useful things in individual apps, let's implement them as well". So Messages follows what Messenger, WhatsApp, Instagram and iMessage share, in HQ's colors and type. No chat backgrounds. Until the switch is on, nothing here shows: no menu item, no tab, no small window, no Message button on profiles, no Privacy box, no notification kinds.
 
@@ -5958,8 +5958,8 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog post (built in milestone 4) | Submitted, for people with "Publish blog posts" | `newspaper` | **Jordan Lee** submitted **Beach cleanup recap** for approval. | Beach cleanup recap is waiting for approval | The post, with Approve and publish |
 | Blog post (built in milestone 4) | Published, for its author | `circle-check` | Your post **Beach cleanup recap** was published. | Your post was published: Beach cleanup recap | The post |
 | Blog post (built in milestone 4) | Sent back, for its author | `circle-alert` | **Diego Flores** sent back **Beach cleanup recap**: "Add who drove and the total hours." | Your post was sent back: Beach cleanup recap | The post's editor, with the note |
-| Someone messages you (Messages, off at launch) | One chat; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. A group with no name: New messages in a group chat. A mention: **Hannah Park** mentioned you in **Spring formal**, at once. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people"). Its body is in Layout › Messages › Settings | The chat; the email, Messages |
-| A member reports a message (Messages, off at launch) | To the executive board and admins, never to the person reported | `flag` | A member reported a message. | A member reported a message | The report |
+| Someone messages you (Messages) | One chat; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. A group with no name: New messages in a group chat. A mention: **Hannah Park** mentioned you in **Spring formal**, at once. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people"). Its body is in Layout › Messages › Settings | The chat; the email, Messages |
+| A member reports a message (Messages) | To the executive board and admins, never to the person reported | `flag` | A member reported a message. | A member reported a message | The report |
 | Your report (always in HQ only, no setting) | The report is closed, for the person who sent it | `flag` | Someone looked at the message you reported. Thank you for telling us. | None | Nothing: the row isn't a link |
 | Sending messages (always in HQ only, no setting) | Turned off or on for a member | `ban` / `circle-check` | Sending messages is turned off for you. Talk to the executive board if you have questions. (On: You can send messages again.) | None | Messages |
 | Meeting minutes, shared files | | | As Shared files and Meeting minutes say. | | |
@@ -6079,7 +6079,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog search | No posts match "{search}". | Clear search |
 | Blog, Your drafts | No drafts. | none |
 | Blog, Waiting for approval | Nothing is waiting for approval. | none |
-| Messages (off at launch) | No messages yet. Message anyone in the chapter, or start a group. | none (the header's New message) |
+| Messages | No messages yet. Message anyone in the chapter, or start a group. | none (the header's New message) |
 | Messages search | No chats or people match "{search}". | none |
 | Message reports | No open reports. When a member reports a message, it shows here and you're notified. | none |
 | Message reports, Sending is off | No one here. When someone's sending is turned off from a report, they show here until it's turned back on. | none |
