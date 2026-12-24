@@ -153,8 +153,10 @@ async function openWhoCanDo(page: Page) {
     name: "About this chat",
     exact: true,
   });
-  const settings = about.getByRole("tab", { name: "Settings", exact: true });
-  if (await settings.count()) await click(settings);
+  // On a phone the page is still hidden just after the tap, so anything counted
+  // then reads as missing.
+  await expect(about.getByRole("heading", { level: 2 })).toBeVisible();
+  await click(about.getByRole("tab", { name: "Settings", exact: true }));
   await click(about.getByRole("button", { name: /^Who can do what/ }));
   const sheet = lastDialog(page);
   await expect(
@@ -247,8 +249,13 @@ test("Confirm the president makes a chat announcements only, and a chair made it
     lastDialog(a.page).getByRole("button", { name: /^Write messages/ }),
   ).toContainText("Group admins and");
 
-  await expect(shown(b.page, "Only some people can write here.")).toBeVisible();
-  await expect(shown(b.page, "You can still react and vote.")).toBeVisible();
+  // One paragraph in place of the box, and the match is on its whole text.
+  await expect(
+    shown(
+      b.page,
+      "Only some people can write here. You can still react and vote.",
+    ),
+  ).toBeVisible();
   await expect(anyBox(b.page)).toHaveCount(0);
   await inBothSchemes(b.page, testInfo, "permissions-cannot-write");
 
