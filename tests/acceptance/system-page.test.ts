@@ -74,13 +74,13 @@
 // days in, unless a test pins another.
 import { afterEach, describe, expect, it } from "vitest";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 import {
   ACCOUNT_SETTING,
   accountSetting,
   setAccess,
 } from "../support/google-accounts.ts";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
     ? "../../" + specifier.slice("@root/".length)
