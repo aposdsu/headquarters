@@ -60,6 +60,7 @@ export default async function TermPage({
     term.name,
     term.startsOn,
     term.endsOn,
+    term.requirementsStartOn,
     term.isCurrent,
   ].join();
   const form = (

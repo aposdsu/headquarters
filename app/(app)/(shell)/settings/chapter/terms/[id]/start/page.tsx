@@ -29,6 +29,7 @@ import {
   type Ticks,
 } from "./boxes";
 import { KeptPage } from "@/components/kept-page";
+import { StartDayNote } from "../../../../../requirements/start-day-note";
 import { ReviewForm } from "./review-form";
 import { ToDoBox } from "./to-do";
 import { introLine, movedLine, startedLine } from "./time-words";
@@ -118,6 +119,7 @@ async function showTerm(
         requirements: can(access, "set-requirements"),
       }}
       intro={introLine(carryOver, timeZone)}
+      startDay={<StartDayNote termId={carryOver.term.id} className="mt-4" />}
       moved={
         carryOver.requirementsMoved ? movedLine(carryOver, timeZone) : null
       }

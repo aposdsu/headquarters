@@ -165,4 +165,11 @@ describe("the officers' Pace filter", () => {
     expect(inPace("cant-meet", "")).toBe(true);
     expect(inPace("counter", "")).toBe(true);
   });
+
+  it("finds the ones whose requirements haven't started, who are in no other choice", () => {
+    expect(inPace("not-started", "not-started")).toBe(true);
+    expect(inPace("on-pace", "not-started")).toBe(false);
+    expect(inPace("not-started", "behind")).toBe(false);
+    expect(inPace("not-started", "on-pace")).toBe(false);
+  });
 });

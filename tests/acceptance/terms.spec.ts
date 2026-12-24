@@ -192,6 +192,32 @@ test("Confirm an admin creates a term with a start and end date, sees it listed 
   await expect(row(page, name)).toHaveCount(0);
 });
 
+test("Confirm the term form saves the day requirements start and shows it again", async ({
+  context,
+  page,
+}) => {
+  const { $client } = getDb();
+  const year = 3000 + Math.floor(Math.random() * 6000);
+  const termId = randomUUID();
+  try {
+    await $client.query(
+      "insert into terms (id, name, starts_on, ends_on) values ($1, $2, $3, $4)",
+      [termId, `Start day term ${termId}`, `${year}-06-10`, `${year}-08-20`],
+    );
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${TERMS}/${termId}`);
+    const day = page.getByLabel("Requirements start on");
+    await expect(day).toHaveValue("");
+    await day.fill(`${year}-06-24`);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await page.reload();
+    await expect(day).toHaveValue(`${year}-06-24`);
+  } finally {
+    await $client.query("delete from terms where id = $1", [termId]);
+  }
+});
+
 test("Confirm the term form refuses a last day before the first, dates that overlap Fall 2026, and a name already taken, saying why", async ({
   context,
   page,

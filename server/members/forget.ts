@@ -21,6 +21,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   announcementDismissals,
+  announcementReached,
   announcements,
   budgetAudiences,
   calendarAudiences,
@@ -283,6 +284,7 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     hiddenChapterCalendars,
     sharedFileStars,
     announcementDismissals,
+    announcementReached,
     linkReads,
     // Seats they took in others' cars, and lines they waited in: neither says
     // what they went to.

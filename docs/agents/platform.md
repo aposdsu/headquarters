@@ -2,7 +2,7 @@ This project runs on GitHub; see the `platform-github:platform` skill for how ea
 
 ## Branches and Vercel deployments
 
-Vercel's free plan allows 100 deployments a day across the account, and every push to a branch it deploys makes one. Skipping a build with an Ignored Build Step still counts. So `vercel.json` turns push deployments off for work branches (`feat/`, `fix/`, `chore/`, `refactor/`, `test/`, and the older automatic `claude/` and `ticket/` names) and for branches that change no app code (`design/`, `decisions/`, `docs/`). `main` still deploys to production on every merge.
+Vercel's free plan allows 100 deployments a day across the account, and every push to a branch it deploys makes one. Skipping a build with an Ignored Build Step still counts. So `vercel.json` turns push deployments off for work branches (`feat/`, `fix/`, `chore/`, `refactor/`, `test/`, and the older automatic `claude/` and `ticket/` names) and for branches that change no app code (`design/`, `decisions/`, `docs/`). `main` still deploys to production on every merge, until the dev site is on ("The dev site" below).
 
 Agent branches get previews only on request, from the `preview` workflow (`.github/workflows/preview.yml`). QA runs against a local production build, so most pull requests need none:
 
@@ -17,6 +17,17 @@ The `screenshots` label takes new component pictures and commits them to the pul
 - Anything that changes the app goes on a `feat/`, `fix/`, `chore/`, `refactor/` or `test/` branch, named as `docs/agents/git-housekeeping.md` says, so it gets previews for QA. Never put app code on `design/`, `decisions/` or `docs/`. CI fails a pull request from those branches if it changes anything outside docs, markdown, `design-file/`, `.github/` and `vercel.json`.
 - Commit as often as you like, but push when a piece of work is ready, not after every commit.
 - Stack pull requests whenever new work changes the same files as an open pull request, or needs its changes. See "Stacks and merging" below.
+
+## The dev site
+
+Every version runs on a dev site before members get it (`docs/adr/0022-a-dev-site-before-the-live-site.md`). **It isn't on yet:** `docs/runbooks/turn-on-the-dev-site.md` has the steps. It's on when Vercel's production branch is `live`. From then on:
+
+- **A merge to `main` updates only the dev site.** The workflow `dev site` checks it there, moves the branch `live` to the same commit, and has Vercel build the live site, in about 12 minutes. A merged change is live when that run is green, not when it's merged.
+- **Never push to `live`, delete it or merge into it.** Only the workflow moves it.
+- **Smoke tests and QA of what landed run on the dev site,** with its made-up people. Add your own people and events for anything you change. Don't change the seven people the check signs in as (`tests/dev-site/check.spec.ts`): their password, email, position or two-step sign-in. That would stop the next version from going live.
+- **A failed check** opens the issue "A version didn't reach the live site". It comes before other work, because nothing goes live until it's fixed. If it was a passing problem, run the failed jobs again. When Vercel's build failed, redeploy it in Vercel first: until it's ready, Vercel still says it failed.
+- **Run the workflow `messages` only when `live` is at the same commit as `main`.** It puts the messages service online from `main`, for the live app too.
+- **A change that breaks the check fails CI first,** in the screenshots job.
 
 ## Stacks and merging
 

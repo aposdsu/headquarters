@@ -13,6 +13,10 @@
 // and seeded again by each build, so a pull request's changes to the tables
 // never reach another preview, and one that's changed or closed leaves nothing
 // behind.
+//
+// The dev site has one of its own there too. It's kept from build to build, so
+// each change meets rows, as it will on the live database, and it's filled with
+// the made-up chapter when it's empty.
 
 import { execFileSync } from "node:child_process";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -22,9 +26,12 @@ import * as schema from "../server/db/schema.ts";
 import {
   databaseAddress,
   finishedPreviewDatabases,
+  ownDatabase,
   previewDatabase,
   verifiedAddress,
 } from "../server/db/address.ts";
+import { siteOf } from "../server/site.ts";
+import { fillDevSite } from "./dev-database.ts";
 import { applyMigrations } from "./migrations.ts";
 import { wipePreviewDatabase } from "./preview-database.ts";
 
@@ -35,7 +42,8 @@ if (!url) {
 }
 
 const preview = previewDatabase();
-if (preview) await makePreviewDatabase(url, preview);
+const own = ownDatabase();
+if (own) await makeOwnDatabase(url, own);
 
 const client = new pg.Client({
   connectionString: verifiedAddress(databaseAddress(url)),
@@ -57,6 +65,7 @@ try {
   const chair = await addChairRoleAsSystemAdmin(db, {});
   if (chair.ok && chair.data.added)
     console.log("Added the starter Chair role.");
+  if (siteOf() === "dev") console.log(await fillDevSite(db));
 } finally {
   await client.end();
 }
@@ -64,11 +73,12 @@ if (preview)
   execFileSync(process.execPath, ["scripts/seed.ts"], { stdio: "inherit" });
 
 /**
- * Makes the preview's database when it has none yet, and drops the ones whose
- * pull requests are closed. The names are checked to be preview_ and a number,
- * so they're safe to write into these commands, which take no parameters.
+ * Makes this preview's or the dev site's database when it has none yet, and
+ * drops the ones whose pull requests are closed. A preview's name is checked to
+ * be preview_ and a number, and the dev site's is fixed, so they're safe to
+ * write into these commands, which take no parameters.
  */
-async function makePreviewDatabase(shared: string, name: string) {
+async function makeOwnDatabase(shared: string, name: string) {
   const client = new pg.Client({
     connectionString: verifiedAddress(shared),
   });

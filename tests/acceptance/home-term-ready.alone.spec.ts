@@ -143,7 +143,7 @@ async function addTerm(startsIn: number, lasts = 8) {
   const name = `Term ${tag()}`;
   const startsOn = addDays(today, startsIn);
   const [row] = await sql(
-    "insert into terms (name, starts_on, ends_on, is_current) values ($1, $2, $3, false) returning id",
+    "insert into terms (name, starts_on, requirements_start_on, ends_on, is_current) values ($1, $2, $2, $3, false) returning id",
     [name, startsOn, addDays(startsOn, lasts)],
   );
   made.terms.push(row!.id);

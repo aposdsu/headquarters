@@ -290,6 +290,19 @@ async function world({ setUp = true } = {}) {
   };
 }
 
+/** Runs the queued work half an hour from now, when the wait after adding a file is over. */
+async function deliverLater(db: unknown) {
+  const clock = await load("@root/server/clock.ts");
+  const { handlers } = await load("@root/server/jobs/handlers.ts");
+  const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+  clock.pinClock(new Date(Date.now() + 30 * 60_000));
+  try {
+    await processOutbox(db, handlers);
+  } finally {
+    clock.unpinClock();
+  }
+}
+
 describe("Who may upload a shared file", () => {
   /** Every upload action with input that would work for an officer. */
   const calls = (fileId = NOBODY): [string, object][] => [
@@ -540,7 +553,7 @@ describe("Finishing an upload", () => {
     expect((await w.audits()).length).toBe(audits + 1);
   });
 
-  it("Confirm adding an uploaded file lets anyone with the link view it, saves its id, resource key, name and dates, and notifies every member once", async () => {
+  it("Confirm adding an uploaded file lets anyone with the link view it, saves its id, resource key, name and dates, and notifies every member once, a few minutes later", async () => {
     const w = await world();
     const { driveFileId } = await w.uploaded();
     expect((await drive.file(driveFileId))!.anyone).toBe(false);
@@ -577,6 +590,9 @@ describe("Finishing an upload", () => {
     expect(new URL(row!.url).hostname).toBe("drive.google.com");
     expect(row!.url).toContain(driveFileId);
     const everyone = [w.officer.id, w.plain.id, w.other.id].sort();
+    // Nobody is told at once; the waiting job tells them.
+    expect(await w.notices()).toEqual([]);
+    await deliverLater(w.db);
     const notices = await w.notices();
     expect(notices.map((n) => n.memberId).sort()).toEqual(everyone);
     expect(new Set(notices.map((n) => n.kind))).toEqual(
@@ -588,6 +604,7 @@ describe("Finishing an upload", () => {
 
     // A double press adds it once and tells nobody again.
     await finish();
+    await deliverLater(w.db);
     expect(await w.files()).toHaveLength(1);
     expect(await w.notices()).toHaveLength(everyone.length);
 
@@ -735,6 +752,7 @@ describe("Finishing an upload", () => {
     expect((await w.files()).map((f) => f.driveFileId)).toEqual([
       later.driveFileId,
     ]);
+    await deliverLater(w.db);
     const told = (await w.notices()).map((n) => n.memberId);
     expect(told.length).toBeGreaterThan(0);
     expect(new Set(told).size).toBe(told.length);
