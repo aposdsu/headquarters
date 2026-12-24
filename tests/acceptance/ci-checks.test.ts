@@ -2206,6 +2206,7 @@ type Pull = {
   body: string | null;
   state: string;
   merged_at: string | null;
+  base: { ref: string };
   head: { sha: string; repo: { full_name: string } | null };
 };
 type Landing = {
@@ -2254,6 +2255,8 @@ type Fake = {
   state?: "open" | "closed";
   merged?: boolean;
   from?: string;
+  /** The branch it was opened against. */
+  base?: string;
 };
 
 function landingRepository() {
@@ -2296,6 +2299,7 @@ function landingRepository() {
       body: p.body ?? null,
       state: p.state ?? "open",
       merged_at: p.merged ? "2026-01-01T00:00:00Z" : null,
+      base: { ref: p.base ?? "main" },
       head: { sha: sha(p.branch), repo: { full_name: p.from ?? REPO } },
     });
     const state = () => [
@@ -2574,6 +2578,29 @@ describe("Telling whether a landing pull request was tested already", () => {
     const repo = stack();
     repo.commit("a", { "app/a later.txt": "later\n" });
     const answer = await repo.ask(passed(1, "a"), child);
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm everything runs when a pull request it holds was opened against a branch other than main", async () => {
+    const repo = landingRepository();
+    // No pull request holds this branch's own commit.
+    repo.work("untested");
+    repo.work("docs", "untested", { "docs/notes.md": "notes\n" });
+    repo.land("docs");
+    const onMain = await repo.ask(passed(1, "docs"));
+    expect(onMain.tested, onMain.why).toBe(true);
+    const answer = await repo.ask(passed(1, "docs", { base: "untested" }));
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm everything runs when the one below in a stack was merged into a branch other than main", async () => {
+    const below = { state: "closed", merged: true } as const;
+    const onMain = await stack().ask(passed(1, "a", below), child);
+    expect(onMain.tested, onMain.why).toBe(true);
+    const answer = await stack().ask(
+      passed(1, "a", { ...below, base: "other" }),
+      child,
+    );
     expect(answer.tested, answer.why).toBe(false);
   });
 
