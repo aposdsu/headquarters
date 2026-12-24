@@ -1555,6 +1555,7 @@ test("Confirm a group's name, photo and description can be reported from its pag
 }, testInfo) => {
   await open(page, { chat: "formal" });
   await click(button(page, /^Spring formal/));
+  await click(page.getByRole("tab", { name: "Settings", exact: true }));
   await click(button(page, /^Report( the name, photo or description)?$/));
   await expect(dialog(page)).toHaveAccessibleName("Report this group?");
   await expect(dialog(page)).toContainText("Spring formal");
