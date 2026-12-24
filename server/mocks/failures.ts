@@ -102,6 +102,22 @@ export const FAILURES = {
     slow: "Too slow",
     "answer-lost": "Answer lost",
   },
+  r2: {
+    "key-refused": "HQ's key refused",
+    "not-allowed": "HQ's key may not do this",
+    "signature-refused": "Signature refused",
+    "link-expired": "Link expired",
+    "bucket-missing": "Bucket not found",
+    "cut-off": "Upload cut off",
+    "arrives-late": "Upload cut off, and the file turns up a minute later",
+    "address-not-listed": "HQ's address not listed for browsers",
+    "list-in-pages": "List on several pages",
+    "too-many": "Too many requests",
+    down: "Service down",
+    unavailable: "Unavailable",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+  },
 } as const satisfies Record<string, Record<string, string>>;
 
 export type ServiceName = keyof typeof FAILURES;
@@ -118,6 +134,7 @@ export const MOCK_NAMES: Record<ServiceName, string> = {
   "chapter-calendars": "chapter calendar",
   qstash: "QStash",
   push: "push",
+  r2: "R2",
 };
 export type FailureOf<S extends ServiceName> = keyof (typeof FAILURES)[S] &
   string;
@@ -136,8 +153,9 @@ export const neverAnswer = (request: Request): Promise<never> =>
 
 /** What `fetch` throws when the connection breaks before the answer comes. */
 export function loseAnswer(): never {
-  throw new TypeError("fetch failed");
+  throw new ConnectionLost("fetch failed");
 }
+export class ConnectionLost extends TypeError {}
 
 export const json = (status: number, body: unknown) =>
   Response.json(body, { status });

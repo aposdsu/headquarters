@@ -458,28 +458,30 @@ describe("where they're on", () => {
 
   it("won't start on a computer with a real key that no mock takes the place of", async () => {
     const computer = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
-    for (const key of [
-      "GOOGLE_API_KEY",
-      "GITHUB_APP_PRIVATE_KEY",
-      "R2_SECRET_ACCESS_KEY",
-    ])
+    for (const key of ["GOOGLE_API_KEY", "GITHUB_APP_PRIVATE_KEY"])
       await expect(
         setUpMocks({ ...computer, [key]: "a-real-one" }),
         key,
       ).rejects.toThrow(`won't start with ${key}`);
-    const files = { R2_SECRET_ACCESS_KEY: "a-real-one" };
-    await setUpMocks({
-      ...computer,
-      ...files,
-      APP_TEST_PAGES: "1",
-      R2_TEST_URL: "http://localhost:4011",
-    });
-    // The dev site has a bucket of its own.
-    await setUpMocks({
-      ...files,
-      VERCEL_ENV: "preview",
-      VERCEL_GIT_COMMIT_REF: "main",
-    });
+  });
+
+  it("keeps files in the mock, unless the dev site has a bucket or the tests a stand-in", async () => {
+    const keyOf = async (env: Record<string, string>) => {
+      const all = { ...env };
+      await setUpMocks(all);
+      return (all as Record<string, string>).R2_SECRET_ACCESS_KEY;
+    };
+    const real = { R2_SECRET_ACCESS_KEY: "a-real-one" };
+    const computer = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
+    const devSite = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "main" };
+    const madeUp = expect.stringMatching(/^made-up-for-the-mocks-/);
+    expect(await keyOf({ ...computer, ...real })).toEqual(madeUp);
+    expect(await keyOf(devSite)).toEqual(madeUp);
+    expect(await keyOf({ ...devSite, ...real })).toBe("a-real-one");
+    const standIn = { APP_TEST_PAGES: "1", R2_TEST_URL: "http://localhost:1" };
+    expect(await keyOf({ ...computer, ...real, ...standIn })).toBe(
+      "a-real-one",
+    );
   });
 
   it("has a page only where they're on", async () => {

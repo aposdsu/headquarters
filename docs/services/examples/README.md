@@ -1,6 +1,6 @@
 # Example answers
 
-One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in, Google Calendar, QStash and web push). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
+One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in, Google Calendar, QStash, web push and R2). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
 
 - **published:** the service's own example, word for word, with only stray commas removed so it's valid JSON. A field can stand in another order.
 - **built:** no example is published. Made from the fields or the standard named here. **Replace it with a real answer** the first time we have one, addresses changed.
@@ -73,11 +73,7 @@ One file for each case, used by the tests and mocks as well as by these pages. A
 | `server/mocks/answers/qstash/error.json` | built | Q7: the shape of 400 and 401. The words are unknown |
 | `server/mocks/answers/qstash/publish-accepted.json` | built | Q7 |
 | `server/mocks/answers/qstash/publish-repeat.json` | built | Q3 and Q7. Comes with 202 |
-| `r2/error-expired-request.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
-| `r2/error-no-such-bucket.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
-| `r2/error-no-such-key.xml` | published | R7 |
-| `r2/error-signature-does-not-match.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
-| `r2/error-too-many-requests.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
+| `server/mocks/answers/r2/errors.json` | built | Codes and statuses from R7. `NoSuchKey` has its published words and the others Cloudflare's descriptions, maybe not the real words. The mock puts them in the shape of the published XML |
 | `server/mocks/answers/web-push/apple-bad-jwt-token.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
 | `server/mocks/answers/web-push/apple-bad-ttl.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
 | `server/mocks/answers/web-push/apple-payload-too-large.json` | built | P5 names the key and the reason. Which status goes with it is unknown |

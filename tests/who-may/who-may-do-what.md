@@ -75,8 +75,10 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /notifications/open/[id] | The member it was sent to |
 | GET /session-ended | No sign-in |
 | GET /tasks/[id]/files/[fileId] | The member who sent the file, and whoever approves the form's answers |
+| GET /test/mocks/outside/[...path] | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | GET /test/whoami | Anyone on a test server, and nobody in the live app |
 | GET /unsubscribe/[token]/one-click | No sign-in |
+| HEAD /test/mocks/outside/[...path] | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /api/auth/[...all] | No sign-in |
 | POST /api/blog/draft | The post's author, except while it waits for approval, and Publish blog posts once it's published |
 | POST /api/check-in | The member HQ gave the pass to, from a code on the organiser's screen |
@@ -92,6 +94,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/shared-files/check | Manage shared files |
 | POST /test/mocks/google/decide | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |
+| PUT /test/mocks/outside/[...path] | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | account-types.createAccountType | Change chapter settings |
 | account-types.deleteAccountType | Change chapter settings |
 | account-types.editAccountType | Change chapter settings |

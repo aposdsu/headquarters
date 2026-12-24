@@ -33,7 +33,12 @@ const scheduled: Line = {
 
 /** What the mocks' pages do: `sent` is the form. */
 const mocksPage = (
-  name: keyof typeof import("@/app/test/mocks/actions.ts") | "decide",
+  name:
+    | keyof typeof import("@/app/test/mocks/actions.ts")
+    | "decide"
+    | "GET"
+    | "HEAD"
+    | "PUT",
   sent: Record<string, string> = {},
 ): Line => ({
   who: "anyone on the dev site or a computer with mocks, and nobody in the live app",
@@ -60,6 +65,18 @@ const mocksPage = (
           }),
         );
         return answer.status !== 404;
+      }
+      if (name === "GET" || name === "HEAD" || name === "PUT") {
+        const route =
+          await import("@/app/test/mocks/outside/[...path]/route.ts");
+        const answer = await route[name](
+          new Request(
+            "http://localhost/test/mocks/outside/made-up-for-the-mocks-account.r2.cloudflarestorage.com/made-up-files/photo.png",
+            { method: name },
+          ),
+        );
+        // The storage asks for a signature, so they were let in.
+        return answer.status === 401;
       }
       await actions[name](form);
       return true;
@@ -288,6 +305,9 @@ export default {
     endpoint: "made-up",
     state: "off",
   }),
+  "GET /test/mocks/outside/[...path]": mocksPage("GET"),
+  "HEAD /test/mocks/outside/[...path]": mocksPage("HEAD"),
+  "PUT /test/mocks/outside/[...path]": mocksPage("PUT"),
   "POST /test/mocks/google/decide": mocksPage("decide", { decision: "cancel" }),
   "GET /test/whoami": {
     who: "anyone on a test server, and nobody in the live app",

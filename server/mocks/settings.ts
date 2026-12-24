@@ -1,5 +1,6 @@
 import { createECDH } from "node:crypto";
 import { siteOf } from "../site.ts";
+import { isMadeUp } from "./on.ts";
 
 // What a server with mocks runs with. Plain Node loads this file too, when the
 // dev site's database is made.
@@ -24,6 +25,17 @@ function pushPublicKey(): string {
   return pair.getPublicKey("base64url");
 }
 
+/**
+ * Whether files go somewhere other than the mock: the dev site can have a real
+ * bucket of its own, because Vercel takes no request as large as some files,
+ * and the browser tests have a stand-in at an address of theirs.
+ */
+const keepsFilesElsewhere = (env: Env) =>
+  (siteOf(env) === "dev" &&
+    !!env.R2_SECRET_ACCESS_KEY &&
+    !isMadeUp(env.R2_SECRET_ACCESS_KEY)) ||
+  (env.APP_TEST_PAGES === "1" && !!env.R2_TEST_URL);
+
 /** The keys and addresses that go with the mocks. */
 export function mockSettings(env: Env = process.env): Record<string, string> {
   const hosts = [env.VERCEL_BRANCH_URL, env.VERCEL_URL].flatMap((host) =>
@@ -45,6 +57,12 @@ export function mockSettings(env: Env = process.env): Record<string, string> {
     VAPID_PUBLIC_KEY: pushPublicKey(),
     VAPID_PRIVATE_KEY: PUSH_PRIVATE_KEY,
     CHAPTER_CONTACT_EMAIL: env.CHAPTER_CONTACT_EMAIL || "contact@example.test",
+    ...(!keepsFilesElsewhere(env) && {
+      R2_ACCOUNT_ID: "made-up-for-the-mocks-account",
+      R2_BUCKET: "made-up-files",
+      R2_ACCESS_KEY_ID: "made-up-for-the-mocks-r2-key",
+      R2_SECRET_ACCESS_KEY: "made-up-for-the-mocks-r2-secret",
+    }),
     // Links in email and QStash's calls need HQ's address. The dev site has
     // two, the branch's and each build's own, and people sign in at both.
     BETTER_AUTH_URL:

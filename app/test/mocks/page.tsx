@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FAILURES, type ServiceName } from "@/server/mocks/failures";
 import { loadMocks } from "@/server/mocks/load";
 import { ChapterCalendars } from "./chapter-calendars";
+import { Files } from "./files";
 import { Push } from "./push";
 import {
   connectSending,
@@ -17,7 +18,7 @@ import {
 } from "./actions";
 
 // The mocks of outside services, for trying HQ without any account: the emails
-// and pushes it sent, the calls it booked, and what each service answers next.
+// and pushes it sent, the files it keeps, the calls it booked, and what each service answers next.
 // Only where mocks are on, so never on the live site. A plain placeholder: this
 // screen has no design yet.
 
@@ -176,6 +177,13 @@ export default async function MocksPage() {
       </Service>
       <Service service="push" name="Push" set={await mocks.failure("push")}>
         <Push mock={mocks.push} at={at} />
+      </Service>
+      <Service
+        service="r2"
+        name="Storage for photos and files"
+        set={await mocks.failure("r2")}
+      >
+        <Files mock={mocks.r2} at={at} />
       </Service>
     </main>
   );
