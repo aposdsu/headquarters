@@ -44,7 +44,7 @@ import {
   type NewLine,
 } from "./chats.ts";
 import { messagesPeople, type MessagesPerson } from "./people.ts";
-import { chatJobKey, queueChat, queueDeletedChat } from "./queue.ts";
+import { chatJobKey, queueChat } from "./queue.ts";
 
 // The chapter's chats: ones for HQ's own groups, positions and account types.
 // HQ keeps who's in them. `followChapterChats` compares whom each one reaches
@@ -445,15 +445,6 @@ export async function endsAChat(
     without: [group.id, ...group.positionIds],
   });
   return plans.some((plan) => plan.nobodyLeft);
-}
-
-/** Deletes the chats whose people could read them until now, from HQ and the service. */
-export async function deleteUnreadableChats(tx: Database): Promise<void> {
-  const gone = await tx
-    .delete(chats)
-    .where(and(eq(chats.kind, "chapter"), lte(chats.readOnlyUntil, now())))
-    .returning({ id: chats.id });
-  for (const { id } of gone) await queueDeletedChat(tx, id);
 }
 
 // ---- Making one, and changing who it's for ----

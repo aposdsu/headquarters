@@ -791,6 +791,19 @@ export function createStandIn({
         unknown: [...chats.keys()].filter((id) => !known.has(id)),
       };
     },
+    "delete-member"(_body, id) {
+      members.delete(id);
+      for (const tab of tabsOf(id)) end(tab, now());
+      for (const chat of chats.values())
+        chat.items = chat.items.filter(
+          (item) => item.kind === "line" || item.from !== id,
+        );
+      return { done: true };
+    },
+    "delete-chat"(_body, id) {
+      chats.delete(id);
+      return { ok: true };
+    },
   };
 
   function end(tab: Tab, at: number) {

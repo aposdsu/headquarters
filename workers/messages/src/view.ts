@@ -113,9 +113,17 @@ export function youOf(
   };
 }
 
-/** The people in a chat now. */
-export const peopleIn = (sql: SqlStorage, chatId: string): PersonView[] =>
-  sql
+/**
+ * The people in a chat now, from the list saved with it, which any change to
+ * one of them clears. Without it, this reads two rows for each person.
+ */
+export function peopleIn(sql: SqlStorage, chatId: string): PersonView[] {
+  const [chat] = sql.exec<{ people: string | null }>(
+    "SELECT people FROM chats WHERE id = ?",
+    chatId,
+  );
+  if (chat?.people) return JSON.parse(chat.people) as PersonView[];
+  const people = sql
     .exec<PersonRow>(
       `SELECT member_id, name, admin, gone FROM seats
        JOIN members ON members.id = member_id
@@ -124,6 +132,13 @@ export const peopleIn = (sql: SqlStorage, chatId: string): PersonView[] =>
     )
     .toArray()
     .map(personFrom);
+  sql.exec(
+    "UPDATE chats SET people = ? WHERE id = ?",
+    JSON.stringify(people),
+    chatId,
+  );
+  return people;
+}
 
 /** The first few people besides this one. Both of a one-to-one always count. */
 const firstPeople = (
@@ -220,7 +235,12 @@ const UNKNOWN: Kept = {
 };
 
 /** One chat as this person sees it on their list and at its top. */
-export function chatFor(chapter: Chapter, place: Visible): ChatView {
+export function chatFor(
+  chapter: Chapter,
+  place: Visible,
+  /** What's new to them there, for a caller that has counted it. */
+  unread = unreadIn(chapter.sql, place),
+): ChatView {
   const { sql } = chapter;
   const { chatId, memberId, seat, where, values } = place;
   const { kind, look } = lookOf(sql, chatId)!;
@@ -257,7 +277,7 @@ export function chatFor(chapter: Chapter, place: Visible): ChatView {
       lets: [...seat.lets],
       leftHow: place.leftHow,
       maySend: may_send === 1,
-      unread: unreadIn(sql, place).count,
+      unread: unread.count,
       markedUnread: false,
       mentionedBy: null,
       mutedUntil: null,

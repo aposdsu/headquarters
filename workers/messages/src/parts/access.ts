@@ -4,6 +4,7 @@ import {
   PASS_MS,
   type SignIn,
 } from "../../../../lib/messages/sign.ts";
+import { isErased } from "../erased.ts";
 import type { Chapter, Part } from "../part.ts";
 import { mayUse } from "../visible.ts";
 
@@ -92,6 +93,11 @@ export default {
         Date.now() - PASS_MS - 60 * MINUTE,
       );
       for (const memberId of memberIds) {
+        // Nothing lets them in any more, so there's nothing to keep.
+        if (isErased(sql, memberId)) {
+          end(memberId, endedAt);
+          continue;
+        }
         sql.exec(
           `INSERT INTO ended (member_id, at) VALUES (?, ?)
            ON CONFLICT DO UPDATE SET at = excluded.at WHERE excluded.at > at`,
@@ -104,4 +110,9 @@ export default {
     },
   },
   due: { connections: check },
+  erased: {
+    member: ({ sql }, memberId) => {
+      sql.exec("DELETE FROM ended WHERE member_id = ?", memberId);
+    },
+  },
 } satisfies Part;

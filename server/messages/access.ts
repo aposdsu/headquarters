@@ -10,6 +10,7 @@ import { getTwoStepSettings } from "../two-step.ts";
 import { followChapterChats } from "./chapter-chats.ts";
 import {
   queueAccessEnded,
+  queueErase,
   queueMembers,
   queueResend,
   queueSettings,
@@ -168,17 +169,24 @@ async function tell(
 async function catchUp(tx: Database, may: ReadonlySet<string>) {
   await queueSettings(tx);
   await queueMembers(tx, [...may]);
-  const inChats = (
-    await tx
-      .selectDistinct({ id: chatMembers.memberId })
-      .from(chatMembers)
-      .orderBy(chatMembers.memberId)
-  ).map((m) => m.id);
+  const inChats = await tx
+    .selectDistinct({
+      id: chatMembers.memberId,
+      deletedAt: members.deletedAt,
+    })
+    .from(chatMembers)
+    .innerJoin(members, eq(members.id, chatMembers.memberId))
+    .orderBy(chatMembers.memberId);
   await queueMembers(
     tx,
-    inChats.filter((id) => !may.has(id)),
+    // The service has erased whoever's account is deleted.
+    inChats.flatMap((m) => (m.deletedAt || may.has(m.id) ? [] : [m.id])),
   );
-  await queueResend(tx, inChats, { every: true });
+  await queueResend(
+    tx,
+    inChats.map((m) => m.id),
+    { every: true },
+  );
 }
 
 /** Closes these members' connections, although nobody may have Messages now. */
@@ -192,14 +200,14 @@ async function accessEnds(
 }
 
 /**
- * A member's account was deleted: every chat they are or were in is sent again
- * without their name. Also while Messages is off, if they were ever in one, so
- * the service doesn't keep it.
+ * A member's account was deleted: the service erases everything they wrote and
+ * all it holds about them, and every chat they are or were in is sent again
+ * without their name. Also while Messages is off, if they were ever in one.
  */
 export async function accountDeleted(tx: Database, memberId: string) {
   const whileOff =
     (await tx.$count(chatMembers, eq(chatMembers.memberId, memberId))) > 0;
-  await queueMembers(tx, [memberId], { whileOff });
+  await queueErase(tx, memberId, { whileOff });
   await queueResend(tx, [memberId], { every: true, whileOff });
 }
 

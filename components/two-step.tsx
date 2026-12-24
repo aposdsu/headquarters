@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
+import { CantSendFlash, readEmailState } from "@/components/email-state";
 import { BackupCodes, CodeToCopy } from "@/components/codes";
 import { QrCode } from "@/components/qr-code";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -134,18 +135,29 @@ const clock = (seconds: number) =>
 
 const CODES_TODAY = "You've reached today's limit for codes by email.";
 
-/** The day's emailed codes are used up: what else signs them in now. */
-export function codesUsedUp({ app, backup }: CodeMethods) {
+/** "Use your authenticator app or a backup code.", of the ones they have. */
+function otherWays({ app, backup }: Pick<CodeMethods, "app" | "backup">) {
   const ways = [
     app && "your authenticator app",
     backup && "a backup code",
   ].filter(Boolean);
+  return ways.length > 0 ? `Use ${ways.join(" or ")}.` : null;
+}
+
+/** While HQ can't send email. With no other way in, or none set up yet. */
+export const CodeMayNotCome = (ways: Pick<CodeMethods, "app" | "backup">) => (
+  <CantSendFlash>
+    A code may not come.{" "}
+    {otherWays(ways) ?? "Try again later, or ask an officer for help."}
+  </CantSendFlash>
+);
+
+/** The day's emailed codes are used up: what else signs them in now. */
+export function codesUsedUp(methods: CodeMethods) {
   return (
     <>
       {CODES_TODAY}{" "}
-      {ways.length > 0 ? (
-        `Use ${ways.join(" or ")}.`
-      ) : (
+      {otherWays(methods) ?? (
         <>
           <Link href="/forgot-password" className={authLinkClass}>
             Set a new password
@@ -178,19 +190,27 @@ export function notEmailed(
   };
 }
 
-/** Asks Better Auth to email a code; why it couldn't, if so. */
-async function sendCode(usedUp?: React.ReactNode) {
+/** Asks Better Auth to email a code: whether it went, or why it couldn't. */
+async function sendCode(
+  usedUp?: React.ReactNode,
+): Promise<
+  Exclude<ReturnType<typeof notEmailed>, string> | "expired" | "sent" | "maybe"
+> {
   const sent = await postAuth("/two-factor/send-otp", {});
-  return sent.ok ? undefined : notEmailed(sent.status, sent.code, usedUp);
+  if (!sent.ok) return notEmailed(sent.status, sent.code, usedUp);
+  // Asked for all the same: one that gets through is how HQ learns it can.
+  return (await readEmailState()) === "stopped" ? "maybe" : "sent";
 }
 
-/** Where an emailed code is. */
-export type Emailed = "sending" | "sent" | "failed";
+/** Where an emailed code is; "maybe" while HQ can't send email but tried. */
+export type Emailed = "sending" | "sent" | "maybe" | "failed";
 
-const notSentLine = (emailed: "sending" | "failed", to?: string) =>
-  emailed === "sending"
-    ? `Sending a code to ${to}…`
-    : `We'll email a 6-digit code to ${to}.`;
+const notSentLine = (emailed: Exclude<Emailed, "sent">, to?: string) =>
+  ({
+    sending: `Sending a code to ${to}…`,
+    maybe: `If a code comes to ${to}, it works for 10 minutes.`,
+    failed: `We'll email a 6-digit code to ${to}.`,
+  })[emailed];
 
 /** The link that sends one: `another` unless the last couldn't be sent. */
 const sendLink = (emailed: Emailed, another: string) =>
@@ -233,7 +253,7 @@ export function afterEmailed(now: CodeState, news: Emailed): CodeState {
   if (news === "failed" && now.from) return openCode(now.from);
   return {
     mode: now.mode,
-    from: news === "sent" ? undefined : now.from,
+    from: news === "sent" || news === "maybe" ? undefined : now.from,
     emailed: news,
   };
 }
@@ -335,13 +355,15 @@ function WayIn({
     sending.current = true;
     onFlash(undefined);
     onEmailed?.("sending");
-    const problem = await sendCode(codesUsedUp(methods));
+    const answer = await sendCode(codesUsedUp(methods));
     sending.current = false;
     setTried(true);
-    if (problem === "expired") return onExpired(SIGN_IN_AGAIN);
-    onFlash(problem?.flash);
-    onEmailed?.(problem ? "failed" : "sent");
-    if (problem) return;
+    if (answer === "expired") return onExpired(SIGN_IN_AGAIN);
+    if (typeof answer === "object") {
+      onFlash(answer.flash);
+      return onEmailed?.("failed");
+    }
+    onEmailed?.(answer);
     startWait();
     if (from) focusCode(input, from);
   }
@@ -396,6 +418,9 @@ function WayIn({
 
   return (
     <>
+      {mode === "email" && emailed === "maybe" && (
+        <CodeMayNotCome {...methods} />
+      )}
       <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         <CodeField
           label={backup ? "Backup code" : "Code"}
@@ -602,17 +627,19 @@ export function useEmailedCode(
     sending.current = true;
     onFlash(undefined);
     onEmailed("sending");
-    const problem = await sendCode();
+    const answer = await sendCode();
     sending.current = false;
     setTried(true);
-    // Setting up is for someone signed in, so there's no step to run out.
-    onFlash(
-      problem === "expired"
-        ? "Couldn't send the code. Try again."
-        : problem?.flash,
-    );
-    onEmailed(problem ? "failed" : "sent");
-    if (problem) return;
+    if (answer === "expired" || typeof answer === "object") {
+      // Setting up is for someone signed in, so there's no step to run out.
+      onFlash(
+        answer === "expired"
+          ? "Couldn't send the code. Try again."
+          : answer.flash,
+      );
+      return onEmailed("failed");
+    }
+    onEmailed(answer);
     startWait();
     if (from) focusCode(input, from);
   }
@@ -661,6 +688,7 @@ export function EmailedSetup({
   }, [send]);
   return (
     <>
+      {emailed === "maybe" && <CodeMayNotCome app={false} backup={false} />}
       <EarlyForm onSubmit={verify} noValidate className={panelClass}>
         {field}
         <Button type="submit" variant="primary" busy={busy} size="page">

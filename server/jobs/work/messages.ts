@@ -3,24 +3,24 @@ import {
   followSwitch,
   tellEveryone,
 } from "../../messages/access.ts";
-import {
-  deleteUnreadableChats,
-  followChapterChats,
-} from "../../messages/chapter-chats.ts";
+import { followChapterChats } from "../../messages/chapter-chats.ts";
 import {
   accessJob,
   chatJob,
-  deletedChatJob,
   memberJob,
   resendJob,
   settingsJob,
 } from "../../messages/jobs.ts";
 import {
+  MESSAGES_RESET,
+  orAtTheReset,
+  resetJob,
+} from "../../messages/pause.ts";
+import {
   dropWaiting,
   followPayload,
   MESSAGES_ACCESS,
   MESSAGES_CHAT,
-  MESSAGES_CHAT_DELETED,
   MESSAGES_FOLLOW,
   MESSAGES_MEMBER,
   MESSAGES_RESEND,
@@ -32,17 +32,17 @@ import { deliverSoon, queuedWorkIn } from "../outbox.ts";
 export default {
   handlers: {
     // Tells the messages service who's in a chat and what's true of it.
-    [MESSAGES_CHAT]: chatJob,
-    // Erases a chat that HQ deleted.
-    [MESSAGES_CHAT_DELETED]: deletedChatJob,
+    [MESSAGES_CHAT]: orAtTheReset(chatJob),
     // Who a member is, what they may do, and the devices push reaches.
-    [MESSAGES_MEMBER]: memberJob,
+    [MESSAGES_MEMBER]: orAtTheReset(memberJob),
     // The chats of members, whose state depends on who's in them.
-    [MESSAGES_RESEND]: resendJob,
+    [MESSAGES_RESEND]: orAtTheReset(resendJob),
     // Closes the connections of members whose access ended.
-    [MESSAGES_ACCESS]: accessJob,
+    [MESSAGES_ACCESS]: orAtTheReset(accessJob),
     // The app's own name and address.
-    [MESSAGES_SETTINGS]: settingsJob,
+    [MESSAGES_SETTINGS]: orAtTheReset(settingsJob),
+    // The delivery booked for when the service's daily limit starts again.
+    [MESSAGES_RESET]: resetJob,
     // A switch changed from the command line.
     [MESSAGES_FOLLOW]: ({ payload, db }) =>
       followSwitch(db, followPayload.parse(payload)),
@@ -56,7 +56,6 @@ export default {
           await followNewDay(tx);
           // A term can begin or end by its dates alone.
           await followChapterChats(tx);
-          await deleteUnreadableChats(tx);
           await tellEveryone(tx);
           return queuedWorkIn(tx);
         });

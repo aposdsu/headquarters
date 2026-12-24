@@ -19,7 +19,6 @@ import { resendChats } from "./chats.ts";
 import {
   accessPayload,
   chatPayload,
-  deletedPayload,
   memberPayload,
   resendPayload,
   TRY_MS,
@@ -31,7 +30,8 @@ import { loadChatState, loadMemberState } from "./state.ts";
 // run late, twice or in the wrong order: each sends the newest state with a
 // number that only goes up, and the service keeps the highest.
 
-function serviceNow() {
+/** The service, for a job that can't do anything without it. */
+export function serviceNow() {
   const service = messagesService();
   // Kept for when it's back, without counting as a failure.
   if (!service) throw new Waiting("This copy of HQ has no messages service.");
@@ -86,15 +86,6 @@ export async function tellNow(db: Database, job: string) {
   }
   await db.update(outbox).set({ doneAt: now() }).where(row);
 }
-
-/** Erases a chat from the service. */
-export const deletedChatJob: Handler = async ({ payload }) => {
-  const { chatId } = deletedPayload.parse(payload);
-  await callMessages(serviceNow(), "delete-chat", {
-    about: chatId,
-    body: null,
-  });
-};
 
 /** Sends a member's state as it is now, and answers with it. */
 export async function sendMember(
