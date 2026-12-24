@@ -103,7 +103,6 @@ it("learns where to send from the first request that works, and tells when the o
         },
       }) as Parameters<typeof worker.fetch>[0],
       env,
-      {} as ExecutionContext,
     );
 
   await connect();

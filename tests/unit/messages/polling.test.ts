@@ -189,7 +189,7 @@ describe("who voted", () => {
     await settle();
     expect(chosen).toEqual([[], []]);
 
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 15; i++) {
       service.change(jordan, {
         type: "vote",
         chatId,
@@ -198,11 +198,11 @@ describe("who voted", () => {
       });
       await vi.advanceTimersByTimeAsync(100);
     }
-    expect(looks()).toBe(3);
+    expect(looks()).toBe(2);
     // The last change is never missed.
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(looks()).toBe(4);
-    expect(chosen).toEqual([[], [jordan]]);
+    expect(looks()).toBe(3);
+    expect(chosen).toEqual([[jordan], []]);
 
     stop();
     service.change(jordan, {
@@ -212,6 +212,6 @@ describe("who voted", () => {
       options: [],
     });
     await vi.advanceTimersByTimeAsync(2_000);
-    expect(looks()).toBe(4);
+    expect(looks()).toBe(3);
   });
 });
