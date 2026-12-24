@@ -300,7 +300,7 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
    - each person's mute, pins and archive stay as they are, or come from the copy if theirs is missing. Of two cleared-up-to marks, the later wins, so nobody sees again what they deleted for themselves;
    - who's in the chat, the periods each can read, and its permissions come from HQ, never from the copy;
    - a file erased since says "This photo is no longer available."
-4. **Get HQ's state.** The Worker forgets which version of the chat it held, so it takes whatever HQ sends next. The script then asks HQ, in a call signed with the same key, to send that chat's state, and HQ writes the restore in its audit log. HQ calls the Worker directly, without the outbox, so this works on a preview too. The Worker never needs HQ's address.
+4. **Get HQ's state.** The Worker takes the version it held again, or a newer one, but only when it's sent for this run. An older one that comes late is refused. The script asks HQ, in a call signed with the same key, to send that chat's state, and HQ writes the restore in its audit log. HQ calls the Worker directly, without the outbox, so this works on a preview too. The Worker never needs HQ's address.
 5. **Open it again.** The chat opens when that state arrives, and everyone gets it fresh. If the run stops partway, or HQ can't be reached, the chat stays closed, and running it again carries on.
 
 - Messages sent after the chosen time stay: the import adds and repairs, and removes nothing.

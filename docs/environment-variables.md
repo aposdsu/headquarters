@@ -441,7 +441,9 @@ Or on a phone: **Actions › messages › Run workflow**, with **go-back**. If m
 3. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**.
 4. Run the workflow `messages` with **deploy** to check, then delete the old token.
 
-**Still to come:** `CLOUDFLARE_ANALYTICS_TOKEN` in Vercel's Production, a token that can only read how much of Cloudflare's free plan is used, and a second GitHub environment, `messages-restore`, for restoring a chat. Neither exists yet.
+**Still to come:** `CLOUDFLARE_ANALYTICS_TOKEN` in Vercel's Production, a token that can only read how much of Cloudflare's free plan is used, and the GitHub environment `messages-restore` (below). Neither exists yet.
+
+**The GitHub environment `messages-restore`** is for the workflow that puts one damaged chat back: see [the runbook](runbooks/restore-a-chat.md). It holds the same values as `messages-live` under the same names: `CLOUDFLARE_DEPLOY_TOKEN`, `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`. Only code on `main` can use it, and Kingsley approves each run. When you replace one of these in `messages-live`, replace it here too.
 
 ### The nightly backup
 

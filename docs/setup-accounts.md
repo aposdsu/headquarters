@@ -56,6 +56,7 @@ As a Workspace admin, in the Google Admin console:
     5. In Vercel, add `MESSAGES_URL` and `MESSAGES_SECRET`: for **Production**, the first address and the value of `MESSAGES_SECRET`; for **Preview**, the `-dev` address and the value of `MESSAGES_SECRET_DEV`. Never give Preview the live ones.
     6. Run **Actions › messages-load-test** with **load**. It plays a whole chapter against a throwaway copy, and the first deploy waits until it has passed.
     7. Run **Actions › messages** with **deploy**. When something from these steps is missing, it says what. Going back to an earlier version is in `docs/environment-variables.md`, "Private messages".
+    8. For restoring a damaged chat, make a second environment, `messages-restore`: only `main`, as in step 4, and under **Required reviewers** add yourself. Leave **Prevent self-review** off, or you couldn't approve a run you started. Give it the same three secrets as `messages-live`. Then do "The first try" in `docs/runbooks/restore-a-chat.md`.
 
 ## 3. Neon (the database)
 
@@ -160,7 +161,7 @@ Every variable is in `docs/environment-variables.md`: what each one is for, wher
 
 1. **Vercel:** every variable marked Vercel, for the environments it names.
 2. **GitHub repository secrets:** the nightly backup's six, and `VERCEL_TOKEN`, which builds previews. Until they're set, those two jobs fail and say what's missing.
-3. **GitHub environment `messages-live`:** only when you set up private messages (section 2, step 10).
+3. **GitHub environments `messages-live` and `messages-restore`:** only when you set up private messages (section 2, step 10).
 
 Add each value we make ourselves to the chapter's password manager as you go, because neither Vercel nor GitHub shows it again.
 
