@@ -27,7 +27,7 @@ import {
   DropdownMenuItemText,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Field, FieldError, fieldClass, fieldTap } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -899,16 +899,18 @@ function OpenQuestion({
                       q.kind === "checkboxes" ? "rounded-sm" : "rounded-full",
                     )}
                   />
-                  <input
-                    id={`${o.key}-option`}
-                    aria-label={`Option ${i + 1}`}
-                    value={o.label}
-                    maxLength={200}
-                    onChange={(e) =>
-                      changeOption(o.key, { label: e.target.value })
-                    }
-                    className={cn(fieldClass(), "min-w-0 flex-1")}
-                  />
+                  <label className={cn(fieldTap, "min-w-0 flex-1")}>
+                    <input
+                      id={`${o.key}-option`}
+                      aria-label={`Option ${i + 1}`}
+                      value={o.label}
+                      maxLength={200}
+                      onChange={(e) =>
+                        changeOption(o.key, { label: e.target.value })
+                      }
+                      className={fieldClass()}
+                    />
+                  </label>
                   {mayBranch && q.branch && (
                     <GoToSelect
                       id={`${o.key}-goto`}

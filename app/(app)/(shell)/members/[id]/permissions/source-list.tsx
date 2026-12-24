@@ -3,15 +3,14 @@
 import {
   Briefcase,
   IdCard,
-  Search,
   Shield,
   SlidersHorizontal,
   User,
   Users,
 } from "lucide-react";
 import { useRef, useState } from "react";
-import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { cn } from "@/lib/utils";
 import { Box } from "../../../groups/parts";
 
@@ -39,21 +38,12 @@ export function SourceList({ rows }: { rows: Row[] }) {
   const boxes = Map.groupBy(found, (r) => r.heading);
   return (
     <div className="mt-4 flex flex-col gap-4">
-      <div className="relative">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          ref={searchField}
-          type="search"
-          aria-label="Search permissions"
-          placeholder="Search permissions"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className={cn(fieldClass(), "pl-9")}
-        />
-      </div>
+      <SearchField
+        label="Search permissions"
+        ref={searchField}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
       {found.length === 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-fg-muted">
           No permissions match &ldquo;{search.trim()}&rdquo;.

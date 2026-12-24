@@ -75,11 +75,24 @@ export async function setAddresses(on: boolean) {
     );
 }
 
-/** The advisory-lock number the Google connection tests share. */
-const LOCK = 40_000_040;
+/**
+ * The advisory-lock number the Google connection tests share. A test that only
+ * needs the accounts left as they are takes it as a reader.
+ */
+export const GOOGLE_LOCK = 40_000_040;
+
+/**
+ * Deletes the invitations held for a coming day, which only tests make: the
+ * admins' warning counts them, on every admin page.
+ */
+export const clearHeldInvitations = () =>
+  getDb().$client.query(
+    "delete from invitations where sent_at > now() and expires_at > sent_at",
+  );
 
 async function reset() {
   const db = getDb();
+  await clearHeldInvitations();
   await db.delete(googleConnections);
   await db.delete(outbox).where(like(outbox.key, "gconn-%"));
   // HQ counts every undone row held for an account, and a spec that ran the
@@ -109,7 +122,7 @@ export const test = base.extend<{ hqGoogle: void }>({
       const lock = await getDb().$client.connect();
       let before: { name: string; value: string }[] = [];
       try {
-        await lock.query("select pg_advisory_lock($1)", [LOCK]);
+        await lock.query("select pg_advisory_lock($1)", [GOOGLE_LOCK]);
         // What the chapter had set, to put back afterwards.
         before = await getDb()
           .select()
@@ -126,7 +139,7 @@ export const test = base.extend<{ hqGoogle: void }>({
             .insert(chapterSettings)
             .values(before)
             .catch(() => undefined);
-        await lock.query("select pg_advisory_unlock($1)", [LOCK]);
+        await lock.query("select pg_advisory_unlock($1)", [GOOGLE_LOCK]);
         lock.release();
       }
     },

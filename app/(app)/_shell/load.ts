@@ -29,6 +29,7 @@ import {
   memberNameColumns,
 } from "@/server/members/name";
 import { getMenuSettings } from "@/server/menu-settings";
+import { messagesService } from "@/server/messages/service";
 import { invitationsOpen } from "@/server/onboarding";
 import { newCount } from "@/server/notifications/read";
 import { can, editsACalendar } from "@/server/permissions/check";
@@ -73,6 +74,8 @@ export type Shell = {
   googleWarning: GoogleWarning | null;
   /** Announcement banners live for this member now, latest first. */
   banners: BannerView[];
+  /** Whose messages are counted, for a member who has Messages. */
+  messagesFor?: string;
   /** Whether Money has its dues tabs for the member, for its loading screen's shape. */
   seesDues?: boolean;
   /** Announcement pop-ups this member hasn't seen whose window includes now, latest first. */
@@ -124,6 +127,8 @@ export async function loadShell(): Promise<Shell | null> {
     chapterColor: color,
     onChapterColor: onChapterColor(color),
     logoUrl: await chapterLogoUrl(settings.logoFileKey),
+    messagesFor:
+      on.has("messages") && messagesService() ? actor.memberId : undefined,
     seesDues: on.has("dues") && can(access, "manage-dues-and-fees"),
     menu: buildMenu(
       {

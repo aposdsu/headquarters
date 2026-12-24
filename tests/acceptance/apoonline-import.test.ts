@@ -548,6 +548,32 @@ describe("Importing again", () => {
     });
     expect(await w.count("members")).toBe(1 + 2);
   });
+
+  it("Confirm the second of two rows with one APOonline ID is still a duplicate after the file was imported, and fills nothing in when it's imported again", async () => {
+    const w = await world();
+    const first = { id: randomUUID(), ...person() };
+    const twin = {
+      id: randomUUID(),
+      ...person({
+        "APOonline ID": first.apoonline["APOonline ID"]!,
+        "Phone Number": "(619) 555-0134",
+      }),
+    };
+    const rows = [first, twin];
+    expect(await w.importIt(rows)).toMatchObject({ data: { imported: 1 } });
+
+    const p = await w.preview(rows);
+    expect(p.data.rows.map((x: any) => x.result)).toEqual([
+      "existing",
+      "duplicate",
+    ]);
+    expect(p.data).toMatchObject({ ready: 0, existing: 1, fromFirstTry: 1 });
+    expect(await w.importIt(rows)).toMatchObject({
+      data: { imported: 0, updated: 0, skipped: 1 },
+    });
+    expect((await w.member(first.apoonline["APOonline ID"]!)).phone).toBeNull();
+    expect(await w.count("members")).toBe(1 + 1);
+  });
 });
 
 describe("Saving an export from an out-of-date preview", () => {

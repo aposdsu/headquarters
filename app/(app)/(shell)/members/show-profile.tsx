@@ -6,7 +6,7 @@ import { emailNow } from "@/server/email/now";
 import { requireFeature } from "@/server/features/page";
 import { loadBounces } from "@/server/members/email-bounces";
 import { loadProfile } from "@/server/members/roster";
-import { resetBlockedBy } from "@/server/forced-reset";
+import { resetOffer } from "@/server/forced-reset";
 import { lostStatuses, mayOpenRemoved } from "@/server/members/removal";
 import { givesPermissions } from "@/server/members/sign-in-guard";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
@@ -79,7 +79,7 @@ export async function showProfile(memberId: string | null) {
     (await isOn(db, "force-password-reset", access))
   ) {
     forceReset = {
-      blocked: await resetBlockedBy(db, profile.id),
+      ...(await resetOffer(db, profile.id)),
       signIn: await signInEmail(profile.id, viewer.managesRoster),
       twoStep: await twoStepResetOffer(db, profile.id),
       email: await emailNow(),
@@ -136,6 +136,7 @@ export async function showProfile(memberId: string | null) {
           on: formatChapterTime(profile.removed.at, timeZone, "MMM d"),
           by: profile.removed.by,
           canRestore: mayRemove,
+          sharing: await isOn(db, "calendar-sharing", access ?? null),
           lost: mayRemove
             ? ((await lostStatuses(db, access)).get(profile.id) ?? null)
             : null,

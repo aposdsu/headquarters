@@ -13,6 +13,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DateFilter } from "@/components/ui/date-filter";
 import { fieldClass } from "@/components/ui/field";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { Select } from "@/components/ui/select";
@@ -113,10 +114,17 @@ export function Ledger({
   const cleared = new URLSearchParams(params);
   cleared.set("tab", "ledger");
   for (const k of ["from", "to", "category", "page", "show"]) cleared.delete(k);
-  const clear = () => go({ from: null, to: null, category: null });
+  // Counted so the date fields start again too: a day asked for just before
+  // may never have shown in `v`, which is all they'd otherwise see change.
+  const [clears, setClears] = useState(0);
+  const clear = () => {
+    setClears((n) => n + 1);
+    go({ from: null, to: null, category: null });
+  };
   const clearLink = {
     href: `${path}?${cleared}`,
     onClick: () => {
+      setClears((n) => n + 1);
       sent.current = cleared;
     },
   };
@@ -154,7 +162,9 @@ export function Ledger({
       <label className="flex flex-col gap-1">
         <span className="font-semibold">From</span>
         <DateFilter
+          key={`from-${clears}`}
           value={v.from}
+          start={v.start.from}
           onChange={(from) => go({ from })}
           className={cn(fieldClass(), !native && "md:w-35 lg:w-40")}
         />
@@ -162,7 +172,9 @@ export function Ledger({
       <label className="flex flex-col gap-1">
         <span className="font-semibold">To</span>
         <DateFilter
+          key={`to-${clears}`}
           value={v.to}
+          start={v.start.to}
           onChange={(to) => go({ to })}
           className={cn(fieldClass(), !native && "md:w-35 lg:w-40")}
         />
@@ -278,7 +290,10 @@ export function Ledger({
             <FilterChip
               name="Dates"
               value={daysShown(v)}
-              onRemove={() => go({ from: null, to: null })}
+              onRemove={() => {
+                setClears((n) => n + 1);
+                go({ from: null, to: null });
+              }}
             />
           )}
           <ClearFilters {...clearLink} />
@@ -509,35 +524,6 @@ function daysShown({ from, to, start }: LedgerView): string {
   return [from, to]
     .map((day) => (plain ? shortDate(day).slice(0, -6) : shortDate(day)))
     .join(" – ");
-}
-
-/** A date field that shows what was picked while the page catches up. */
-function DateFilter({
-  value,
-  onChange,
-  className,
-}: {
-  value: string;
-  onChange: (value: string | null) => void;
-  className: string;
-}) {
-  const [shown, setShown] = useState(value);
-  const [from, setFrom] = useState(value);
-  if (from !== value) {
-    setFrom(value);
-    setShown(value);
-  }
-  return (
-    <input
-      type="date"
-      value={shown}
-      onChange={(e) => {
-        setShown(e.target.value);
-        onChange(e.target.value || null);
-      }}
-      className={className}
-    />
-  );
 }
 
 type Sorted = "ascending" | "descending" | undefined;

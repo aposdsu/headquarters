@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { groups } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makeWriter, seedPost } from "./blog-helpers";
@@ -32,6 +33,8 @@ import { signInMember, test as systemTest } from "./system-page-helpers";
 needsDatabase();
 
 type Sample = {
+  /** The launch switch its page is behind. */
+  feature?: "blog";
   name: string;
   /** Makes what the page needs and returns its address. */
   path: () => Promise<string>;
@@ -98,6 +101,7 @@ const SAMPLES: Sample[] = [
   },
   {
     name: "the editor of a post that waits for approval",
+    feature: "blog",
     // Another member's: a publisher, as the admin is, can read it, not edit it.
     path: async () => {
       const writer = await makeWriter();
@@ -144,6 +148,10 @@ for (const sample of SAMPLES) {
   test(`Confirm without JavaScript ${sample.name} shows ${what} and no loading screen`, async ({
     browser,
   }, testInfo) => {
+    test.skip(
+      !!sample.feature && !switchOn(sample.feature),
+      "Its page is switched off in this run.",
+    );
     const path = await sample.path();
     // Its own context: the shared page is checked with axe, which can't run
     // where scripts are off.

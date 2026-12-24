@@ -12,7 +12,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { resendInvitation } from "../../server/actions/invitations.ts";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { expect } from "../support/test";
+import { test } from "./sending-account-helpers";
 import {
   SEEDED,
   click,
@@ -65,6 +66,7 @@ import { expectUnderlined } from "./link-underline-helpers";
 // helpers.ts) and looks only at them. Seeded data is never changed.
 
 needsDatabase();
+test.use({ everyTestNeedsEmail: true });
 
 async function expectRefused(page: Page, path: string) {
   const res = await page.goto(path);
@@ -465,35 +467,47 @@ for (const { when, days } of [
       goingOut: true,
     });
     if (days > 0) await holdFor(person.memberId, days);
-    const day = shortDate(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+    // One held for a coming day is counted by the admins' warning, so it goes.
+    const drop = () =>
+      getDb().$client.query("delete from invitations where member_id = $1", [
+        person.memberId,
+      ]);
+    try {
+      const day = shortDate(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
 
-    await signIn(context, officer.email);
-    await openInvitations(page);
-    const row = invitationRow(page, person.name);
-    await expect(row.getByText("Going out", { exact: true })).toBeVisible();
-    if (isPhone(page)) {
-      await expect(row).toContainText(
-        days > 0 ? `Goes out ${day}` : `Due ${day} · goes out by itself`,
-      );
-    } else {
-      // The table's Sent and Expires columns.
-      await expect(
-        row.getByRole("cell", {
-          name: days > 0 ? `Goes out ${day}` : `Due ${day}`,
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(
-        row.getByRole("cell", { name: "—", exact: true }),
-      ).toBeVisible();
+      await signIn(context, officer.email);
+      await openInvitations(page);
+      const row = invitationRow(page, person.name);
+      await expect(row.getByText("Going out", { exact: true })).toBeVisible();
+      if (isPhone(page)) {
+        await expect(row).toContainText(
+          days > 0 ? `Goes out ${day}` : `Due ${day} · goes out by itself`,
+        );
+      } else {
+        // The table's Sent and Expires columns.
+        await expect(
+          row.getByRole("cell", {
+            name: days > 0 ? `Goes out ${day}` : `Due ${day}`,
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          row.getByRole("cell", { name: "—", exact: true }),
+        ).toBeVisible();
+      }
+      await expect(row).not.toContainText(/Sent|expires/);
+      await shot(page, testInfo, `going-out-${days > 0 ? "held" : "due"}`);
+
+      // Its "…" is the only button, and offers no Resend.
+      await expect(row.getByRole("button")).toHaveCount(1);
+      await click(row.getByRole("button", { name: `More for ${person.name}` }));
+      await expect(page.getByRole("menuitem")).toHaveText(["Change email"]);
+      // Closed, so the check after the test reads the page and not behind a menu.
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    } finally {
+      if (days > 0) await drop();
     }
-    await expect(row).not.toContainText(/Sent|expires/);
-    await shot(page, testInfo, `going-out-${days > 0 ? "held" : "due"}`);
-
-    // Its "…" is the only button, and offers no Resend.
-    await expect(row.getByRole("button")).toHaveCount(1);
-    await click(row.getByRole("button", { name: `More for ${person.name}` }));
-    await expect(page.getByRole("menuitem")).toHaveText(["Change email"]);
   });
 }
 
@@ -795,7 +809,8 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
   // Someone who may see removed members is told when that was why.
   await grantOnly(officer.id, "remove-members");
   const due = new Date(Date.now() - 2 * DAY);
-  const longAgo = new Date(Date.now() - 10 * DAY);
+  // Over the 30 days HQ goes on trying to send one.
+  const longAgo = new Date(Date.now() - 40 * DAY);
 
   const removed = await invitationDue(officer, `Removed${t}`, due);
   await change(removed.id, { removedAt: new Date() });
@@ -812,8 +827,8 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
   await nameless.send();
   await change(nameless.id, { email: nameless.email });
 
-  const ranOut = await invitationDue(officer, `Late${t}`, longAgo);
-  await ranOut.send();
+  const tooLate = await invitationDue(officer, `Late${t}`, longAgo);
+  await tooLate.send();
 
   // It went out, then an officer with invitations switched off corrected the
   // address.
@@ -852,7 +867,10 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
     ],
     [bouncing, `Not sent ${shortDate(due)}. Their email was bouncing.`],
     [nameless, `Not sent ${shortDate(due)}. They had no email that day.`],
-    [ranOut, `Not sent ${shortDate(longAgo)}. Their link had run out.`],
+    [
+      tooLate,
+      `Not sent ${shortDate(longAgo)}. HQ stopped trying after 30 days.`,
+    ],
     [moved, "Their email was changed, so the old invitation stopped."],
     [unknown, `Not sent ${shortDate(due)}.`],
   ] as const) {

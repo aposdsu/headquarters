@@ -7,6 +7,8 @@ import {
   updateMembers,
 } from "@/server/actions/member-update";
 import { getDb } from "@/server/db";
+import { emailNow } from "@/server/email/now";
+import type { EmailState } from "@/server/email/state";
 import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getRequestActor } from "@/server/request";
 
@@ -32,6 +34,11 @@ export async function runUpdate(
     input,
     askAbout(checked),
   );
-  if (result.ok) refresh();
-  return result;
+  if (!result.ok) return result;
+  refresh();
+  const { invitations, links } = result.data;
+  // Whether what was just queued goes now, for what the officer is told.
+  const email: EmailState =
+    invitations + links > 0 ? await emailNow() : "works";
+  return { ...result, data: { ...result.data, email } };
 }

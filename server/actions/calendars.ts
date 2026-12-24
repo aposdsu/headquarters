@@ -439,7 +439,9 @@ async function audienceChange(
   const on = await eventIdsOn(db, calendar.id);
   const wasEveryone = before === "everyone";
   const google =
-    calendar.subscribedGoogleId || wasEveryone === (rows.length === 0)
+    calendar.subscribedGoogleId ||
+    wasEveryone === (rows.length === 0) ||
+    !(await googleDeleteNeeded(db, calendar))
       ? null
       : wasEveryone
         ? ("private" as const)

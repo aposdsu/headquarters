@@ -30,6 +30,8 @@ export type Messages = {
   showSheet: (sheet: PartSheet) => void;
   /** Someone's name wherever they're met, "Former member" when nobody knows it. */
   nameOf: (memberId: string, chatId?: string) => string;
+  /** Their session ended while the page was open. */
+  signedOut: boolean;
   /** What a message without words says on one line. */
   says: (message: MessageView) => string | null;
 };
@@ -61,8 +63,8 @@ export function useParts(): Messages["parts"] {
 
 /** What the parts' functions are given. */
 export function useTools(): Tools {
-  const { model, showSheet } = useMessages();
-  return { model, showSheet };
+  const { model, showSheet, service } = useMessages();
+  return { model, showSheet, service };
 }
 
 const MINUTE = 60_000;

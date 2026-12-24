@@ -1,7 +1,7 @@
 import { isAPIError, type createAuthMiddleware } from "better-auth/api";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, like, ne } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
-import { sessions } from "./db/schema.ts";
+import { sessions, verifications } from "./db/schema.ts";
 import { transactionThenDeliver } from "./jobs/outbox.ts";
 import { sessionsEnded } from "./messages/access.ts";
 import { forgetDevices, thisDevice } from "./notifications/devices.ts";
@@ -21,7 +21,8 @@ export type KeptBrowser = {
 };
 
 /**
- * Signs an account out everywhere, or everywhere but in one browser. Push
+ * Signs an account out everywhere, or everywhere but in one browser. A sign-in
+ * waiting for its code is ended too, so it can't finish afterwards. Push
  * reaches a device whether or not anyone is signed in on it, so it stops on
  * every device but that browser's own. Their connections to the messages
  * service close as well, and a browser that's still signed in opens a new one.
@@ -38,6 +39,14 @@ export async function endSessions(
         eq(sessions.userId, accountId),
         sessionId ? ne(sessions.id, sessionId) : undefined,
         token ? ne(sessions.token, token) : undefined,
+      ),
+    );
+  await tx
+    .delete(verifications)
+    .where(
+      and(
+        eq(verifications.value, accountId),
+        like(verifications.identifier, "2fa-%"),
       ),
     );
   await forgetDevices(tx, accountId, device);

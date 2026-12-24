@@ -366,6 +366,7 @@ test("Confirm a dialog opened from a row's menu puts focus back on the menu butt
   context,
   page,
 }, testInfo) => {
+  test.skip(!switchOn("guests"), "Guests are switched off in this run.");
   const { url, guest } = await makeEventWithGuest();
   await signIn(context, SEEDED.exec);
   await page.goto(url);
@@ -559,6 +560,10 @@ test("Confirm closing a subscribed calendar event's sheet puts focus back on the
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("subscribed-calendars"),
+    "Subscribed calendars are switched off in this run.",
+  );
   test.skip(!isPhone(page), "Only phones show the event as a sheet.");
   // Seeded straight into the database, so nothing is read from Google.
   const member = await makeCalendarMember();

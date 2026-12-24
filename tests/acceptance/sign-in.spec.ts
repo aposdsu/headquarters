@@ -9,7 +9,8 @@ import {
   RESET_REQUIRED_EMAIL_KEY,
 } from "../../lib/sign-in.ts";
 import { sessionCookies, signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { expect } from "../support/test";
+import { NEEDS_EMAIL, test } from "./sending-account-helpers";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -393,141 +394,151 @@ test.describe("on a slow connection", () => {
   });
 });
 
-test("Confirm forgot password queues a reset email through the outbox and shows the same confirmation whether or not the address has an account", async ({
-  page,
-}, testInfo) => {
-  const m = await makeMember();
-  const stranger = `nobody-${m.id}@example.test`;
+test(
+  "Confirm forgot password queues a reset email through the outbox and shows the same confirmation whether or not the address has an account",
+  { tag: NEEDS_EMAIL },
+  async ({ page }, testInfo) => {
+    const m = await makeMember();
+    const stranger = `nobody-${m.id}@example.test`;
 
-  await page.goto("/");
-  await click(page.getByRole("link", { name: "Forgot password?" }));
-  await expect(page).toHaveURL(/\/forgot-password/);
-  await expect(
-    page.getByRole("heading", { name: "Reset your password" }),
-  ).toBeVisible();
-  await page.getByLabel("Email").fill(m.email);
-  await click(page.getByRole("button", { name: "Email me a link" }));
-  await expect(
-    page.getByRole("heading", { name: "Check your email" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(
-      /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Back to sign in" }),
-  ).toBeVisible();
-  await shot(page, testInfo, "forgot-sent");
-  await resetLinkFor(m.id);
+    await page.goto("/");
+    await click(page.getByRole("link", { name: "Forgot password?" }));
+    await expect(page).toHaveURL(/\/forgot-password/);
+    await expect(
+      page.getByRole("heading", { name: "Reset your password" }),
+    ).toBeVisible();
+    await page.getByLabel("Email").fill(m.email);
+    await click(page.getByRole("button", { name: "Email me a link" }));
+    await expect(
+      page.getByRole("heading", { name: "Check your email" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Back to sign in" }),
+    ).toBeVisible();
+    await shot(page, testInfo, "forgot-sent");
+    await resetLinkFor(m.id);
 
-  // A margin for clock differences; rows of real accounts are told apart below.
-  const since = new Date(Date.now() - 60_000).toISOString();
-  await requestReset(page, stranger);
-  await expect(
-    page.getByText(
-      /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
-    ),
-  ).toBeVisible();
-  // Other tests queue reset emails at the same time, but only for real
-  // accounts: a row naming an account that doesn't exist came from the stranger.
-  const orphans = await getDb()
-    .select({ id: outbox.id })
-    .from(outbox)
-    .where(
-      sql`${outbox.kind} = 'password-reset-email'
+    // A margin for clock differences; rows of real accounts are told apart below.
+    const since = new Date(Date.now() - 60_000).toISOString();
+    await requestReset(page, stranger);
+    await expect(
+      page.getByText(
+        /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
+      ),
+    ).toBeVisible();
+    // Other tests queue reset emails at the same time, but only for real
+    // accounts: a row naming an account that doesn't exist came from the stranger.
+    const orphans = await getDb()
+      .select({ id: outbox.id })
+      .from(outbox)
+      .where(
+        sql`${outbox.kind} = 'password-reset-email'
         and ${outbox.createdAt} >= ${since}::timestamptz
         and not exists (select 1 from ${accounts} a where a.id = ${outbox.payload}->>'accountId')`,
-    );
-  expect(
-    orphans,
-    "nothing is queued for an address with no account",
-  ).toHaveLength(0);
-});
+      );
+    expect(
+      orphans,
+      "nothing is queued for an address with no account",
+    ).toHaveLength(0);
+  },
+);
 
-test("Confirm a reset link lets the member set a new password once, then stops working", async ({
-  page,
-}, testInfo) => {
-  const m = await makeMember();
-  await requestReset(page, m.email);
-  const link = local(await resetLinkFor(m.id));
+test(
+  "Confirm a reset link lets the member set a new password once, then stops working",
+  { tag: NEEDS_EMAIL },
+  async ({ page }, testInfo) => {
+    const m = await makeMember();
+    await requestReset(page, m.email);
+    const link = local(await resetLinkFor(m.id));
 
-  await page.goto(link);
-  await expect(
-    page.getByRole("heading", { name: "Set a new password" }),
-  ).toBeVisible();
-  await page.getByLabel("New password", { exact: true }).fill("short");
-  await page.getByLabel("Confirm new password").fill("short");
-  await click(page.getByRole("button", { name: "Set password" }));
-  await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
-  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-  await page.getByLabel("Confirm new password").fill("something-else-entirely");
-  await click(page.getByRole("button", { name: "Set password" }));
-  await expect(page.getByText("The two passwords don't match.")).toBeVisible();
-  await shot(page, testInfo, "reset-errors");
+    await page.goto(link);
+    await expect(
+      page.getByRole("heading", { name: "Set a new password" }),
+    ).toBeVisible();
+    await page.getByLabel("New password", { exact: true }).fill("short");
+    await page.getByLabel("Confirm new password").fill("short");
+    await click(page.getByRole("button", { name: "Set password" }));
+    await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
+    await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+    await page
+      .getByLabel("Confirm new password")
+      .fill("something-else-entirely");
+    await click(page.getByRole("button", { name: "Set password" }));
+    await expect(
+      page.getByText("The two passwords don't match."),
+    ).toBeVisible();
+    await shot(page, testInfo, "reset-errors");
 
-  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
-  await click(page.getByRole("button", { name: "Set password" }));
-  await expect(
-    page.getByText("Your password is set. Sign in with it now."),
-  ).toBeVisible();
-  await expectSignInScreen(page);
+    await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
+    await click(page.getByRole("button", { name: "Set password" }));
+    await expect(
+      page.getByText("Your password is set. Sign in with it now."),
+    ).toBeVisible();
+    await expectSignInScreen(page);
 
-  // The new password works, the old one doesn't.
-  await signInWithForm(page, m.email, PASSWORD);
-  await expect(page.getByText("Incorrect email or password.")).toBeVisible();
-  await signInWithForm(page, m.email, NEW_PASSWORD);
-  await expectHome(page);
+    // The new password works, the old one doesn't.
+    await signInWithForm(page, m.email, PASSWORD);
+    await expect(page.getByText("Incorrect email or password.")).toBeVisible();
+    await signInWithForm(page, m.email, NEW_PASSWORD);
+    await expectHome(page);
 
-  // The link is used up.
-  await page.goto(link);
-  await expect(
-    page.getByRole("heading", { name: "This link has expired" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(
-      "Links to set a new password work for 1 hour, and only once.",
-    ),
-  ).toBeVisible();
-  await shot(page, testInfo, "reset-link-used");
-  await click(
-    page
-      .getByRole("link", { name: "Email me a new link" })
-      .or(page.getByRole("button", { name: "Email me a new link" })),
-  );
-  await expect(page).toHaveURL(/\/forgot-password/);
-});
-
-test("Confirm a reset link that has timed out says it has expired and offers a new one", async ({
-  page,
-}) => {
-  const m = await makeMember();
-  await requestReset(page, m.email);
-  const link = local(await resetLinkFor(m.id));
-  await getDb()
-    .update(verifications)
-    .set({ expiresAt: new Date(Date.now() - 60_000) })
-    .where(
-      and(
-        like(verifications.identifier, "reset-password:%"),
-        eq(verifications.value, m.id),
+    // The link is used up.
+    await page.goto(link);
+    await expect(
+      page.getByRole("heading", { name: "This link has expired" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Links to set a new password work for 1 hour, and only once.",
       ),
+    ).toBeVisible();
+    await shot(page, testInfo, "reset-link-used");
+    await click(
+      page
+        .getByRole("link", { name: "Email me a new link" })
+        .or(page.getByRole("button", { name: "Email me a new link" })),
     );
+    await expect(page).toHaveURL(/\/forgot-password/);
+  },
+);
 
-  await page.goto(link);
-  await expect(
-    page.getByRole("heading", { name: "This link has expired" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Set a new password" }),
-  ).toHaveCount(0);
-  await expect(
-    page
-      .getByRole("link", { name: "Email me a new link" })
-      .or(page.getByRole("button", { name: "Email me a new link" })),
-  ).toBeVisible();
-});
+test(
+  "Confirm a reset link that has timed out says it has expired and offers a new one",
+  { tag: NEEDS_EMAIL },
+  async ({ page }) => {
+    const m = await makeMember();
+    await requestReset(page, m.email);
+    const link = local(await resetLinkFor(m.id));
+    await getDb()
+      .update(verifications)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(
+        and(
+          like(verifications.identifier, "reset-password:%"),
+          eq(verifications.value, m.id),
+        ),
+      );
+
+    await page.goto(link);
+    await expect(
+      page.getByRole("heading", { name: "This link has expired" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Set a new password" }),
+    ).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("link", { name: "Email me a new link" })
+        .or(page.getByRole("button", { name: "Email me a new link" })),
+    ).toBeVisible();
+  },
+);
 
 // --- change password, sign out ----------------------------------------------
 
@@ -703,29 +714,30 @@ test("Confirm after signing out Forgot password opens empty, though Settings' li
   await shot(page, testInfo, "forgot-password-after-signing-out");
 });
 
-test("Confirm Forgot password keeps the filled-in email when sending fails", async ({
-  context,
-  page,
-}) => {
-  const m = await makeMember();
-  await context.addCookies(await freshSession(m.email));
-  await page.goto("/settings/account/password");
-  await click(page.getByRole("link", { name: "Forgot password?" }));
-  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+test(
+  "Confirm Forgot password keeps the filled-in email when sending fails",
+  { tag: NEEDS_EMAIL },
+  async ({ context, page }) => {
+    const m = await makeMember();
+    await context.addCookies(await freshSession(m.email));
+    await page.goto("/settings/account/password");
+    await click(page.getByRole("link", { name: "Forgot password?" }));
+    await expect(page.getByLabel("Email")).toHaveValue(m.email);
 
-  const send = "**/api/auth/request-password-reset";
-  await page.route(send, (route) => route.abort());
-  await click(page.getByRole("button", { name: "Email me a link" }));
-  await expect(page.getByText(/Couldn.t send the link/)).toBeVisible();
-  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+    const send = "**/api/auth/request-password-reset";
+    await page.route(send, (route) => route.abort());
+    await click(page.getByRole("button", { name: "Email me a link" }));
+    await expect(page.getByText(/Couldn.t send the link/)).toBeVisible();
+    await expect(page.getByLabel("Email")).toHaveValue(m.email);
 
-  await page.unroute(send);
-  await click(page.getByRole("button", { name: "Email me a link" }));
-  await expect(
-    page.getByRole("heading", { name: "Check your email" }),
-  ).toBeVisible();
-  await resetLinkFor(m.id);
-});
+    await page.unroute(send);
+    await click(page.getByRole("button", { name: "Email me a link" }));
+    await expect(
+      page.getByRole("heading", { name: "Check your email" }),
+    ).toBeVisible();
+    await resetLinkFor(m.id);
+  },
+);
 
 test("Confirm signing out ends the session and pages behind sign-in send the member to the sign-in screen at /", async ({
   context,

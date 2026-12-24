@@ -155,3 +155,40 @@ export function mergeRows<T extends Row>(
   });
   return [...rows, ...[...left].filter(isNew)];
 }
+
+/** The saved rows a list's changes are made from. */
+export type RowsBase<T extends Row> = {
+  from: T[];
+  /**
+   * What the page showed as saved when this form saved something else. Until it
+   * shows another, it's behind: rows that match it are a change since the save.
+   */
+  behind: T[] | null;
+};
+
+/** The base once this form has saved `sent`, while the page shows `saved`. */
+export const savedHere = <T extends Row>(
+  sent: T[],
+  saved: T[],
+): RowsBase<T> => ({
+  from: sent,
+  behind: samePlain(sent, saved) ? null : saved,
+});
+
+/**
+ * The base for the rows as they are now: the same one, unless the list shows
+ * just what's saved. Nothing in it is theirs then, so it starts from there. Not
+ * someone else's save under what's changed here, or a row they added would look
+ * like one taken off.
+ */
+export function baseNow<T extends Row>(
+  base: RowsBase<T>,
+  rows: T[],
+  saved: T[],
+): RowsBase<T> {
+  if (base.behind && samePlain(base.behind, saved)) return base;
+  if (!samePlain(base.from, saved) && samePlain(rows, saved)) {
+    return { from: saved, behind: null };
+  }
+  return base.behind ? { ...base, behind: null } : base;
+}

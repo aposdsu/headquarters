@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   and,
+  count,
   desc,
   eq,
   gt,
@@ -13,7 +14,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterDayStart } from "./chapter-time.ts";
+import { chapterDayStart, formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -192,6 +193,35 @@ export async function bookHeldInvitations(
     timing: "deadline",
     due,
   });
+}
+
+/** How many invitations are held for a coming day, and which: "January 1". */
+export type InvitationsDue = { count: number; day: string };
+
+/** The ones that would go out on the next such day, or null when none is held. */
+export async function invitationsDue(
+  db: Database,
+): Promise<InvitationsDue | null> {
+  const [row] = await db
+    .select({ count: count(), first: min(invitations.sentAt) })
+    .from(invitations)
+    .innerJoin(members, eq(members.id, invitations.memberId))
+    .where(
+      and(
+        gt(invitations.sentAt, now()),
+        gt(invitations.expiresAt, invitations.sentAt),
+        isNull(invitations.acceptedAt),
+        isNotNull(members.email),
+        isNull(members.emailBouncedAt),
+        isNull(members.removedAt),
+      ),
+    );
+  if (!row?.first) return null;
+  const { timeZone } = await getChapterSettings(db);
+  return {
+    count: row.count,
+    day: formatChapterTime(row.first, timeZone, "MMMM d"),
+  };
 }
 
 export const notSent = (row: { sentAt: Date; expiresAt: Date }) =>

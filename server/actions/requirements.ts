@@ -43,6 +43,7 @@ import { readAmount, resolveTargets } from "../../lib/targets.ts";
 import { now } from "../clock.ts";
 import { progressChange } from "../progress.ts";
 import {
+  googleDeleteNeeded,
   otherCalendarColors,
   queueRequirementCalendarDelete,
   saveRequirementCalendar,
@@ -521,7 +522,10 @@ export const describeRequirementDelete = defineRead({
     // Its calendar goes too: every calendar of a requirement is for
     // everyone in the chapter, so everyone loses it.
     const [calendar] = await db
-      .select({ name: calendars.name })
+      .select({
+        name: calendars.name,
+        googleCalendarId: calendars.googleCalendarId,
+      })
       .from(calendars)
       .where(eq(calendars.requirementId, input.id));
     return {
@@ -529,7 +533,14 @@ export const describeRequirementDelete = defineRead({
       members,
       ...(await eventCounts(db, input.id)),
       calendar: calendar
-        ? { name: calendar.name, whoLosesIt: "everyone" as const }
+        ? {
+            name: calendar.name,
+            whoLosesIt: "everyone" as const,
+            // Google never had it, so nothing goes from there.
+            ...(!(await googleDeleteNeeded(db, calendar)) && {
+              onlyInHq: true,
+            }),
+          }
         : null,
     };
   },

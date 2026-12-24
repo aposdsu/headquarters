@@ -119,6 +119,21 @@ const forgetPassword = (p: Person) =>
       ),
     );
 
+const connectGoogle = (p: Person) =>
+  t.db.insert(signInMethods).values({
+    id: `google-${p.accountId}`,
+    accountId: `google-${p.accountId}`,
+    providerId: "google",
+    userId: p.accountId,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+const googleConnections = () =>
+  t.db
+    .select()
+    .from(signInMethods)
+    .where(eq(signInMethods.providerId, "google"));
+
 const change = (p: Person, currentPassword = FIRST, newPassword = SECOND) =>
   post(
     "/change-password",
@@ -166,8 +181,11 @@ async function deliver() {
 
 it("says a password changed in Settings was changed, when, and where to reset it", async () => {
   const p = await person("jordan@example.test");
+  await connectGoogle(p);
   pinClock(AT);
   expect((await change(p)).status).toBe(200);
+  // Changing it in Settings leaves Google connected.
+  expect(await googleConnections()).toHaveLength(1);
 
   // It arrives a day later, once they've moved to another address.
   pinClock(new Date(AT.getTime() + 24 * 60 * 60 * 1000));
@@ -290,6 +308,7 @@ it.each(["in Settings", "from a link"])(
     await forgetPassword(p);
     pinClock(AT);
     if (where === "in Settings") {
+      await connectGoogle(p);
       expect(
         await auth.api.setPassword({
           headers: new Headers({ cookie: p.cookie }),
@@ -322,6 +341,42 @@ it.each(["in Settings", "from a link"])(
   },
 );
 
+it.each([
+  [
+    "changed",
+    "Your APO App password was changed",
+    "Your password was changed on Thu, Mar 18 at 4:12 PM, and Google sign-in was disconnected.",
+  ],
+  [
+    "set for the first time",
+    "A password was set for your APO App account",
+    "A password was set for your APO App account on Thu, Mar 18 at 4:12 PM, and Google sign-in was disconnected. You can sign in with the password and your email.",
+  ],
+])(
+  "says Google was disconnected too in the one email, for a password %s from a link",
+  async (how, subject, happened) => {
+    const p = await person("jordan@example.test");
+    if (how !== "changed") await forgetPassword(p);
+    await connectGoogle(p);
+    await askForLink(p.email);
+    pinClock(AT);
+
+    expect((await useLink()).status).toBe(200);
+
+    expect(await googleConnections()).toEqual([]);
+    expect(await rows("google-sign-in-email")).toEqual([]);
+    const { sent } = await deliver();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      subject,
+      text: `Hi Jordan,\n\n${happened} If that wasn't you, reset it now:\n${BASE}/forgot-password\n\nIf the email with the link doesn't come, talk to an officer.\n\nYou can connect Google again in Settings, under Account.\n`,
+    });
+    expect(sent[0]!.html).toMatch(
+      /<p>You can connect Google again in Settings, under Account\.<\/p>$/,
+    );
+  },
+);
+
 it("sends nothing for an account made with its password, or by the recovery command", async () => {
   await person("jordan@example.test");
   await recoverSystemAdmin(t.db, { email: "system@example.test" });
@@ -333,7 +388,11 @@ it("tells the system admin's login to run the recovery command", async () => {
   const email = "system@example.test";
   const { accountId } = await recoverSystemAdmin(t.db, { email });
   pinClock(AT);
-  await queuePasswordChangedEmail(t.db, { id: accountId, email }, false);
+  await queuePasswordChangedEmail(
+    t.db,
+    { id: accountId, email },
+    { first: false, googleEnded: false },
+  );
   const { sent } = await deliver();
   expect(sent).toHaveLength(1);
   expect(sent[0]!.to).toEqual({ address: email });

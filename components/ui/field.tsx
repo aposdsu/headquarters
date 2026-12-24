@@ -18,10 +18,12 @@ export const fieldClass = (error?: string) =>
   );
 
 /**
- * The label around a search field: its tap area is 44px, with the part past
- * the field's own edge putting the cursor in it. It stays under the field.
+ * For a `label` around a text field with no label above it to tap, such as one
+ * in a row: its tap area is 44px, and the part past the field's own edge puts
+ * the cursor in it. It stays under the field, so a tap in the text still puts
+ * the cursor there. The field keeps its own `aria-label`.
  */
-export const searchLabel =
+export const fieldTap =
   "relative isolate block before:absolute before:inset-x-0 before:top-1/2 before:-z-1 before:h-full before:min-h-11 before:-translate-y-1/2 lg:before:hidden pointer-coarse:before:block";
 
 /** For a field-shaped button: a chosen value too long for one line wraps, and the field gets taller. */

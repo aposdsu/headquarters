@@ -10,7 +10,7 @@ import {
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { waitUntil } from "@vercel/functions";
-import { and, eq, like } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -49,7 +49,9 @@ import {
   TOKEN_URL,
 } from "./google/member-calendar.ts";
 import { ADDING_SCOPE, addingSwitchedOn } from "./google/member-copies.ts";
+import { googleConnected } from "./google/connected.ts";
 import {
+  endGoogleSignIn,
   googleSignInUser,
   SIGN_IN_PROVIDER,
   SIGN_IN_SCOPES,
@@ -63,7 +65,11 @@ import {
 } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { forgetSignedOutDevice } from "./notifications/devices.ts";
-import { recordSignIn, refuseForcedReset } from "./forced-reset.ts";
+import {
+  recordSignIn,
+  refuseForcedReset,
+  rememberPassword,
+} from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
 import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
 import {
@@ -136,22 +142,15 @@ export function authOptions(db: Database) {
       },
       // A new password signs out every device.
       revokeSessionsOnPasswordReset: true,
-      // A new password ends a reset an officer forced, a sign-in waiting for
-      // its code, and push on the devices it signed out.
+      // A new password ends a reset an officer forced, Google sign-in, and
+      // push on the devices it signed out.
       onPasswordReset: async ({ user }) => {
         await transactionThenDeliver(db, async (tx) => {
           await tx
             .update(accounts)
             .set({ passwordResetForcedAt: null })
             .where(eq(accounts.id, user.id));
-          await tx
-            .delete(verifications)
-            .where(
-              and(
-                eq(verifications.value, user.id),
-                like(verifications.identifier, "2fa-%"),
-              ),
-            );
+          await endGoogleSignIn(tx, user.id);
           await endSessions(tx, user.id);
           await forgetWrongPasswords(tx, user.email);
           await forgetCodesForNewPassword(tx, user.id);
@@ -231,6 +230,7 @@ export function authOptions(db: Database) {
             await tellOfNewPassword(db, account, ctx);
             return { data: { ...account, idToken: null } };
           },
+          after: (account) => googleConnected(db, account),
         },
         update: {
           before: async (account, ctx) => {
@@ -248,6 +248,7 @@ export function authOptions(db: Database) {
         await rememberWhatStarted(ctx);
         await systemAdminRules(db, ctx);
         await refuseForcedReset(db, ctx);
+        await rememberPassword(db, ctx);
         await twoStepRules(db, ctx);
         await forgetSignedOutDevice(db, ctx);
         await rememberWhoResets(ctx);
@@ -348,7 +349,12 @@ type HookContext = Parameters<typeof systemAdminRules>[1];
 async function rememberWhatStarted(ctx: HookContext) {
   if (ctx.path !== "/sign-in/social" && ctx.path !== "/link-social") return;
   const { provider } = (ctx.body ?? {}) as { provider?: unknown };
-  await addOAuthServerContext({ startedFor: provider });
+  const session =
+    ctx.path === "/link-social" ? await getSessionFromCtx(ctx) : null;
+  await addOAuthServerContext({
+    startedFor: provider,
+    sessionId: session?.session.id,
+  });
 }
 
 /** What was started, if it was `provider`'s. */

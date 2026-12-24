@@ -72,9 +72,10 @@ describe("a chat", () => {
   });
 });
 
-it("loads a chat again when its member is back in it", async () => {
-  const sent: string[] = [];
-  const { service, model } = await begin((connection) => ({
+/** The same connection, noting what's sent. Its state is read, not copied. */
+const noting =
+  (sent: string[]) =>
+  (connection: Connection): Connection => ({
     onEvent: connection.onEvent,
     onState: connection.onState,
     retry: connection.retry,
@@ -86,7 +87,11 @@ it("loads a chat again when its member is back in it", async () => {
       sent.push(command.type);
       return connection.send(command);
     },
-  }));
+  });
+
+it("loads a chat again when its member is back in it", async () => {
+  const sent: string[] = [];
+  const { service, model } = await begin(noting(sent));
   model.open(CHATS.carpool);
   await settle();
   const chat = model.state.chats[CHATS.carpool]!;
@@ -102,6 +107,86 @@ it("loads a chat again when its member is back in it", async () => {
   });
   await settle();
   expect(sent).toEqual(["open", "list"]);
+});
+
+it("asks for the open chat and the list again when who's blocked changes", async () => {
+  const sent: string[] = [];
+  const { service, model } = await begin(noting(sent));
+  model.open(CHATS.beach);
+  await settle();
+  const you = model.state.you!;
+  sent.length = 0;
+  service.tell(MEMBERS.maya, { type: "you", you: { ...you, maySend: false } });
+  await settle();
+  expect(sent).toEqual([]);
+  const blocked = [MEMBERS.noah];
+  service.tell(MEMBERS.maya, { type: "you", you: { ...you, blocked } });
+  await settle();
+  expect(sent).toEqual(["open", "list"]);
+});
+
+describe("the count on the menu", () => {
+  it("is of chats, and follows what's written and read", async () => {
+    const { service, model } = await begin();
+    const before = model.state.unread!;
+    model.open(CHATS.beach);
+    await settle();
+    const last = model.state.rooms[CHATS.beach]!.items.at(-1)!;
+    model.read(CHATS.beach, last.id);
+    await settle();
+    expect(model.state.unread).toBe(before - 1);
+    for (const text of ["One", "Two"])
+      service.write({ chatId: CHATS.beach, from: MEMBERS.noah, text });
+    await settle();
+    expect(model.state.unread).toBe(before);
+  });
+
+  it("leaves out muted and archived chats", async () => {
+    const { service, model } = await begin();
+    const before = model.state.unread!;
+    const chat = model.state.chats[CHATS.beach]!;
+    service.tell(MEMBERS.maya, {
+      type: "changed",
+      chatId: CHATS.beach,
+      messages: [],
+      chat: { ...chat, you: { ...chat.you, mutedUntil: "for-good" } },
+      people: null,
+    });
+    await settle();
+    expect(model.state.unread).toBe(before - 1);
+  });
+});
+
+it("brings back what was typed, and sends what was waiting once", async () => {
+  const service = createStandIn();
+  const model = createModel();
+  const kept: unknown[] = [];
+  const id = crypto.randomUUID();
+  model.keepTyped({
+    read: () => ({
+      drafts: { [CHATS.formal]: "Half a thought" },
+      unsent: [
+        {
+          id,
+          chatId: CHATS.jordan,
+          text: "From before",
+          extras: {},
+          at: Date.now(),
+          state: "waiting",
+        },
+      ],
+    }),
+    keep: (typed) => kept.push(typed),
+  });
+  model.start(service.connect(MEMBERS.maya));
+  model.open(CHATS.jordan);
+  await settle();
+  expect(model.state.drafts[CHATS.formal]).toBe("Half a thought");
+  expect(texts(model, CHATS.jordan).at(-1)).toBe("From before");
+  expect(kept.at(-1)).toEqual({
+    drafts: { [CHATS.formal]: "Half a thought" },
+    unsent: [],
+  });
 });
 
 describe("sending", () => {

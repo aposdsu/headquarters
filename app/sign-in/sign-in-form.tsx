@@ -5,6 +5,7 @@ import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
+import { KeptFormsExpiry } from "@/components/signed-out/kept-forms-expiry";
 import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -28,9 +29,6 @@ import { GoogleSignInButton } from "./google-button";
 // the same message.
 
 const WRONG = "Incorrect email or password.";
-// Placeholder copy, not yet worded by the designer.
-const GOOGLE_REFUSED =
-  "Couldn't sign in with Google. Use your email and password, or connect Google from Settings first.";
 
 export function SignInForm() {
   const router = useRouter();
@@ -122,9 +120,18 @@ export function SignInForm() {
 
   return (
     <>
+      <KeptFormsExpiry signedOut />
       {(failed ?? googleRefused) ? (
         <Flash variant="danger" className="mt-4">
-          {failed ?? GOOGLE_REFUSED}
+          {failed ?? (
+            <>
+              <p>Couldn&apos;t sign in with Google.</p>
+              <p>
+                Use your email and password, then connect Google in Settings. If
+                you don&apos;t have a password, Forgot password sets one.
+              </p>
+            </>
+          )}
         </Flash>
       ) : (
         query?.get("password") === "set" && (

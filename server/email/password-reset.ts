@@ -10,6 +10,7 @@ import {
   auditLog,
   members,
   outbox,
+  signInMethods,
   verifications,
 } from "../db/schema.ts";
 import { queueSideEffect, type Handler } from "../jobs/outbox.ts";
@@ -58,12 +59,14 @@ const Payload = z.object({
   // The officer who reset it, in place of a link: that one is made when the
   // email goes. Gone once it's sent.
   byMemberId: z.uuid().optional(),
+  // The officer's reset disconnected Google sign-in.
+  googleEnded: z.boolean().optional(),
 });
 
 /** Queues the email after an officer's reset. */
 export async function queueOfficerResetEmail(
   tx: Database,
-  reset: { accountId: string; byMemberId: string },
+  reset: { accountId: string; byMemberId: string; googleEnded: boolean },
 ) {
   const requestId = crypto.randomUUID();
   await queueSideEffect(tx, {
@@ -148,26 +151,59 @@ export const resetEmail = (input: ResetEmail): Email =>
   });
 
 /** The one after an officer's reset, when the old password has stopped working. */
-export const officerResetEmail = (
-  input: ResetEmail & { officer: string | null },
-): Email =>
-  emailWith(input, {
-    subject: `Your ${input.app} password was reset`,
-    what: `${input.officer ?? "An officer"} reset your ${input.app} password, so your old one no longer works. Set a new one here:`,
-    after: `It works for ${OFFICER_LINK_HOURS} hours.`,
+export function officerResetEmail(
+  input: ResetEmail & {
+    officer: string | null;
+    /** They have a password: false for someone who signed in with Google only. */
+    hadPassword: boolean;
+    googleEnded: boolean;
+  },
+): Email {
+  const { app, hadPassword, googleEnded } = input;
+  const officer = input.officer ?? "An officer";
+  const works = `It works for ${OFFICER_LINK_HOURS} hours.`;
+  if (!hadPassword) {
+    return emailWith(input, {
+      subject: `Set a password for ${app}`,
+      what: `${officer} reset how you sign in to ${app}. Google sign-in was disconnected, so set a password to sign in with:`,
+      label: "Set a password",
+      after: `${works} You can connect Google again afterwards, in Settings, under Account.`,
+    });
+  }
+  return emailWith(input, {
+    subject: `Your ${app} password was reset`,
+    what: `${officer} reset your ${app} password, so your old one no longer works. Set a new one here:`,
+    after: works,
+    last: googleEnded
+      ? "Google sign-in was disconnected too. You can connect it again afterwards, in Settings, under Account."
+      : undefined,
   });
+}
 
 function emailWith(
   { app, firstName, address, url }: ResetEmail,
-  { subject, what, after }: { subject: string; what: string; after: string },
+  {
+    subject,
+    what,
+    label = "Set a new password",
+    after,
+    last,
+  }: {
+    subject: string;
+    what: string;
+    label?: string;
+    after: string;
+    last?: string;
+  },
 ): Email {
   const greeting = firstName ? `Hi ${firstName},` : "Hi,";
+  const ending = last ? [after, last] : [after];
   return {
     kind: RESET_EMAIL_KIND,
     to: { address },
     subject,
-    text: `${greeting}\n\n${what}\n${url}\n\n${after}\n`,
-    html: [greeting, what, link(url, "Set a new password"), after]
+    text: `${greeting}\n\n${what}\n${url}\n\n${ending.join("\n\n")}\n`,
+    html: [greeting, what, link(url, label), ...ending]
       .map((p, i) => `<p>${i === 2 ? p : escapeHtml(p)}</p>`)
       .join("\n"),
     footer: `This email is about your ${app} account, so it always comes.`,
@@ -178,7 +214,8 @@ export function sendPasswordResetEmail(
   send: typeof sendEmails = sendEmails,
 ): Handler {
   return async ({ payload, db }) => {
-    const { requestId, accountId, url, byMemberId } = Payload.parse(payload);
+    const { requestId, accountId, url, byMemberId, googleEnded } =
+      Payload.parse(payload);
     if (!url && !byMemberId) return;
     const key = resetEmailKey(requestId);
     // Where it goes is read, and an officer's link made, in one step, so a new
@@ -213,7 +250,13 @@ export function sendPasswordResetEmail(
           byMemberId,
           memberId: member.id,
         });
-        email = officerResetEmail({ ...to, officer, url: made });
+        email = officerResetEmail({
+          ...to,
+          officer,
+          url: made,
+          hadPassword: await hasPassword(db, accountId),
+          googleEnded: googleEnded ?? false,
+        });
       } else if (url && !(await isTooLate(db, key, RESET_LINK_MINUTES))) {
         email = resetEmail({ ...to, url });
       }
@@ -221,6 +264,17 @@ export function sendPasswordResetEmail(
     }
     await forgetLink(db, key, { requestId, accountId });
   };
+}
+
+async function hasPassword(db: Database, accountId: string) {
+  const passwords = await db.$count(
+    signInMethods,
+    and(
+      eq(signInMethods.userId, accountId),
+      eq(signInMethods.providerId, "credential"),
+    ),
+  );
+  return passwords > 0;
 }
 
 /** The token stays only in Better Auth's verification table once sent. */

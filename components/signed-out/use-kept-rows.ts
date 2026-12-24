@@ -1,8 +1,13 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import { mergeRows, type KeptRows } from "@/lib/kept-rows";
-import { samePlain } from "@/lib/plain-text";
+import {
+  baseNow,
+  mergeRows,
+  savedHere,
+  type KeptRows,
+  type RowsBase,
+} from "@/lib/kept-rows";
 import { scopeOf, setStart } from "./fields";
 import { useKeptControl } from "./use-kept-control";
 
@@ -31,16 +36,16 @@ export function useKeptRows<T extends { key: string; id?: string }>(
   },
 ) {
   // The saved rows these were changed from: the ones it opened with, then the
-  // ones this form saved itself. Not someone else's under what's changed here,
-  // or a row they added would look like one taken off.
-  const [from, setFrom] = useState(saved);
-  // With nothing of theirs in the list, it starts from what's saved now.
-  if (!samePlain(from, saved) && samePlain(rows, saved)) setFrom(saved);
+  // ones this form saved itself, or what's saved now once the list shows that.
+  const [base, setBase] = useState<RowsBase<T>>({ from: saved, behind: null });
+  const now = baseNow(base, rows, saved);
+  if (now !== base) setBase(now);
+  const { from } = now;
   useKeptControl(ref, {
     label,
     get: (): KeptRows<T> => ({ rows, saved: from }),
     set: (kept) => onRestore(mergeRows(kept as KeptRows<T>, from, nameOf)),
-    onSaved: (sent) => setFrom((sent as KeptRows<T>).rows),
+    onSaved: (sent) => setBase(savedHere((sent as KeptRows<T>).rows, saved)),
   });
   const [opened] = useState(from);
   useEffect(() => {

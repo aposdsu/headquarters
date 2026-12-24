@@ -12,8 +12,8 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
-import { TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
+import { useTwoPanes } from "../../_shell/side-column-room";
 import builtParts from "./_parts/index.generated";
 import { AboutChat } from "./about";
 import { Chat } from "./chat";
@@ -52,6 +52,8 @@ export function MessagesPage({
   const [people, setPeople] = useState<ReadonlyMap<string, Person> | null>(
     null,
   );
+  /** How their being signed in ended while the page was open. */
+  const [ended, setEnded] = useState<"signed-out" | "gone" | null>(null);
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [extra, setExtra] = useState<PartSheet | null>(null);
   /** What New message starts out looking for. */
@@ -73,7 +75,17 @@ export function MessagesPage({
       .then((found) => {
         if (!here) return;
         setService(found);
-        model.start(found?.connect() ?? null, found?.me);
+        if (found?.typed) model.keepTyped(found.typed);
+        const connection = found?.connect({
+          signedOut: () => setEnded("signed-out"),
+          gone(why) {
+            setEnded("gone");
+            // Signing out leads to the sign-in screen by itself. Whoever signed
+            // in instead gets Messages made for them.
+            if (why === "someone-else") window.location.reload();
+          },
+        });
+        model.start(connection ?? null, found?.me);
         void readPeople(found);
       });
     const stops = parts.flatMap((part) => part.start?.(model) ?? []);
@@ -132,7 +144,11 @@ export function MessagesPage({
         : "Former member";
     },
     says,
+    signedOut: ended === "signed-out",
   };
+  // The app is on its way to the sign-in screen. Until it's there, nobody else
+  // at this computer sees any of it.
+  if (ended === "gone") return null;
 
   return (
     <MessagesProvider value={messages}>
@@ -180,23 +196,23 @@ function StartWith() {
 }
 
 const pane =
-  "flex min-h-0 min-w-0 flex-col bg-canvas md:border-l md:border-border-default";
+  "flex min-h-0 min-w-0 flex-col bg-canvas two-panes:border-l two-panes:border-border-default";
 // On a phone a pane covers the screen, HQ's own bars included, and slides. A
 // finger going sideways over it is ours (use-drag.ts); up, down and pinching
 // stay the browser's.
 const slides =
-  "max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:z-40 max-md:h-dvh max-md:touch-pan-y max-md:touch-pinch-zoom max-md:ease-[cubic-bezier(0.32,0.72,0,1)] max-md:motion-safe:duration-300";
+  "one-pane:fixed one-pane:inset-x-0 one-pane:top-0 one-pane:z-40 one-pane:h-dvh one-pane:touch-pan-y one-pane:touch-pinch-zoom one-pane:ease-[cubic-bezier(0.32,0.72,0,1)] one-pane:motion-safe:duration-300";
 // A pane coming in shows at once, or nothing in it could take focus yet. One
 // going away hides only after it has slid.
-const showing = "max-md:motion-safe:transition-transform";
+const showing = "one-pane:motion-safe:transition-transform";
 const hiding =
-  "max-md:invisible max-md:motion-safe:transition-[transform,translate,visibility]";
-const away = cn(hiding, "max-md:translate-x-full");
+  "one-pane:invisible one-pane:motion-safe:transition-[transform,translate,visibility]";
+const away = cn(hiding, "one-pane:translate-x-full");
 
 function Panes() {
   const { nav } = useMessages();
   const { chatId, about } = nav.view;
-  const wide = useMedia(TABLET_UP);
+  const wide = useTwoPanes();
   const chatPane = useRef<HTMLElement>(null);
   const aboutPane = useRef<HTMLElement>(null);
   const [times, setTimes] = useState(false);
@@ -255,17 +271,17 @@ function Panes() {
       className={cn(
         // Edge to edge, past the shell's own padding. Without JavaScript nothing
         // in it would ever load.
-        "-mx-4 md:-mx-6 md:-mb-6 md:grid md:h-[calc(100dvh-var(--app-bar))] md:grid-cols-[min(17.5rem,37vw)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden lg:-mx-4 lg:-mb-4 lg:grid-cols-[min(20rem,28vw)_minmax(0,1fr)] noscript:hidden",
-        about && "min-[83.1875rem]:grid-cols-[20rem_minmax(0,1fr)_20rem]",
+        "-mx-4 [--panes:min(17.5rem,37vw)_minmax(0,1fr)] md:-mx-6 md:-mb-6 lg:-mx-4 lg:-mb-4 lg:[--panes:min(20rem,28vw)_minmax(0,1fr)] noscript:hidden! two-panes:grid two-panes:h-[calc(100dvh-var(--app-bar))] two-panes:grid-cols-(--panes) two-panes:grid-rows-[minmax(0,1fr)] two-panes:overflow-hidden",
+        about && "min-[83.1875rem]:[--panes:20rem_minmax(0,1fr)_20rem]",
       )}
     >
       <ChatList
         className={cn(
-          "max-md:motion-safe:transition-[visibility] max-md:motion-safe:duration-0",
+          "one-pane:motion-safe:transition-[visibility] one-pane:motion-safe:duration-0",
           // Hidden only once the chat has slid over it.
           chatId &&
             !chatSwiping &&
-            "max-md:invisible max-md:motion-safe:delay-300",
+            "one-pane:invisible one-pane:motion-safe:delay-300",
         )}
       />
       <section
@@ -277,9 +293,9 @@ function Panes() {
           !chatId
             ? away
             : about && !aboutSwiping
-              ? cn(hiding, "max-md:motion-safe:delay-300")
+              ? cn(hiding, "one-pane:motion-safe:delay-300")
               : showing,
-          about && "md:max-[83.1875rem]:hidden",
+          about && "two-panes:max-[83.1875rem]:hidden",
         )}
       >
         {shown ? (
@@ -296,7 +312,11 @@ function Panes() {
       <section
         ref={aboutPane}
         aria-label="About this chat"
-        className={cn(pane, slides, about ? showing : cn(away, "md:hidden"))}
+        className={cn(
+          pane,
+          slides,
+          about ? showing : cn(away, "two-panes:hidden"),
+        )}
       >
         {shown && <AboutChat key={shown} chatId={shown} open={about} />}
       </section>

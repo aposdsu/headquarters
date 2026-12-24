@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { sql } from "drizzle-orm";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { expect } from "../support/test";
+import { test } from "./sending-account-helpers";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -17,12 +18,13 @@ import { grantRoster, makeMember, tag } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Forcing a member's password reset, screens: the "…" menu on a member's
-// profile, the confirmation dialog and its toast, a member who only signs in
-// with Google, and what the member sees when they sign in with the old
-// password, and the page the link opens. The action's rules (who may, the audit
-// entry, the email, the sessions) are in force-password-reset.test.ts; what's
-// said while HQ can or can't send email is in force-password-reset.alone.spec.ts;
-// the switched-off server is in force-password-reset.switches-off.spec.ts.
+// profile, the confirmation dialog and its toast (with a password, with Google
+// too, and with Google only), what the member sees when they sign in with the
+// old password, and the page the link opens. The action's rules (who may, the
+// audit entry, the email, the sessions) are in force-password-reset.test.ts;
+// what's said while HQ can or can't send email is in
+// force-password-reset.alone.spec.ts; the switched-off server is in
+// force-password-reset.switches-off.spec.ts.
 //
 // SHARED STATE: every spec runs in parallel against one seeded database, so
 // each test makes its own officer and member and looks only at them.
@@ -34,6 +36,7 @@ import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // heading "Set a new password".
 
 needsDatabase();
+test.use({ everyTestNeedsEmail: true });
 
 const PASSWORD = "a-long-made-up-password-for-tests";
 const NEW_PASSWORD = "another-long-made-up-password";
@@ -69,13 +72,21 @@ async function makeWithPassword(lastName: string) {
   return { id: m!.id, accountId, email, lastName, name: `Pat ${lastName}` };
 }
 
-/** A member whose only sign-in is Google: an account with no password. */
-async function makeGoogleOnly(lastName: string) {
-  const email = `google-${randomUUID().slice(0, 8)}@example.test`;
-  const accountId = `user-google-${randomUUID().slice(0, 8)}`;
+/** A member whose account has no password and no Google. */
+async function makeWithNothing(lastName: string) {
+  const email = `none-${randomUUID().slice(0, 8)}@example.test`;
+  const accountId = `user-none-${randomUUID().slice(0, 8)}`;
   await getDb()
     .insert(accounts)
     .values({ id: accountId, name: `Pat ${lastName}`, email });
+  const [m] = await getDb()
+    .insert(members)
+    .values({ firstName: "Pat", lastName, email, accountId })
+    .returning({ id: members.id });
+  return { id: m!.id, accountId, email, lastName, name: `Pat ${lastName}` };
+}
+
+async function addGoogle(accountId: string) {
   await getDb()
     .insert(signInMethods)
     .values({
@@ -86,12 +97,21 @@ async function makeGoogleOnly(lastName: string) {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-  const [m] = await getDb()
-    .insert(members)
-    .values({ firstName: "Pat", lastName, email, accountId })
-    .returning({ id: members.id });
-  return { id: m!.id, accountId, email, lastName, name: `Pat ${lastName}` };
 }
+
+/** A member whose only sign-in is Google: an account with no password. */
+async function makeGoogleOnly(lastName: string) {
+  const member = await makeWithNothing(lastName);
+  await addGoogle(member.accountId);
+  return member;
+}
+
+const googleCount = async (accountId: string) =>
+  (
+    await getDb().execute(
+      sql`select count(*)::int as n from ${signInMethods} where ${signInMethods.userId} = ${accountId} and ${signInMethods.providerId} = 'google'`,
+    )
+  ).rows[0]!.n as number;
 
 const profile = (id: string) => `/members/${id}`;
 const moreActions = (page: Page) =>
@@ -127,9 +147,9 @@ const resetRows = async (accountId: string) =>
  * The toast once it's done. Which of the three it is depends on whether HQ can
  * send email, which other specs change as they run.
  */
-const done = (name: string) =>
+const done = (name: string, what: "Password" | "Sign-in" = "Password") =>
   new RegExp(
-    `^Password reset\\. (${name} was emailed a link|HQ will try to send ${name} a link|${name} can't sign in until HQ can send email again)\\.$`,
+    `^${what} reset\\. (${name} was emailed a link|HQ will try to send ${name} a link|${name} can't sign in until HQ can send email again)\\.$`,
   );
 
 /** Better Auth's link in the newest queued reset email for this account. */
@@ -181,6 +201,10 @@ test("Confirm an officer with the permission forces a reset from the More action
   await expect(
     dialog.getByRole("heading", { name: `Reset Pat Okafor${t}'s password?` }),
   ).toBeVisible();
+  await expect(dialog).toContainText(
+    "They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.",
+  );
+  await expect(dialog).not.toContainText("Google");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
   await shot(page, testInfo, "force-reset-dialog");
 
@@ -337,22 +361,69 @@ test("Confirm a member without the permission sees no More actions menu and no F
   }
 });
 
-test("Confirm a member who only signs in with Google has Force password reset disabled with Signs in with Google only", async ({
+const RESETS = [
+  {
+    who: "who has Google connected too",
+    make: async (lastName: string) => {
+      const member = await makeWithPassword(lastName);
+      await addGoogle(member.accountId);
+      return member;
+    },
+    title: (name: string) => `Reset ${name}'s password?`,
+    words:
+      "They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working. Google sign-in is disconnected too. They can connect it again afterwards, in Settings.",
+    press: "Reset password",
+    what: "Password" as const,
+  },
+  {
+    who: "who signs in with Google only",
+    make: makeGoogleOnly,
+    title: (name: string) => `Reset how ${name} signs in?`,
+    words:
+      "They're signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.",
+    press: "Reset sign-in",
+    what: "Sign-in" as const,
+  },
+];
+
+for (const { who, make, title, words, press, what } of RESETS) {
+  test(`Confirm resetting someone ${who} says Google is disconnected, and disconnects it`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const t = tag();
+    const officer = await makeForcer(t, true);
+    const target = await make(`Goog${t}`);
+    await signIn(context, officer.email);
+    await page.goto(profile(target.id));
+    const dialog = await openForceDialog(page);
+    await expect(
+      dialog.getByRole("heading", { name: title(target.name) }),
+    ).toBeVisible();
+    await expect(dialog).toContainText(words);
+    await shot(page, testInfo, `force-reset-google-${what}`);
+
+    await click(dialog.getByRole("button", { name: press }));
+    await expect(page.getByText(done(target.name, what))).toBeVisible();
+    await expect(dialog).toBeHidden();
+    expect(await googleCount(target.accountId)).toBe(0);
+  });
+}
+
+test("Confirm a member with neither a password nor Google has Force password reset disabled with Hasn't set a password yet", async ({
   context,
   page,
 }, testInfo) => {
   const t = tag();
   const officer = await makeForcer(t, true);
-  const target = await makeGoogleOnly(`Goog${t}`);
+  const target = await makeWithNothing(`Bare${t}`);
   await signIn(context, officer.email);
   await page.goto(profile(target.id));
   await click(moreActions(page));
   const item = forceItem(page);
-  await expect(item).toBeVisible();
   await expect(item).toBeDisabled();
-  await expect(page.getByText("Signs in with Google only")).toBeVisible();
-  await shot(page, testInfo, "force-reset-google-only");
-  expect(await resetRows(target.accountId)).toHaveLength(0);
+  await expect(item).toContainText("Hasn't set a password yet");
+  await shot(page, testInfo, "force-reset-nothing-set");
 });
 
 test("Confirm a disabled menu item's icon and label are faded and don't highlight on hover, while the reason under it stays at full strength", async ({
@@ -361,7 +432,7 @@ test("Confirm a disabled menu item's icon and label are faded and don't highligh
 }) => {
   const t = tag();
   const officer = await makeForcer(t, true);
-  const target = await makeGoogleOnly(`Fade${t}`);
+  const target = await makeWithNothing(`Fade${t}`);
   await signIn(context, officer.email);
   await page.goto(profile(target.id));
   await click(moreActions(page));
@@ -379,7 +450,7 @@ test("Confirm a disabled menu item's icon and label are faded and don't highligh
     });
   const label = item.getByText("Force password reset…", { exact: true });
   const icon = item.locator("svg").first();
-  const reason = item.getByText("Signs in with Google only", { exact: true });
+  const reason = item.getByText("Hasn't set a password yet", { exact: true });
   await expect.poll(() => strength(label)).toBeCloseTo(0.5);
   await expect.poll(() => strength(icon)).toBeCloseTo(0.5);
   await expect.poll(() => strength(reason)).toBeCloseTo(1);
@@ -407,7 +478,7 @@ test("Confirm a member who has never signed in has Force password reset disabled
   await expect(item).toBeVisible();
   await expect(item).toBeDisabled();
   await expect(item).toContainText("Hasn't signed in yet");
-  await expect(page.getByText("Signs in with Google only")).toHaveCount(0);
+  await expect(item).not.toContainText("Hasn't set a password yet");
   await shot(page, testInfo, "force-reset-never-signed-in");
 });
 

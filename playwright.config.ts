@@ -21,6 +21,11 @@ import {
   offURL,
   r2URL,
 } from "./tests/support/ports";
+import {
+  MESSAGES_PORT,
+  MESSAGES_SECRET,
+  messagesURL,
+} from "./tests/support/messages-service";
 
 // The end-to-end suite: every acceptance test in tests/acceptance/, run against
 // the production build at phone width and at desktop width, so layout bugs show
@@ -42,6 +47,11 @@ import {
 //   (tests/acceptance/fake-link-server.ts): with APP_TEST_PAGES=1 the app
 //   connects every host ending in .test to LINK_TEST_ADDRESS.
 //
+// - the messages service on MESSAGES_PORT, run by wrangler with no Cloudflare
+//   account, only with E2E_MESSAGES=1: starting it is slow, and only the
+//   messages-live specs need it. Without it those specs are left out and
+//   Messages shows made-up chats.
+//
 // Two settings for a run with the switches set as they'll be at launch, both
 // worked out by scripts/launch-switches.ts:
 // - E2E_SWITCHES: the main app's APP_SWITCHES, such as "on except store";
@@ -49,6 +59,7 @@ import {
 requireLocalDatabase();
 
 const ci = Boolean(process.env.CI);
+const withMessages = process.env.E2E_MESSAGES === "1";
 const ignored = (process.env.E2E_IGNORE ?? "")
   .split(",")
   .filter(Boolean)
@@ -108,6 +119,9 @@ const SERVER_ENV = {
   // A pair made for this run, so Notification settings offers push.
   VAPID_PUBLIC_KEY: vapid.publicKey,
   VAPID_PRIVATE_KEY: vapid.privateKey,
+  // Empty when it isn't running, or Next would take .env.local's.
+  MESSAGES_URL: withMessages ? messagesURL : "",
+  MESSAGES_SECRET: withMessages ? MESSAGES_SECRET : "",
 };
 // Set here so the web server and the test workers both inherit them.
 Object.assign(process.env, E2E_ENV);
@@ -118,7 +132,14 @@ Object.assign(process.env, E2E_ENV);
 // so no test sees another's change. CI splits each of their projects over two
 // runners, each with its own database.
 const ALONE = /\.alone(\.switches-off)?\.spec\.ts$/;
-const NOT_BESIDE_OTHERS = ignored.length > 0 ? [ALONE, ...ignored] : ALONE;
+// Left out where the messages service isn't running.
+const LIVE = /(^|[\\/])messages-live[^\\/]*\.spec\.ts$/;
+const besideOthers = withMessages
+  ? ALONE
+  : new RegExp(`${ALONE.source}|${LIVE.source}`);
+const NOT_BESIDE_OTHERS =
+  ignored.length > 0 ? [besideOthers, ...ignored] : besideOthers;
+const NOT_ALONE = withMessages ? ignored : [LIVE, ...ignored];
 
 // Phones are designed at 390px wide.
 const phone = {
@@ -165,7 +186,7 @@ export default defineConfig({
     {
       name: "phone-alone",
       testMatch: ALONE,
-      testIgnore: ignored,
+      testIgnore: NOT_ALONE,
       workers: 1,
       dependencies: ["phone", "desktop"],
       use: phone,
@@ -173,7 +194,7 @@ export default defineConfig({
     {
       name: "desktop-alone",
       testMatch: ALONE,
-      testIgnore: ignored,
+      testIgnore: NOT_ALONE,
       workers: 1,
       dependencies: ["phone", "desktop", "phone-alone"],
       use: desktop,
@@ -215,6 +236,15 @@ export default defineConfig({
       env: { PORT: String(LINK_PORT) },
       reuseExistingServer: !ci,
     },
+    ...(withMessages
+      ? [
+          {
+            command: `pnpm --dir workers/messages run dev --port ${MESSAGES_PORT} --inspector-port 0`,
+            url: `${messagesURL}/v1/status`,
+            reuseExistingServer: false,
+          },
+        ]
+      : []),
     {
       // CI runs the build command before e2e, so it only starts the server.
       command: ci
@@ -224,7 +254,10 @@ export default defineConfig({
       env: { ...E2E_ENV, ...SERVER_ENV },
       // Never one already running: there's no telling which database it's on.
       reuseExistingServer: false,
-      timeout: 240_000,
+      // Locally the command builds first, which can take longer than CI's start
+      // on a busy computer. Timing out there leaves the server running and the
+      // run never ends.
+      timeout: ci ? 240_000 : 900_000,
     },
     {
       command: `pnpm start --port ${OFF_PORT}`,

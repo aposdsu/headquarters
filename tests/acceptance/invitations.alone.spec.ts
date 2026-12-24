@@ -6,9 +6,9 @@ import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { clearHeldInvitations } from "./google-connection-helpers";
 import {
   chooseType,
-  connectSending,
   holdFor,
   invitationRow,
   invitationRows,
@@ -21,6 +21,7 @@ import {
   showOnly,
   tag,
 } from "./invitations-helpers";
+import { connectSending } from "./sending-account-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
@@ -40,7 +41,9 @@ test.beforeEach(async () => {
 });
 
 test.afterEach(async () => {
-  if (process.env.DATABASE_URL) await emailWorks();
+  if (!process.env.DATABASE_URL) return;
+  await clearHeldInvitations();
+  await emailWorks();
 });
 
 /** The sending account connected, with nothing noted against it. */
@@ -137,10 +140,14 @@ test("Confirm while some are going out, their count sits between No email and Wa
   await signIn(context, officer.email);
   await openInvitations(page);
 
-  const options = await page
-    .getByRole("combobox", { name: /^Show/ })
-    .locator("option")
-    .allInnerTexts();
+  const show = page.getByRole("combobox", { name: /^Show/ });
+  // A list that isn't the browser's own has its choices only while it's open.
+  const native = (await show.evaluate((el) => el.tagName)) === "SELECT";
+  if (!native) await click(show);
+  const choices = native ? show.locator("option") : page.getByRole("option");
+  await expect(choices.filter({ hasText: /^Going out/ })).toHaveCount(1);
+  const options = (await choices.allInnerTexts()).map((o) => o.trim());
+  if (!native) await page.keyboard.press("Escape");
   const at = (start: string) => options.findIndex((o) => o.startsWith(start));
   expect(options[at("Going out")]).toBe("Going out (2)");
   expect(at("Going out")).toBe(at("No email") + 1);

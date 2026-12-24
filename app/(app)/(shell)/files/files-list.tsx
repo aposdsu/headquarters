@@ -1,6 +1,6 @@
 "use client";
 
-import { Folder, LayoutGrid, List, Search } from "lucide-react";
+import { Folder, LayoutGrid, List } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -14,9 +14,9 @@ import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
 import { Button } from "@/components/ui/button";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { useLeaving } from "@/lib/use-leaving";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
-import { searchLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import {
   PAGE_SIZES,
@@ -356,21 +356,12 @@ export function FilesList({
       onSubmit={(e) => e.preventDefault()}
       className="min-w-32 flex-1"
     >
-      <label className={searchLabel}>
-        <span className="sr-only">Search files</span>
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          ref={searchField}
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search files"
-          className="h-9 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5"
-        />
-      </label>
+      <SearchField
+        label="Search files"
+        ref={searchField}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
     </form>
   );
 

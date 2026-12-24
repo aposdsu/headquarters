@@ -1,6 +1,12 @@
 import type { Database } from "./db/index.ts";
 import { loadGoogleStatus } from "./google/status.ts";
-import { googleWarning, type GoogleWarning } from "./google/warning.ts";
+import {
+  cannotWork,
+  googleWarning,
+  notSetUp,
+  type GoogleWarning,
+} from "./google/warning.ts";
+import { invitationsDue } from "./invitations.ts";
 import {
   loadPushStatus,
   type PushStatus,
@@ -45,7 +51,14 @@ export async function adminsWarning(
   db: Database,
   { push, env = process.env }: { push: boolean; env?: Env },
 ): Promise<GoogleWarning | null> {
-  const google = googleWarning(await loadGoogleStatus(db, env));
+  const status = await loadGoogleStatus(db, env);
+  const google = googleWarning(
+    status,
+    // Asked only when they couldn't go out as things are.
+    cannotWork(status.sending) || notSetUp(status.sending)
+      ? await invitationsDue(db)
+      : null,
+  );
   if (google) return google;
   if ((await stopsOf(db, ["jobs"])).length > 0) return JOBS_WARNING;
   return push ? pushWarning(await loadPushStatus(db, env)) : null;

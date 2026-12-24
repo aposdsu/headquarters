@@ -96,7 +96,7 @@ export const addPeople = defineAction({
       (id) => !here.includes(id),
     );
     if (adding.length === 0) return;
-    await everyoneCanGetMessages(tx, adding, "group");
+    await everyoneCanGetMessages(tx, actor.memberId, adding, "group");
     refuseFullGroup(here.length + adding.length, await groupLimit(tx));
     const same = await findChat(tx, "group", [...here, ...adding]);
     if (same) {

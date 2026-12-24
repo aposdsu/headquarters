@@ -7,6 +7,7 @@ import {
   heldDay,
   invitationsWentOut,
   sentOrWaits,
+  updateSent,
 } from "@/app/(app)/(shell)/members/invitations-go-out.tsx";
 
 const pacific = {
@@ -91,4 +92,50 @@ it("says how many are still going out, and why, until none is", () => {
     "1 invitation hasn't gone out yet.",
     "HQ can't send email right now. The invitation goes out by itself once an admin fixes it. You don't need to resend it.",
   ]);
+});
+
+it("says after an update when its invitations and links go, if not now", () => {
+  const after = (
+    invitations: number,
+    linked: string[],
+    email: "works" | "paused" | "stopped",
+    held: typeof pacific | null = null,
+  ) => updateSent({ invitations, linked, held, email }, device);
+  const jordan = "Jordan Lee";
+  const changes = "Jordan Lee's sign-in email changes once Jordan opens";
+
+  expect(after(3, [jordan], "works")).toBe(
+    `Invitations go out over the next few minutes. ${changes} the link.`,
+  );
+  expect(after(3, [jordan], "paused")).toBe(
+    `Gmail isn't taking more email from HQ for now. HQ sends the invitations by itself, within a day or so. You don't need to resend any. ${changes} the link.`,
+  );
+  expect(after(1, [], "paused")).toBe(
+    "Gmail isn't taking more email from HQ for now. HQ sends the invitation by itself, within a day or so. You don't need to resend it.",
+  );
+  expect(after(3, [], "stopped")).toBe(
+    "HQ can't send email right now. The invitations go out by themselves once an admin fixes it. You don't need to resend any.",
+  );
+  expect(after(1, [], "stopped")).toBe(
+    "HQ can't send email right now. The invitation goes out by itself once an admin fixes it. You don't need to resend it.",
+  );
+  expect(after(0, [jordan], "stopped")).toBe(
+    `HQ can't send email right now, so the link to Jordan waits until an admin fixes it. ${changes} it.`,
+  );
+  expect(after(0, [jordan], "paused")).toBe(
+    `Gmail isn't taking more email from HQ for now, so the link to Jordan may take a day or so. ${changes} it.`,
+  );
+  expect(after(0, [jordan, "Sam Oh"], "stopped")).toBe(
+    "HQ can't send email right now, so the links wait until an admin fixes it. 2 sign-in emails change once those members open their links.",
+  );
+  expect(after(0, [jordan, "Sam Oh"], "paused")).toBe(
+    "Gmail isn't taking more email from HQ for now, so the links may take a day or so. 2 sign-in emails change once those members open their links.",
+  );
+  const usual =
+    "Invitations go out on January 1, 2027 at 12:00 AM, Pacific time (Los Angeles).";
+  expect(after(3, [], "stopped", pacific)).toBe(
+    `${usual} HQ can't send email yet, so an admin has to fix that first.`,
+  );
+  // A limit of Gmail's is over by then.
+  expect(after(3, [], "paused", pacific)).toBe(usual);
 });

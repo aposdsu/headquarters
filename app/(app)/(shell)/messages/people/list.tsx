@@ -3,11 +3,12 @@
 import { UserPlus } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { LIMITS, type ChatView, type PersonView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "../chat-photo";
 import { useMessages, useModel } from "../context";
-import { SearchField } from "../new-message";
+
 import { AddPeople } from "./add";
 import { PersonSheet, YouSheet } from "./person";
 
@@ -57,8 +58,10 @@ export function PeopleInChat({ chat }: { chat: ChatView }) {
         <div className="px-4 pt-2">
           <SearchField
             label="Search people"
+            className="mb-2"
+            autoComplete="off"
             value={typed}
-            onChange={(next) => {
+            onChange={({ target: { value: next } }) => {
               setTyped(next);
               setShown(AT_A_TIME);
             }}

@@ -4,9 +4,8 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 // Once any of a page has been sent, the server can't answer with a redirect.
-// Next.js then sends the reader on from inside the page, twice: its script
-// opens the new address, and a refresh tag loads it again a second later,
-// under whatever they've started doing.
+// Next.js then sends the reader on from inside the page, and the browser loads a
+// whole page a second time, under whatever they've started doing.
 
 /** The functions a page's file names at its top level, by name. */
 function namedFunctions(file: ts.SourceFile) {

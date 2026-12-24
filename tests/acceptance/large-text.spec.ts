@@ -2787,6 +2787,10 @@ test("Confirm a tablet's subscribed calendar shows each of its details at least 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("subscribed-calendars"),
+    "Subscribed calendars are switched off in this run.",
+  );
   skipOnPhone(page);
   const calendar = await seedSubscribed(await memberIdOf(SEEDED.admin));
   await signIn(context, SEEDED.admin);
@@ -3123,18 +3127,20 @@ test("Confirm on a tablet at 200% New account type fits the page, Add subscribed
     .toBe(true);
   await expectOnPage(page, "new account type");
 
-  await page.goto("/settings/chapter/calendars");
-  const add = main(page)
-    .getByRole("link", { name: "Add subscribed calendar" })
-    .filter({ visible: true });
-  await expect(add).toBeVisible();
-  await enlarge(page, "page");
-  await shot(page, testInfo, "large-calendars");
-  expect.soft(await cutShort(add), "Add subscribed calendar").toEqual([]);
-  expect
-    .soft(inside(await boxOf(add), sides), "the button is on the page")
-    .toBe(true);
-  await expectOnPage(page, "calendars");
+  if (switchOn("subscribed-calendars")) {
+    await page.goto("/settings/chapter/calendars");
+    const add = main(page)
+      .getByRole("link", { name: "Add subscribed calendar" })
+      .filter({ visible: true });
+    await expect(add).toBeVisible();
+    await enlarge(page, "page");
+    await shot(page, testInfo, "large-calendars");
+    expect.soft(await cutShort(add), "Add subscribed calendar").toEqual([]);
+    expect
+      .soft(inside(await boxOf(add), sides), "the button is on the page")
+      .toBe(true);
+    await expectOnPage(page, "calendars");
+  }
 
   await page.goto("/admin/audit");
   const table = main(page).getByRole("table");
