@@ -1,6 +1,7 @@
 // What searching a chat and paging through its links and photos cost, by the database's own
 // count: a day of reading is shared by the whole chapter.
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { evictDurableObject } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   EventOf,
   MessagesEvent,
@@ -8,6 +9,7 @@ import type {
 import { found, links, searching } from "../acceptance/finding.ts";
 import { begin, end, newChat, say, tick } from "../acceptance/helpers.ts";
 import {
+  chapter,
   connect,
   inObject,
   person,
@@ -83,14 +85,93 @@ it("shares the day's rows between searches that run at once", async () => {
   const { chatId, tab } = await bigChat(20_000);
   for (let i = 0; i < 12; i += 1) await found(tab, chatId, "zebrawood");
   // Room for three more.
-  const answers = (await Promise.all(
-    Array.from({ length: 10 }, () => tab.ask(searching(chatId, "zebrawood"))),
-  )) as MessagesEvent[];
+  const tabs = await Promise.all(
+    Array.from({ length: 10 }, () => connect(tab.who)),
+  );
+  const answers: MessagesEvent[] = await Promise.all(
+    tabs.map((one) => one.ask(searching(chatId, "zebrawood"))),
+  );
   const refused = answers.filter((one) => one.type === "refused");
   expect(refused.length).toBeGreaterThanOrEqual(7);
   for (const one of refused)
     expect(one).toMatchObject({ why: "search-day-limit" });
 }, 60_000);
+
+describe("A search that nobody waits for any more", () => {
+  /** The rows of someone's searches today that are saved, for when no tab is left to keep them. */
+  const saved = ({ memberId }: Person) =>
+    inObject(({ storage: { sql } }) => {
+      const { counts } = sql
+        .exec<{
+          counts: string | null;
+        }>("SELECT counts FROM members WHERE id = ?", memberId)
+        .one();
+      return counts
+        ? (JSON.parse(counts) as { searched: number }).searched
+        : null;
+    });
+
+  it("ends when its tab closes, and what it read counts", async () => {
+    const { chatId, tab } = await bigChat(20_000);
+    let counted: number | null = null;
+    const { read } = await costOf(async () => {
+      tab.send(searching(chatId, "zebrawood"));
+      // Answered first, so the search is under way.
+      await links(tab, chatId);
+      tab.socket.close();
+      await vi.waitFor(async () => {
+        counted = await saved(tab.who);
+        expect(counted).not.toBeNull();
+      });
+      // Time enough for all of it, had it gone on.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    expect(read).toBeLessThan(18_000);
+    expect(counted).toBeGreaterThanOrEqual(2_000);
+    expect(await saved(tab.who)).toBe(counted);
+  }, 60_000);
+
+  it("ends when its tab searches again, and another tab's goes on", async () => {
+    const { chatId, tab } = await bigChat(20_000);
+    const other = await connect(tab.who);
+    const { read } = await costOf(async () => {
+      const [first, second, others] = await Promise.all([
+        tab.ask(searching(chatId, "zebra")),
+        tab.ask(searching(chatId, "zebrawood")),
+        other.ask(searching(chatId, "zebrawood")),
+      ]);
+      expect(first).toMatchObject({ type: "refused", why: "too-fast" });
+      expect(second).toMatchObject({ type: "found" });
+      expect(others).toMatchObject({ type: "found" });
+    });
+    expect(read).toBeLessThan(50_000);
+  }, 60_000);
+
+  it.each([1, 25])(
+    "counts what it read after the last tab closes, %i searches in",
+    async (searches) => {
+      const { chatId, tab } = await bigChat(6_000);
+      for (let i = 0; i < searches; i += 1)
+        await found(tab, chatId, "zebrawood");
+      tab.socket.close();
+      await vi.waitFor(async () =>
+        expect(await saved(tab.who)).toBeGreaterThanOrEqual(6_000 * searches),
+      );
+    },
+    60_000,
+  );
+
+  it("counts what it read when the last tab closes after a sleep", async () => {
+    const { chatId, tab, w } = await bigChat(6_000);
+    await found(tab, chatId, "zebrawood");
+    await evictDurableObject(chapter());
+    tab.socket.close();
+    await vi.waitFor(async () =>
+      expect(await saved(tab.who)).toBeGreaterThanOrEqual(6_000),
+    );
+    expect(w.closed).toBeNull();
+  }, 60_000);
+});
 
 it("reads only messages with a link for a page of links, and writes one row more for each", async () => {
   const { chatId, tab, w } = await bigChat(20_000);

@@ -88,8 +88,9 @@ export type Counts = {
   /** How many things in all today, and at how many it was last saved. */
   all: number;
   saved: number;
-  /** The rows their searches read today. */
+  /** The rows their searches read today, and at how many it was last saved. */
   searched: number;
+  searchedSaved: number;
 } & Record<Kind, Tally>;
 /** Rows written in chats through one connection that aren't saved yet. */
 export type Unsaved = { day: number; rows: Record<string, number> };
@@ -101,6 +102,7 @@ const nothing = (day: number): Counts => ({
   all: 0,
   saved: 0,
   searched: 0,
+  searchedSaved: 0,
   messages: none(),
   changes: none(),
   searches: none(),
@@ -112,7 +114,14 @@ const nothing = (day: number): Counts => ({
 /** The same counts on a later day: a minute goes on over midnight. */
 function onDay(counts: Counts, day: number): Counts {
   if (counts.day >= day) return counts;
-  const next: Counts = { ...counts, day, all: 0, saved: 0, searched: 0 };
+  const next: Counts = {
+    ...counts,
+    day,
+    all: 0,
+    saved: 0,
+    searched: 0,
+    searchedSaved: 0,
+  };
   for (const kind of KINDS) next[kind] = { ...counts[kind], today: 0 };
   return next;
 }
@@ -176,8 +185,9 @@ export class Limits {
   }
 
   /**
-   * Counts rows that a search read, and says whether it may read more. They're
-   * saved with the next thing that is.
+   * Counts rows that a search read, and says whether it may read more. The
+   * connection has to be open: they're kept on it until the next thing is
+   * saved, or it closes.
    */
   mayReadOn(connection: WebSocket, rows: number): boolean {
     const { memberId } = this.connections.attached(connection);
@@ -241,12 +251,15 @@ export class Limits {
   leaving(connection: WebSocket): void {
     try {
       const { memberId, unsaved } = this.connections.attached(connection);
-      const counts = this.countsOf(memberId);
+      const counts = this.countsOf(memberId, connection);
       const [other] = this.connections
         .of(memberId)
         .filter((one) => one !== connection);
       if (other) this.connections.update(other, { counts });
-      else if (counts.all > counts.saved) {
+      else if (
+        counts.all > counts.saved ||
+        counts.searched > counts.searchedSaved
+      ) {
         const next = { ...counts };
         this.save(memberId, next);
         this.members.set(memberId, next);
@@ -271,8 +284,11 @@ export class Limits {
 
   // ---- Members ----
 
-  /** What someone has done today, from wherever the newest count is. */
-  private countsOf(memberId: string): Counts {
+  /**
+   * What someone has done today, from wherever the newest count is. That can be
+   * a connection that's closing, which isn't among theirs any more.
+   */
+  private countsOf(memberId: string, closing?: WebSocket): Counts {
     const day = today();
     const known = this.members.get(memberId);
     if (known) return onDay(known, day);
@@ -283,9 +299,9 @@ export class Limits {
     const newest = [
       row?.counts ? (JSON.parse(row.counts) as Counts) : null,
       // The object may have slept, or it was put here as another one closed.
-      ...this.connections
-        .of(memberId)
-        .map((one) => this.connections.attached(one).counts),
+      ...[...this.connections.of(memberId), ...(closing ? [closing] : [])].map(
+        (one) => this.connections.attached(one).counts,
+      ),
     ]
       .filter((one) => one != null)
       .sort((a, b) => b.day - a.day || b.all - a.all || b.searched - a.searched)
@@ -298,6 +314,7 @@ export class Limits {
 
   private save(memberId: string, counts: Counts): void {
     counts.saved = counts.all;
+    counts.searchedSaved = counts.searched;
     this.sql.exec(
       "UPDATE members SET counts = ? WHERE id = ?",
       JSON.stringify(counts),
