@@ -2,6 +2,7 @@
 
 import {
   EmojiPicker,
+  useActiveEmoji,
   type EmojiPickerListCategoryHeaderProps,
   type EmojiPickerListEmojiProps,
   type EmojiPickerListRowProps,
@@ -15,6 +16,7 @@ import {
   useState,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { fieldClass, fieldTap } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -89,6 +91,12 @@ export function Picker({ onChoose, onFailed, children }: PickerProps) {
       skinTone={tone}
       onEmojiSelect={({ emoji }) => onChoose(emoji)}
       onPointerMove={noteMouse}
+      onKeyDown={({ key }) => {
+        // Words typed in the search go back to the first emoji.
+        noteMovedBy(
+          key === "ArrowDown" || key === "ArrowRight" ? "on" : "back",
+        );
+      }}
       className="flex min-h-0 flex-col"
     >
       <div className="mb-2 flex items-center gap-1">
@@ -111,6 +119,7 @@ export function Picker({ onChoose, onFailed, children }: PickerProps) {
         <SkinToneButton />
       </div>
       {children}
+      <FollowKeys viewport={viewport} />
       <EmojiPicker.Viewport
         ref={viewport}
         // It scrolls, so the keyboard can reach it.
@@ -191,6 +200,36 @@ function Row(props: EmojiPickerListRowProps) {
   return <div {...props} aria-rowindex={fromOne(props["aria-rowindex"])} />;
 }
 
+/** What last moved to another emoji: the mouse, or a key to one before or after. */
+let movedBy: "mouse" | "back" | "on" = "back";
+const noteMovedBy = (by: typeof movedBy) => {
+  movedBy = by;
+};
+
+/**
+ * Keeps the emoji the keys are on in view. The picker scrolls only to a row
+ * that's drawn, and a key held down gets past those, so this goes on until the
+ * row is there.
+ */
+function FollowKeys({ viewport }: { viewport: RefObject<HTMLElement | null> }) {
+  const active = useActiveEmoji();
+  useEffect(() => {
+    const el = viewport.current;
+    if (!active || !el || movedBy === "mouse") return;
+    let frame = 0;
+    const follow = () => {
+      const row = el.querySelector("[data-active]");
+      if (row) return row.scrollIntoView({ block: "nearest" });
+      const before = el.scrollTop;
+      el.scrollTop += movedBy === "on" ? CELL_PX : -CELL_PX;
+      if (el.scrollTop !== before) frame = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => cancelAnimationFrame(frame);
+  }, [active, viewport]);
+  return null;
+}
+
 /** Where the mouse last moved to. */
 let mouse: { x: number; y: number } | null = null;
 const noteMouse = ({ screenX: x, screenY: y }: PointerEvent) => {
@@ -206,20 +245,16 @@ function hasMoved(e: PointerEvent) {
 }
 
 function Emoji({ emoji, ...props }: EmojiPickerListEmojiProps) {
-  const button = useRef<HTMLButtonElement>(null);
-  // The picker finds the row to scroll to by the number it gave it.
-  useEffect(() => {
-    const el = button.current!;
-    if (emoji.isActive && !el.matches(":hover"))
-      el.scrollIntoView({ block: "nearest" });
-  }, [emoji.isActive]);
   return (
     <button
       type="button"
       {...props}
       role="gridcell"
-      ref={button}
-      onPointerEnter={(e) => hasMoved(e) && props.onPointerEnter?.(e)}
+      onPointerEnter={(e) => {
+        if (!hasMoved(e)) return;
+        noteMovedBy("mouse");
+        props.onPointerEnter?.(e);
+      }}
       onPointerLeave={(e) => hasMoved(e) && props.onPointerLeave?.(e)}
       aria-colindex={fromOne(props["aria-colindex"])}
       // Clear of the kind's name, which stays at the top.
