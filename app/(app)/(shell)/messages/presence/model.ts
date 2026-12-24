@@ -148,7 +148,7 @@ export function followPresence(model: MessagesModel): () => void {
     const chatId = Object.keys(drafts).find((id) => drafts[id] !== before[id]);
     const chat = chatId && state.chats[chatId];
     if (!chat || !isSmall(chat) || !may(chat.you, chat, "write")) return;
-    const now = Date.now();
+    const now = performance.now();
     if (said?.chatId === chatId && now - said.at < TYPING_EVERY_MS) return;
     said = { chatId, at: now };
     void model.ask({ type: "typing", chatId });
