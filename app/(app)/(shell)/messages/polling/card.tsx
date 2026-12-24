@@ -49,7 +49,6 @@ export function PollInChat({
             <button
               key={i}
               type="button"
-              aria-label={`${option.text}, ${votesSay(option.votes)}`}
               aria-pressed={yours}
               // Still reached by keyboard, so its votes can be read.
               aria-disabled={!isOpen || undefined}
@@ -57,7 +56,7 @@ export function PollInChat({
                 if (isOpen) void vote(model, message, i);
               }}
               className={cn(
-                "grid min-h-11.5 w-full grid-cols-[1.375rem_1fr_auto] items-center gap-x-2 gap-y-1 rounded-md py-1.5 text-left text-[0.9375rem] focus-inside aria-disabled:cursor-default",
+                "relative grid min-h-11.5 w-full grid-cols-[1.375rem_1fr_auto] items-center gap-x-2 gap-y-1 rounded-md py-1.5 text-left text-[0.9375rem] focus-inside aria-disabled:cursor-default",
                 strong && "font-semibold",
               )}
             >
@@ -73,9 +72,17 @@ export function PollInChat({
               >
                 {yours && <Check className="size-3.5" strokeWidth={3} />}
               </span>
-              <span className="min-w-0 wrap-anywhere">{option.text}</span>
-              <span className="font-normal text-fg-muted tabular-nums">
+              <span aria-hidden className="min-w-0 wrap-anywhere">
+                {option.text}
+              </span>
+              <span
+                aria-hidden
+                className="font-normal text-fg-muted tabular-nums"
+              >
                 {option.votes}
+              </span>
+              <span className="sr-only">
+                {`${option.text}, ${votesSay(option.votes)}`}
               </span>
               <span
                 aria-hidden
