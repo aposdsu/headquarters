@@ -1387,6 +1387,8 @@ export function createStandIn({
       return { ok: true };
     },
     reports: () => ({ reportIds: [...reports] }),
+    // It keeps no photos or files.
+    "files-total": () => ({ bytes: 0 }),
     "delete-member"(_body, id) {
       members.delete(id);
       for (const tab of tabsOf(id)) end(tab, now());
