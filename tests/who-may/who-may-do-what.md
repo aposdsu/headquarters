@@ -43,6 +43,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/link-preview/image | Everyone signed in |
 | GET /api/messages/events | Everyone signed in |
 | GET /api/messages/people | Everyone signed in |
+| GET /api/messages/restored/[id] | The workflow that restores a chat, by its signature; no sign-in |
 | GET /api/notifications | Everyone signed in |
 | GET /api/search | Everyone signed in |
 | GET /api/shared-files/picture | Everyone signed in |
@@ -68,6 +69,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
 | POST /api/messages/push | The messages service, by its signature; no sign-in |
+| POST /api/messages/restored | The workflow that restores a chat, by its signature; no sign-in |
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |

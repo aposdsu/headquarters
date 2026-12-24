@@ -2,6 +2,7 @@ import { LIMITS, type CommandOf } from "../../../../lib/messages/contract.ts";
 import { newestNumber } from "../numbers.ts";
 import { Refused, type Chapter, type From, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
+import { isClosed } from "../restoring.ts";
 import { chatFor, isArchived, unreadIn } from "../view.ts";
 import { FOR_GOOD, isMuted, visible, type Visible } from "../visible.ts";
 
@@ -127,7 +128,7 @@ function mark(
   const { sql } = chapter;
   for (const chatId of new Set(chatIds)) {
     const place = visible(sql, memberId, chatId);
-    if (!place) continue;
+    if (!place || isClosed(sql, chatId)) continue;
     const { markedUnread } = place.arranged;
     if (unread) {
       if (!markedUnread && unreadIn(sql, place, 1).count === 0)

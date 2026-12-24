@@ -89,6 +89,39 @@ const noting =
     },
   });
 
+it("says a chat on screen is closed for a restore, and loads it once it's open", async () => {
+  let isClosed = false;
+  const { model } = await begin((connection) => {
+    let tell: Parameters<Connection["onEvent"]>[0];
+    return {
+      ...noting([])(connection),
+      onEvent(listener) {
+        tell = listener;
+        return connection.onEvent(listener);
+      },
+      send(command) {
+        if (!isClosed || command.type !== "open")
+          return connection.send(command);
+        const { requestId } = command;
+        queueMicrotask(() =>
+          tell({ type: "refused", requestId, why: "closed" }),
+        );
+        return "sent";
+      },
+    };
+  });
+  const load = async () => {
+    model.open(CHATS.jordan);
+    await settle();
+    return model.state.rooms[CHATS.jordan]!.load;
+  };
+  expect(await load()).toBe("ready");
+  isClosed = true;
+  expect(await load()).toBe("closed");
+  isClosed = false;
+  expect(await load()).toBe("ready");
+});
+
 it("loads a chat again when its member is back in it", async () => {
   const sent: string[] = [];
   const { service, model } = await begin(noting(sent));

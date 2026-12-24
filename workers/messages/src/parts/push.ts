@@ -1,6 +1,7 @@
 import type { CallAnswer } from "../../../../lib/messages/contract.ts";
 import type { Part } from "../part.ts";
 import { push, PUSH } from "../pushes.ts";
+import { isClosed } from "../restoring.ts";
 import { isArchived } from "../view.ts";
 import { isMuted, mayUse, placesOf, type Visible } from "../visible.ts";
 
@@ -32,7 +33,11 @@ function toEmail(
       MOST,
     )
     .toArray();
-  return found.length > 0 && isArchived(sql, place) ? [] : found;
+  // One that's closed for a restore is told of once it's open again.
+  return found.length > 0 &&
+    (isArchived(sql, place) || isClosed(sql, place.chatId))
+    ? []
+    : found;
 }
 
 function unread(

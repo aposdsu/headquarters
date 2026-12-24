@@ -300,11 +300,14 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
    - each person's mute, pins and archive stay as they are, or come from the copy if theirs is missing. Of two cleared-up-to marks, the later wins, so nobody sees again what they deleted for themselves;
    - who's in the chat, the periods each can read, and its permissions come from HQ, never from the copy;
    - a file erased since says "This photo is no longer available."
-4. **Get HQ's state.** The Worker forgets which version of the chat it held, so it takes whatever HQ sends next. The script then asks HQ, in a call signed with the same key, to send that chat's state, and HQ writes the restore in its audit log. HQ calls the Worker directly, without the outbox, so this works on a preview too. The Worker never needs HQ's address.
+4. **Get HQ's state.** The Worker takes the version it held again, or a newer one, but only when it's sent for this run. An older one that comes late is refused. The script asks HQ, in a call signed with the same key, to send that chat's state, and HQ writes the restore in its audit log. HQ calls the Worker directly, without the outbox, so this works on a preview too. The Worker never needs HQ's address.
 5. **Open it again.** The chat opens when that state arrives, and everyone gets it fresh. If the run stops partway, or HQ can't be reached, the chat stays closed, and running it again carries on.
 
+- Restores write at most half of a day's rows, so Messages goes on for everyone else. One that needs more stops, and is run again the next day.
+- Someone who left after the chosen time sees nothing of the chat from after they went, its name and people included.
+- A chat that a restore left closed can be opened as it is.
 - Messages sent after the chosen time stay: the import adds and repairs, and removes nothing.
-- To make this safe, erasing a message's text keeps its row, and erasing an account leaves a mark with its id, each for longer than the 30 days the copies reach back.
+- To make this safe, deleting or removing a message leaves a mark with its id, and so does erasing an account, each for longer than the 30 days the copies reach back.
 - **If the export can't be used:** the object's own recovery (`getBookmarkForTime`, `onNextSessionRestoreBookmark`) takes every chat back together, for damage to everything.
 - **It's tried for real,** on the preview copy, before messages are switched on. Cloudflare's docs don't say whether the export works on the free plan, so that trial comes early in its ticket. The runbook lives with that ticket's work, in `docs/runbooks/restore-a-chat.md`.
 

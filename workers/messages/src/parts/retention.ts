@@ -6,7 +6,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** How long a message is kept: 12 months. */
-const KEPT = 365 * DAY;
+export const KEPT = 365 * DAY;
 /** Longer than the 30 days that a copy to restore from can reach back. */
 const MARK_KEPT = 60 * DAY;
 
@@ -22,7 +22,7 @@ const OLD = "old-messages";
 const CHAT = "rest-of-chat";
 
 /** Erases messages of one chat, with all that any part keeps of them. */
-function erase(
+export function eraseMessages(
   { sql, eraseKept }: Chapter,
   chatId: string,
   messages: readonly { n: number; id: string }[],
@@ -55,7 +55,7 @@ function eraseOldest(
     if (sent_at >= before) break;
     old.push({ n, id });
   }
-  erase(chapter, chatId, old);
+  eraseMessages(chapter, chatId, old);
   return old.length;
 }
 
@@ -67,6 +67,8 @@ function eraseOld(chapter: Chapter): void {
   // twice, leaves one next time and not two.
   later((Math.floor(now / DAY) + 1) * DAY, OLD, "");
   sql.exec("DELETE FROM erased_members WHERE at < ?", now - MARK_KEPT);
+  sql.exec("DELETE FROM erased_chats WHERE at < ?", now - MARK_KEPT);
+  sql.exec("DELETE FROM gone_messages WHERE at < ?", now - MARK_KEPT);
   let left = AT_ONCE;
   const chats = sql.exec<{ id: string }>("SELECT id FROM chats").toArray();
   for (const { id } of chats) {
@@ -92,6 +94,11 @@ function eraseRest(chapter: Chapter, chatId: string): void {
 /** Erases a chat. Nobody can read it from now on, however much is left of it. */
 function deleteChat(chapter: Chapter, chatId: string): { ok: true } {
   const { sql } = chapter;
+  sql.exec(
+    "INSERT INTO erased_chats (chat_id, at) VALUES (?, ?) ON CONFLICT DO NOTHING",
+    chatId,
+    Date.now(),
+  );
   sql.exec("DELETE FROM seats WHERE chat_id = ?", chatId);
   sql.exec("DELETE FROM chats WHERE id = ?", chatId);
   eraseRest(chapter, chatId);
@@ -155,7 +162,7 @@ function deleteMember(chapter: Chapter, memberId: string): { done: boolean } {
         left,
       )
       .toArray();
-    erase(chapter, chatId, theirs);
+    eraseMessages(chapter, chatId, theirs);
     left -= theirs.length;
     if (left === 0) {
       // Where to carry on, so the next call doesn't read all of it again.
@@ -192,6 +199,10 @@ export default {
     // The first of the daily runs, each of which notes the next.
     "first-run": `INSERT INTO due (at, kind, what)
       VALUES ((unixepoch() / 86400 + 1) * 86400000, '${OLD}', '')`,
+    "erased-chats": `CREATE TABLE erased_chats (
+      chat_id TEXT PRIMARY KEY,
+      at INTEGER NOT NULL
+    ) WITHOUT ROWID`,
   },
   calls: { "delete-member": deleteMember, "delete-chat": deleteChat },
   due: { [OLD]: eraseOld, [CHAT]: eraseRest },

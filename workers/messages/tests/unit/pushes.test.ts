@@ -259,3 +259,19 @@ it("leaves someone whose sending is off out of the morning email", async () => {
   const { members } = (await response.json()) as CallAnswer<"unread">;
   expect(members.map((one) => one.from)).toEqual([[ben.memberId]]);
 });
+
+it("pushes nothing about a chat that's closed for a restore", async () => {
+  const [ana, ben] = [person(), person()];
+  const chatId = await newChat([ana, ben], {}, phones([ben]));
+  await say(await connect(ana), chatId, "Hello");
+  await inObject(
+    ({ storage }) =>
+      void storage.sql.exec(
+        "INSERT INTO restores (chat_id, run, newest) VALUES (?, ?, 1)",
+        chatId,
+        uuid(),
+      ),
+  );
+  await wait(MINUTE);
+  expect(sent).toEqual([]);
+});

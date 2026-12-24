@@ -37,7 +37,8 @@ export type Load = "loading" | "slow" | "failed" | "ready";
 export type Only = CommandOf<"list">["only"];
 
 export type Room = {
-  load: Load | "not-found";
+  /** "closed" is while it's put back as it was, when nobody may read it. */
+  load: Load | "not-found" | "closed";
   people: PersonView[];
   /** Oldest first. */
   items: ChatItem[];
@@ -543,7 +544,9 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     } else if (requestId === opened?.id) {
       const { chatId } = opened;
       clearTimers(`chat:${chatId}`);
-      if (why === "not-found") setRoom(chatId, { load: "not-found" });
+      // Even when it was here already: it loads again once it's open.
+      if (why === "not-found" || why === "closed")
+        setRoom(chatId, { load: why });
       else if (state.rooms[chatId]?.load !== "ready")
         setRoom(chatId, { load: "failed" });
     }

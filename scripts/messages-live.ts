@@ -34,7 +34,7 @@ const SERVICE = fileURLToPath(new URL("../workers/messages/", import.meta.url));
 const SHORTEST_SECRET = 32;
 const LOAD_TEST = "messages-load-test";
 
-type Env = Record<string, string | undefined>;
+export type Env = Record<string, string | undefined>;
 
 export type Copy = {
   /** Its name in wrangler.jsonc; the live copy has none. */
@@ -123,7 +123,7 @@ type Reply = { status: number; code: number | undefined; result: unknown };
 const NO_WORKER = [10007, 10090];
 const NO_BUCKET = 10006;
 
-async function cloudflare(env: Env, what: string): Promise<Reply> {
+export async function cloudflare(env: Env, what: string): Promise<Reply> {
   const response = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${env.R2_ACCOUNT_ID}/${what}`,
     {
@@ -146,7 +146,7 @@ async function cloudflare(env: Env, what: string): Promise<Reply> {
   };
 }
 
-const unclear = (status: number) =>
+export const unclear = (status: number) =>
   new Stop(
     `Cloudflare answered ${status} instead of saying what's online. If it's 401 or 403, CLOUDFLARE_DEPLOY_TOKEN has expired, was deleted, or can't edit Workers in this account.`,
   );
@@ -166,7 +166,7 @@ async function onlineVersion(env: Env, { worker }: Copy) {
   return deployments[0]?.versions[0]?.version_id ?? null;
 }
 
-async function addressOf(env: Env, { worker }: Copy): Promise<string> {
+export async function addressOf(env: Env, { worker }: Copy): Promise<string> {
   const { status, code, result } = await cloudflare(env, "workers/subdomain");
   const name = (result as { subdomain?: string } | null)?.subdomain;
   if (NO_WORKER.includes(code ?? 0) || (status === 200 && !name)) {
