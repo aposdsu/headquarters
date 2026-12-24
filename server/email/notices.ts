@@ -24,10 +24,11 @@ export type Notice = {
   /** False when it holds no reason at all that HQ can read. */
   understood: boolean;
   /**
-   * It gave up on whoever the email was for, for a reason other than their
-   * address. A notice that's only words says so in its subject.
+   * In lower case: who it gave up on for a reason other than their address.
+   * Empty when it can't be told who. A notice that's only words says it gave
+   * up in its subject.
    */
-  notDelivered: boolean;
+  notDelivered: string[];
 };
 
 /** As much of a report, or of a notice's own text, as is read. Most take a few KB. */
@@ -79,8 +80,9 @@ export function readNotice(message: Part): Notice {
         p.code !== null && !isBadAddress(p.code) ? [p.code] : [],
       ),
       understood: people.some((p) => p.code !== null),
-      notDelivered:
-        failed.length > 0 && !failed.some((p) => isBadAddress(p.code)),
+      notDelivered: failed.some((p) => isBadAddress(p.code))
+        ? []
+        : failed.map((p) => p.address),
     };
   }
   // No fields: the notice names someone, and its text quotes the other server.
@@ -98,6 +100,7 @@ export function readNotice(message: Part): Notice {
     ),
   ];
   const saysFailure = /\(failure\)\s*$/i.test(header(message, "Subject") ?? "");
+  const gaveUpOn = saysFailure && named.length === 1 ? named : [];
   const codes = answers(text);
   const other = codes.find((code) => !isBadAddress(code));
   if (other !== undefined) {
@@ -105,7 +108,7 @@ export function readNotice(message: Part): Notice {
       badAddresses: [],
       otherReasons: [other],
       understood: true,
-      notDelivered: saysFailure,
+      notDelivered: gaveUpOn,
     };
   }
   const isClear = named.length === 1 && codes.length > 0;
@@ -113,7 +116,7 @@ export function readNotice(message: Part): Notice {
     badAddresses: isClear ? named : [],
     otherReasons: [],
     understood: isClear,
-    notDelivered: saysFailure && !isClear,
+    notDelivered: isClear ? [] : gaveUpOn,
   };
 }
 

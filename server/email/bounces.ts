@@ -194,7 +194,7 @@ export async function readBounces(
         seen.notTrusted.set(leftOut, before + 1);
       } else {
         note(seen, notice, sentAt);
-        if (invitation && notice.notDelivered) {
+        if (invitation && notice.notDelivered.length > 0) {
           seen.invitations.push({ mark: invitation, sentAt });
         }
       }
@@ -328,9 +328,9 @@ async function readOne(ask: Ask, id: string) {
   const leftOut = whyNotGoogles(payload);
   if (leftOut) return { ...read, leftOut };
   if (notice.badAddresses.length === 0) {
-    if (!notice.notDelivered) return read;
+    if (notice.notDelivered.length === 0) return read;
     // Counted all the same when it can't be matched to an email of HQ's.
-    const about = await emailSent(ask, payload, []);
+    const about = await emailSent(ask, payload, notice.notDelivered);
     return "leftOut" in about ? read : { ...read, ...about };
   }
   // Nobody is marked without this.
