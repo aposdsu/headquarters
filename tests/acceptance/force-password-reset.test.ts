@@ -202,7 +202,7 @@ async function world() {
   };
   const linkIn = (email: { text: string }) =>
     /https?:\/\/\S+/.exec(email.text)?.[0] ?? "";
-  const open = (url: string) =>
+  const openLink = (url: string) =>
     auth.handler(
       new Request(url, { headers: { origin: ORIGIN } }),
     ) as Promise<Response>;
@@ -228,7 +228,7 @@ async function world() {
     force,
     sendReset,
     linkIn,
-    open,
+    openLink,
   };
 }
 
@@ -300,7 +300,7 @@ describe("Forcing a password reset", () => {
     }
 
     // The link lands on the page that says an officer reset it.
-    const res = await w.open(link);
+    const res = await w.openLink(link);
     const landed = new URL(res.headers.get("location")!, ORIGIN);
     expect(landed.pathname).toBe("/reset-password");
     expect(landed.searchParams.get("reset")).toBe("officer");
