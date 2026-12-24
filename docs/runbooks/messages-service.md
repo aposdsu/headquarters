@@ -17,7 +17,7 @@ Private messages run in a program of their own at Cloudflare, called a Worker. T
 
 ## The first time
 
-First do "Needed to go online" in [Setting up accounts, section 12](../setup-accounts.md#12-private-messages-in-one-sitting). Private messages stay switched off for members throughout.
+First do "Needed to go online" in [Setting up accounts, section 12](../setup-accounts.md#12-private-messages-in-one-sitting). None of this turns Messages on for members: the `messages` switch in HQ does, and it should stay off until these steps have worked.
 
 1. **Run the load test.** It plays a whole chapter against a copy it makes and removes again.
    1. Open [**Actions › messages-load-test**](https://github.com/aposdsu/headquarters/actions/workflows/messages-load-test.yml) and click **Run workflow**.

@@ -222,7 +222,7 @@ You type every value yourself, straight into the page it belongs on. Nobody else
    | `MESSAGES_URL` | Preview | Config | `https://app-messages-dev.<name>.workers.dev` |
    | `MESSAGES_SECRET` | Preview | Secret | The previews' password |
 
-   They reach the site with its next version. Private messages are switched off, so there's no need to redeploy for them.
+   They reach the site with its next version. To have them sooner, open **Deployments**, find the newest **Production** one, and choose **Redeploy** from its three-dot menu. Do that before the `messages` switch goes on.
    - *Check:* search the page for `MESSAGES`. Each name is there twice, once marked **Production** and once **Preview**, and only Preview's address has `-dev`. HQ doesn't use the wrong one, but Messages wouldn't work.
 
 **Then the first deploy:** [Put the messages service online](runbooks/messages-service.md#the-first-time). It's two clicks and a wait, and the run lists by name anything that's still missing. Until these steps are done, that run ends green and changes nothing.
