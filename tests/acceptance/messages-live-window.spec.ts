@@ -495,7 +495,8 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
   await expectCount(other, 1);
   // By the tab, so the page isn't loaded again and keeps its connection.
   await follow(other, "Events");
-  await expect(other).toHaveURL(/\/events$/);
+  // Events adds its view to the address a moment after it opens.
+  await expect(other).toHaveURL((url) => url.pathname === "/events");
   await hasNoBar("/events");
   await expectCount(other, 1);
   expect(sockets).toHaveLength(1);
