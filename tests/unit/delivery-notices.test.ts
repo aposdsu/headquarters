@@ -235,7 +235,23 @@ it("says when it can't read a reason, such as our own sending limit's notice", (
     badAddresses: [],
     otherReasons: [],
     understood: false,
+    notDelivered: [],
   });
+});
+
+it("says who a notice of only words gave up on, unless it names more than one", () => {
+  const limit = (who: string) =>
+    readNotice(
+      notice("", {
+        text: "You have reached a limit for sending mail. Your message was not sent.",
+        headers: {
+          Subject: "Delivery Status Notification (Failure)",
+          "X-Failed-Recipients": who,
+        },
+      }),
+    ).notDelivered;
+  expect(limit("Pat@example.org")).toEqual(["pat@example.org"]);
+  expect(limit("pat@example.org, sam@example.org")).toEqual([]);
 });
 
 it("never takes a report inside the returned email for the notice's own", () => {
@@ -257,6 +273,7 @@ it("never takes a report inside the returned email for the notice's own", () => 
     badAddresses: [],
     otherReasons: [],
     understood: false,
+    notDelivered: [],
   });
 });
 
