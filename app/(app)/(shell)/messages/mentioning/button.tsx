@@ -72,15 +72,8 @@ function Unseen({ chat }: { chat: ChatView }) {
       {shows && (
         <button
           type="button"
-          onClick={() => {
-            // It leaves once it's there, and mustn't take the focus with it.
-            place
-              .current!.parentElement!.querySelector<HTMLElement>(
-                '[role="group"]',
-              )
-              ?.focus({ preventScroll: true });
-            void goTo(model, chatId, waiting.id);
-          }}
+          // Which gives that message the focus, because this button leaves.
+          onClick={() => void goTo(model, chatId, waiting.id)}
           className={cn(
             // Just above the button that goes to the newest message.
             "absolute right-3.5 bottom-[3.625rem] flex min-h-11 max-w-[calc(100%-1.75rem)] items-center rounded-full border border-border-default bg-canvas px-3.5 font-semibold text-link shadow-overlay hover:bg-control-hover",
