@@ -7,6 +7,7 @@ import { accounts, admins, chatMembers, members } from "../db/schema.ts";
 import { defaultState, isOnForAnyoneNow, whoHas } from "../features/check.ts";
 import { transactionThenDeliver } from "../jobs/outbox.ts";
 import { getTwoStepSettings } from "../two-step.ts";
+import { followChapterChats } from "./chapter-chats.ts";
 import {
   queueAccessEnded,
   queueErase,
@@ -65,16 +66,18 @@ export async function whoMayUse(
 /**
  * Runs work that can change who may use Messages, such as giving out a
  * position, and tells the service about everyone it did. Whoever lost it has
- * their connections closed, however they lost it.
+ * their connections closed, however they lost it. The same work decides who the
+ * chapter's chats are for, so those are brought in step too, and first: turning
+ * Messages on sends every chat as it is by then.
  */
 export async function keepingAccessInStep<T>(
   tx: Database,
   work: () => Promise<T>,
 ): Promise<T> {
-  if (!messagesService()) return work();
-  const before = await whoMayUse(tx);
+  const before = messagesService() ? await whoMayUse(tx) : null;
   const result = await work();
-  await tell(tx, before, await whoMayUse(tx));
+  await followChapterChats(tx);
+  if (before) await tell(tx, before, await whoMayUse(tx));
   return result;
 }
 
@@ -88,8 +91,9 @@ export async function followSwitch(
   db: Database,
   { was }: { was: "on" | "off" | "unset" },
 ): Promise<void> {
-  if (!messagesService()) return;
   await transactionThenDeliver(db, async (tx) => {
+    await followChapterChats(tx);
+    if (!messagesService()) return;
     const on = await isOnForAnyoneNow(tx, "messages");
     const wasOn = was === "on" || (was === "unset" && defaultState() !== "off");
     if (!on && !wasOn) return;

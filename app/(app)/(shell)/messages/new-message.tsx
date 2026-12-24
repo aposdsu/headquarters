@@ -18,6 +18,7 @@ import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
 import { unblockPerson, useBlocked } from "./blocking/use-blocked";
+import { ALL_CURRENT } from "./chapter/audience";
 import { useMessages, useModel, useTools } from "./context";
 import { inOrder } from "./part";
 import type { Person } from "./service";
@@ -48,7 +49,10 @@ export function NewMessage() {
   const isBlocked = useBlocked();
   const search = useDeferredValue(typed.trim());
 
-  const everyone = Object.values(chats).find((chat) => chat.everyone);
+  // The main chat, for the people in it, and not one that was deleted.
+  const everyone = Object.values(chats).find(
+    (chat) => chat.everyone && chat.you.inChat && !chat.readOnly,
+  );
   const more = inOrder(parts.map((part) => part.newMessage?.(tools)));
   const twin = group ? samePeople(chats, chosen) : null;
   const picked = chosen.flatMap((id) => people?.get(id) ?? []);
@@ -128,6 +132,21 @@ export function NewMessage() {
       />
       {!group && !search && (
         <>
+          {everyone && (
+            <button
+              type="button"
+              className={line}
+              onClick={() => openChat(everyone)}
+            >
+              <ChatPhoto chat={everyone} size="header" />
+              <span className="min-w-0">
+                <span className="block truncate">{chatName(everyone)}</span>
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  {ALL_CURRENT}
+                </span>
+              </span>
+            </button>
+          )}
           <button type="button" className={line} onClick={() => setGroup(true)}>
             <span className={round}>
               <Users aria-hidden className="size-5" />
@@ -149,16 +168,6 @@ export function NewMessage() {
               </span>
             </button>
           ))}
-          {everyone && (
-            <button
-              type="button"
-              className={line}
-              onClick={() => openChat(everyone)}
-            >
-              <ChatPhoto chat={everyone} size="header" />
-              Everyone in the chapter
-            </button>
-          )}
         </>
       )}
       {group ? <ScrollingMembers>{members}</ScrollingMembers> : members}

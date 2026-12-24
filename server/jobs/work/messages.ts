@@ -3,6 +3,7 @@ import {
   followSwitch,
   tellEveryone,
 } from "../../messages/access.ts";
+import { followChapterChats } from "../../messages/chapter-chats.ts";
 import {
   accessJob,
   chatJob,
@@ -53,6 +54,8 @@ export default {
         const queued = await db.transaction(async (tx) => {
           await dropWaiting(tx);
           await followNewDay(tx);
+          // A term can begin or end by its dates alone.
+          await followChapterChats(tx);
           await tellEveryone(tx);
           return queuedWorkIn(tx);
         });

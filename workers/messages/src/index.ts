@@ -8,6 +8,7 @@ import {
   STATUS_PATH,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
+import { pauseEnds } from "../../../lib/messages/reset.ts";
 import {
   checkCall,
   checkSignIn,
@@ -15,7 +16,7 @@ import {
   TIME_HEADER,
   type Secrets,
 } from "../../../lib/messages/sign.ts";
-import { isDailyLimit, nextReset } from "./daily-limit.ts";
+import { isDailyLimit } from "./daily-limit.ts";
 import { logFailure } from "./log.ts";
 import { PAUSED_HEADER, WHO_HEADER } from "./object.ts";
 import { answered, learned, pausedStatus, statusNow } from "./status.ts";
@@ -73,7 +74,7 @@ async function orPaused<T>(
       throw error;
     }
     logFailure("reach the chapter", error);
-    return { pausedUntil: nextReset(Date.now()) };
+    return { pausedUntil: pauseEnds(Date.now()) };
   }
 }
 

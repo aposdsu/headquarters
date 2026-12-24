@@ -12,8 +12,9 @@ import {
   members,
   positionHolders,
   positions,
+  terms,
 } from "./db/schema.ts";
-import { can, type Access } from "./permissions/check.ts";
+import { can, holdsOn, type Access } from "./permissions/check.ts";
 
 // Who an audience reaches: the one place HQ works it out, for every shape an
 // audience is stored in. In a term, a group reaches the holders of its live
@@ -183,10 +184,13 @@ export async function stillInHq(
  * Who each account type, group and position reaches in a term, as reach keys,
  * with each live position's group and the type each type builds on, for
  * counting and checking audiences on a form. Removed members are left out.
+ * With `day`, a day in that term, a position handed over early counts for its
+ * next holders, as it does for what they may do.
  */
 export async function loadReach(
   db: Database,
   termId: string | null,
+  { day }: { day?: string } = {},
 ): Promise<Reach> {
   const reach: Reach = {
     members: new Map(),
@@ -216,8 +220,12 @@ export async function loadReach(
         })
         .from(positionHolders)
         .innerJoin(members, eq(members.id, positionHolders.memberId))
+        .innerJoin(terms, eq(terms.id, positionHolders.termId))
         .where(
-          and(eq(positionHolders.termId, termId), isNull(members.removedAt)),
+          and(
+            day ? holdsOn(db, day) : eq(positionHolders.termId, termId),
+            isNull(members.removedAt),
+          ),
         )
     : [];
   const live = await db

@@ -2,6 +2,7 @@ import type { Gone } from "@/lib/messages/client";
 import type { Connection } from "@/lib/messages/contract";
 import type { Reason } from "@/lib/messages/report-reasons";
 import type { Typed } from "@/lib/messages/drafts";
+import type { ChapterChats } from "./chapter/hq";
 
 // What the Messages screens need from HQ and the messages service. The live one
 // and the made-up one are both one of these.
@@ -32,7 +33,14 @@ export type ReportInput = {
 };
 
 /** What a change to a group answers. `words` say why not, when it's something the member can act on. */
-export type Changed = { ok: true } | { ok: false; words: string | null };
+export type Changed =
+  | { ok: true }
+  | {
+      ok: false;
+      words: string | null;
+      /** No answer came, so it may be the connection. */
+      unanswered?: boolean;
+    };
 
 export type MessagesService = {
   /** The member looking. */
@@ -56,6 +64,9 @@ export type MessagesService = {
   /** Doing either twice changes nothing. The other person isn't told. */
   block: (memberId: string) => Promise<Changed>;
   unblock: (memberId: string) => Promise<Changed>;
+
+  /** The chapter's chats, where HQ is behind the page. */
+  chapter?: ChapterChats;
 
   // ---- A group ----
 

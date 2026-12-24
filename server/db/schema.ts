@@ -3874,8 +3874,10 @@ export const chats = pgTable(
     seriesId: uuid("series_id")
       .unique()
       .references(() => eventSeries.id, { onDelete: "set null" }),
-    // A chapter chat for the whole chapter.
+    // A chapter chat for every current member of the chapter.
     everyone: boolean("everyone").notNull().default(false),
+    // How many people a chapter chat is for who don't fit in it.
+    waiting: integer("waiting").notNull().default(0),
     // Chapter chats only.
     permissions:
       jsonb("permissions").$type<
@@ -3992,6 +3994,27 @@ export const chatMembers = pgTable(
       .where(sql`${t.leftAt} is null`),
     index("chat_members_chat_idx").on(t.chatId),
     index("chat_members_member_idx").on(t.memberId),
+  ],
+);
+
+/** Who a chapter chat is for: one account type, group or position per row. */
+export const chatAudiences = pgTable(
+  "chat_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+  },
+  (t) => [
+    check(
+      "chat_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}) = 1`,
+    ),
+    index("chat_audiences_chat_idx").on(t.chatId),
   ],
 );
 

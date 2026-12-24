@@ -787,7 +787,7 @@ test("Confirm New message opens a chat with the one person chosen, or the whole 
 
   await open(page);
   await click(button(page, "New message"));
-  await click(button(dialog(page), /Everyone in the chapter/));
+  await click(button(dialog(page), /Whole chapter\s*All current members/));
   await expect(box(page, "Whole chapter")).toBeVisible();
 });
 

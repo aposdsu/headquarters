@@ -34,6 +34,15 @@ export async function getGraduationOrder(
 }
 
 /**
+ * The status graduating ends at, such as Alumni: how HQ tells former members
+ * from current ones. Null while the order has fewer than two.
+ */
+export async function formerStatus(db: Database): Promise<string | null> {
+  const { accountTypeIds } = await getGraduationOrder(db);
+  return accountTypeIds.length > 1 ? accountTypeIds.at(-1)! : null;
+}
+
+/**
  * The terms members can be graduated for, this one first, and the statuses
  * recorded in them: everyone's, or only these members'.
  */

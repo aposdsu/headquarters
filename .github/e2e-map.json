@@ -91,6 +91,7 @@
     "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/groups": [
+    "chapter-chats-people",
     "ended-session-links",
     "groups-and-positions",
     "loading-screens",
@@ -142,6 +143,7 @@
   "app/(app)/(shell)/menu": ["shell-navigation"],
   "app/(app)/(shell)/message-reports": ["message-reports"],
   "app/(app)/(shell)/messages": [
+    "chapter-chats-people",
     "message-blocks",
     "message-event-cards",
     "message-groups",
