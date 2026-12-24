@@ -14,7 +14,7 @@ The reviewer checks correctness against the ticket, the brief or spec, the decis
 - A test that hasn't been shown to work: a new or changed one with no failing line in the PR (before the fix, or with it taken out), or one that would still pass with the behaviour it names removed.
 - A new stand-in for an outside service that already has a mock or a fake server, or a test that mocks the behavior it's about.
 - `waitForTimeout`, `networkidle` or a hand-written sleep in a new test.
-- A new dependency that the client didn't approve.
+- Something only the client can approve, with neither their answer in **Decisions needed** nor the label `needs-client` on the PR: spending money, a new dependency, a change to what the product does, changing or deleting live people's data, or loosening a protection or the agents' own permissions.
 - The PR description is wrong about what the PR does, or a new engineer couldn't follow it: a summary that doesn't open with what the PR does and why, files named without saying what changed in them, or a test plan that can't be repeated step by step.
 
 ## Comment, don't block
