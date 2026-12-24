@@ -247,7 +247,9 @@ describe("The service's own errors", () => {
 
       // One line for each of the two failures, as without PostHog.
       expect(lines).toHaveLength(2);
-      expect(JSON.stringify(lines)).not.toMatch(/posthog|measure|offline/i);
+      expect(JSON.stringify(lines)).not.toMatch(
+        /posthog|measure\.made-up|made-up offline/i,
+      );
     },
   );
 });

@@ -22,6 +22,7 @@ import { Due } from "./due.ts";
 import { askHq } from "./hq.ts";
 import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
+import { measureTo, targetIn } from "./measure.ts";
 import { Refused, type Chapter } from "./part.ts";
 import { letIn } from "./parts/access.ts";
 import { gone } from "./presence.ts";
@@ -76,6 +77,7 @@ export class ChapterMessages extends DurableObject<Env> {
     );
     void ctx.blockConcurrencyWhile(async () => {
       runSteps(ctx.storage, [tables, ...registry.parts]);
+      measureTo(targetIn(ctx.storage.sql));
       await this.due.recover();
     });
   }
@@ -135,6 +137,11 @@ export class ChapterMessages extends DurableObject<Env> {
   /** Until when messages are paused, or null. */
   async status(): Promise<number | null> {
     return this.paused();
+  }
+
+  /** Where the service's own errors go, for the Worker in front to ask. */
+  measuresTo() {
+    return targetIn(this.ctx.storage.sql);
   }
 
   /** Does one of HQ's calls. "unknown" when nothing here handles it yet. */

@@ -1,4 +1,5 @@
 import type { CaptureResult, PostHogConfig } from "posthog-js";
+import { isMeasured, onlyMeasured } from "./messages/measure.ts";
 import { ROUTES } from "./routes.generated.ts";
 
 // What leaves the browser for PostHog, with nothing in it that a member typed
@@ -223,6 +224,79 @@ export const cleanEvent = (
   origin: string,
 ): CaptureResult => cleanValue("", event, origin) as CaptureResult;
 
+/** An error's kind, when that's a name from code. */
+const ERROR_KIND = /^[A-Z][A-Za-z]{0,60}(Error|Exception|Rejection)$/;
+/** The app's own built files. */
+const BUILT_FILE = /^(https?:\/\/[^/]+)?\/_next\//;
+
+type SentError = {
+  type?: unknown;
+  mechanism?: unknown;
+  stacktrace?: { frames?: { filename?: unknown }[] };
+};
+
+/**
+ * An error with its kind and where in the app's code it happened, without its
+ * message, what led to it or the outside link that was tapped. A message's own
+ * lines can look like the stack's, so only those in the app's files stay.
+ */
+function withoutMessages(event: CaptureResult): CaptureResult {
+  const {
+    $exception_list: errors,
+    $exception_steps: _steps,
+    $exception_message: _message,
+    $exception_values: _values,
+    $exception_types: _types,
+    $external_click_url: _link,
+    ...properties
+  } = event.properties;
+  if (event.event !== "$exception") return { ...event, properties };
+  const list = Array.isArray(errors) ? (errors as SentError[]) : [];
+  return {
+    ...event,
+    properties: {
+      ...properties,
+      $exception_list: list.map(({ type, mechanism, stacktrace }) => ({
+        type:
+          typeof type === "string" && ERROR_KIND.test(type) ? type : "Error",
+        value: "",
+        mechanism,
+        ...(stacktrace && {
+          stacktrace: {
+            ...stacktrace,
+            frames: (stacktrace.frames ?? []).filter(
+              ({ filename }) =>
+                typeof filename === "string" && BUILT_FILE.test(filename),
+            ),
+          },
+        }),
+      })),
+    },
+  };
+}
+
+/**
+ * One of the app's own events, with its own values and nothing else: not the
+ * page, the visit or the browser's ID, so no two of them can be joined.
+ */
+function ownEvent(event: CaptureResult): CaptureResult | null {
+  const values =
+    isMeasured(event.event) && onlyMeasured(event.event, event.properties);
+  if (!values) return null;
+  return {
+    uuid: event.uuid,
+    event: event.event,
+    ...(event.timestamp && { timestamp: event.timestamp }),
+    properties: {
+      ...values,
+      token: event.properties.token,
+      distinct_id: crypto.randomUUID(),
+      $process_person_profile: false,
+      $geoip_disable: true,
+    },
+  };
+}
+
 /** The attributes that only say how something looks, which a replay needs. */
 const LOOKS = new Set(
   `class width height type rel media dir lang tabindex role rows cols colspan
@@ -258,12 +332,26 @@ export function maskAttribute(name: string, value: string): string {
 /** The options that are functions, which the server can't send with the rest. */
 export function cleaning(
   options: Partial<PostHogConfig>,
-  { origin, sends }: { origin: string; sends: (event: string) => boolean },
+  {
+    origin,
+    sends,
+    hidesMessages = () => false,
+  }: {
+    origin: string;
+    sends: (event: string) => boolean;
+    /** Whether errors go without their messages. */
+    hidesMessages?: () => boolean;
+  },
 ): Partial<PostHogConfig> {
   return {
     ...options,
-    before_send: (event) =>
-      event && sends(event.event) ? cleanEvent(event, origin) : null,
+    before_send(event) {
+      if (!event || !sends(event.event)) return null;
+      // PostHog's own events start with "$".
+      if (!event.event.startsWith("$")) return ownEvent(event);
+      const clean = cleanEvent(event, origin);
+      return hidesMessages() ? withoutMessages(clean) : clean;
+    },
     // These don't go through the hook above, and PostHog's own settings can
     // turn the browser's log on.
     logs: { ...options.logs, beforeSend: () => null },

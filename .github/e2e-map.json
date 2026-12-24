@@ -152,6 +152,7 @@
     "messages-changes",
     "messages-live",
     "messages-live-changes",
+    "messages-measure",
     "messages-page"
   ],
   "app/(app)/(shell)/money": [
@@ -438,6 +439,7 @@
     "message-event-cards",
     "message-groups",
     "messages-changes",
+    "messages-measure",
     "messages-page"
   ],
   "app/test/components/signed-out": ["signed-out-late-list"],

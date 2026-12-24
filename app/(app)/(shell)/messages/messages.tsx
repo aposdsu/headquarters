@@ -21,6 +21,7 @@ import { Chat } from "./chat";
 import { MessagesProvider, useMessages, type Messages } from "./context";
 import { wasChosen } from "./chosen";
 import { ChatList } from "./list";
+import { measured } from "./measuring";
 import { createModel } from "./model";
 import type { PartSheet, ScreenPart } from "./part";
 import type { MessagesService, Person } from "./service";
@@ -98,8 +99,9 @@ export function MessagesScreens({
     let here = true;
     void load()
       .catch(() => null)
-      .then((found) => {
+      .then((loaded) => {
         if (!here) return;
+        const found = measured(loaded, model);
         setService(found);
         if (found?.typed) model.keepTyped(found.typed);
         const connection = found?.connect({
