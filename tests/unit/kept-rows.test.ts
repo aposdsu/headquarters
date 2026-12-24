@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keySaved, mergeRows } from "@/lib/kept-rows";
+import { baseNow, keySaved, mergeRows, savedHere } from "@/lib/kept-rows";
 
 type Row = { key: string; id?: string; name: string; price: string };
 const saved = (name: string, price = "1"): Row => ({
@@ -251,5 +251,62 @@ describe("mergeRows", () => {
         row("M", "2"),
       ]);
     });
+  });
+});
+
+describe("the saved rows a list's changes are made from", () => {
+  const rowsOf = (...names: string[]) => names.map((name) => ({ key: name }));
+  const opened = rowsOf("Pledge", "Brother");
+  const added = rowsOf("Pledge", "Brother", "Grad");
+  const start = { from: opened, behind: null };
+
+  it("stays what this form saved when a row it added is taken off before the page shows the save", () => {
+    let base = baseNow(start, added, opened);
+    // Taken off while the save was on its way, so the list is as it opened.
+    base = baseNow(base, opened, opened);
+    base = baseNow(savedHere(added, opened), opened, opened);
+    expect(base.from).toEqual(added);
+    // The page shows the save, with the row in it.
+    base = baseNow(base, opened, added);
+    expect(base.from).toEqual(added);
+  });
+
+  it("stays what this form saved on a page that never shows the save, such as one gone back to", () => {
+    let base = baseNow(savedHere(added, opened), added, opened);
+    base = baseNow(base, opened, opened);
+    expect(base.from).toEqual(added);
+  });
+
+  it("moves to what's saved once the list shows just that, whoever saved it", () => {
+    // Someone else's, taken on with nothing changed here.
+    expect(baseNow(start, added, added).from).toEqual(added);
+    // Someone else's after this form's own save.
+    const other = rowsOf("Brother");
+    const base = baseNow(savedHere(added, opened), added, added);
+    expect(baseNow(base, other, other).from).toEqual(other);
+  });
+
+  it("doesn't move to someone else's save under what's changed here", () => {
+    const changed = rowsOf("Pledge");
+    expect(baseNow(start, changed, added).from).toEqual(opened);
+  });
+
+  it("moves back to the rows it opened with when that's what's saved again", () => {
+    // The page showed this form's save, then someone else undid it.
+    const shown = baseNow(savedHere(added, opened), added, added);
+    expect(baseNow(shown, opened, opened).from).toEqual(opened);
+  });
+
+  it("is settled, so working it out again changes nothing", () => {
+    for (const [base, rows, saved] of [
+      [start, opened, opened],
+      [start, added, added],
+      [savedHere(added, opened), opened, opened],
+      [savedHere(added, opened), opened, added],
+      [savedHere(added, added), opened, added],
+    ] as const) {
+      const once = baseNow(base, [...rows], [...saved]);
+      expect(baseNow(once, [...rows], [...saved])).toBe(once);
+    }
   });
 });
