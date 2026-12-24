@@ -115,11 +115,18 @@ const create = defineAction({
     /** The chat a first try made, if this is a second. */
     const madeBefore = async () => {
       const [chat] = await tx
-        .select({ id: chats.id, name: chats.name, by: chats.startedByMemberId })
+        .select({
+          id: chats.id,
+          name: chats.name,
+          kind: chats.kind,
+          by: chats.startedByMemberId,
+        })
         .from(chats)
         .where(eq(chats.id, input.id));
-      if (chat && chat.by !== actor.memberId) throw new NotFound("That chat");
-      return chat && { ...chat, job: null };
+      if (!chat) return null;
+      if (chat.kind !== "chapter" || chat.by !== actor.memberId)
+        throw new NotFound("That chat");
+      return { id: chat.id, name: chat.name, job: null };
     };
     // Before anything is refused: what was chosen may have been deleted since.
     const first = await madeBefore();
