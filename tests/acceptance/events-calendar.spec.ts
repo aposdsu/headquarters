@@ -3967,6 +3967,27 @@ const placeOf = async (page: Page, words: string) => {
 };
 
 /**
+ * Where the words rest on a page that has just opened: read once they're on
+ * the screen and two reads in a row agree, because the page draws its events
+ * and scrolls its hours a moment after it opens.
+ */
+async function restingPlaceOf(page: Page, words: string) {
+  let last = { x: NaN, y: NaN };
+  await expect
+    .poll(
+      async () => {
+        const now = await placeOf(page, words);
+        const steady = now.x === last.x && now.y === last.y;
+        last = now;
+        return steady;
+      },
+      { message: `"${words}" comes to rest on the screen` },
+    )
+    .toBe(true);
+  return last;
+}
+
+/**
  * Where the words are, on the screen or carried off it by a drag. For words
  * that are in one day or month only.
  */
@@ -4156,7 +4177,7 @@ test.describe("Swiping on a phone", () => {
       const touch = await finger(page);
       const weekday = main(page).getByText("Sun", { exact: true });
       const weekdays = (await seen(weekday))[0]!.y;
-      const place = await placeOf(page, here.title);
+      const place = await restingPlaceOf(page, here.title);
 
       await touch.flick({ x: 195, y: 650 }, 0, -200);
       await expect(period(page)).toHaveText(monthTitle(nextMonth()));
@@ -4171,6 +4192,8 @@ test.describe("Swiping on a phone", () => {
       await expect(period(page)).toHaveText(monthTitle(month));
       await restsAt(page, here.title, place);
 
+      // The address catches up with the month on screen a moment after it.
+      await expect(page).toHaveURL(new RegExp(`date=${month}-`));
       const url = page.url();
       await touch.down({ x: 320, y: 500 });
       await touch.move(-150, 0);
@@ -4196,7 +4219,7 @@ test.describe("Swiping on a phone", () => {
     const { context, page } = await asNewMember(browser, "Springs");
     try {
       await openToTouch(page, "day", isoOf(day));
-      const place = await placeOf(page, here.title);
+      const place = await restingPlaceOf(page, here.title);
       const url = page.url();
       const touch = await finger(page);
       await touch.drag(RIGHT, -80, 0);
@@ -4224,7 +4247,7 @@ test.describe("Swiping on a phone", () => {
       try {
         await page.emulateMedia({ reducedMotion: motion });
         await openToTouch(page, "day", isoOf(day));
-        const place = await placeOf(page, here.title);
+        const place = await restingPlaceOf(page, here.title);
         const touch = await finger(page);
         await touch.down({ x: 340, y: RIGHT.y });
         await touch.move(-100, 0);
@@ -4280,7 +4303,7 @@ test.describe("Swiping on a phone", () => {
     const { context, page } = await asNewMember(browser, "Below");
     try {
       await openToTouch(page, "month", isoOf(1));
-      const place = await placeOf(page, here.title);
+      const place = await restingPlaceOf(page, here.title);
       const touch = await finger(page);
       await touch.down({ x: 195, y: 700 });
       await touch.move(0, -150);
@@ -4376,7 +4399,7 @@ test.describe("Swiping on a phone", () => {
     const { context, page } = await asNewMember(browser, "Edges");
     try {
       await openToTouch(page, "day", isoOf(day));
-      const place = await placeOf(page, here.title);
+      const place = await restingPlaceOf(page, here.title);
       const url = page.url();
       const width = page.viewportSize()!.width;
       const touch = await finger(page);
@@ -4775,7 +4798,7 @@ test.describe("Swiping on a phone", () => {
     try {
       await openToTouch(page, "day", isoOf(day));
       // Where an event at this hour sits on a day that's at rest.
-      const place = await placeOf(page, here.title);
+      const place = await restingPlaceOf(page, here.title);
       const load = await holdPage(page, "/events");
       const touch = await finger(page);
       const box = (await stripDay(page, day).boundingBox())!;
@@ -4819,7 +4842,7 @@ test.describe("Swiping on a phone", () => {
     try {
       await openToTouch(page, "day", isoOf(day));
       const upright = page.viewportSize()!;
-      const place = await placeOf(page, here.title);
+      const place = await restingPlaceOf(page, here.title);
       const touch = await finger(page);
       await touch.down({ x: 340, y: RIGHT.y });
       await touch.move(-120, 0);
