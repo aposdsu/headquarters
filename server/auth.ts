@@ -72,7 +72,11 @@ import {
   rememberPassword,
 } from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
-import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
+import {
+  endPasswordOnlySessions,
+  endSessions,
+  endSessionsAfterPasswordChange,
+} from "./sessions.ts";
 import {
   floodLimits,
   forgetCodesForNewPassword,
@@ -248,6 +252,7 @@ export function authOptions(db: Database) {
       }),
       after: createAuthMiddleware(async (ctx) => {
         await giveSignInTryBack(db, ctx);
+        await endPasswordOnlySessions(db, ctx);
         await endSessionsAfterPasswordChange(db, ctx);
         return twoStepAfterPassword(db, ctx);
       }),

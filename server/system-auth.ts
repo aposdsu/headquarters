@@ -25,7 +25,10 @@ import {
   giveSignInTryBack,
   takeSignInTry,
 } from "./sign-in-limits.ts";
-import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
+import {
+  endSystemPasswordOnlySessions,
+  systemAdminRules,
+} from "./system-admin.ts";
 
 /**
  * The system admins' own Better Auth: its own tables, its own cookies (named
@@ -82,7 +85,7 @@ export function systemAuthOptions(db: Database) {
       }),
       after: createAuthMiddleware(async (ctx) => {
         await giveSignInTryBack(db, ctx, "system");
-        await endPasswordOnlySessions(db, ctx);
+        await endSystemPasswordOnlySessions(db, ctx);
       }),
     },
     plugins: [

@@ -128,14 +128,14 @@ export async function endSystemAdminSessions(
 }
 
 /**
- * Better Auth's after hook: once two-step sign-in is set up, every other
- * session the system admin has ends. They were started with only the password
- * (on another device, say, before setup finished), so they mustn't become full
- * sessions now that it's on. Setup is the one code check made while signed
- * in: Better Auth has looked the request's session up by now, and a sign-in's
- * check has none, whatever cookies the browser still holds.
+ * The system admins' after hook, like members' endPasswordOnlySessions: once
+ * two-step sign-in is set up, every other session the system admin has ends,
+ * since each was started with only the password.
  */
-export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
+export async function endSystemPasswordOnlySessions(
+  db: Database,
+  ctx: HookContext,
+) {
   if (ctx.path !== "/two-factor/verify-totp") return;
   const made = ctx.context.newSession;
   if (!made || !ctx.context.session) return;
