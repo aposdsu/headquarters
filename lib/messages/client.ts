@@ -228,12 +228,25 @@ export function createLive(me: string, browser: Browser) {
     waits++;
   }
 
-  /** Starts over, as if it had never failed. */
-  function startOver() {
+  /**
+   * Someone's back, so what went wrong before doesn't make them wait. Still
+   * over a short while: everyone can be back in the same second.
+   */
+  function soon() {
+    waits = Math.min(waits, 1);
+    notBefore = Math.min(
+      notBefore,
+      browser.now() + browser.random() * FIRST_WAIT_MS,
+    );
+    if (isDue) due();
+  }
+
+  /** Starts over, as if it had never failed, within this long. */
+  function startOver(within = 0) {
     drop();
     tries = 0;
     waits = 0;
-    notBefore = 0;
+    notBefore = within && browser.now() + browser.random() * within;
     refused = null;
     if (pausedUntil > browser.now()) return pause(pausedUntil);
     if (state.is === "stopped" || state.is === "offline")
@@ -462,17 +475,19 @@ export function createLive(me: string, browser: Browser) {
         stopPong();
       } else if (state.is === "open") {
         // It may have been lost while nothing was watching.
+        soon();
         ping();
       } else if (state.is === "stopped") {
         if (!refused) startOver();
-      } else if (isDue) {
-        due();
+      } else {
+        soon();
       }
     },
     online() {
       if (uses.size === 0) return;
       if (state.is === "offline" || (state.is === "stopped" && !refused))
-        startOver();
+        startOver(FIRST_WAIT_MS);
+      else soon();
     },
     offline() {
       if (uses.size === 0) return;
