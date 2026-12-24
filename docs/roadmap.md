@@ -109,7 +109,7 @@ Decided on 2026-12-23, each in the milestone its area belongs to:
 
 Private messages are part of the January 1 launch (client decision, 2026-12-24). The `messages` switch goes on for members only when all of this is true:
 
-- Every open ticket of epic #600 is closed. On 2026-12-24 those were #611, #612, #614, #615, #616, #617, #618, #656, #657, #658, #660, #789, #794 and #795.
+- Every ticket of epic #600 is closed but #618, which turns the switch on. On 2026-12-24 the open ones were #611, #612, #614, #615, #616, #617, #656, #657, #658, #660, #789, #794 and #795.
 - The messages service is online (#616).
 - The load test has passed on Cloudflare (#789).
 - One chat has been restored for real (#794).
