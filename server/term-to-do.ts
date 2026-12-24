@@ -100,7 +100,6 @@ export async function loadToDo(
       .select({ on: terms.requirementsStartOn })
       .from(terms)
       .where(eq(terms.id, term.id));
-    // Placeholder copy, not yet worded by the designer.
     rows.push({
       title: "Choose when requirements start",
       href: startDayHref(term.id),

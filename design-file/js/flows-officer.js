@@ -42,7 +42,7 @@
     { page: 'Officer work', id: 'off-req-pct', title: 'How percentage requirements show', who: ['Admin', 'Member'], ref: 'Requirements, credit and tasks › Percentage targets and the “so far” view',
       intro: 'A chapter setting decides whether members see a percentage requirement over the whole term or as attended so far. The bar fills the same way in both.',
       lanes: [
-        { label: 'Over the whole term (the default)', steps: [
+        { label: 'Including events to come (the default)', steps: [
           st('req-settings', {}, 'Settings › Requirements', 'Two choices, each with an example.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'ps' })),
           st('req-pct', {}, 'What members see', '“Needs 7 of the 8 left”, in red when behind.', null, null, M)] },
         { label: '“So far” chosen', from: 'ps', act: 'Chooses <b>So far</b>, saves', steps: [st('req-pct', { view: 'sofar' }, 'So far', '“2 of 4 so far (50%)”, with 75% required.', null, null, M)] },

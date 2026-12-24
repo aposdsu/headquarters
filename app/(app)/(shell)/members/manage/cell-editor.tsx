@@ -118,7 +118,6 @@ export function CellEditor({
         </select>
         {column.keepsDates &&
           off.map((id) => (
-            // Placeholder copy, not yet worded by the designer.
             <CheckboxRow
               key={id}
               className={TYPE.small}

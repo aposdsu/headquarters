@@ -628,7 +628,6 @@ export const updateAnnouncement = defineAction({
     // It posted while the form was open: saving would change what members have
     // already, and tell people now, not at the time chosen.
     if (!scheduled && input.postAt) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "postAt",
         "It has already been posted, so it can't be scheduled. Open it again to change it.",
@@ -716,7 +715,6 @@ export const postScheduledAnnouncementNow = defineAction({
       input.seen !== undefined &&
       input.seen !== announcementVersion(row)
     ) {
-      // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput(
         "seen",
         "Someone changed it just now. Check it again before it posts.",

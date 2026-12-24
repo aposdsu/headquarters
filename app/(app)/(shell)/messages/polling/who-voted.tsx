@@ -36,7 +36,6 @@ export function WhoVoted({
   if (chosen === "failed")
     return (
       <p role="alert" className="py-4 text-center text-fg-muted">
-        {/* Placeholder words, until the design has some for this. */}
         {"Couldn't load who voted. "}
         <TextButton
           onClick={() => {

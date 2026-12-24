@@ -569,7 +569,7 @@ function OpenGeneralForm({
             options={[
               {
                 value: "term",
-                label: "Over the whole term",
+                label: "Including events to come",
                 hint: "Attended 3 of 12, needs 6 of the 8 left.",
               },
               {
@@ -582,7 +582,6 @@ function OpenGeneralForm({
         </section>
       )}
 
-      {/* Placeholder copy, not yet worded by the designer. */}
       <section className="mt-8">
         <h2 className={TYPE.sectionTitle}>Positions</h2>
         <CheckboxRow

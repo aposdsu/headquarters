@@ -557,7 +557,7 @@
           var fd2 = FOUND[s.aff] || FOUND.doc;
           if (isF) {
             if (isLink) s.added = s.aff || 'doc'; else s.uploaded = true;
-            s.overlay = null; api.toast('Added ' + (isLink ? fd2.name : 'Spring formal flyer') + '. Members were notified.');
+            s.overlay = null; api.toast('Added ' + (isLink ? fd2.name : 'Spring formal flyer') + '. Members will be notified.');
           } else {
             if (isLink) s.links = String((+s.links || 0) + 1); else s.up = String((+s.up || 0) + 1);
             S.overlay = null; if (r === 'ev-org') api.toast('Added.');
@@ -782,7 +782,7 @@
     PV_LIST = files.filter(function (f) { return !f.gone; });
     var pvf = st.pv && allFiles.filter(function (f) { return f.id === st.pv; })[0];
     if (pvf && PV_LIST.indexOf(pvf) < 0) PV_LIST = (sF.indexOf(pvf) >= 0 ? sF : allFiles.filter(function (f) { return where(f) === where(pvf); })).filter(function (f) { return !f.gone; });
-    var toast = st.addedToast ? U.toast('Added ' + (fa ? fa.name : 'Service hours guide') + '. Members were notified.') : st.upToast ? U.toast(st.upToast === 'updated' ? 'Updated. The link stays the same.' : 'Added Spring formal flyer. Members were notified.') : st.toast;
+    var toast = st.addedToast ? U.toast('Added ' + (fa ? fa.name : 'Service hours guide') + '. Members will be notified.') : st.upToast ? U.toast(st.upToast === 'updated' ? 'Updated. The link stays the same.' : 'Added Spring formal flyer. Members will be notified.') : st.toast;
     // A link to a file that's gone from the list, or stopped opening: the list, and why the file isn't there (Previewing a file).
     var goneLink = st.goneLink ? U.flash('attention', st.goneLink === 'broken' ? 'Rush week schedule doesn’t open anymore.' : 'This file isn’t in Shared files anymore.') + '<div style="height:16px"></div>' : '';
     return { nav: nav, back: back, deskPath: deskPath, width: width, body: header + goneLink + row + chips + starred + box, overlay: overlayFor(ctx, st), toast: toast };
@@ -865,7 +865,7 @@
         (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
           '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
-        : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members were notified.';
+        : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members will be notified.';
       var primary = fbtn(ctx, ver ? 'Update file' : 'Add file', { v: 'primary', act: addAct, disabled: !done, loading: u === 'adding', loadingText: ver ? 'Updating…' : 'Adding…' });
       // Cancel stops the upload; HQ deletes the half-made file.
       var cancel2 = fbtn(ctx, 'Cancel', { act: close });

@@ -638,7 +638,6 @@ function OpenEditProfileForm({
         <Section title="Chapter details">
           {details.map((f) => field(f, text(f)))}
           {pnmClass && (
-            // Placeholder copy, not yet worded by the designer.
             <Field
               id="pnm-class"
               label="PNM class"

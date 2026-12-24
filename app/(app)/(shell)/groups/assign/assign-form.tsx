@@ -398,7 +398,6 @@ function OpenAssignForm({
                     </span>
                   )}
                   {running && (
-                    // Placeholder copy, not yet worded by the designer.
                     <CheckboxRow
                       className={TYPE.small}
                       disabled={saving}

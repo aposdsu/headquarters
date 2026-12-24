@@ -1,8 +1,7 @@
 /**
  * What someone's record says once they're taken off a position, for the
  * question asked first. `kept` is whether HQ shows that they held it: only for
- * a term that's running, while the chapter's setting is on. Placeholder copy
- * for that, not yet worded by the designer.
+ * a term that's running, while the chapter's setting is on.
  */
 export const theirProfile = (term: string, kept: boolean) =>
   kept

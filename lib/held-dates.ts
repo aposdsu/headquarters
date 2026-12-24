@@ -23,7 +23,6 @@ export function heldInTerm(
 
 /** "Oct 2 to Nov 14, 2026", or "Until Nov 14, 2026" with no first day. */
 export function heldDates({ from, until }: HeldDates): string {
-  // Placeholder copy, not yet worded by the designer.
   if (!from) return `Until ${shortDate(until)}`;
   if (from === until) return shortDate(until);
   // The year is said once when both days are in it.

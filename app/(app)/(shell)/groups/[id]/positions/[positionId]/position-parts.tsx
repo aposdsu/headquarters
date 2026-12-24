@@ -115,7 +115,6 @@ export function Holders({
   async function forget(h: Ended) {
     setSaving(true);
     setRefused(null);
-    // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't remove it. Try again.";
     try {
       const result = await within15s(
@@ -127,7 +126,6 @@ export function Holders({
         }),
       );
       if (result.ok) {
-        // Placeholder copy, not yet worded by the designer.
         toast.success("Removed.");
         setForgetting(null);
       } else if (refusalOf(result)) setRefused(refusalOf(result));
@@ -231,7 +229,6 @@ export function Holders({
               <span className={cn(TYPE.itemTitle, "block truncate")}>
                 {h.name}
               </span>
-              {/* Placeholder copy, not yet worded by the designer. */}
               <span className={cn("block", TYPE.small)}>
                 {held.has(h.id) ? "Held it" : "No longer holds it"} · {h.dates}
               </span>
@@ -240,7 +237,6 @@ export function Holders({
               <Button
                 variant="invisible"
                 size="icon"
-                // Placeholder copy, not yet worded by the designer.
                 aria-label={`Remove the record of ${h.name}`}
                 onClick={() => {
                   setRefused(null);
@@ -294,7 +290,6 @@ export function Holders({
             }
           >
             {keepsDates && (
-              // Placeholder copy, not yet worded by the designer.
               <CheckboxRow
                 checked={mistake}
                 onCheckedChange={setMistake}
@@ -315,7 +310,6 @@ export function Holders({
       >
         {forgetting && (
           <DialogContent
-            // Placeholder copy, not yet worded by the designer.
             title={`Remove the record of ${forgetting.name}?`}
             description={`HQ will no longer show that they held ${positionName} (${forgetting.dates}). Do this if they were added by mistake.`}
             footer={

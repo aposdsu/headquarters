@@ -127,7 +127,6 @@ export default async function ReportsPage({ searchParams }: Props) {
               },
               { name: "On pace", figure: count(members.onPace) },
               { name: "Met everything", figure: count(members.met) },
-              // Placeholder copy, not yet worded by the designer.
               ...(members.notStarted > 0
                 ? [{ name: "Not started", figure: count(members.notStarted) }]
                 : []),
