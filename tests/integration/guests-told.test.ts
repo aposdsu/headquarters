@@ -27,8 +27,10 @@ import { mockSettings } from "@/server/mocks/settings.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Google can make a change and HQ never hear of it: the answer is lost, or it's
-// a 500 that comes after the work was done. HQ tries again, and here is what a
-// guest gets from it, on the mock of the chapter's own calendars.
+// a 500 that comes after the work was done. HQ tries again and tells the guests
+// again, since it can't tell its own change from one typed into Google by hand
+// with nobody told. Here is what a guest gets, on the mock of the chapter's own
+// calendars.
 
 const HQ = "http://localhost:3000";
 const ACCOUNT = "hq-calendar@example.test";
@@ -229,16 +231,16 @@ describe.each(["answer-lost", "done-then-down"] as const)(
     const hasFailed = async () =>
       (await mocks.failure("chapter-calendars")) === null;
 
-    it("invites a guest once to a new event", async () => {
+    it("invites a guest to a new event, and tells them once more", async () => {
       const { id } = await event();
       await failOnce();
       await settle();
       expect(await hasFailed()).toBe(true);
-      expect(await told()).toEqual(["invited"]);
+      expect(await told()).toEqual(["invited", "changed"]);
       expect(await inGoogle(id)).toHaveLength(1);
     });
 
-    it("invites a guest once when a deleted event is brought back", async () => {
+    it("invites a guest when a deleted event is brought back, and tells them once more", async () => {
       const { id } = await event();
       await settle();
       await deleteInGoogle(id);
@@ -246,13 +248,13 @@ describe.each(["answer-lost", "done-then-down"] as const)(
       done(await updateEvent(t.db, actor, { ...input("Gala"), id }));
       await settle();
       expect(await hasFailed()).toBe(true);
-      expect(await told()).toEqual(["invited", "invited"]);
+      expect(await told()).toEqual(["invited", "invited", "changed"]);
       expect(await inGoogle(id)).toMatchObject([
         { title: "Gala", deleted: false },
       ]);
     });
 
-    it("tells a guest once of a change, of an answer HQ changed, and that it's off", async () => {
+    it("tells a guest twice of a change and of an answer HQ changed, and once that it's off", async () => {
       const { id, guestId } = await event();
       await settle();
 
@@ -260,14 +262,16 @@ describe.each(["answer-lost", "done-then-down"] as const)(
       done(await updateEvent(t.db, actor, { ...input("Gala"), id }));
       await settle();
       expect(await hasFailed()).toBe(true);
-      expect(await told()).toEqual(["invited", "changed"]);
+      const afterChange = ["invited", "changed", "changed"];
+      expect(await told()).toEqual(afterChange);
       expect(await inGoogle(id)).toMatchObject([{ title: "Gala" }]);
 
       await failOnce();
       done(await setGuestAnswer(t.db, actor, { guestId, answer: "yes" }));
       await settle();
       expect(await hasFailed()).toBe(true);
-      expect(await told()).toEqual(["invited", "changed", "changed"]);
+      const afterAnswer = [...afterChange, "changed", "changed"];
+      expect(await told()).toEqual(afterAnswer);
       expect(await inGoogle(id)).toMatchObject([
         { guests: [{ answer: "accepted" }] },
       ]);
@@ -276,18 +280,17 @@ describe.each(["answer-lost", "done-then-down"] as const)(
       done(await cancelEvent(t.db, actor, { id }));
       await settle();
       expect(await hasFailed()).toBe(true);
-      expect(await told()).toEqual([
-        "invited",
-        "changed",
-        "changed",
-        "cancelled",
-      ]);
+      expect(await told()).toEqual([...afterAnswer, "cancelled"]);
     });
   },
 );
 
 describe("after the same change is made by hand in Google and then in HQ", () => {
-  it("tells a guest of a new time", async () => {
+  it.each([
+    ["at the first try", null],
+    ["when Google is down at the first try", 503],
+    ["when the event changed in between", 412],
+  ])("tells a guest of a new time, %s", async (_when, refusal) => {
     const { id } = await event();
     await settle();
     const timeZone = "America/Los_Angeles";
@@ -299,6 +302,18 @@ describe("after the same change is made by hand in Google and then in HQ", () =>
 
     const later = { starts: "2027-03-02T15:00", ends: "2027-03-02T17:00" };
     done(await updateEvent(t.db, actor, { ...input(), ...later, id }));
+    if (refusal) {
+      let refused = 0;
+      meddle = async (method) =>
+        method === "PUT"
+          ? (refused++, new Response(null, { status: refusal }))
+          : undefined;
+      await deliver();
+      expect(refused).toBeGreaterThan(0);
+      expect(await told()).toEqual(["invited"]);
+      meddle = null;
+      pinClock(addDays(now(), 1));
+    }
     await settle();
     expect(await told()).toEqual(["invited", "changed"]);
   });
@@ -322,32 +337,7 @@ describe("after the same change is made by hand in Google and then in HQ", () =>
   });
 });
 
-it("tells a guest once when Google also fails while HQ looks for the lost change", async () => {
-  const { id } = await event();
-  await settle();
-  await mocks.setFailure("chapter-calendars", "answer-lost", { times: 1 });
-  done(await updateEvent(t.db, actor, { ...input("Gala"), id }));
-  await deliver();
-  expect(await mocks.failure("chapter-calendars")).toBeNull();
-  expect(await told()).toEqual(["invited", "changed"]);
-
-  // The copy is found, and then Google goes down before it's read.
-  pinClock(addDays(now(), 1));
-  let reads = 0;
-  meddle = async (method, url) =>
-    method === "GET" && url.includes("/events/") && ++reads > 1
-      ? new Response(null, { status: 503 })
-      : undefined;
-  await deliver();
-  expect(reads).toBeGreaterThan(1);
-
-  meddle = null;
-  pinClock(addDays(now(), 1));
-  await settle();
-  expect(await told()).toEqual(["invited", "changed"]);
-});
-
-it("invites a guest once when the first write of a new event arrives late", async () => {
+it("makes one event when the first write of a new one arrives late", async () => {
   const { id } = await event();
   const writes: string[] = [];
   meddle = async (method, url, send) => {
@@ -360,8 +350,8 @@ it("invites a guest once when the first write of a new event arrives late", asyn
     return undefined;
   };
   await settle();
-  // The last one only writes over the copy that's there, telling nobody.
+  // The last one writes over the copy that's there.
   expect(writes).toEqual(["POST", "POST", "PUT"]);
-  expect(await told()).toEqual(["invited"]);
+  expect(await told()).toEqual(["invited", "changed"]);
   expect(await inGoogle(id)).toHaveLength(1);
 });

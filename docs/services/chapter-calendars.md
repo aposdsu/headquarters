@@ -128,7 +128,7 @@ A calendar that isn't made or opened yet says so on its settings page, such as "
 | Call | Is repeating it safe? |
 |---|---|
 | Make an event | Yes, with our own ID: Google gives this as the reason to choose one [C3]. Read it back first |
-| Replace or change an event | The result is the same. Whether guests are emailed twice is unknown, so look first. HQ does |
+| Replace or change an event | The result is the same. Whether guests are emailed twice is unknown |
 | Delete | Yes. The second time answers 410 [C2] |
 | Move | Look first where it is. HQ does |
 | Share, stop sharing | The result should be the same. Whether the person gets a second email is unknown |
@@ -136,9 +136,9 @@ A calendar that isn't made or opened yet says so on its settings page, such as "
 
 **HQ** notes each event write before it goes out, and for ten minutes treats one without an answer as possibly still on its way. Ten minutes is our choice. Google gives no time.
 
-**So that nobody gets the same invitation twice,** HQ reads Google's copy before each write. When it already has the same details, guests and answers, the earlier write went through, and the next one is sent with `none`. A 500 that comes after Google did the work is caught the same way: the copy has a new version, so the repeat is refused (412), or its ID is taken (409), and HQ looks again. `tests/integration/guests-told-once.test.ts` has what a guest gets in each case.
+**Guests hear of every change, and now and then twice.** When Google's answer to a write is lost, HQ can't tell its own write from the same change typed into Google by hand with nobody told. So it writes again with `all`: a second email is better than none. A 500 that comes after Google did the work ends the same way: the repeat is refused (412), or its ID is taken (409), and HQ looks again and writes over the copy. `tests/integration/guests-told.test.ts` has what a guest gets in each case.
 
-**What it can't tell:** when Google keeps the text differently from how we sent it, the copy never looks the same, and guests are emailed again after a lost answer.
+**A guest taken off by hand in Google and then in HQ isn't told.** They're no longer on Google's copy, so Google has nobody to email.
 
 ## Limits
 

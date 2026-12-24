@@ -977,7 +977,7 @@ async function lastWrite(db: Database, eventId: string) {
 }
 
 /** Whether Google's copy says what HQ would send. */
-function matches(copy: Omit<GoogleEvent, "id">, want: Body): boolean {
+function matches(copy: GoogleEvent, want: Body): boolean {
   return (
     copy.status !== "cancelled" &&
     (copy.summary ?? "") === want.summary &&
@@ -986,23 +986,6 @@ function matches(copy: Omit<GoogleEvent, "id">, want: Body): boolean {
     sameTime(copy.start, want.start) &&
     sameTime(copy.end, want.end) &&
     copy.guestsCanInviteOthers === false
-  );
-}
-
-/**
- * Whether Google's copy already has everything a write would send, guests and
- * answers included, as after a write whose answer never came.
- */
-function hasAll(
-  copy: z.infer<typeof Copy>,
-  want: Body,
-  guests: InvitingBody["attendees"],
-): boolean {
-  const answers = answersIn(copy);
-  return (
-    matches(copy, want) &&
-    (copy.attendees ?? []).length === guests.length &&
-    guests.every((g) => answers.get(g.email.toLowerCase()) === g.responseStatus)
   );
 }
 
@@ -1275,9 +1258,7 @@ async function settleCopies(
   // Another copy than the recorded one says nothing of what HQ last sent.
   if (kept !== recorded) await recordCopy(db, eventId, null);
   await recordCopy(db, eventId, kept);
-  // The kept copy's note stays until a write there is confirmed. If this
-  // delivery fails before that, the next one still knows of the earlier write.
-  await forgetNotes(db, eventId, kept ? [...hidden, kept] : hidden);
+  await forgetNotes(db, eventId, hidden);
   return kept;
 }
 
@@ -1432,16 +1413,15 @@ async function syncOnce(
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   const target = event ? await placeInGoogle(db, event) : null;
   const recorded = await copyOf(db, eventId);
-  const notes = await db
-    .select({ id: googleCopyWrites.googleCalendarId })
-    .from(googleCopyWrites)
-    .where(eq(googleCopyWrites.eventId, eventId));
-  const noted = new Set(notes.map((n) => n.id));
 
   if (!event || !target || event.cancelledAt) {
+    const noted = await db
+      .select({ id: googleCopyWrites.googleCalendarId })
+      .from(googleCopyWrites)
+      .where(eq(googleCopyWrites.eventId, eventId));
     const on = new Set([
       ...(recorded ? [recorded] : []),
-      ...noted,
+      ...noted.map((n) => n.id),
       // The daily check can find a cancelled event's copy where it belonged.
       ...(event?.cancelledAt && !recorded && target?.googleCalendarId
         ? [target.googleCalendarId]
@@ -1486,10 +1466,9 @@ async function syncOnce(
   const current = await settleCopies(db, deps, eventId, recorded, destination);
   /**
    * The event as Google should have it, with the answers it holds on
-   * `calendar`, and whether its guests have nothing new to hear: that copy is
-   * still as HQ last sent it, or already has all of this from a write HQ noted
-   * and doesn't know went through. Without that note someone typed the same into
-   * Google, and the guests may not have been told.
+   * `calendar`, and whether that copy is still as HQ last sent it, so its guests
+   * have nothing new to hear. A copy that only looks right doesn't count: someone
+   * may have typed the same into Google and told nobody.
    */
   const readyFor = async (calendar: string) => {
     const found = await readAnyCopy(db, deps, calendar, googleId);
@@ -1506,15 +1485,11 @@ async function syncOnce(
       }),
     );
     const last = await lastWrite(db, eventId);
-    // A copy that was just moved here came with what was written to it before.
-    const mayBeWritten =
-      noted.has(calendar) || (current !== null && noted.has(current));
     const told =
+      answeredGuestId === undefined &&
       copy !== null &&
-      ((mayBeWritten && hasAll(copy, details, attendees)) ||
-        (answeredGuestId === undefined &&
-          last?.sentHash === sentHash(details, attendees) &&
-          last.returnedHash === detailsHash(copy)));
+      last?.sentHash === sentHash(details, attendees) &&
+      last.returnedHash === detailsHash(copy);
     return {
       body: { ...details, attendees },
       told,
