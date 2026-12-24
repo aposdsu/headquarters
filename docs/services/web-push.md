@@ -1,16 +1,16 @@
 # Web push: notifications on phones and computers
 
-What happens to a push from the moment we send it, from the standards and from Apple's, Google's and Mozilla's own pages. There's no mock of push yet: a mock and its tests should be built from this page.
+What happens to a push from the moment we send it, from the standards and from Apple's, Google's and Mozilla's own pages. The mock (`server/mocks/push.ts`) is built from this page: change both together.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. No push was sent.
 - **Compared with:** the standards themselves: RFC 8030, 8291 and 8292. Those don't change. Apple, Google and Mozilla don't seem to publish a machine-readable description, so their pages have to be read again now and then.
-- **Where HQ does this:** `server/notifications/push.ts` and `devices.ts`, `public/sw.js`, `push-device.tsx` in the notification settings, and the package `web-push`.
+- **Where HQ does this:** `server/notifications/push.ts` and `devices.ts`, `public/sw.js`, `push-device.tsx` in the notification settings, and the package `web-push`. Where mocks are on, `push.ts` hands the mock the same request `web-push` would send.
 - **How to read it:** a fact ends with its source, such as [P1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
 
 ## Who we're talking to
 
-Not one service. **Each browser gives us an address at its own maker's push service:** Apple's for Safari and iPhones, Google's for Chrome, Mozilla's for Firefox, Microsoft's for Edge. They follow the same standard and differ in the details, so a mock needs more than one behavior.
+Not one service. **Each browser gives us an address at its own maker's push service:** Apple's for Safari and iPhones, Google's for Chrome, Mozilla's for Firefox, Microsoft's for Edge. They follow the same standard and differ in the details, so the mock has more than one behavior.
 
 ## The short version
 
@@ -64,16 +64,17 @@ Location: https://push.example.net/message/qDIYHNcfAIPP_5ITvURr-d6BGt
 | 429 | Too many. To this device, for Apple [P5]. Should say how long to wait, in `Retry-After` [P1, P6] | Wait that long | Tries again, until the notification is two days old | The push is late |
 | 500, 502, 503 | Their trouble [P5, P6] | Wait and try again | As for 429 | The push is late, or never comes if its time runs out first |
 
-**Example answers** are in `examples/web-push/`, one file for each case, and `examples/README.md` says which are the service's own. 
+**Example answers** are in [`server/mocks/answers/web-push/`](../../server/mocks/answers/web-push/), one file for each case, and `examples/README.md` says which are the service's own. 
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
 - Apple's body is JSON with a `reason`, such as `BadJwtToken`, `VapidPkHashMismatch`, `PayloadTooLarge` or `TooManyRequests` [P5].
-- Mozilla's is JSON with a `code` and its own `errno`: 103 for a subscription that ran out, 105 and 106 for others that are gone, 109 for a bad token, 201 for "wait and try again" [P6].
+- Mozilla's is JSON with a `code` and its own `errno`: 103 for a subscription that ran out, 105 and 106 for others that are gone, 109 for a bad token, 201 for "wait and try again" [P6]. Its list also has 104 for too large, 111 and 112 for a missing and a wrong `TTL`, and 113 for a wrong `Topic`. It gives 103 the status 410, and its own example shows it with 404 [P6].
 
 **Unknown**
 - Which status goes with each of Apple's reasons. Its page lists both, without joining them. *Find out:* send one push to a test iPhone with each mistake.
 - How Google's service answers a web push, beyond the standard. Its own page describes its other interface, and says to wait for `Retry-After`, or at least 60 seconds, after a 429 [P7].
+- Whether Mozilla's 4,028 characters count the message before or after it's encrypted.
 - Anything about Microsoft's service. None of these pages covers it.
 - What `web-push` gives us for each: it reports any status outside 200 to 299 as an error with `statusCode` and the body, which HQ can read.
 
@@ -94,14 +95,19 @@ The service may have taken the push. Sending again can show it twice. **HQ** giv
 - Mozilla: at most 4,028 characters of data [P6].
 - A service may end the subscription of a device that gets too many [P1].
 
-## What a mock has to be able to do
+## The mock
 
-- Take a push, open it with the test device's keys, and show the title, text and link, so a test can read what the member would.
-- Keep pushes for a device that's off, drop them when their time is up, and replace those with the same topic.
-- Behave like Apple (a `reason`, `BadTtl` at zero, refusing a key that doesn't match, counting how many tokens we used in an hour), like Mozilla (`errno`), and like the bare standard.
-- Answer 404, 410, 413, 429 with `Retry-After`, 500, 503, and take the push but lose the answer.
+`server/mocks/push.ts`, on the dev site and on a computer with `APP_MOCKS=1`. Its page is `/test/mocks`.
 
-A test device is an address at the mock and a pair of keys. Neither needs a real browser. What a real phone does with a push can only be seen on one.
+**A made-up device** is an address at one of the four makers and a pair of keys, which the mock keeps. The page turns push on for a member as their browser would, turns the device off and on, and removes push there. It opens each push with the device's keys and shows its title, text and address, so a test can read what the member would.
+
+**It checks** the signed token (its signature, who it's for, its end and its contact), the key the device subscribed with, `TTL`, `Urgency`, `Topic` and the size, and answers in each maker's own words. A push for a device that's off waits, until it's back, its time runs out or a newer one with the same topic replaces it. It counts the signed tokens each device saw in the last hour, and shows them without refusing any.
+
+**It plays:** a subscription that ran out or ended, refused, HQ's token refused, another key, too large, too many and unavailable (both with `Retry-After`), service down, no answer, and a lost answer (the push is kept).
+
+**Guesses:** the status with each of Apple's reasons, all of Microsoft's answers, that Google answers as the bare standard does, that Mozilla's limit counts the encrypted message, what Mozilla says to a wrong `Urgency`, and a wait of 60 seconds.
+
+**It doesn't:** wake a real browser. One that turns push on here subscribes at its maker with the mock's made-up key, and HQ's first push to it is answered "ended", so HQ forgets it. What a real phone does with a push can only be seen on one.
 
 ## Sources
 

@@ -1,6 +1,6 @@
-import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { Mocks } from "@/server/mocks/index";
+import { Act } from "./act";
 import {
   addToOthers,
   answerAsGuest,
@@ -191,29 +191,5 @@ export async function ChapterCalendars({
         ))}
       </ul>
     </>
-  );
-}
-
-/** One button that sends these fields. */
-function Act({
-  action,
-  fields,
-  children,
-  ...button
-}: {
-  action: ComponentProps<"form">["action"];
-  fields: Record<string, string>;
-  children: ReactNode;
-  "aria-label": string;
-}) {
-  return (
-    <form action={action}>
-      {Object.entries(fields).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-      <Button type="submit" size="small" {...button}>
-        {children}
-      </Button>
-    </form>
   );
 }

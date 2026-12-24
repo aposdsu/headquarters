@@ -105,6 +105,43 @@ export async function deleteFromOthers(form: FormData) {
   revalidatePath(PAGE);
 }
 
+const DEVICE_STATES = ["on", "off", "gone"] as const;
+
+/** A member presses the button for push in a browser of this maker. */
+export async function turnPushOn(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const maker = mocks.push.makers.find((one) => one === form.get("maker"));
+  if (!maker) notFound();
+  await mocks.push.turnOn({ email: String(form.get("email")), maker });
+  revalidatePath(PAGE);
+}
+
+/** A device goes off or comes back, or its owner removes push there. */
+export async function changeDevice(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const state = DEVICE_STATES.find((one) => one === form.get("state"));
+  if (!state) notFound();
+  await mocks.push.change(String(form.get("endpoint")), state);
+  revalidatePath(PAGE);
+}
+
+const DRIVE_CHANGES = [
+  "trash",
+  "restore",
+  "share",
+  "unshare",
+  "delete",
+] as const;
+
+/** Someone changes a file in Drive itself. */
+export async function changeDriveFile(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const change = DRIVE_CHANGES.find((one) => one === form.get("change"));
+  if (!change) notFound();
+  await mocks.drive.change(String(form.get("id")), change);
+  revalidatePath(PAGE);
+}
+
 export async function bounceEmail(form: FormData) {
   const mocks = await mocksOrNotFound();
   const why = String(form.get("why"));

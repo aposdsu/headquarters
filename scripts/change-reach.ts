@@ -84,7 +84,7 @@ const SET_UP =
 
 /** What no page and no browser spec is made of. */
 const NOT_THE_APP =
-  /^(docs\/|design-file\/|\.impeccable\/|\.claude\/|\.github\/|workers\/|drizzle\/meta\/|scripts\/|tests\/(unit|integration|rules|screenshots|dev-site|support\/service-answers)\/|tests\/.*\.test\.tsx?$|[^/]+\.md$|tests\/README\.md$|(vitest\.config\.mts|eslint\.config\.mjs|playwright\.(screenshots|dev-site)\.config\.ts|drizzle\.config\.ts|vercel\.json|components\.json|\.prettierrc\.json|\.prettierignore|\.gitignore|\.worktreeinclude|\.gitattributes|\.env\.example|tests\/launch-switches\.json)$)/;
+  /^(docs\/|design-file\/|\.impeccable\/|\.claude\/|\.github\/|workers\/|drizzle\/meta\/|scripts\/|tests\/(unit|integration|rules|screenshots|dev-site)\/|tests\/.*\.test\.tsx?$|[^/]+\.md$|tests\/README\.md$|(vitest\.config\.mts|eslint\.config\.mjs|playwright\.(screenshots|dev-site)\.config\.ts|drizzle\.config\.ts|vercel\.json|components\.json|\.prettierrc\.json|\.prettierignore|\.gitignore|\.worktreeinclude|\.gitattributes|\.env\.example|tests\/launch-switches\.json)$)/;
 
 /** Files no page is made of, and the features whose specs read or run them. */
 const READ_BY_A_SPEC: [RegExp, string][] = [
@@ -97,12 +97,6 @@ const READ_BY_A_SPEC: [RegExp, string][] = [
     "component-screenshots",
   ],
 ];
-
-/**
- * Real answers from outside services, a folder each. Tests read them by path, so
- * a change to one counts for whatever names its folder.
- */
-const ANSWERS = /\bservice-answers\/[\w-]+/;
 
 const CODE = /\.[cm]?[jt]sx?$/;
 const PAGE =
@@ -225,8 +219,6 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
   for (const file of code) {
     const text = tree.read(file);
     texts.set(file, text);
-    for (const [folder] of text.matchAll(new RegExp(ANSWERS, "g")))
-      link(file, folder);
     for (const name of imports(file, text)) {
       for (const to of find(file, name))
         if (to !== ONLY_WITH_MOCKS) link(file, to);
@@ -323,9 +315,8 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
     if (SET_UP.test(file))
       return all("the app or its browser tests are set up with it");
 
-    const recorded = /^tests\/support\//.test(file) && ANSWERS.exec(file)?.[0];
     const from = back(
-      recorded || file,
+      file,
       (f) =>
         EVERY_REQUEST.has(f) || EVERY_PAGE.test(f) || f === AFTER_THE_ANSWER,
     );

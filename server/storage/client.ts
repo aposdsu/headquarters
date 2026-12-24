@@ -1,5 +1,8 @@
 import { AwsClient } from "aws4fetch";
 import { now } from "../clock.ts";
+import { forBrowser } from "../mocks/browser.ts";
+import { isMadeUp } from "../mocks/on.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // HQ's only door to Cloudflare R2: S3 requests signed with
 // aws4fetch. Buckets are private: the browser gets links signed for one
@@ -13,6 +16,8 @@ export type Storage = {
   secretAccessKey: string;
   region: string;
   fetch: typeof fetch;
+  /** Whether HQ's own mock answers for it, to the browser at an address of HQ's. */
+  isMock?: boolean;
 };
 
 let override: Storage | null = null;
@@ -39,6 +44,7 @@ export function getStorage(): Storage {
     "R2_SECRET_ACCESS_KEY",
   ].filter((name) => !env[name]);
   if (missing.length) throw new Error(`${missing.join(", ")} isn't set.`);
+  const isMock = isMadeUp(env.R2_SECRET_ACCESS_KEY!);
   return {
     // End-to-end tests point HQ at a fake R2; production refuses to start
     // with R2_TEST_URL set (server/features/startup.ts).
@@ -50,7 +56,8 @@ export function getStorage(): Storage {
     accessKeyId: env.R2_ACCESS_KEY_ID!,
     secretAccessKey: env.R2_SECRET_ACCESS_KEY!,
     region: "auto",
-    fetch: (...args) => fetch(...args),
+    fetch: isMock ? outsideFetch : (...args) => fetch(...args),
+    isMock,
   };
 }
 
@@ -97,6 +104,9 @@ async function sign(
   });
 }
 
+const browserUrl = (s: Storage, url: string) =>
+  s.isMock ? forBrowser(url) : url;
+
 /** A link the browser PUTs to: only this exact size and type is accepted. */
 export async function signUpload(
   key: string,
@@ -116,7 +126,7 @@ export async function signUpload(
     },
     { expires: UPLOAD_LINK_SECONDS },
   );
-  return { url: request.url, bucket: s.bucket };
+  return { url: browserUrl(s, request.url), bucket: s.bucket };
 }
 
 /** A link that opens the object for an hour. */
@@ -131,7 +141,7 @@ export async function signDownload(
     { method: "GET" },
     { expires: DOWNLOAD_LINK_SECONDS },
   );
-  return request.url;
+  return browserUrl(s, request.url);
 }
 
 async function send(
@@ -204,10 +214,21 @@ export async function getObject(
   bucket: string,
   key: string,
 ): Promise<Uint8Array | null> {
+  return (await getFile(bucket, key))?.bytes ?? null;
+}
+
+/** The object's bytes and its type, or null when it isn't there. */
+export async function getFile(
+  bucket: string,
+  key: string,
+): Promise<{ bytes: Uint8Array; type: string | null } | null> {
   const res = await send(bucket, "GET", key);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`R2 GET failed with ${res.status}.`);
-  return new Uint8Array(await res.arrayBuffer());
+  return {
+    bytes: new Uint8Array(await res.arrayBuffer()),
+    type: res.headers.get("content-type"),
+  };
 }
 
 /** Deletes the object. Deleting one that's already gone succeeds. */
