@@ -207,7 +207,7 @@ const messageNow = (sql: SqlStorage, id: string): Message | null =>
     .at(0) ?? null;
 
 /**
- * What belongs to messages: reactions, earlier wording. It comes back only with
+ * What belongs to messages: reactions, votes, earlier wording. It comes back only with
  * a message that's missing. One that's still there keeps what it has, so what
  * someone took back since isn't put back.
  */

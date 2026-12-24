@@ -22,6 +22,7 @@ import {
   MESSAGE_COLUMNS,
   peopleIn,
   unreadIn,
+  type KeptPoll,
   type MessageRow,
 } from "../view.ts";
 import type { Visible } from "../visible.ts";
@@ -72,7 +73,12 @@ function changedSince(
   );
   const [now] = row ? itemsFor(chapter, place, [row]) : [];
   if (now?.kind !== "message") return undefined;
-  const same = !now.gone && now.editedAt === null && !now.reactions.length;
+  const same =
+    !now.gone &&
+    now.editedAt === null &&
+    !now.reactions.length &&
+    !now.poll?.voters &&
+    !now.poll?.endedAt;
   return same ? undefined : now;
 }
 
@@ -130,7 +136,7 @@ function send(
   if (!mayPost(person, chat, message))
     throw new Refused(whyNot(person, chat, "write") ?? "not-allowed");
   // Refused and not left out: whoever sent it would think it was all there.
-  if (message.files?.length || message.poll) throw new Refused("bad-request");
+  if (message.files?.length) throw new Refused("bad-request");
   // Only to one of this chat that they may read. One deleted while they wrote
   // is still answered, and the quote says it's gone.
   const replyTo = message.replyTo ?? null;
@@ -156,9 +162,12 @@ function send(
         eventId: message.event,
       } satisfies MessageView["card"])
     : null;
+  const poll = message.poll
+    ? JSON.stringify({ ...message.poll, endedAt: null } satisfies KeptPoll)
+    : null;
   sql.exec(
-    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, mentions, card, silent)
-     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, mentions, card, poll, silent)
+     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?, ?, ?)`,
     chatId,
     n,
     messageId,
@@ -168,6 +177,7 @@ function send(
     replyTo,
     mentions,
     card,
+    poll,
     silent ? 1 : 0,
   );
   const row: MessageRow = {
@@ -184,6 +194,7 @@ function send(
     reply_to: replyTo,
     mentions,
     card,
+    poll,
     silent: silent ? 1 : 0,
   };
   // The first message anyone has written there. Whoever didn't know of the chat

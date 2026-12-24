@@ -19,16 +19,16 @@ function edit(
   const { person, chat } = asked(sql, place);
   const why = whyNot(person, chat, "write");
   if (why) throw new Refused(why);
+  // People have voted on what it asked.
+  if (row.poll !== null) throw new Refused("not-allowed");
   // Before the time, for an edit sent again because its answer was lost.
   if (text === row.text) return;
   const now = Date.now();
   if (now > row.sent_at + LIMITS.editMs) throw new Refused("edit-too-late");
   const [view] = itemsFor(chapter, place, [row]);
   if (view?.kind === "message") {
-    // A poll's question is its text. A photo or a card can go without words.
-    if (view.poll && text.length > LIMITS.pollQuestion)
-      throw new Refused("too-long");
-    const holds = !view.poll && (view.files.length > 0 || view.card);
+    // A photo or a card can go without words.
+    const holds = view.files.length > 0 || view.card;
     if (text.trim() === "" && !holds) throw new Refused("empty");
   }
 

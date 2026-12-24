@@ -6,7 +6,7 @@ import { at, id } from "../shapes.ts";
  * What belongs to messages: tables with a `chat_id`, a `message_id` and, for
  * what one person did, a `member_id`.
  */
-export const WITH_MESSAGES = ["reactions", "earlier_wording"] as const;
+export const WITH_MESSAGES = ["reactions", "votes", "earlier_wording"] as const;
 /**
  * The service's tables that a chat is put back in, in the order to send them.
  * What belongs to messages goes before them, because it comes back only with one
