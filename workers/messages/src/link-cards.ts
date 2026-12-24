@@ -172,6 +172,26 @@ export function readingOf(
   return row ? readingIn(row) : null;
 }
 
+/** Starts the wait over, for a member who asked for the page again. */
+export function keepLonger(
+  { sql, later }: Chapter,
+  memberId: string,
+  address: string,
+): void {
+  const now = Date.now();
+  sql.exec(
+    "UPDATE read_links SET read_at = ? WHERE member_id = ? AND address = ?",
+    now,
+    memberId,
+    address,
+  );
+  dropLater(later, now);
+}
+
+/** At fixed times, so many readings leave one note. */
+const dropLater = (later: Chapter["later"], now: number) =>
+  later((Math.floor(now / WAITS_MS) + 2) * WAITS_MS, OLD_READINGS, "");
+
 /** A page that was read, as its card is shown to whoever pasted its address. */
 export function readingView(chapter: Chapter, reading: Reading): LinkCard {
   const { kind, address, site, title, video, picture } = reading;
@@ -214,8 +234,7 @@ export function keepReading(
     now,
     JSON.stringify(reading),
   );
-  // At fixed times, so many readings leave one note.
-  later((Math.floor(now / WAITS_MS) + 2) * WAITS_MS, OLD_READINGS, "");
+  dropLater(later, now);
   return reading;
 }
 

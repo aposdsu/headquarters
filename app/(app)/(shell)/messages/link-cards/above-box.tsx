@@ -3,10 +3,19 @@
 import { CircleAlert, X } from "lucide-react";
 import { useEffect } from "react";
 import type { ChatView } from "@/lib/messages/shapes";
+import { now } from "@/server/clock";
 import { useMessages, useModel } from "../context";
 import type { Box } from "../part";
 import { Thumb } from "./card";
-import { keepPlain, linkIn, read, shownWith, writingIn } from "./writing";
+import {
+  dropOld,
+  forget,
+  keepPlain,
+  linkIn,
+  read,
+  shownWith,
+  writingIn,
+} from "./writing";
 
 /** How long a link has stood still before it's read, so half an address isn't. */
 const TYPED_MS = 500;
@@ -31,6 +40,17 @@ export function LinkAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
     const timer = setTimeout(() => void read(model, chatId, address), TYPED_MS);
     return () => clearTimeout(timer);
   }, [isNew, address, model, chatId]);
+  useEffect(() => {
+    if (!address) forget(model, chatId);
+  }, [address, model, chatId]);
+
+  const cardUntil = useModel((state) => writingIn(state, chatId).cardUntil);
+  useEffect(() => {
+    const left = cardUntil - now().getTime();
+    if (left <= 0) return;
+    const timer = setTimeout(() => dropOld(model, chatId), left + 1);
+    return () => clearTimeout(timer);
+  }, [cardUntil, model, chatId]);
 
   // What the model keeps is the same until it changes, and this is made anew.
   const card = useModel((state) => shownWith(state, chatId, text)?.card);

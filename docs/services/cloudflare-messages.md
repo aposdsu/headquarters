@@ -106,7 +106,7 @@ A link's card means the service visits an address that a member typed. **HQ:** `
 
 ## Unknown
 
-- What `CF-Worker` holds for a Worker on `workers.dev`, which has no zone of its own. It may be the account's `workers.dev` name, and every site a member links to would see it. With `wrangler dev` it was `<the Worker's name>.example.com`. *Find out:* read a page of our own from the previews' copy and look at its headers.
+- What `CF-Worker` holds for a Worker on `workers.dev`, which has no zone of its own. Every site a member links to can read it, so it matters whether it names HQ or the chapter. *Find out:* on the previews' copy, send a link to a page that shows the headers it was asked with, before messages are on for everyone, and write the answer here.
 - The names of the fields for rows and run time, the unit of the run time, whether `durableObjectsStorageGroups` covers objects that store in SQLite, and whether its rows are one for each class, to be added up. Cloudflare's page says to ask the API for its own schema [W19]. *Find out:* ask it, with the token, once there is one. Until then the rows may read "Couldn't read", and run time and stored always do.
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
 - The exact error at a daily limit. *Find out:* the same test.

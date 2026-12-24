@@ -11,6 +11,7 @@ import {
   dropPicture,
   dropReadings,
   eraseOldPictures,
+  keepLonger,
   keepReading,
   keptCard,
   OLD_READINGS,
@@ -74,7 +75,10 @@ function readLink(
   const own = ownAddresses(chapter);
   if (!mayVisit(address, own)) return answer(null);
   const known = readingOf(chapter.sql, memberId, address);
-  if (known) return answer(readingView(chapter, known));
+  if (known) {
+    keepLonger(chapter, memberId, address);
+    return answer(readingView(chapter, known));
+  }
   return {
     later: async () => {
       const reader = await readerFor(address);

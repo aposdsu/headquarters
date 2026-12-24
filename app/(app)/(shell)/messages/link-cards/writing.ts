@@ -1,5 +1,6 @@
 import { websitesIn } from "@/lib/messages/addresses";
 import type { EventOf } from "@/lib/messages/contract";
+import { now } from "@/server/clock";
 import { writingIn as eventIn } from "../event-cards/attach";
 import type { MessagesModel, State } from "../model";
 
@@ -9,12 +10,17 @@ import type { MessagesModel, State } from "../model";
 
 const KEPT = "link";
 
+/** The service keeps a card 10 minutes for its message, and sending takes a moment. */
+const WAITS_MS = 9.5 * 60_000;
+
 type LinkCard = NonNullable<EventOf<"link">["card"]>;
 
 type Writing = {
   /** The link that was asked about last, and what came of it. */
   address: string | null;
   card: LinkCard | null;
+  /** When the service soon has the card no more. */
+  cardUntil: number;
   /** What a Google file is called that only some people can open. */
   privateFile: string | null;
   /** Links the member chose to send without a card. */
@@ -23,6 +29,7 @@ type Writing = {
 const NOTHING: Writing = {
   address: null,
   card: null,
+  cardUntil: 0,
   privateFile: null,
   plain: [],
 };
@@ -53,7 +60,9 @@ export function shownWith(
   chatId: string,
   text: string,
 ): Pick<Writing, "card" | "privateFile"> | null {
-  const { address, card, privateFile, plain } = writingIn(state, chatId);
+  const { address, privateFile, plain, ...kept } = writingIn(state, chatId);
+  // Looked at here too: a phone that slept is late to drop it.
+  const card = now().getTime() < kept.cardUntil ? kept.card : null;
   if (!address || (!card && !privateFile)) return null;
   // A message has one card, and an event was chosen.
   if (eventIn(state, chatId).attached) return null;
@@ -69,12 +78,25 @@ export async function read(
   address: string,
 ): Promise<void> {
   keep(model, chatId, { address, card: null, privateFile: null });
+  const cardUntil = now().getTime() + WAITS_MS;
   const answer = await model.ask({ type: "read-link", address });
   const card = answer?.type === "link" ? answer.card : null;
   const privateFile = card ? null : await nameOfPrivate(address);
   // Another link took its place, or it was sent, while this was read.
   if (writingIn(model.state, chatId).address === address)
-    keep(model, chatId, { card, privateFile });
+    keep(model, chatId, { card, cardUntil, privateFile });
+}
+
+/** Lets go of a card the message can't have any more, so none is promised. */
+export function dropOld(model: MessagesModel, chatId: string) {
+  const { card, cardUntil } = writingIn(model.state, chatId);
+  if (card && now().getTime() >= cardUntil) keep(model, chatId, { card: null });
+}
+
+/** The link was taken out, so it's read again when it's put back. */
+export function forget(model: MessagesModel, chatId: string) {
+  if (writingIn(model.state, chatId).address)
+    keep(model, chatId, { address: null, card: null, privateFile: null });
 }
 
 const GOOGLE_FILES = ["docs.google.com", "drive.google.com"];

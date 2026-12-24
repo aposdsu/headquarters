@@ -83,6 +83,23 @@ it("erases the picture of a page nobody sent, and counts its room while it's the
   expect([await kept(), await space()]).toEqual([0, 0]);
 });
 
+it("starts the 10 minutes over when the link is put in again, without another visit", async () => {
+  const { chatId, tab } = await start();
+  await readLink(tab, PAGE);
+  await pass(8 * MINUTE);
+  await readLink(tab, PAGE);
+  await pass(8 * MINUTE);
+  const id = await sendLink(tab, chatId, PAGE);
+  expect(await cardIn(tab, chatId, id)).toMatchObject({ title: "Pictured" });
+  expect(web.visits).toHaveLength(2);
+
+  await readLink(tab, PAGE);
+  await pass(8 * MINUTE);
+  await readLink(tab, PAGE);
+  await pass(25 * MINUTE);
+  expect(await kept(), "only the sent one's picture").toBe(1);
+});
+
 it("keeps one picture when two tabs read a page at the same moment", async () => {
   const { ana, tab } = await start();
   const other = await connect(ana);
