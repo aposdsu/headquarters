@@ -35,6 +35,7 @@ class Line implements Socket {
   onclose: Socket["onclose"] = null;
   /** Nothing gets through any more, and neither end has been told. */
   isDead = false;
+  private stateWhenItDied: number = WebSocket.CONNECTING;
   private isCut = false;
   private readonly socket: WebSocket;
   private readonly slowBy: () => number;
@@ -66,7 +67,9 @@ class Line implements Socket {
   }
 
   get readyState() {
-    return this.isCut ? WebSocket.CLOSED : this.socket.readyState;
+    if (this.isCut) return WebSocket.CLOSED;
+    // Whatever became of it, a browser that wasn't told still has it open.
+    return this.isDead ? this.stateWhenItDied : this.socket.readyState;
   }
 
   send(data: string): void {
@@ -81,6 +84,12 @@ class Line implements Socket {
   close(): void {
     // One that's dead can't say goodbye: the service has to find out.
     if (!this.isDead) this.socket.close();
+  }
+
+  die(): void {
+    if (this.isDead) return;
+    this.stateWhenItDied = this.readyState;
+    this.isDead = true;
   }
 
   /** Breaks it, and the browser notices at once. */
@@ -226,7 +235,7 @@ export class Device {
 
   /** The signal is gone, and nobody has noticed yet. */
   goDead(): void {
-    if (this.line) this.line.isDead = true;
+    this.line?.die();
   }
 
   offline(): void {

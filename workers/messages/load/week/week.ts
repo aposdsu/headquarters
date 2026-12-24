@@ -300,6 +300,14 @@ export async function liveThrough(
       device.keepsHeard = false;
       pairs[i]!.out.push(...withoutNames(device));
     }
+    made.blocked.forEach((one, i) => {
+      const two = made.other[i] ?? "";
+      const at = [...one].findIndex((letter, j) => letter !== two[j]);
+      if (at >= 0)
+        say(
+          `Twins, place ${i}: ...${one.slice(Math.max(0, at - 60), at + 60)}... and ...${two.slice(Math.max(0, at - 60), at + 60)}...`,
+        );
+    });
     return { ...made, meant: [], wrote };
   };
 

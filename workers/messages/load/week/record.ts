@@ -239,7 +239,8 @@ export class ChapterRecord {
 
   private sees({ who, stays, went }: Seat, { by, at }: Message): boolean {
     const member = this.member(who.memberId);
-    if (member.isDeleted || member.blocked.has(by)) return false;
+    if (member.isDeleted || !member.mayUse) return false;
+    if (member.blocked.has(by)) return false;
     // Leaving takes the whole chat off their list.
     if (went === "left") return false;
     return stays.some(
