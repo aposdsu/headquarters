@@ -298,40 +298,53 @@ export async function goLive(
 const TITLE = "A version didn't reach the live site";
 
 /**
- * Says in one issue that a version didn't go live, adds to it while it's open,
- * and closes it once a later version does. The run's log has the reason.
+ * Keeps one open issue of this title: opens it, or adds to it while it's open.
+ * With `close`, adds to it and closes it, and does nothing when there is none.
  */
-export async function report(env: Env): Promise<void> {
+export async function keepIssue(
+  env: Env,
+  title: string,
+  body: string,
+  { close = false } = {},
+): Promise<void> {
   const open =
     (await github<{ number: number; title: string }[]>(
       env,
       `issues?state=open&creator=${encodeURIComponent("github-actions[bot]")}&per_page=100`,
     )) ?? [];
-  const issue = open.find(({ title }) => title === TITLE);
-  const sha = thisCommit(env);
-  if (env.WENT_LIVE === "true") {
-    if (!issue) return;
-    await github(env, `issues/${issue.number}/comments`, {
-      method: "POST",
-      body: { body: `${sha} passed on the dev site and is live.` },
-    });
+  const issue = open.find((one) => one.title === title);
+  if (!issue) {
+    if (!close)
+      await github(env, "issues", { method: "POST", body: { title, body } });
+    return;
+  }
+  await github(env, `issues/${issue.number}/comments`, {
+    method: "POST",
+    body: { body },
+  });
+  if (close)
     await github(env, `issues/${issue.number}`, {
       method: "PATCH",
       body: { state: "closed" },
     });
-    return;
-  }
+}
+
+/**
+ * Says in one issue that a version didn't go live, adds to it while it's open,
+ * and closes it once a later version does. The run's log has the reason.
+ */
+export async function report(env: Env): Promise<void> {
+  const sha = thisCommit(env);
+  if (env.WENT_LIVE === "true")
+    return keepIssue(env, TITLE, `${sha} passed on the dev site and is live.`, {
+      close: true,
+    });
   const body = `${sha} ${
     env.PASSED === "true"
       ? "passed on the dev site, but the live site doesn't run it yet. Its database may already have been changed."
       : "didn't pass on the dev site, so the live site and its database stay as they were."
   } [See why](${env.RUN_URL}).\n\nIf it was a passing problem, run the failed jobs again. When it was Vercel's build that failed, redeploy it there first and wait until it's ready. Otherwise fix it on \`main\`: the next version that passes goes live and closes this.`;
-  await (issue
-    ? github(env, `issues/${issue.number}/comments`, {
-        method: "POST",
-        body: { body },
-      })
-    : github(env, "issues", { method: "POST", body: { title: TITLE, body } }));
+  await keepIssue(env, TITLE, body);
 }
 
 function output(values: Record<string, string>) {

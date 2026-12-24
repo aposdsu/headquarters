@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import http, { type IncomingMessage } from "node:http";
 import https from "node:https";
 import { isIP, type LookupFunction } from "node:net";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { readableUrl } from "../../lib/links/address.ts";
 import {
@@ -14,6 +14,8 @@ import {
   mediaType,
   readUpTo,
 } from "../../lib/links/reading.ts";
+import { mocksPlayGoogle } from "../google/urls.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 import { isPublicAddress } from "./address.ts";
 
 // HQ's only way to read a web address someone else chose (a pasted link, a
@@ -91,8 +93,12 @@ const ACCEPT: Record<Want, string> = {
 const USER_AGENT = "Mozilla/5.0 (compatible; HQLinkPreview/1.0)";
 
 const DRIVE_HOSTS = new Set(["drive.google.com", "docs.google.com"]);
+/** What the mock Google answers a stranger, where mocks are on. */
+const MOCKED_HOSTS = new Set([...DRIVE_HOSTS, "accounts.google.com"]);
 
 class Refused extends Error {}
+
+type Answer = Readable & Pick<IncomingMessage, "statusCode" | "headers">;
 
 type Target = {
   address: string;
@@ -232,13 +238,41 @@ function send(
   });
 }
 
-function charset(response: IncomingMessage): string | undefined {
+/** The mock's answer, in the form a connection gives one. */
+async function mocked(
+  url: URL,
+  want: Want,
+  signal: AbortSignal,
+): Promise<Answer> {
+  const { status, headers, body } = await outsideFetch(url, {
+    headers: { accept: ACCEPT[want] },
+    redirect: "manual",
+    signal,
+  });
+  const bytes = body ? await new Response(body).bytes() : new Uint8Array();
+  return Object.assign(Readable.from([Buffer.from(bytes)]), {
+    statusCode: status,
+    headers: Object.fromEntries(headers),
+  });
+}
+
+async function connect(
+  url: URL,
+  want: Want,
+  env: Record<string, string | undefined>,
+  signal: AbortSignal,
+): Promise<Answer | null> {
+  const t = await target(url, env, signal);
+  return t && send(url, t, want, !testTarget(url.hostname, env), signal);
+}
+
+function charset(response: Answer): string | undefined {
   return /charset\s*=\s*"?([\w-]+)/i.exec(
     response.headers["content-type"] ?? "",
   )?.[1];
 }
 
-function decoded(response: IncomingMessage): Readable {
+function decoded(response: Answer): Readable {
   const encoding = (response.headers["content-encoding"] ?? "identity")
     .trim()
     .toLowerCase();
@@ -260,7 +294,7 @@ function decoded(response: IncomingMessage): Readable {
 
 /** The body up to `max` bytes (decoded), or null when it's longer and `cut` is off. */
 async function body(
-  response: IncomingMessage,
+  response: Answer,
   max: number,
   cut: boolean,
 ): Promise<Buffer | null> {
@@ -287,10 +321,11 @@ async function attempt(
   if (!url) return { ok: false, reason: "refused" };
 
   for (let redirects = 0; ; redirects++) {
-    const t = await target(url, env, signal);
-    if (!t) return { ok: false, reason: "refused" };
-    const checked = !testTarget(url.hostname, env);
-    const response = await send(url, t, options.want, checked, signal);
+    const response =
+      MOCKED_HOSTS.has(url.hostname) && mocksPlayGoogle(env)
+        ? await mocked(url, options.want, signal)
+        : await connect(url, options.want, env, signal);
+    if (!response) return { ok: false, reason: "refused" };
     const status = response.statusCode ?? 0;
     const location = response.headers.location;
 

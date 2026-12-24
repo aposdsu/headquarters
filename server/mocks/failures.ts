@@ -89,6 +89,56 @@ export const FAILURES = {
     "out-of-order": "Delivered out of order",
     "bad-signature": "Signed with the wrong key",
   },
+  push: {
+    "ran-out": "Subscription ran out",
+    gone: "Subscription ended",
+    refused: "Refused",
+    "token-refused": "HQ's signed token refused",
+    "other-key": "Subscribed with another key",
+    "too-large": "Message too large",
+    "too-many": "Too many pushes",
+    down: "Service down",
+    unavailable: "Unavailable, with a time to wait",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+  },
+  r2: {
+    "key-refused": "HQ's key refused",
+    "not-allowed": "HQ's key may not do this",
+    "signature-refused": "Signature refused",
+    "link-expired": "Link expired",
+    "bucket-missing": "Bucket not found",
+    "cut-off": "Upload cut off",
+    "arrives-late": "Upload cut off, and the file turns up a minute later",
+    "address-not-listed": "HQ's address not listed for browsers",
+    "list-in-pages": "List on several pages",
+    "too-many": "Too many requests",
+    down: "Service down",
+    unavailable: "Unavailable",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+  },
+  drive: {
+    refused: "Refused",
+    "permission-missing": "Permission missing",
+    "access-ended": "Access ended",
+    "sign-in-refused": "Sign-in refused",
+    "not-given": "File never given to HQ",
+    "may-not-change": "HQ may not change the file",
+    "drive-full": "Drive full",
+    "shared-drive-full": "Shared drive full",
+    "sharing-too-fast": "Too much sharing",
+    "apps-off": "Drive apps turned off by the Workspace admin",
+    "drive-off": "Drive turned off in HQ's Google project",
+    "too-many": "Too many requests",
+    "not-found": "Not found",
+    down: "Service down",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+    "upload-stops": "Upload stops partway",
+    "upload-answer-lost": "Upload arrived, answer lost",
+    "upload-ended": "Upload ran out",
+  },
 } as const satisfies Record<string, Record<string, string>>;
 
 export type ServiceName = keyof typeof FAILURES;
@@ -104,6 +154,9 @@ export const MOCK_NAMES: Record<ServiceName, string> = {
   "members-calendars": "member calendar",
   "chapter-calendars": "chapter calendar",
   qstash: "QStash",
+  push: "push",
+  r2: "R2",
+  drive: "Drive",
 };
 export type FailureOf<S extends ServiceName> = keyof (typeof FAILURES)[S] &
   string;
@@ -122,8 +175,9 @@ export const neverAnswer = (request: Request): Promise<never> =>
 
 /** What `fetch` throws when the connection breaks before the answer comes. */
 export function loseAnswer(): never {
-  throw new TypeError("fetch failed");
+  throw new ConnectionLost("fetch failed");
 }
+export class ConnectionLost extends TypeError {}
 
 export const json = (status: number, body: unknown) =>
   Response.json(body, { status });

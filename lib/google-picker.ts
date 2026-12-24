@@ -142,12 +142,18 @@ async function pick(
   return new Promise<PickResult>((resolve) => {
     const { picker } = g;
     const folders = lists === "FOLDERS";
-    const view = new picker.DocsView(picker.ViewId[lists]);
-    view.setIncludeFolders(folders);
-    view.setSelectFolderEnabled(folders);
-    view.setEnableDrives(true);
+    const view = (sharedDrives: boolean) => {
+      const one = new picker.DocsView(picker.ViewId[lists]);
+      one.setIncludeFolders(folders);
+      one.setSelectFolderEnabled(folders);
+      if (sharedDrives) one.setEnableDrives(true);
+      return one;
+    };
     new picker.PickerBuilder()
-      .addView(view)
+      // A view with shared drives shows nothing else, so their own Drive needs
+      // one too.
+      .addView(view(false))
+      .addView(view(true))
       .enableFeature(picker.Feature.SUPPORT_DRIVES)
       .setOAuthToken(token)
       // The project's number is the start of its OAuth client's id; drive.file
