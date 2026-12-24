@@ -3,6 +3,7 @@ import {
   APIError,
   createAuthEndpoint,
   createAuthMiddleware,
+  getAuthoritativeSessionFromCtx,
   getSessionFromCtx,
   sensitiveSessionMiddleware,
   isAPIError,
@@ -65,9 +66,13 @@ export const backFromGoogle = (ctx: {
   ctx.path === `/callback/${SIGN_IN_PROVIDER}` ||
   (ctx.path === "/callback/:id" && ctx.params?.id === SIGN_IN_PROVIDER);
 
-/** Whoever is asking: the signed-in account, or one signing in. */
+/**
+ * Whoever is asking: the signed-in account, or one signing in. Read from the
+ * database, as Better Auth does for a code: the browser's own copy of a session
+ * is trusted for a few minutes after it ends, and could be another account's.
+ */
 export async function askingAccount(ctx: HookContext): Promise<string | null> {
-  const session = await getSessionFromCtx(ctx);
+  const session = await getAuthoritativeSessionFromCtx(ctx);
   return session?.user.id ?? (await waitingAccount(ctx));
 }
 

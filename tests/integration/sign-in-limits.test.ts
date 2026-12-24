@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { symmetricEncrypt } from "better-auth/crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "@/lib/sign-in.ts";
@@ -15,6 +16,7 @@ import {
   members,
   outbox,
   rateLimits,
+  sessions,
   signInMethods,
   twoFactors,
   verifications,
@@ -514,16 +516,22 @@ describe("Asking for the password again before a change", () => {
 
 describe("Two-step codes", () => {
   /** Someone at the code step, with emailed codes and an authenticator app. */
-  async function atCodeStep() {
-    const [email] = await people(1);
-    const [account] = await t.db.select().from(accounts);
+  async function atCodeStep(otherMembers = 0) {
+    const [email, ...others] = await people(1 + otherMembers);
+    const [account] = await t.db
+      .select()
+      .from(accounts)
+      .where(eq(accounts.email, email!));
     await t.db.insert(twoFactors).values({
       id: "app",
       userId: account!.id,
       secret: "made-up",
       backupCodes: "made-up",
     });
-    await t.db.update(accounts).set({ twoFactorEnabled: true });
+    await t.db
+      .update(accounts)
+      .set({ twoFactorEnabled: true })
+      .where(eq(accounts.id, account!.id));
     await saveTwoStepSettings(t.db, {
       everyone: "required",
       admins: "required",
@@ -532,7 +540,7 @@ describe("Two-step codes", () => {
     });
     const cookie = async () =>
       cookiesFrom(await post("/sign-in/email", { email, password: PASSWORD }));
-    return { cookie, id: account!.id, email: email! };
+    return { cookie, id: account!.id, email: email!, others };
   }
 
   it("emails only so many, whoever's browser asks, and leaves the other ways in", async () => {
@@ -703,6 +711,100 @@ describe("Two-step codes", () => {
     }
     expect(got.slice(0, 10)).not.toContain(429);
     expect(got[10]).toBe(429);
+  });
+
+  describe("limits on sign-in codes follow the account the code is for", () => {
+    /** The cookies of a session for each, every one of them ended since. */
+    async function endedSessions(emails: string[]) {
+      const cookies: string[] = [];
+      for (const [i, email] of emails.entries()) {
+        const body = { email, password: PASSWORD };
+        const res = await post("/sign-in/email", body, `192.0.2.${i}`);
+        const cookie = cookiesFrom(res);
+        expect(cookie).toContain("better-auth.session_token=");
+        expect(cookie).toContain("better-auth.session_data=");
+        cookies.push(cookie);
+      }
+      await t.db.delete(sessions);
+      return cookies;
+    }
+    const countsFor = async (prefix: string) =>
+      (await t.db.select().from(rateLimits))
+        .filter((r) => r.key.startsWith(prefix))
+        .map((r) => [r.key, r.count])
+        .sort();
+
+    it("counts emailed codes when the browser also holds an ended session", async () => {
+      const { cookie, id, others } = await atCodeStep(6);
+      const got: number[] = [];
+      for (const [i, ended] of (await endedSessions(others)).entries()) {
+        const both = `${ended}; ${await cookie()}`;
+        const from = `198.51.100.${i}`;
+        got.push((await post("/two-factor/send-otp", {}, from, both)).status);
+      }
+      expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+      expect(await t.db.select().from(outbox)).toHaveLength(5);
+      expect(await countsFor("emailed-code")).toEqual([
+        [`emailed-code-today|${id}`, 5],
+        [`emailed-code|${id}`, 5],
+      ]);
+    });
+
+    it("counts wrong authenticator codes when the browser also holds an ended session", async () => {
+      const { cookie, id, others } = await atCodeStep(11);
+      await t.db.update(twoFactors).set({
+        secret: await symmetricEncrypt({
+          key: process.env.BETTER_AUTH_SECRET!,
+          data: "an-authenticator-secret",
+        }),
+      });
+      const got: number[] = [];
+      let last: unknown;
+      for (const [i, ended] of (await endedSessions(others)).entries()) {
+        // Better Auth's own lock is cleared, so only HQ's count can refuse.
+        await t.db
+          .update(twoFactors)
+          .set({ failedVerificationCount: 0, lockedUntil: null });
+        const res = await post(
+          "/two-factor/verify-totp",
+          { code: "000000" },
+          `198.51.100.${i}`,
+          `${ended}; ${await cookie()}`,
+        );
+        got.push(res.status);
+        last = await res.json();
+      }
+      expect(got).toEqual([...Array(10).fill(401), 429]);
+      expect(last).toMatchObject({ message: "Too many tries" });
+      expect(await countsFor("code|")).toEqual([
+        [`code|/two-factor/verify-totp|${id}`, 10],
+      ]);
+    });
+
+    it("counts a signed-in member's emailed codes as their own", async () => {
+      const [email] = await people(1);
+      await saveTwoStepSettings(t.db, {
+        everyone: "required",
+        admins: "required",
+        app: true,
+        email: true,
+      });
+      const signedIn = cookiesFrom(
+        await post("/sign-in/email", { email, password: PASSWORD }),
+      );
+      const got: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const from = `198.51.100.${i}`;
+        const res = await post("/two-factor/send-otp", {}, from, signedIn);
+        got.push(res.status);
+      }
+      expect(got).toEqual([200, 200, 200, 200, 200, 429]);
+      const [account] = await t.db.select().from(accounts);
+      expect(await countsFor("emailed-code")).toEqual([
+        [`emailed-code-today|${account!.id}`, 5],
+        [`emailed-code|${account!.id}`, 5],
+      ]);
+    });
   });
 });
 

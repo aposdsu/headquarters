@@ -17,7 +17,6 @@ import { inviteMember } from "../../server/actions/invitations.ts";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
-import { ADDRESS, saveConnection } from "./google-connection-helpers";
 import { THIS_TERM, makeMember, makeAccountType, tag } from "./roster-helpers";
 import { click } from "./shell-helpers";
 
@@ -40,27 +39,8 @@ export async function grantOnly(memberId: string, permission: string) {
     .values({ roleId: role!.id, termId: THIS_TERM, memberId });
 }
 
-/**
- * The sending account, connected as the chapter's address, so HQ can send
- * email: without one, officers are told it can't. It shows no warning to
- * anyone, so specs running beside this one see nothing of it.
- */
-export async function connectSending() {
-  const { $client } = getDb();
-  await $client.query(
-    `insert into chapter_settings (name, value) values ('sendingEmail', $1)
-     on conflict (name) do nothing`,
-    [ADDRESS.sending],
-  );
-  const { rows } = await $client.query<{ value: string }>(
-    "select value from chapter_settings where name = 'sendingEmail'",
-  );
-  await saveConnection("sending", rows[0]!.value);
-}
-
 /** An officer: a member with a sign-in whose only grant is "Invite and import members". */
 export async function makeInviter(lastName: string) {
-  await connectSending();
   const officer = await makeMember({ lastName, signIn: true });
   await grantOnly(officer.id, "invite-and-import-members");
   return officer;
@@ -133,7 +113,6 @@ export async function seedInvitation(
     goingOut?: boolean;
   },
 ): Promise<Invited> {
-  await connectSending();
   const firstName = input.firstName ?? "Pat";
   const email = input.email ?? `invitee-${tag()}@example.test`;
   const result = await inviteMember(

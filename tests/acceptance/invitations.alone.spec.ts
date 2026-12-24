@@ -8,7 +8,6 @@ import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
   chooseType,
-  connectSending,
   holdFor,
   invitationRow,
   invitationRows,
@@ -21,6 +20,7 @@ import {
   showOnly,
   tag,
 } from "./invitations-helpers";
+import { connectSending } from "./sending-account-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
