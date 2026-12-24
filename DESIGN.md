@@ -1084,7 +1084,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - Heading "Set a new password". The panel: "New password" (hint "At least 8 characters."), "Confirm new password", and a green "Set password" ("Saving…").
   - Field errors: "Use at least 8 characters." and "The two passwords don't match."
   - **Done:** every other device is signed out, and the sign-in page opens with a success flash: "Your password is set. Sign in with it now."
-  - **Expired or used link:** heading "This link has expired". Under it: "Links to set a new password work for 1 hour, and only once." Then a full-width green "Email me a new link", which opens Forgot password.
+  - **Expired or used link:** heading "This link has expired". Under it: "Links to set a new password work for 1 hour, and only once." One from an officer's reset says "24 hours" in place of "1 hour" (2026-12-23). Then a full-width green "Email me a new link", which opens Forgot password.
   - **After an officer's reset**, the same page, with the line "An officer reset your password, so set a new one to sign in." under the heading. That link works for 24 hours.
 - **Too many wrong codes** (two-step sign-in): after ten in a row, every kind of code is refused for 15 minutes, backup codes included, so the danger flash says how long: "Too many wrong codes. Wait 15 minutes and try again."
 - **A code by email** (two-step sign-in, when the system admin allows "A code sent by email"):
