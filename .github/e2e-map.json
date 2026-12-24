@@ -154,8 +154,10 @@
     "messages-live",
     "messages-live-changes",
     "messages-live-permissions",
+    "messages-live-search",
     "messages-measure",
-    "messages-page"
+    "messages-page",
+    "messages-search"
   ],
   "app/(app)/(shell)/money": [
     "budgets",
@@ -444,7 +446,8 @@
     "messages-changes",
     "messages-emoji",
     "messages-measure",
-    "messages-page"
+    "messages-page",
+    "messages-search"
   ],
   "app/test/components/signed-out": ["signed-out-late-list"],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
