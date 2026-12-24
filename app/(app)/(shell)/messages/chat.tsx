@@ -45,7 +45,7 @@ const NONE: readonly Unsent[] = [];
 const AT_END = 24;
 /** Further up than this, the button that goes down shows. */
 const FAR = 220;
-/** Older messages load once the top is this close. */
+/** Older messages load once the top is this close, and newer ones the end. */
 const NEAR_TOP = 80;
 
 const calm = () =>
@@ -53,6 +53,10 @@ const calm = () =>
 /** Whether what's on screen is really being looked at. */
 const looking = () =>
   document.visibilityState === "visible" && document.hasFocus();
+
+/** A message's row, by its id. */
+const rowIn = (box: HTMLElement, id: string | null | undefined) =>
+  id ? box.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`) : null;
 
 export function Chat({
   chatId,
@@ -247,7 +251,16 @@ function Talk({
     row: HTMLElement | null;
     top: number;
     lastKey: string | undefined;
-  }>({ placed: false, atEnd: true, row: null, top: 0, lastKey: undefined });
+    /** Where the chat was last asked to go, once it's there. */
+    turn: number;
+  }>({
+    placed: false,
+    atEnd: true,
+    row: null,
+    top: 0,
+    lastKey: undefined,
+    turn: 0,
+  });
   const readTo = useRef(0);
   const [far, setFar] = useState(false);
   /** The messages that came while the reader was further up. */
@@ -273,10 +286,12 @@ function Talk({
     while (row && !row.dataset.row)
       row = row.nextElementSibling as HTMLElement | null;
     const now = place.current;
-    now.atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
+    now.atEnd =
+      model.state.rooms[chatId]?.newer === "none" &&
+      el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
     now.row = row;
     now.top = row ? row.getBoundingClientRect().top - edge : 0;
-  }, []);
+  }, [model, chatId]);
 
   const toEnd = () => {
     const el = box.current;
@@ -312,13 +327,24 @@ function Talk({
     model.read(chatId, seen.id);
   }, [model, chatId, open]);
 
+  const { goesTo } = room;
   const lastKey = rows.at(-1)?.key;
   const lastIsMine = unsent.length > 0;
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const at = place.current;
-    if (!at.placed) {
+    const goes = !at.placed || at.turn !== goesTo.turn;
+    const target = goes ? rowIn(el, goesTo.id) : null;
+    if (target) {
+      // Loaded just now, it's a jump; otherwise the way there is seen.
+      const near = at.placed && at.row?.isConnected;
+      target.scrollIntoView({
+        block: "center",
+        behavior: near && !calm() ? "smooth" : "auto",
+      });
+      at.placed = true;
+    } else if (goes) {
       // At the first new message, or at the end when nothing is.
       at.placed = true;
       toEnd();
@@ -334,11 +360,15 @@ function Talk({
       // What was put in above moved it down by this much.
       const top =
         at.row.getBoundingClientRect().top - el.getBoundingClientRect().top;
-      el.scrollTop += top - at.top;
+      // Setting it at all would stop one that's on its way somewhere.
+      if (top !== at.top) el.scrollTop += top - at.top;
     }
     at.lastKey = lastKey;
+    at.turn = goesTo.turn;
     note();
-  }, [room, unsent, lastKey, lastIsMine, note]);
+    // It may still be on its way there from the end.
+    if (target) at.atEnd = false;
+  }, [room, goesTo, unsent, lastKey, lastIsMine, note]);
 
   useEffect(() => {
     read();
@@ -386,6 +416,7 @@ function Talk({
     // A failure waits for "Try again".
     if (el.scrollTop < NEAR_TOP && room.older === "more")
       void model.loadOlder(chatId);
+    if (left < NEAR_TOP && room.newer === "more") void model.loadNewer(chatId);
     read();
     // The day of what's in sight floats at the top for a moment, except over the
     // chat's own first line, which may ask to try again.
@@ -404,9 +435,11 @@ function Talk({
   function goDown() {
     const el = box.current!;
     const behavior = calm() ? "auto" : "smooth";
-    const [first] = arrived;
-    const row = first && el.querySelector(`[data-row="${CSS.escape(first)}"]`);
+    const row = rowIn(el, arrived[0]);
     setArrived([]);
+    model.goToNewest(chatId);
+    // It goes there by itself once they're loaded.
+    if (room.newer !== "none") return;
     if (row) row.scrollIntoView({ block: "center", behavior });
     else el.scrollTo({ top: el.scrollHeight, behavior });
   }
@@ -441,8 +474,10 @@ function Talk({
                 tapped={tapped}
                 onTap={(id) => setTapped((was) => (was === id ? null : id))}
                 times={times}
+                wentTo={goesTo.id === row.key}
               />
             ))}
+            <Bottom chat={chat} room={room} />
           </div>
           <div aria-live="off">
             {parts.map(
@@ -462,7 +497,7 @@ function Talk({
             {day}
           </span>
         )}
-        {(far || arrived.length > 0) && (
+        {(far || arrived.length > 0 || room.newer !== "none") && (
           <button
             type="button"
             onClick={goDown}
@@ -501,22 +536,7 @@ function Top({ chat, room }: { chat: ChatView; room: Room }) {
     );
   }
   if (room.older !== "none") {
-    return (
-      <p
-        role="status"
-        className={cn(
-          middle,
-          "flex items-center justify-center gap-2 pt-3",
-          TYPE.small,
-        )}
-      >
-        <LoaderCircle
-          aria-hidden
-          className="size-3.5 animate-spin [animation-duration:0.8s] motion-reduce:animate-none"
-        />
-        Loading older messages…
-      </p>
-    );
+    return <LoadingMore>Loading older messages…</LoadingMore>;
   }
   return (
     <p className={cn(middle, "pt-3", TYPE.small)}>
@@ -531,6 +551,42 @@ function Top({ chat, room }: { chat: ChatView; room: Room }) {
   );
 }
 
+/** The end of what's loaded, while the chat goes on after it. */
+function Bottom({ chat, room }: { chat: ChatView; room: Room }) {
+  const { model } = useMessages();
+  if (room.newer === "none") return null;
+  return room.newer === "failed" ? (
+    <p role="alert" className={cn(middle, "pt-3", TYPE.small)}>
+      {/* Placeholder words, until the design has some for this. */}
+      {"Couldn't load newer messages. "}
+      <TextButton onClick={() => void model.loadNewer(chat.chatId)}>
+        Try again
+      </TextButton>
+    </p>
+  ) : (
+    <LoadingMore>Loading newer messages…</LoadingMore>
+  );
+}
+
+function LoadingMore({ children }: { children: string }) {
+  return (
+    <p
+      role="status"
+      className={cn(
+        middle,
+        "flex items-center justify-center gap-2 pt-3",
+        TYPE.small,
+      )}
+    >
+      <LoaderCircle
+        aria-hidden
+        className="size-3.5 animate-spin [animation-duration:0.8s] motion-reduce:animate-none"
+      />
+      {children}
+    </p>
+  );
+}
+
 function RowView({
   row,
   chat,
@@ -541,6 +597,7 @@ function RowView({
   tapped,
   onTap,
   times,
+  wentTo,
 }: {
   row: Row;
   chat: ChatView;
@@ -551,6 +608,7 @@ function RowView({
   tapped: string | null;
   onTap: (id: string) => void;
   times: boolean;
+  wentTo: boolean;
 }) {
   const hiddenInLines = useHiddenInLines();
   switch (row.kind) {
@@ -594,6 +652,7 @@ function RowView({
           tapped={tapped === row.key}
           onTap={onTap}
           times={times}
+          wentTo={wentTo}
         />
       );
   }

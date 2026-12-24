@@ -91,7 +91,7 @@ const without = <T>(all: Readonly<Record<string, T>>, key: string) =>
 const KEPT = "changing";
 const NOTHING: Changing = { editing: {}, tooLate: {}, reacting: {} };
 
-const OFFLINE =
+export const OFFLINE =
   "You're offline, so that didn't save. Try again once you're back.";
 
 type Change = Extract<Asked, { type: "react" | "edit" | "delete" | "remove" }>;
