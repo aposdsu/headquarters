@@ -72,7 +72,12 @@ test("the first member's link needs an https address, or this computer's", () =>
         timeout: 60_000,
       },
     ).stderr;
-  for (const wrong of ["hq.example.test", "http://hq.example.test", "https://"])
+  for (const wrong of [
+    "hq.example.test",
+    "http://hq.example.test",
+    "https://",
+    "https://hq.example.test@elsewhere.example",
+  ])
     expect(run(wrong), wrong).toMatch(
       /^Set BETTER_AUTH_URL .* Nothing was changed\.$/m,
     );

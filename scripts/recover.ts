@@ -63,7 +63,9 @@ const db = getDb();
 /** Whether a link can lead there: https, or HQ on this computer. */
 function isAppAddress(address: string | undefined): boolean {
   if (!address || !URL.canParse(address)) return false;
-  const { protocol, hostname } = new URL(address);
+  const { protocol, hostname, username, password } = new URL(address);
+  // With a name before an "@", a link can start like HQ's and lead elsewhere.
+  if (username || password) return false;
   return (
     protocol === "https:" || (protocol === "http:" && hostname === "localhost")
   );
