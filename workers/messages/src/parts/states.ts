@@ -5,6 +5,7 @@ import type {
   MemberState,
   ServiceSettings,
 } from "../../../../lib/messages/contract.ts";
+import { isErased } from "../erased.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
 import { showChat, unseenChat } from "../unseen.ts";
@@ -111,6 +112,10 @@ function savePeople(
   for (const person of people) {
     const was = before.get(person.memberId);
     before.delete(person.memberId);
+    // Their place stays until all they wrote is erased, which goes by it, and
+    // no state makes a new one, not even one from before that comes late.
+    if (person.gone === "account-deleted" || isErased(sql, person.memberId))
+      continue;
     // A name to go by. They may do nothing until HQ sends their own state, which
     // wins over this whatever its version.
     if (!was)
@@ -233,6 +238,7 @@ function member(
   memberId: string,
   state: MemberState,
 ): { version: number } {
+  if (isErased(sql, memberId)) return { version: state.version };
   const before = held(sql, "members", memberId);
   if (before !== null && state.version <= before) return { version: before };
   sql.exec(

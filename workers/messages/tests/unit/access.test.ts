@@ -141,7 +141,8 @@ const rows = (query: string) =>
   runInDurableObject(object(), (_, { storage }) =>
     storage.sql.exec(query).toArray(),
   );
-const due = () => rows("SELECT at, kind FROM due");
+/** What's noted for later, besides the daily erasing of old messages. */
+const due = () => rows("SELECT at, kind FROM due WHERE kind <> 'old-messages'");
 const attached = () =>
   runInDurableObject(object(), (_, ctx) =>
     ctx.getWebSockets().map((one) => one.deserializeAttachment() as Attached),

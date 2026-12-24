@@ -925,6 +925,41 @@ test("Confirm an officer who can't see removed members isn't told an invitation 
   await expect(row).not.toContainText("in the chapter");
 });
 
+test("Confirm an invitation whose email came back reads Not sent, says Gmail couldn't deliver it that day and that it may go through now, and Resend says the old link no longer works", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "An officer's table: its Sent and Expires columns");
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  const due = new Date(Date.now() - 2 * DAY);
+  const person = await invitationDue(officer, `Returned${t}`, due);
+  // It went out and came back, so its link still has its days.
+  await getDb()
+    .update(invitations)
+    .set({ notSentReason: "not-delivered" })
+    .where(eq(invitations.id, person.invitationId));
+
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  const row = invitationRow(page, person.name);
+  await expect(row.getByText("Not sent", { exact: true })).toBeVisible();
+  await expect(row).toContainText(
+    `Gmail couldn't deliver it on ${shortDate(due)}. It may go through now.`,
+  );
+  await expect(row).not.toContainText(`Not sent ${shortDate(due)}`);
+  await expect(row.getByRole("cell", { name: "–", exact: true })).toHaveCount(
+    2,
+  );
+  await shot(page, testInfo, "invitation-came-back");
+
+  await click(row.getByRole("button", { name: "Resend", exact: true }));
+  await expect(
+    page.getByText("Sent a new invitation. The old link no longer works."),
+  ).toBeVisible();
+  await expect(row.getByText("Going out", { exact: true })).toBeVisible();
+});
+
 test("Confirm the invitation list is in order of bounces, not sent, expired, no email, waiting and accepted", async ({
   context,
   page,

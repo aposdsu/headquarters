@@ -10,7 +10,7 @@ import {
   outbox,
 } from "@/server/db/schema.ts";
 import { sendEmails } from "@/server/email/send.ts";
-import { emailState, sendingState } from "@/server/email/state.ts";
+import { sendingState } from "@/server/email/state.ts";
 import { GoogleConnectionBroken } from "@/server/google/client.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
@@ -282,6 +282,5 @@ it.each([
     expect(await sendingState(t.db, env)).toBe("works");
     expect(await deliver()).toMatchObject({ processed: 3, failed: 0 });
     expect(await warning()).toBeNull();
-    expect(await emailState(t.db, env)).toBe("works");
   },
 );

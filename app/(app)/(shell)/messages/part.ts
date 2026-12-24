@@ -115,6 +115,8 @@ export type ScreenPart = {
   AboveOptions?: ComponentType<InMessage & { close: () => void }>;
   /** What can be done with a message; none when it can't be. */
   options?: (at: InMessage & Tools) => readonly (Ordered & Choice)[];
+  /** What can still be done with one that was deleted or removed: nothing else a part does reaches it. */
+  goneOptions?: (at: InMessage & Tools) => readonly (Ordered & Choice)[];
 
   // ---- The box ----
 
@@ -170,7 +172,7 @@ export type ScreenPart = {
   /** Its tabs: People, Media, Settings. Two parts that name the same one share it. */
   pageTabs?: readonly (Ordered & {
     name: string;
-    has?: (chat: ChatView) => boolean;
+    has?: (chat: ChatView, tools: Tools) => boolean;
     Show: ComponentType<InChat>;
   })[];
 

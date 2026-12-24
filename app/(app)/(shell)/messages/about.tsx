@@ -9,7 +9,7 @@ import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useParts, useTools } from "./context";
-import { inOrder, type ScreenPart } from "./part";
+import { inOrder, type ScreenPart, type Tools } from "./part";
 import { chatName, clockTime, people } from "./words";
 
 // A chat's page: who it's with and, from the parts, what can be done with it.
@@ -35,7 +35,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
   const actions = inOrder(
     parts.map((p) => p.pageActions?.({ chat, ...tools })),
   );
-  const tabs = tabsOf(chat, parts);
+  const tabs = tabsOf(chat, parts, tools);
   const current = tabs.find((one) => one.name === tab) ?? tabs[0];
   const { mutedUntil } = chat.you;
   return (
@@ -122,10 +122,11 @@ type Shown = NonNullable<ScreenPart["pageTabs"]>[number]["Show"];
 function tabsOf(
   chat: ChatView,
   parts: ReturnType<typeof useMessages>["parts"],
+  tools: Tools,
 ): { name: string; shows: Shown[] }[] {
   const tabs: { name: string; shows: Shown[] }[] = [];
   for (const one of inOrder(parts.map((part) => part.pageTabs))) {
-    if (one.has && !one.has(chat)) continue;
+    if (one.has && !one.has(chat, tools)) continue;
     const there = tabs.find((tab) => tab.name === one.name);
     if (there) there.shows.push(one.Show);
     else tabs.push({ name: one.name, shows: [one.Show] });

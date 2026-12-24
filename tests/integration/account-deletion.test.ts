@@ -237,6 +237,19 @@ const COLUMNS: Record<string, string> = {
     "Their place in their chats, as Former member, so what they wrote can be found and erased.",
   "chat_members.added_by_member_id":
     "Who added someone to a chat, as Former member.",
+  "message_reports.messages":
+    "What was reported, with only ids for who wrote it. Deleted 12 months after the report was made, whoever leaves.",
+  "message_reports.group_details":
+    "A reported group's name and description, with only ids for who set them.",
+  "message_reports.reporter_member_id":
+    "Reads Former member. The report is deleted 12 months after it was made.",
+  "message_reports.reported_member_id":
+    "Reads Former member. The report is deleted 12 months after it was made.",
+  "message_reports.message_removed_by_member_id": did,
+  "message_reports.closed_by_member_id": did,
+  "message_sending_off.member_id":
+    "An id and a date. It goes when sending is turned back on.",
+  "message_sending_off.turned_off_by_member_id": did,
   "message_blocks.blocker_member_id": CLEARED,
   "message_blocks.blocked_member_id": CLEARED,
   "audit_log.actor_member_id": "The record of changes.",

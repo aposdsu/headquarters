@@ -55,12 +55,13 @@ export function sentOrWaits(
   }.`;
 }
 
-/** The last step's sentence. */
+/** The last step's sentence; null when nobody was invited. */
 export function invitationsWentOut(
   held: HeldUntil,
   deviceZone?: string,
   { count = 2, email = "works" }: { count?: number; email?: EmailState } = {},
 ) {
+  if (count === 0) return null;
   if (!held) return SOON[email][count === 1 ? "one" : "many"];
   const { line, onDevice } = goOutAt(held, deviceZone);
   return [

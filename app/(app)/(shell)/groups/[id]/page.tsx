@@ -5,7 +5,9 @@ import { notFound } from "next/navigation";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
   createdBy,
@@ -14,12 +16,14 @@ import {
   listGroups,
 } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
+import { endsAChat, listChapterChats } from "@/server/messages/chapter-chats";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { Box, DetailGrid, Facts, MutedRow, plural } from "../parts";
+import { GroupChat } from "./chat-box";
 import { DeleteGroup, EditGroup, NewPosition } from "./group-actions";
 
 // A group's page: its positions with this term's holders, and its actions.
@@ -50,15 +54,21 @@ export default async function GroupPage({ params, searchParams }: Props) {
   if (!group) notFound();
 
   const positionIds = group.positions.map((p) => p.id);
-  const [change, impact, made] = await Promise.all([
-    term && !group.isExecutiveBoard
-      ? executiveBoardChange(db, group.id, term.id)
-      : { stopIds: [], startIds: [] },
-    term && !group.isExecutiveBoard && !group.isTesters
-      ? deleteDetail(db, positionIds, term.id, group.id)
-      : null,
-    createdBy(db, "group", group.id),
-  ]);
+  const [change, impact, made, chats, endsChat, { timeZone }] =
+    await Promise.all([
+      term && !group.isExecutiveBoard
+        ? executiveBoardChange(db, group.id, term.id)
+        : { stopIds: [], startIds: [] },
+      term && !group.isExecutiveBoard && !group.isTesters
+        ? deleteDetail(db, positionIds, term.id, group.id)
+        : null,
+      createdBy(db, "group", group.id),
+      listChapterChats(db, access, { groupId: group.id }),
+      isOn(db, "messages", access).then(
+        (on) => on && endsAChat(db, { id: group.id, positionIds }),
+      ),
+      getChapterSettings(db),
+    ]);
   const holderIds = [...new Set(group.positions.flatMap((p) => p.holderIds))];
   const names = await loadMemberNames(db, [
     ...holderIds,
@@ -145,12 +155,21 @@ export default async function GroupPage({ params, searchParams }: Props) {
                 </li>
               ))}
             </Box>
+            {chats && (
+              <GroupChat
+                group={{ id: group.id, name: group.name }}
+                chats={chats.filter((chat) => chat.readOnlyUntil === null)}
+                me={access.memberId}
+                timeZone={timeZone}
+              />
+            )}
           </>
         }
         remove={
           impact && (
             <DeleteGroup
               group={group}
+              endsChat={endsChat}
               rows={[
                 plural(group.positions.length, "position"),
                 plural(impact.holders.length, "holder"),

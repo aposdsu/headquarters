@@ -8,8 +8,9 @@ import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
 import { saidKeptFirst } from "@/lib/kept-first";
-import { within15s } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import { newPosition, removeGroup } from "../actions";
 import { GroupForm, type BoardChange } from "../group-form";
 import {
@@ -149,9 +150,12 @@ export function EditGroup({
 
 export function DeleteGroup({
   group,
+  endsChat,
   rows,
 }: {
   group: { id: string; name: string; positions: unknown[] };
+  /** Nobody would be left in a chat that's for it. */
+  endsChat: boolean;
   /** "4 positions · 6 holders · 2 grants". */
   rows: string;
 }) {
@@ -214,7 +218,30 @@ export function DeleteGroup({
             </>
           }
         >
-          <Affected rows={[{ label: rows }]} />
+          <Affected
+            rows={[
+              { label: rows },
+              ...(endsChat
+                ? [
+                    {
+                      key: "chat",
+                      label: (
+                        <>
+                          Its chat
+                          <span
+                            className={cn("block text-fg-muted", TYPE.small)}
+                          >
+                            {
+                              "Its people can read it for 30 more days, then it's deleted."
+                            }
+                          </span>
+                        </>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
           <RefusalFlash className="mt-3">{refusal}</RefusalFlash>
         </DialogContent>
       </Dialog>

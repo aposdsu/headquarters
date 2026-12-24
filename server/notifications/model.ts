@@ -61,6 +61,7 @@ export const NOTIFICATION_ICONS = [
   "clipboard-list",
   "clock",
   "file-text",
+  "flag",
   "folder",
   "inbox",
   "list-checks",

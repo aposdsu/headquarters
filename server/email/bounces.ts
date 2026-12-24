@@ -16,6 +16,7 @@ import {
   type GoogleDeps,
 } from "../google/client.ts";
 import { googleUrl } from "../google/urls.ts";
+import { INVITATION_HEADER, markNotDelivered } from "../invitations.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
@@ -151,6 +152,7 @@ export async function readBounces(
   const seen: Seen = {
     badAddresses: new Map(),
     otherReasons: new Map(),
+    invitations: [],
     unread: 0,
     notTrusted: new Map(),
   };
@@ -183,12 +185,18 @@ export async function readBounces(
   for (const id of ids.slice(0, MOST_NOTICES)) {
     if (now().getTime() - began >= LONGEST_READ_MS) break;
     try {
-      const { notice, leftOut, sentAt, at } = await readTwice(ask, id);
+      const { notice, leftOut, sentAt, at, invitation } = await readTwice(
+        ask,
+        id,
+      );
       if (leftOut) {
         const before = seen.notTrusted.get(leftOut) ?? 0;
         seen.notTrusted.set(leftOut, before + 1);
       } else {
         note(seen, notice, sentAt);
+        if (invitation && notice.notDelivered.length > 0) {
+          seen.invitations.push({ mark: invitation, sentAt });
+        }
       }
       count(at);
     } catch (error) {
@@ -310,10 +318,21 @@ async function readOne(ask: Ask, id: string) {
   }
   const at = internalDate ? new Date(Number(internalDate)) : null;
   const notice = readNotice(payload);
-  const read = { notice, at, sentAt: new Date(0), leftOut: null };
+  const read = {
+    notice,
+    at,
+    sentAt: new Date(0),
+    leftOut: null,
+    invitation: null as string | null,
+  };
   const leftOut = whyNotGoogles(payload);
   if (leftOut) return { ...read, leftOut };
-  if (notice.badAddresses.length === 0) return read;
+  if (notice.badAddresses.length === 0) {
+    if (notice.notDelivered.length === 0) return read;
+    // Counted all the same when it can't be matched to an email of HQ's.
+    const about = await emailSent(ask, payload, notice.notDelivered);
+    return "leftOut" in about ? read : { ...read, ...about };
+  }
   // Nobody is marked without this.
   return { ...read, ...(await emailSent(ask, payload, notice.badAddresses)) };
 }
@@ -322,12 +341,12 @@ const SentAnswer = MessageAnswer.extend({
   labelIds: z.array(z.string()).optional(),
 });
 
-/** When HQ sent the email a notice is about, from its copy in Sent. */
+/** When HQ sent the email a notice is about, and which invitation it was, from its copy in Sent. */
 async function emailSent(
   ask: Ask,
   payload: Part,
   failed: string[],
-): Promise<{ sentAt: Date } | { leftOut: LeftOut }> {
+): Promise<{ sentAt: Date; invitation: string | null } | { leftOut: LeftOut }> {
   const messageId = returnedMessageId(payload);
   if (!messageId) return { leftOut: "no-message-id" };
   const query = new URLSearchParams({
@@ -355,7 +374,10 @@ async function emailSent(
   ) {
     return { leftOut: "not-sent-by-hq" };
   }
-  return { sentAt: new Date(Number(sent.internalDate)) };
+  return {
+    sentAt: new Date(Number(sent.internalDate)),
+    invitation: header(INVITATION_HEADER.toLowerCase())?.trim() ?? null,
+  };
 }
 
 /**
@@ -390,6 +412,8 @@ type Seen = {
   badAddresses: Map<string, Date>;
   /** How many people failed with each code that isn't a bad address. */
   otherReasons: Map<string, number>;
+  /** The invitations whose email didn't arrive, for such a reason. */
+  invitations: { mark: string; sentAt: Date }[];
   unread: number;
   /** How many weren't Google's, or about an email HQ sent, by why. */
   notTrusted: Map<LeftOut, number>;
@@ -407,10 +431,11 @@ const byCode = (counts: Map<string, number>) =>
 async function saveRead(
   db: Database,
   deps: GoogleDeps | undefined,
-  { badAddresses, otherReasons, unread, notTrusted }: Seen,
+  { badAddresses, otherReasons, invitations, unread, notTrusted }: Seen,
   until: Date,
 ): Promise<void> {
   const marked = await markBouncing(db, badAddresses);
+  for (const invitation of invitations) await markNotDelivered(db, invitation);
   // Only after everything is marked, so a read that fails is repeated.
   await db
     .insert(mailboxReads)

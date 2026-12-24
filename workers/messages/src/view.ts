@@ -30,24 +30,68 @@ export const MESSAGE_COLUMNS =
 const parsed = <T>(value: string | null): T | null =>
   value === null ? null : (JSON.parse(value) as T);
 
+export const goneOf = (
+  row: Pick<MessageRow, "deleted_at" | "removed_at">,
+): MessageView["gone"] =>
+  row.removed_at !== null
+    ? "removed"
+    : row.deleted_at !== null
+      ? "deleted"
+      : null;
+
+export const cardOf = (row: MessageRow) =>
+  parsed<NonNullable<MessageView["card"]>>(row.card);
+
+/**
+ * These messages with the words this person may read: for someone who's out of
+ * the chat, what each said when they went, whatever it was edited to since.
+ */
+export function asWordedFor(
+  sql: SqlStorage,
+  { chatId, outSince }: Visible,
+  rows: readonly MessageRow[],
+): MessageRow[] {
+  const isLater = (row: MessageRow) =>
+    outSince !== null && row.edited_at !== null && row.edited_at >= outSince;
+  const later = rows.filter(isLater).map((row) => row.id);
+  if (later.length === 0) return [...rows];
+  // Each row is what a message said until then, so the first one to end after
+  // they went is what they last saw.
+  const wordings = sql
+    .exec<{ message_id: string; at: number; text: string | null }>(
+      `SELECT message_id, at, text FROM earlier_wording
+       WHERE chat_id = ? AND message_id IN (SELECT value FROM json_each(?))
+       ORDER BY at`,
+      chatId,
+      JSON.stringify(later),
+    )
+    .toArray();
+  return rows.map((row) => {
+    if (!isLater(row)) return row;
+    const theirs = wordings.filter((one) => one.message_id === row.id);
+    const seen = theirs.filter((one) => one.at < outSince!);
+    return {
+      ...row,
+      // Without its old words, none are better than ones they may not read.
+      text: theirs[seen.length]?.text ?? null,
+      edited_at: seen.at(-1)?.at ?? null,
+    };
+  });
+}
+
 /** What was said and what happened, as this person sees it. */
 export function itemsFor(
-  { fill }: Chapter,
+  { sql, fill }: Chapter,
   place: Visible,
   rows: readonly MessageRow[],
 ): ChatItem[] {
   const { chatId } = place;
-  const items = rows.map((row): ChatItem => {
+  const items = asWordedFor(sql, place, rows).map((row): ChatItem => {
     const { id, n, sent_at: at } = row;
     if (row.kind === "line")
       return { kind: "line", id, chatId, n, at, line: JSON.parse(row.line!) };
     const from = row.sender_id!;
-    const gone =
-      row.removed_at !== null
-        ? "removed"
-        : row.deleted_at !== null
-          ? "deleted"
-          : null;
+    const gone = goneOf(row);
     return {
       kind: "message",
       id,
@@ -63,7 +107,7 @@ export function itemsFor(
       replyTo: null,
       mentions: [],
       files: [],
-      card: gone ? null : parsed(row.card),
+      card: gone ? null : cardOf(row),
       poll: null,
       reactions: [],
     };
@@ -113,9 +157,17 @@ export function youOf(
   };
 }
 
-/** The people in a chat now. */
-export const peopleIn = (sql: SqlStorage, chatId: string): PersonView[] =>
-  sql
+/**
+ * The people in a chat now, from the list saved with it, which any change to
+ * one of them clears. Without it, this reads two rows for each person.
+ */
+export function peopleIn(sql: SqlStorage, chatId: string): PersonView[] {
+  const [chat] = sql.exec<{ people: string | null }>(
+    "SELECT people FROM chats WHERE id = ?",
+    chatId,
+  );
+  if (chat?.people) return JSON.parse(chat.people) as PersonView[];
+  const people = sql
     .exec<PersonRow>(
       `SELECT member_id, name, admin, gone FROM seats
        JOIN members ON members.id = member_id
@@ -124,6 +176,13 @@ export const peopleIn = (sql: SqlStorage, chatId: string): PersonView[] =>
     )
     .toArray()
     .map(personFrom);
+  sql.exec(
+    "UPDATE chats SET people = ? WHERE id = ?",
+    JSON.stringify(people),
+    chatId,
+  );
+  return people;
+}
 
 /** The first few people besides this one. Both of a one-to-one always count. */
 const firstPeople = (
@@ -143,10 +202,15 @@ const firstPeople = (
     .toArray()
     .map(personFrom);
 
+/** Screens say "99+" from here, so nothing is counted past it. */
+const MANY_UNREAD = 100;
+
 /** What's new to someone in a chat: what others wrote after what they read. */
 export function unreadIn(
   sql: SqlStorage,
   place: Visible,
+  /** Stops counting here. */
+  most = MANY_UNREAD,
 ): { count: number; firstId: string | null } {
   const { memberId, readTo, blocked, where, values } = place;
   // As one value, because a query takes 100 at most.
@@ -157,12 +221,15 @@ export function unreadIn(
   // SQLite gives `id` from the row MIN chose.
   const { count, id } = sql
     .exec<{ count: number; first: number | null; id: string | null }>(
-      `SELECT COUNT(*) AS count, MIN(n) AS first, id FROM messages
-       WHERE ${where} AND kind = 'message' AND sender_id <> ?
-         AND deleted_at IS NULL AND removed_at IS NULL ${notBlocked}`,
+      `SELECT COUNT(*) AS count, MIN(n) AS first, id FROM (
+         SELECT n, id FROM messages
+         WHERE ${where} AND kind = 'message' AND sender_id <> ?
+           AND deleted_at IS NULL AND removed_at IS NULL ${notBlocked}
+         ORDER BY n LIMIT ?)`,
       ...values({ after: readTo }),
       memberId,
       ...(blocked.size > 0 ? [JSON.stringify([...blocked])] : []),
+      most,
     )
     .one();
   return { count, firstId: id };
@@ -220,7 +287,12 @@ const UNKNOWN: Kept = {
 };
 
 /** One chat as this person sees it on their list and at its top. */
-export function chatFor(chapter: Chapter, place: Visible): ChatView {
+export function chatFor(
+  chapter: Chapter,
+  place: Visible,
+  /** What's new to them there, for a caller that has counted it. */
+  unread = unreadIn(chapter.sql, place),
+): ChatView {
   const { sql } = chapter;
   const { chatId, memberId, seat, where, values } = place;
   const { kind, look } = lookOf(sql, chatId)!;
@@ -257,7 +329,7 @@ export function chatFor(chapter: Chapter, place: Visible): ChatView {
       lets: [...seat.lets],
       leftHow: place.leftHow,
       maySend: may_send === 1,
-      unread: unreadIn(sql, place).count,
+      unread: unread.count,
       markedUnread: false,
       mentionedBy: null,
       mutedUntil: null,

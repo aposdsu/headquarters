@@ -622,6 +622,7 @@ async function findPages(
   }
   const menu = buildMenu({
     isAdmin: access.isAdmin,
+    onExecutiveBoard: access.onExecutiveBoard,
     can: (p) => can(access, p),
     isOn: (f) => on.has(f),
     editsCalendars: on.has("events") && editsACalendar(access),

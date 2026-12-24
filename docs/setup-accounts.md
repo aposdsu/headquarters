@@ -48,6 +48,14 @@ As a Workspace admin, in the Google Admin console:
    2. Make a token for each bucket as in step 7, with permission **Object Read & Write** on that bucket only. The live site's keys go into Vercel for Production, the previews' for Preview (section 10).
    3. Browsers may upload to a bucket only from an address it allows. In `<slug>-files`, open **Settings › CORS Policy › Add CORS policy › JSON**, replace what's there with what `node scripts/storage-cors.ts` prints, and click **Save**. It allows only the live address in `agency.json` (`production_url`). If that address changes, do this step again.
    4. Don't use that rule on `<slug>-files-dev`: it allows only the live site. To try uploads from a preview or your own computer, give that bucket a rule of its own with that address.
+10. **Private messages.** Only when the chapter wants them. They run in a service of their own on Cloudflare's free plan, in two copies: one for the live site and one for previews.
+    1. Under **Workers & Pages**, turn on Workers, on the **Free** plan, and pick the account's `workers.dev` name. The addresses are then `https://app-messages.<name>.workers.dev` and `https://app-messages-dev.<name>.workers.dev`.
+    2. **R2 › Create bucket**, twice: `app-messages-files` and `app-messages-files-dev`, with location **Automatic**, storage class **Standard**, and public access and the `r2.dev` address off. They need no token and no CORS rule: only the service opens them.
+    3. **Manage account › Account API tokens › Create token.** Name it `app-messages-deploy`, for this account only, with one permission: **Workers: Admin** (older screens say **Workers Scripts: Edit**). Whoever has it could read members' messages, so it goes only into the GitHub environment in the next step.
+    4. On GitHub, **Settings › Environments › New environment**, named `messages-live`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `main`. Then add its secrets: `CLOUDFLARE_DEPLOY_TOKEN`, and `MESSAGES_SECRET` and `MESSAGES_SECRET_DEV`, two different random values (`openssl rand -base64 32`). The account's ID is the repository secret `R2_ACCOUNT_ID`.
+    5. In Vercel, add `MESSAGES_URL` and `MESSAGES_SECRET`: for **Production**, the first address and the value of `MESSAGES_SECRET`; for **Preview**, the `-dev` address and the value of `MESSAGES_SECRET_DEV`. Never give Preview the live ones.
+    6. Run **Actions › messages-load-test** with **load**. It plays a whole chapter against a throwaway copy, and the first deploy waits until it has passed.
+    7. Run **Actions › messages** with **deploy**. When something from these steps is missing, it says what. Going back to an earlier version is in `docs/environment-variables.md`, "Private messages".
 
 ## 3. Neon (the database)
 
@@ -152,7 +160,7 @@ Every variable is in `docs/environment-variables.md`: what each one is for, wher
 
 1. **Vercel:** every variable marked Vercel, for the environments it names.
 2. **GitHub repository secrets:** the nightly backup's six, and `VERCEL_TOKEN`, which builds previews. Until they're set, those two jobs fail and say what's missing.
-3. **GitHub environment `messages-live`:** only when you set up private messages.
+3. **GitHub environment `messages-live`:** only when you set up private messages (section 2, step 10).
 
 Add each value we make ourselves to the chapter's password manager as you go, because neither Vercel nor GitHub shows it again.
 

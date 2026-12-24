@@ -94,6 +94,14 @@ it("says how many are still going out, and why, until none is", () => {
   ]);
 });
 
+it("says nothing about invitations after an import that invited nobody", () => {
+  for (const held of [null, pacific]) {
+    expect(
+      invitationsWentOut(held, device, { count: 0, email: "stopped" }),
+    ).toBeNull();
+  }
+});
+
 it("says after an update when its invitations and links go, if not now", () => {
   const after = (
     invitations: number,
