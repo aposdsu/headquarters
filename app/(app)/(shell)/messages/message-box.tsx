@@ -20,7 +20,7 @@ import { useMessages, useModel, useParts, useTools } from "./context";
 import type { SendExtras } from "./model";
 import { inOrder, type Box, type Completing } from "./part";
 import { TextButton } from "./states";
-import { chatName, firstName, people } from "./words";
+import { chatName, firstName, moved, people, type Place } from "./words";
 
 // The box to write in, or why nobody can write from here.
 
@@ -87,8 +87,18 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     problemWith(text, taken ? undefined : refused, timeZone) ??
     (taken?.problem ? { words: taken.problem, stops: false } : null);
 
-  const setText = (next: string) =>
-    taken ? taken.setText(next) : model.setDraft(chatId, next);
+  /**
+   * The words whose list stays closed: those a choice put there, and those
+   * Escape closed it for.
+   */
+  const [closed, setClosed] = useState<readonly Place[]>(() =>
+    parts.flatMap((part) => part.completed?.({ chat, ...tools }) ?? []),
+  );
+  const setText = (next: string) => {
+    setClosed((some) => moved(some, text, next));
+    if (taken) taken.setText(next);
+    else model.setDraft(chatId, next);
+  };
   const box: Box = {
     text,
     setText,
@@ -120,15 +130,16 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     : [];
   /** Where the cursor is, while the field has it and no words are selected. */
   const [caret, setCaret] = useState<number | null>(null);
-  /** Where the words begin whose list Escape closed. */
-  const [closed, setClosed] = useState<number | null>(null);
   const found =
     caret === null
       ? null
       : parts
           .map((part) => part.completes?.({ chat, text, caret, ...tools }))
           .find((one) => one);
-  const completing = found && found.from !== closed ? found : null;
+  const isClosed = closed.some(
+    ({ from, words }) => from === found?.from && text.startsWith(words, from),
+  );
+  const completing = isClosed ? null : found;
   const listId = useId();
   const count = completing?.choices.length ?? listed.length;
   const picked = Math.min(chosen, count - 1);
@@ -178,6 +189,8 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     // Drawn first, because the field moves its cursor to the end then.
     flushSync(() => {
       setText(text.slice(0, from) + words + spaced);
+      // Or it would open again for a longer name that begins with this one.
+      setClosed((some) => [...some, { from, words }]);
       setCaret(at);
       setChosen(0);
     });
@@ -242,7 +255,12 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         setChosen((picked + step + count) % count);
         return;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
+      if (completing && e.key === "Tab" && e.shiftKey) {
+        // Gone first, or it would take the focus on its way back.
+        flushSync(() => setCaret(null));
+        return;
+      }
+      if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
         e.preventDefault();
         if (completing) complete(completing, completing.choices[picked]!);
         else run(listed[picked]!);
@@ -250,7 +268,9 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       }
       if (completing && e.key === "Escape") {
         e.preventDefault();
-        setClosed(completing.from);
+        const { from } = completing;
+        // Only its first character, so it stays closed while they type on.
+        setClosed((some) => [...some, { from, words: text[from]! }]);
         return;
       }
     }
@@ -406,8 +426,6 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
               setText(value);
               setCaret(selectionStart);
               setChosen(0);
-              // Those words are gone, so the next ones have a list again.
-              if (!found) setClosed(null);
             }}
             onSelect={(e) => {
               const { selectionStart, selectionEnd } = e.currentTarget;

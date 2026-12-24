@@ -1,10 +1,13 @@
-import { mentionsKept } from "@/lib/messages/mentions";
+import type { MessagesEvent } from "@/lib/messages/contract";
+import { mentionsKept, wordsOf } from "@/lib/messages/mentions";
 import type { MessageView, PersonView } from "@/lib/messages/shapes";
 import type { State } from "../model";
+import type { Place } from "../words";
 
 // Who a message mentions, from its words: an "@" and someone's whole name. Read
 // when it's sent, so a draft that's kept, changed or brought back needs nothing
-// beside its text. It draws nothing.
+// beside its text but whom was picked, for a name two people have. It draws
+// nothing.
 
 type Mention = MessageView["mentions"][number];
 type Named = Pick<PersonView, "memberId" | "name">;
@@ -76,31 +79,35 @@ export function mentionsIn(
 
 /** Those a message had, under the names it was written with. */
 const namedIn = ({ text, mentions }: MessageView): Named[] =>
-  mentions.map(({ memberId, start, length }) => ({
-    memberId,
-    name: text.slice(start + 1, start + length),
+  mentions.map((one) => ({
+    memberId: one.memberId,
+    name: wordsOf(text, one),
   }));
 
-// ---- What's kept ----
+/** Whether something that arrived says a message doesn't mention them any more. */
+export const dropsMention = (
+  event: MessagesEvent,
+  messageId: string,
+  memberId: string,
+): boolean =>
+  event.type === "changed" &&
+  event.messages.some(
+    ({ id, mentions }) =>
+      id === messageId && !mentions.some((one) => one.memberId === memberId),
+  );
 
-const KEPT = "mentions";
-/** Who was picked last for each name, by chat. */
-type Picked = Readonly<Record<string, Readonly<Record<string, string>>>>;
+// ---- In a chat ----
 
-const pickedIn = (state: State): Picked =>
-  (state.kept[KEPT] as Picked | undefined) ?? {};
-
-/** What `model.keep` takes once this person is picked. */
-export const withPicked = (
-  state: State,
-  chatId: string,
-  { memberId, name }: Named,
-): [name: string, value: Picked] => {
-  const picked = pickedIn(state);
-  return [
-    KEPT,
-    { ...picked, [chatId]: { ...picked[chatId], [name]: memberId } },
-  ];
+/** Where the names picked in a chat's draft are in it. */
+export const pickedPlaces = (state: State, chatId: string): Place[] => {
+  const draft = state.drafts[chatId] ?? "";
+  const named = Object.entries(state.picked[chatId] ?? {}).map(
+    ([name, memberId]) => ({ name, memberId }),
+  );
+  return mentionsIn(draft, named).map(({ start, length }) => ({
+    from: start,
+    words: draft.slice(start, start + length),
+  }));
 };
 
 /** The people someone can mention in a chat: nobody in a one-to-one. */
@@ -124,6 +131,6 @@ export function mentionsFor(
   return mentionsIn(
     text,
     [...had, ...mentionable(state, chatId)],
-    pickedIn(state)[chatId],
+    state.picked[chatId],
   );
 }

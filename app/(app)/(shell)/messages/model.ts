@@ -11,7 +11,7 @@ import type {
   MessagesEvent,
   Refusal,
 } from "@/lib/messages/contract";
-import type { Typed, UnsentMessage } from "@/lib/messages/drafts";
+import type { Picked, Typed, UnsentMessage } from "@/lib/messages/drafts";
 import { quoteOf } from "@/lib/messages/quote";
 import type {
   ChatItem,
@@ -85,6 +85,8 @@ export type State = {
   unsent: readonly Unsent[];
   /** What's typed and not sent, for each chat. */
   drafts: Readonly<Record<string, string>>;
+  /** Whom this member picked last for each name they mentioned, by chat. */
+  picked: Picked;
   /** Why the last message to a chat was refused, for the line above the box. */
   refused: Readonly<Record<string, { why: Refusal; until?: number }>>;
   /** What the parts keep for themselves, by the part's name (`model.keep`). */
@@ -123,6 +125,7 @@ const START: State = {
   rooms: {},
   unsent: [],
   drafts: {},
+  picked: {},
   refused: {},
   kept: {},
 };
@@ -156,6 +159,17 @@ type Opened = {
   /** The connection was asked for another place since, which couldn't be gone to. */
   replaced?: true;
 };
+
+/** Those whose name is in a draft: the rest needn't outlast the page. */
+function pickedInDrafts({ drafts, picked }: State): Picked | undefined {
+  const chats = Object.entries(picked).flatMap(([chatId, names]) => {
+    const there = Object.entries(names).filter(([name]) =>
+      drafts[chatId]?.includes(`@${name}`),
+    );
+    return there.length > 0 ? [[chatId, Object.fromEntries(there)]] : [];
+  });
+  return chats.length > 0 ? Object.fromEntries(chats) : undefined;
+}
 
 /** A command as the screens write it: the model numbers it. */
 type Unnumbered<C> = C extends unknown ? Omit<C, "requestId"> : never;
@@ -875,12 +889,18 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       read: () => Typed;
       keep: (typed: Typed) => void;
     }) {
-      let { drafts, unsent } = read();
-      set({ drafts, unsent });
+      let { drafts, unsent, picked = START.picked } = read();
+      set({ drafts, unsent, picked });
       stopKeeping = this.subscribe(() => {
-        if (state.drafts === drafts && state.unsent === unsent) return;
-        ({ drafts, unsent } = state);
-        keep({ drafts, unsent });
+        if (
+          state.drafts === drafts &&
+          state.unsent === unsent &&
+          state.picked === picked
+        )
+          return;
+        ({ drafts, unsent, picked } = state);
+        const named = pickedInDrafts(state);
+        keep({ drafts, unsent, ...(named && { picked: named }) });
       });
     },
     /** Starts with this member's connection, or with none when there's no service to reach. */
@@ -990,6 +1010,11 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       clearTimers(`send:${id}`);
       set({ unsent: state.unsent.filter((other) => other.id !== id) });
       return () => set({ unsent: state.unsent.toSpliced(at, 0, one) });
+    },
+    /** Remembers whom they picked for a name, which may be someone else's too. */
+    pick(chatId: string, { memberId, name }: PersonView) {
+      const names = { ...state.picked[chatId], [name]: memberId };
+      set({ picked: { ...state.picked, [chatId]: names } });
     },
     setDraft(chatId: string, text: string) {
       const drafts = without(state.drafts, chatId);

@@ -8,6 +8,7 @@ import { useBlocked } from "../blocking/use-blocked";
 import { useMessages, useModel } from "../context";
 import { goTo } from "../quoted";
 import { shortName } from "../words";
+import { dropsMention } from "./model";
 
 /** "@ Hannah mentioned you", while that message hasn't been on screen. */
 export function MentionButton({ chat }: { chat: ChatView }) {
@@ -44,6 +45,16 @@ function Unseen({ chat }: { chat: ChatView }) {
       : null;
   if (over && waiting.id !== next?.id) setWaiting(next);
   else if (!waiting && next) setWaiting(next);
+
+  // The same while it isn't loaded: only what arrives says so.
+  const waitingId = waiting?.id;
+  useEffect(() => {
+    if (!waitingId) return;
+    return model.onEvent((event) => {
+      if (dropsMention(event, waitingId, me))
+        setSeen((some) => new Set([...some, waitingId]));
+    });
+  }, [model, waitingId, me]);
 
   const watched = item && !over ? item.id : null;
   useEffect(() => {
