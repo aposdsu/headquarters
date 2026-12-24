@@ -17,8 +17,8 @@ const ci = Boolean(process.env.CI);
 export default defineConfig({
   testDir: "tests/dev-site",
   testMatch: "**/*.spec.ts",
-  // It invites new people each time, which the dev site would keep.
-  testIgnore: devSite ? "**/mocks.spec.ts" : [],
+  // They invite people and connect accounts, which the dev site would keep.
+  testIgnore: devSite ? "**/*mocks.spec.ts" : [],
   forbidOnly: ci,
   // One at a time, and tried again once: a dropped connection isn't a reason to
   // hold a version back.

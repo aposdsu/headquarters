@@ -5,7 +5,7 @@ import {
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { googleConnections } from "../db/schema.ts";
-import { googleConsentOrigin, googleUrl } from "./urls.ts";
+import { googleConsentUrl, googleUrl } from "./urls.ts";
 import { googleKeyWorks, type GoogleAccount } from "./tokens.ts";
 export { GOOGLE_PAGE } from "./warning.ts";
 import { outsideFetch } from "../mocks/outside.ts";
@@ -16,7 +16,6 @@ import { outsideFetch } from "../mocks/outside.ts";
 // (server/actions/google-connection.ts). Tokens never reach a log, an error
 // or an address: nothing here puts Google's answers in a message.
 
-const AUTH_URL = "/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 const TIMEOUT_MS = 10_000;
@@ -119,7 +118,7 @@ export function consentUrl(
   },
   env: Env = process.env,
 ): string {
-  const url = new URL(AUTH_URL, googleConsentOrigin(env));
+  const url = new URL(googleConsentUrl(env));
   url.search = new URLSearchParams({
     client_id: env.GOOGLE_INTERNAL_CLIENT_ID ?? "",
     redirect_uri: redirectUri,

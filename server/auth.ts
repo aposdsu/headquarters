@@ -48,6 +48,7 @@ import {
   primaryCalendarUser,
   TOKEN_URL,
 } from "./google/member-calendar.ts";
+import { tradeMembersCode } from "./google/members-code.ts";
 import { ADDING_SCOPE, addingSwitchedOn } from "./google/member-copies.ts";
 import { googleConnected } from "./google/connected.ts";
 import {
@@ -57,7 +58,7 @@ import {
   SIGN_IN_SCOPES,
   signInAvailable,
 } from "./google/sign-in.ts";
-import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
+import { googleConsentUrl, googleUrl } from "./google/urls.ts";
 import {
   deliverSoon,
   queueSideEffect,
@@ -296,8 +297,9 @@ export function authOptions(db: Database) {
             providerId: CALENDAR_PROVIDER,
             clientId: process.env.GOOGLE_MEMBERS_CLIENT_ID ?? "",
             clientSecret: process.env.GOOGLE_MEMBERS_CLIENT_SECRET ?? "",
-            authorizationUrl: `${googleConsentOrigin()}/o/oauth2/v2/auth`,
+            authorizationUrl: googleConsentUrl(),
             tokenUrl: googleUrl(TOKEN_URL),
+            getToken: tradeMembersCode,
             scopes: CALENDAR_SCOPES,
             // A refresh token, so HQ can read later without asking again.
             accessType: "offline",
@@ -318,8 +320,9 @@ export function authOptions(db: Database) {
             providerId: SIGN_IN_PROVIDER,
             clientId: process.env.GOOGLE_MEMBERS_CLIENT_ID ?? "",
             clientSecret: process.env.GOOGLE_MEMBERS_CLIENT_SECRET ?? "",
-            authorizationUrl: `${googleConsentOrigin()}/o/oauth2/v2/auth`,
+            authorizationUrl: googleConsentUrl(),
             tokenUrl: googleUrl(TOKEN_URL),
+            getToken: tradeMembersCode,
             scopes: SIGN_IN_SCOPES,
             getUserInfo: async (tokens) =>
               tokens.accessToken && (await startedAs(SIGN_IN_PROVIDER))

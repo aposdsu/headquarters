@@ -1,30 +1,32 @@
 # Example answers
 
-One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in and QStash). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
+One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in, Google Calendar and QStash). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
 
 - **published:** the service's own example, word for word, with only stray commas removed so it's valid JSON. A field can stand in another order.
 - **built:** no example is published. Made from the fields or the standard named here. **Replace it with a real answer** the first time we have one, addresses changed.
 
 | File | Kind | Where it comes from |
 |---|---|---|
-| `calendar/calendar-made.json` | built | Fields from C1. The form of the id has no source |
-| `calendar/error-400-bad-request.json` | published | C2 |
-| `calendar/error-401-invalid-token.json` | published | C2 |
-| `calendar/error-403-not-the-organizer.json` | published | C2 |
-| `calendar/error-403-too-fast-for-user.json` | published | C2 |
-| `calendar/error-403-too-fast.json` | published | C2 |
-| `calendar/error-403-use-limit.json` | published | C2 |
-| `calendar/error-404-not-found.json` | published | C2 |
-| `calendar/error-409-id-taken.json` | published | C2 |
-| `calendar/error-410-already-deleted.json` | published | C2 |
-| `calendar/error-412-changed-since.json` | published | C2 |
-| `calendar/error-429-too-fast.json` | published | C2 |
-| `calendar/error-500.json` | published | C2 |
-| `calendar/event-guest-has-not-answered.json` | built | Fields from C1 |
-| `calendar/event-guest-said-yes.json` | built | Fields from C1. A new version, as C5 says |
-| `calendar/event-left-behind-by-a-move.json` | built | C1: only the id is certain to be there |
-| `calendar/list-empty-page-with-more.json` | built | C1 says a page can be empty and still not be the last |
-| `calendar/who-can-read-it.json` | built | Fields from C1. The form of the rule ids has no source |
+| `server/mocks/answers/calendar/calendar-made.json` | built | Fields from C1. The form of the id has no source |
+| `server/mocks/answers/calendar/error-400-bad-request.json` | published | C2 |
+| `server/mocks/answers/calendar/error-401-invalid-token.json` | published | C2 |
+| `server/mocks/answers/calendar/error-403-not-allowed.json` | built | The reason HQ reads for a calendar someone can only read. No source shows it |
+| `server/mocks/answers/calendar/error-403-not-the-organizer.json` | published | C2 |
+| `server/mocks/answers/calendar/error-403-too-fast-for-user.json` | published | C2 |
+| `server/mocks/answers/calendar/error-403-too-fast.json` | published | C2 |
+| `server/mocks/answers/calendar/error-403-use-limit.json` | published | C2 |
+| `server/mocks/answers/calendar/error-404-not-found.json` | published | C2 |
+| `server/mocks/answers/calendar/error-409-id-taken.json` | published | C2 |
+| `server/mocks/answers/calendar/error-410-already-deleted.json` | published | C2 |
+| `server/mocks/answers/calendar/error-410-sync-token-expired.json` | published | C2 |
+| `server/mocks/answers/calendar/error-412-changed-since.json` | published | C2 |
+| `server/mocks/answers/calendar/error-429-too-fast.json` | published | C2 |
+| `server/mocks/answers/calendar/error-500.json` | published | C2 |
+| `server/mocks/answers/calendar/event-guest-has-not-answered.json` | built | Fields from C1 |
+| `server/mocks/answers/calendar/event-guest-said-yes.json` | built | Fields from C1. A new version, as C5 says |
+| `server/mocks/answers/calendar/event-left-behind-by-a-move.json` | built | C1: only the id is certain to be there |
+| `server/mocks/answers/calendar/list-empty-page-with-more.json` | built | C1 says a page can be empty and still not be the last |
+| `server/mocks/answers/calendar/who-can-read-it.json` | built | Fields from C1. The form of the rule ids has no source |
 | `drive/error-400-bad-request.json` | published | D1 |
 | `drive/error-401-invalid-token.json` | published | D1 |
 | `drive/error-403-drive-apps-turned-off.json` | published | D1 |
@@ -57,6 +59,7 @@ One file for each case, used by the tests and mocks as well as by these pages. A
 | `server/mocks/answers/gmail/send-accepted.json` | built | Fields from M10 |
 | `server/mocks/answers/google-sign-in/error-access-ended.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
 | `server/mocks/answers/google-sign-in/error-code-already-used.json` | built | G2 names the code, G6 gives the shape |
+| `server/mocks/answers/google-sign-in/error-nothing-to-end.json` | built | G2 says 400 with an error code, and doesn't name it. The code is a guess |
 | `server/mocks/answers/google-sign-in/error-wrong-client-secret.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
 | `server/mocks/answers/google-sign-in/id-token-claims.json` | published | G1. `email_verified` is text in Google's example |
 | `server/mocks/answers/google-sign-in/token-ok.json` | published | G2, with Google's sample token replaced |

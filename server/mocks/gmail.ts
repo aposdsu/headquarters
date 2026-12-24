@@ -13,27 +13,24 @@ import sendingLimit from "./answers/gmail/error-429-sending-limit.json";
 import down from "./answers/gmail/error-500.json";
 import empty from "./answers/gmail/list-empty.json";
 import accepted from "./answers/gmail/send-accepted.json";
-import accessEnded from "./answers/google-sign-in/error-access-ended.json";
-import wrongSecret from "./answers/google-sign-in/error-wrong-client-secret.json";
-import tokenOk from "./answers/google-sign-in/token-ok.json";
 import { json, loseAnswer, neverAnswer } from "./failures.ts";
+import { allows, type GoogleSignIn } from "./google-sign-in.ts";
 import { headerOf, linksIn, parseEmail, textOf } from "./mime.ts";
 import {
   connectSendingAccount,
   isSendingAccountConnected,
 } from "./sending-account.ts";
-import { REFRESH_TOKEN, SENDING_ADDRESS } from "./settings.ts";
+import { SENDING_ADDRESS } from "./settings.ts";
 import { kept, type Store } from "./store.ts";
 
-// The mock Gmail: Google's token address and the mailbox of HQ's sending
-// account. Its answers are the examples in answers/. Google doesn't document
+// The mock Gmail: the mailbox of HQ's sending account. The mock Google sign-in
+// says whether a call may read it or send from it. Its answers are the examples in answers/. Google doesn't document
 // everything, so these are guesses: that a malformed address is refused at
 // once, that the Message-ID HQ sets is kept, that a search "after" a second
 // includes it, and the answers for a missing permission and the sending limit.
 
 type Env = Record<string, string | undefined>;
 
-export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const GMAIL_URL = "https://gmail.googleapis.com/";
 const MESSAGES = "/gmail/v1/users/me/messages";
 
@@ -102,36 +99,15 @@ const because = (message: string) => ({
 
 const refuse = (message: string) => json(400, because(message));
 
-export function createGmail(store: Store, env: Env) {
-  /** Google's address for access tokens. */
-  async function token(request: Request): Promise<Response> {
-    const form = new URLSearchParams(await request.text());
-    const failure = await store.takeFailure(KIND, [
-      "access-ended",
-      "wrong-secret",
-    ]);
-    if (
-      failure === "wrong-secret" ||
-      form.get("client_id") !== env.GOOGLE_INTERNAL_CLIENT_ID ||
-      form.get("client_secret") !== env.GOOGLE_INTERNAL_CLIENT_SECRET
-    )
-      return json(401, wrongSecret);
-    if (
-      failure === "access-ended" ||
-      form.get("grant_type") !== "refresh_token" ||
-      form.get("refresh_token") !== REFRESH_TOKEN
-    )
-      return json(400, accessEnded);
-    const { access_token, expires_in, scope, token_type } = tokenOk;
-    return json(200, { access_token, expires_in, scope, token_type });
-  }
-
+export function createGmail(
+  store: Store,
+  env: Env,
+  signIn: Pick<GoogleSignIn, "accessOf">,
+) {
   async function mailbox(request: Request): Promise<Response> {
     const isSend = request.method === "POST";
-    if (
-      request.headers.get("authorization") !== `Bearer ${tokenOk.access_token}`
-    )
-      return json(401, signInRefused);
+    const who = await signIn.accessOf(request);
+    if (!who) return json(401, signInRefused);
     const failure = await store.takeFailure(KIND, [
       "permission-missing",
       "too-many",
@@ -169,6 +145,8 @@ export function createGmail(store: Store, env: Env) {
       case "project-limit":
         return json(403, projectLimit);
     }
+    if (!allows(who, isSend ? "gmail.send" : "gmail.readonly"))
+      return json(403, permissionMissing);
     const { pathname, searchParams } = new URL(request.url);
     if (isSend && pathname === `${MESSAGES}/send`) {
       const answer = await send(await request.json().catch(() => null));
@@ -353,8 +331,7 @@ export function createGmail(store: Store, env: Env) {
   };
 
   return {
-    answer: (request: Request) =>
-      request.url === TOKEN_URL ? token(request) : mailbox(request),
+    answer: mailbox,
 
     /** Connects HQ's sending account, which also puts back one whose access ended. */
     connect: async () => connectSendingAccount(await store.tables(), env),

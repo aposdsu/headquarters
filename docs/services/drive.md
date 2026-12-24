@@ -1,6 +1,6 @@
 # Google Drive: shared files
 
-What Google does with each request the app makes for shared files, event files and minutes. A mock and its tests should be built from this page.
+What Google does with each request the app makes for shared files, event files and minutes. There's no mock of Drive yet: a mock and its tests should be built from this page.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. No file was touched.
