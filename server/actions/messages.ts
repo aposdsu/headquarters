@@ -16,6 +16,7 @@ import {
 } from "../messages/chats.ts";
 import { tellNow } from "../messages/jobs.ts";
 import { chatJobKey } from "../messages/queue.ts";
+import { SENDING_OFF } from "../messages/sending-off.ts";
 import { defineAction, InvalidInput, NotFound, type Action } from "./define.ts";
 
 // Starting a chat. It writes no audit entry, because that would show officers
@@ -126,10 +127,7 @@ export async function refuseSendingOff(tx: Database, memberId: string) {
     .from(messageSendingOff)
     .where(eq(messageSendingOff.memberId, memberId));
   if (off) {
-    throw refuse(
-      "sending-off",
-      "Sending messages is turned off for you. Talk to the executive board if you have questions.",
-    );
+    throw refuse("sending-off", SENDING_OFF);
   }
 }
 

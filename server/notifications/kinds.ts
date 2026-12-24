@@ -32,7 +32,8 @@ type Row = {
   happenings: readonly string[];
   /**
    * In "You won't get emails about … anymore." Placeholder copy except
-   * "meeting minutes", not yet worded by the designer.
+   * "meeting minutes", "new messages" and "reported messages", not yet worded
+   * by the designer.
    */
   about: string;
   /** The row shows only while this feature is on. */
@@ -287,7 +288,6 @@ const ROWS = [
     email: false,
     // Never a notification in HQ: Messages has its own list and count.
     happenings: ["message-unread"],
-    // Placeholder copy, not yet worded by the designer.
     about: "new messages",
     feature: "messages",
   },
@@ -298,7 +298,6 @@ const ROWS = [
     push: true,
     email: true,
     happenings: ["message-reported"],
-    // Placeholder copy, not yet worded by the designer.
     about: "reported messages",
     feature: "messages",
     boardOnly: true,
@@ -415,7 +414,7 @@ export type NotificationKind =
   (typeof ROWS)[number]["happenings"][number] | (typeof IN_HQ_ONLY)[number];
 
 /** What's only ever told in HQ, never pushed or emailed, so it has no row. */
-const IN_HQ_ONLY = ["report-looked-at"] as const;
+const IN_HQ_ONLY = ["report-looked-at", "sending-changed"] as const;
 export const isInHqOnly = (kind: string) =>
   (IN_HQ_ONLY as readonly string[]).includes(kind);
 

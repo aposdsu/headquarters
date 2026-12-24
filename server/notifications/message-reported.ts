@@ -6,6 +6,7 @@ import {
   whoHandlesReports,
   type Report,
 } from "../messages/reports.ts";
+import { SENDING_OFF } from "../messages/sending-off.ts";
 import { sendNotification, sendNotificationToMembers } from "./send.ts";
 import { withNotificationsOn, withSwitchOn } from "./switch.ts";
 
@@ -34,6 +35,48 @@ export async function tellReported(
   });
 }
 
+/** Whether this member is in the chapter, with Messages and notifications on. */
+async function canBeTold(tx: Database, memberId: string): Promise<boolean> {
+  const here = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, memberId), isNull(members.removedAt)));
+  const [told] = await withNotificationsOn(
+    tx,
+    await withSwitchOn(
+      tx,
+      "messages",
+      here.map(({ id }) => id),
+    ),
+  );
+  return told !== undefined;
+}
+
+/**
+ * Tells a member that their sending was turned off or on, each time. It never
+ * says who did it, or that anything was reported.
+ */
+export async function tellSendingChanged(
+  tx: Database,
+  memberId: string,
+  to: "off" | "on",
+): Promise<void> {
+  if (!(await canBeTold(tx, memberId))) return;
+  await sendNotification(tx, {
+    key: `sending-changed:${crypto.randomUUID()}`,
+    memberId,
+    category: "members",
+    kind: "sending-changed",
+    icon: to === "off" ? "ban" : "circle-check",
+    text: [
+      {
+        text: to === "off" ? SENDING_OFF : "You can send messages again.",
+      },
+    ],
+    href: "/messages",
+  });
+}
+
 /**
  * Tells whoever sent a report that someone looked at it, once however often
  * it's closed. It says nothing of what was done, or by whom.
@@ -42,22 +85,8 @@ export async function tellLookedAt(
   tx: Database,
   report: Pick<Report, "id" | "kind" | "reporterMemberId">,
 ): Promise<void> {
-  if (!report.reporterMemberId) return;
-  const here = await tx
-    .select({ id: members.id })
-    .from(members)
-    .where(
-      and(eq(members.id, report.reporterMemberId), isNull(members.removedAt)),
-    );
-  const [reporter] = await withNotificationsOn(
-    tx,
-    await withSwitchOn(
-      tx,
-      "messages",
-      here.map(({ id }) => id),
-    ),
-  );
-  if (!reporter) return;
+  const reporter = report.reporterMemberId;
+  if (!reporter || !(await canBeTold(tx, reporter))) return;
   // Placeholder copy for a group, not yet worded by the designer.
   const what = report.kind === "group" ? "group" : "message";
   await sendNotification(tx, {
