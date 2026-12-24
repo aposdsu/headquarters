@@ -42,7 +42,7 @@ export const MIGRATION_FAILED =
   "The new migrations failed on a copy of the live setup that already has rows in it. The error is in the log above. A new column needs a default or has to allow empty, and a new rule has to fit the rows already saved. If what failed is code that reads the database, the version live today still uses what this change removes: split it into two steps, first add, then remove once nothing live uses it.";
 
 export const LIVE_VERSION_FAILED =
-  "The version live today can't work with this database change: its own tests, listed above, fail on the changed tables. It keeps running on them while the new version goes live, so members would see those errors. Split the change into two steps, each its own pull request. First add: the new column or table, and the code that uses it instead of the old one. Then, once that is live and nothing live uses the old one, remove it. A rename is an add and a remove too.";
+  "The version live today can't work with this database change: its own tests, listed above, fail on the changed tables. It keeps running on them while the new version goes live, so members would see those errors. Split the change into two steps, each its own pull request. First add: the new column or table, and the code that uses it instead of the old one. Then, once that is live and nothing live uses the old one, remove it. A rename is an add and a remove too. To remove a column, the first step also takes it out of server/db/schema.ts and lets it be empty in the database, and leaves the drop out of the migration, because every insert and full select names each column in that file. A journey already broken on main fails the same way, so check that too.";
 
 /** Whether a change to these files changes the database. */
 export const changesDatabase = (files: string[]) =>
@@ -60,7 +60,8 @@ export function journeysCommand(
       "main has none of the browser specs listed in scripts/live-on-changed.ts. Update the list.",
     );
   // Retried once, so a test that fails now and then isn't blamed on the change.
-  return `${e2e} ${specs.join(" ")} --project=phone --retries=1`;
+  // Ten failures say enough, and a broken table would fail every test slowly.
+  return `${e2e} ${specs.join(" ")} --project=phone --retries=1 --max-failures=10`;
 }
 
 function run(command: string): boolean {
