@@ -3136,14 +3136,62 @@ Designed 2026-12-04: the boxes the System page (see Screens designed so far) gai
    - **When the key that protects the saved sign-ins is missing or wrong** (Google connection): a danger flash at the top of the box, 16px inside it, with the same first line, "HQ can't use any of its Google accounts right now." The system admin's second line: "`GOOGLE_TOKEN_ENCRYPTION_KEY` is missing or wrong in HQ's settings on Vercel. Put back the copy from the password manager, then redeploy. If there's no copy, HQ's environment variables guide says how to make a new one, and then an admin reconnects each account." The muted line about reconnecting isn't shown. An admin's second line is the Google connection page's, without the setting's name.
 6. **Backups** (as in Screens designed so far › System page).
    - After it, **Push notifications,** only while something is wrong (Stopped work).
-7. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
+7. **Jobs that keep failing** (2026-12-23), for the system admin only: an admin who can see the page gets neither the box nor its line in the summary. It's work HQ gave up trying through the day, so only the daily work still tries it. No aside. It's always there, so the system admin can see that nothing is failing.
+   - **A row** for each job, the one queued first on top, with `circle-alert` in `fg-muted`: the work in item title type ("Updating an event in Google Calendar"), then in small `fg-muted` "Queued Mar 14 at 9:20 AM · Failed 7 times" (the year too when it isn't this one: "Mar 14, 2026 at 9:20 AM"), and on its own line "Last error: Google answered 503." The row isn't a link and has no button: HQ tries again by itself.
+   - **The error** is cut with "…" at the first word that could be private. When nothing is left before the cut: "Its error isn't shown, because it may say something private." None saved: "No error was saved."
+   - **Under the rows,** in small `fg-muted`: "And 3 more." past the 50 shown, then "HQ tries each one again every morning. One that goes through leaves this list."
+   - **None:** "No jobs keep failing." in small `fg-muted`. **Can't be read:** "Couldn't read", as any box here.
+   - **What each kind is called.** A kind that isn't in the table shows its own name in words ("invite-email" as "Invite email"), so a new one shows without a change here.
+
+     | Kind | Name |
+     |---|---|
+     | `push` | Push notification |
+     | `event-changed-notice` | Notices that an event changed |
+     | `event-cancelled-email` | Emails that an event is cancelled |
+     | `google-sign-in-email` | Email about Google sign-in |
+     | `two-step-code-email` | Two-step sign-in code email |
+     | `two-step-reset-email` | Email that two-step sign-in was reset |
+     | `email-change-confirm` | Email to confirm a new address |
+     | `email-change-notice` | Email that an address is being changed |
+     | `email-changed` | Email that an address changed |
+     | `invitation-moved` | Email that an invitation moved to a new address |
+     | `invite-email-batch` | Invite emails for imported people |
+     | `google-calendar` | Making a chapter calendar in Google |
+     | `google-private-calendar` | Making a private calendar in Google |
+     | `google-calendar-name` | Renaming a calendar in Google |
+     | `google-calendar-sharing` | Changing who sees a calendar in Google |
+     | `google-calendar-delete` | Deleting a calendar in Google |
+     | `google-event` | Updating an event in Google Calendar |
+     | `google-event-attendees` | Updating an event's guests in Google Calendar |
+     | `google-guest-lists` | Hiding guests from each other in Google Calendar |
+     | `google-calendar-revoke` | Disconnecting a member's Google Calendar |
+     | `calendar-share` | Sharing a calendar by email |
+     | `calendar-unshare` | Ending a calendar's sharing by email |
+     | `member-event-copy` | Updating an event in a member's own calendar |
+     | `member-event-copies` | Updating an event in members' own calendars |
+     | `subscribed-calendar-read` | Reading a subscribed calendar |
+     | `blog-rebuild` | Updating the public blog feed |
+     | `shared-file-thumbnail` | Making a shared file's picture |
+     | `stored-file-delete` | Deleting a stored file |
+     | `sweep-schedule` | Setting the time of the daily work |
+     | `messages-chat` | Updating who's in a chat |
+     | `messages-member` | Updating a member in Messages |
+     | `messages-resend` | Updating a member's chats |
+     | `messages-access` | Ending someone's access to Messages |
+     | `messages-settings` | Updating the app's name in Messages |
+     | `messages-follow` | Turning Messages on or off |
+     | `messages-report-gone` | Erasing an old message report |
+     | `messages-account-deleted` | Erasing a deleted account's messages |
+     | `messages-chat-deleted` | Erasing a deleted chat |
+     | `messages-check` | The daily check of every chat |
+8. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
    - **PostHog is dropping error reports** because the month's free amount is used up: PostHog's second line reads, in `attention-fg`, "PostHog dropped an error report on Mar 12. The month's free amount was used up, so new ones may not reach it until its month starts again." In the summary, as attention: "PostHog dropped an error report on Mar 12". The date is the latest one's, and both go 31 days after it, when PostHog's month has started again whatever day it starts on. There's no warning on other pages: nothing members do is affected.
 
 - **What needs a look, at the top.** Under the header's "Read when…" line, 16px above the first box, one summary so a problem never waits seven boxes down a phone:
-  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Files account disconnected", "Files account connected as the wrong account", "Sending account needs reconnecting", as a danger, when HQ has no permission to send, "Google accounts not working" in place of one for each account when none can be used, the lines in Stopped work, "Compute hours run out Mar 24", "Data transfer runs out Mar 24", "Data transfer used up until Apr 1", "Background jobs run out around 8 PM", "Background jobs used up until 4:00 PM", "File storage is over the free limit", "Backup overdue", and for a meter that couldn't be read, "Couldn't read" and what it is: "Couldn't read emails sent", "Couldn't read the Google connection", "Couldn't read the last backup", "Couldn't read whether PostHog dropped error reports", "Couldn't read the chapter's time zone, so times here are in UTC"). A danger label anywhere (Runs out early, Limit reached, Disconnected, Wrong account, Not working, Overdue) makes it a danger flash instead.
+  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Files account disconnected", "Files account connected as the wrong account", "Sending account needs reconnecting", as a danger, when HQ has no permission to send, "Google accounts not working" in place of one for each account when none can be used, the lines in Stopped work, "Compute hours run out Mar 24", "Data transfer runs out Mar 24", "Data transfer used up until Apr 1", "Background jobs run out around 8 PM", "Background jobs used up until 4:00 PM", "File storage is over the free limit", "Backup overdue", and for a meter that couldn't be read, "Couldn't read" and what it is: "Couldn't read emails sent", "Couldn't read the Google connection", "Couldn't read the last backup", "Couldn't read whether PostHog dropped error reports", "Couldn't read the chapter's time zone, so times here are in UTC"). For the system admin, "3 jobs keep failing" ("1 job keeps failing"), an attention line that links to Jobs that keep failing, after the backups' line, or "Couldn't read the jobs that keep failing". So the page never says all is well above a list of failed jobs. A danger label anywhere (Runs out early, Limit reached, Disconnected, Wrong account, Not working, Overdue) makes it a danger flash instead.
   - All is well: one small `fg-muted` line, "Everything is within its limit."
   - The boxes keep their order below it.
-- **Desktop:** the service boxes sit in two equal columns, 24px apart, filling them in order and alternating as Home's blocks do (Database, Background jobs and Google connection on the left; Email, File storage and Backups on the right), so each meter is about half as long. Usage elsewhere goes full width under both. Phones and tablets keep one column.
+- **Desktop:** the service boxes sit in two equal columns, 24px apart, filling them in order and alternating as Home's blocks do (Database, Background jobs and Google connection on the left; Email, File storage and Backups on the right), so each meter is about half as long. Jobs that keep failing, then Usage elsewhere, go full width under both, since an error needs the room. Phones and tablets keep one column.
 - Each meter reads when the page opens and on its own (Meter › Loading). One that can't be read shows "Couldn't read" with the service named ("Gmail didn't answer."), and the rest still show.
 - A meter appears only once its service is built (brief), so the page grows box by box.
 

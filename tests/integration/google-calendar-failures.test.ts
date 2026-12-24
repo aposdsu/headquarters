@@ -1383,6 +1383,28 @@ it("asks for another try soon when one event of a deleted calendar can't be take
   expect(holders(stays)).toEqual(["Open"]);
 });
 
+it("counts as a failure when one event is refused, though the one before it only met Google's limit", async () => {
+  await connectedAsNow();
+  const board = await calendar("Board", onlyMe());
+  const other = await calendar("Other", onlyMe());
+  await event(board);
+  await event(board);
+  await settle();
+  expect(
+    (await deleteCalendar(t.db, actor, { id: board, moveTo: other })).ok,
+  ).toBe(true);
+  let writes = 0;
+  meddle = ({ method }) => {
+    if (method === "GET") return;
+    return ++writes === 1 ? answer(403, "quotaExceeded") : failed(400);
+  };
+  await deliver();
+  expect(writes).toBeGreaterThan(1);
+  const row = (await left()).find((r) => r.kind === "google-calendar-delete")!;
+  expect(row).toMatchObject({ failures: 1, waiting: false });
+  expect(row.lastError).toContain("Google answered 400.");
+});
+
 it("carries on in the next delivery with a deleted calendar's events when this one runs out of time", async () => {
   await connectedAsNow();
   const open = await calendar("Open", everyone);

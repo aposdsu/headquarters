@@ -5,3 +5,4 @@
 - Error check: `/system/error-check` and `POST /api/error-check` throw on purpose, so only the system admin with two-step sign-in done may reach them (no system grant opens them) and nothing links to the page.
 - From a Gmail limit until an email goes through, the next try's time passed or not, `emails` has `held: { kind, nextTry }` (no key otherwise) and `needsLook` lists `emails-held` in place of `emails-run-out`, shown as attention with the next try's time while it's ahead, because emails wait and nothing is lost.
 - Only Gmail's answer holds email: 2,000 by HQ's own count reads "Near the limit" and says nothing is held, since Gmail counts any 24 hours.
+- Jobs that keep failing: `acceptance/failing-jobs.alone.spec.ts` sets every unfinished outbox row with 5 or more tries aside to see the empty list, so a spec that leaves such a row behind marks its key and removes it.

@@ -62,7 +62,7 @@ The code is in `server/jobs/`:
 
    A delivery has 200 seconds to start work in (`server/jobs/routes.ts`), and Vercel stops it at 300. `sendEmails` ends the row between two people when the time is up, and the next delivery carries on. Another handler that makes many slow calls does the same by calling `stopIfOutOfTime()` before each one, outside its `step`.
 
-5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it. When the service refuses for good but another day may help, report it once in a step of its own and throw `UntilSweep` (`server/jobs/outbox.ts`): the row goes to the daily sweep at once, and isn't a failure each time.
+5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it. When the service refuses for good but another day may help, report it once in a step of its own and throw `UntilSweep` (`server/jobs/outbox.ts`): the row goes to the daily sweep at once, and isn't a failure each time. When nothing refused it and the work only carries on another day, throw `MoreTomorrow` instead, so the System page doesn't list it as failing.
 
 ## Calling Google as HQ's own accounts
 
