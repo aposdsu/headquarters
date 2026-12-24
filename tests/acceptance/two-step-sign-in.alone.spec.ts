@@ -12,6 +12,7 @@ import {
   throughGoogle,
 } from "./google-sign-in-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
+import { connectSending } from "./sending-account-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import {
   ACCOUNT,
@@ -91,6 +92,12 @@ import {
 // Auth refuses a code twice in one 30-second window, so a second sign-in in the
 // same test uses a backup code.
 needsDatabase();
+
+// A code is emailed only while HQ can send, and the specs about HQ's accounts
+// leave none connected.
+test.beforeEach(async () => {
+  if (process.env.DATABASE_URL) await connectSending();
+});
 
 const SIGN_IN = "Sign in to APO App";
 const APP_STEP = "Enter the 6-digit code from your authenticator app.";

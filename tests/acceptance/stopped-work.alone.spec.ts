@@ -15,6 +15,7 @@ import {
   seedConnection,
 } from "./google-connection-helpers";
 import { makeMember, tag } from "./roster-helpers";
+import { connectSending } from "./sending-account-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
@@ -331,6 +332,8 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
   );
 
   await context.clearCookies();
+  // Email is another service: with its account connected, nothing is said.
+  await connectSending();
   await openForgot(page);
   await expect(page.getByText(CANT_SEND)).toHaveCount(0);
 });
