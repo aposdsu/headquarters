@@ -6,7 +6,8 @@ import { appUrl } from "../jobs/qstash.ts";
 import { whoMayUse } from "./access.ts";
 import { sendMember } from "./jobs.ts";
 import { TRY_MS } from "./queue.ts";
-import { messagesService } from "./service.ts";
+import { MessagesPaused, messagesService } from "./service.ts";
+import { loadMemberState } from "./state.ts";
 
 /**
  * What a member's browser connects to the messages service with: where it is,
@@ -31,7 +32,13 @@ export async function messagesToken(
   // The service lets in only someone whose state it has. Sending it each time
   // means nothing that was missed keeps them out, and their name and devices
   // are the newest.
-  const state = await sendMember(db, memberId, { timeoutMs: TRY_MS });
+  const state = await sendMember(db, memberId, { timeoutMs: TRY_MS }).catch(
+    (error: unknown) => {
+      if (!(error instanceof MessagesPaused)) throw error;
+      // It lets nobody in, and only it can tell their browser until when.
+      return loadMemberState(db, memberId, 0);
+    },
+  );
   if (!state?.mayUse) return null;
   return {
     address: service.address,

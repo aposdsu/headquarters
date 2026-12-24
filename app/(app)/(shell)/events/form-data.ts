@@ -102,6 +102,7 @@ export async function loadFormData(
     term,
     checkIn,
     carpools,
+    guests,
     reading,
   ] = await Promise.all([
     getChapterSettings(db),
@@ -115,6 +116,7 @@ export async function loadFormData(
     thisTerm ? getTerm(db, thisTerm.id) : undefined,
     isOn(db, "check-in", access),
     isOn(db, "carpools", access),
+    isOn(db, "guests", access),
     isOn(db, "calendar-reading", access),
   ]);
   const count = (key: string) => reach.members.get(key)?.size ?? 0;
@@ -422,6 +424,7 @@ export async function loadFormData(
     uploadSettings,
     checkIn,
     carpools,
+    guests,
     linked,
     // What the reminder's line is worked out from: now, and when the event
     // was made (now, for a new one).

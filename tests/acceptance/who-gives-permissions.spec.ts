@@ -18,6 +18,7 @@ import {
   rolePermissions,
   roles,
 } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -618,6 +619,10 @@ test("Confirm importing new people says why an officer can't give them a status 
   context,
   page,
 }) => {
+  test.skip(
+    !switchOn("apoonline-import"),
+    "APOonline import is switched off in this run.",
+  );
   test.slow();
   await whileChangingPermissions([], async () => {
     const { status, drop } = await changingStatus();

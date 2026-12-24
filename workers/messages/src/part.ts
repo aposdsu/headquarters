@@ -51,6 +51,10 @@ export interface Chapter {
   fill(place: Visible, messages: MessageView[]): void;
   /** Has every part erase what it keeps of a message, by its `erased.message`. */
   eraseKept(chatId: string, messageId: string): void;
+  /** The same for a member, by `erased.member`. */
+  eraseKeptOfMember(memberId: string): void;
+  /** The same for a chat, by `erased.chat`. */
+  eraseKeptOfChat(chatId: string): void;
 }
 
 /** Who sent a command. */

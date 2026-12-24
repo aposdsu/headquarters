@@ -3,7 +3,7 @@
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button, wrapsLabel } from "@/components/ui/button";
-import { fieldClass } from "@/components/ui/field";
+import { fieldClass, fieldTap } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/status-label";
 import { locationIcon } from "@/components/location-icon";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
@@ -65,7 +65,7 @@ export function LocationField({
         return (
           <div key={l.key} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-20 flex-1">
+              <label className={cn(fieldTap, "min-w-20 flex-1")}>
                 <Icon
                   aria-hidden
                   className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
@@ -86,7 +86,7 @@ export function LocationField({
                     {kind}
                   </StatusLabel>
                 )}
-              </div>
+              </label>
               {value.length > 1 && (
                 <Button
                   variant="invisible"
@@ -99,16 +99,18 @@ export function LocationField({
               )}
             </div>
             {l.text.trim() && (
-              <input
-                aria-label="Note"
-                value={l.note}
-                onChange={(e) => change(l.key, { note: e.target.value })}
-                // Placeholder copy, not yet worded by the designer.
-                placeholder="Add a note, like Meet at Drop-off 2"
-                autoComplete="off"
-                maxLength={200}
-                className={cn(fieldClass(), value.length > 1 && "lg:mr-10")}
-              />
+              <label className={cn(fieldTap, value.length > 1 && "lg:mr-10")}>
+                <input
+                  aria-label="Note"
+                  value={l.note}
+                  onChange={(e) => change(l.key, { note: e.target.value })}
+                  // Placeholder copy, not yet worded by the designer.
+                  placeholder="Add a note, like Meet at Drop-off 2"
+                  autoComplete="off"
+                  maxLength={200}
+                  className={fieldClass()}
+                />
+              </label>
             )}
           </div>
         );

@@ -16,8 +16,9 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { hasGoogleSignIn } from "../email-change.ts";
 import type { HookContext } from "../sessions.ts";
-import { NO_LINK_EMAIL } from "./password-reset.ts";
+import { forgetResetLinks, NO_LINK_EMAIL } from "./password-reset.ts";
 import { escapeHtml, link, sendEmails } from "./send.ts";
 
 // The email telling someone their password was changed, or that one was set for
@@ -33,6 +34,8 @@ const Payload = z.object({
   memberId: z.uuid().nullable(),
   /** The account had no password before. */
   first: z.boolean(),
+  /** Setting it disconnected Google sign-in. */
+  googleEnded: z.boolean().default(false),
   at: z.iso.datetime(),
   // The address the account had at the change. Read later instead, it could be
   // one whoever is taking the account over has moved it to.
@@ -46,7 +49,7 @@ const jobKey = (memberId: string | null, changeId: string) =>
 export async function queuePasswordChangedEmail(
   tx: Database,
   account: { id: string; email: string },
-  first: boolean,
+  { first, googleEnded }: { first: boolean; googleEnded: boolean },
 ) {
   const [member] = await tx
     .select({ id: members.id })
@@ -61,6 +64,7 @@ export async function queuePasswordChangedEmail(
       changeId,
       memberId,
       first,
+      googleEnded,
       at: now().toISOString(),
       to: account.email,
     },
@@ -86,8 +90,10 @@ export async function rememberWhoResets(ctx: HookContext) {
 
 /**
  * For Better Auth's hook that runs just before it saves a way of signing in:
- * queues the email when that's a password. If this fails, the password isn't
- * saved either, so nobody's is changed without their being told.
+ * queues the email when that's a password, and ends every link sent to set
+ * another one. If this fails, the password isn't saved either, so nobody's is
+ * changed without their being told. The save comes after, on its own: if that
+ * fails, the links have ended all the same, and Forgot password sends another.
  */
 export async function tellOfNewPassword(
   db: Database,
@@ -95,17 +101,21 @@ export async function tellOfNewPassword(
   ctx: HookContext | null,
 ) {
   if (typeof saving.password !== "string") return;
-  const user =
-    ctx?.path === "/reset-password"
-      ? ctx.request && resetting.get(ctx.request)
-      : ctx?.context.session?.user;
+  const fromLink = ctx?.path === "/reset-password";
+  const user = fromLink
+    ? ctx.request && resetting.get(ctx.request)
+    : ctx?.context.session?.user;
   if (!user) throw new Error("A password is being set for nobody known.");
   await transactionThenDeliver(db, async (tx) => {
     const had = await tx.$count(
       signInMethods,
       and(eq(signInMethods.userId, user.id), isNotNull(signInMethods.password)),
     );
-    await queuePasswordChangedEmail(tx, user, had === 0);
+    await queuePasswordChangedEmail(tx, user, {
+      first: had === 0,
+      googleEnded: fromLink && (await hasGoogleSignIn(tx, user.id)),
+    });
+    await forgetResetLinks(tx, user.id);
   });
 }
 
@@ -113,7 +123,8 @@ export function sendPasswordChangedEmail(
   send: typeof sendEmails = sendEmails,
 ): Handler {
   return async ({ payload, db }) => {
-    const { changeId, memberId, first, at, to } = Payload.parse(payload);
+    const { changeId, memberId, first, googleEnded, at, to } =
+      Payload.parse(payload);
     const [member] = memberId
       ? await db
           .select(memberNameColumns)
@@ -128,14 +139,30 @@ export function sendPasswordChangedEmail(
       settings.timeZone,
       "EEE, MMM d 'at' h:mm a",
     );
-    // The system admin's login has no name.
     const greeting = member ? `Hi ${shownFirstName(member)},` : "Hi,";
-    const what = first
-      ? `A password was set for your ${app} account on ${when}. You can sign in with it and your email. If that wasn't you, reset it now:`
-      : `Your password was changed on ${when}. If that wasn't you, reset it now:`;
-    const reset = appUrl("/forgot-password");
-    // Officers can't help with the system admin's login.
-    const help = memberId ? NO_LINK_EMAIL : null;
+    const google = googleEnded ? ", and Google sign-in was disconnected" : "";
+    const happened = first
+      ? `A password was set for your ${app} account on ${when}${google}.`
+      : `Your password was changed on ${when}${google}.`;
+    const signsIn = googleEnded
+      ? " You can sign in with the password and your email."
+      : " You can sign in with it and your email.";
+    const lines = member
+      ? {
+          what: `${happened}${first ? signsIn : ""} If that wasn't you, reset it now:`,
+          link: appUrl("/forgot-password"),
+          after: [
+            NO_LINK_EMAIL,
+            ...(googleEnded
+              ? ["You can connect Google again in Settings, under Account."]
+              : []),
+          ],
+        }
+      : // The system admin's login has no name, and only the recovery command
+        // gives it a new password.
+        {
+          what: `${happened} If that wasn't you, run the recovery command. It sets a new password and signs out every device. HQ's README says how, under Recovering the system admin login.`,
+        };
     await send({
       db,
       jobKey: jobKey(memberId, changeId),
@@ -146,12 +173,16 @@ export function sendPasswordChangedEmail(
           subject: first
             ? `A password was set for your ${app} account`
             : `Your ${app} password was changed`,
-          text: `${greeting}\n\n${what}\n${reset}\n${help ? `\n${help}\n` : ""}`,
+          text: `${greeting}\n\n${lines.what}\n${lines.link ? `${[lines.link, ...lines.after].join("\n\n")}\n` : ""}`,
           html: [
             escapeHtml(greeting),
-            escapeHtml(what),
-            link(reset, "Reset your password"),
-            ...(help ? [escapeHtml(help)] : []),
+            escapeHtml(lines.what),
+            ...(lines.link
+              ? [
+                  link(lines.link, "Reset your password"),
+                  ...lines.after.map(escapeHtml),
+                ]
+              : []),
           ]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),

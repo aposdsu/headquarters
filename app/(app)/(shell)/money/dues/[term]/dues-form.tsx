@@ -63,6 +63,7 @@ function OpenDuesForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [dueOn, amounts],
+    showsSaved: true,
     saving,
   });
   // Saved and gone back to, it's ready to be saved again.

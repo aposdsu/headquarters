@@ -15,6 +15,7 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { DateFilter } from "@/components/ui/date-filter";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useHydrated, useMedia, TABLET_UP } from "@/lib/use-media";
@@ -184,7 +185,7 @@ export function AuditView({
             <button
               type="button"
               onClick={() => setPanel(true)}
-              className={buttonClass("default", "control", "h-10")}
+              className={buttonClass("default")}
             >
               <SlidersHorizontal aria-hidden />
               Filter
@@ -491,21 +492,21 @@ function FilterControls({
         <div className="flex items-center gap-2">
           <label className={TYPE.small}>
             From
-            <input
-              type="date"
+            <DateFilter
               name="from"
               value={filters.from}
-              onChange={(e) => onChange({ from: e.target.value })}
+              start=""
+              onChange={(from) => onChange({ from: from ?? "" })}
               className={fieldClass()}
             />
           </label>
           <label className={TYPE.small}>
             To
-            <input
-              type="date"
+            <DateFilter
               name="to"
               value={filters.to}
-              onChange={(e) => onChange({ to: e.target.value })}
+              start=""
+              onChange={(to) => onChange({ to: to ?? "" })}
               className={fieldClass()}
             />
           </label>

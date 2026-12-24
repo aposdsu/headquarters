@@ -1,4 +1,4 @@
-import { and, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Line } from "../../lib/messages/contract.ts";
 import { id, line } from "../../lib/messages/shapes.ts";
@@ -14,6 +14,7 @@ import {
   sendMembers,
   sendSettings,
 } from "./jobs.ts";
+import { eraseChat, eraseMembers } from "./retention.ts";
 import { messagesService } from "./service.ts";
 
 // What HQ has to tell the messages service, queued with the change itself.
@@ -31,9 +32,13 @@ export const MESSAGES_SETTINGS = "messages-settings";
 export const MESSAGES_RESEND = "messages-resend";
 export const MESSAGES_FOLLOW = "messages-follow";
 export const MESSAGES_REPORT_GONE = "messages-report-gone";
+export const MESSAGES_ACCOUNT_DELETED = "messages-account-deleted";
+export const MESSAGES_CHAT_DELETED = "messages-chat-deleted";
+export const MESSAGES_CHECK = "messages-check";
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
+export const chatDeletedPayload = z.object({ chatId: id });
 export const accessPayload = memberPayload.extend({
   endedAt: z.number().int(),
 });
@@ -49,7 +54,7 @@ type Queued = {
   key?: string;
   /**
    * Queued although Messages is off for everyone: for people who had it, whose
-   * access has to end, for a deleted member's name, and for what was kept for a
+   * access has to end, for a deleted member, and for what was kept for a
    * report that's gone.
    */
   whileOff?: boolean;
@@ -98,6 +103,7 @@ const WORTH_NOTHING_LATER = [
   MESSAGES_ACCESS,
   MESSAGES_SETTINGS,
   MESSAGES_FOLLOW,
+  MESSAGES_CHECK,
 ];
 
 /**
@@ -202,6 +208,65 @@ export async function queueResend(
   await queue(tx, MESSAGES_RESEND, payload, { ...how, once: true }, (db) =>
     resendChats(db, payload, { timeoutMs: TRY_MS }),
   );
+}
+
+/** Has the service erase a member whose account was deleted. Once for each. */
+export async function queueErase(
+  tx: Database,
+  memberId: string,
+  how: Pick<Queued, "whileOff">,
+) {
+  const payload = { memberIds: [memberId] } satisfies z.input<
+    typeof memberPayload
+  >;
+  await queue(
+    tx,
+    MESSAGES_ACCOUNT_DELETED,
+    payload,
+    { ...how, key: memberId },
+    () => eraseMembers(payload.memberIds, { timeoutMs: TRY_MS }),
+  );
+}
+
+/** The outbox key of the job that erases a deleted member. */
+export const memberErasedKey = (memberId: string) =>
+  `${MESSAGES_ACCOUNT_DELETED}:${memberId}`;
+
+/**
+ * Has the service erase a chat, in the transaction that deletes it from HQ. The
+ * row stays when it's done: it's how HQ knows that it deleted the chat, and not
+ * that its own list is missing one.
+ */
+export const queueEraseChat = (tx: Database, chatId: string) =>
+  queue(
+    tx,
+    MESSAGES_CHAT_DELETED,
+    { chatId } satisfies z.input<typeof chatDeletedPayload>,
+    // The chat is gone from HQ, so this can't be left out for any reason.
+    { key: chatId, whileOff: true },
+    () => eraseChat(chatId, { timeoutMs: TRY_MS }),
+  );
+
+/** The outbox key of the job that erases a deleted chat. */
+export const chatErasedKey = (chatId: string) =>
+  `${MESSAGES_CHAT_DELETED}:${chatId}`;
+
+/**
+ * Compares every chat with the service. Once a day, however often it's asked,
+ * in place of an earlier day's that never got through.
+ */
+export async function queueCheck(tx: Database, day: string): Promise<void> {
+  await tx
+    .delete(outbox)
+    .where(
+      and(
+        eq(outbox.kind, MESSAGES_CHECK),
+        ne(outbox.key, `${MESSAGES_CHECK}:${day}`),
+        isNull(outbox.doneAt),
+        or(isNull(outbox.claimedUntil), lt(outbox.claimedUntil, now())),
+      ),
+    );
+  await queue(tx, MESSAGES_CHECK, {}, { key: day });
 }
 
 /**

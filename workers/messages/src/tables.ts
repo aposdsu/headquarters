@@ -108,5 +108,37 @@ export const tables: StepsOf = {
     BEGIN
       UPDATE chats SET written = 1 WHERE id = OLD.chat_id AND written = 0;
     END`,
+    // The people in a chat as one row, because opening it would otherwise read
+    // two for each of them. Whatever changes one of them clears it, so no code
+    // can forget to, and it's made again when it's next needed.
+    "saved-people": `ALTER TABLE chats ADD COLUMN people TEXT;
+    CREATE TRIGGER people_named AFTER UPDATE OF name ON members
+    WHEN OLD.name <> NEW.name
+    BEGIN
+      UPDATE chats SET people = NULL WHERE people IS NOT NULL
+        AND id IN (SELECT chat_id FROM seats WHERE member_id = NEW.id);
+    END;
+    CREATE TRIGGER people_erased AFTER DELETE ON members
+    BEGIN
+      UPDATE chats SET people = NULL WHERE people IS NOT NULL
+        AND id IN (SELECT chat_id FROM seats WHERE member_id = OLD.id);
+    END;
+    CREATE TRIGGER people_came AFTER INSERT ON seats
+    BEGIN
+      UPDATE chats SET people = NULL
+      WHERE id = NEW.chat_id AND people IS NOT NULL;
+    END;
+    CREATE TRIGGER people_changed AFTER UPDATE OF here, admin, gone ON seats
+    WHEN OLD.here <> NEW.here OR OLD.admin <> NEW.admin
+      OR OLD.gone IS NOT NEW.gone
+    BEGIN
+      UPDATE chats SET people = NULL
+      WHERE id = NEW.chat_id AND people IS NOT NULL;
+    END;
+    CREATE TRIGGER people_went AFTER DELETE ON seats
+    BEGIN
+      UPDATE chats SET people = NULL
+      WHERE id = OLD.chat_id AND people IS NOT NULL;
+    END`,
   },
 };

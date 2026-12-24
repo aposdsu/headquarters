@@ -384,7 +384,7 @@ describe("Inviting one person", () => {
       memberId: liam.id,
       name: "Liam Patel",
       email: "liam.patel@example.test",
-      state: "waiting",
+      state: "going-out",
     });
 
     // Queued, not sent: HQ never calls Gmail from the request.
@@ -572,14 +572,17 @@ describe("The invitation list", () => {
     // Sent now: two will be accepted/left to expire later.
     await w.invite(person("Ann", "ann@example.test"));
     await w.invite(person("Cy", "cy@example.test"));
+    await w.deliver();
 
     // A month later: Ann has accepted, Cy's link has run out, and three more go out.
     const later = new Date(PINNED.getTime() + 30 * DAY);
     w.clock.pinClock(later);
     await w.invite(person("Bo", "bo@example.test"));
     await w.invite(person("Di", "di@example.test"));
+    await w.deliver();
     w.clock.pinClock(new Date(later.getTime() + 60_000));
     await w.invite(person("Ed", "ed@example.test"));
+    await w.deliver();
     const ann = (await w.byName("Ann Test"))!;
     const bo = (await w.byName("Bo Test"))!;
     await w.markAccepted(ann.id, later);
@@ -646,6 +649,8 @@ describe("An invitation whose email bounced", () => {
       email: "liam.fixed@example.test",
     });
     expect(fixed.ok, JSON.stringify(fixed)).toBe(true);
+    // The new one goes, so it's listed as sent.
+    await w.deliver();
 
     const after = (await w.list())[0];
     expect(after).toMatchObject({
@@ -659,10 +664,9 @@ describe("An invitation whose email bounced", () => {
     ).toBeNull();
     expect(await w.list()).toHaveLength(1);
 
-    // A new invitation is queued, then sent to the corrected address.
+    // A new invitation was queued and sent to the corrected address.
     expect(await w.inviteRows()).toHaveLength(2);
     expect(new Set((await w.inviteRows()).map((r: any) => r.key)).size).toBe(2);
-    await w.deliver();
     const mails = w.mails();
     expect(mails).toHaveLength(2);
     expect(mails[1]!.to).toBe("liam.fixed@example.test");

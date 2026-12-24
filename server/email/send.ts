@@ -60,6 +60,8 @@ export type Email = {
     /** Where the mail app posts its one click, when `url` is a page. */
     oneClickUrl?: string;
   };
+  /** HQ's own header, which its copy in Sent keeps: what the email was. */
+  mark?: { name: `X-HQ-${string}`; value: string };
   /** The footer line for emails a member can't turn off, such as a group email's "Priya Raman sent this…". */
   footer?: string;
 };
@@ -242,7 +244,8 @@ export async function sendEmails(
           { properties: { limit: refused.kind, answer: refused.answer } },
         );
       }
-      if (reachedNobody) {
+      // One tried in an earlier delivery, without an answer, may have too.
+      if (reachedNobody && (!before || before.heldUntil)) {
         await db
           .update(emailSends)
           .set({ heldUntil: until })
@@ -317,16 +320,15 @@ async function compose(
     subject: email.subject,
     text: footer ? `${email.text}\n\n--\n${footer.text}\n` : email.text,
     html: layout(email.html, footer?.html),
-    ...(email.unsubscribe
-      ? {
-          // RFC 8058 one-click unsubscribe. URL parsing drops line breaks,
-          // so the address can't add headers of its own.
-          headers: {
-            "List-Unsubscribe": `<${new URL(email.unsubscribe.oneClickUrl ?? email.unsubscribe.url).href}>`,
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
-        }
-      : {}),
+    headers: {
+      ...(email.mark && { [email.mark.name]: email.mark.value }),
+      // RFC 8058 one-click unsubscribe. URL parsing drops line breaks, so the
+      // address can't add headers of its own.
+      ...(email.unsubscribe && {
+        "List-Unsubscribe": `<${new URL(email.unsubscribe.oneClickUrl ?? email.unsubscribe.url).href}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      }),
+    },
     // Never let message content make HQ read a file or a URL.
     disableFileAccess: true,
     disableUrlAccess: true,

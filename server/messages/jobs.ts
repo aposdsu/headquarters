@@ -25,7 +25,8 @@ import { loadChatState, loadMemberState } from "./state.ts";
 // run late, twice or in the wrong order: each sends the newest state with a
 // number that only goes up, and the service keeps the highest.
 
-function serviceNow() {
+/** The service, for a job that can't do anything without it. */
+export function serviceNow() {
   const service = messagesService();
   // Kept for when it's back, without counting as a failure.
   if (!service) throw new Waiting("This copy of HQ has no messages service.");

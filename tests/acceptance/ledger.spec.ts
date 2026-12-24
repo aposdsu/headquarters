@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Locator, Page, Request } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { addEntry } from "../../server/actions/ledger.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
 import { getDb } from "../../server/db/index.ts";
@@ -25,6 +25,7 @@ import {
   makeMember,
   tag,
 } from "./ledger-helpers";
+import { watchLoads } from "./load-helpers";
 import { choose } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -77,6 +78,12 @@ async function filterBy(
   const scope = isPhone(page) ? page.getByRole("dialog") : main(page);
   await scope.getByLabel("From", { exact: true }).fill(from);
   await scope.getByLabel("To", { exact: true }).fill(to);
+  // A date is asked for a moment after it's changed: wait for the list of
+  // these dates, so nothing is checked against the one before it.
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("from"))
+    .toBe(from);
+  await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe(to);
   if (category) await choose(page, "Category", category);
   if (isPhone(page)) await page.keyboard.press("Escape");
 }
@@ -344,6 +351,61 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
   await expect(
     main(page).getByText("Nothing matches these filters."),
   ).toHaveCount(0);
+});
+
+test("Confirm a date typed into the ledger's To asks for the list once, and an answer to an earlier date leaves a later one being typed", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Typed on a desktop's keyboard.");
+  const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
+  await signIn(context, keeper.email);
+  await page.clock.install();
+  await page.goto(LEDGER);
+  const to = main(page).getByLabel("To", { exact: true });
+
+  // What the list is asked for, leaving out what's only fetched ahead.
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== "/money" || !url.searchParams.has("to")) return;
+    if (request.headers()["next-router-prefetch"]) return;
+    asked.push(url.searchParams.get("to")!);
+  });
+  let held: Route | undefined;
+  await page.route(
+    (url) => url.pathname === "/money" && url.searchParams.has("to"),
+    async (route) => {
+      if (!held && !route.request().headers()["next-router-prefetch"]) {
+        held = route;
+      } else await route.continue();
+    },
+  );
+  /** Month, day and year, a key at a time, as the field takes them. */
+  const type = (keys: string) => page.keyboard.type(keys, { delay: 50 });
+
+  await to.focus();
+  await type("06302098");
+  await expect.poll(() => held !== undefined).toBe(true);
+  expect(asked, "one request for one typed date").toEqual(["2098-06-30"]);
+
+  // The page's timers stop, so the later date isn't asked for while the
+  // earlier answer arrives.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  // Back to the month without leaving the field.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await type("07312099");
+  await expect(to).toHaveValue("2099-07-31");
+  await held!.continue();
+  await expect.poll(() => param(page, "to")).toBe("2098-06-30");
+  await expect(to).toHaveValue("2099-07-31");
+
+  await page.clock.resume();
+  await expect.poll(() => param(page, "to")).toBe("2099-07-31");
+  await expect(to).toHaveValue("2099-07-31");
+  // Once each, and never a year half typed.
+  expect(asked).toEqual(["2098-06-30", "2099-07-31"]);
 });
 
 test("Confirm Download CSV gives a file of exactly the entries the filters show, named for the dates, with a Downloaded toast", async ({
@@ -885,16 +947,11 @@ test("Confirm a ledger address past the last page shows the last page on a table
   const keeper = await makeLedgerKeeper(`Keeper${t}`);
   await seedRows(keeper, t, category, 120, () => `${y}-03-04`);
   await signIn(context, keeper.email);
-  const isLoad = (request: Request) =>
-    request.isNavigationRequest() && request.frame() === page.mainFrame();
-  let loads = 0;
-  page.on("request", (request) => {
-    if (isLoad(request)) loads += 1;
-  });
+  const loads = watchLoads(page, "redirects counted");
 
   for (const width of [1280, 768]) {
     await page.setViewportSize({ width, height: 900 });
-    loads = 0;
+    loads.restart();
     await page.goto(address(y, category, "&page=9"));
     await expect(said(page, "101–120 of 120")).toBeVisible();
     await expect(entryRows(page, t)).toHaveCount(20);
@@ -905,12 +962,7 @@ test("Confirm a ledger address past the last page shows the last page on a table
     await expect(
       main(page).getByRole("button", { name: "Previous", exact: true }),
     ).toBeEnabled();
-    // A page that sends itself on once it shows loads again under the reader,
-    // as much as 1 second later, so give a second load time to start.
-    await page
-      .waitForEvent("request", { predicate: isLoad, timeout: 2_000 })
-      .catch(() => null);
-    expect(loads, `page loads at ${width}px`).toBe(1);
+    expect(await loads.settled(), `page loads at ${width}px`).toBe(1);
   }
 });
 

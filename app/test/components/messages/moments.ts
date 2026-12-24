@@ -10,6 +10,13 @@ import type { StandIn } from "@/app/(app)/(shell)/messages/stand-in-service";
 // A stand-in connection that can be slow, refuse, or lose its way on purpose,
 // for the moments the test-only page shows.
 
+/** A message is refused for one of the limits. */
+type LimitMoment = "too-fast" | "day-limit" | "chat-day-limit";
+const isLimit = (moment: Moment | null): moment is LimitMoment =>
+  moment === "too-fast" ||
+  moment === "day-limit" ||
+  moment === "chat-day-limit";
+
 export type Moment =
   | "loading"
   | "failed"
@@ -22,6 +29,7 @@ export type Moment =
   | "cannot-open"
   | "no-answer"
   | "change-failed"
+  | LimitMoment
   | "older-failed"
   | "older-slow"
   | "report-fails";
@@ -116,6 +124,14 @@ export function stage(
       return real.state;
     },
     send(command) {
+      if (isLimit(moment) && command.type === "send") {
+        const { requestId } = command;
+        const until = moment === "too-fast" ? undefined : nextDay();
+        setTimeout(() =>
+          tell({ type: "refused", requestId, why: moment, until }),
+        );
+        return "sent";
+      }
       const how = treat(command);
       if (how === "hold") {
         held.push(command);

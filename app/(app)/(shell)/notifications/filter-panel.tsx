@@ -156,7 +156,7 @@ export function FilterPanel({
       {/* Phones: a sheet from the bottom, with the live count on the green button. */}
       <DialogPrimitive.Root open={sheetOpen} onOpenChange={setSheetOpen}>
         <DialogPrimitive.Trigger
-          className={buttonClass("default", "control", "h-10 md:hidden")}
+          className={buttonClass("default", "control", "md:hidden")}
         >
           {label}
         </DialogPrimitive.Trigger>

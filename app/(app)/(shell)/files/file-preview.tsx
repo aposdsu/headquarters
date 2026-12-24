@@ -17,6 +17,7 @@ import {
 } from "react";
 import { LinkPreviewCard } from "@/components/link-preview-card";
 import { buttonClass } from "@/components/ui/button";
+import { DialogError } from "@/components/ui/dialog-error";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -233,6 +234,7 @@ export function FilePreview({
               </DialogPrimitive.Close>
             </div>
           </header>
+          <DialogError className="shrink-0 border-b border-border-default p-4" />
 
           <div
             className="relative min-h-0 flex-1 bg-canvas-subtle"

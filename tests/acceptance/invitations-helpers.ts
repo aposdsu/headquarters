@@ -54,7 +54,55 @@ export type Invited = {
   lastName: string;
 };
 
-/** Invites a person through the action, as `by`, and returns who was made. */
+const INVITE_EMAILS = "('invite-email', 'invite-email-batch')";
+
+/** The unsent rows that carry this member's invitation. */
+const THEIRS = `done_at is null and kind in ${INVITE_EMAILS} and exists (
+  select 1 from invitations i
+   where i.member_id = $1 and outbox.payload::text like '%' || i.id::text || '%')`;
+
+/**
+ * Their invitation's email has gone: it's listed as waiting. The browser tests'
+ * server sends none by itself.
+ */
+export const markSent = (memberId: string) =>
+  getDb().$client.query(`update outbox set done_at = now() where ${THEIRS}`, [
+    memberId,
+  ]);
+
+/**
+ * Their invitation stays going out: no delivery another test runs takes its
+ * email, which is held as one being sent is.
+ */
+export const keepGoingOut = (memberId: string) =>
+  getDb().$client.query(
+    `update outbox set claimed_until = now() + interval '1 day' where ${THEIRS}`,
+    [memberId],
+  );
+
+/** Going out, and not due for this many days. */
+export async function holdFor(memberId: string, days: number) {
+  await keepGoingOut(memberId);
+  await getDb().$client.query(
+    `update invitations set sent_at = now() + make_interval(days => $2),
+       expires_at = now() + make_interval(days => $2 + 7)
+     where member_id = $1`,
+    [memberId, days],
+  );
+}
+
+export async function invitationId(memberId: string) {
+  const { rows } = await getDb().$client.query<{ id: string }>(
+    "select id from invitations where member_id = $1",
+    [memberId],
+  );
+  return rows[0]!.id;
+}
+
+/**
+ * Invites a person through the action, as `by`, and returns who was made. The
+ * invitation has been sent, unless it's to be going out.
+ */
 export async function seedInvitation(
   by: { id: string },
   input: {
@@ -62,6 +110,7 @@ export async function seedInvitation(
     firstName?: string;
     email?: string;
     typeId: string;
+    goingOut?: boolean;
   },
 ): Promise<Invited> {
   const firstName = input.firstName ?? "Pat";
@@ -83,6 +132,7 @@ export async function seedInvitation(
       [email.toLowerCase()],
     )
     .then((r) => r.rows);
+  await (input.goingOut ? keepGoingOut : markSent)(member!.id);
   return {
     memberId: member!.id,
     name: `${firstName} ${input.lastName}`,
@@ -147,7 +197,8 @@ export const invitationRows = (page: Page): Locator =>
     .getByRole("row")
     .or(main(page).getByRole("listitem"))
     .filter({
-      hasText: /Waiting|Accepted|Expired|Email bounces|No email|Not sent/,
+      hasText:
+        /Going out|Waiting|Accepted|Expired|Email bounces|No email|Not sent/,
     });
 
 /** One person's invitation, by name. */
@@ -175,7 +226,7 @@ export async function openInvitations(page: Page) {
   );
 }
 
-/** Chooses what the list shows: "Not accepted", "Email bounces", "Not sent", "Expired", "Waiting", "Accepted" or "All". */
+/** Chooses what the list shows: "Not accepted", "Email bounces", "Not sent", "Expired", "Going out", "Waiting", "Accepted" or "All". */
 export async function showOnly(page: Page, label: RegExp) {
   const control = page.getByRole("combobox", { name: /^Show/ });
   if ((await control.evaluate((el) => el.tagName)) === "SELECT") {

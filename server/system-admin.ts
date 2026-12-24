@@ -3,8 +3,8 @@ import {
   APIError,
   createAuthMiddleware,
   getSessionFromCtx,
+  isAPIError,
 } from "better-auth/api";
-import { getSessionCookie } from "better-auth/cookies";
 import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "../lib/sign-in.ts";
 import type { getAuth } from "./auth.ts";
 import type { Database } from "./db/index.ts";
@@ -107,7 +107,8 @@ export async function systemAdminVisit(
  * session the account has ends. They were started with only the password (on
  * another device, say, before setup finished), so they mustn't become full
  * sessions now that it's on. Setup is the one code check made while signed
- * in; a sign-in's check comes with no session cookie.
+ * in: Better Auth has looked the request's session up by now, and a sign-in's
+ * check has none, whatever cookies the browser still holds.
  */
 export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
   // With only emailed codes, setup checks one of those instead.
@@ -117,8 +118,8 @@ export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
   )
     return;
   const made = ctx.context.newSession;
-  if (!made || !ctx.headers || !getSessionCookie(ctx.headers)) return;
+  if (!made || !ctx.context.session) return;
   // A wrong code can still renew the session, which looks like a new one.
-  if (ctx.context.returned instanceof APIError) return;
+  if (isAPIError(ctx.context.returned)) return;
   await endOtherSessions(db, ctx, made);
 }

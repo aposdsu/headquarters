@@ -8,6 +8,7 @@ import {
   BackupCodesStep,
   setupLine,
   useEmailedCode,
+  CodeMayNotCome,
   useSetupCode,
   type Emailed,
 } from "@/components/two-step";
@@ -82,7 +83,7 @@ function AppForm({
         </Flash>
       )}
       <div className={BOX}>
-        <AuthenticatorKey uri={uri} />
+        <AuthenticatorKey uri={uri} inApp />
         <hr className="border-border-default" />
         <p>
           <strong>2.</strong> Enter the 6-digit code the app shows.
@@ -104,7 +105,7 @@ function AppForm({
 /** Emailed codes, when they're the only kind allowed. */
 function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
   const back = useBack();
-  const [flash, setFlash] = useState<string>();
+  const [flash, setFlash] = useState<React.ReactNode>();
   const { field, input, busy, verify } = useSetupCode(
     "/two-factor/verify-otp",
     onVerified,
@@ -124,6 +125,11 @@ function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
         <Flash variant="danger" className="mb-4">
           {flash}
         </Flash>
+      )}
+      {emailed === "maybe" && (
+        <div className="mb-4 *:mt-0">
+          <CodeMayNotCome app={false} backup={false} />
+        </div>
       )}
       <div className={BOX}>
         <p role="status">{setupLine(emailed, to)}</p>
@@ -192,6 +198,7 @@ export function NewCodes() {
       codes={handover.codes}
       button="Done"
       className={BOX}
+      inApp
       onDone={() => back(handover.saved)}
     />
   );

@@ -14,6 +14,7 @@ const AT_A_TIME = 5_000;
 
 /** The real object, counting what it uses, with a search and a way to fill it. */
 export class ChapterMessages extends Chapter {
+  protected override readonly mostAMinute = Infinity;
   private readonly used: Usage = {
     started: crypto.randomUUID(),
     rowsRead: 0,

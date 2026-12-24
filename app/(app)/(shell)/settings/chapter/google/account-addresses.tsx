@@ -81,7 +81,11 @@ function OpenAccountAddresses({
 
   const now = (a: Account) => (typed[a] ?? saved[a]).trim();
   const changed = ACCOUNTS.filter((a) => now(a) !== saved[a]);
-  const leaving = useAskBeforeLeaving({ changed: changed.length > 0, saving });
+  const leaving = useAskBeforeLeaving({
+    changed: changed.length > 0,
+    showsSaved: true,
+    saving,
+  });
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -121,6 +125,7 @@ function OpenAccountAddresses({
     try {
       const result = await within15s(saveGoogleAddresses(sent));
       if (result.ok) {
+        leaving.saved();
         setSaved((s) => ({ ...s, ...sent }));
         // Keeps anything typed since.
         setTyped((t) =>

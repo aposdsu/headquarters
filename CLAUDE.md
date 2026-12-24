@@ -52,6 +52,7 @@ HQ runs on free plans. The full numbers and sources are in `docs/services.md`. T
 - **Neon Free: 100 compute-hours a month and 1 GB for each project.** Production has its own. Local development and every preview share the other. Run tests and QA against the local database. Don't leave anything polling the shared one.
 - **Upstash QStash Free: 1,000 messages a day, retries included, and 10 schedules.**
 - **Gmail API: 2,000 messages per account per rolling 24 hours.** Keep tests and QA off real sending.
+- **Cloudflare Workers Free, for private messages: 100,000 requests and 100,000 rows written a day,** starting over at 00:00 UTC, shared by the live copy, the previews' copy and the load test. Past it, messages stop for everyone until then. Use `wrangler dev` on your own computer, which counts against nothing. The load test writes about 65,000 rows and is started only when the client asks.
 - **GitHub Actions** is free on this public repo, but each run holds up the merge queue. Push a fix round as one push, not one per small change.
 
 A failure from hitting a limit isn't a code bug. Don't retry it or change code for it. Wait for the window or work around it, and say which. When a plan changes or a new service is added, update this list along with `docs/services.md`.

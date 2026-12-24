@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { accounts, members, signInMethods } from "@/server/db/schema.ts";
-import { resetBlockedBy } from "@/server/forced-reset.ts";
+import { resetOffer } from "@/server/forced-reset.ts";
 import { createTestDb } from "../support/db.ts";
 
-// Why an officer can't reset someone's password: there's none to reset.
+// What an officer's reset would do for a member, and why there's sometimes
+// nothing to reset.
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
@@ -42,12 +43,21 @@ async function member(providers: string[] | null) {
 }
 
 it.each([
-  ["someone with a password", ["credential"], null],
-  ["someone with a password and Google", ["credential", "google"], null],
-  ["someone with Google alone", ["google"], "google-only"],
-  ["someone who has never signed in", null, "never-signed-in"],
-  ["an account with neither yet", [], "no-password"],
-] as const)("for %s", async (_who, providers, reason) => {
+  ["someone with a password", ["credential"], null, null],
+  ["someone with a password and Google", ["credential", "google"], null, "too"],
+  ["someone with Google alone", ["google"], null, "only"],
+  ["someone who has never signed in", null, "never-signed-in", null],
+  ["an account with neither yet", [], "nothing-set", null],
+] as const)("for %s", async (_who, providers, blocked, google) => {
   const id = await member(providers && [...providers]);
-  expect(await resetBlockedBy(t.db, id)).toBe(reason);
+  expect(await resetOffer(t.db, id)).toEqual({ blocked, google });
+});
+
+it("for an account with neither whose reset still waits", async () => {
+  const id = await member([]);
+  await t.db.update(accounts).set({ passwordResetForcedAt: new Date() });
+  expect(await resetOffer(t.db, id)).toEqual({
+    blocked: null,
+    google: "only",
+  });
 });

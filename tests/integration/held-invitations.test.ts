@@ -248,7 +248,7 @@ it("keeps a batch's copy still waiting, but not one already sent from it", async
     "expired",
   );
   expect(await stateOf(people[0]!.invitationId)).toBe("not-sent");
-  expect(await stateOf(people[1]!.invitationId)).toBe("waiting");
+  expect(await stateOf(people[1]!.invitationId)).toBe("going-out");
   await deliver();
   expect(
     sent.filter((s) => s.kind === INVITE_EMAIL_KIND).map((s) => s.to),
@@ -293,7 +293,7 @@ it("shows one that couldn't go out as not sent, until it's sent again", async ()
     expect(
       await resendInvitation(t.db, inviter, { invitationId: p.invitationId }),
     ).toMatchObject({ ok: true });
-    expect(await stateOf(p.invitationId)).toBe("waiting");
+    expect(await stateOf(p.invitationId)).toBe("going-out");
   }
   await deliver();
   expect(sent.map((s) => s.to).sort()).toEqual([
@@ -303,12 +303,19 @@ it("shows one that couldn't go out as not sent, until it's sent again", async ()
   ]);
 });
 
-it("shows one whose link ran out before it could go as not sent", async () => {
+it("still sends one a week late, and shows one a month late as not sent", async () => {
   const pat = await held();
   pinClock(new Date(OPENS.getTime() + 8 * 24 * 60 * 60 * 1000));
   await deliver();
+  expect(sent.map((s) => s.to)).toEqual(["pat@example.test"]);
+  expect(await stateOf(pat.invitationId)).toBe("waiting");
+
+  sent = [];
+  const sam = await held("sam@example.test");
+  pinClock(new Date(OPENS.getTime() + 30 * 24 * 60 * 60 * 1000));
+  await deliver();
   expect(sent).toEqual([]);
-  expect(await stateOf(pat.invitationId)).toBe("not-sent");
+  expect(await stateOf(sam.invitationId)).toBe("not-sent");
 });
 
 it("tells an old address nothing when it's put back before the day", async () => {
@@ -372,7 +379,7 @@ it("replaces a link whose email was tried, and tells the old address", async () 
   });
 
   // The invitation that was waiting still goes, with a link of its own.
-  expect(await stateOf(pat.invitationId)).toBe("waiting");
+  expect(await stateOf(pat.invitationId)).toBe("going-out");
   expect(await deliver()).toMatchObject({ failed: 0 });
   const invitation = sent.filter((s) => s.kind === INVITE_EMAIL_KIND);
   expect(invitation.map((s) => s.to)).toEqual([NEW]);
@@ -384,7 +391,7 @@ it("replaces a link whose email was tried, and tells the old address", async () 
   ).toEqual(["pat@example.test"]);
 });
 
-it("doesn't say waiting when the same address is saved again after a bounce and nothing will go", async () => {
+it("doesn't say it's going out when the same address is saved again after a bounce and nothing will go", async () => {
   const bounced = async (email: string) => {
     const person = await held(email);
     return {
@@ -404,7 +411,7 @@ it("doesn't say waiting when the same address is saved again after a bounce and 
   // Still held: it goes on the day.
   const early = await bounced("early@example.test");
   await early.markAndSaveAgain();
-  expect(await stateOf(early.invitationId)).toBe("waiting");
+  expect(await stateOf(early.invitationId)).toBe("going-out");
   const late = await bounced("late@example.test");
   await openHq();
   expect(sent.map((s) => s.to).sort()).toEqual([
@@ -449,15 +456,10 @@ it("remembers why an invitation wasn't sent, until it's sent again", async () =>
   const gone = await held("gone@example.test");
   const bouncing = await held("bouncing@example.test");
   const noEmail = await held("none@example.test");
-  const late = await held("late@example.test");
   const moved = await held("moved@example.test");
   await set(gone.id, { removedAt: DECEMBER });
   await set(bouncing.id, { emailBouncedAt: DECEMBER });
   await set(noEmail.id, { email: null });
-  await t.db
-    .update(invitations)
-    .set({ sentAt: DECEMBER, expiresAt: invitationExpiry(DECEMBER) })
-    .where(eq(invitations.id, late.invitationId));
   pinClock(OPENS);
   expect(await deliver()).toMatchObject({ failed: 0 });
 
@@ -469,7 +471,6 @@ it("remembers why an invitation wasn't sent, until it's sent again", async () =>
     removed: gone,
     bouncing,
     "no-email": noEmail,
-    expired: late,
     "email-changed": moved,
   };
   for (const [reason, { invitationId }] of Object.entries(all)) {
@@ -514,8 +515,9 @@ it("answers when a held invitation goes out", async () => {
   const pat = await held();
   const heldUntil = { at: OPENS.toISOString(), timeZone: expect.any(String) };
   const again = { invitationId: pat.invitationId };
+  // It goes by itself, so another isn't made.
   expect(await resendInvitation(t.db, inviter, again)).toMatchObject({
-    data: { heldUntil },
+    data: { heldUntil: null, goingOut: true },
   });
   expect(
     await changeInvitationEmail(t.db, inviter, {
@@ -531,8 +533,8 @@ it("answers when a held invitation goes out", async () => {
     invited: ["pat@example.test"],
     held: { "pat@example.test": heldUntil },
   });
-  pinClock(OPENS);
+  await openHq();
   expect(await resendInvitation(t.db, inviter, again)).toMatchObject({
-    data: { heldUntil: null },
+    data: { heldUntil: null, goingOut: false },
   });
 });

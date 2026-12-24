@@ -436,6 +436,7 @@
     "messages-changes",
     "messages-page"
   ],
+  "app/test/components/signed-out": ["signed-out-late-list"],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
   "content/about-page.md": [

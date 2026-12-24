@@ -84,17 +84,18 @@ function open(
     ({ rows, more: older } = rowsFrom(sql, place, "before", AFTER_ALL, PAGE));
   }
   chapter.update(connection, { chatId });
+  const unread = unreadIn(sql, place);
   return {
     type: "chat",
     requestId,
-    chat: chatFor(chapter, place),
+    chat: chatFor(chapter, place, unread),
     // Someone who's out of it isn't told who's in it now.
     people: place.seat.inChat ? peopleIn(sql, chatId) : [],
     items: itemsFor(chapter, place, rows),
     older,
     newer,
     hidden: !older && hidesEarlier(sql, place, rows[0]?.n ?? AFTER_ALL),
-    firstUnread: unreadIn(sql, place).firstId,
+    firstUnread: unread.firstId,
   };
 }
 

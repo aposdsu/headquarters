@@ -104,10 +104,7 @@ export function GrantsTab({
           onChange={(e) =>
             router.push(`/permissions?tab=grants&term=${e.target.value}`)
           }
-          className={cn(
-            fieldClass(),
-            "mb-4 h-10 w-auto min-w-48 md:h-10 lg:h-8",
-          )}
+          className={cn(fieldClass(), "mb-4 w-auto min-w-48")}
         >
           {terms.map((t) => (
             <option key={t.id} value={t.id}>

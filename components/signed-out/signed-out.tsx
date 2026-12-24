@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { dialogErrorIds } from "@/lib/dialog-errors";
 import { dropDrafts } from "@/lib/drafts";
 import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
 import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
@@ -12,14 +13,23 @@ import { dropTyped } from "@/lib/messages/drafts";
 import { onSaveAnswers, type Refused } from "@/lib/signed-out";
 import {
   changedForms,
+  dropLate,
   forgetSent,
   isChanged,
+  isTouch,
   noteSent,
   noteStart,
   restoreForm,
   restoreLate,
   scopeOf,
+  touchForms,
 } from "./fields";
+
+/** Every message on screen, or about to be. */
+const messagesNow = () => [
+  ...toast.getToasts().map((t) => t.id),
+  ...dialogErrorIds(),
+];
 
 // For a member signed out while a page is open: the next save opens "You're
 // signed out". Signing in brings them back to the page with what they typed in
@@ -71,11 +81,11 @@ export function SignedOut({
       onSaveAnswers({
         saved: forgetSent,
         signedOut: (what) => {
-          const before = new Set(toast.getToasts().map((t) => t.id));
+          const before = new Set(messagesNow());
           // The form handles its answer first. The dialog says what happened,
-          // so the "Couldn't save" toast it raised goes.
+          // so the "Couldn't save" it raised goes, as a toast or in a dialog.
           setTimeout(() => {
-            for (const { id } of toast.getToasts()) {
+            for (const id of messagesNow()) {
               if (!before.has(id)) toast.dismiss(id);
             }
             setRefused(what);
@@ -174,6 +184,13 @@ function useRestoredForms(owner: string) {
         dropIfDone();
       });
 
+    const touch = (event: Event) => {
+      const { target } = event;
+      if (isTouch(event) && target instanceof Element) {
+        touchForms(restored, target);
+      }
+    };
+
     // The form may arrive after the page, become interactive later, or be in
     // a dialog the member opens.
     const changes = new MutationObserver(restore);
@@ -181,9 +198,21 @@ function useRestoredForms(owner: string) {
     const retry = setInterval(restore, 250);
     const stopRetrying = setTimeout(() => clearInterval(retry), 10_000);
     document.addEventListener("click", undone);
+    const touches = [
+      "pointerdown",
+      "pointerup",
+      "keydown",
+      "beforeinput",
+      "click",
+      // A form's button can be outside it.
+      "submit",
+    ];
+    // On the window, so it's before the form is noted as sent.
+    for (const name of touches) window.addEventListener(name, touch, true);
     const stopHearing = onSaveAnswers({
       saved: () => {
         if (restored.length === 0) return;
+        dropLate(restored);
         restored = [];
         waiting = [];
         dropIfDone();
@@ -194,8 +223,12 @@ function useRestoredForms(owner: string) {
       clearInterval(retry);
       clearTimeout(stopRetrying);
       document.removeEventListener("click", undone);
+      for (const name of touches) window.removeEventListener(name, touch, true);
       stopHearing();
     }
-    return stop;
+    return () => {
+      stop();
+      dropLate(restored);
+    };
   }, [pathname, owner]);
 }

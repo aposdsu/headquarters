@@ -10,7 +10,6 @@ import {
   Network,
   PanelRightClose,
   PanelRightOpen,
-  Search,
   Settings,
 } from "lucide-react";
 import Link from "next/link";
@@ -35,7 +34,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { fieldClass } from "@/components/ui/field";
+import { SearchField } from "@/components/ui/search-field";
 import {
   Popover,
   PopoverContent,
@@ -608,13 +607,11 @@ function FamilyPicker({
   const menu: ReactNode = (
     <div>
       {index.data.families.length > 6 && (
-        <input
-          type="search"
-          aria-label="Find a family"
-          placeholder="Find a family"
+        <SearchField
+          label="Find a family"
+          className="mb-2"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className={cn(fieldClass(), "mb-2")}
         />
       )}
       <ul>
@@ -730,14 +727,10 @@ function FindMember({
 
   return (
     <div className="relative">
-      <Search
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-      />
-      <input
+      <SearchField
+        label="Find a member"
         type="text"
         role="combobox"
-        aria-label="Find a member"
         aria-expanded={!!needle}
         aria-controls="found-members"
         aria-autocomplete="list"
@@ -745,14 +738,12 @@ function FindMember({
           shown[active] ? `found-${shown[active].id}` : undefined
         }
         autoComplete="off"
-        placeholder="Find a member"
         value={search}
         onChange={(e) => {
           setSearch(e.target.value);
           setActive(0);
         }}
         onKeyDown={key}
-        className={cn(fieldClass(), "pl-9")}
       />
       {needle && (
         <div className="absolute top-full right-0 z-30 mt-1 max-h-[360px] w-max max-w-[80vw] min-w-full overflow-y-auto rounded-md border border-border-default bg-canvas shadow-overlay">

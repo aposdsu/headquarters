@@ -4,39 +4,56 @@ import { useEffect, useState } from "react";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import type { EmailState } from "@/server/email/state";
 
-/**
- * Whether HQ can send email now, read when the page opens and again after each
- * link asked for (`asked`). When it can't be read, the page says nothing.
- */
-export function useEmailState(asked: number): "works" | "paused" | "stopped" {
-  const [state, setState] = useState<"works" | "paused" | "stopped">("works");
+// Whether HQ can send email now, for the pages that ask for a link or a code.
+// The answer is the same for everyone, so it says nothing about who has an
+// account.
+
+/** Longer than this, and the page goes on as if email works. */
+const WAIT_MS = 5_000;
+
+/** Reads it now. When it can't be read, the page says nothing about it. */
+export async function readEmailState(
+  signal: AbortSignal = AbortSignal.timeout(WAIT_MS),
+): Promise<EmailState> {
+  try {
+    const answer = await fetch("/api/email-state", { signal });
+    const { email } = (await answer.json()) as { email?: unknown };
+    return email === "paused" || email === "stopped" ? email : "works";
+  } catch {
+    return "works";
+  }
+}
+
+/** As it was when the page opened; undefined until it's known. */
+export function useEmailState(): EmailState | undefined {
+  const [state, setState] = useState<EmailState>();
   useEffect(() => {
-    // Given up when the page is left, or after 15 seconds.
-    const waiting = new AbortController();
-    const tooLong = setTimeout(() => waiting.abort(), 15_000);
-    fetch("/api/email-state", { signal: waiting.signal })
-      .then((answer) => answer.json())
-      .then((answer: { email?: unknown }) => {
-        const { email } = answer;
-        if (email === "works" || email === "paused" || email === "stopped") {
-          setState(email);
-        }
-      })
-      .catch(() => {})
-      .finally(() => clearTimeout(tooLong));
-    return () => waiting.abort();
-  }, [asked]);
+    let gone = false;
+    void readEmailState().then((read) => {
+      if (!gone) setState(read);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
   return state;
 }
 
-export function EmailStoppedFlash() {
+/** While HQ can't send email, with what `may not come` means for this page. */
+export function CantSendFlash({ children }: { children: React.ReactNode }) {
   return (
     <Flash variant="attention" className="mt-4">
-      HQ can&apos;t send email right now. Try again later.
+      <p>HQ can&apos;t send email right now.</p>
+      <p>{children}</p>
     </Flash>
   );
 }
+
+/** For a page that asks for a link to set a new password. */
+export const NO_LINK_YET =
+  "Until it's working again, a link may not come. Try again later, or ask an officer for help.";
 
 /** Under "Check your email" while Gmail takes no more. */
 export function EmailPausedLine() {

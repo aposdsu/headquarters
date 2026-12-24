@@ -92,6 +92,8 @@ export function MemberProfile({
     by: string | null;
     canRestore: boolean;
     lost: LostStatus | null;
+    /** Whether HQ shares the chapter's Google calendars. */
+    sharing: boolean;
   } | null;
   /** Their progress this term, for themselves and officers allowed to see it; left out when they owe nothing. */
   progress?: ProgressRow[];
@@ -311,6 +313,7 @@ export function MemberProfile({
                   memberId={p.id}
                   name={p.name}
                   lost={removed.lost}
+                  sharing={removed.sharing}
                 />
               )
             }

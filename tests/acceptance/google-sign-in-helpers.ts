@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
-import { accounts, members } from "../../server/db/schema.ts";
+import { accounts, members, signInMethods } from "../../server/db/schema.ts";
 import { PORT } from "../support/ports";
 import { expect } from "../support/test";
 
@@ -107,10 +107,36 @@ export async function throughGoogle(
 export const googleBox = (page: Page) =>
   page.getByRole("region", { name: "Sign in with Google" });
 
+/** A Google connection made directly, as Better Auth keeps one. */
+export async function linkGoogle(userId: string) {
+  await getDb()
+    .insert(signInMethods)
+    .values({
+      id: randomUUID(),
+      accountId: `google-${userId}`,
+      providerId: GOOGLE_PROVIDER,
+      userId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+}
+
+/** The dialog that asks for the password before Google is connected. */
+export const connectDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Connect Google sign-in" });
+
+/** Presses Continue with Google and gives the password, which opens Google. */
+export async function startConnecting(page: Page) {
+  await click(button(googleBox(page), "Continue with Google"));
+  const dialog = connectDialog(page);
+  await dialog.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await click(dialog.getByRole("button", { name: "Continue", exact: true }));
+}
+
 /** Connects Google from Settings > Account, as the member does. */
 export async function connectGoogle(page: Page, address: string) {
   await page.goto(ACCOUNT);
-  await click(button(googleBox(page), "Continue with Google"));
+  await startConnecting(page);
   await throughGoogle(page, address);
   await expect(page).toHaveURL(new RegExp(`${ACCOUNT}`));
   await expect(page.getByText("Connected.", { exact: true })).toBeVisible();

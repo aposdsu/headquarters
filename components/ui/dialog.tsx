@@ -13,10 +13,12 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
+import { buttonClass } from "@/components/ui/button";
 import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { DialogError, KEEPS_ERROR } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
 // shadcn/ui's Dialog: a sheet from
@@ -190,14 +192,21 @@ export function DialogContent({
           </div>
           {!hideX && !asking && (
             <DialogPrimitive.Close
+              {...KEEPS_ERROR}
               aria-label="Close"
               onClick={onClosing}
-              className="-m-1 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+              className={buttonClass(
+                "invisible",
+                "icon",
+                "-m-0.5 text-fg-muted md:-m-1",
+              )}
             >
               <X aria-hidden className="size-4" />
             </DialogPrimitive.Close>
           )}
         </div>
+        {/* Outside what's hidden while it asks: an error can come up then too. */}
+        <DialogError className="shrink-0 px-4 pb-4" />
         {/* Hidden, not taken away, while it asks: what was typed is kept. */}
         <div
           className={asking ? "hidden" : "contents"}
@@ -222,6 +231,7 @@ export function DialogContent({
           // Named by the question: a screen reader doesn't read out words that
           // change in a dialog already open, only what focus moves into.
           <DialogFooter
+            {...KEEPS_ERROR}
             role="group"
             aria-labelledby={`${id}-question`}
             aria-describedby={`${id}-loss`}

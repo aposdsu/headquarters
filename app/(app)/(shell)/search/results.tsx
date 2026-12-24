@@ -22,8 +22,10 @@ import {
 import { Flash } from "@/components/ui/flash";
 import { useLeaving } from "@/lib/use-leaving";
 import { DESKTOP } from "@/lib/use-media";
+import { tapArea } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchType, Sort } from "@/server/search";
+import { fieldTap } from "@/components/ui/field";
 import {
   ResultWords,
   ResultIcon,
@@ -209,7 +211,12 @@ export function SearchResults({
               <input key={key} type="hidden" name={key} value={filters[key]} />
             ),
         )}
-        <label className="flex h-9 items-center gap-2 rounded-md border border-border-field px-3 md:h-10 lg:h-8">
+        <label
+          className={cn(
+            fieldTap,
+            "flex h-9 items-center gap-2 rounded-md border border-border-field px-3 md:h-10 lg:h-8",
+          )}
+        >
           <Search aria-hidden className="size-4 shrink-0 text-fg-muted" />
           <input
             type="search"
@@ -225,7 +232,10 @@ export function SearchResults({
               type="button"
               aria-label="Clear"
               onClick={() => setText("")}
-              className="-mr-2 flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover"
+              className={cn(
+                "relative -mr-2 flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover",
+                tapArea,
+              )}
             >
               <X aria-hidden className="size-4" />
             </button>

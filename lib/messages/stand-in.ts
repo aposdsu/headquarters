@@ -986,6 +986,19 @@ export function createStandIn({
       return { ok: true };
     },
     reports: () => ({ reportIds: [...reports] }),
+    "delete-member"(_body, id) {
+      members.delete(id);
+      for (const tab of tabsOf(id)) end(tab, now());
+      for (const chat of chats.values())
+        chat.items = chat.items.filter(
+          (item) => item.kind === "line" || item.from !== id,
+        );
+      return { done: true };
+    },
+    "delete-chat"(_body, id) {
+      chats.delete(id);
+      return { ok: true };
+    },
   };
 
   function end(tab: Tab, at: number) {

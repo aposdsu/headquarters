@@ -1,18 +1,21 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   and,
+  count,
   desc,
   eq,
   gt,
+  inArray,
   isNotNull,
   isNull,
+  lte,
   min,
   ne,
   or,
   sql,
 } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterDayStart } from "./chapter-time.ts";
+import { chapterDayStart, formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -51,8 +54,12 @@ export const OPENING_DAY = "2027-01-01";
 
 /** How long a link works. */
 export const INVITATION_DAYS = 7;
+const DAYS_MS = INVITATION_DAYS * 24 * 60 * 60 * 1000;
 
 export type InvitationState =
+  /** Its email hasn't gone yet, and goes by itself. */
+  | "going-out"
+  /** Sent, and not accepted yet. */
   | "waiting"
   | "accepted"
   | "bouncing"
@@ -75,8 +82,12 @@ export type InvitationRow = {
   notSentReason: NotSentReason | null;
   /** When this person was invited or imported. */
   createdAt: Date;
-  /** When the email goes or went out, which an import can set ahead. */
+  /**
+   * When the email went out, or was due while it's going out, which an import
+   * can set ahead.
+   */
   sentAt: Date;
+  /** Says nothing while it's going out: the days start when the email goes. */
   expiresAt: Date;
   acceptedAt: Date | null;
   /** When the email was reported undelivered, while it still bounces. */
@@ -97,7 +108,7 @@ export const invitationLink = (token: string) => appUrl(`/invite/${token}`);
 
 /** When a link sent at `from` stops working. */
 export function invitationExpiry(from: Date): Date {
-  return new Date(from.getTime() + INVITATION_DAYS * 24 * 60 * 60 * 1000);
+  return new Date(from.getTime() + DAYS_MS);
 }
 
 /** When an import's invitations go out: now, or once HQ opens. */
@@ -185,10 +196,41 @@ export async function bookHeldInvitations(
   });
 }
 
-const notSent = (row: { sentAt: Date; expiresAt: Date }) =>
+/** How many invitations are held for a coming day, and which: "January 1". */
+export type InvitationsDue = { count: number; day: string };
+
+/** The ones that would go out on the next such day, or null when none is held. */
+export async function invitationsDue(
+  db: Database,
+): Promise<InvitationsDue | null> {
+  const [row] = await db
+    .select({ count: count(), first: min(invitations.sentAt) })
+    .from(invitations)
+    .innerJoin(members, eq(members.id, invitations.memberId))
+    .where(
+      and(
+        gt(invitations.sentAt, now()),
+        gt(invitations.expiresAt, invitations.sentAt),
+        isNull(invitations.acceptedAt),
+        isNotNull(members.email),
+        isNull(members.emailBouncedAt),
+        isNull(members.removedAt),
+      ),
+    );
+  if (!row?.first) return null;
+  const { timeZone } = await getChapterSettings(db);
+  return {
+    count: row.count,
+    day: formatChapterTime(row.first, timeZone, "MMMM d"),
+  };
+}
+
+export const notSent = (row: { sentAt: Date; expiresAt: Date }) =>
   row.expiresAt <= row.sentAt;
 
 function stateOf(row: {
+  goingOut: boolean;
+  notSentReason: NotSentReason | null;
   acceptedAt: Date | null;
   bouncedAt: Date | null;
   sentAt: Date;
@@ -200,6 +242,9 @@ function stateOf(row: {
   if (!row.email) return "no-email";
   if (row.bouncedAt) return "bouncing";
   if (notSent(row)) return "not-sent";
+  if (row.goingOut) return "going-out";
+  // Its link goes on working, in case it did arrive.
+  if (row.notSentReason === "not-delivered") return "not-sent";
   return row.expiresAt <= now() ? "expired" : "waiting";
 }
 
@@ -208,12 +253,30 @@ const ORDER: Record<InvitationState, number> = {
   "not-sent": 1,
   expired: 2,
   "no-email": 3,
-  waiting: 4,
-  accepted: 5,
+  "going-out": 4,
+  waiting: 5,
+  accepted: 6,
 };
 
-/** Every invitation: bouncing first, then not sent, expired, no email, waiting and accepted, each newest first. */
+/** Every invitation: bouncing first, then not sent, expired, no email, going out, waiting and accepted, each newest first. */
 export async function listInvitations(db: Database): Promise<InvitationRow[]> {
+  // Read first, so one that goes in between is still listed as going out.
+  const emails = await db
+    .select({
+      kind: outbox.kind,
+      payload: outbox.payload,
+      doneSteps: outbox.doneSteps,
+    })
+    .from(outbox)
+    .where(
+      and(
+        isNull(outbox.doneAt),
+        inArray(outbox.kind, [INVITE_EMAIL_KIND, INVITE_BATCH_KIND]),
+      ),
+    );
+  const goingOut = new Set(
+    emails.flatMap(linksToSend).map((link) => link.tokenHash),
+  );
   const rows = await db
     .select({
       id: invitations.id,
@@ -228,6 +291,7 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
       expiresAt: invitations.expiresAt,
       acceptedAt: invitations.acceptedAt,
       notSentReason: invitations.notSentReason,
+      tokenHash: invitations.tokenHash,
     })
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
@@ -235,19 +299,23 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
     .where(isNull(members.removedAt))
     .orderBy(desc(invitations.sentAt));
   return rows
-    .map((r) => ({
-      id: r.id,
-      memberId: r.memberId,
-      name: memberName(r),
-      email: r.email,
-      state: stateOf(r),
-      notSentReason: notSent(r) ? r.notSentReason : null,
-      createdAt: r.createdAt,
-      sentAt: r.sentAt,
-      expiresAt: r.expiresAt,
-      acceptedAt: r.acceptedAt,
-      bouncedAt: r.acceptedAt ? null : r.bouncedAt,
-    }))
+    .map((r) => {
+      const state = stateOf({ ...r, goingOut: goingOut.has(r.tokenHash) });
+      return {
+        id: r.id,
+        memberId: r.memberId,
+        name: memberName(r),
+        email: r.email,
+        state,
+        notSentReason:
+          notSent(r) || state === "not-sent" ? r.notSentReason : null,
+        createdAt: r.createdAt,
+        sentAt: r.sentAt,
+        expiresAt: r.expiresAt,
+        acceptedAt: r.acceptedAt,
+        bouncedAt: r.acceptedAt ? null : r.bouncedAt,
+      };
+    })
     .sort((a, b) => ORDER[a.state] - ORDER[b.state]);
 }
 
@@ -324,6 +392,23 @@ export async function markNotSent(
 }
 
 type Link = { invitationId: string; token?: string };
+type EmailRow = Pick<
+  typeof outbox.$inferSelect,
+  "kind" | "payload" | "doneSteps"
+>;
+
+/** The links an outbox row still has to email. */
+function linksToSend({ kind, payload, doneSteps }: EmailRow) {
+  const links =
+    kind === INVITE_BATCH_KIND
+      ? (payload as { invitations: Link[] }).invitations
+      : [payload as Link];
+  return links.flatMap(({ invitationId, token }) =>
+    token === undefined || doneSteps.includes(emailStep(invitationId))
+      ? []
+      : [{ invitationId, tokenHash: hash(token) }],
+  );
+}
 
 /** The emails still in the outbox that carry an invitation's current link. */
 async function waitingCopies(
@@ -340,19 +425,91 @@ async function waitingCopies(
     .from(outbox)
     .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)))
     .for("update");
-  return rows.filter((row) => {
-    const links =
-      row.kind === INVITE_BATCH_KIND
-        ? (row.payload as { invitations: Link[] }).invitations
-        : [row.payload as Link];
-    return links.some(
+  return rows.filter((row) =>
+    linksToSend(row).some(
       (l) =>
         l.invitationId === invitation.id &&
-        l.token !== undefined &&
-        hash(l.token) === invitation.tokenHash &&
-        !row.doneSteps.includes(emailStep(l.invitationId)),
+        l.tokenHash === invitation.tokenHash,
+    ),
+  );
+}
+
+/** Whether an invitation's email hasn't gone yet and goes by itself. */
+export async function isGoingOut(
+  db: Database,
+  invitation: { id: string; tokenHash: string; sentAt: Date; expiresAt: Date },
+): Promise<boolean> {
+  return (
+    !notSent(invitation) && (await waitingCopies(db, invitation)).length > 0
+  );
+}
+
+/**
+ * Gives a link its days as its email goes out, and answers when they end, or
+ * null for a link that was replaced or used. Saved before the email is handed
+ * to Gmail, so the link works however long Gmail's answer takes, or if it's
+ * lost.
+ */
+export async function startDays(
+  db: Database,
+  token: string,
+): Promise<Date | null> {
+  const [row] = await db
+    .update(invitations)
+    .set({ expiresAt: invitationExpiry(now()) })
+    .where(
+      and(
+        eq(invitations.tokenHash, hash(token)),
+        isNull(invitations.acceptedAt),
+      ),
+    )
+    .returning({ expiresAt: invitations.expiresAt });
+  return row?.expiresAt ?? null;
+}
+
+/** The header an invitation's email carries, with what says which link is in it. */
+export const INVITATION_HEADER = "X-HQ-Invitation";
+export const invitationMark = (token: string) =>
+  ({
+    name: INVITATION_HEADER,
+    value: hash(token),
+  }) as const;
+
+/** Two servers' clocks can differ by this much. */
+const CLOCKS_DIFFER_MS = 60 * 1000;
+
+/**
+ * For a notice that an invitation's email, sent at `sentAt`, didn't arrive:
+ * it's listed as not sent, so an officer sends it again. Only while that link
+ * is the current one, nobody has joined with it, and no later email had it.
+ */
+export async function markNotDelivered(
+  db: Database,
+  { mark, sentAt }: { mark: string; sentAt: Date },
+): Promise<void> {
+  await db
+    .update(invitations)
+    .set({ notSentReason: "not-delivered" })
+    .where(
+      and(
+        eq(invitations.tokenHash, mark),
+        isNull(invitations.acceptedAt),
+        gt(invitations.expiresAt, invitations.sentAt),
+        lte(invitations.sentAt, new Date(sentAt.getTime() + CLOCKS_DIFFER_MS)),
+      ),
     );
-  });
+}
+
+/** Its email went out: it's listed with the day its days started. */
+export async function markSent(db: Database, token: string, expiresAt: Date) {
+  await db
+    .update(invitations)
+    .set({
+      sentAt: new Date(expiresAt.getTime() - DAYS_MS),
+      // One before it that didn't arrive no longer counts.
+      notSentReason: null,
+    })
+    .where(eq(invitations.tokenHash, hash(token)));
 }
 
 /**
@@ -530,9 +687,10 @@ export async function queueInvitationEmail(
 
 /**
  * What a new link sets on its invitation, and the token it holds. A `sentAt`
- * still to come holds the email until then.
+ * still to come holds the email until then. `actorId` is null when no member
+ * made it: the recovery command did.
  */
-export function newLink(actorId: string, sentAt = now()) {
+export function newLink(actorId: string | null, sentAt = now()) {
   const { token, tokenHash } = newInvitationToken();
   return {
     token,

@@ -2,15 +2,17 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, getDay, set, startOfDay } from "date-fns";
 import { and, asc, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
-import { spotsOf } from "../../lib/counted-words.ts";
+import { plural } from "../../lib/family-tree.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterTimeOnDay, formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { events, members } from "../db/schema.ts";
 import {
+  canSeeEvent,
   countsTowardProgress,
   getEvent,
+  isFull,
   mayJoinEvent,
   signUpWindow,
 } from "../events.ts";
@@ -24,10 +26,12 @@ import { appUrl } from "../jobs/qstash.ts";
 import { wants } from "../notifications/preferences.ts";
 import { unsubscribeUrls } from "../notifications/unsubscribe.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { loadWaitlists, waitingOn } from "../waitlist.ts";
 import { EMAIL_BATCH_SIZE, queueInBatches } from "./batches.ts";
 import { sendEmails, type Email } from "./send.ts";
 
-// The Sunday email: the events a member can sign up for in the coming week.
+// The Sunday email: the coming week's events, a member's own and the ones they
+// can sign up for.
 // A daily task schedules each Sunday's job. Its handler sends one email per
 // member, or with many members queues a row for each batch of them.
 
@@ -109,6 +113,10 @@ export function weeklyEventsHandlers({
       if (event) coming.push(event);
     }
     if (!coming.length) return;
+    const waitlists = await loadWaitlists(
+      db,
+      coming.map((e) => e.id),
+    );
 
     const people = await db
       .select({
@@ -156,26 +164,44 @@ export function weeklyEventsHandlers({
       ) {
         continue;
       }
-      const lines = coming
-        .filter(
-          (e) =>
-            mayJoinEvent(access, e) &&
-            (e.signedUpIds.includes(person.id) ||
-              signUpWindow(e, from).state !== "locked"),
-        )
-        .map((e) => ({
-          event: e,
-          text: line(e, e.signedUpIds.includes(person.id), settings.timeZone),
-        }));
+      const waitlistOn = await isOn(db, "waiting-list", access);
+      const lines = coming.flatMap((e) => {
+        // Its page wouldn't open for them, whatever place they have.
+        if (!canSeeEvent(access, e)) return [];
+        const waitlist = (waitlistOn && waitlists.get(e.id)) || [];
+        const waiting = waitingOn(
+          { ...e, cancelled: false },
+          waitlist,
+          person.id,
+          from,
+        );
+        // A place they have is theirs even when who can sign up was narrowed
+        // since. Someone still waiting then is passed over, so it's left out.
+        const own = e.signedUpIds.includes(person.id)
+          ? "Signed up"
+          : waiting?.kind === "held"
+            ? `Spot held until ${formatChapterTime(waiting.until, settings.timeZone, "h:mm a EEE, MMM d")}`
+            : null;
+        const offered =
+          mayJoinEvent(access, e) && signUpWindow(e, from).state !== "locked";
+        if (!own && !offered) return [];
+        const standing = own ?? (waiting && "Waiting list");
+        const text = [
+          standing,
+          when(e, settings.timeZone),
+          e.title,
+          !standing && spots(e, waitlist.length),
+        ];
+        return { event: e, text: text.filter(Boolean).join(" · ") };
+      });
       if (!lines.length) continue;
-      const n = lines.length;
       emails.push({
         kind: WEEKLY_EVENTS_KIND,
         to: {
           name: `${person.firstName} ${person.lastName}`,
           address: person.address!,
         },
-        subject: `This week: ${n} ${n === 1 ? "event" : "events"} you can sign up for`,
+        subject: `This week: ${plural(lines.length, "event")}`,
         text: lines
           .map((l) => `${l.text}\n${appUrl(`/events/${l.event.id}`)}`)
           .join("\n\n"),
@@ -194,17 +220,18 @@ export function weeklyEventsHandlers({
   return { [WEEKLY_EVENTS_KIND]: handler };
 }
 
-/** "Thu, Mar 18 · 7:00 PM · Trivia night · 6 of 12 spots", and "Signed up · " before the member's own. */
-function line(e: EventDetail, signedUp: boolean, timeZone: string): string {
-  const parts = [
-    formatChapterTime(e.starts, timeZone, "EEE, MMM d"),
-    e.allDay ? "All day" : formatChapterTime(e.starts, timeZone, "h:mm a"),
-    e.title,
-  ];
-  if (e.attendanceLimit !== null) {
-    parts.push(spotsOf(e.spotsTaken, e.attendanceLimit));
-  }
-  return `${signedUp ? "Signed up · " : ""}${parts.join(" · ")}`;
+/** "Thu, Mar 18 · 7:00 PM" */
+const when = (e: EventDetail, timeZone: string) =>
+  `${formatChapterTime(e.starts, timeZone, "EEE, MMM d")} · ${
+    e.allDay ? "All day" : formatChapterTime(e.starts, timeZone, "h:mm a")
+  }`;
+
+/** "6 spots left", "Full · 3 waiting", or null with no limit. */
+function spots(e: EventDetail, waiting: number): string | null {
+  if (e.attendanceLimit === null) return null;
+  if (isFull(e)) return waiting > 0 ? `Full · ${waiting} waiting` : "Full";
+  const left = e.attendanceLimit - e.spotsTaken - e.heldSpots;
+  return `${plural(left, "spot")} left`;
 }
 
 function escapeHtml(value: string): string {

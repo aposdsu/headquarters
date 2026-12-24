@@ -1200,11 +1200,30 @@ describe("deleting an account", () => {
         [next.id, sam],
       ].sort(),
     );
-    const organiser = (starts: Date) =>
-      organiserOf(t.db, { organiserId: jordan, starts });
-    expect(await organiser(next.startsAt)).toEqual({ name: "Former member" });
+    const organiser = (starts: Date, organiserId = jordan) =>
+      organiserOf(t.db, { organiserId, starts });
+    expect(await organiser(next.startsAt)).toEqual({
+      name: "Former member",
+      inChapter: false,
+    });
     expect(await organiser(past[0]!.startsAt)).toEqual({
       name: "Jordan Quillfeather",
+      inChapter: false,
+    });
+
+    // Someone removed from the chapter keeps their name, and has left it too.
+    const named = { name: "Sam Ortiz" };
+    expect(await organiser(next.startsAt, sam)).toEqual({
+      ...named,
+      inChapter: true,
+    });
+    await t.db
+      .update(s.members)
+      .set({ removedAt: AT })
+      .where(eq(s.members.id, sam));
+    expect(await organiser(next.startsAt, sam)).toEqual({
+      ...named,
+      inChapter: false,
     });
   });
 

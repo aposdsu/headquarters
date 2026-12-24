@@ -2,7 +2,8 @@
 // needs a chapter-wide setting, is in forms-without-javascript.alone.spec.ts.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../support/test";
+import { expect } from "../support/test";
+import { NEEDS_EMAIL, test } from "./sending-account-helpers";
 import { resetPathFor } from "./early-press-helpers";
 import {
   NOTES,
@@ -90,32 +91,31 @@ for (const form of SIGNED_OUT_FORMS) {
   });
 }
 
-test("Confirm without JavaScript the page a reset link opens says above its form that it needs JavaScript", async ({
-  page,
-  browser,
-  baseURL,
-  viewport,
-}, testInfo) => {
-  const path = await askForResetLink(page);
-  const off = await withoutJavaScript(browser, baseURL, viewport);
-  try {
-    await off.page.goto(path);
-    // The link is checked and passed on by the server, so no script is needed
-    // to get here.
-    expect(new URL(off.page.url()).pathname).toBe("/reset-password");
-    await expect(
-      off.page.getByRole("heading", { name: "Set a new password" }),
-    ).toBeVisible();
-    await expectNoteAboveForm(
-      off.page,
-      setButton(off.page),
-      NOTES.resetPassword,
-    );
-    await shot(off.page, testInfo, "without javascript reset password");
-  } finally {
-    await off.context.close();
-  }
-});
+test(
+  "Confirm without JavaScript the page a reset link opens says above its form that it needs JavaScript",
+  { tag: NEEDS_EMAIL },
+  async ({ page, browser, baseURL, viewport }, testInfo) => {
+    const path = await askForResetLink(page);
+    const off = await withoutJavaScript(browser, baseURL, viewport);
+    try {
+      await off.page.goto(path);
+      // The link is checked and passed on by the server, so no script is needed
+      // to get here.
+      expect(new URL(off.page.url()).pathname).toBe("/reset-password");
+      await expect(
+        off.page.getByRole("heading", { name: "Set a new password" }),
+      ).toBeVisible();
+      await expectNoteAboveForm(
+        off.page,
+        setButton(off.page),
+        NOTES.resetPassword,
+      );
+      await shot(off.page, testInfo, "without javascript reset password");
+    } finally {
+      await off.context.close();
+    }
+  },
+);
 
 onboardingTest(
   "Confirm without JavaScript an invitation page says above its form that it needs JavaScript",
@@ -168,35 +168,39 @@ test("Confirm with JavaScript /system/sign-in shows no note and still answers a 
   await expectNoNote(page);
 });
 
-test("Confirm with JavaScript /forgot-password shows no note and still sends the link", async ({
-  page,
-}, testInfo) => {
-  await page.goto("/forgot-password");
-  await expect(linkButton(page)).toBeVisible();
-  await expectNoNote(page);
-  await shot(page, testInfo, "with javascript forgot password");
-  await page.getByLabel("Email").fill(nobody());
-  await click(linkButton(page));
-  await expect(
-    page.getByRole("heading", { name: "Check your email" }),
-  ).toBeVisible();
-  await expectNoNote(page);
-});
+test(
+  "Confirm with JavaScript /forgot-password shows no note and still sends the link",
+  { tag: NEEDS_EMAIL },
+  async ({ page }, testInfo) => {
+    await page.goto("/forgot-password");
+    await expect(linkButton(page)).toBeVisible();
+    await expectNoNote(page);
+    await shot(page, testInfo, "with javascript forgot password");
+    await page.getByLabel("Email").fill(nobody());
+    await click(linkButton(page));
+    await expect(
+      page.getByRole("heading", { name: "Check your email" }),
+    ).toBeVisible();
+    await expectNoNote(page);
+  },
+);
 
-test("Confirm with JavaScript the page a reset link opens shows no note and still sets the password", async ({
-  page,
-}, testInfo) => {
-  await page.goto(await askForResetLink(page));
-  await expect(setButton(page)).toBeVisible();
-  await expectNoNote(page);
-  await shot(page, testInfo, "with javascript reset password");
-  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
-  await click(setButton(page));
-  await expect(
-    page.getByText("Your password is set. Sign in with it now."),
-  ).toBeVisible();
-});
+test(
+  "Confirm with JavaScript the page a reset link opens shows no note and still sets the password",
+  { tag: NEEDS_EMAIL },
+  async ({ page }, testInfo) => {
+    await page.goto(await askForResetLink(page));
+    await expect(setButton(page)).toBeVisible();
+    await expectNoNote(page);
+    await shot(page, testInfo, "with javascript reset password");
+    await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
+    await click(setButton(page));
+    await expect(
+      page.getByText("Your password is set. Sign in with it now."),
+    ).toBeVisible();
+  },
+);
 
 onboardingTest(
   "Confirm with JavaScript an invitation page shows no note and still makes the account",

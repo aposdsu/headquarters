@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize, QrCode as QrIcon, Search, UserPlus } from "lucide-react";
+import { Maximize, QrCode as QrIcon, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { QrCode } from "@/components/qr-code";
@@ -8,10 +8,10 @@ import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { fieldClass } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { cn, within15s } from "@/lib/utils";
 import type { ScreenRow } from "@/server/actions/check-in";
 import { checkInPeople, openScreen, readScreen } from "./actions";
@@ -503,20 +503,11 @@ function CheckSomeoneIn({
         }
       >
         <div className="flex flex-col gap-4">
-          <label className="relative block">
-            <span className="sr-only">Find a member</span>
-            <Search
-              aria-hidden
-              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a member"
-              className={cn(fieldClass(), "pl-9")}
-            />
-          </label>
+          <SearchField
+            label="Find a member"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
           <div>
             <h3 className="font-semibold">
               Signed up, not checked in ({signedUp.length})

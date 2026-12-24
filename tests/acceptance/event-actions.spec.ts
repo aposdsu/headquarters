@@ -4,6 +4,7 @@ import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { getDb } from "../../server/db/index.ts";
 import { events } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makeMeeting } from "./event-minutes-helpers";
@@ -176,6 +177,8 @@ test("Confirm an organiser's Edit, Share and More actions share one line on phon
     name: "More actions",
     exact: true,
   });
+  const sharing = switchOn("calendar-sharing");
+  const shared = sharing ? [share] : [];
   // Only some widths draw it beside the others; elsewhere it's in the menu.
   const guests = facts(page).getByRole("button", {
     name: "Add guests",
@@ -187,13 +190,13 @@ test("Confirm an organiser's Edit, Share and More actions share one line on phon
     await expect(more).toBeVisible();
     await expectColumn(page, [
       edit,
-      share,
+      ...shared,
       ...((await guests.count()) ? [guests] : []),
       more,
     ]);
     expect((await drawn(edit)).words).toBe("Edit event");
     expect((await drawn(more)).words).toBe("More actions");
-    const plain = await dress(share);
+    const plain = await dress(sharing ? share : edit);
     expect(plain.border).toBe("0px");
     expect(await dress(edit)).toEqual(plain);
     expect(await dress(more)).toEqual(plain);
@@ -209,14 +212,14 @@ test("Confirm an organiser's Edit, Share and More actions share one line on phon
     const tablet = width === TABLET;
     await expectRow([
       edit,
-      share,
+      ...shared,
       ...(tablet && (await guests.count()) ? [guests] : []),
       more,
     ]);
     if (!tablet) await expect(guests).toHaveCount(0);
-    await expectBordered([edit, share, more]);
+    await expectBordered([edit, ...shared, more]);
     expect((await drawn(edit)).words).toBe(tablet ? "Edit event" : "Edit");
-    expect((await drawn(share)).words).toBe("Share");
+    if (sharing) expect((await drawn(share)).words).toBe("Share");
     expect((await drawn(more)).words).toBe(tablet ? "More actions" : "");
     await expectNoSidewaysScroll(page, width);
     await shot(page, testInfo, `event-actions-organiser-${width}`);
@@ -240,6 +243,7 @@ test("Confirm someone who only manages shared files sees Share and Link minutes 
     title: `Committee night ${tag()}`,
   });
   await signIn(context, manager.email);
+  const sharing = switchOn("calendar-sharing");
 
   const share = facts(page).getByRole("button", { name: "Share", exact: true });
   const link = facts(page).getByRole("button", {
@@ -249,7 +253,7 @@ test("Confirm someone who only manages shared files sees Share and Link minutes 
 
   if (!isPhone(page)) {
     await page.goto(`/events/${eventId}`);
-    await expectColumn(page, [share, link]);
+    await expectColumn(page, sharing ? [share, link] : [link]);
     await shot(page, testInfo, "event-actions-manager");
     return;
   }
@@ -257,7 +261,7 @@ test("Confirm someone who only manages shared files sees Share and Link minutes 
   for (const width of [...PHONES, TABLET]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`/events/${eventId}`);
-    await expectRow([share, link]);
+    await expectRow(sharing ? [share, link] : [link]);
     await expectNoSidewaysScroll(page, width);
     await shot(page, testInfo, `event-actions-manager-${width}`);
   }

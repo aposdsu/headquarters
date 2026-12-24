@@ -9,6 +9,7 @@ import {
   checkCode,
   codeLine,
   CodeStep,
+  codesUsedUp,
   notEmailed,
   openCode,
   setupLine,
@@ -66,7 +67,7 @@ describe("The code step", () => {
       renderToStaticMarkup(
         createElement(CodeStep, {
           step,
-          methods: { app: false, email: true, to: TO },
+          methods: { app: false, backup: true, email: true, to: TO },
           onMode: () => {},
           onDone: () => {},
           onFlash: () => {},
@@ -98,6 +99,26 @@ describe("The code step", () => {
     expect(notEmailed(429)).toEqual({
       flash: "Too many tries. Try again in a few minutes.",
     });
+  });
+
+  it("says what else works once the day's codes are used up", () => {
+    const words = (ways: { app: boolean; backup: boolean }) =>
+      renderToStaticMarkup(codesUsedUp({ ...ways, email: true }));
+    const START = "You&#x27;ve reached today&#x27;s limit for codes by email. ";
+    expect(words({ app: true, backup: true })).toBe(
+      `${START}Use your authenticator app or a backup code.`,
+    );
+    expect(words({ app: true, backup: false })).toBe(
+      `${START}Use your authenticator app.`,
+    );
+    expect(words({ app: false, backup: true })).toBe(
+      `${START}Use a backup code.`,
+    );
+    const only = words({ app: false, backup: false });
+    expect(only.startsWith(START)).toBe(true);
+    expect(only.slice(START.length)).toMatch(
+      /^<a [^>]*href="\/forgot-password"[^>]*>Set a new password<\/a> to sign in today, or try again tomorrow\.$/,
+    );
   });
 
   it("leaves the way in chosen since alone", () => {

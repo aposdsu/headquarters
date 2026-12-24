@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/button";
 import { X } from "lucide-react";
 import { Dialog } from "radix-ui";
 
@@ -25,7 +26,7 @@ export function FullSizeImage({
           <Dialog.Title className="sr-only">{description}</Dialog.Title>
           <Dialog.Close
             aria-label="Close"
-            className="flex size-10 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+            className={buttonClass("invisible", "icon", "text-fg-muted")}
           >
             <X aria-hidden className="size-4" />
           </Dialog.Close>

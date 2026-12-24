@@ -3,6 +3,7 @@
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SearchField } from "@/components/ui/search-field";
 import { DialogContent } from "@/components/ui/dialog";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,6 @@ import {
   Problem,
   samePeople,
   SameChat,
-  SearchField,
 } from "../new-message";
 import { DIDNT_SAVE } from "./use-change";
 
@@ -91,7 +91,13 @@ export function AddPeople({ chatId }: { chatId: string }) {
       </p>
       {sameId && <SameChat chat={chats[sameId]} />}
       {failed && <Problem>{failed}</Problem>}
-      <SearchField label="Search members" value={typed} onChange={setTyped} />
+      <SearchField
+        label="Search members"
+        className="mb-2"
+        autoComplete="off"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+      />
       <PeopleList
         me={me}
         search={search}

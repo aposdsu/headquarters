@@ -22,7 +22,7 @@ import {
   type TableMember,
 } from "@/server/members/table-view";
 import { LINK } from "../../change-sign-in-email";
-import { sentOrHeld } from "../../invitations-go-out";
+import { sentOrWaits } from "../../invitations-go-out";
 import { useMarkEmailWorking } from "../../mark-email-working";
 import { saveCheckedRows } from "../save-rows";
 import { CellEditor } from "../cell-editor";
@@ -56,7 +56,11 @@ function OpenEditMember({
   const changed = changedCells({ [member.id]: draft }, [member], columns)[
     member.id
   ];
-  const leaving = useAskBeforeLeaving({ changed: !!changed, saving });
+  const leaving = useAskBeforeLeaving({
+    changed: !!changed,
+    showsSaved: true,
+    saving,
+  });
   const back = () => leaving.go("/members/manage");
 
   const { ask, question } = useAddressCheck();
@@ -79,7 +83,11 @@ function OpenEditMember({
       }
       for (const address of result.invited) {
         toast.success(
-          sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
+          sentOrWaits(
+            { name: member.name, heldUntil: result.held?.[address] },
+            result.email,
+            `Invitation sent to ${address}.`,
+          ),
         );
       }
       for (const address of result.linked) {
@@ -90,6 +98,10 @@ function OpenEditMember({
       }
       // Going Back shows this form as it was left, so the next change starts
       // from what's saved now.
+      // A new address that goes by a link isn't saved until they follow it.
+      leaving.saved(undefined, {
+        waiting: result.linked.length ? ["edit-email"] : [],
+      });
       setDraft({});
       setMadeFrom({});
       setFailure(null);

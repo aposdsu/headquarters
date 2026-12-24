@@ -56,6 +56,7 @@ function OpenLateFeesForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [enabled, amount, grace],
+    showsSaved: true,
     saving,
   });
   const focusWrong = useRefusedField();

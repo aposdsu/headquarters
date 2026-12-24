@@ -17,7 +17,7 @@ import {
 } from "@/server/email/password-reset.ts";
 import { holdEmails } from "@/server/email/limit.ts";
 import { sendEmails } from "@/server/email/send.ts";
-import { emailState, recentEmailState } from "@/server/email/state.ts";
+import { recentSendingState, sendingState } from "@/server/email/state.ts";
 import {
   askAgain,
   askAgainAtItsTime,
@@ -407,10 +407,13 @@ describe("asking again", () => {
     expect(sends()).toBe(3);
   });
 
-  it("books another time when Google is down as it's asked", async () => {
+  it.each([
+    ["Google is down", () => new Response("{}", { status: 503 })],
+    ["the API is off", refuses(403, "accessNotConfigured")],
+  ])("stays stopped and books another time when %s", async (_, answer) => {
     api = refuses(403, "domainPolicy");
     await expect(ask("sending")).rejects.toThrow();
-    api = () => new Response("{}", { status: 503 });
+    api = answer;
     await nobodySaves(25);
     expect(await booked()).toEqual([40]);
     expect((await status()).sending.stopped!.since).toEqual(START);
@@ -472,6 +475,11 @@ describe("one change Google always refuses", () => {
     await t.db.insert(outbox).values(change("three", 3));
     await deliver();
     expect(await left()).toEqual([["bad", 2]]);
+    // Nor by the stop its second refusal left.
+    expect(await stopsOf(t.db, ["calendar"])).toHaveLength(1);
+    await t.db.insert(outbox).values(change("four", 4));
+    await deliver();
+    expect(await left()).toEqual([["bad", 3]]);
     expect(reported).toHaveBeenCalledTimes(1);
   });
 
@@ -490,11 +498,23 @@ describe("one change Google always refuses", () => {
       // QStash calls again for what failed, with the others still waiting.
       await deliver();
     }
-    expect((await left()).map(([key]) => key)).toEqual([
-      "bad1",
-      "bad2",
-      "bad3",
-    ]);
+    const waiting = async () => (await left()).map(([key]) => key);
+    const bad = ["bad1", "bad2", "bad3"];
+    expect(await waiting()).toEqual(bad);
+
+    // What's saved after a round goes at once, however many bad ones there are.
+    await t.db.insert(outbox).values(change("soon", 5));
+    await deliver();
+    expect(await waiting()).toEqual(bad);
+    // And hours after it worked, when a bad one is the first to be refused.
+    await askAgain(t.db, "calendar", { ...deps, evenIfStopped: true });
+    expect(await stopsOf(t.db, ["calendar"])).toEqual([]);
+    pinClock(new Date(now().getTime() + 3 * HOUR));
+    await deliver();
+    expect(await stopsOf(t.db, ["calendar"])).toHaveLength(1);
+    await t.db.insert(outbox).values(change("later", 6));
+    await deliver();
+    expect(await waiting()).toEqual(bad);
   });
 
   it("isn't mistaken for an account that refuses every change: that waits longer each time", async () => {
@@ -516,6 +536,21 @@ describe("one change Google always refuses", () => {
     expect((await asked()).count).toBeGreaterThan(first);
     expect((await status()).calendar.stopped!.since).toEqual(START);
     expect(reported).toHaveBeenCalledTimes(1);
+
+    // Once every change was refused itself, one of them tries each time.
+    for (let round = 0; round < 2; round++) {
+      calls = [];
+      await itsTime();
+      await deliver();
+      await deliver();
+      expect(calls.map((c) => c.method)).toEqual(["GET", "POST"]);
+    }
+    // What's saved then finds out for the rest that it's the account.
+    await t.db.insert(outbox).values(["d", "e", "f"].map(change));
+    calls = [];
+    await deliver();
+    await deliver();
+    expect(calls).toHaveLength(1);
   });
   const asked = async () =>
     (await t.db.select().from(rateLimits)).find(
@@ -588,11 +623,11 @@ it("the password page's answer is read once in half a minute, and again after a 
   const failing = vi.fn(async () => {
     throw new Error("no database");
   });
-  await expect(recentEmailState(failing)).rejects.toThrow();
-  for (let i = 0; i < 5; i++) await recentEmailState(read);
+  await expect(recentSendingState(failing)).rejects.toThrow();
+  for (let i = 0; i < 5; i++) await recentSendingState(read);
   expect(read).toHaveBeenCalledTimes(1);
   pinClock(new Date(START.getTime() + 30_000));
-  await recentEmailState(read);
+  await recentSendingState(read);
   expect(read).toHaveBeenCalledTimes(2);
 });
 
@@ -675,10 +710,10 @@ it("a limit on one kind of calendar change isn't over when another kind works", 
 it("email counts as stopped for the permission to send, not for the one to read", async () => {
   api = refuses(403, "insufficientPermissions");
   await expect(ask("sending", "GET")).rejects.toThrow();
-  expect(await emailState(t.db, env)).toBe("works");
+  expect(await sendingState(t.db, env)).toBe("works");
   expect(googleWarning(await status())).toBeNull();
   await expect(ask("sending")).rejects.toThrow();
-  expect(await emailState(t.db, env)).toBe("stopped");
+  expect(await sendingState(t.db, env)).toBe("stopped");
   // Admins hear of it too, and can fix it themselves.
   const warning = googleWarning(await status());
   expect(warning).toMatchObject({
@@ -696,7 +731,7 @@ it("email counts as stopped for the permission to send, not for the one to read"
   const kinds = held.needsLook.map((l) => l.kind);
   expect(kinds).toContain("sending-cant-send");
   expect(kinds).not.toContain("emails-held");
-  expect(await emailState(t.db, env)).toBe("stopped");
+  expect(await sendingState(t.db, env)).toBe("stopped");
 });
 
 it("Try now asks nothing when nothing is stopped, only so often, and as an account that can answer", async () => {
@@ -740,6 +775,19 @@ it("Try now says what the page does when Google's answer is about the read or a 
     state: "connected",
     missingAccess: false,
   });
+  // Refusing the account its own calendar or mailbox isn't about the read.
+  for (const [account, answer, why] of [
+    ["calendar", refuses(403, "forbidden"), "refused"],
+    ["calendar", refuses(403, "accessNotConfigured"), "refused"],
+    ["calendar", refuses(403, "rateLimitExceeded"), "no-answer"],
+    ["sending", refuses(400, "failedPrecondition"), "refused"],
+  ] as const) {
+    expect(await pressed(account, answer)).toEqual({
+      tried: { works: false, why },
+      state: "refused",
+      missingAccess: false,
+    });
+  }
   const noPermission = refuses(403, "insufficientPermissions");
   expect(await pressed("calendar", noPermission)).toEqual({
     tried: { works: false, why: "refused" },
@@ -750,6 +798,15 @@ it("Try now says what the page does when Google's answer is about the read or a 
   expect(await pressed("sending", noPermission)).toMatchObject({
     tried: works,
     missingAccess: true,
+  });
+  // Its mailbox can be read, but no email can go out.
+  api = noPermission;
+  await expect(ask("sending")).rejects.toThrow();
+  expect(
+    await pressed("sending", () => Response.json({ id: "x" })),
+  ).toMatchObject({
+    tried: { works: false, why: "refused" },
+    state: "connected",
   });
 });
 
@@ -823,7 +880,7 @@ it("held emails wait without a try, are counted, and go out once Try now finds i
   // One asked for them all, and again only a quarter of an hour later.
   expect(calls).toHaveLength(1);
   expect((await status()).sending.waiting).toBe(3);
-  expect(await emailState(t.db, env)).toBe("stopped");
+  expect(await sendingState(t.db, env)).toBe("stopped");
   expect(googleWarning(await status())).toEqual({
     lead: "HQ can't send email.",
     text: "Google Workspace has Gmail turned off for the sending account. 3 emails are waiting. Ask whoever manages the chapter's Google Workspace to turn it on.",
@@ -850,7 +907,7 @@ it("held emails wait without a try, are counted, and go out once Try now finds i
   });
   expect(await deliver()).toMatchObject({ processed: 3 });
   expect((await status()).sending.waiting).toBe(0);
-  expect(await emailState(t.db, env)).toBe("works");
+  expect(await sendingState(t.db, env)).toBe("works");
 });
 
 it("one warning shows at a time: Google's, then late reminders, then push", async () => {
@@ -925,7 +982,7 @@ it("email stays paused past the time HQ asks again, until one goes through", asy
 
   pinClock(new Date(START.getTime() + HOUR));
   expect((await status()).sending.state).toBe("paused");
-  expect(await emailState(t.db, env)).toBe("paused");
+  expect(await sendingState(t.db, env)).toBe("paused");
   expect((await wordsFor("sending"))!.line).toMatch(
     /HQ is trying again now\.$/,
   );

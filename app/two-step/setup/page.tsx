@@ -1,4 +1,4 @@
-import { APIError } from "better-auth/api";
+import { isAPIError } from "better-auth/api";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -29,7 +29,7 @@ export default async function SetupPage() {
     .catch((error: unknown) => {
       // The session can have been ended, or setup finished on another device,
       // since the cookie was last checked.
-      if (!(error instanceof APIError)) throw error;
+      if (!isAPIError(error)) throw error;
       redirect(error.status === "UNAUTHORIZED" ? "/session-ended" : "/");
     });
   return (

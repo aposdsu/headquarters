@@ -14,3 +14,6 @@
 - After that, only an email sent later can bring the mark back, never a late notice about an older one. HQ tells old from new by when the copy in Sent was sent.
 - Marking an address from the Change sign-in email dialog closes it and puts the focus back on the "…" menu's button.
 - On your own profile, "Mark email as working" can be the "…" menu's only item, so the menu's button goes once it's pressed. Focus moves to the name heading, so someone on a keyboard never loses their place.
+- An invitation whose email comes back for a reason that isn't the address reads Not sent and its link keeps working, since nothing is wrong with the address and the email may still be used.
+- Only a notice with the Message-ID of the invitation's current email changes it, so a late notice about an older one never undoes a Resend or a corrected address.
+- The fake's copy in Sent has every header of the email HQ really sent, so a test can't pass on headers Gmail wouldn't hold.
