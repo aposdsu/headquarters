@@ -33,11 +33,14 @@ export function whatStops({
     : `${n} calendar ${changes(n).slice(`${n} `.length)} waiting.`;
 }
 
-type Status = Pick<AccountStatus, "state" | "waiting" | "stopped">;
+type Status = Pick<AccountStatus, "state" | "waiting" | "stopped" | "cantSend">;
 
 /** Under an account whose saved token can't be read. */
 export const UNREADABLE =
   "HQ's saved sign-in to this account doesn't work anymore.";
+/** Under the sending account when it lacks the permission to send. */
+export const CANT_SEND =
+  "HQ doesn't have permission to send email from this account.";
 /** When no account can be used or connected, on the Google connection and System pages. */
 export const NONE_WORKS = "HQ can't use any of its Google accounts right now.";
 /** The line after it, for anyone but the system admin. */
@@ -51,7 +54,15 @@ export const ASK_SYSTEM_ADMIN =
 export const cannotBeUsed = (state: AccountStatus["state"]) =>
   state !== "never" && state !== "connected" && state !== "paused";
 
-const needsReconnecting = ({ state }: Status) => cannotBeUsed(state);
+/**
+ * The same, with a sending account that lacks the permission to send. No email
+ * goes through then to end a limit, so this is said rather than the limit.
+ */
+export const cannotWork = ({
+  state,
+  cantSend,
+}: Pick<AccountStatus, "state" | "cantSend">) =>
+  cannotBeUsed(state) || cantSend === true;
 
 /** What to say about an account Google refuses, where reconnecting wouldn't help. */
 function refusal(
@@ -91,7 +102,7 @@ export function googleWarning(status: {
   files: Status;
 }): GoogleWarning | null {
   const { sending, calendar, files } = status;
-  const bad = [sending, calendar, files].filter(needsReconnecting);
+  const bad = [sending, calendar, files].filter(cannotWork);
   if (bad.some((a) => a.state === "not-working")) {
     return {
       lead: "HQ can't send email.",
@@ -108,7 +119,7 @@ export function googleWarning(status: {
         link: "See why",
       };
     }
-    if (!needsReconnecting(files)) {
+    if (!cannotWork(files)) {
       return {
         lead,
         text: "Email and calendar changes are waiting until it's reconnected.",
@@ -128,17 +139,29 @@ export function googleWarning(status: {
       : state === "unreadable"
         ? `Its saved sign-in to the ${account} account doesn't work anymore.`
         : `The ${account} account is connected as the wrong Google account.`;
-  if (needsReconnecting(sending)) {
+  if (cannotWork(sending)) {
     const n = sending.waiting;
     const held = n ? `${emails(n)} waiting.` : "";
     const refused = refusal("sending", sending, held);
     if (refused) return { lead: "HQ can't send email.", ...refused };
+    if (!cannotBeUsed(sending.state)) {
+      return {
+        lead: "HQ can't send email.",
+        text: [
+          "It doesn't have permission to send from the sending account.",
+          held,
+          "Reconnect it, and tick every box on Google's page.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
+    }
     return {
       lead: "HQ can't send email.",
       text: `${why("sending", sending)}${n ? ` ${emails(n)} waiting.` : ""}`,
     };
   }
-  if (needsReconnecting(calendar)) {
+  if (cannotWork(calendar)) {
     const n = calendar.waiting;
     const held = n ? `${changes(n)} waiting.` : "";
     const refused = refusal("calendar", calendar, held);
@@ -148,7 +171,7 @@ export function googleWarning(status: {
       text: `${why("calendar", calendar)}${n ? ` ${changes(n)} waiting.` : ""}`,
     };
   }
-  if (needsReconnecting(files)) {
+  if (cannotWork(files)) {
     const refused = refusal("files", files, "");
     if (refused) return { lead: "HQ can't upload files.", ...refused };
     return {

@@ -18,6 +18,7 @@ import {
   world,
   type Person,
 } from "./family-tree-helpers";
+import { back } from "./discard-helpers";
 import { grantOnly } from "./invitations-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -397,6 +398,24 @@ test("Confirm a member with Manage families can create a family with a line, mov
   await shot(page, testInfo, "new-family");
   await save();
   await expect(page).not.toHaveURL(/\/families\/new/);
+  // Back finds the form empty, and saving it makes a second family.
+  if (!isPhone(page)) {
+    const cedar = `Cedar${w.t}`;
+    await back(page);
+    await expect(page).toHaveURL(new RegExp(`${FAMILIES}/new`));
+    await expect(page.getByLabel("Name")).toHaveValue("");
+    await page.getByLabel("Name").fill(cedar);
+    await save();
+    await expect(page).not.toHaveURL(/\/families\/new/);
+    const saved = await getDb().$client.query(
+      "select name from families where name in ($1, $2)",
+      [redwood, cedar],
+    );
+    expect(saved.rows).toHaveLength(2);
+    await getDb().$client.query("delete from families where name = $1", [
+      cedar,
+    ]);
+  }
   await page.goto(FAMILIES);
   await expect(
     page.getByRole("main").getByRole("link", { name: new RegExp(redwood) }),

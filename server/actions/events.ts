@@ -828,6 +828,7 @@ export const createEvent = withCheckedLinks(
     // Edit access to the calendar it goes on, checked in `run`.
     permission: "any-member",
     feature: FEATURE,
+    once: (input) => input,
     run: async ({ tx, actor, input }) => {
       const goesOn =
         input.calendarId ??

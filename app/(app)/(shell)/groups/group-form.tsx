@@ -1,11 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { within15s } from "@/lib/utils";
 import { newGroup, saveGroup } from "./actions";
 import { Affected, plural } from "./parts";
@@ -32,6 +34,7 @@ export function GroupForm({
   /** Who stops and starts being an officer if this group becomes the executive board. */
   change: BoardChange;
 }) {
+  const router = useRouter();
   // A new id each time the form opens, so a double submit makes one group.
   const [id, setId] = useState(() => crypto.randomUUID());
   const [name, setName] = useState(group?.name ?? "");
@@ -61,7 +64,14 @@ export function GroupForm({
       );
       if (result.ok) {
         // Placeholder copy, not yet worded by the designer.
-        toast.success(group ? "Saved." : "Group created.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`/groups/${id}?edit=1`),
+          })
+        ) {
+          toast.success(group ? "Saved." : "Group created.");
+        }
         reset(false);
       } else if (result.error === "invalid-input") {
         setConfirming(false);

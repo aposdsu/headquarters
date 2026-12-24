@@ -313,6 +313,7 @@ export const createFamily = defineAction({
   input: z.object({ name, lineIds, idempotencyKey: z.uuid() }).strict(),
   permission: MANAGE,
   feature: FEATURE,
+  once: ({ idempotencyKey: id, ...input }) => ({ id, ...input }),
   run: async ({ tx, input }) => {
     await lockTree(tx);
     const id = input.idempotencyKey;

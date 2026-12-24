@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -16,6 +17,7 @@ import { Field } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { moneyText, readMoney } from "@/lib/money";
 import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
@@ -71,6 +73,7 @@ export function BudgetDialog({
   budget?: EditedBudget;
   mode?: "new" | "edit" | "audience";
 }) {
+  const router = useRouter();
   const start = () => ({
     id: crypto.randomUUID(),
     holder: null as string | null,
@@ -160,10 +163,17 @@ export function BudgetDialog({
         );
       }
       if (result.ok) {
-        toast.success(
-          // Placeholder copy, not yet worded by the designer.
-          mode === "new" ? "Budget created." : "Saved.",
-        );
+        if (
+          !saidKeptFirst(result, {
+            label: "View",
+            onClick: () => router.push(`/money/budgets/${f.id}`),
+          })
+        ) {
+          toast.success(
+            // Placeholder copy, not yet worded by the designer.
+            mode === "new" ? "Budget created." : "Saved.",
+          );
+        }
         setSaving(false);
         close();
         return;

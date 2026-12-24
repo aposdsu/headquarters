@@ -82,6 +82,7 @@ import {
 } from "@/lib/check-in-times";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { Page } from "../../_shell/page-frame";
 import {
@@ -1522,8 +1523,12 @@ function FormBody({
         // it now is.
         const linksFailed = await saveLinks();
         setChanged(false);
+        const keptFirst = saidKeptFirst(result, {
+          label: "Edit",
+          onClick: () => router.push(`/events/${newId}/edit`),
+        });
         if (linksFailed) toast.error(linksFailed);
-        else {
+        else if (!keptFirst) {
           const { suggested, resubmitted, keptOwn = 0 } = result.data;
           toast.success(
             suggested || resubmitted
@@ -2870,7 +2875,7 @@ function CreditList({
                   {main ? (
                     <span
                       className={cn(
-                        "flex size-10 shrink-0 items-center justify-center text-fg-muted lg:size-8",
+                        "flex size-9 shrink-0 items-center justify-center text-fg-muted md:size-10 lg:size-8",
                         TYPE.small,
                       )}
                     >

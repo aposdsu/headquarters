@@ -73,7 +73,6 @@ export function AnnouncementBannerStrip({
 
 /** Previous, "1 of 3" and Next; the ends are disabled. */
 function Paging({ at, of, onPrevious, onNext }: BannerPosition) {
-  const step = "size-10 lg:size-8";
   return (
     <>
       <Button
@@ -82,7 +81,7 @@ function Paging({ at, of, onPrevious, onNext }: BannerPosition) {
         aria-label="Previous banner"
         disabled={at <= 1}
         onClick={onPrevious}
-        className={cn(step, "-my-2 md:-my-1")}
+        className="-my-2 md:-my-1"
       >
         <ChevronLeft aria-hidden />
       </Button>
@@ -95,7 +94,7 @@ function Paging({ at, of, onPrevious, onNext }: BannerPosition) {
         aria-label="Next banner"
         disabled={at >= of}
         onClick={onNext}
-        className={cn(step, "-my-2 md:-my-1")}
+        className="-my-2 md:-my-1"
       >
         <ChevronRight aria-hidden />
       </Button>

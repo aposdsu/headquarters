@@ -366,14 +366,17 @@ export const recordPayment = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const who = await lockMember(tx, input.memberId);
     const id = input.id ?? crypto.randomUUID();
     const [done] = await tx
-      .select({ id: duesPayments.id })
+      .select({ memberId: duesPayments.memberId })
       .from(duesPayments)
       .where(eq(duesPayments.id, id));
-    if (done) return { id, name: who.name, created: false, duesTask: null };
+    if (done) {
+      return { id, ...done, name: who.name, created: false, duesTask: null };
+    }
     const c = input.charge;
     const ref: ChargeRef =
       c.kind === "fee"
@@ -398,7 +401,7 @@ export const recordPayment = defineAction({
       who.id,
       c.kind === "dues" ? c.termId : null,
     );
-    return { id, name: who.name, created: true, duesTask };
+    return { id, memberId: who.id, name: who.name, created: true, duesTask };
   },
   audit: (_input, r) =>
     r.created
@@ -516,6 +519,7 @@ export const addFee = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, input }) => {
     const id = input.id ?? crypto.randomUUID();
     const [done] = await tx

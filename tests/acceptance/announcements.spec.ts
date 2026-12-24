@@ -1074,7 +1074,7 @@ test("Confirm a changed second try at an announcement that had already posted sa
   await click(postButton(page));
   const toast = said(
     page,
-    "It had already posted. Your changes weren't saved. Edit it to add them.",
+    "Your first try did go through. What you changed after it wasn't saved.",
   );
   await expect(toast).toBeVisible();
   await expect(
@@ -1098,6 +1098,49 @@ test("Confirm a changed second try at an announcement that had already posted sa
     page.getByRole("heading", { name: "Edit announcement" }),
   ).toBeVisible();
   await expect(textBox(page)).toHaveValue(text);
+});
+
+test("Confirm a changed second try at an announcement that had already been scheduled says the same, and Edit opens what was scheduled", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "the same at both widths");
+  const poster = await makePoster();
+  const { type } = await makeAudience("Sched");
+  const text = textOf("The version that was scheduled");
+
+  try {
+    await signIn(context, poster.email);
+    await openForm(page);
+    await textBox(page).fill(text);
+    await onlyType(page, type.plural);
+    await schedule(page, daysAhead(3), "9:00 AM");
+    const lost = await loseAnswer(page, text);
+    const send = page.getByRole("button", { name: /^Schedule for/ });
+    await click(send);
+    await expect(
+      said(page, "Couldn't save the announcement. Try again."),
+    ).toBeVisible();
+    expect(lost.lost, "the answer to the schedule was lost").toBe(1);
+
+    await textBox(page).fill(`${text} with a correction`);
+    await click(send);
+    await expect(
+      said(
+        page,
+        "Your first try did go through. What you changed after it wasn't saved.",
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "already-scheduled");
+    await click(
+      page
+        .getByRole("button", { name: "Edit", exact: true })
+        .or(page.getByRole("link", { name: "Edit", exact: true })),
+    );
+    await expect(textBox(page)).toHaveValue(text);
+  } finally {
+    await unschedule(poster.id);
+  }
 });
 
 test("Confirm a second try with the same words at an announcement that had already posted says 'Posted.' and posts nothing twice", async ({

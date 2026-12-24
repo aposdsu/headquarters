@@ -229,6 +229,7 @@ export const createTask = defineAction({
   input: taskFields.extend({ id: z.uuid().optional() }),
   permission: "create-tasks",
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx

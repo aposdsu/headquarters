@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { z } from "zod";
 import { SkeletonRows } from "@/components/ui/skeleton";
+import { LEDGER_SORTS } from "@/lib/ledger-sort";
 import { lastPage, readPaging, type Paging } from "@/lib/paging";
 import { listBudgets, seesAnyBudget, seesEveryBudget } from "@/server/budgets";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -44,6 +45,7 @@ type Props = {
     from?: string;
     to?: string;
     category?: string;
+    sort?: string;
     page?: string;
     size?: string;
     show?: string;
@@ -167,12 +169,14 @@ export default async function MoneyPage({ searchParams }: Props) {
     const from = dayOr(query.from, term.startsOn);
     const to = dayOr(query.to, term.endsOn);
     const category = z.string().catch("").parse(query.category);
+    const sort = z.enum(LEDGER_SORTS).catch("date").parse(query.sort);
     const asked = readPaging(query);
     const read = ({ limit, offset }: Paging) =>
       listLedger(db, {
         from,
         to,
         category: category || undefined,
+        sort,
         limit,
         offset,
       });
@@ -220,6 +224,7 @@ export default async function MoneyPage({ searchParams }: Props) {
             from,
             to,
             category,
+            sort,
             start: { from: term.startsOn, to: term.endsOn },
             anyEntries,
             offset: paging.offset,

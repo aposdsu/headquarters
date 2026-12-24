@@ -101,6 +101,17 @@ test("Confirm the Treasurer sets dues for an account type with a due date and a 
       .getByRole("button", { name: /^(Set|Change) dues$/ }),
   );
   await expect(page.getByRole("dialog")).toBeHidden();
+  // Gone back to, the form isn't still asking or saving. One width is enough.
+  if (!isPhone(page)) {
+    await expect(page).not.toHaveURL(/\/money\/dues\//);
+    await back(page);
+    await expect(page).toHaveURL(/\/money\/dues\//);
+    await expect(page.getByLabel("Due date", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Save dues", exact: true }),
+    ).toBeEnabled();
+  }
 
   await context.clearCookies();
   await signIn(context, member.email);

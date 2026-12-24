@@ -396,7 +396,7 @@ export function RichTextEditor({
                   tabIndex={-1}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => exec("insertText", insert.text)}
-                  className="w-auto px-2 lg:w-auto"
+                  className="w-auto px-2 md:w-auto lg:w-auto"
                 >
                   <insert.icon aria-hidden />
                   {insert.label}

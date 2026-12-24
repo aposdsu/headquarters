@@ -1,9 +1,18 @@
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { expect } from "../support/test";
 import { changingFieldsTest } from "./onboarding-helpers";
+import { back } from "./discard-helpers";
 import { LIST, fieldRow } from "./profile-fields-helpers";
 import { choose, main, tag } from "./roster-helpers";
-import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
 
 // A field asked during onboarding adds a step for every new member, so this
 // runs apart from all other specs. The rest of the Profile fields screens are in
@@ -43,6 +52,25 @@ changingFieldsTest(
     ).toBeVisible();
     await expect(fieldRow(page, name).getByText("Required")).toBeVisible();
 
+    // Back finds the form empty, and saving it makes a second field.
+    if (!isPhone(page)) {
+      const second = `Minor ${tag()}`;
+      await back(page);
+      await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
+      await page.getByLabel("Name", { exact: true }).fill(second);
+      await click(page.getByRole("button", { name: /^Add field$/ }));
+      await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+      const saved = await getDb().$client.query(
+        "select name from profile_fields where name in ($1, $2)",
+        [name, second],
+      );
+      expect(saved.rows).toHaveLength(2);
+      await getDb().$client.query(
+        "delete from profile_fields where name = $1",
+        [second],
+      );
+    }
+
     await click(row);
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue(name);
     await click(page.getByRole("button", { name: "Delete field…" }));
@@ -52,6 +80,7 @@ changingFieldsTest(
     await expect(dialog).toBeVisible();
     await click(dialog.getByRole("button", { name: "Delete field" }));
     await expect(page.getByText("Field deleted.")).toBeVisible();
-    await expect(page.getByText(name)).toHaveCount(0);
+    // Pages left a moment ago stay in the document, hidden.
+    await expect(page.getByText(name).filter({ visible: true })).toHaveCount(0);
   },
 );

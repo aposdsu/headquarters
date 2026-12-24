@@ -5,6 +5,7 @@ import { createAuth } from "../auth.ts";
 import { queueRebuild } from "../blog/rebuild.ts";
 import { forgetAuthor } from "../blog/remove.ts";
 import { now } from "../clock.ts";
+import { sentBefore } from "../first-try.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -183,18 +184,20 @@ export const addMember = defineAction({
   permission: "manage-the-roster",
   feature: "roster",
   permissionGiversCheck: true,
-  run: async ({ tx, input }) => {
+  once: (input) => input,
+  run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx
       .select(memberNameColumns)
       .from(members)
       .where(eq(members.id, id));
     if (existing) {
-      // A retry of a save that already went through. An id that belongs to
-      // someone else isn't a retry.
+      // A retry of a save that already went through, the name changed since or
+      // not. An id that belongs to someone else isn't a retry.
       if (
-        existing.firstName !== input.firstName ||
-        existing.lastName !== input.lastName
+        (existing.firstName !== input.firstName ||
+          existing.lastName !== input.lastName) &&
+        !(await sentBefore(tx, "members.add", actor.memberId, id))
       ) {
         throw new InvalidInput("id", "That id belongs to another member.");
       }
