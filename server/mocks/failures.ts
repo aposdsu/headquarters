@@ -67,6 +67,7 @@ export const FAILURES = {
     slow: "Too slow",
     "answer-lost": "Answer lost",
     "make-answer-lost": "Answer lost when a calendar is made",
+    "done-then-down": "Service down, after making the change",
     "calendar-hidden": "HQ's calendars can't be seen",
     "calendar-deleted": "HQ's calendars were deleted",
     "changed-since": "Event changed since HQ read it",

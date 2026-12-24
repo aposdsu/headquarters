@@ -863,25 +863,25 @@ const Copy = GoogleEvent.partial({ id: true }).extend({
     .optional(),
 });
 
-/** Google's copy of the event, or null when it has none there. */
-async function readCopy(
+/** Google's copy of the event, also a deleted one, or null when it never had one there. */
+async function readAnyCopy(
   db: Database,
   deps: GoogleDeps,
   googleCalendarId: string,
   googleId: string,
 ) {
   try {
-    const copy = await request(
-      db,
-      deps,
-      eventUrl(googleCalendarId, googleId),
-      Copy,
-    );
-    return copy.status === "cancelled" ? null : copy;
+    return await request(db, deps, eventUrl(googleCalendarId, googleId), Copy);
   } catch (error) {
     if (!isGone(error)) throw error;
     return null;
   }
+}
+
+/** Google's copy of the event, or null when it has none there. */
+async function readCopy(...where: Parameters<typeof readAnyCopy>) {
+  const copy = await readAnyCopy(...where);
+  return copy?.status === "cancelled" ? null : copy;
 }
 
 const answersIn = (copy: Awaited<ReturnType<typeof readCopy>>) =>
@@ -977,7 +977,7 @@ async function lastWrite(db: Database, eventId: string) {
 }
 
 /** Whether Google's copy says what HQ would send. */
-function matches(copy: GoogleEvent, want: Body): boolean {
+function matches(copy: Omit<GoogleEvent, "id">, want: Body): boolean {
   return (
     copy.status !== "cancelled" &&
     (copy.summary ?? "") === want.summary &&
@@ -986,6 +986,23 @@ function matches(copy: GoogleEvent, want: Body): boolean {
     sameTime(copy.start, want.start) &&
     sameTime(copy.end, want.end) &&
     copy.guestsCanInviteOthers === false
+  );
+}
+
+/**
+ * Whether Google's copy already has everything a write would send, guests and
+ * answers included, as after a write whose answer never came.
+ */
+function hasAll(
+  copy: z.infer<typeof Copy>,
+  want: Body,
+  guests: InvitingBody["attendees"],
+): boolean {
+  const answers = answersIn(copy);
+  return (
+    matches(copy, want) &&
+    (copy.attendees ?? []).length === guests.length &&
+    guests.every((g) => answers.get(g.email.toLowerCase()) === g.responseStatus)
   );
 }
 
@@ -1269,9 +1286,18 @@ type SyncOptions = {
   makingCalendar?: boolean;
 };
 
-/** Google refused a write because its copy isn't the version HQ read anymore. */
+/** Google has a copy that wasn't there when HQ looked. */
+class CopyAppeared extends GoogleRequestFailed {
+  constructor() {
+    super(409, "duplicate");
+    this.name = "CopyAppeared";
+  }
+}
+
+/** What HQ read isn't what Google has anymore. */
 const isOutOfDate = (error: unknown) =>
-  error instanceof GoogleRequestFailed && error.status === 412;
+  error instanceof CopyAppeared ||
+  (error instanceof GoogleRequestFailed && error.status === 412);
 
 // A change saved while Google answers starts the event over, this many times
 // at most before the row is tried again later.
@@ -1456,11 +1482,14 @@ async function syncOnce(
     JSON.stringify(googleBody(now, timeZone)) === JSON.stringify(details);
   /**
    * The event as Google should have it, with the answers it holds on
-   * `calendar`, and whether that copy is still as HQ last sent it, so its guests
-   * have nothing new to hear.
+   * `calendar`, and whether its guests have nothing new to hear: that copy is
+   * still as HQ last sent it, or already has all of this, from a write HQ
+   * doesn't know went through.
    */
   const readyFor = async (calendar: string) => {
-    const copy = await readCopy(db, deps, calendar, googleId);
+    const found = await readAnyCopy(db, deps, calendar, googleId);
+    const isDeleted = found?.status === "cancelled";
+    const copy = isDeleted ? null : found;
     const kept = answersIn(copy);
     const attendees = (await attendeesOf(db, eventId)).map(
       ({ id, ...guest }) => ({
@@ -1473,11 +1502,17 @@ async function syncOnce(
     );
     const last = await lastWrite(db, eventId);
     const told =
-      answeredGuestId === undefined &&
       copy !== null &&
-      last?.sentHash === sentHash(details, attendees) &&
-      last.returnedHash === detailsHash(copy);
-    return { body: { ...details, attendees }, told, etag: copy?.etag };
+      (hasAll(copy, details, attendees) ||
+        (answeredGuestId === undefined &&
+          last?.sentHash === sentHash(details, attendees) &&
+          last.returnedHash === detailsHash(copy)));
+    return {
+      body: { ...details, attendees },
+      told,
+      etag: copy?.etag,
+      isDeleted,
+    };
   };
 
   const current = await settleCopies(db, deps, eventId, recorded, destination);
@@ -1530,14 +1565,7 @@ async function syncOnce(
     isCurrent,
     // The guests hear of each change once.
     () =>
-      writeEvent(
-        db,
-        deps,
-        destination,
-        last.body,
-        !told && !last.told,
-        last.etag,
-      ),
+      writeEvent(db, deps, destination, last.body, !told && !last.told, last),
   );
   if (written !== "ready") {
     // Writing a cancelled event would invite its guests again. A copy moved
@@ -1580,14 +1608,14 @@ async function replaceCopy(
   googleCalendarId: string,
   body: InvitingBody,
   tellGuests: boolean,
-  etag?: string,
+  { etag, once }: { etag?: string; once?: boolean } = {},
 ): Promise<Written> {
   const answer = await request(
     db,
     deps,
     eventUrl(googleCalendarId, body.id, updatesTo(tellGuests)),
     Copy,
-    { method: "PUT", body, headers: etag ? { "If-Match": etag } : {} },
+    { method: "PUT", body, headers: etag ? { "If-Match": etag } : {}, once },
   );
   return writtenAs(body, answer);
 }
@@ -1606,14 +1634,9 @@ async function updateCopy(
 ): Promise<boolean> {
   const sending = await noteSending(db, eventId, googleCalendarId);
   try {
-    const written = await replaceCopy(
-      db,
-      deps,
-      googleCalendarId,
-      body,
-      true,
+    const written = await replaceCopy(db, deps, googleCalendarId, body, true, {
       etag,
-    );
+    });
     await rememberWrite(db, eventId, written);
   } catch (error) {
     if (hasEnded(error)) {
@@ -1699,12 +1722,16 @@ async function writeEvent(
   googleCalendarId: string,
   body: InvitingBody,
   tellGuests: boolean,
-  etag?: string,
+  { etag, isDeleted }: { etag?: string; isDeleted: boolean },
 ): Promise<Written> {
-  const put = (match?: string) =>
-    replaceCopy(db, deps, googleCalendarId, body, tellGuests, match);
+  const put = (how: { etag?: string; once?: boolean }) =>
+    replaceCopy(db, deps, googleCalendarId, body, tellGuests, how);
+  // Bringing a deleted copy back has no version to go by, so after a 5xx Google
+  // could do it twice and email the guests twice. It's asked once, and the next
+  // delivery looks at what's there first.
+  const bringBack = { once: true };
   try {
-    return await put(etag);
+    return await put(isDeleted ? bringBack : { etag });
   } catch (error) {
     if (!isGone(error)) throw error;
     try {
@@ -1717,10 +1744,14 @@ async function writeEvent(
       );
       return writtenAs(body, answer);
     } catch (inner) {
-      // Google keeps a deleted event's id, so that copy is brought back.
       if (!(inner instanceof GoogleRequestFailed && inner.status === 409))
         throw inner;
-      return put();
+      // It's there now: a 5xx came after Google had made it, or an earlier
+      // write landed late. The event starts over from that copy.
+      if (await isThere(db, deps, googleCalendarId, body.id))
+        throw new CopyAppeared();
+      // Google keeps a deleted event's id, so that copy is brought back.
+      return put(bringBack);
     }
   }
 }

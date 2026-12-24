@@ -137,6 +137,7 @@ const OTHERWISE: Failure[] = [
   "slow",
   "answer-lost",
   "make-answer-lost",
+  "done-then-down",
   "id-clash-missed",
   "answers-reset",
   "moves-work",
@@ -197,6 +198,13 @@ it("never answers, or loses an answer to a change it has made", async () => {
     "fetch failed",
   );
   expect((await call(`GET ${c}/events/abc123`)).json.summary).toBe("Mixer");
+  await mocks.setFailure("chapter-calendars", "done-then-down", { times: 1 });
+  // Nothing was done, so there's nothing to be down after.
+  expect((await call(`PUT ${c}/events/zzzzz`, event())).status).toBe(404);
+  expect(
+    await call(`PUT ${c}/events/abc123`, { ...event(), summary: "Gala" }),
+  ).toMatchObject({ status: 500, reason: "backendError" });
+  expect((await call(`GET ${c}/events/abc123`)).json.summary).toBe("Gala");
   // Only making a calendar loses this one.
   await mocks.setFailure("chapter-calendars", "make-answer-lost", { times: 1 });
   expect((await call(`PATCH ${c}`, { summary: "Parties" })).status).toBe(200);
@@ -268,7 +276,9 @@ it("brings back a deleted event that's replaced, and moves one onto where a copy
   expect((await move()).status).toBe(200);
   expect([await on(from), await on(to)]).toEqual(["cancelled", "confirmed"]);
   expect((await move()).status).toBe(404);
-  await call(`PUT ${from}/events/abc123`, event());
+  await call(`PUT ${from}/events/abc123`, { ...event(), status: "cancelled" });
+  expect(await on(from)).toBe("cancelled");
+  await call(`PUT ${from}/events/abc123`, { ...event(), status: "confirmed" });
   expect(await on(from)).toBe("confirmed");
 });
 

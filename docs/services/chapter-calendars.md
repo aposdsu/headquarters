@@ -107,11 +107,11 @@ The body has `error.code`, `error.message`, `error.errors[0].reason`. Google sho
 | 403 `forbiddenForNonOrganizer` | Changing a shared field on a copy that isn't the organizer's | Only change the organizer's | The same as for 400 | As for 400 |
 | 403 `insufficientPermissions` | A permission is missing. **HQ's guess at Google's answer:** it isn't on Google's list | | The work waits without using up a try | Admins: the Google connection page asks them to connect the account again |
 | 404 `notFound` | Never existed, **or we can't see that calendar** | **Try again, waiting longer** | An event: taken as gone, and made again. A calendar: nothing at first. After three days of daily checks, and only if another of our calendars is found, it's made again | For a calendar, the members who manage calendars are told. Whoever added the old one has to add the new one |
-| 409 `duplicate` | That ID is taken | Use a new ID, or replace it | Replaces it | Nothing |
+| 409 `duplicate` | That ID is taken | Use a new ID, or replace it | Looks again. If the event is there, starts over from it. If it was deleted, replaces it, which brings it back | Nothing |
 | 410 `deleted` | Already deleted | Nothing to do | An event: nothing to do. A calendar: made again at once | As for 404 |
 | 410 `fullSyncRequired`, `updatedMinTooLongAgo` | Our place in the list is too old | Read everything again | Doesn't come up: we don't use those for our own calendars | Nothing |
 | 412 `conditionNotMet` | It changed since we read it | Read it again and repeat the change | Does that, up to five times | Nothing |
-| 500 `backendError` | Google's own trouble | Wait longer each time | Again after 1, 2, 4 and 8 seconds. Making a calendar is asked only once, because each try could leave another | A short delay. While guests' answers can't be read: "Couldn't check Google for guests' answers" |
+| 500 `backendError` | Google's own trouble | Wait longer each time | Again after 1, 2, 4 and 8 seconds. Making a calendar is asked only once, because each try could leave another, and so is bringing back a deleted event, because each try could email its guests | A short delay. While guests' answers can't be read: "Couldn't check Google for guests' answers" |
 
 **Example answers** are in `server/mocks/answers/calendar/`, one file for each case, and `examples/README.md` says which are the service's own. 
 
@@ -128,13 +128,17 @@ A calendar that isn't made or opened yet says so on its settings page, such as "
 | Call | Is repeating it safe? |
 |---|---|
 | Make an event | Yes, with our own ID: Google gives this as the reason to choose one [C3]. Read it back first |
-| Replace or change an event | The result is the same. Whether guests are emailed twice is unknown |
+| Replace or change an event | The result is the same. Whether guests are emailed twice is unknown, so look first. HQ does |
 | Delete | Yes. The second time answers 410 [C2] |
 | Move | Look first where it is. HQ does |
 | Share, stop sharing | The result should be the same. Whether the person gets a second email is unknown |
 | **Make a calendar** | **No.** There's no ID to choose, so each try can leave another one |
 
 **HQ** notes each event write before it goes out, and for ten minutes treats one without an answer as possibly still on its way. Ten minutes is our choice. Google gives no time.
+
+**So that nobody gets the same invitation twice,** HQ reads Google's copy before each write. When it already has the same details, guests and answers, the earlier write went through, and the next one is sent with `none`. A 500 that comes after Google did the work is caught the same way: the copy has a new version, so the repeat is refused (412), or its ID is taken (409), and HQ looks again. `tests/integration/guests-told-once.test.ts` has what a guest gets in each case.
+
+**What it can't tell:** when Google keeps the text differently from how we sent it, the copy never looks the same, and guests are emailed again after a lost answer.
 
 ## Limits
 
@@ -163,15 +167,15 @@ What that means for us: the first weeks after launch, when many events with gues
 - **A move** leaves a cancelled event with the same ID behind. It works only with "Moving an event is allowed" set, because HQ doesn't ask for that permission.
 - **Who's emailed** follows `sendUpdates`. An address that starts with `no-google` is of someone who doesn't use Google Calendar, so `externalOnly` tells only them.
 - **Two calendars that others share with HQ:** "Campus events", which anyone can read, and "Alumni board", which is private. Things happen on them every week. A sync token gives only what changed since.
-- **It plays, each by name on `/test/mocks`:** every error in the table above but the ones it answers by itself, no answer, a lost answer to any change or only to making a calendar, all of HQ's calendars hidden (404) or deleted (410), an ID clash that isn't noticed, a change that resets guests' answers, an empty page with more after it, and a sync token that's too old. Google's other limits are played by "Use limit reached", for every change, and "Invitation limit reached", for writes that email guests. It doesn't count towards them by itself.
+- **It plays, each by name on `/test/mocks`:** every error in the table above but the ones it answers by itself, no answer, a lost answer to any change or only to making a calendar, a 500 after the change was made, all of HQ's calendars hidden (404) or deleted (410), an ID clash that isn't noticed, a change that resets guests' answers, an empty page with more after it, and a sync token that's too old. Google's other limits are played by "Use limit reached", for every change, and "Invitation limit reached", for writes that email guests. It doesn't count towards them by itself.
 - **On `/test/mocks`** a person can also answer as a guest, delete one calendar in Google or hide it from HQ, and add or delete an event on a calendar others share.
 - **It doesn't have** other people's changes to HQ's own events, repeating events, or the calendars in the account's list: HQ never asks for those.
 
-**Guesses in it,** until they're settled below: a missing permission is a 403 with `insufficientPermissions`; a deleted calendar answers 410, and its guests aren't told; the same event sent twice with `all` emails guests twice; an answer survives a move; an event can be moved back to a calendar that has its cancelled copy; sharing rules are named `default` and `user:<email>`; a second share with the same person emails them again; an account that can only read a calendar gets `requiredAccessLevel` for changing it.
+**Guesses in it,** until they're settled below: a missing permission is a 403 with `insufficientPermissions`; a deleted calendar answers 410, and its guests aren't told; the same event sent twice with `all` emails guests twice; an answer survives a move; replacing a deleted event brings it back, unless it's sent as `cancelled`; an event can be moved back to a calendar that has its cancelled copy; sharing rules are named `default` and `user:<email>`; a second share with the same person emails them again; an account that can only read a calendar gets `requiredAccessLevel` for changing it.
 
 ## To find out once, with one test calendar and our own test accounts
 
-The answer to a call without permission; a repeated `PUT` with `all`; a move with a guest who has answered; deleting a calendar that has guests; the name Google gives a sharing rule (the reference doesn't say; HQ takes `default` and `user:<email>`); a second share with the same person. Keep each answer beside this page with the addresses replaced.
+The answer to a call without permission; a repeated `PUT` with `all`; a `PUT` to a deleted event; a move with a guest who has answered; deleting a calendar that has guests; the name Google gives a sharing rule (the reference doesn't say; HQ takes `default` and `user:<email>`); a second share with the same person. Keep each answer beside this page with the addresses replaced.
 
 ## Sources
 

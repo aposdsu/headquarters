@@ -42,8 +42,9 @@ import { keepIn, kept, type Store } from "./store.ts";
 // doesn't document everything, so these are guesses: that a missing permission
 // is a 403, that a deleted calendar answers 410 and tells no guest, that every
 // guest is emailed again when the same event is sent twice with "tell everyone",
-// that an answer survives a move, what a sharing rule is named, and that sharing
-// again with the same person emails them again.
+// that an answer survives a move, what a sharing rule is named, that sharing
+// again with the same person emails them again, and that replacing a deleted
+// event brings it back.
 
 /** Where anyone can read a public calendar as a file. */
 export const PUBLIC_ICAL_URL = "https://calendar.google.com/calendar/ical/";
@@ -243,9 +244,23 @@ export function createChapterCalendars(
     const answered = await store.alone((tx) =>
       carryOut(tx, { ...call, email: who.email, failure }),
     );
-    return failure === "answer-lost" || failure === "make-answer-lost"
-      ? loseAnswer()
-      : answered;
+    // Only a change that was made can be made without HQ hearing of it.
+    if (method === "GET" || !answered.ok) return answered;
+    switch (
+      await store.takeFailure(SERVICE, [
+        "answer-lost",
+        "done-then-down",
+        ...(calendar === undefined ? (["make-answer-lost"] as const) : []),
+      ])
+    ) {
+      case "done-then-down":
+        return json(500, down);
+      case "answer-lost":
+      case "make-answer-lost":
+        return loseAnswer();
+      default:
+        return answered;
+    }
   }
 
   async function carryOut(tx: Database, call: Call): Promise<Response> {
@@ -378,8 +393,8 @@ export function createChapterCalendars(
     const event: ChapterEvent = {
       ...sent,
       id,
-      // Replacing a deleted event brings it back.
-      status: method === "PATCH" ? before!.event.status : "confirmed",
+      // Replacing a deleted event brings it back, unless it's sent as deleted.
+      status: sent.status ?? "confirmed",
       start: sent.start!,
       end: sent.end!,
       attendees: (sent.attendees ?? []).map((guest) => ({
@@ -786,8 +801,7 @@ function whatCanFail({
     "too-many",
     "down",
     "slow",
-    ...(isRead ? [] : (["use-limit", "answer-lost"] as const)),
-    ...(calendarId === undefined ? (["make-answer-lost"] as const) : []),
+    ...(isRead ? [] : (["use-limit"] as const)),
     ...(isHqs ? (["calendar-hidden", "calendar-deleted"] as const) : []),
     ...(isEventWrite
       ? (["calendar-too-many", "not-the-organizer"] as const)
@@ -853,6 +867,7 @@ const addressOf = ({ email }: Guest) => email.toLowerCase();
 /** The fields of an event that HQ sends. Google keeps no others it doesn't know. */
 function fields(body: Record<string, unknown>): Partial<ChapterEvent> {
   const known = [
+    "status",
     "summary",
     "description",
     "location",
