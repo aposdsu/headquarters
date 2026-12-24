@@ -26,6 +26,7 @@ async function begin() {
       onState: connection.onState,
       retry: connection.retry,
       close: connection.close,
+      address: "",
       get state() {
         return connection.state;
       },

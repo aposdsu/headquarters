@@ -142,7 +142,10 @@
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
-  "app/(app)/(shell)/message-reports": ["message-reports"],
+  "app/(app)/(shell)/message-reports": [
+    "message-reports",
+    "messages-live-files"
+  ],
   "app/(app)/(shell)/messages": [
     "chapter-chats-people",
     "event-chats",
@@ -151,8 +154,11 @@
     "message-groups",
     "messages-changes",
     "messages-emoji",
+    "messages-links",
     "messages-live",
     "messages-live-changes",
+    "messages-live-files",
+    "messages-live-links",
     "messages-live-permissions",
     "messages-measure",
     "messages-page"
@@ -443,6 +449,7 @@
     "message-groups",
     "messages-changes",
     "messages-emoji",
+    "messages-links",
     "messages-measure",
     "messages-page"
   ],

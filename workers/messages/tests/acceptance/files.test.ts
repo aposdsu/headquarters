@@ -233,7 +233,7 @@ describe("Uploading", () => {
         a,
         {
           ...command,
-          files: [{ ...one.asked, type: type as "application/pdf" }],
+          files: [{ ...one.asked, type } as (typeof command.files)[number]],
         },
         "bad-request",
         type,

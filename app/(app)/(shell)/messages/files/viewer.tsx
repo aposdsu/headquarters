@@ -17,7 +17,6 @@ import {
   useState,
   type ComponentProps,
   type CSSProperties,
-  type RefObject,
   type TouchEvent,
 } from "react";
 import { TYPE } from "@/components/ui/type";
@@ -121,7 +120,7 @@ export function Viewer({
     return () => sizes.disconnect();
   }, [k]);
 
-  const swipe = useSwipeDown(track, !big, nav.closeSheet);
+  const swipe = useSwipeDown(!big, () => nav.closeSheet());
 
   return (
     <DialogPrimitive.Portal>
@@ -225,25 +224,8 @@ export function Viewer({
             </>
           )}
         </div>
-        {!isGone &&
-          ([-1, 1] as const).map((by) => {
-            const Icon = by < 0 ? ChevronLeft : ChevronRight;
-            return (
-              photos[k + by] && (
-                <Control
-                  key={by}
-                  label={by < 0 ? "Previous photo" : "Next photo"}
-                  onClick={() => go(by)}
-                  className={cn(
-                    "absolute top-1/2 hidden -translate-y-1/2 bg-black/50 lg:flex",
-                    by < 0 ? "left-2" : "right-2",
-                  )}
-                >
-                  <Icon aria-hidden className="size-6" />
-                </Control>
-              )
-            );
-          })}
+        {!isGone && photos[k - 1] && <Step by={-1} onGo={go} />}
+        {!isGone && photos[k + 1] && <Step by={1} onGo={go} />}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
@@ -264,6 +246,23 @@ function Control({
         className,
       )}
     />
+  );
+}
+
+/** To the photo before or after, on a computer: a finger swipes. */
+function Step({ by, onGo }: { by: -1 | 1; onGo: (by: number) => void }) {
+  const Icon = by < 0 ? ChevronLeft : ChevronRight;
+  return (
+    <Control
+      label={by < 0 ? "Previous photo" : "Next photo"}
+      onClick={() => onGo(by)}
+      className={cn(
+        "absolute top-1/2 hidden -translate-y-1/2 bg-black/50 lg:flex",
+        by < 0 ? "left-2" : "right-2",
+      )}
+    >
+      <Icon aria-hidden className="size-6" />
+    </Control>
   );
 }
 
@@ -343,46 +342,44 @@ function Full({
   );
 }
 
-/** A finger going down takes the photo with it, and far enough closes it. */
-function useSwipeDown(
-  el: RefObject<HTMLElement | null>,
-  enabled: boolean,
-  close: () => void,
-) {
+/** A finger going down takes what this is on with it, and far enough closes it. */
+function useSwipeDown(enabled: boolean, close: () => void) {
   const from = useRef<{ x: number; y: number } | null>(null);
   const down = useRef(0);
-  const move = (px: number) => {
+  type Touch = TouchEvent<HTMLElement>;
+  const move = ({ currentTarget }: Touch, px: number) => {
     down.current = px;
-    if (el.current) el.current.style.translate = px ? `0 ${px}px` : "";
+    currentTarget.style.translate = px ? `0 ${px}px` : "";
   };
   return {
-    onTouchStart({ touches }: TouchEvent) {
-      const [one] = touches;
+    onTouchStart({ touches }: Touch) {
+      const one = touches[0]!;
       from.current =
-        enabled && touches.length === 1 && one
+        enabled && touches.length === 1
           ? { x: one.clientX, y: one.clientY }
           : null;
     },
-    onTouchMove({ touches }: TouchEvent) {
+    onTouchMove(e: Touch) {
       if (!from.current) return;
+      const { touches } = e;
       if (touches.length > 1) {
         from.current = null;
-        return move(0);
+        return move(e, 0);
       }
       const x = Math.abs(touches[0]!.clientX - from.current.x);
       const y = touches[0]!.clientY - from.current.y;
       // Going sideways is for the next photo.
       if (!down.current && (x > y || y < 8)) return;
-      move(Math.max(0, y));
+      move(e, Math.max(0, y));
     },
-    onTouchEnd() {
+    onTouchEnd(e: Touch) {
       from.current = null;
       if (down.current > CLOSES_PX) close();
-      else move(0);
+      else move(e, 0);
     },
-    onTouchCancel() {
+    onTouchCancel(e: Touch) {
       from.current = null;
-      move(0);
+      move(e, 0);
     },
   };
 }
