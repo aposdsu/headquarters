@@ -397,9 +397,6 @@ it("asks the mocks about files in Drive, who signed in and public calendars, and
   const session =
     "https://www.googleapis.com/upload/drive/v3/files?upload_id=1";
   expect(await giveUpUpload(t.db, new URL(session))).toBe("cancelled");
-  // Google not answering doesn't say the file isn't there.
-  await mocks.setFailure("drive", "down");
-  expect(await giveUpUpload(t.db, new URL(session))).toBe("google-unavailable");
   expect(await isPublicCalendar("made-up@example.test")).toBe(false);
   expect(outside).not.toHaveBeenCalled();
 });

@@ -390,14 +390,17 @@ async function endSession(session: URL): Promise<string | null> {
     // Asks how far it got, sending nothing.
     const asked = await send("PUT", { "Content-Range": "bytes */*" });
     // Google's own trouble doesn't say whether the file is there.
-    if (asked.status >= 500) throw new Error("Google didn't answer.");
-    return asked.ok ? Finished.parse(await asked.json()).id : null;
+    if (asked.status >= 500) return "unknown";
+    return asked.ok ? Finished.parse(await asked.json()) : null;
   };
   const before = await finished();
-  if (before) return before;
+  if (before && before !== "unknown") return before.id;
   await send("DELETE");
-  // The last of it can arrive just before the upload is given up.
-  return finished();
+  // The last of it can arrive just before the upload is given up, and trouble
+  // on Google's side is often over by the second question.
+  const after = await finished();
+  if (after === "unknown") throw new Error("Google didn't answer.");
+  return after?.id ?? null;
 }
 
 /**
