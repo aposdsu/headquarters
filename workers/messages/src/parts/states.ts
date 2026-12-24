@@ -3,9 +3,9 @@ import type {
   CallBody,
   ChatPerson,
   ChatState,
-  Line,
   MemberState,
   ServiceSettings,
+  ShownLine,
 } from "../../../../lib/messages/contract.ts";
 import { outSince } from "../../../../lib/messages/may.ts";
 import { isErased } from "../erased.ts";
@@ -193,7 +193,11 @@ function savePeople(
 }
 
 /** Saves a line unless its key is there, and passes it on. */
-function saveLine(chapter: Chapter, chatId: string, line: Line): void {
+export function saveLine(
+  chapter: Chapter,
+  chatId: string,
+  line: ShownLine,
+): void {
   const { sql } = chapter;
   const [saved] = sql.exec<{ n: number }>(
     `INSERT INTO messages (chat_id, n, id, kind, sent_at, line)

@@ -28,7 +28,7 @@ import type { MessageView } from "@/lib/messages/shapes";
 import { cn, within15s } from "@/lib/utils";
 import { ROOM_NOW } from "@/lib/waiting-words";
 import { cancelSignUp, signUp } from "../../events/actions";
-import { Bubble } from "../message";
+import { Bubble, WENT_TO } from "../message";
 import { refusalSays } from "./refusal";
 import { eventCards, type Known } from "./store";
 
@@ -69,7 +69,8 @@ export function EventInChat({
     <div
       ref={place}
       className={cn(
-        "flex max-w-full flex-col",
+        "flex max-w-full flex-col rounded-2xl",
+        known?.event && WENT_TO,
         mine ? "items-end" : "items-start",
       )}
     >

@@ -1,4 +1,4 @@
-import type { ChatItem, MessageView } from "@/lib/messages/shapes";
+import type { ChatItem, ChatView, MessageView } from "@/lib/messages/shapes";
 import { asSent, type Unsent } from "./model";
 import { sameDay } from "./words";
 
@@ -37,6 +37,15 @@ export type Row =
       first: boolean;
       last: boolean;
     };
+
+/**
+ * The number up to which a chat needs no more marking as read: what was marked
+ * already, or all of it when nothing there is new.
+ */
+export const readUpTo = (chat: ChatView | undefined, marked: number): number =>
+  !chat || chat.you.unread > 0 || chat.you.markedUnread
+    ? marked
+    : Math.max(marked, chat.last?.n ?? 0);
 
 export function rowsOf(
   items: readonly ChatItem[],

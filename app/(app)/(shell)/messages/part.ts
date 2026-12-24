@@ -127,6 +127,10 @@ export type ScreenPart = {
   says?: (message: MessageView) => string | null;
   /** On the bubble's lower edge or under it: reactions, "Edited". */
   UnderMessage?: ComponentType<InMessage>;
+  /** What a finger swiping a message to the right does; null when it does nothing. */
+  swipeRight?: (
+    at: InMessage & Tools,
+  ) => Pick<Choice, "icon" | "choose"> | null;
   /** Two quick taps on a message, or two clicks. */
   onDoubleTap?: (at: InMessage & Tools) => void;
   /** Over a message's options: the reactions. */

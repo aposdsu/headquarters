@@ -37,7 +37,7 @@ const optionsOf = (parts: readonly ScreenPart[], at: At, tools: Tools) =>
   );
 
 /** A finger held this long opens the options, unless it moves this far. */
-const HOLD_MS = 450;
+export const HOLD_MS = 450;
 const STILL_PX = 10;
 /** Two taps this close together are one double tap. */
 const DOUBLE_MS = 300;

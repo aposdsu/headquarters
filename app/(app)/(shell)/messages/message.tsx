@@ -9,11 +9,12 @@ import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { useHidden } from "./blocking/use-blocked";
 import { PersonPhoto } from "./chat-photo";
-import { useMessages, useParts } from "./context";
+import { useMessages, useParts, useTools } from "./context";
 import { useMessageOptions } from "./message-options";
 import { inOrder } from "./part";
 import type { Row, Said } from "./rows";
 import { TextButton } from "./states";
+import { useSwipeRight } from "./use-swipe-right";
 import {
   clockTime,
   folded,
@@ -26,6 +27,10 @@ import {
 
 // One message: its bubble, what it holds, and what's under it.
 
+/** What's drawn of a message the chat was asked to go to. */
+export const WENT_TO =
+  "outline-offset-2 outline-accent-emphasis group-data-went-to/message:outline-2";
+
 export function Message({
   chat,
   names,
@@ -33,6 +38,7 @@ export function Message({
   tapped,
   onTap,
   times,
+  wentTo,
 }: {
   chat: ChatView;
   /** Everyone in the chat by name, to tell two with one first name apart. */
@@ -43,9 +49,12 @@ export function Message({
   onTap: (id: string) => void;
   /** The chat is being swiped to show every message's time. */
   times: boolean;
+  /** The chat was asked to go to this one, so it's outlined. */
+  wentTo: boolean;
 }) {
   const { me, timeZone, nameOf } = useMessages();
   const parts = useParts();
+  const tools = useTools();
   const { message, unsent } = said;
   const mine = said.from === me;
   const group = chat.kind !== "direct";
@@ -57,6 +66,11 @@ export function Message({
   const shown = message && !view.gone && !view.hidden ? view : null;
   const at = shown && { chat, message: shown, mine };
   const gone = message?.gone && !message.hidden ? message : null;
+  const row = useRef<HTMLDivElement>(null);
+  const swipe =
+    at &&
+    parts.map((part) => part.swipeRight?.({ ...at, ...tools })).find((s) => s);
+  const swiping = useSwipeRight(row, swipe?.choose ?? null);
   const body = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const options = useMessageOptions(
@@ -71,17 +85,30 @@ export function Message({
   return (
     <>
       <div
+        ref={row}
         data-row={said.id}
+        data-went-to={wentTo ? "" : undefined}
+        // Takes the focus once it's gone to. Its bubble's outline shows where.
+        tabIndex={wentTo ? -1 : undefined}
         data-at={said.at}
         {...options.row}
         className={cn(
           "group/message relative px-3",
+          wentTo && "outline-none!",
           first ? "mt-3" : "mt-0.5",
           // Holding a message is for its options, not for choosing its words.
           options.has &&
             "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
         )}
       >
+        {swipe && swiping && (
+          <span
+            aria-hidden
+            className="absolute top-1/2 left-2.5 -mt-[1.0625rem] flex size-8.5 -translate-x-(--swiped) [scale:calc(0.6+0.4*var(--swiped-part))] items-center justify-center rounded-full bg-control-hover opacity-(--swiped-part) group-data-swiped-far/message:bg-accent-emphasis group-data-swiped-far/message:text-white"
+          >
+            <swipe.icon className="size-4.5" />
+          </span>
+        )}
         <div
           className={cn("flex items-end gap-2", mine && "flex-row-reverse")}
           style={{ transform: "translateX(calc(var(--aside, 0px) * -1))" }}
@@ -265,6 +292,7 @@ function Content({
       <p
         className={cn(
           "rounded-[1.1875rem] border border-dashed border-border-field px-3 py-2 text-fg-muted",
+          WENT_TO,
           TYPE.body,
         )}
       >
@@ -293,8 +321,13 @@ function Content({
       {draw("above")}
       {draw("instead")}
       {words &&
-        (isOnlyEmoji(text) ? (
-          <p className="px-1 py-0.5 text-[2.5rem] leading-[1.1]">
+        (isOnlyEmoji(text) && !view.replyTo ? (
+          <p
+            className={cn(
+              "rounded-[1.1875rem] px-1 py-0.5 text-[2.5rem] leading-[1.1]",
+              WENT_TO,
+            )}
+          >
             {text.trim()}
           </p>
         ) : (
@@ -329,10 +362,9 @@ export function Bubble({
     <div
       className={cn(
         "max-w-full rounded-[1.1875rem] px-[0.8125rem] py-2 text-base leading-[1.35] wrap-anywhere whitespace-pre-wrap",
+        WENT_TO,
         // The inner corners of a run are nearly square.
-        mine
-          ? "bg-accent-emphasis text-white outline-offset-2"
-          : "bg-control-hover",
+        mine ? "bg-accent-emphasis text-white" : "bg-control-hover",
         mine
           ? [!first && "rounded-tr-md", !last && "rounded-br-md"]
           : [!first && "rounded-tl-md", !last && "rounded-bl-md"],
