@@ -350,15 +350,19 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
   function onChanged(event: EventOf<"changed">) {
     const { chatId, messages, chat, people } = event;
     const room = state.rooms[chatId];
+    const changed = new Map(messages.map((m) => [m.id, m]));
     if (room && (messages.length > 0 || people)) {
-      const changed = new Map(messages.map((m) => [m.id, m]));
       setRoom(chatId, {
         items: room.items.map((item) => changed.get(item.id) ?? item),
         ...(people && { people }),
       });
     }
-    if (!chat) return;
     const before = state.chats[chatId];
+    if (!chat) {
+      const last = before?.last && changed.get(before.last.id);
+      if (before && last) setChat({ ...before, last });
+      return;
+    }
     const isNew = !before;
     setChat(chat);
     // Only the service knows whether one this tab hasn't met was counted.
@@ -396,14 +400,15 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     }
   }
 
-  function onSent({ requestId, chatId, messageId, n, at }: EventOf<"sent">) {
+  function onSent(event: EventOf<"sent">) {
+    const { requestId, chatId, messageId, n, at, message } = event;
     sends.delete(requestId);
     const one = state.unsent.find((unsent) => unsent.id === messageId);
     if (!one) return;
     // The tab that sent it gets only this answer, so it draws the message from
-    // what it sent.
+    // what it sent, unless it's there already and has changed since.
     const { items } = state.rooms[chatId] ?? NOWHERE;
-    onMessage(asSent(one, me, items, { n, at }));
+    onMessage(message ?? asSent(one, me, items, { n, at }));
     // Writing in the chat on screen reads it. Any other keeps what's new.
     const chat = state.chats[chatId];
     if (!chat || opened?.chatId !== chatId) return;

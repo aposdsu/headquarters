@@ -28,9 +28,11 @@ export type Moment =
   | "chat-failed"
   | "cannot-open"
   | "no-answer"
+  | "change-failed"
   | LimitMoment
   | "older-failed"
-  | "older-slow";
+  | "older-slow"
+  | "report-fails";
 
 export type Staged = Connection & {
   /** Lets go of everything that was waiting for an answer. */
@@ -104,6 +106,10 @@ export function stage(
         return type === "open" ? "not-found" : null;
       case "no-answer":
         return type === "send" ? "hold" : null;
+      case "change-failed":
+        return type === "react" || type === "edit" || type === "delete"
+          ? "refuse"
+          : null;
       case "older-failed":
         return type === "older" ? "refuse" : null;
       case "older-slow":

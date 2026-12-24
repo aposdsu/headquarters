@@ -48,6 +48,16 @@ export function mayRead(
   );
 }
 
+/**
+ * When someone with these periods last went out of a chat, or null while
+ * they're in it. They see each message as it was worded then.
+ */
+export function outSince(periods: ChatPerson["periods"]): number | null {
+  const ends = periods.map(({ until }) => until ?? Infinity);
+  const last = Math.max(0, ...ends);
+  return last === Infinity ? null : last;
+}
+
 /** Whether this person may do this thing in this chat now. */
 export function may(person: MayPerson, chat: MayChat, thing: Thing): boolean {
   if (!person.inChat || !person.maySend) return false;

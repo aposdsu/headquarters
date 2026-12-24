@@ -9,6 +9,7 @@ import {
   notificationChoices,
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
+import { handlesReports } from "../messages/reports.ts";
 import { can, editsACalendar, type Access } from "../permissions/check.ts";
 import {
   CHANNELS,
@@ -106,6 +107,7 @@ export async function shownKinds(
     blogOn,
     duesOn,
     startsTerms,
+    messagesOn,
   ] = await Promise.all([
     isOn(db, "events", access),
     isOn(db, "minutes", access),
@@ -116,6 +118,7 @@ export async function shownKinds(
     isOn(db, "blog", access),
     isOn(db, "dues", access),
     isOn(db, "start-a-term", null),
+    isOn(db, "messages", access),
   ]);
   const featureOn = {
     events: eventsOn,
@@ -127,6 +130,7 @@ export async function shownKinds(
     dues: duesOn,
     // Nothing is sent while it's on for some people only.
     "start-a-term": startsTerms,
+    messages: messagesOn,
   };
   const runs = eventsOn ? await organisesOrChairs(db, access) : null;
   const linkedMinutes =
@@ -136,6 +140,7 @@ export async function shownKinds(
   return SETTING_KINDS.filter((k) => {
     if (k.feature && !featureOn[k.feature]) return false;
     if (k.id === "event-to-approve" && !approving) return false;
+    if (k.boardOnly && !handlesReports(access)) return false;
     if (!k.permission || can(access, k.permission)) return true;
     // Also whoever hears that minutes they linked stopped opening.
     if (k.id === "file-broken") return linkedMinutes;

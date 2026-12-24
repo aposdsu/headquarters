@@ -4,7 +4,7 @@ import type {
   ChatView,
   period,
 } from "../../../lib/messages/contract.ts";
-import { mayRead } from "../../../lib/messages/may.ts";
+import { mayRead, outSince } from "../../../lib/messages/may.ts";
 
 /** A person's place in a chat, now or in the past. */
 export type Seat = Pick<ChatPerson, "inChat" | "isAdmin" | "lets">;
@@ -35,6 +35,8 @@ export interface Visible {
   kept: Kept | null;
   /** When they last came in. */
   since: number;
+  /** When they went, or null while they're in it. No later edit is for them. */
+  outSince: number | null;
   /** The number of the last message their tab said they'd read. */
   readTo: number;
   /** Whose messages are kept out of their sight, and count for nothing. */
@@ -93,6 +95,7 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     leftHow: row.left_how as Visible["leftHow"],
     kept: row.kept === null ? null : (JSON.parse(row.kept) as Kept),
     since: Math.max(0, ...periods.map(({ from }) => from)),
+    outSince: outSince(periods),
     readTo: row.read_n,
     blocked: new Set(
       row.blocked === null ? [] : (JSON.parse(row.blocked) as string[]),

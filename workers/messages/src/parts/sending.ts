@@ -14,11 +14,16 @@ import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
 import { showChat, unseenChat } from "../unseen.ts";
-import { itemsFor, unreadIn, type MessageRow } from "../view.ts";
+import {
+  itemsFor,
+  MESSAGE_COLUMNS,
+  unreadIn,
+  type MessageRow,
+} from "../view.ts";
 import type { Visible } from "../visible.ts";
 
 /** What `may` needs to know, from HQ's last states. */
-function asked(
+export function asked(
   sql: SqlStorage,
   { memberId, chatId, seat }: Visible,
 ): { person: MayPerson; chat: MayChat } {
@@ -50,6 +55,23 @@ function asked(
   };
 }
 
+/** Their message as it is now, if it has changed since it was sent. */
+function changedSince(
+  chapter: Chapter,
+  place: Visible,
+  messageId: string,
+): MessageView | undefined {
+  const [row] = chapter.sql.exec<MessageRow>(
+    `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? AND ${place.where}`,
+    messageId,
+    ...place.values(),
+  );
+  const [now] = row ? itemsFor(chapter, place, [row]) : [];
+  if (now?.kind !== "message") return undefined;
+  const same = !now.gone && now.editedAt === null && !now.reactions.length;
+  return same ? undefined : now;
+}
+
 function send(
   chapter: Chapter,
   {
@@ -65,16 +87,22 @@ function send(
 ): MessagesEvent {
   const { sql } = chapter;
   const { requestId, chatId, messageId, text } = message;
-  const sent = (n: number, at: number): MessagesEvent => ({
+  const sent = (
+    n: number,
+    at: number,
+    changed?: MessageView,
+  ): MessagesEvent => ({
     type: "sent",
     requestId,
     chatId,
     messageId,
     n,
     at,
+    ...(changed && { message: changed }),
   });
 
   // Sent again because its answer never arrived: the same answer, saved once.
+  // The tab that sent it still has the first words, so it's given any newer ones.
   const [before] = sql.exec<{
     chat_id: string;
     sender_id: string | null;
@@ -87,7 +115,11 @@ function send(
   if (before) {
     if (before.chat_id !== chatId || before.sender_id !== memberId)
       throw new Refused("bad-request");
-    return sent(before.n, before.sent_at);
+    return sent(
+      before.n,
+      before.sent_at,
+      changedSince(chapter, place, messageId),
+    );
   }
 
   const { person, chat } = asked(sql, place);

@@ -667,6 +667,7 @@ const SETTINGS: Record<
       ["event-to-close", true, false, ["event-to-close"]],
       ["form-to-approve", true, false, ["form-to-approve"]],
       ["event-suggested", true, false, ["event-suggested"]],
+      ["message-reported", true, true, ["message-reported"]],
       ["paid-more-than-owed", true, true, ["paid-more-than-owed"]],
     ] as [string, boolean, boolean, string[]][]
   ).map(([id, push, email, kinds]) => [id, { push, email, kinds }]),

@@ -14,6 +14,7 @@ import {
 } from "./actions";
 import { answered, changed, notSaved, wordsOf } from "./answers";
 import { chapterChats } from "./chapter/hq";
+import { readReported, sendReport } from "./report-actions";
 import type { MessagesService } from "./service";
 
 // Messages for real: HQ's actions and routes, and the live connection.
@@ -83,6 +84,11 @@ export function liveService(
         );
       }
       return { ok: true, chatId: data.id, existing: data.existing };
+    },
+    report: async (report) => (await answered(sendReport(report)))?.ok ?? false,
+    async reported() {
+      const result = await answered(readReported());
+      return result?.ok ? result.data : [];
     },
 
     block: (memberId) => changed(blockMember({ memberId })),

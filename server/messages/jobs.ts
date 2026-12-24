@@ -20,6 +20,7 @@ import {
   accessPayload,
   chatPayload,
   memberPayload,
+  reportGonePayload,
   resendPayload,
   TRY_MS,
 } from "./queue.ts";
@@ -146,6 +147,14 @@ export async function closeConnections(
 export const accessJob: Handler = ({ payload, step }) => {
   const { memberIds, endedAt } = accessPayload.parse(payload);
   return closeConnections(memberIds, endedAt, { step });
+};
+
+export const reportGoneJob: Handler = async ({ payload }) => {
+  const { reportId } = reportGonePayload.parse(payload);
+  await callMessages(serviceNow(), "delete-report", {
+    about: reportId,
+    body: null,
+  });
 };
 
 export const resendJob: Handler = async ({ payload, step, db }) => {

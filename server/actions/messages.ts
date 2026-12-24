@@ -3,7 +3,7 @@ import { z } from "zod";
 import { LIMITS } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chats } from "../db/schema.ts";
+import { chats, messageSendingOff } from "../db/schema.ts";
 import { holdMembership } from "../members/lock.ts";
 import { loadNamesOrFormer } from "../members/name.ts";
 import { whoMayUse } from "../messages/access.ts";
@@ -81,6 +81,16 @@ const start = defineAction({
     }
     await everyoneCanGetMessages(tx, actor.memberId, others, kind);
     if (theirs) return answer(theirs, true);
+    const [off] = await tx
+      .select({ at: messageSendingOff.turnedOffAt })
+      .from(messageSendingOff)
+      .where(eq(messageSendingOff.memberId, actor.memberId));
+    if (off) {
+      throw refuse(
+        "sending-off",
+        "Sending messages is turned off for you. Talk to the executive board if you have questions.",
+      );
+    }
 
     if (kind === "group") {
       refuseFullGroup(people.length, await groupLimit(tx));

@@ -31,6 +31,7 @@ export const MESSAGES_ACCESS = "messages-access";
 export const MESSAGES_SETTINGS = "messages-settings";
 export const MESSAGES_RESEND = "messages-resend";
 export const MESSAGES_FOLLOW = "messages-follow";
+export const MESSAGES_REPORT_GONE = "messages-report-gone";
 export const MESSAGES_ACCOUNT_DELETED = "messages-account-deleted";
 export const MESSAGES_CHAT_DELETED = "messages-chat-deleted";
 export const MESSAGES_CHECK = "messages-check";
@@ -42,6 +43,8 @@ export const accessPayload = memberPayload.extend({
   endedAt: z.number().int(),
 });
 
+export const reportGonePayload = z.object({ reportId: id });
+
 export const resendPayload = memberPayload.extend({ every: z.boolean() });
 /** What Messages was before: "unset" when nobody had ever set its switch. */
 const was = z.enum(["on", "off", "unset"]);
@@ -51,7 +54,8 @@ type Queued = {
   key?: string;
   /**
    * Queued although Messages is off for everyone: for people who had it, whose
-   * access has to end, and for a deleted member.
+   * access has to end, for a deleted member, and for what was kept for a
+   * report that's gone.
    */
   whileOff?: boolean;
 };
@@ -279,6 +283,15 @@ export const queueFollow = (
     kind: MESSAGES_FOLLOW,
     payload: { was } satisfies z.input<typeof followPayload>,
   });
+
+/** Has the service delete what it kept for a report HQ no longer has. */
+export const queueReportGone = (tx: Database, reportId: string) =>
+  queue(
+    tx,
+    MESSAGES_REPORT_GONE,
+    { reportId } satisfies z.input<typeof reportGonePayload>,
+    { key: reportId, whileOff: true },
+  );
 
 /** Only the live app says its name and address, so a preview's copy sends no push. */
 export async function queueSettings(tx: Database) {

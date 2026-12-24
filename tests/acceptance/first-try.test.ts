@@ -550,6 +550,7 @@ const NOT_NEW_FROM_THE_ID = [
  * off this list when it gets a case.
  */
 const DOESNT_SAY_YET = [
+  "messages.report", // a changed reason or note is dropped, and the report there is stays
   "chapter-chats.create", // a changed name or audience is dropped, and the first chat stands
   "messages.start-chat", // a changed group name is dropped, and the first chat opens
 ];

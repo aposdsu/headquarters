@@ -125,6 +125,44 @@ describe("Someone who's out of a chat", () => {
     return { service, tab, before, without, told };
   }
 
+  it("loads the reactions there were when they went", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const open = async () =>
+      (
+        await tab.ask({ type: "open", chatId: CHATS.formal }, "chat")
+      ).items.findLast((item) => item.kind === "message")!;
+    const { id: messageId } = await open();
+    const react = (memberId: string, emoji: string) =>
+      service.change(memberId, {
+        type: "react",
+        chatId: CHATS.formal,
+        messageId,
+        emoji,
+      });
+    react(hannah, "😂");
+    await settle();
+    const before = service.held.chat(CHATS.formal)!;
+    await put(service, CHATS.formal, {
+      ...before,
+      version: 2,
+      people: before.people.map((p) =>
+        p.memberId === maya
+          ? {
+              ...p,
+              inChat: false,
+              leftHow: "removed",
+              periods: [{ from: p.periods[0].from, until: Date.now() }],
+            }
+          : p,
+      ),
+    });
+    react(noah, "🎉");
+    expect(await open()).toMatchObject({
+      reactions: [{ emoji: "😂", memberIds: [hannah] }],
+    });
+  });
+
   it("is told they're out, then nothing about later changes", async () => {
     const { tab, told } = await changedWithoutMaya();
     const last = tab.events[told - 1];
@@ -272,6 +310,25 @@ describe("A message someone sends", () => {
   });
 });
 
+describe("A message sent twice", () => {
+  it("gets the same answer, with the message as it is now once it has changed", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const message = say(CHATS.jordan, "Meet at five");
+    const { requestId: _first, ...first } = await tab.ask(message, "sent");
+    const { requestId: _again, ...again } = await tab.ask(message, "sent");
+    expect(again).toEqual(first);
+
+    const { chatId, messageId } = message;
+    const text = "Meet at six";
+    service.change(maya, { type: "edit", chatId, messageId, text });
+    expect(await tab.ask(message, "sent")).toMatchObject({
+      ...first,
+      message: { id: messageId, text, reactions: [] },
+    });
+  });
+});
+
 describe("How far someone has read when they send a message", () => {
   const unreadIn = async (
     tab: Awaited<ReturnType<typeof tabOf>>,
@@ -329,6 +386,100 @@ describe("How far someone has read when they send a message", () => {
     await settle();
     expect(tab.events.at(-1)?.type).toBe("sent");
     expect(await unreadIn(tab, CHATS.jordan)).toBe(2);
+  });
+});
+
+describe("Changing a message", () => {
+  const newest = async (
+    tab: Awaited<ReturnType<typeof tabOf>>,
+    chatId: string,
+  ) =>
+    (await tab.ask({ type: "open", chatId }, "chat")).items.findLast(
+      (item) => item.kind === "message",
+    )!;
+
+  it("keeps one reaction from each person, the most used first", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const { id: messageId } = await newest(tab, CHATS.formal);
+    const react = (memberId: string, emoji: string | null) =>
+      service.change(memberId, {
+        type: "react",
+        chatId: CHATS.formal,
+        messageId,
+        emoji,
+      });
+    expect(react(hannah, "😂")).toBeNull();
+    expect(react(noah, "🎉")).toBeNull();
+    expect(react(MEMBERS.priya, "🎉")).toBeNull();
+    expect(await newest(tab, CHATS.formal)).toMatchObject({
+      reactions: [
+        { emoji: "🎉", memberIds: [noah, MEMBERS.priya] },
+        { emoji: "😂", memberIds: [hannah] },
+      ],
+    });
+    react(noah, "😂");
+    react(MEMBERS.priya, null);
+    expect(await newest(tab, CHATS.formal)).toMatchObject({
+      reactions: [{ emoji: "😂", memberIds: [hannah, noah] }],
+    });
+    expect(react(jordan, "🎉")).toBe("not-found");
+  });
+
+  it("edits your own words for 5 minutes, and says so only when they changed", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const mine = say(CHATS.jordan, "See you their");
+    await tab.ask(mine, "sent");
+    const edit = (memberId: string, text: string) =>
+      service.change(memberId, {
+        type: "edit",
+        chatId: CHATS.jordan,
+        messageId: mine.messageId,
+        text,
+      });
+    expect(edit(maya, "See you their")).toBeNull();
+    expect(await newest(tab, CHATS.jordan)).toMatchObject({ editedAt: null });
+    expect(edit(jordan, "Not mine to change")).toBe("not-allowed");
+    expect(edit(maya, " ")).toBe("empty");
+    const editedAt = Date.now();
+    expect(edit(maya, "See you there")).toBeNull();
+    expect(await newest(tab, CHATS.jordan)).toMatchObject({
+      text: "See you there",
+      editedAt,
+    });
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+    expect(edit(maya, "Too late")).toBe("edit-too-late");
+    // Sent again, because the answer to it was lost.
+    expect(edit(maya, "See you there")).toBeNull();
+  });
+
+  it("deletes your own for everyone, off the list and out of what's unread", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const { id: messageId } = await newest(tab, CHATS.jordan);
+    const remove = (memberId: string) =>
+      service.change(memberId, {
+        type: "delete",
+        chatId: CHATS.jordan,
+        messageId,
+      });
+    expect(remove(maya)).toBe("not-allowed");
+    expect(remove(jordan)).toBeNull();
+    expect(remove(jordan)).toBeNull();
+    await settle();
+    expect(tab.events.findLast((e) => e.type === "changed")).toMatchObject({
+      messages: [{ id: messageId, text: "", gone: "deleted" }],
+      chat: { you: { unread: 0 }, last: { id: messageId, text: "" } },
+    });
+    expect(
+      service.change(maya, {
+        type: "react",
+        chatId: CHATS.jordan,
+        messageId,
+        emoji: "🎉",
+      }),
+    ).toBe("gone");
   });
 });
 
@@ -394,5 +545,92 @@ describe("A connection that's lost", () => {
     service.behave({ pausedUntil: null });
     await settle();
     expect(tab.events.filter((e) => e.type === "sent")).toHaveLength(1);
+  });
+});
+
+describe("HQ's calls about reports", () => {
+  async function call(
+    service: StandIn,
+    name: "report" | "remove-reported",
+    body: CallBody<"report"> | CallBody<"remove-reported">,
+  ) {
+    const request = {
+      method: "POST",
+      path: callPath(name, CHATS.jordan),
+      body: JSON.stringify(body),
+    };
+    const response = await service.fetch(
+      `https://messages.test${request.path}`,
+      {
+        ...request,
+        headers: await signCall(STAND_IN_SECRETS, request, Date.now()),
+      },
+    );
+    return response.json();
+  }
+  /** Jordan writes 12 messages, a second apart; answers their ids. */
+  async function twelve(service: StandIn) {
+    const tab = await tabOf(service, jordan);
+    const ids: string[] = [];
+    for (let i = 1; i <= 12; i++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      const said = say(CHATS.jordan, `Number ${i}`);
+      ids.push(said.messageId);
+      await tab.ask(said, "sent");
+    }
+    return ids;
+  }
+
+  it("copies the message and the 10 before it, oldest first", async () => {
+    const service = createStandIn();
+    const ids = await twelve(service);
+    const answer = await call(service, "report", {
+      reportId: crypto.randomUUID(),
+      messageId: ids[11]!,
+      reporterId: maya,
+    });
+    expect(answer.found).toBe(true);
+    expect(answer.messages.map((m: { id: string }) => m.id)).toEqual(
+      ids.slice(1),
+    );
+  });
+
+  it("finds nothing for someone who was never in the chat", async () => {
+    const service = createStandIn();
+    const [messageId] = await twelve(service);
+    expect(
+      await call(service, "report", {
+        reportId: crypto.randomUUID(),
+        messageId: messageId!,
+        reporterId: ryan,
+      }),
+    ).toEqual({ found: false, messages: [] });
+  });
+
+  it("removes a message once, and keeps its words for a report", async () => {
+    const service = createStandIn();
+    const ids = await twelve(service);
+    const messageId = ids[11]!;
+    const tab = await tabOf(service, maya);
+    expect(await call(service, "remove-reported", { messageId })).toEqual({
+      removed: true,
+    });
+    await settle();
+    const changed = tab.events.findLast((e) => e.type === "changed");
+    expect(changed?.messages).toMatchObject([
+      { id: messageId, text: "", gone: "removed" },
+    ]);
+    expect(await call(service, "remove-reported", { messageId })).toEqual({
+      removed: false,
+    });
+    const report = await call(service, "report", {
+      reportId: crypto.randomUUID(),
+      messageId,
+      reporterId: maya,
+    });
+    expect(report.messages.at(-1)).toMatchObject({
+      text: "Number 12",
+      gone: "removed",
+    });
   });
 });

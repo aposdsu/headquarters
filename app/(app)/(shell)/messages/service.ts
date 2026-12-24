@@ -1,5 +1,6 @@
 import type { Gone } from "@/lib/messages/client";
 import type { Connection } from "@/lib/messages/contract";
+import type { Reason } from "@/lib/messages/report-reasons";
 import type { Typed } from "@/lib/messages/drafts";
 import type { ChapterChats } from "./chapter/hq";
 
@@ -20,6 +21,16 @@ export type Started =
   | { ok: true; chatId: string; existing: boolean }
   /** `words` say why, when it's something the member can act on. */
   | { ok: false; words: string | null };
+
+export type ReportInput = {
+  /** Made once for each dialog, so sending it twice makes one report. */
+  id: string;
+  chatId: string;
+  /** Null for a report about the group itself. */
+  messageId: string | null;
+  reason: Reason;
+  note: string;
+};
 
 /** What a change to a group answers. `words` say why not, when it's something the member can act on. */
 export type Changed =
@@ -45,6 +56,10 @@ export type MessagesService = {
   people: () => Promise<Person[]>;
   /** Starts a chat with these people, or answers with the one they have. */
   startChat: (memberIds: string[], name?: string) => Promise<Started>;
+  /** Reports a message or a group to the executive board and admins. Answers whether it was sent. */
+  report: (report: ReportInput) => Promise<boolean>;
+  /** The ids of the messages they reported before. */
+  reported: () => Promise<string[]>;
 
   /** Doing either twice changes nothing. The other person isn't told. */
   block: (memberId: string) => Promise<Changed>;

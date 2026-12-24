@@ -47,6 +47,7 @@ import {
   startClock,
   tick,
 } from "./helpers.ts";
+import { by, done, editTo, reactWith, shownIn } from "./changing.ts";
 
 beforeEach(begin);
 afterEach(end);
@@ -521,12 +522,27 @@ describe("Every table", () => {
 
     const pats = await connect(pat);
     const anas = await connect(ana);
-    await say(pats, group, "Vanishing words in the group");
+    const patsInGroup = await say(pats, group, "Vanishing words in the group");
     await say(pats, direct, "Vanishing words to Ana");
     await say(pats, left, "Vanishing words before leaving");
     await say(anas, direct, "Ana stays with Pat");
-    await say(anas, doomed, "Doomed words from Ana");
-    await say(pats, doomed, "Doomed words from Pat");
+    const anasDoomed = await say(anas, doomed, "Doomed words from Ana");
+    const patsDoomed = await say(pats, doomed, "Doomed words from Pat");
+    const anasInGroup = await say(anas, group, "Ana's first wording");
+
+    // Edits and reactions to erase with their writer, with the message they're
+    // on and with their chat, beside some of Ana's that stay.
+    await done(
+      pats,
+      editTo(group, patsInGroup.id, "Vanishing words, edited in the group"),
+    );
+    await done(anas, editTo(group, anasInGroup.id, "Ana's second wording"));
+    await done(pats, reactWith(group, anasInGroup.id, "👍"));
+    await done(anas, reactWith(group, anasInGroup.id, "👍"));
+    await done(anas, reactWith(group, patsInGroup.id, "😂"));
+    await done(anas, editTo(doomed, anasDoomed.id, "Doomed words, edited"));
+    await done(anas, reactWith(doomed, patsDoomed.id, "😮"));
+    await done(pats, reactWith(doomed, anasDoomed.id, "😢"));
 
     tick();
     const line: Line = {
@@ -577,6 +593,21 @@ describe("Every table", () => {
     expect(held).not.toContain("Vanishing words");
     expect(held).not.toContain("Doomed");
     expect(await savedWith("Ana stays with Pat")).toBe(1);
+
+    // Nothing hanging on a message that went is left behind.
+    const tables = await everything();
+    const changes = JSON.stringify([tables.earlier_wording, tables.reactions]);
+    for (const message of [patsInGroup, patsDoomed, anasDoomed]) {
+      expect(changes, message.text).not.toContain(message.id);
+    }
+    // Ana's own earlier wording and reaction stay.
+    expect(JSON.stringify(tables.earlier_wording)).toContain(anasInGroup.text);
+    expect(
+      await shownIn(await connect(ana), group, anasInGroup.id),
+    ).toMatchObject({
+      text: "Ana's second wording",
+      reactions: [by("👍", ana)],
+    });
   });
 });
 

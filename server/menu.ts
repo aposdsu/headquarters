@@ -38,7 +38,8 @@ export type MenuIcon =
   | "shield"
   | "toggle-right"
   | "settings"
-  | "message-square";
+  | "message-square"
+  | "flag";
 
 export type MenuItem = {
   label: string;
@@ -114,6 +115,8 @@ type Entry = MenuItem & {
   /** Also shown to a calendar's editors, who make events on it. */
   orEditor?: true;
   adminOnly?: boolean;
+  /** Shown to admins and the executive board: who they are, not a permission. */
+  boardOnly?: true;
   /** Shown to an admin the system admin gave "see the System page". */
   systemPage?: true;
   /** Shown to an admin the system admin gave "Change feature switches". */
@@ -177,6 +180,8 @@ export type MenuAccess = {
   isAdmin: boolean;
   can: (permission: Permission) => boolean;
   isOn: (feature: Feature) => boolean;
+  /** They hold a position on the executive board. */
+  onExecutiveBoard?: boolean;
   /** An admin the system admin gave "see the System page". */
   canSeeSystemPage?: boolean;
   /** An admin the system admin gave "Change feature switches". */
@@ -208,6 +213,7 @@ export function buildMenu(
           (!e.feature || access.isOn(e.feature)) &&
           (!e.unless || !access.isOn(e.unless)) &&
           (!e.adminOnly || access.isAdmin) &&
+          (!e.boardOnly || access.isAdmin || access.onExecutiveBoard) &&
           (!e.systemPage || access.canSeeSystemPage) &&
           (!e.switches || access.canChangeSwitches) &&
           (!e.anyOf ||

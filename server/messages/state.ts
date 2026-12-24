@@ -10,6 +10,7 @@ import {
   chatMembers,
   chats,
   members,
+  messageSendingOff,
   notificationChoices,
   pushSubscriptions,
 } from "../db/schema.ts";
@@ -181,11 +182,15 @@ export async function loadMemberState(
         eq(notificationChoices.channel, "push"),
       ),
     );
+  const [off] = await db
+    .select({ at: messageSendingOff.turnedOffAt })
+    .from(messageSendingOff)
+    .where(eq(messageSendingOff.memberId, memberId));
   return {
     version,
     name: named ? name : "",
     mayUse,
-    maySend: true,
+    maySend: !off,
     showSeen,
     showOnline,
     blocked: await blockedBy(db, memberId),
