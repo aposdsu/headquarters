@@ -67,13 +67,31 @@ export function sorted(
 }
 
 /** One that's ready to go, with everything the service is told of it. */
-export type Made = {
-  about: Pick<FileView, "kind" | "name" | "size" | "width" | "height"> & {
-    type: PhotoType | DocumentType;
+type MadePhoto = {
+  about: {
+    kind: "photo";
+    name: string;
+    type: PhotoType;
+    size: number;
+    width: number;
+    height: number;
   };
   full: Blob;
-  small: (Drawn & { type: PhotoType }) | null;
+  small: Drawn & { type: PhotoType };
 };
+type MadeFile = {
+  about: {
+    kind: "file";
+    name: string;
+    type: DocumentType;
+    size: number;
+    width: null;
+    height: null;
+  };
+  full: Blob;
+  small: null;
+};
+export type Made = MadePhoto | MadeFile;
 
 const isPhotoType = (type: string): type is PhotoType =>
   (PHOTO_TYPES as readonly string[]).includes(type);
@@ -92,7 +110,7 @@ const cut = (name: string) => name.slice(-200);
  * A photo drawn again in two sizes. Never the file itself, however small: that
  * may say where it was taken. Null when this browser can't open it.
  */
-async function makePhoto(file: File): Promise<Made | null> {
+async function makePhoto(file: File): Promise<MadePhoto | null> {
   const drawn = await drawCopies(file, [FULL, SMALL]).catch(() => null);
   if (!drawn) return null;
   const [full, small] = drawn as [Drawn, Drawn];

@@ -42,7 +42,7 @@ export function useGroupPhoto(chatId: string) {
     choose: () =>
       pick(
         PHOTOS,
-        async ([file]) => {
+        async ([file]: File[]) => {
           if (!file) return;
           const made = await make({ kind: "photo", file });
           if ("says" in made) return setProblem(made.says);

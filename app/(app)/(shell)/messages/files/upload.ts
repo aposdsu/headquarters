@@ -56,18 +56,16 @@ export async function askForPlaces(
     type: "attach",
     chatId,
     files: files.map(({ id, made: { about, small }, insteadOf }) => {
-      const { name, size } = about;
-      const same = { id, name, size, ...(insteadOf && { insteadOf }) };
-      return about.kind === "photo"
-        ? {
-            ...same,
-            kind: "photo",
-            type: about.type,
-            width: about.width!,
-            height: about.height!,
-            small: { type: small!.type, size: small!.blob.size },
-          }
-        : { ...same, kind: "file", type: about.type };
+      const again = insteadOf && { insteadOf };
+      if (about.kind === "photo")
+        return {
+          id,
+          ...about,
+          small: { type: small!.type, size: small!.blob.size },
+          ...again,
+        };
+      const { kind, name, type, size } = about;
+      return { id, kind, name, type, size, ...again };
     }),
     ...(chatPhoto && { chatPhoto }),
   });
