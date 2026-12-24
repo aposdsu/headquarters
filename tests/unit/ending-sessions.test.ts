@@ -42,6 +42,10 @@ it("sessions are ended in one function only", () => {
     found.filter((f) => !f.startsWith(`${HOME}: `)),
     `End sessions with endSessions in ${HOME}, not here`,
   ).toEqual([
+    // A sign-in refused because the password was reset meanwhile ends the
+    // session it just started, before the browser has it. The reset itself
+    // ended the others, with everything that stops with them.
+    "server/forced-reset.ts: delete(sessions)",
     // Asking for a code after Google sign-in ends the session Google just
     // started before the browser has it, so nothing was opened with it.
     "server/two-step-auth.ts: deleteSession",
