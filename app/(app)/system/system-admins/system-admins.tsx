@@ -9,6 +9,7 @@ import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
+import type { ActionResult } from "@/server/actions/define";
 import type { SystemAdminRow } from "@/server/system-admins";
 import { ConfirmDialog } from "../../(shell)/blog/confirm-dialog";
 import { Box } from "../../(shell)/groups/parts";
@@ -52,7 +53,7 @@ export function SystemAdmins({
     if (!asking) return;
     setBusy(true);
     const input = { id: asking.admin.id };
-    const result = await within15s(
+    const result = await within15s<ActionResult<ShownLink | undefined>>(
       asking.what === "reset" ? reset(input) : remove(input),
     ).catch(() => null);
     setBusy(false);
