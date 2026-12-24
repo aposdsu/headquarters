@@ -293,7 +293,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | message-reports.saveRemoval | The executive board and admins, unless it's about them |
 | message-reports.saveReport | Whoever is or was in the chat, about someone else's message |
 | message-reports.turnOffSending | The executive board and admins, unless it's about them |
-| message-reports.turnOnSending | The executive board and admins, unless it's about them |
+| message-reports.turnOnSending | The executive board and admins, never for themselves |
 | messages.start | Everyone signed in |
 | notification-settings.setNotificationChoice | Everyone signed in |
 | notifications.actOnNotification | The member it was sent to |

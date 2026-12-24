@@ -14,6 +14,10 @@ const otherChapter = "40000000-0000-4000-8000-000000000004";
 const report = "40000000-0000-4000-8000-000000000005";
 const message = "1772474400000-00000";
 
+// Made up, and as long as the real ones have to be.
+const ours = "made-up-secret-".repeat(5);
+const another = "another-secret-".repeat(5);
+
 /** No pushes at all, signed with this secret as the messages service does. */
 async function signedPushes(secret: string) {
   const body = JSON.stringify({ pushes: [] });
@@ -297,9 +301,19 @@ export default {
     }),
     { stopsLater: true },
   ),
-  "message-reports.turnOnSending": handles((w) => ({
-    memberId: w.people.goer,
-  })),
+  "message-reports.turnOnSending": {
+    who: "the executive board and admins, never for themselves",
+    input: (w) => ({ memberId: w.people.goer }),
+    allowed: ["onBoard", "admin"],
+    refused: [
+      "plain",
+      "chair",
+      "goer",
+      "only:manage-chapter-chats",
+      { as: "onBoard", input: (w) => ({ memberId: w.people.onBoard }) },
+      { as: "admin", input: (w) => ({ memberId: w.people.admin }) },
+    ],
+  },
 
   "GET /api/messages/events": {
     who: "everyone",
@@ -328,12 +342,12 @@ export default {
     // Nothing is sent: a call with no pushes in it is refused for that, once
     // its signature is right.
     saysYes: (answer) => (answer as Response).status === 400,
-    input: () => signedPushes("made-up secret for signing"),
+    input: () => signedPushes(ours),
     call: async (_w, _asker, input) => {
       const { POST } = await import("@/app/api/messages/push/route.ts");
       const before = { ...process.env };
       process.env.MESSAGES_URL = "http://localhost:8787";
-      process.env.MESSAGES_SECRET = "made-up secret for signing";
+      process.env.MESSAGES_SECRET = ours;
       try {
         return await POST((await input) as Request);
       } finally {
@@ -343,7 +357,7 @@ export default {
     allowed: ["signed-out"],
     refused: ["signed-out", "admin", "system-admin"].map((as) => ({
       as: as as "admin",
-      input: () => signedPushes("another secret"),
+      input: () => signedPushes(another),
     })),
   },
   "POST /api/messages/token": {
