@@ -162,7 +162,9 @@ test("Confirm the alert settings open with database hours on at 50% and 80% to t
     await expect(
       page
         .getByRole("main")
-        .getByText(switchOn("messages") ? "2 on; 3 off" : "1 on; 3 off")
+        .getByText(
+          switchOn("messages") ? "2 on; 3 off" : "Database hours on; 3 off",
+        )
         .first(),
     ).toBeVisible();
 
