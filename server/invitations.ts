@@ -299,22 +299,23 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
     .where(isNull(members.removedAt))
     .orderBy(desc(invitations.sentAt));
   return rows
-    .map((r) => ({
-      id: r.id,
-      memberId: r.memberId,
-      name: memberName(r),
-      email: r.email,
-      state: stateOf({ ...r, goingOut: goingOut.has(r.tokenHash) }),
-      notSentReason:
-        notSent(r) || r.notSentReason === "not-delivered"
-          ? r.notSentReason
-          : null,
-      createdAt: r.createdAt,
-      sentAt: r.sentAt,
-      expiresAt: r.expiresAt,
-      acceptedAt: r.acceptedAt,
-      bouncedAt: r.acceptedAt ? null : r.bouncedAt,
-    }))
+    .map((r) => {
+      const state = stateOf({ ...r, goingOut: goingOut.has(r.tokenHash) });
+      return {
+        id: r.id,
+        memberId: r.memberId,
+        name: memberName(r),
+        email: r.email,
+        state,
+        notSentReason:
+          notSent(r) || state === "not-sent" ? r.notSentReason : null,
+        createdAt: r.createdAt,
+        sentAt: r.sentAt,
+        expiresAt: r.expiresAt,
+        acceptedAt: r.acceptedAt,
+        bouncedAt: r.acceptedAt ? null : r.bouncedAt,
+      };
+    })
     .sort((a, b) => ORDER[a.state] - ORDER[b.state]);
 }
 
