@@ -19,6 +19,7 @@ import {
   type CSSProperties,
   type TouchEvent,
 } from "react";
+import { DialogError } from "@/components/ui/dialog-error";
 import { TYPE } from "@/components/ui/type";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { BIGGER, SMALLER, ZoomImage } from "@/components/ui/zoom-image";
@@ -161,61 +162,65 @@ function Photos({ chatId, photos, first, isAway, onShowInChat }: Opened) {
 
   return (
     <>
-      <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1.5 bg-linear-to-b from-black/65 to-transparent px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2">
-        <DialogPrimitive.Close asChild>
-          <Control label="Close">
-            <X aria-hidden className="size-5.5" />
-          </Control>
-        </DialogPrimitive.Close>
-        <div className="min-w-0 flex-1">
-          <DialogPrimitive.Title className="truncate text-base leading-5 font-semibold">
-            {nameOf(photo.from, chatId)}
-          </DialogPrimitive.Title>
-          <p aria-live="polite" className={cn("opacity-85", TYPE.small)}>
-            {photos.length > 1 && `${k + 1} of ${photos.length} · `}
-            {onShowInChat && `${dayName(photo.at, today, timeZone)} `}
-            {clockTime(photo.at, timeZone)}
-          </p>
-          {onShowInChat && !isGone && (
-            <button
-              type="button"
-              onClick={() => onShowInChat(photo.messageId)}
-              className={cn(
-                "min-h-11 underline underline-offset-3 focus-visible:outline-white",
-                TYPE.small,
-              )}
-            >
-              Show in chat
-            </button>
+      <div className="absolute inset-x-0 top-0 z-10">
+        <div className="flex items-center gap-1.5 bg-linear-to-b from-black/65 to-transparent px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2">
+          <DialogPrimitive.Close asChild>
+            <Control label="Close">
+              <X aria-hidden className="size-5.5" />
+            </Control>
+          </DialogPrimitive.Close>
+          <div className="min-w-0 flex-1">
+            <DialogPrimitive.Title className="truncate text-base leading-5 font-semibold">
+              {nameOf(photo.from, chatId)}
+            </DialogPrimitive.Title>
+            <p aria-live="polite" className={cn("opacity-85", TYPE.small)}>
+              {photos.length > 1 && `${k + 1} of ${photos.length} · `}
+              {onShowInChat && `${dayName(photo.at, today, timeZone)} `}
+              {clockTime(photo.at, timeZone)}
+            </p>
+            {onShowInChat && !isGone && (
+              <button
+                type="button"
+                onClick={() => onShowInChat(photo.messageId)}
+                className={cn(
+                  "min-h-11 underline underline-offset-3 focus-visible:outline-white",
+                  TYPE.small,
+                )}
+              >
+                Show in chat
+              </button>
+            )}
+          </div>
+          {!isGone && (
+            <>
+              <Control
+                label={big ? SMALLER : BIGGER}
+                onClick={() => setBig(!big)}
+              >
+                {big ? (
+                  <ZoomOut aria-hidden className="size-5.5" />
+                ) : (
+                  <ZoomIn aria-hidden className="size-5.5" />
+                )}
+              </Control>
+              <Control
+                label="Download"
+                aria-busy={saving}
+                onClick={() => {
+                  if (saving) return;
+                  setSaving(true);
+                  void saveToDevice(model, chatId, photo.file.id).finally(() =>
+                    setSaving(false),
+                  );
+                }}
+              >
+                <Download aria-hidden className="size-5.5" />
+              </Control>
+            </>
           )}
         </div>
-        {!isGone && (
-          <>
-            <Control
-              label={big ? SMALLER : BIGGER}
-              onClick={() => setBig(!big)}
-            >
-              {big ? (
-                <ZoomOut aria-hidden className="size-5.5" />
-              ) : (
-                <ZoomIn aria-hidden className="size-5.5" />
-              )}
-            </Control>
-            <Control
-              label="Download"
-              aria-busy={saving}
-              onClick={() => {
-                if (saving) return;
-                setSaving(true);
-                void saveToDevice(model, chatId, photo.file.id).finally(() =>
-                  setSaving(false),
-                );
-              }}
-            >
-              <Download aria-hidden className="size-5.5" />
-            </Control>
-          </>
-        )}
+        {/* On the page's own background, because its colors are made for it. */}
+        <DialogError className="mx-2 rounded-md bg-canvas text-fg-default" />
       </div>
       {isGone ? (
         <p

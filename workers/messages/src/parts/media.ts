@@ -182,10 +182,6 @@ export default {
     // Each index holds only the messages that have some, so any other costs no
     // row more to write.
     files: `ALTER TABLE messages ADD COLUMN holds INTEGER NOT NULL DEFAULT 0;
-    UPDATE messages SET
-      holds = (SELECT MAX(kind = 'photo') * ${HOLDS.photos} + MAX(kind = 'file') * ${HOLDS.files}
-        FROM files WHERE files.chat_id = messages.chat_id AND message_id = messages.id)
-      WHERE id IN (SELECT message_id FROM files WHERE kind <> 'link');
     CREATE INDEX messages_with_photos ON messages (chat_id, n)
       WHERE ${holding("photos")};
     CREATE INDEX messages_with_files ON messages (chat_id, n)

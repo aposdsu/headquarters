@@ -33,9 +33,10 @@ import { cannotWork } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
+import { messagesSpace } from "./messages/space.ts";
 import { messageUsage } from "./messages/usage.ts";
 import { loadPushStatus } from "./notifications/push-refusals.ts";
-import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
+import { getRecordedBytes, getUnrecordedFiles } from "./storage/check.ts";
 
 // What the System page shows, read when it opens and never in the background.
 
@@ -197,7 +198,11 @@ export function startSystemPage(deps: Deps) {
   );
 
   const storage = attempt(async () => {
-    const usedBytes = await getStorageUsed(db);
+    // The count for messages is kept with the chapter's settings. Without it the
+    // meter still shows the rest.
+    const inMessages = await attempt(() => messagesSpace(db));
+    const usedBytes =
+      (await getRecordedBytes(db)) + (inMessages?.usedBytes ?? 0);
     return {
       read: true as const,
       usedBytes,
