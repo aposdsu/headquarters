@@ -11,7 +11,10 @@ import {
   sessions,
   signInMethods,
 } from "@/server/db/schema.ts";
-import { RESET_EMAIL_KIND } from "@/server/email/password-reset.ts";
+import {
+  RESET_EMAIL_KIND,
+  sendPasswordResetEmail,
+} from "@/server/email/password-reset.ts";
 import { TWO_STEP_CODE_KIND } from "@/server/email/two-step-code.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { totpCode } from "@/server/totp.ts";
@@ -412,7 +415,12 @@ describeOnPostgres("A forced password reset and signing in", () => {
       .select()
       .from(outbox)
       .where(eq(outbox.kind, RESET_EMAIL_KIND));
-    const link = new URL((sent!.payload as { url: string }).url);
+    let url = "";
+    // An officer's link is made as its email goes.
+    await sendPasswordResetEmail(async ({ emails }) => {
+      url = /https?:\S+/.exec(emails[0]!.text)![0];
+    })({ db: t.db, payload: sent!.payload, step: (_, fn) => fn() });
+    const link = new URL(url);
     const set = await post("/reset-password", {
       token: link.pathname.split("/").pop(),
       newPassword: NEW_PASSWORD,
