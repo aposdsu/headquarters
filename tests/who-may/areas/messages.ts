@@ -18,20 +18,55 @@ const message = "1772474400000-00000";
 const ours = "made-up-secret-".repeat(5);
 const another = "another-secret-".repeat(5);
 
-/** No pushes at all, signed with this secret as the messages service does. */
-async function signedPushes(secret: string) {
-  const body = JSON.stringify({ pushes: [] });
+/** A call signed with this secret as the messages service signs its own. */
+async function signedCall(
+  name: "push" | "removed",
+  sent: object,
+  secret: string,
+) {
+  const body = JSON.stringify(sent);
+  const path = callPath(name);
   const headers = await signCall(
     { current: secret, next: undefined },
-    { method: "POST", path: callPath("push"), body },
+    { method: "POST", path, body },
     now().getTime(),
   );
-  return new Request("http://localhost:3000/api/messages/push", {
+  return new Request(`http://localhost:3000${path}`, {
     method: "POST",
     headers,
     body,
   });
 }
+
+/**
+ * One that only the messages service may call. These tests have no service, so
+ * its settings are there for each call. What's sent is refused for what's in
+ * it, once its signature is right.
+ */
+const byService = (
+  name: "push" | "removed",
+  sent: object,
+  route: (request: Request) => Promise<Response>,
+): Line => ({
+  who: "the messages service, by its signature; no sign-in",
+  saysYes: (answer) => (answer as Response).status === 400,
+  input: () => signedCall(name, sent, ours),
+  call: async (_w, _asker, input) => {
+    const before = { ...process.env };
+    process.env.MESSAGES_URL = "http://localhost:8787";
+    process.env.MESSAGES_SECRET = ours;
+    try {
+      return await route((await input) as Request);
+    } finally {
+      process.env = before;
+    }
+  },
+  allowed: ["signed-out"],
+  refused: ["signed-out", "admin", "system-admin"].map((as) => ({
+    as: as as "admin",
+    input: () => signedCall(name, sent, another),
+  })),
+});
 
 /** The secret the messages service has with HQ in the calls below. */
 const secret = "made-up secret for the restore's calls";
@@ -273,6 +308,17 @@ export default {
     groupIds: [w.otherGroup],
     positionIds: [],
   })),
+  "chapter-chats.setChapterChatPermission": runsChapterChat(() => ({
+    permission: "write",
+    allows: "admins",
+    accountTypeIds: [],
+    groupIds: [],
+    positionIds: [],
+  })),
+  "chapter-chats.setChapterChatAdmin": runsChapterChat((w) => ({
+    memberId: w.people.goer,
+    isAdmin: true,
+  })),
   "chapter-chats.setChapterChatEarlier": runsChapterChat(() => ({ on: true })),
   "chapter-chats.deleteChapterChat": runsChapterChat(() => ({})),
   "chapter-chats.readChatSettings": runsChapterChat(() => ({})),
@@ -382,31 +428,18 @@ export default {
     ],
   },
   "GET /api/messages/people": { who: "everyone", allowed: ["plain"] },
-  // Signed with a secret only HQ and the messages service have. These tests have
-  // no service, so its settings are there for each call.
-  "POST /api/messages/push": {
-    who: "the messages service, by its signature; no sign-in",
-    // Nothing is sent: a call with no pushes in it is refused for that, once
-    // its signature is right.
-    saysYes: (answer) => (answer as Response).status === 400,
-    input: () => signedPushes(ours),
-    call: async (_w, _asker, input) => {
+  "POST /api/messages/push": byService(
+    "push",
+    { pushes: [] },
+    async (request) => {
       const { POST } = await import("@/app/api/messages/push/route.ts");
-      const before = { ...process.env };
-      process.env.MESSAGES_URL = "http://localhost:8787";
-      process.env.MESSAGES_SECRET = ours;
-      try {
-        return await POST((await input) as Request);
-      } finally {
-        process.env = before;
-      }
+      return POST(request);
     },
-    allowed: ["signed-out"],
-    refused: ["signed-out", "admin", "system-admin"].map((as) => ({
-      as: as as "admin",
-      input: () => signedPushes(another),
-    })),
-  },
+  ),
+  "POST /api/messages/removed": byService("removed", {}, async (request) => {
+    const { POST } = await import("@/app/api/messages/removed/route.ts");
+    return POST(request);
+  }),
   "GET /api/messages/restored/[id]": byRestore(
     "restorable",
     async (request) => {

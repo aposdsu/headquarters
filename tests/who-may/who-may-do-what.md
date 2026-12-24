@@ -69,6 +69,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
 | POST /api/messages/push | The messages service, by its signature; no sign-in |
+| POST /api/messages/removed | The messages service, by its signature; no sign-in |
 | POST /api/messages/restored | The workflow that restores a chat, by its signature; no sign-in |
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
@@ -143,8 +144,10 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | chapter-chats.readChatSettings | The chat's admins, and Manage chapter chats |
 | chapter-chats.readWhatChatIsFor | Whoever is in the chat, and Manage chapter chats |
 | chapter-chats.saveChapterChatDetails | The people in the chat its own setting lets, its admins at first |
+| chapter-chats.setChapterChatAdmin | The chat's admins, and Manage chapter chats |
 | chapter-chats.setChapterChatEarlier | The chat's admins, and Manage chapter chats |
 | chapter-chats.setChapterChatPeople | The chat's admins, and Manage chapter chats |
+| chapter-chats.setChapterChatPermission | The chat's admins, and Manage chapter chats |
 | chapter-chats.undoDeleteChapterChat | Whoever deleted the chat, for 10 minutes |
 | chapter-settings.changeChapterSettings | Change chapter settings, with Manage HQ's Google connection too for its accounts' addresses |
 | chapter-settings.describeTimeZoneChange | Change chapter settings |
