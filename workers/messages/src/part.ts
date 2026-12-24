@@ -8,6 +8,7 @@ import type {
   MessageView,
   Refusal,
 } from "../../../lib/messages/contract.ts";
+import type { FileGrant } from "../../../lib/messages/sign.ts";
 import type { Attached, Connections } from "./connections.ts";
 import type { StepsOf } from "./steps.ts";
 import type { Visible } from "./visible.ts";
@@ -56,6 +57,10 @@ export interface Chapter {
   end(memberId: string, endedAt: number): void;
   /** Notes something for a part's `due` to do at a time. */
   later(at: number, kind: string, what: string): void;
+  /** Where photos and files are. Only what's `due` changes it: nothing else can wait. */
+  readonly bucket: R2Bucket;
+  /** Signs an address that shows a file or takes one in. */
+  signFile(grant: FileGrant): string;
   /** Makes one of the signed calls HQ answers. Throws when it isn't answered well. */
   askHq<N extends CallName>(name: N, body: CallBody<N>): Promise<CallAnswer<N>>;
   /** Sends to one connection. */

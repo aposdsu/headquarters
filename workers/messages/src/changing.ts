@@ -4,6 +4,7 @@ import type {
   MessageView,
 } from "../../../lib/messages/contract.ts";
 import { readOnce, Refused, type Chapter, type Once } from "./part.ts";
+import { filesLeave } from "./storage.ts";
 import {
   chatFor,
   goneOf,
@@ -20,7 +21,7 @@ import { visible, type Visible } from "./visible.ts";
 export const isGone = (row: MessageRow) => goneOf(row) !== null;
 
 /** A deleted or removed message is kept out of sight this long, in case someone reports it. */
-const KEPT_MS = 14 * 24 * 60 * 60_000;
+export const KEPT_MS = 14 * 24 * 60 * 60_000;
 
 /** Whether its words are past keeping, even if nothing has erased them yet. */
 export function wordsErased(row: MessageRow, now: number): boolean {
@@ -88,6 +89,7 @@ export function hideMessage(
     row.n,
   );
   unpin(chapter.sql, chatId, row.id);
+  filesLeave(chapter, chatId, row.id);
   chapter.sql.exec(
     `INSERT INTO gone_messages (chat_id, message_id, at, removed)
      VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,

@@ -1,7 +1,8 @@
-import type {
-  Command,
-  CommandType,
-  Refusal,
+import {
+  LIMITS,
+  type Command,
+  type CommandType,
+  type Refusal,
 } from "../../../lib/messages/contract.ts";
 import { nextReset } from "../../../lib/messages/reset.ts";
 import type { Connections } from "./connections.ts";
@@ -14,7 +15,7 @@ const DAY = 24 * 60 * MINUTE;
 /** Things sent over one connection in a minute, whatever they are. */
 export const MOST_A_MINUTE = 120;
 
-type Kind = "messages" | "changes" | "searches" | "links" | "looks";
+type Kind = "messages" | "changes" | "searches" | "links" | "looks" | "files";
 const MOST: Record<Kind, { minute: number; day: number; why: Refusal }> = {
   messages: { minute: 30, day: 500, why: "day-limit" },
   changes: { minute: 30, day: 500, why: "day-limit" },
@@ -22,6 +23,11 @@ const MOST: Record<Kind, { minute: number; day: number; why: Refusal }> = {
   links: { minute: Infinity, day: 100, why: "links-day-limit" },
   // They write nothing, but each reads up to about 250 rows.
   looks: { minute: Infinity, day: 2_000, why: "too-fast" },
+  files: {
+    minute: Infinity,
+    day: LIMITS.filesADay,
+    why: "files-day-limit",
+  },
 };
 /** Rows that a member's searches may read in a day. One of a big chat reads 20,000. */
 const SEARCHED_ROWS = 300_000;
@@ -45,8 +51,8 @@ const COUNTED: Record<CommandType, Kind | null> = {
   mark: "changes",
   search: "searches",
   "read-link": "links",
-  // Files have a limit of their own, by how many and how big they are.
-  attach: null,
+  // The files in it have a limit of their own as well.
+  attach: "changes",
   list: "looks",
   open: "looks",
   voters: "looks",
@@ -100,6 +106,7 @@ const nothing = (day: number): Counts => ({
   searches: none(),
   links: none(),
   looks: none(),
+  files: none(),
 });
 
 /** The same counts on a later day: a minute goes on over midnight. */
@@ -137,7 +144,12 @@ export class Limits {
   }
 
   /** Refuses a command from someone, or in a chat, that's at a limit. */
-  check(memberId: string, command: Command): void {
+  check(memberId: string, command: Command, files = 0): void {
+    if (
+      files > 0 &&
+      this.countsOf(memberId).files.today + files > MOST.files.day
+    )
+      throw new Refused(MOST.files.why, nextReset(Date.now()));
     const kind = COUNTED[command.type];
     if (!kind || command.type === "visible") return;
     const now = Date.now();
@@ -181,7 +193,13 @@ export class Limits {
   }
 
   /** Counts a command that was done, and the rows it wrote. */
-  count(connection: WebSocket, command: Command, rows: number): void {
+  count(
+    connection: WebSocket,
+    command: Command,
+    rows: number,
+    /** How many files it asked a place for. */
+    files = 0,
+  ): void {
     if (rows > 0 && "chatId" in command)
       this.countRows(connection, command.chatId, rows);
     const kind = COUNTED[command.type];
@@ -207,6 +225,9 @@ export class Limits {
           inMinute: sameMinute ? tally.inMinute + 1 : 1,
         }),
       },
+      ...(files > 0 && {
+        files: { ...counts.files, today: counts.files.today + files },
+      }),
     };
     if (next.all - next.saved >= SAVE_EVERY) this.save(memberId, next);
     this.members.set(memberId, next);
