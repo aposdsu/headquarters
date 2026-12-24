@@ -1,9 +1,14 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { pinClock, unpinClock } from "@/server/clock.ts";
-import { chapterSettings, outbox } from "@/server/db/schema.ts";
+import {
+  chapterSettings,
+  googleConnections,
+  outbox,
+} from "@/server/db/schema.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import { emailState, sendingState } from "@/server/email/state.ts";
+import { GoogleConnectionBroken } from "@/server/google/client.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { googleWarning } from "@/server/google/warning.ts";
@@ -84,6 +89,46 @@ const deliver = () =>
     "bounce-check": async () => {},
   });
 const warning = async () => googleWarning(await loadGoogleStatus(t.db, env));
+
+it.each([
+  ["never connected", async () => {}],
+  [
+    "disconnected by Google",
+    async () => {
+      await connect();
+      await t.db.update(googleConnections).set({ brokenAt: new Date() });
+    },
+  ],
+])(
+  "counts each person an email waits for, with an account %s",
+  async (_, before) => {
+    await setAddress();
+    await before();
+    const waits = { lastError: new GoogleConnectionBroken("sending").message };
+    const person = () => ({ invitationId: randomUUID(), token: "t" });
+    await t.db.insert(outbox).values([
+      ...[25, 25, 10].map((people, i) => ({
+        key: `invite-email-batch:${i}`,
+        kind: "invite-email-batch",
+        payload: { invitations: Array.from({ length: people }, person) },
+        // Four of the last batch had gone when it stopped.
+        doneSteps: i === 2 ? ["email:a", "email:b", "email:c", "email:d"] : [],
+        ...waits,
+      })),
+      {
+        key: "group-email:1",
+        kind: "group-email",
+        payload: { memberIds: ["a", "b", "c"] },
+        ...waits,
+      },
+      { key: "invite-email:1", kind: KIND, payload: person(), ...waits },
+      // Not held back, so not waiting for the account.
+      { key: "invite-email:2", kind: KIND, payload: person() },
+    ]);
+    expect((await loadGoogleStatus(t.db, env)).sending.waiting).toBe(60);
+    expect((await warning())!.text).toContain("60 emails are waiting.");
+  },
+);
 
 it.each([
   ["no account was ever connected", setAddress, connect],
