@@ -148,8 +148,7 @@ describe("where the mocks are on", () => {
   });
 
   it("Confirm that with the mocks on and their code left out of the build, neither an email nor a job reaches the real service", async () => {
-    const { mocks, send, network } = await world();
-    await mocks.gmail.connect();
+    const { send, network } = await world();
     vi.stubEnv("APP_STAND_IN", "");
 
     await expect(send(email("pat@example.test"))).rejects.toThrow();
@@ -224,7 +223,6 @@ it("Confirm the mocks answer with the example answers word for word", async () =
 describe("the mock Gmail", () => {
   it("Confirm an email HQ sends is in the mock inbox with its working link, and one to a malformed address is refused like Google does", async () => {
     const { mocks, send } = await world();
-    await mocks.gmail.connect();
     await send(email("pat@example.test"));
 
     const [sent, ...others] = await mocks.gmail.inbox();
@@ -250,7 +248,6 @@ describe("the mock Gmail", () => {
     "Confirm that with the mock Gmail answering %s, sending fails the way it does with Google and no email is kept",
     async (failure, error) => {
       const { mocks, send } = await world();
-      await mocks.gmail.connect();
       await mocks.setFailure("gmail", failure);
       await expect(send(email("pat@example.test"))).rejects.toBeInstanceOf(
         error,
@@ -261,7 +258,6 @@ describe("the mock Gmail", () => {
 
   it("Confirm a lost answer leaves HQ with an error though the email was kept", async () => {
     const { mocks, send } = await world();
-    await mocks.gmail.connect();
     await mocks.setFailure("gmail", "answer-lost");
     await expect(send(email("pat@example.test"))).rejects.toThrow();
     expect((await mocks.gmail.inbox()).length).toBeGreaterThan(0);
@@ -269,7 +265,6 @@ describe("the mock Gmail", () => {
 
   it("Confirm a bounce for no such address marks the member's email as bouncing, and a full mailbox doesn't", async () => {
     const { db, mocks, send, deps } = await world();
-    await mocks.gmail.connect();
     const added = await db
       .insert(members)
       .values(
@@ -382,7 +377,6 @@ describe("the mock QStash", () => {
 
 it("Confirm the mocks keep their inbox, messages and set failure when HQ starts again on the same database", async () => {
   const { mocks, start, send } = await world();
-  await mocks.gmail.connect();
   await send(email("pat@example.test"));
   await publish({ delaySeconds: 60 * 60 });
   await mocks.setFailure("gmail", "access-ended");

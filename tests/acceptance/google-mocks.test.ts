@@ -11,7 +11,6 @@ import { now, pinClock, unpinClock } from "../../server/clock.ts";
 import type { Database } from "../../server/db/index.ts";
 import {
   accounts,
-  chapterSettings,
   eventSignUps,
   events,
   featureSwitches,
@@ -22,10 +21,15 @@ import {
 import { sendEmails } from "../../server/email/send.ts";
 import { clearSwitchCache } from "../../server/features/check.ts";
 import {
-  consentUrl,
-  finishConnect,
+  GOOGLE_ACCOUNT_IDS,
   GOOGLE_ACCOUNTS,
-} from "../../server/google/connect.ts";
+  googleAccount,
+} from "../../server/google/accounts.ts";
+import {
+  approvalUrl,
+  finishApproval,
+  RETURN_ADDRESS,
+} from "../../server/google/approval.ts";
 import {
   ADDING_SCOPE,
   memberCopyHandlers,
@@ -36,7 +40,6 @@ import {
   loadOwnEvents,
 } from "../../server/google/member-calendar.ts";
 import { SIGN_IN_SCOPES } from "../../server/google/sign-in.ts";
-import { saveGoogleConnection } from "../../server/google/tokens.ts";
 import { googleConsentUrl } from "../../server/google/urls.ts";
 import { processOutbox } from "../../server/jobs/outbox.ts";
 import { createMocks, type Mocks } from "../../server/mocks/index.ts";
@@ -54,7 +57,6 @@ const SECRET = "made-up-better-auth-secret-for-tests";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 const API = "https://www.googleapis.com/calendar/v3";
-const HQ_RETURN = `${HQ}/api/google/callback`;
 const SIGN_IN_RETURN = `${HQ}/api/auth/callback/google`;
 const CALENDAR_RETURN = `${HQ}/api/auth/callback/google-calendar`;
 const COPY_SCOPES = [...CALENDAR_SCOPES, ADDING_SCOPE];
@@ -126,9 +128,9 @@ async function world() {
   /** What HQ sends the browser to Google with for one of its own accounts. */
   const hqAsks = (account: keyof typeof GOOGLE_ACCOUNTS, address: string) =>
     new URL(
-      consentUrl({
+      approvalUrl({
         state: "made-up-state",
-        redirectUri: HQ_RETURN,
+        clientId: client("internal").client_id,
         account,
         address,
       }),
@@ -273,6 +275,12 @@ async function world() {
   };
 }
 
+/** What a test here gave, without HQ's own accounts, which are there from the start. */
+const givenHere = async (mocks: Mocks) =>
+  (await mocks.googleSignIn.connected()).filter(
+    (c) => !/^hq-(sending|calendar|files)@/.test(c.email),
+  );
+
 const claimsOf = (idToken: string) =>
   JSON.parse(Buffer.from(idToken.split(".")[1]!, "base64url").toString());
 
@@ -343,7 +351,7 @@ describe("the mock Google sign-in", () => {
       error: "access_denied",
       state: "made-up-state",
     });
-    expect(await mocks.googleSignIn.connected()).toEqual([]);
+    expect(await givenHere(mocks)).toEqual([]);
   });
 
   it("Confirm a code works once, for a signed id token that says who signed in", async () => {
@@ -427,48 +435,86 @@ describe("the mock Google sign-in", () => {
     expect((await call(access_token, list)).status).toBe(200);
   });
 
-  it("Confirm HQ connects its own account through the consent page, and refuses a wrong account or an unticked box", async () => {
-    const { db, hqAsks, allow } = await world();
-    const address = "chapter@example.test";
-    const connect = async (email: string, unticked: string[] = []) =>
-      finishConnect(db, {
-        code: await allow(hqAsks("calendar", address), email, unticked),
-        redirectUri: HQ_RETURN,
-        account: "calendar",
+  /** What the command does with the code Google sends back. */
+  const approve = (
+    mocks: Mocks,
+    account: "sending" | "calendar",
+    address: string,
+    code: string,
+    clientSecret = process.env.GOOGLE_INTERNAL_CLIENT_SECRET!,
+  ) =>
+    finishApproval(
+      {
+        account,
         address,
-      });
+        code,
+        clientId: process.env.GOOGLE_INTERNAL_CLIENT_ID!,
+        clientSecret,
+      },
+      { fetch: mocks.fetch, env: process.env },
+    );
 
-    expect(await connect("someone@example.test")).toEqual({
-      kind: "wrong-account",
-      signedInAs: "someone@example.test",
-    });
+  it("Confirm approving one of HQ's accounts gives the value for its setting, and none for a wrong account, an unticked box or a refused client", async () => {
+    const { mocks, hqAsks, allow } = await world();
+    const address = "chapter@example.test";
+    const code = (email: string, unticked: string[] = []) =>
+      allow(hqAsks("calendar", address), email, unticked);
+    expect(hqAsks("calendar", address).get("redirect_uri")).toBe(
+      RETURN_ADDRESS,
+    );
+
+    expect(
+      await approve(
+        mocks,
+        "calendar",
+        address,
+        await code("someone@example.test"),
+      ),
+    ).toEqual({ kind: "wrong-account", signedInAs: "someone@example.test" });
     const unticked = GOOGLE_ACCOUNTS.calendar.scopes[1]!;
-    expect(await connect(address, [unticked])).toEqual({
-      kind: "missing-permission",
-      missing: [unticked],
-    });
-    expect(await connect(address)).toEqual({
-      kind: "connected",
-      email: address,
-      refreshToken: expect.any(String),
-      scopes: GOOGLE_ACCOUNTS.calendar.scopes,
+    expect(
+      await approve(
+        mocks,
+        "calendar",
+        address,
+        await code(address, [unticked]),
+      ),
+    ).toEqual({ kind: "missing-permission", missing: [unticked] });
+    expect(
+      await approve(
+        mocks,
+        "calendar",
+        address,
+        await code(address),
+        "not-the-secret",
+      ),
+    ).toEqual({ kind: "client-refused" });
+
+    const approved = await approve(
+      mocks,
+      "calendar",
+      address,
+      await code(address),
+    );
+    expect(approved).toEqual({
+      kind: "approved",
+      setting: "GOOGLE_CALENDAR_ACCOUNT",
+      value: expect.stringMatching(/^chapter@example\.test:.+/),
+      accessToken: expect.any(String),
     });
   });
 
-  it("Confirm a sending account connected through the consent page can send an email", async () => {
+  it("Confirm the approved value, put in the setting, sends an email", async () => {
     const { db, mocks, hqAsks, allow } = await world();
     const address = "chapter-mail@example.test";
-    await db
-      .insert(chapterSettings)
-      .values({ name: "sendingEmail", value: address });
-    const connected = await finishConnect(db, {
-      code: await allow(hqAsks("sending", address), address),
-      redirectUri: HQ_RETURN,
-      account: "sending",
+    const approved = await approve(
+      mocks,
+      "sending",
       address,
-    });
-    if (connected.kind !== "connected") throw new Error(connected.kind);
-    await saveGoogleConnection(db, { account: "sending", ...connected });
+      await allow(hqAsks("sending", address), address),
+    );
+    if (approved.kind !== "approved") throw new Error(approved.kind);
+    vi.stubEnv(approved.setting, approved.value);
 
     await sendEmails(
       {
@@ -491,6 +537,40 @@ describe("the mock Google sign-in", () => {
     ]);
   });
 
+  it("Confirm HQ's three accounts are set and work with nothing done first, and one the mock ends works again once put back", async () => {
+    const { mocks, refresh } = await world();
+    const listed = async () =>
+      (await mocks.ownAccounts.list())
+        .map((a) => `${a.account} ${a.email} ${a.works}`)
+        .sort();
+    const all = [
+      "calendar hq-calendar@example.test true",
+      "files hq-files@example.test true",
+      "sending hq-sending@example.test true",
+    ];
+    expect(await listed()).toEqual(all);
+    for (const account of GOOGLE_ACCOUNT_IDS) {
+      const set = googleAccount(account)!;
+      expect(
+        (await refresh("internal", set.refreshToken)).status,
+        account,
+      ).toBe(200);
+    }
+
+    await mocks.googleSignIn.endAccess("internal", "hq-files@example.test");
+    const files = googleAccount("files")!.refreshToken;
+    expect((await refresh("internal", files)).status).toBe(400);
+    expect(await listed()).toContain("files hq-files@example.test false");
+    expect(
+      (await refresh("internal", googleAccount("sending")!.refreshToken))
+        .status,
+    ).toBe(200);
+
+    await mocks.ownAccounts.putBack("files");
+    expect(await listed()).toEqual(all);
+    expect((await refresh("internal", files)).status).toBe(200);
+  });
+
   it("Confirm giving access back ends everything of that project for that person and nothing of the other, and a second time answers 400", async () => {
     const { mocks, memberAsks, hqAsks, tokensFor, post, refresh, call } =
       await world();
@@ -507,9 +587,7 @@ describe("the mock Google sign-in", () => {
     );
     const internal = await tokensFor("internal", hqAsks("files", email), email);
     const given = async () =>
-      (await mocks.googleSignIn.connected())
-        .map((c) => `${c.project} ${c.email}`)
-        .sort();
+      (await givenHere(mocks)).map((c) => `${c.project} ${c.email}`).sort();
     expect(await given()).toEqual([`internal ${email}`, `members ${email}`]);
 
     const revoke = () => post(REVOKE_URL, { token: calendar.refresh_token! });
@@ -546,7 +624,7 @@ describe("the mock Google sign-in", () => {
     expect(`${stopped.origin}${stopped.pathname}`).toBe(googleConsentUrl());
     expect(stopped.searchParams.get("stopped")).toBe("org_internal");
     expect(stopped.searchParams.has("code")).toBe(false);
-    expect(await mocks.googleSignIn.connected()).toEqual([]);
+    expect(await givenHere(mocks)).toEqual([]);
   });
 });
 
