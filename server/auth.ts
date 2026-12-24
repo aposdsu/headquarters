@@ -62,7 +62,11 @@ import {
 } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { forgetSignedOutDevice } from "./notifications/devices.ts";
-import { recordSignIn, refuseForcedReset } from "./forced-reset.ts";
+import {
+  recordSignIn,
+  refuseForcedReset,
+  rememberPassword,
+} from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
 import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
 import {
@@ -244,6 +248,7 @@ export function authOptions(db: Database) {
         await rememberWhatStarted(ctx);
         await systemAdminRules(db, ctx);
         await refuseForcedReset(db, ctx);
+        await rememberPassword(db, ctx);
         await twoStepRules(db, ctx);
         await forgetSignedOutDevice(db, ctx);
         await rememberWhoResets(ctx);

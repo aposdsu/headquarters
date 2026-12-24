@@ -49,7 +49,7 @@ const FROM_GOOGLE = "2fa-google-";
 const notFound = () => new APIError("NOT_FOUND");
 
 /** The account a sign-in waiting for its code belongs to, from its cookie. */
-async function waitingAccount(ctx: HookContext): Promise<string | null> {
+export async function waitingAccount(ctx: HookContext): Promise<string | null> {
   const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
   const identifier = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
   if (!identifier) return null;
