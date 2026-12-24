@@ -128,7 +128,7 @@ async function goingOut(names: string[]) {
   return { t, officer, type, people };
 }
 
-test("Confirm while some are going out, their count sits between No email and Waiting, and Not sent says None so far.", async ({
+test("Confirm while some are going out, their count sits between No email and Waiting, and an empty Not sent says when held ones go out, or None so far with none held", async ({
   context,
   page,
 }) => {
@@ -150,6 +150,16 @@ test("Confirm while some are going out, their count sits between No email and Wa
   expect(at("Going out")).toBe(at("No email") + 1);
   expect(at("Waiting")).toBe(at("Going out") + 1);
 
+  await showOnly(page, /^Going out \(2\)/);
+  await expect(invitationRows(page)).toHaveCount(2);
+  await showOnly(page, /^Not sent \(0\)/);
+  await expect(page.getByText(/^Invitations go out on /)).toBeVisible();
+  await expect(page.getByText("None so far.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Every invitation went out.")).toHaveCount(0);
+
+  // The held one is due now, so both are going out and none waits for a day.
+  await holdFor(people[1]!.memberId, 0);
+  await openInvitations(page);
   await showOnly(page, /^Going out \(2\)/);
   await expect(invitationRows(page)).toHaveCount(2);
   await showOnly(page, /^Not sent \(0\)/);
