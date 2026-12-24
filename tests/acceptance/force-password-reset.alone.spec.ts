@@ -1,7 +1,9 @@
 // Forcing a password reset while HQ can or can't send email: the notice in the
-// confirmation dialog, and the toast once it's done. It runs alone, since it
-// changes HQ's sending account, which every other spec shares. The rest of the
-// screens are in force-password-reset.spec.ts.
+// confirmation dialog, and the toast once it's done. Also what it says for a
+// member whose email bounces and who can change permissions, since that depends
+// on whether HQ can send. It runs alone, since it changes HQ's sending account,
+// which every other spec shares. The rest of the screens are in
+// force-password-reset.spec.ts.
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
@@ -9,9 +11,10 @@ import { test, expect } from "../support/test";
 import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
 import { members } from "../../server/db/schema.ts";
-import { connectSending, grantOnly } from "./invitations-helpers";
+import { connectSending, grantOnly, markBounced } from "./invitations-helpers";
 import { grantRoster, makeMember, tag } from "./roster-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
+import { whileChangingPermissions } from "./two-step-reset-helpers";
 
 needsDatabase();
 
@@ -80,7 +83,11 @@ async function people() {
   const officer = await makeMember({ lastName: `Sender${t}`, signIn: true });
   await grantOnly(officer.id, "force-a-password-reset");
   await grantRoster(officer.id);
-  const lastName = `Sendee${t}`;
+  return { officer, target: await withPassword(`Sendee${t}`) };
+}
+
+/** A member who signs in with an email and a password. */
+async function withPassword(lastName: string) {
   const email = `reset-${randomUUID().slice(0, 8)}@example.test`;
   const { id: accountId } = await createAccount(getDb(), {
     email,
@@ -91,7 +98,7 @@ async function people() {
     .insert(members)
     .values({ firstName: "Pat", lastName, email, accountId })
     .returning({ id: members.id });
-  return { officer, target: { id: m!.id, name: `Pat ${lastName}` } };
+  return { id: m!.id, name: `Pat ${lastName}`, email };
 }
 
 const STOPPED = "HQ can't send email right now.";
@@ -122,13 +129,59 @@ async function openDialogUntil(
   return dialog;
 }
 
+const ANYWAY =
+  "If someone else may be using the account, reset it anyway: it signs them out at once.";
+const ONLY_THEY =
+  "Only Pat can change the email, in Settings, so ask them to do that first.";
+
+/**
+ * Opens the reset dialog of a member whose email bounces and who can change
+ * permissions, so no officer can change that email, and checks what it says
+ * about it. `notice` is the two lines about HQ not sending, when it can't.
+ */
+async function checkBouncingPermissionChanger(
+  page: Page,
+  notice?: { first: string; second: string },
+) {
+  const member = await withPassword(`Keys${tag()}`);
+  await markBounced(member.id);
+  // Somebody who can change permissions, only while this looks at them.
+  await whileChangingPermissions([member.id], async () => {
+    const bounces = `Emails to ${member.email} bounce, so the link may not arrive, and Pat can't sign in without it.`;
+    // The last sentence is here only when the notice about HQ doesn't say it.
+    const second = notice ? ONLY_THEY : `${ONLY_THEY} ${ANYWAY}`;
+    const lines = notice
+      ? [bounces, second, notice.first, notice.second]
+      : [bounces, second];
+    const dialog = await openDialogUntil(page, member.id, async (d) => {
+      for (const line of lines) {
+        await expect(d.getByText(line, { exact: true })).toBeVisible({
+          timeout: 1_000,
+        });
+      }
+      if (!notice) {
+        await expect(d.getByText(STOPPED)).toHaveCount(0, { timeout: 1_000 });
+        await expect(d.getByText(PAUSED)).toHaveCount(0, { timeout: 1_000 });
+      }
+    });
+    await expect(dialog.getByText("Fix email")).toHaveCount(0);
+    await expect(dialog.getByText("Fix their email first")).toHaveCount(0);
+    await expect(
+      dialog.getByText("If someone else may be using the account"),
+    ).toHaveCount(1);
+    await expect(
+      dialog.getByRole("button", { name: "Reset password" }),
+    ).toBeEnabled();
+  });
+}
+
 async function reset(dialog: Locator) {
   const button = dialog.getByRole("button", { name: "Reset password" });
   await expect(button).toBeEnabled();
   await click(button);
 }
 
-test("Confirm while HQ can send email, the reset dialog says nothing about email, and the toast says the member was emailed a link", async ({
+test("Confirm while HQ can send email, the reset dialog says nothing about HQ's email and the toast says the member was emailed a link, and for a bouncing member who can change permissions it says only they can change the email, with no Fix email", async ({
   context,
   page,
 }) => {
@@ -145,6 +198,9 @@ test("Confirm while HQ can send email, the reset dialog says nothing about email
       exact: true,
     }),
   ).toBeVisible();
+
+  await test.step("a bouncing member who can change permissions", () =>
+    checkBouncingPermissionChanger(page));
 });
 
 const cannot = [
@@ -165,6 +221,8 @@ const cannot = [
     toast: (name: string) =>
       `Password reset. ${name} can't sign in until HQ can send email again.`,
     shotName: "force-reset-never-connected",
+    // One state is enough to show the two notices together.
+    withBouncing: true,
   },
   {
     when: "Google ended HQ's access to the sending account",
@@ -200,5 +258,10 @@ for (const state of cannot) {
       page.getByText(state.toast(target.name), { exact: true }),
     ).toBeVisible();
     await expect(dialog).toBeHidden();
+
+    if (state.withBouncing) {
+      await test.step("a bouncing member who can change permissions has both notices, with when to reset anyway said once", () =>
+        checkBouncingPermissionChanger(page, state));
+    }
   });
 }

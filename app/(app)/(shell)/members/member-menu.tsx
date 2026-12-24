@@ -285,28 +285,21 @@ export function MemberMenu({
                 </Flash>
               )}
               {signIn?.bounce && (
-                <Flash variant="attention">
-                  <span className="wrap-anywhere">
-                    Emails to {signIn.bounce.email} bounce, so the link may not
-                    arrive. Fix their email first.
-                  </span>
-                  {!signIn.admin && (
-                    <>
-                      {" "}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
+                <BounceFlash
+                  address={signIn.bounce.email}
+                  firstName={firstName}
+                  // While HQ can't send, the notice under it says this.
+                  anyway={!cantSend}
+                  onFix={
+                    signIn.admin
+                      ? undefined
+                      : () => {
                           setOpen(false);
                           setChanging(true);
-                        }}
-                        className={LINK}
-                      >
-                        Fix email
-                      </button>
-                    </>
-                  )}
-                </Flash>
+                        }
+                  }
+                  busy={busy}
+                />
               )}
               {cantSend && (
                 <CantSendFlash state={cantSend} firstName={firstName} />
@@ -319,6 +312,54 @@ export function MemberMenu({
   );
 }
 
+const ANYWAY =
+  "If someone else may be using the account, reset it anyway: it signs them out at once.";
+
+/** Their email bounces, so the link may not get there. */
+function BounceFlash({
+  address,
+  firstName,
+  anyway,
+  onFix,
+  busy,
+}: {
+  address: string;
+  firstName: string;
+  /** Whether to say when to reset it all the same. */
+  anyway: boolean;
+  /** Opens Change sign-in email. Left out when only they can change it. */
+  onFix?: () => void;
+  busy: boolean;
+}) {
+  const bounces = `Emails to ${address} bounce, so the link may not arrive`;
+  return (
+    <Flash variant="attention">
+      {onFix ? (
+        <p className="wrap-anywhere">
+          {`${bounces}. Fix their email first. `}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onFix}
+            className={LINK}
+          >
+            Fix email
+          </button>
+        </p>
+      ) : (
+        <>
+          <p className="wrap-anywhere">
+            {`${bounces}, and ${firstName} can't sign in without it.`}
+          </p>
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            {`Only ${firstName} can change the email, in Settings, so ask them to do that first.${anyway ? ` ${ANYWAY}` : ""}`}
+          </p>
+        </>
+      )}
+    </Flash>
+  );
+}
+
 /** The reset works at once, but its link may not get through. */
 function CantSendFlash({
   state,
@@ -327,8 +368,6 @@ function CantSendFlash({
   state: Exclude<EmailState, "works">;
   firstName: string;
 }) {
-  const anyway =
-    "If someone else may be using the account, reset it anyway: it signs them out at once.";
   return (
     <Flash variant="attention">
       <p>
@@ -338,8 +377,8 @@ function CantSendFlash({
       </p>
       <p className={cn("text-fg-muted", TYPE.small)}>
         {state === "stopped"
-          ? `${firstName} can't sign in until it's working again. If no link comes then, Forgot password sends one. ${anyway}`
-          : `The link may not get through, and ${firstName} can't sign in until one does. If none comes, Forgot password sends another. ${anyway}`}
+          ? `${firstName} can't sign in until it's working again. If no link comes then, Forgot password sends one. ${ANYWAY}`
+          : `The link may not get through, and ${firstName} can't sign in until one does. If none comes, Forgot password sends another. ${ANYWAY}`}
       </p>
     </Flash>
   );
