@@ -1,6 +1,6 @@
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { CLOSED } from "../../../../lib/messages/contract.ts";
+import { callPath, CLOSED } from "../../../../lib/messages/contract.ts";
 import { mayRead } from "../../../../lib/messages/may.ts";
 import { visible } from "../../src/visible.ts";
 import {
@@ -23,6 +23,7 @@ import {
   connect,
   person,
   putMember,
+  signed,
   uuid,
 } from "../acceptance/service.ts";
 
@@ -271,7 +272,7 @@ it("reads a few rows for each chat on a list, however long or large it is", asyn
   const one = await rowsRead(() => list(tab));
   expect(one, "for a chat of 151 people and 60 messages").toBeLessThan(30);
   const open = await rowsRead(() => openChat(tab, everyone));
-  expect(open, "to open it, everyone in it included").toBeLessThan(700);
+  expect(open, "to open it the first time").toBeLessThan(500);
 }, 60_000);
 
 /** Puts messages in a chat without sending each one. */
@@ -328,4 +329,81 @@ it("reads a few rows for someone just added, however long it went on before", as
   expect(Math.max(quiet, after)).toBeLessThan(60);
   const { chat, hidden } = await openChat(tab, chatId);
   expect([chat.you.unread, hidden]).toEqual([1, true]);
+});
+
+it("opens a chat of 500 in under 80 rows read, also after the object slept", async () => {
+  const many = Array.from({ length: 499 }, (_, i) => person(`Made Up ${i}`));
+  await putMember(ana);
+  const everyone = uuid();
+  await putChat(everyone, chatOf([ana, ...many].map((one) => seat(one))));
+  const tab = await connect(ana);
+  let last = "";
+  for (let i = 0; i < 60; i += 1) {
+    // Slowly enough for the limit on messages in a minute.
+    tick(3_000);
+    last = (await say(tab, everyone, `number ${i}`)).id;
+  }
+  // What's new to them is read as well, so all of it is old, as on a reconnect.
+  await read(tab, everyone, last);
+  // The first to open it saves who's in it.
+  expect((await openChat(tab, everyone)).people).toHaveLength(500);
+
+  expect(await rowsRead(() => openChat(tab, everyone))).toBeLessThan(80);
+  await evictDurableObject(chapter());
+  const { people } = await openChat(tab, everyone);
+  expect(people).toHaveLength(500);
+  expect(await rowsRead(() => openChat(tab, everyone))).toBeLessThan(80);
+}, 60_000);
+
+it("shows who's in a chat as it is now, whatever changed since someone last opened it", async () => {
+  const chatId = await newChat([ana, ben]);
+  const tab = await connect(ana);
+  let version = 1;
+  const people = async () =>
+    (await openChat(tab, chatId)).people
+      .map(({ name, isAdmin, gone }) => [name, isAdmin, gone])
+      .sort();
+  const [a, b] = [ana.name, ben.name];
+  const change = (...seats: ReturnType<typeof seat>[]) =>
+    putChat(chatId, chatOf(seats, { version: ++version }));
+  expect(await people()).toEqual([
+    [a, false, null],
+    [b, false, null],
+  ]);
+
+  await putMember({ ...ben, name: "Made Up Benedict" }, { version: 5 });
+  const renamed = "Made Up Benedict";
+  expect(await people()).toEqual([
+    [a, false, null],
+    [renamed, false, null],
+  ]);
+
+  await change(seat(ana), seat(ben, { isAdmin: true }), seat(cal));
+  expect(await people()).toEqual([
+    [a, false, null],
+    [renamed, true, null],
+    [cal.name, false, null],
+  ]);
+
+  await change(
+    seat(ana),
+    seat(ben, { isAdmin: true, gone: "left-chapter" }),
+    seat(cal, {
+      inChat: false,
+      leftHow: "left",
+      periods: [{ from: 1_000, until: Date.now() }],
+    }),
+  );
+  expect(await people()).toEqual([
+    [a, false, null],
+    [renamed, true, "left-chapter"],
+  ]);
+
+  const erased = await signed(
+    "DELETE",
+    callPath("delete-member", ben.memberId),
+    undefined,
+  );
+  expect(await erased.json()).toEqual({ done: true });
+  expect(await people()).toEqual([[a, false, null]]);
 });
