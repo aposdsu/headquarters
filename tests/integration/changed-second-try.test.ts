@@ -265,7 +265,7 @@ describe("cancelling an event", () => {
     expect((await cancel(input)).keptFirst).toBeUndefined();
     const changed = await cancel({ ...input, message: "The beach is closed." });
     expect(changed.keptFirst).toBe(true);
-    expect(changed.data).toMatchObject({ cancelled: 0, keptDates: 0 });
+    expect(changed.data).toMatchObject({ cancelled: 0, before: null });
     expect(await messages()).toEqual(["It's raining."]);
     expect(await audited("events.cancel")).toHaveLength(1);
   });
@@ -283,7 +283,10 @@ describe("cancelling an event", () => {
       message: "The beach is closed.",
     });
     expect(all.keptFirst).toBeUndefined();
-    expect(all.data).toMatchObject({ cancelled: dates - 1, keptDates: 1 });
+    expect(all.data).toMatchObject({
+      cancelled: dates - 1,
+      before: { isOwn: true, dates: 1, day: "Tue, Mar 2" },
+    });
     expect(await messages()).toEqual([
       "It's raining.",
       ...Array<string>(dates - 1).fill("The beach is closed."),
@@ -314,19 +317,21 @@ describe("cancelling the rest of a series after a first try", () => {
     pinClock(new Date("2027-02-11T20:00:00Z"));
     expect(await cancel(second!, "following", "It's raining.")).toMatchObject({
       cancelled: 2,
-      keptDates: 0,
+      before: null,
     });
     expect(third).toBeDefined();
     expect(await cancel(second!, "all", "The beach is closed.")).toMatchObject({
       cancelled: 1,
-      keptDates: 2,
+      before: { isOwn: true, dates: 2, day: "Tue, Mar 9" },
     });
   });
 
   it("counts them when the message was taken out", async () => {
     const [first] = (await series()) as string[];
     await cancel(first!, "this", "It's raining.");
-    expect(await cancel(first!, "all")).toMatchObject({ keptDates: 1 });
+    expect(await cancel(first!, "all")).toMatchObject({
+      before: { isOwn: true, dates: 1 },
+    });
   });
 
   it("says who had cancelled it when another officer was first, and keeps their message", async () => {
@@ -341,7 +346,7 @@ describe("cancelling the rest of a series after a first try", () => {
       { memberId: other!.id },
       { id: first, applyTo: "this", message: "The hall is closed." },
     );
-    expect(theirs).toMatchObject({ ok: true, data: { cancelledBy: null } });
+    expect(theirs).toMatchObject({ ok: true, data: { before: null } });
 
     const mine = await cancelEvent(t.db, admin, {
       id: first,
@@ -350,14 +355,16 @@ describe("cancelling the rest of a series after a first try", () => {
     });
     expect(mine).toMatchObject({
       ok: true,
-      data: { cancelled: 0, cancelledBy: "Priya Raman", keptDates: 0 },
+      data: {
+        cancelled: 0,
+        before: { isOwn: false, by: "Priya Raman", dates: 1 },
+      },
     });
     expect(mine).not.toHaveProperty("keptFirst");
     // The rest of the series is still theirs to cancel, with their own words.
     expect(await cancel(first!, "all", "It's raining.")).toMatchObject({
       cancelled: 3,
-      cancelledBy: "Priya Raman",
-      keptDates: 0,
+      before: { isOwn: false, by: "Priya Raman", dates: 1 },
     });
     const said = await t.db
       .select({ message: s.events.cancelMessage })
@@ -369,12 +376,34 @@ describe("cancelling the rest of a series after a first try", () => {
     ]);
   });
 
+  it("starts at the other officer's first date, and doesn't name a former member", async () => {
+    const [, , third] = (await series()) as string[];
+    const [other] = await t.db
+      .insert(s.members)
+      .values({ firstName: "Priya", lastName: "Raman" })
+      .returning();
+    await t.db.insert(s.admins).values({ memberId: other!.id });
+    await cancelEvent(
+      t.db,
+      { memberId: other!.id },
+      { id: third, applyTo: "all" },
+    );
+    await t.db
+      .update(s.members)
+      .set({ removedAt: new Date(), deletedAt: new Date() })
+      .where(eq(s.members.id, other!.id));
+    expect(await cancel(third!, "all", "It's raining.")).toMatchObject({
+      cancelled: 0,
+      before: { isOwn: false, by: null, dates: 4, day: "Tue, Mar 2" },
+    });
+  });
+
   it("has nothing to say when only the dates changed", async () => {
     const [first] = (await series()) as string[];
     await cancel(first!, "this", "It's raining.");
     expect(await cancel(first!, "all", "It's raining.")).toMatchObject({
       cancelled: 3,
-      keptDates: 0,
+      before: null,
     });
   });
 });
