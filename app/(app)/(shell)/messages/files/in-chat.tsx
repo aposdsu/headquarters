@@ -1,8 +1,9 @@
 "use client";
 
 import { ImageOff } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { TYPE } from "@/components/ui/type";
+import { filesOf } from "@/lib/messages/media-items";
 import type { ChatView, FileView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { now } from "@/server/clock";
@@ -54,7 +55,15 @@ export function PhotosInChat({ message }: Shown) {
                 : "aspect-square"
           }
           onOpen={() =>
-            showSheet({ Whole: () => <Viewer message={message} first={i} /> })
+            showSheet({
+              Whole: () => (
+                <Viewer
+                  chatId={message.chatId}
+                  photos={filesOf("photos", message)}
+                  first={i}
+                />
+              ),
+            })
           }
         />
       ))}
@@ -62,11 +71,12 @@ export function PhotosInChat({ message }: Shown) {
   );
 }
 
-function Photo({
+/** A photo as a tile that opens it. */
+export function Photo({
   chatId,
   file,
   label,
-  more,
+  more = 0,
   className,
   onOpen,
 }: {
@@ -74,7 +84,7 @@ function Photo({
   file: FileView;
   label: string;
   /** How many there are after the last tile. */
-  more: number;
+  more?: number;
   className: string;
   onOpen: () => void;
 }) {
@@ -152,20 +162,34 @@ export function FilesInChat({ message }: Shown) {
 }
 
 function FileTile({ chatId, file }: { chatId: string; file: FileView }) {
+  return (
+    <OpenFile chatId={chatId} file={file} className={cn(fileTile, WENT_TO)}>
+      {(detail) => <InFileTile name={file.name} detail={detail} />}
+    </OpenFile>
+  );
+}
+
+/** What opens a PDF and downloads any other file, however it looks. */
+export function OpenFile({
+  chatId,
+  file,
+  className: look,
+  children,
+}: {
+  chatId: string;
+  file: FileView;
+  className: string;
+  /** Given what kind of file it is and its size, or that it's gone. */
+  children: (detail: string) => ReactNode;
+}) {
   const { model } = useMessages();
   const addresses = useAddresses(chatId, file, true);
   const [saving, setSaving] = useState(false);
-  const look = cn(fileTile, WENT_TO);
-  const inside = (
-    <InFileTile
-      name={file.name}
-      detail={
-        addresses
-          ? detailOf(file)
-          : // Placeholder copy, not yet worded by the designer: only a photo's is.
-            "This file is no longer available."
-      }
-    />
+  const inside = children(
+    addresses
+      ? detailOf(file)
+      : // Placeholder copy, not yet worded by the designer: only a photo's is.
+        "This file is no longer available.",
   );
   // On its way, or gone.
   if (!addresses?.download) return <span className={look}>{inside}</span>;

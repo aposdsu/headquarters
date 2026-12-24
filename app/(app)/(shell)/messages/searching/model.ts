@@ -120,7 +120,9 @@ export function showInChat(
   messageId: string,
 ) {
   model.keep(GOING, { chatId, messageId } satisfies Going);
-  if (nav.sheet) nav.closeSheet(nav.sheet);
+  if (nav.sheet === SEARCH) nav.closeSheet(SEARCH);
+  // A photo open over the chat's page: Back from the chat leads to that page.
+  else if (nav.sheet) nav.go({ chatId, about: false });
   else nav.up();
 }
 

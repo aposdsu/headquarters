@@ -19,6 +19,8 @@ const SIZE = {
   page: "min(6.5rem, 40vw)",
   /** Where it's changed, 64px. */
   edit: "min(4rem, 20vw)",
+  /** On a photo listed on a chat's page, 26px. */
+  tile: "min(1.625rem, 8vw)",
   /** Beside a message, 30px. */
   message: "min(1.875rem, 9vw)",
   /** Under a message, for who has seen it, 18px. */

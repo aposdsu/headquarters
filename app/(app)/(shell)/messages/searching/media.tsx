@@ -1,18 +1,28 @@
 "use client";
 
-import { Link2, MessageSquare } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { FileText, Link2, MessageSquare } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { TYPE } from "@/components/ui/type";
 import type { MessagesEvent } from "@/lib/messages/contract";
 import {
   itemsOf,
+  type FileItem,
   type LinkItem,
   type MediaItem,
   type MediaKind,
 } from "@/lib/messages/media-items";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
+import { PersonPhoto } from "../chat-photo";
 import { useMessages, useModel, useNow } from "../context";
+import { OpenFile, Photo } from "../files/in-chat";
+import { Viewer } from "../files/viewer";
 import { CouldNotLoad, StillLoading } from "../states";
 import { clockTime, dayName } from "../words";
 import { showInChat } from "./model";
@@ -143,16 +153,27 @@ function Items({ chatId, kind }: { chatId: string; kind: MediaKind }) {
   return (
     <>
       {items.length > 0 && (
-        <ul aria-label="Links">
-          {items.map(
-            (item) =>
-              item.kind === "link" && (
-                <LinkRow
-                  key={`${item.messageId} ${item.card.address}`}
-                  chatId={chatId}
-                  item={item}
-                />
-              ),
+        <ul
+          aria-label={KINDS.find((one) => one.kind === kind)!.label}
+          className={cn(kind === "photos" && "grid grid-cols-3 gap-[3px]")}
+        >
+          {items.map((item) =>
+            item.kind === "link" ? (
+              <LinkRow
+                key={`${item.messageId} ${item.card.address}`}
+                chatId={chatId}
+                item={item}
+              />
+            ) : kind === "photos" ? (
+              <PhotoTile
+                key={item.file.id}
+                chatId={chatId}
+                item={item}
+                all={items}
+              />
+            ) : (
+              <FileRow key={item.file.id} chatId={chatId} item={item} />
+            ),
           )}
         </ul>
       )}
@@ -169,17 +190,96 @@ function Items({ chatId, kind }: { chatId: string; kind: MediaKind }) {
   );
 }
 
-function LinkRow({ chatId, item }: { chatId: string; item: LinkItem }) {
-  const { model, nav, me, nameOf, timeZone } = useMessages();
-  const now = useNow();
-  const { messageId, from, at, card } = item;
+function PhotoTile({
+  chatId,
+  item,
+  all,
+}: {
+  chatId: string;
+  item: FileItem;
+  all: readonly MediaItem[];
+}) {
+  const { nameOf, showSheet } = useMessages();
+  const { file, from } = item;
   return (
-    <li className="flex items-center pr-2.5">
+    <li className="relative">
+      <Photo
+        chatId={chatId}
+        file={file}
+        label={`Photo from ${nameOf(from, chatId)}`}
+        className="aspect-square w-full"
+        onOpen={() => {
+          const photos = all.filter((one) => one.kind === "file");
+          showSheet({
+            Whole: () => (
+              <PhotosOpen
+                chatId={chatId}
+                photos={photos}
+                first={photos.indexOf(item)}
+              />
+            ),
+          });
+        }}
+      />
+      <span className="pointer-events-none absolute top-1.5 right-1.5 rounded-full ring-2 ring-white">
+        <PersonPhoto memberId={from} size="tile" />
+      </span>
+    </li>
+  );
+}
+
+/** The listed photos full size. One whose message goes out of sight goes from here too. */
+function PhotosOpen({
+  chatId,
+  photos,
+  first,
+}: {
+  chatId: string;
+  photos: readonly FileItem[];
+  first: number;
+}) {
+  const { model, nav } = useMessages();
+  const [left, setLeft] = useState<readonly MediaItem[]>(photos);
+  useEffect(
+    () =>
+      model.onEvent((event) =>
+        setLeft((some) => after(some, event, { chatId, kind: "photos" })),
+      ),
+    [model, chatId],
+  );
+  return (
+    <Viewer
+      chatId={chatId}
+      photos={photos}
+      first={first}
+      isAway={({ messageId }) =>
+        !left.some((item) => item.messageId === messageId)
+      }
+      onShowInChat={(messageId) => showInChat(model, nav, chatId, messageId)}
+    />
+  );
+}
+
+/** Who sent something and when, in a row of its own list. */
+function useSentBy(chatId: string) {
+  const { me, nameOf, timeZone } = useMessages();
+  const now = useNow();
+  return ({ from, at }: MediaItem) => [
+    from === me ? "You" : nameOf(from, chatId),
+    `${dayName(at, now, timeZone)} ${clockTime(at, timeZone)}`,
+  ];
+}
+
+function LinkRow({ chatId, item }: { chatId: string; item: LinkItem }) {
+  const sentBy = useSentBy(chatId);
+  const { messageId, card } = item;
+  return (
+    <Row chatId={chatId} messageId={messageId}>
       <a
         href={card.address}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex min-h-14 min-w-0 flex-1 items-center gap-3.5 px-4 py-1.5 focus-inside hover:bg-control-hover"
+        className={IN_ROW}
       >
         <Link2 aria-hidden className="size-5 shrink-0 text-fg-muted" />
         <span className="grid min-w-0">
@@ -190,12 +290,53 @@ function LinkRow({ chatId, item }: { chatId: string; item: LinkItem }) {
             {[
               // Without a title, the address already says it.
               ...(card.title ? [card.site] : []),
-              from === me ? "You" : nameOf(from, chatId),
-              `${dayName(at, now, timeZone)} ${clockTime(at, timeZone)}`,
+              ...sentBy(item),
             ].join(" · ")}
           </span>
         </span>
       </a>
+    </Row>
+  );
+}
+
+function FileRow({ chatId, item }: { chatId: string; item: FileItem }) {
+  const sentBy = useSentBy(chatId);
+  const { messageId, file } = item;
+  return (
+    <Row chatId={chatId} messageId={messageId}>
+      <OpenFile chatId={chatId} file={file} className={IN_ROW}>
+        {(detail) => (
+          <>
+            <FileText aria-hidden className="size-5 shrink-0 text-fg-muted" />
+            <span className="grid min-w-0">
+              <span className="truncate">{file.name}</span>
+              <span className={cn("truncate text-fg-muted", TYPE.small)}>
+                {[detail, ...sentBy(item)].join(" · ")}
+              </span>
+            </span>
+          </>
+        )}
+      </OpenFile>
+    </Row>
+  );
+}
+
+const IN_ROW =
+  "flex min-h-14 min-w-0 flex-1 items-center gap-3.5 px-4 py-1.5 text-left focus-inside hover:bg-control-hover";
+
+function Row({
+  chatId,
+  messageId,
+  children,
+}: {
+  chatId: string;
+  messageId: string;
+  children: ReactNode;
+}) {
+  const { model, nav } = useMessages();
+  return (
+    <li className="flex items-center pr-2.5">
+      {children}
       <button
         type="button"
         aria-label="Show in chat"

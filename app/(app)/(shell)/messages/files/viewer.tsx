@@ -23,16 +23,17 @@ import {
 import { TYPE } from "@/components/ui/type";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { BIGGER, SMALLER, ZoomImage } from "@/components/ui/zoom-image";
-import type { FileView, MessageView } from "@/lib/messages/shapes";
+import type { FileItem } from "@/lib/messages/media-items";
+import type { FileView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { now } from "@/server/clock";
-import { useMessages, useModel } from "../context";
-import { clockTime } from "../words";
+import { useMessages, useModel, useNow } from "../context";
+import { clockTime, dayName } from "../words";
 import { freshAddresses, saveToDevice, useAddresses } from "./addresses";
 import { NO_LONGER, NOT_LOADED } from "./words";
 
-// A message's photos, full size over the whole page, whether the chat is on the
-// page or in the small window.
+// Photos full size over the whole page, whether the chat is on the page or in
+// the small window: a message's, or those listed on the chat's page.
 
 /** A finger this far down closes it. */
 const CLOSES_PX = 90;
@@ -61,29 +62,39 @@ function wayFrom(fileId: string): CSSProperties {
 }
 
 export function Viewer({
-  message,
+  chatId,
+  photos,
   first,
+  isAway,
+  onShowInChat,
 }: {
-  /** As it was when it was opened. */
-  message: MessageView;
-  /** Which of its photos. */
+  chatId: string;
+  /** As they were when it was opened. */
+  photos: readonly FileItem[];
+  /** Which of them. */
   first: number;
+  /** Whether one has gone out of sight since, for photos of messages that may not be loaded. */
+  isAway?: (photo: FileItem) => boolean;
+  /** Offers to go to a photo's message, for photos opened somewhere else. */
+  onShowInChat?: (messageId: string) => void;
 }) {
   const { model, nav, nameOf, timeZone } = useMessages();
+  const today = useNow();
   const { noteOpener, onCloseAutoFocus } = useReturnFocus();
-  const { id, chatId } = message;
-  const isGone = useModel((state) => {
-    const latest = state.rooms[chatId]?.items.find((item) => item.id === id);
-    return (
-      latest?.kind === "message" && (latest.gone !== null || latest.hidden)
-    );
-  });
-  const photos = message.files.filter((file) => file.kind === "photo");
   const [k, setK] = useState(first);
   const [big, setBig] = useState(false);
   const [saving, setSaving] = useState(false);
   const photo = photos[k]!;
-  const [way, setWay] = useState(() => wayFrom(photo.id));
+  const isGoneHere = useModel((state) => {
+    const latest = state.rooms[chatId]?.items.find(
+      (item) => item.id === photo.messageId,
+    );
+    return (
+      latest?.kind === "message" && (latest.gone !== null || latest.hidden)
+    );
+  });
+  const isGone = isGoneHere || isAway?.(photo) === true;
+  const [way, setWay] = useState(() => wayFrom(photo.file.id));
   const track = useRef<HTMLDivElement>(null);
   /** The photo a button is on its way to, past which the scroll is only going. */
   const goal = useRef<number | null>(null);
@@ -97,7 +108,7 @@ export function Viewer({
   function show(next: number) {
     setK(next);
     setBig(false);
-    setWay(wayFrom(photos[next]!.id));
+    setWay(wayFrom(photos[next]!.file.id));
   }
   function go(by: number) {
     const next = k + by;
@@ -168,10 +179,10 @@ export function Viewer({
             )}
           >
             {photos.map((one, i) => (
-              <div key={one.id} className="size-full shrink-0 snap-center">
+              <div key={one.file.id} className="size-full shrink-0 snap-center">
                 <Full
                   chatId={chatId}
-                  file={one}
+                  file={one.file}
                   // The next ones are there before they're gone to.
                   near={Math.abs(i - k) <= 1}
                   inert={i !== k}
@@ -190,12 +201,25 @@ export function Viewer({
           </DialogPrimitive.Close>
           <div className="min-w-0 flex-1">
             <DialogPrimitive.Title className="truncate text-base leading-5 font-semibold">
-              {nameOf(message.from, chatId)}
+              {nameOf(photo.from, chatId)}
             </DialogPrimitive.Title>
             <p aria-live="polite" className={cn("opacity-85", TYPE.small)}>
               {photos.length > 1 && `${k + 1} of ${photos.length} · `}
-              {clockTime(message.at, timeZone)}
+              {onShowInChat && `${dayName(photo.at, today, timeZone)} `}
+              {clockTime(photo.at, timeZone)}
             </p>
+            {onShowInChat && !isGone && (
+              <button
+                type="button"
+                onClick={() => onShowInChat(photo.messageId)}
+                className={cn(
+                  "min-h-11 underline underline-offset-3 focus-visible:outline-white",
+                  TYPE.small,
+                )}
+              >
+                Show in chat
+              </button>
+            )}
           </div>
           {!isGone && (
             <>
@@ -215,7 +239,7 @@ export function Viewer({
                 onClick={() => {
                   if (saving) return;
                   setSaving(true);
-                  void saveToDevice(model, chatId, photo.id).finally(() =>
+                  void saveToDevice(model, chatId, photo.file.id).finally(() =>
                     setSaving(false),
                   );
                 }}
