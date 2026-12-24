@@ -31,22 +31,30 @@ export async function askHq<N extends CallName>(
   const { method, key } = callNamed(name);
   const path = callPath(name);
   const text = JSON.stringify(body);
-  const response = await fetch(`${app.url}${path}`, {
-    method,
-    body: text,
-    redirect: "manual",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: {
-      ...(await signCall(
-        secrets,
-        { method, path, body: text },
-        Date.now(),
-        key,
-      )),
-      "Content-Type": "application/json",
-    },
-  });
-  const answer = response.ok ? readAnswer(name, await response.text()) : null;
-  if (!answer?.ok) throw new Error("HQ didn't answer the call");
-  return answer.value;
+  // Not `AbortSignal.timeout`: its timer runs on after an answer, and the object
+  // can't sleep while one does.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetch(`${app.url}${path}`, {
+      method,
+      body: text,
+      redirect: "manual",
+      signal: stop.signal,
+      headers: {
+        ...(await signCall(
+          secrets,
+          { method, path, body: text },
+          Date.now(),
+          key,
+        )),
+        "Content-Type": "application/json",
+      },
+    });
+    const answer = response.ok ? readAnswer(name, await response.text()) : null;
+    if (!answer?.ok) throw new Error("HQ didn't answer the call");
+    return answer.value;
+  } finally {
+    clearTimeout(timer);
+  }
 }
