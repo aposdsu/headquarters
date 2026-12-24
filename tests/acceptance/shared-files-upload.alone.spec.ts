@@ -12,6 +12,7 @@ import { signIn } from "../support/auth";
 import { googleURL } from "../support/ports";
 import { checkAccessibility } from "../support/test";
 import { MB, sha256 } from "./fake-drive-uploads.ts";
+import { SERVER_ACCOUNTS } from "../support/google-accounts";
 import { expect } from "./google-connection-helpers";
 import {
   MAIN,
@@ -38,14 +39,13 @@ import {
 import {
   NOT_SET_UP,
   breakFiles,
-  connectFiles,
   drive,
   fileInput,
   openAddFile,
   pdfFile,
   rowNamed,
   seedUploaded,
-  setSetting,
+  restoreFiles,
   setUpUploads,
   side,
   test,
@@ -75,7 +75,7 @@ test("Confirm Add file opens on Upload for an officer with no position account, 
   page,
 }, testInfo) => {
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   // Not a name with "Upload" in it: phones have a button named after the officer.
   const officer = await makeOfficer(`Filer${t}`);
   await signIn(context, officer.email);
@@ -120,7 +120,7 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
   page,
 }, testInfo) => {
   const t = tag();
-  const { folder } = await setUpUploads(t);
+  const { folder } = await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   const reader = await makeMember({ lastName: `Reader${t}`, signIn: true });
   await signIn(context, officer.email);
@@ -220,7 +220,7 @@ test("Confirm a file uploaded from inside a folder on Manage shared files lands 
   page,
 }, testInfo) => {
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const rush = await seedFolder({
@@ -249,7 +249,7 @@ test("Confirm a file over 50 MB, or of a kind HQ doesn't take, is refused as soo
   page,
 }, testInfo) => {
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const dialog = await openAddFile(page);
@@ -304,7 +304,7 @@ test("Confirm when an upload stops partway, Try again picks it up where it stopp
   page,
 }, testInfo) => {
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const content = pdfOf(3 * MB);
@@ -356,7 +356,7 @@ test("Confirm an upload that gets nowhere for 15 seconds counts as stopped, and 
   page,
 }, testInfo) => {
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const content = pdfOf(3 * MB);
@@ -394,7 +394,7 @@ test("Confirm switching to Link, Cancel or closing the dialog stops an upload, r
 }, testInfo) => {
   test.setTimeout(240_000);
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const notices = await notificationCount(officer.id);
@@ -452,7 +452,7 @@ test("Confirm when Google doesn't answer, the dialog says to try again in a minu
   page,
 }, testInfo) => {
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   await drive.mode(t, "unavailable");
@@ -482,7 +482,7 @@ test("Confirm when Google won't share an uploaded file just yet, Try again adds 
   page,
 }, testInfo) => {
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const name = `Spring formal flyer ${t}`;
@@ -523,9 +523,7 @@ test("Confirm with no upload folder an officer is told uploads aren't set up and
   baseURL,
 }, testInfo) => {
   const t = tag();
-  const email = `files-${t}@example.test`;
-  await setSetting("filesEmail", email);
-  await connectFiles(email);
+  const email = SERVER_ACCOUNTS.files;
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
 
@@ -598,14 +596,32 @@ test("Confirm with no upload folder an officer is told uploads aren't set up and
   ).toBeVisible();
 });
 
-test("Confirm the system admin's upload settings say when HQ's files account isn't connected or is the wrong account, offer no Choose folder… button then, and keep the folder already chosen", async ({
+test("Confirm an officer's upload, once Google ended the files account's access, says HQ can't upload files right now and offers a link instead", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  await setUpUploads();
+  await breakFiles(new Date());
+  const officer = await makeOfficer(`Filer${t}`);
+  await signIn(context, officer.email);
+  const dialog = await openAddFile(page);
+  await fileInput(dialog).setInputFiles(pdfFile(`Flyer ${t}.pdf`, pdfOf(2000)));
+  await expect(
+    dialog.getByText(
+      "HQ can't upload files right now. Ask the system admin to fix it. The System page tells them how. You can attach a link instead.",
+    ),
+  ).toBeVisible();
+  await addIsOff(dialog);
+  expect(await drive.uploads(t), "Google heard nothing").toEqual([]);
+});
+
+test("Confirm the system admin's upload settings say when HQ's files account isn't working, offer no Choose folder… button then, and keep the folder already chosen", async ({
   page,
 }, testInfo) => {
-  const t = tag();
-  const { email, folder } = await setUpUploads(t);
-  const notConnected =
-    "HQ's files account isn't connected, so uploads to shared files are off. An admin connects it in Settings › Google connection.";
-  const wrong = `priya-${t}@example.test`;
+  const { email, folder } = await setUpUploads();
+  const notWorking =
+    "HQ's files account isn't working, so uploads to shared files are off. The System page tells you how to fix it.";
   await asSystemAdmin(page, async () => {
     const section = uploadsSection(page);
     const choose = section.getByRole("button", { name: "Choose folder…" });
@@ -614,22 +630,12 @@ test("Confirm the system admin's upload settings say when HQ's files account isn
 
     await breakFiles(new Date());
     await page.goto(UPLOADS);
-    await expect(section.getByText(notConnected)).toBeVisible();
+    await expect(section.getByText(notWorking)).toBeVisible();
     await expect(choose).toHaveCount(0);
-    await shot(page, testInfo, "files-account-not-connected");
-
-    await connectFiles(wrong);
-    await page.goto(UPLOADS);
-    await expect(
-      section.getByText(
-        `HQ's files account is connected as ${wrong}, not ${email}, so uploads to shared files are off. An admin reconnects it as ${email} in Settings › Google connection.`,
-      ),
-    ).toBeVisible();
-    await expect(choose).toHaveCount(0);
-    await shot(page, testInfo, "files-account-wrong");
+    await shot(page, testInfo, "files-account-not-working");
 
     expect(await uploadFolderNow()).toBe(folder);
-    await connectFiles(email);
+    await restoreFiles();
     await page.goto(UPLOADS);
     await expect(
       section.getByText(`In the HQ shared drive · as ${email}`),
@@ -643,7 +649,7 @@ test("Confirm Upload a new version… on an uploaded file replaces its content, 
   page,
 }, testInfo) => {
   const t = tag();
-  const { folder } = await setUpUploads(t);
+  const { folder } = await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const name = `Spring formal flyer ${t}`;
@@ -718,7 +724,7 @@ test("Confirm Cancel after a new version has finished uploading, but before Upda
   page,
 }, testInfo) => {
   const t = tag();
-  const { folder } = await setUpUploads(t);
+  const { folder } = await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const name = `Spring formal flyer ${t}`;
@@ -767,7 +773,7 @@ test("Confirm removing an uploaded file says it stays in HQ shared files in the 
   page,
 }, testInfo) => {
   const t = tag();
-  const { folder } = await setUpUploads(t);
+  const { folder } = await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const name = `Spring formal flyer ${t}`;
@@ -809,7 +815,7 @@ test("Confirm removing an uploaded file says it stays in HQ shared files in the 
  */
 async function signedOutNamingUpload(context: BrowserContext, page: Page) {
   const t = tag();
-  await setUpUploads(t);
+  await setUpUploads();
   const officer = await makeOfficer(`Uploader${t}`);
   await signIn(context, officer.email);
   const file = pdfFile(`Agenda ${t}.pdf`, pdfOf(2000));

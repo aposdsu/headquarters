@@ -5,12 +5,11 @@
 // screens are in shared-files-upload.alone.spec.ts (Playwright).
 //
 // The interface these tests build to (written before any code):
-//   server/google/tokens.ts     GoogleAccount gains "files"
-//   server/google/connect.ts    GOOGLE_ACCOUNTS.files = { label: "Files account",
-//     scopes: [".../auth/drive.file"] }; its address is the chapter setting `filesEmail`
+//   server/google/accounts.ts   GOOGLE_ACCOUNTS.files = { label: "Files account",
+//     scopes: [".../auth/drive.file"] }; its address and token are the server's
+//     GOOGLE_FILES_ACCOUNT setting
 //   server/google/status.ts     loadGoogleStatus(db) also answers `files`
-//   server/google/warning.ts    googleWarning(await loadGoogleStatus(db)) covers it, and an account
-//     connected as another address than its setting's
+//   server/google/warning.ts    googleWarning(await loadGoogleStatus(db)) covers it
 //   chapter setting `sharedFileUploadFolderId` (string or null): the folder uploads go in
 //   server/actions/shared-files.ts   (permission "manage-shared-files", feature "shared-files")
 //     startSharedFileUpload(db, actor, { name, size, contentType })
@@ -32,10 +31,9 @@
 //       Drive, or in its trash, is error "not-found" before any session starts; one in another folder is fine
 //     finishSharedFileVersion(db, actor, { fileId })     reads the file's new date once the bytes are in
 //       data: { status: "updated", id, name }, or any status of startSharedFileUpload's but "ready"
-//     "not-set-up": only when the files account was never connected or no folder was ever chosen.
+//     "not-set-up": only when the files account isn't set up or no folder was ever chosen.
 //     "not-working": the key or a setting HQ needs is missing or wrong.
-//     "reconnect": Google ended the account's access, it's connected as another account, it lacks a
-//     permission, or Google answers 401.
+//     "reconnect": Google ended the account's access, it lacks a permission, or Google answers 401.
 //     "folder-gone": the chosen folder can't be used (403 or 404 when starting a new file).
 //     "drive-full", "shared-drive-full": Google's 403 for a full Drive or a full shared drive.
 //     "too-fast": uploading or sharing too often just now (Google's 403 for a rate limit, or 429).
@@ -67,6 +65,7 @@ import {
   sha256,
   startFakeGoogle,
 } from "./fake-drive-uploads.ts";
+import { accountSetting, setAccess } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -96,10 +95,6 @@ beforeEach(() => {
   vi.stubEnv("GOOGLE_API_KEY", "e2e-api-key");
   vi.stubEnv("GOOGLE_INTERNAL_CLIENT_ID", "e2e-internal-client");
   vi.stubEnv("GOOGLE_INTERNAL_CLIENT_SECRET", "e2e-internal-secret");
-  vi.stubEnv(
-    "GOOGLE_TOKEN_ENCRYPTION_KEY",
-    "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",
-  );
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -185,15 +180,14 @@ async function world({ setUp = true } = {}) {
         .from(s.chapterSettings)
         .where(eq(s.chapterSettings.name, name))) as { value: string }[]
     )[0]?.value ?? null;
-  const connect = (email = filesEmail) =>
-    tokens.saveGoogleConnection(db, {
-      account: "files",
-      email,
-      refreshToken: `refresh-${email}`,
-      scopes: [DRIVE_FILE_SCOPE],
-    });
+  /** Puts a working files account in the server's settings. */
+  const connect = async (email = filesEmail) => {
+    for (const [name, value] of Object.entries(accountSetting("files", email)))
+      vi.stubEnv(name, value);
+    await setAccess(db, "files", {}, process.env);
+  };
   const folder = await drive.folder();
-  await setSetting("filesEmail", filesEmail);
+  vi.stubEnv("GOOGLE_FILES_ACCOUNT", "");
   if (setUp) {
     await connect();
     await setSetting("sharedFileUploadFolderId", folder);
@@ -461,23 +455,18 @@ describe("Starting an upload", () => {
       "not-set-up",
     ],
     [
-      "the files account was never connected",
-      (w) => w.db.delete(w.s.googleConnections),
+      "the files account isn't set up",
+      () => vi.stubEnv("GOOGLE_FILES_ACCOUNT", ""),
       "not-set-up",
     ],
     [
       "Google ended its access earlier",
-      (w) => w.db.update(w.s.googleConnections).set({ brokenAt: new Date() }),
-      "reconnect",
-    ],
-    [
-      "it's connected as another Google account",
-      (w) => w.connect(`somebody-else-${w.mark}@example.test`),
+      (w) => setAccess(w.db, "files", { brokenAt: new Date() }, process.env),
       "reconnect",
     ],
   ];
-  // "Not set up" is only for what was never done: an account that was connected
-  // and can't be used now needs an admin to reconnect it, not a folder chosen.
+  // "Not set up" is only for what was never done: an account that is set up
+  // and can't be used now needs the account put right, not a folder chosen.
   for (const [what, change, status] of notReady)
     it(`Confirm uploads answer ${status} when ${what}, and nothing is started`, async () => {
       const w = await world();
@@ -1159,8 +1148,9 @@ describe("The upload folder", () => {
 
 describe("HQ's files account", () => {
   it("Confirm the files account asks for the drive.file permission and nothing else, and no other HQ account has Drive access", async () => {
-    const { GOOGLE_ACCOUNTS, consentUrl } = await load(
-      "@root/server/google/connect.ts",
+    const { GOOGLE_ACCOUNTS } = await load("@root/server/google/accounts.ts");
+    const { approvalUrl, RETURN_ADDRESS } = await load(
+      "@root/server/google/approval.ts",
     );
     expect(GOOGLE_ACCOUNTS.files).toEqual({
       label: "Files account",
@@ -1173,45 +1163,30 @@ describe("HQ's files account", () => {
       if (account !== "files")
         expect(scopes.join(" "), account).not.toContain("auth/drive");
     const asked = new URL(
-      consentUrl({
-        state: "s",
-        redirectUri: `${HQ}/api/google/callback`,
+      approvalUrl({
         account: "files",
         address: "files@example.test",
+        clientId: "e2e-internal-client",
+        state: "s",
       }),
     ).searchParams;
     expect(asked.get("client_id")).toBe("e2e-internal-client");
+    expect(asked.get("redirect_uri")).toBe(RETURN_ADDRESS);
     expect(asked.get("scope")!.split(" ").sort()).toEqual(
       ["openid", "email", DRIVE_FILE_SCOPE].sort(),
     );
   });
 
-  it("Confirm the files account's address is the chapter's setting, and an admin can connect it", async () => {
-    const w = await world({ setUp: false });
-    const { expectedAddress } = await load("@root/server/google/connect.ts");
-    expect(await expectedAddress(w.db, "files")).toBe(w.filesEmail);
-    const admin = await w.member();
-    await w.db.insert(w.s.admins).values({ memberId: admin.id });
-    const { connectGoogleAccount } = await load(
-      "@root/server/actions/google-connection.ts",
-    );
-    const r = await connectGoogleAccount(
-      w.db,
-      { memberId: admin.id },
-      {
-        account: "files",
-        email: w.filesEmail,
-        refreshToken: `refresh-${w.filesEmail}`,
-        scopes: [DRIVE_FILE_SCOPE],
-      },
-    );
-    expect(r.ok, JSON.stringify(r)).toBe(true);
-    expect((await w.tokens.getGoogleConnection(w.db, "files")).status).toBe(
-      "connected",
+  it("Confirm the files account's address is the one in its setting", async () => {
+    const w = await world();
+    const { googleAddress } = await load("@root/server/google/accounts.ts");
+    expect(googleAddress("files")).toBe(w.filesEmail);
+    expect((await w.tokens.getGoogleConnection(w.db, "files")).email).toBe(
+      w.filesEmail,
     );
   });
 
-  it("Confirm the admins' warning says uploads are off when the files account lost access or is the wrong account, and counts the accounts when others are broken too", async () => {
+  it("Confirm the admins' warning says uploads are off when the files account lost access, and counts the accounts when others can't be used too", async () => {
     const w = await world();
     const { loadGoogleStatus } = await load("@root/server/google/status.ts");
     const { googleWarning } = await load("@root/server/google/warning.ts");
@@ -1219,50 +1194,42 @@ describe("HQ's files account", () => {
       const warning = googleWarning(await loadGoogleStatus(w.db));
       return warning && `${warning.lead} ${warning.text}`;
     };
-    const breakIt = (account: string) =>
-      w.db
-        .update(w.s.googleConnections)
-        .set({ brokenAt: new Date() })
-        .where(w.eq(w.s.googleConnections.account, account));
-    const add = async (account: "sending" | "calendar") => {
-      const email = `${account}-${w.mark}@example.test`;
-      await w.setSetting(`${account}Email`, email);
-      await w.tokens.saveGoogleConnection(w.db, {
-        account,
-        email,
-        refreshToken: `refresh-${email}`,
-        scopes: [],
-      });
-    };
+    const ask =
+      "Ask the system admin to fix it. The System page tells them how.";
+    const note = (
+      account: "sending" | "calendar" | "files",
+      noted: { brokenAt?: Date; refusedAt?: Date } = { brokenAt: new Date() },
+    ) => setAccess(w.db, account, noted, process.env);
+    for (const account of ["sending", "calendar"] as const) {
+      for (const [name, value] of Object.entries(
+        accountSetting(account, `${account}-${w.mark}@example.test`),
+      ))
+        vi.stubEnv(name, value);
+      await note(account, {});
+    }
     expect(await words()).toBeNull();
 
-    await breakIt("files");
+    await note("files");
     expect(await words()).toBe(
-      "HQ can't upload files. Google ended its access to the files account. Uploads to shared files are off.",
+      `HQ can't upload files. Google ended its access to the files account. Uploads to shared files are off. ${ask}`,
     );
-    await add("sending");
-    await add("calendar");
-    await breakIt("sending");
+    await note("sending");
     expect(await words()).toBe(
-      "HQ lost its Google connection. Google ended its access to 2 of HQ's accounts.",
+      `HQ lost its Google connection. Google ended its access to 2 of HQ's accounts. ${ask}`,
     );
-    await breakIt("calendar");
+    await note("calendar");
     expect(await words()).toBe(
-      "HQ lost its Google connection. Google ended its access to all 3 of HQ's accounts.",
+      `HQ lost its Google connection. Google ended its access to all 3 of HQ's accounts. ${ask}`,
     );
 
-    // Connected again, but as someone else.
-    await w.connect(`priya-${w.mark}@example.test`);
+    // Not all for the same reason: one only lacks a permission.
+    await note("calendar", { refusedAt: new Date() });
     expect(await words()).toBe(
-      "HQ lost its Google connection. All 3 of HQ's accounts need reconnecting.",
+      `HQ lost its Google connection. All 3 of HQ's accounts aren't working. ${ask}`,
     );
-    await add("sending");
+    await note("sending", {});
     expect(await words()).toBe(
-      "HQ lost its Google connection. 2 of HQ's accounts need reconnecting.",
-    );
-    await add("calendar");
-    expect(await words()).toBe(
-      "HQ can't upload files. The files account is connected as the wrong Google account.",
+      `HQ lost its Google connection. 2 of HQ's accounts aren't working. ${ask}`,
     );
   });
 });

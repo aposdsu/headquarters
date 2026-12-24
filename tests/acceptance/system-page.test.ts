@@ -75,6 +75,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+import {
+  ACCOUNT_SETTING,
+  accountSetting,
+  setAccess,
+} from "../support/google-accounts.ts";
+
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
     ? "../../" + specifier.slice("@root/".length)
@@ -89,6 +95,7 @@ afterEach(async () => {
   } catch {
     /* the test itself reports the missing module */
   }
+  for (const setting of Object.values(ACCOUNT_SETTING)) delete ENV[setting];
   while (open.length) await open.pop()!.close();
 });
 
@@ -98,8 +105,7 @@ const HOUR = 3_600_000;
 const ENV = {
   NEON_API_KEY: "neon-key-abc",
   NEON_PROJECT_ID: "proj-test-123",
-  GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
-};
+} as Record<string, string>;
 
 type Neon = { hours: number; bytes?: number; periodStart?: string };
 
@@ -768,25 +774,29 @@ async function connect(
   account: "sending" | "calendar" | "files",
   brokenAt: string | null,
 ) {
-  const { saveGoogleConnection } = await load("@root/server/google/tokens.ts");
-  await saveGoogleConnection(
+  Object.assign(
+    ENV,
+    accountSetting(account, `${account}@example.test`, `refresh-${account}`),
+  );
+  await setAccess(
     w.db,
-    {
-      account,
-      email: `${account}@example.test`,
-      refreshToken: `refresh-${account}`,
-      scopes: [],
-    },
+    account,
+    brokenAt ? { brokenAt: new Date(brokenAt) } : {},
     ENV,
   );
-  if (brokenAt)
-    await w.client.query(
-      `update google_connections set broken_at = $1 where account = $2`,
-      [new Date(brokenAt), account],
-    );
 }
 
-describe("System page: the Google connection", () => {
+describe("System page: HQ's Google accounts", () => {
+  it("Confirm an account that isn't set up, or whose setting isn't a value the command gave, reads so and needs no look", async () => {
+    const w = await quiet();
+    ENV.GOOGLE_SENDING_ACCOUNT = "notifications@example.test";
+    ENV.GOOGLE_CALENDAR_ACCOUNT = ":a-token-with-no-address";
+    const page = await readAll(w);
+    for (const account of ["sending", "calendar", "files"] as const)
+      expect(page.google.accounts[account].state, account).toBe("never");
+    expect(page.needsLook).toEqual([]);
+  });
+
   it("Confirm accounts never connected or working read so, with nothing waiting and nothing to look at", async () => {
     const w = await quiet();
     await connect(w, "calendar", null);
@@ -862,38 +872,6 @@ describe("System page: the files account", () => {
   });
 });
 
-describe("System page: an account connected as the wrong one", () => {
-  /** The address each account must be signed in as. */
-  const setAddresses = (w: World, addressOf: (account: string) => string) =>
-    w.db.insert(w.s.chapterSettings).values(
-      ["sending", "calendar", "files"].map((account) => ({
-        name: `${account}Email`,
-        value: addressOf(account),
-      })),
-    );
-
-  it("Confirm each account connected as another address than the chapter set is listed as needing a look, in the accounts' order", async () => {
-    const w = await quiet();
-    await setAddresses(w, (account) => `${account}-chapter@example.test`);
-    for (const account of ["sending", "calendar", "files"] as const)
-      await connect(w, account, null);
-    const page = await readAll(w);
-    expect(page.needsLook).toEqual([
-      { kind: "sending-wrong-account" },
-      { kind: "calendar-wrong-account" },
-      { kind: "files-wrong-account" },
-    ]);
-  });
-
-  it("Confirm accounts connected as the addresses the chapter set, whatever their capitals, need no look", async () => {
-    const w = await quiet();
-    await setAddresses(w, (account) => `${account.toUpperCase()}@example.test`);
-    for (const account of ["sending", "calendar", "files"] as const)
-      await connect(w, account, null);
-    expect((await readAll(w)).needsLook).toEqual([]);
-  });
-});
-
 describe("System page: each reading fails on its own", () => {
   const READINGS = [
     "database",
@@ -907,7 +885,7 @@ describe("System page: each reading fails on its own", () => {
     ["emails", "email_sends"],
     ["jobs", "job_calls"],
     ["storage", "stored_files"],
-    ["google", "google_connections"],
+    ["google", "google_access"],
     ["backups", "backups"],
   ] as const) {
     it(`Confirm that when the ${part} reading fails, it says couldn't read and the other readings still show`, async () => {

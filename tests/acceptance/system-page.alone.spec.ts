@@ -2,30 +2,23 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import {
-  chapterSettings,
-  googleConnections,
-  pushSubscriptions,
-} from "../../server/db/schema.ts";
+import { pushSubscriptions } from "../../server/db/schema.ts";
 import { isUsable } from "../../server/notifications/push-refusals.ts";
 import { checkAccessibility, expect } from "../support/test";
+import { setAccess } from "../support/google-accounts";
 import {
   BROKEN_TEXT,
-  OTHER_KEY,
-  UNREADABLE,
   queueWaiting,
-  saveConnection,
   seedConnection,
-  setAddresses,
 } from "./google-connection-helpers";
 import { newDevice } from "./push-notifications-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { setBackups, signInMember, test } from "./system-page-helpers";
 import { shot } from "./shell-helpers";
 
-// The System page while HQ's Google accounts are disconnected or connected as
-// the wrong account, or a device has push on with another key. The first two put
-// a warning on every admin's pages and the last adds to what needs a look, so
+// The System page while HQ's Google accounts are disconnected or lack a
+// permission, or a device has push on with another key. The first two put a
+// warning on every admin's pages and the last adds to what needs a look, so
 // these run apart from all other specs. The rest of the page is in
 // system-page.spec.ts.
 
@@ -34,7 +27,7 @@ const box = (page: Page, title: string) =>
     has: page.getByRole("heading", { level: 2, name: title, exact: true }),
   });
 
-test("Confirm disconnected Google accounts show when access ended and what's waiting, with a link for an admin to reconnect", async ({
+test("Confirm disconnected Google accounts show when access ended and what's waiting, and tell an admin who can fix it", async ({
   page,
   context,
   shared,
@@ -48,7 +41,7 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
   await signInMember(context, { admin: true, grant: true });
   await page.goto("/system");
 
-  const google = box(page, "Google connection");
+  const google = box(page, "Google accounts");
   await expect(google.getByText("Disconnected", { exact: true })).toHaveCount(
     2,
   );
@@ -58,9 +51,9 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
       /3 emails, 2 calendar changes · oldest from \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/,
     ),
   ).toBeVisible();
-  await expect(
-    google.getByRole("link", { name: "Google connection" }),
-  ).toHaveAttribute("href", "/settings/chapter/google");
+  await expect(google.getByText("The system admin can fix it.")).toHaveCount(2);
+  await expect(google.getByText(/pnpm google-account/)).toHaveCount(0);
+  await expect(google.getByRole("link")).toHaveCount(0);
   for (const name of [
     "Sending account disconnected",
     "Calendar account disconnected",
@@ -70,120 +63,27 @@ test("Confirm disconnected Google accounts show when access ended and what's wai
   await shot(page, testInfo, "google-disconnected");
 });
 
-test("Confirm Google accounts connected as the wrong account are listed in what needs a look as something to act on, each linking to its row", async ({
-  page,
-  context,
-  shared,
-}, testInfo) => {
-  void shared;
-  const db = getDb();
-  const files = eq(chapterSettings.name, "filesEmail");
-  const before = await db.select().from(chapterSettings).where(files);
-  try {
-    await setBackups([30]);
-    await db
-      .insert(chapterSettings)
-      .values({ name: "filesEmail", value: "files@example.test" })
-      .onConflictDoUpdate({
-        target: chapterSettings.name,
-        set: { value: "files@example.test" },
-      });
-    for (const account of ["sending", "calendar", "files"] as const)
-      await saveConnection(account, `someone-else-${account}@example.test`);
-    await signInMember(context, { admin: true, grant: true });
-    await page.goto("/system");
-
-    await expect(
-      box(page, "Google connection").getByText("Wrong account", {
-        exact: true,
-      }),
-    ).toHaveCount(3);
-    // Only a summary with something to act on now is announced as an alert.
-    const summary = page.getByRole("alert").filter({ hasText: /need/ });
-    for (const [name, row] of [
-      ["Sending account connected as the wrong account", "sending"],
-      ["Calendar account connected as the wrong account", "calendar"],
-      ["Files account connected as the wrong account", "files"],
-    ] as const)
-      await expect(
-        summary.getByRole("link", { name, exact: true }),
-      ).toHaveAttribute("href", `#google-${row}`);
-    await checkAccessibility(page);
-    await shot(page, testInfo, "google-wrong-account");
-  } finally {
-    await db.delete(chapterSettings).where(files);
-    if (before.length) await db.insert(chapterSettings).values(before);
-  }
-});
-
-test("Confirm the System page says an account with no address is not set up, and one with an address is not connected", async ({
-  page,
-  context,
-  shared,
-}) => {
-  void shared;
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
-  const google = box(page, "Google connection");
-  const words = (text: string) => google.getByText(text, { exact: true });
-
-  // The sending and calendar addresses are saved, the files one isn't.
-  await expect(words("Not connected")).toHaveCount(2);
-  await expect(words("Not set up")).toHaveCount(1);
-  await expect(words("No address yet.")).toHaveCount(1);
-
-  await setAddresses(false);
-  await page.reload();
-  await expect(words("Not set up")).toHaveCount(3);
-  await expect(words("No address yet.")).toHaveCount(3);
-  await expect(words("Not connected")).toHaveCount(0);
-});
-
-test("Confirm the System page says an account without a permission the app asks for needs reconnecting", async ({
-  page,
-  context,
-  shared,
-}) => {
-  void shared;
-  // Saved with fewer permissions than the app asks for.
-  await seedConnection("calendar", false);
-  await getDb()
-    .update(googleConnections)
-    .set({
-      scopes: ["https://www.googleapis.com/auth/calendar.app.created"],
-    })
-    .where(eq(googleConnections.account, "calendar"));
-  await signInMember(context, { admin: true, grant: true });
-  await page.goto("/system");
-  await expect(
-    box(page, "Google connection").getByText("Needs reconnecting", {
-      exact: true,
-    }),
-  ).toHaveCount(1);
-});
-
-test("Confirm the System page says an account's saved sign-in doesn't work when the app can't read it", async ({
+test("Confirm the System page says an account without a permission the app asks for needs one, and what needs a look lists it", async ({
   page,
   context,
   shared,
 }, testInfo) => {
   void shared;
   await setBackups([30]);
-  await saveConnection("sending", "notifications@example.test", OTHER_KEY);
+  await setAccess(getDb(), "sending", { refusedAt: new Date() });
   await signInMember(context, { admin: true, grant: true });
   await page.goto("/system");
 
-  const google = box(page, "Google connection");
-  await expect(google.getByText("Disconnected", { exact: true })).toHaveCount(
-    1,
-  );
-  await expect(google.getByText(UNREADABLE)).toBeVisible();
-  await expect(google.getByText(/Google ended/)).toHaveCount(0);
   await expect(
-    page.getByRole("link", { name: "Sending account disconnected" }),
-  ).toBeVisible();
+    box(page, "Google accounts").getByText("Needs a permission", {
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("link", { name: "Sending account needs a permission" }),
+  ).toHaveAttribute("href", "#google-sending");
   await checkAccessibility(page);
-  await shot(page, testInfo, "google-unreadable");
+  await shot(page, testInfo, "google-needs-a-permission");
 });
 
 test("Confirm a device that turned push on with another key is counted in what needs a look and in the Push notifications box", async ({
