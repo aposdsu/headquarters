@@ -15,7 +15,6 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "../lib/new-password.ts";
-import { now } from "./clock.ts";
 import { getDb, type Database } from "./db/index.ts";
 import {
   accounts,
@@ -63,7 +62,7 @@ import {
 } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
 import { forgetSignedOutDevice } from "./notifications/devices.ts";
-import { refuseForcedReset } from "./forced-reset.ts";
+import { recordSignIn, refuseForcedReset } from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
 import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
 import {
@@ -211,12 +210,7 @@ export function authOptions(db: Database) {
           before: async (session) => {
             await refuseRemovedMember(db, session.userId);
           },
-          after: async (session) => {
-            await db
-              .update(accounts)
-              .set({ lastSignedInAt: now() })
-              .where(eq(accounts.id, session.userId));
-          },
+          after: (session, ctx) => recordSignIn(db, session, ctx),
         },
       },
       account: {
