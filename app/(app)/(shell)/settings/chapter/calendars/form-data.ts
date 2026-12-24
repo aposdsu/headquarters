@@ -7,6 +7,7 @@ import {
   type RequirementColor,
 } from "@/lib/requirement-colors";
 import {
+  heldToday,
   loadReach,
   reachedMembers,
   stillInHq,
@@ -24,7 +25,6 @@ import { pickerMembers } from "@/server/groups";
 import type { Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
-import { termIncludingToday } from "@/server/terms";
 import { plural } from "../../../groups/parts";
 
 // What the calendar form offers for "Who can see it": each choice with how
@@ -32,7 +32,7 @@ import { plural } from "../../../groups/parts";
 // and the color a new calendar starts on.
 
 export async function loadCalendarFormData(db: Database, access: Access) {
-  const term = await termIncludingToday(db);
+  const today = await heldToday(db);
   // One after another: inside a transaction they share one connection.
   const types = await db
     .select({
@@ -45,8 +45,8 @@ export async function loadCalendarFormData(db: Database, access: Access) {
     .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
   const choices = await loadChoices(db);
   const people = await pickerMembers(db, await profileViewer(db, access));
-  const reach = await loadReach(db, term?.id ?? null);
-  const everyone = await reachedMembers(db, "everyone", term?.id ?? null);
+  const reach = await loadReach(db, ...today);
+  const everyone = await reachedMembers(db, "everyone", ...today);
   const [board] = await db
     .select({ id: groups.id })
     .from(groups)
@@ -147,11 +147,11 @@ export async function loadEditorChoices(
   db: Database,
   access: Access,
 ): Promise<PickableMember[]> {
-  const term = await termIncludingToday(db);
+  const today = await heldToday(db);
   // One after another: inside a transaction they share one connection.
   const choices = await loadChoices(db);
   const people = await pickerMembers(db, await profileViewer(db, access));
-  const reach = await loadReach(db, term?.id ?? null);
+  const reach = await loadReach(db, ...today);
   const roleRows = await db
     .select({ id: roles.id, name: roles.name })
     .from(roles)
