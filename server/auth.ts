@@ -10,7 +10,7 @@ import {
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { waitUntil } from "@vercel/functions";
-import { eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -135,14 +135,22 @@ export function authOptions(db: Database) {
       },
       // A new password signs out every device.
       revokeSessionsOnPasswordReset: true,
-      // A new password ends a reset an officer forced, and push on the
-      // devices it signed out.
+      // A new password ends a reset an officer forced, a sign-in waiting for
+      // its code, and push on the devices it signed out.
       onPasswordReset: async ({ user }) => {
         await transactionThenDeliver(db, async (tx) => {
           await tx
             .update(accounts)
             .set({ passwordResetForcedAt: null })
             .where(eq(accounts.id, user.id));
+          await tx
+            .delete(verifications)
+            .where(
+              and(
+                eq(verifications.value, user.id),
+                like(verifications.identifier, "2fa-%"),
+              ),
+            );
           await endSessions(tx, user.id);
           await forgetWrongPasswords(tx, user.email);
           await forgetCodesForNewPassword(tx, user.id);
