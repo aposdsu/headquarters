@@ -9,6 +9,7 @@ import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Field, fieldClass } from "@/components/ui/field";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { within15s } from "@/lib/utils";
 import { useOnLeave } from "@/lib/use-on-leave";
 import { add } from "../actions";
@@ -90,7 +91,14 @@ function OpenAddMemberForm({
     try {
       const result = await within15s(add({ id, ...fields }));
       if (result.ok) {
-        toast.success("Member added.");
+        if (
+          !saidKeptFirst(result, {
+            label: "Edit",
+            onClick: () => router.push(`/members/manage/${id}`),
+          })
+        ) {
+          toast.success("Member added.");
+        }
         leaving.saved(EMPTY);
         // Gone back to, it's empty, with a new id, for the next member.
         startTransition(() => {

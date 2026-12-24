@@ -8,6 +8,7 @@ import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { within15s } from "@/lib/utils";
 import { newPosition, removeGroup } from "../actions";
 import { GroupForm, type BoardChange } from "../group-form";
@@ -51,6 +52,7 @@ export function NewPosition({ groupId }: { groupId: string }) {
     try {
       const result = await within15s(newPosition({ id, groupId, name }));
       if (result.ok) {
+        saidKeptFirst(result);
         toggle(false);
         router.push(`/groups/${groupId}/positions/${result.data.id}`);
       } else if (result.error === "invalid-input") {

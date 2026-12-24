@@ -18,6 +18,10 @@ export const resetEmailKey = (requestId: string) =>
 /** How long the link works. */
 export const RESET_LINK_MINUTES = 60;
 
+/** The last line of an email to a member with the link "Reset your password". */
+export const NO_LINK_EMAIL =
+  "If the email with the link doesn't come, talk to an officer.";
+
 const Payload = z.object({
   requestId: z.uuid(),
   accountId: z.string().min(1),

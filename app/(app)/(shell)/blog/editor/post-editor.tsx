@@ -798,7 +798,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
                     variant="primary"
                     size="icon"
                     aria-label={`More ways to ${publisher ? "publish" : "submit"}`}
-                    className="rounded-l-none border-l-white/40 max-lg:h-auto max-lg:min-h-11 max-lg:w-11"
+                    className="h-auto w-11 rounded-l-none border-l-white/40 max-lg:min-h-11 md:h-auto md:w-11 lg:size-8"
                   >
                     <ChevronDown aria-hidden />
                   </Button>

@@ -31,7 +31,7 @@ function RemoveButton({ onRemove }: { onRemove: () => void }) {
         // Keeps the editor's caret where it is.
         onMouseDown={(e) => e.preventDefault()}
         onClick={onRemove}
-        className="absolute top-1 right-1 size-8 lg:size-8"
+        className="absolute top-1 right-1 size-8 md:size-8 lg:size-8"
       >
         <X aria-hidden className="text-fg-muted" />
       </Button>

@@ -453,6 +453,8 @@ describe("No secrets in the entry", () => {
         phone: z.string(),
       }),
       permission: PERMISSION,
+      // As one that makes something new does, so what was sent is hashed.
+      once: (input: { groupId: string }) => ({ ...input, id: input.groupId }),
       run: async ({ input }: { input: { groupId: string } }) => ({
         id: input.groupId,
         name: "Service Committee",
@@ -485,8 +487,14 @@ describe("No secrets in the entry", () => {
         "record_type",
         "record_id",
         "record_name",
+        // For telling a second try from the first: the id the form sent, and
+        // a hash of what it sent, keyed with the server's secret, so nothing
+        // in it can be read back. No screen is given either.
+        "request_id",
+        "request_hash",
       ].sort(),
     );
+    expect(rows[0].request_hash).toMatch(/^[0-9a-f]{64}$/);
     const text = JSON.stringify(rows[0]);
     for (const secret of Object.values(SECRETS)) {
       expect(text).not.toContain(secret);

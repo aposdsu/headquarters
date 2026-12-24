@@ -67,6 +67,7 @@ export default async function GooglePage({ searchParams }: Props) {
       : null,
     waiting: a.waiting,
     reconnect: a.missingAccess,
+    cantSend: a.cantSend,
     stopped:
       a.stopped && a.state !== "not-working"
         ? stoppedWords(a.stopped, { timeZone, systemAdmin: false })

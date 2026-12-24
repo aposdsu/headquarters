@@ -518,6 +518,28 @@ describe("Starting an upload", () => {
 });
 
 describe("Finishing an upload", () => {
+  it("Confirm finishing an upload again adds nothing, and with another name says the first try was kept", async () => {
+    const w = await world();
+    const { driveFileId } = await w.uploaded();
+    const audits = (await w.audits()).length;
+    const finish = (name: string) =>
+      w.call("finishSharedFileUpload", { driveFileId, name });
+    expect(await finish("Flyer")).toMatchObject({ data: { status: "added" } });
+
+    const same = await finish("Flyer");
+    expect(same).toMatchObject({ ok: true });
+    expect(same).not.toHaveProperty("keptFirst");
+    expect(await finish("Spring flyer")).toMatchObject({
+      ok: true,
+      data: { name: "Flyer" },
+      keptFirst: true,
+    });
+    expect((await w.files()).map((f: { name: string }) => f.name)).toEqual([
+      "Flyer",
+    ]);
+    expect((await w.audits()).length).toBe(audits + 1);
+  });
+
   it("Confirm adding an uploaded file lets anyone with the link view it, saves its id, resource key, name and dates, and notifies every member once", async () => {
     const w = await world();
     const { driveFileId } = await w.uploaded();

@@ -488,13 +488,14 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         [RECONNECTING_MS, () => set({ trouble: "reconnecting" })],
       ]);
     }
-    if (next.is !== "open" || was === "open") return;
-    // The connection sends what waited by itself. One that was on its way when
-    // it broke may never have arrived, so it goes again.
-    for (const one of state.unsent) {
-      if (one.state === "waiting") waitForAnswer(one.id);
-      else if (one.state === "sending") deliver(one.id);
+    if (was === "open" && next.is !== "open") {
+      // What was on its way may never have arrived, so it waits with whatever
+      // is written from now on.
+      for (const one of state.unsent)
+        if (one.state === "sending") waitForConnection(one.id);
     }
+    if (next.is !== "open" || was === "open") return;
+    sendUnanswered();
     // The connection asks for the last list again by itself, which is no use
     // when that was a later part of it.
     if (!listing.first) askForList(true);
@@ -514,10 +515,31 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     after(`send:${id}`, [[GIVE_UP_MS, () => setUnsent(id, "failed")]]);
   }
 
-  /** Sends one, or sends it again: its id is the same, so it's never there twice. */
+  function waitForConnection(id: string) {
+    clearTimers(`send:${id}`);
+    setUnsent(id, "waiting");
+  }
+
+  /**
+   * Sends everything the service hasn't answered, in the order it was written.
+   * Nothing else sends a message again: everyone in the chat sees them in the
+   * order they reach the service, for good.
+   */
+  function sendUnanswered() {
+    for (const one of state.unsent) if (one.state !== "failed") deliver(one.id);
+  }
+
+  /**
+   * Sends one, or sends it again: its id is the same, so it's never there twice.
+   * Until there's a connection it waits here and isn't handed over, because the
+   * connection doesn't know what was written before it.
+   */
   function deliver(id: string) {
     const one = state.unsent.find((unsent) => unsent.id === id);
     if (!one || !connection) return;
+    const { is } = connection.state;
+    if (is === "paused" || is === "stopped") return setUnsent(id, "failed");
+    if (is !== "open") return waitForConnection(id);
     const requestId = newId();
     sends.set(requestId, id);
     const how = connection.send({
@@ -529,7 +551,8 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       ...one.extras,
     });
     if (how === "sent") waitForAnswer(id);
-    else setUnsent(id, how === "waiting" ? "waiting" : "failed");
+    else if (how === "waiting") waitForConnection(id);
+    else setUnsent(id, "failed");
   }
 
   /** Asks the service something. Null when it couldn't be asked, or didn't answer. */
@@ -593,13 +616,14 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         return;
       }
       stopListening = [to.onEvent(onEvent), to.onState(onConnection)];
+      // As if it had just opened, when another use of it already has.
+      state = { ...state, connection: START.connection };
       onConnection(to.state);
       loadList();
       if (opened) openChat(opened.chatId);
       // Written before the page was left or loaded again, or before there was a
-      // connection. Each has the id it had, so it's never there twice.
-      for (const one of state.unsent)
-        if (one.state !== "failed") deliver(one.id);
+      // connection.
+      if (to.state.is !== "open") sendUnanswered();
     },
     stop() {
       for (const stop of stopListening) stop();

@@ -3,13 +3,16 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { and, eq, isNull } from "drizzle-orm";
+import { CLOSED } from "../../lib/messages/contract.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   chatMembers,
   events as eventTable,
   eventSignUps,
+  eventWaitlist,
   sessions,
 } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeAudienceEvent } from "./events-helpers";
 import {
@@ -332,6 +335,83 @@ test("Confirm with no connection the band shows, and messages wait and go in ord
   }
 });
 
+// Everyone in a chat sees messages in the order they reached the service, for
+// good, so one that was on its way when the connection broke has to get there
+// before those written while it was gone.
+for (const { what, arrived } of [
+  { what: "one that never arrived", arrived: false },
+  { what: "one that arrived with its answer lost", arrived: true },
+]) {
+  test(`Confirm ${what} and those written while the connection was gone are there once each, in the order written`, async ({
+    browser,
+  }, testInfo) => {
+    const [alice, bob] = [await liveMember(), await liveMember()];
+    const chat = await liveChat(alice, bob);
+    const b = await browserFor(browser, testInfo, bob);
+    await openChat(b.page, chat.id, alice.name);
+    const a = await browserFor(browser, testInfo, alice);
+    const line = await gate(a.page);
+    await openChat(a.page, chat.id, bob.name);
+    const texts = [
+      "Number one, on its way",
+      "Number two, written offline",
+      "Number three, written offline",
+    ] as const;
+    const [one, two, three] = texts;
+
+    // Lost on the way there, or lost on the way back.
+    let lost = false;
+    const once = (matches: boolean) => {
+      if (!matches || lost) return false;
+      return (lost = true);
+    };
+    if (arrived) line.lose = (event) => once(event.type === "sent");
+    else line.loseSent = (command) => once(command.type === "send");
+    await write(a.page, bob.name, one);
+    await expect.poll(() => lost, "it was lost").toBe(true);
+    await expect(said(b.page, one)).toHaveCount(arrived ? 1 : 0);
+
+    line.hold();
+    await a.context.setOffline(true);
+    await line.drop(1001);
+    await expect(
+      shown(a.page, "You're offline. Messages send when you reconnect."),
+    ).toBeVisible();
+    await write(a.page, bob.name, two);
+    await write(a.page, bob.name, three);
+    await expect(
+      a.page.getByRole("log").getByText("Waiting to send"),
+    ).toHaveCount(3);
+    await expect(said(b.page, two)).toHaveCount(0);
+
+    await line.allow();
+    await a.context.setOffline(false);
+    await expect(said(b.page, three)).toBeVisible({ timeout: 20_000 });
+    await expect(a.page.getByText("Waiting to send")).toHaveCount(0);
+    await expect(a.page.getByText("Sending…")).toHaveCount(0);
+
+    // The one not answered goes again, as itself, ahead of the others.
+    const sends = line.sent.filter((frame) => frame.type === "send");
+    expect(sends.map((frame) => frame.text)).toEqual([one, one, two, three]);
+    expect(sends[1]!.messageId).toBe(sends[0]!.messageId);
+
+    const inOrder = new RegExp(texts.join("[\\s\\S]*"));
+    const check = async () => {
+      for (const page of [a.page, b.page]) {
+        for (const text of texts) {
+          await expect(said(page, text)).toHaveCount(1);
+        }
+        await expect(page.getByRole("log")).toContainText(inOrder);
+      }
+    };
+    await check();
+    await shot(b.page, testInfo, "messages-live-order-after-a-break");
+    await a.page.reload();
+    await b.page.reload();
+    await check();
+  });
+}
+
 test("Confirm a message still waiting to be sent survives a reload and goes once", async ({
   browser,
 }, testInfo) => {
@@ -589,7 +669,7 @@ test("Confirm signing out in one tab closes every tab's connection, clears what 
   for (const tab of tabs) {
     expect(tab.attempts).toHaveLength(1);
     expect(tab.open()).toBe(1);
-    expect(tab.closedByPage()).toBe(0);
+    expect(await tab.closedByPage()).toBe(0);
   }
 
   // The service closes a signed-out session's connections too. Kept from these
@@ -597,7 +677,11 @@ test("Confirm signing out in one tab closes every tab's connection, clears what 
   for (const tab of tabs) tab.deafen();
   await signOutHere(one, alice.lastName);
   await expect(signInHeading(two)).toBeVisible();
-  for (const tab of tabs) await expect.poll(tab.closedByPage).toBe(1);
+  for (const tab of tabs) {
+    await expect.poll(tab.closedByPage).toBe(1);
+    // A connection given up on would have been closed too, then tried again.
+    expect(tab.attempts).toHaveLength(1);
+  }
   for (const page of [one, two]) {
     await expectGone(page, typed);
     await expectNotOnScreen(page, [...typed, "Private words from Bob"]);
@@ -768,6 +852,75 @@ test("Confirm what was typed before a session ended unnoticed is gone after half
   await expectNotStored(a.page, typed);
 });
 
+test("Confirm when someone else signs in without the first member signing out, the first one's open tab loads again once and shows only the new member's messages", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob, carol, dana] = [
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+  ];
+  const chat = await liveChat(alice, bob);
+  const theirs = await liveChat(dana, carol);
+  const d = await browserFor(browser, testInfo, dana);
+  await openChat(d.page, theirs.id, carol.name);
+  await send(d.page, carol.name, "For Carol alone");
+
+  const a = await browserFor(browser, testInfo, alice);
+  const one = a.page;
+  const line = await gate(one);
+  const tokens = tokenRequests(one);
+  await openChat(one, chat.id, bob.name);
+  const written = `From Alice ${randomUUID()}`;
+  await send(one, bob.name, written);
+  const typed = `Not sent yet ${randomUUID()}`;
+  await box(one, bob.name).fill(typed);
+  await expectStored(one, typed);
+
+  // Carol signs in on the same computer. Nobody signs Alice out first.
+  const two = await a.context.newPage();
+  await two.goto("/sign-in");
+  await fillSignIn(two, carol);
+  await expect(two).toHaveURL((url) => url.pathname === "/");
+
+  // The first tab only finds out when it next asks HQ who it is, which it does
+  // when the service closes its connection for signing in again.
+  await expect(box(one, bob.name)).toHaveValue(typed);
+  let loads = 0;
+  one.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === one.mainFrame()) {
+      loads++;
+    }
+  });
+  await one.bringToFront();
+  await line.drop(CLOSED.signInAgain);
+
+  await expect(shown(one, "You can't open this chat.")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(anyBox(one)).toHaveCount(0);
+  await expectNotOnScreen(one, [typed, written, bob.name]);
+  await expectNotStored(one, typed, written);
+  expect(loads, "times the tab loaded").toBe(1);
+  await shot(one, testInfo, "messages-live-someone-else-signed-in");
+
+  // It's Carol's from here: asking HQ again doesn't load the page again.
+  await expect.poll(line.open).toBe(1);
+  const asked = tokens.length;
+  const attempts = line.attempts.length;
+  await line.drop(CLOSED.signInAgain);
+  await expect
+    .poll(() => line.attempts.length, { timeout: 20_000 })
+    .toBeGreaterThan(attempts);
+  expect(tokens.length, "asked HQ again").toBeGreaterThan(asked);
+  await click(one.getByRole("link", { name: "Go to Messages" }));
+  await expect(row(one, dana.name)).toContainText("For Carol alone");
+  await expect(row(one, bob.name)).toHaveCount(0);
+  await expectNotStored(one, typed, written);
+  expect(loads, "times the tab loaded").toBe(1);
+});
+
 test("Confirm a chat that can't be opened says so, whether it isn't there or isn't yours", async ({
   browser,
 }, testInfo) => {
@@ -810,7 +963,7 @@ test("Confirm a page with the list, the count and a chat has one connection, kep
   await follow(a.page, "Messages");
   await expect(row(a.page, bob.name)).toBeVisible();
   expect(mine.attempts).toHaveLength(1);
-  expect(mine.closedByPage()).toBe(0);
+  expect(await mine.closedByPage()).toBe(0);
   expect(mine.open()).toBe(1);
 });
 
@@ -1246,4 +1399,54 @@ test("Confirm signing up from a card after the last spot has gone says the event
   await expect(card.getByText("1 of 1 spots")).toBeVisible();
   await expect(button(card, "Sign up")).toHaveCount(0);
   expect(await signedUp(id, alice.id)).toBe(0);
+});
+
+test("Confirm signing up from a card while in line takes them off the list, and Undo leaves them on neither", async ({
+  browser,
+}, testInfo) => {
+  test.skip(!switchOn("waiting-list"), "Waiting lists are off.");
+  const room = "There's room now, so you can sign up.";
+  const title = `Room again ${randomUUID().slice(0, 8)}`;
+  const id = await makeAudienceEvent({ title });
+  await getDb()
+    .update(eventTable)
+    .set({ attendanceLimit: 2 })
+    .where(eq(eventTable.id, id));
+  const { alice, bob, page } = await inAChat(browser, testInfo);
+  // No action leaves someone waiting while there is room.
+  await getDb()
+    .insert(eventWaitlist)
+    .values({ eventId: id, memberId: alice.id });
+  const waiting = async () =>
+    (
+      await getDb()
+        .select()
+        .from(eventWaitlist)
+        .where(
+          and(
+            eq(eventWaitlist.eventId, id),
+            eq(eventWaitlist.memberId, alice.id),
+          ),
+        )
+    ).length;
+  await box(page, bob.name).fill(`${new URL(page.url()).origin}/events/${id}`);
+  await expect(button(page, `Remove ${title}`)).toBeVisible();
+  await click(button(page, "Send"));
+
+  const card = page.getByRole("log");
+  await expect(card.getByText("You're 1st in line")).toBeVisible();
+  await expect(card.getByText(room)).toBeVisible();
+  await click(button(card, "Sign up"));
+  await expect(card.getByText("You're signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, alice.id)).toBe(1);
+  await expect.poll(waiting).toBe(0);
+  await expect(card.getByText(room)).toHaveCount(0);
+
+  await click(button(page, "Undo"));
+  await expect(button(card, "Sign up")).toBeVisible();
+  await expect(card.getByText("0 of 2 spots")).toBeVisible();
+  await expect(card.getByText(/in line/)).toHaveCount(0);
+  await expect(card.getByText(room)).toHaveCount(0);
+  expect(await signedUp(id, alice.id)).toBe(0);
+  expect(await waiting()).toBe(0);
 });

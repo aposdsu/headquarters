@@ -155,9 +155,17 @@ jobs:
       - name: Migrations can land beside main's
         env:
           BASE: ${{ needs.changes.outputs.base }}
+          # Empty outside the merge queue.
+          AHEAD: ${{ github.event.merge_group.base_sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           pnpm db:check "$BASE"
+          # A migration the change ahead in the queue adds isn't on main yet, so
+          # only this notices one that's edited or deleted here.
+          if [ -n "$AHEAD" ] && [ "$AHEAD" != "$BASE" ]; then
+            git fetch --no-tags --depth=1 origin "$AHEAD"
+            pnpm db:check "$AHEAD"
+          fi
       - name: Run agency.json commands
         run: |
           set -euo pipefail

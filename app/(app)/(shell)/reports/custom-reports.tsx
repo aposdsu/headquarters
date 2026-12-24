@@ -44,7 +44,7 @@ export async function CustomReports({ term }: { term?: string }) {
             className={buttonClass(
               "primary",
               "control",
-              "max-md:size-10 max-md:p-0",
+              "max-md:size-9 max-md:p-0",
             )}
           >
             <Plus aria-hidden />

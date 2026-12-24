@@ -28,7 +28,7 @@ import {
 import { emailLimit } from "./email/limit.ts";
 import { isOn } from "./features/check.ts";
 import { loadGoogleStatus } from "./google/status.ts";
-import { cannotBeUsed } from "./google/warning.ts";
+import { cannotWork } from "./google/warning.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
@@ -444,7 +444,10 @@ export type GroupEmailPage = SentEmail & {
   body: string;
   /** Where replies go: the sender's email. */
   replyTo: string | null;
-  /** Gmail takes no more email for now: when HQ asks again, which may have passed. */
+  /**
+   * Gmail takes no more email for now: when HQ asks again, which may have
+   * passed. Null while the sending account can't be used at all.
+   */
   heldUntil: Date | null;
   /** The sending account was connected and can't be used now. */
   cantSend: boolean;
@@ -498,14 +501,14 @@ export async function getGroupEmail(
     .where(
       and(eq(groupEmailSkipped.groupEmailId, id), isNull(members.removedAt)),
     );
-  const held = email.sending ? await emailLimit(db) : null;
-  const { state } = (await loadGoogleStatus(db)).sending;
+  const stopped = cannotWork((await loadGoogleStatus(db)).sending);
+  const held = email.sending && !stopped ? await emailLimit(db) : null;
   return {
     ...email,
     body: row!.body,
     replyTo: row!.replyTo,
     heldUntil: held?.nextTry ?? null,
-    cantSend: email.sent < email.recipients && cannotBeUsed(state),
+    cantSend: email.sent < email.recipients && stopped,
     skipped: skipped
       .map((m) => ({
         memberId: m.memberId,

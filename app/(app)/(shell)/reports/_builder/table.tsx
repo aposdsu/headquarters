@@ -4,6 +4,8 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { TableScroll } from "@/components/ui/table-scroll";
+import { TextCell } from "@/components/ui/text-cell";
 import { TYPE } from "@/components/ui/type";
 import {
   cellOf,
@@ -48,12 +50,7 @@ export function ReportTable({
   const totals = columns.some((c) => c.type === "number");
   return (
     <>
-      <div
-        role="region"
-        aria-label={caption}
-        tabIndex={0}
-        className="overflow-x-auto"
-      >
+      <TableScroll label={caption}>
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">{caption}</caption>
           <thead className="bg-canvas-subtle">
@@ -63,7 +60,7 @@ export function ReportTable({
                 TYPE.label,
               )}
             >
-              {columns.map((c) => {
+              {columns.map((c, i) => {
                 const on = sort?.key === c.key;
                 const Icon = !on ? ArrowUpDown : sort.up ? ArrowUp : ArrowDown;
                 return (
@@ -75,6 +72,7 @@ export function ReportTable({
                     }
                     className={cn(
                       "h-9 px-4 font-semibold",
+                      i === 0 && "sticky left-0 z-10 bg-canvas-subtle",
                       c.type === "number" && "text-right",
                     )}
                   >
@@ -100,28 +98,44 @@ export function ReportTable({
           <tbody>
             {shown.map((row) => (
               <tr key={row.id} className="h-11 border-b border-border-muted">
-                {columns.map((c) => {
+                {columns.map((c, i) => {
                   const cell = cellOf(row, c.key);
+                  const shown = cell.href ? (
+                    <Link
+                      href={cell.href}
+                      prefetch={false}
+                      className="font-semibold text-link hover:underline"
+                    >
+                      {cell.text}
+                    </Link>
+                  ) : (
+                    !cell.text && <span className="text-fg-muted">–</span>
+                  );
+                  if (c.type === "text") {
+                    return (
+                      <TextCell
+                        key={c.key}
+                        text={cell.text}
+                        sticky={i === 0}
+                        className={cn(
+                          i === 0 && "bg-canvas",
+                          cell.href && "before:font-semibold",
+                        )}
+                      >
+                        {shown || undefined}
+                      </TextCell>
+                    );
+                  }
                   return (
                     <td
                       key={c.key}
                       className={cn(
-                        "px-4 py-2",
-                        c.type !== "text" && "whitespace-nowrap tabular-nums",
+                        "px-4 py-2 whitespace-nowrap tabular-nums",
                         c.type === "number" && "text-right",
+                        i === 0 && "sticky left-0 z-10 bg-canvas",
                       )}
                     >
-                      {cell.href ? (
-                        <Link
-                          href={cell.href}
-                          prefetch={false}
-                          className="font-semibold text-link hover:underline"
-                        >
-                          {cell.text}
-                        </Link>
-                      ) : (
-                        cell.text || <span className="text-fg-muted">–</span>
-                      )}
+                      {shown || cell.text}
                     </td>
                   );
                 })}
@@ -135,6 +149,7 @@ export function ReportTable({
                     className={cn(
                       "px-4 py-2 whitespace-nowrap",
                       c.type === "number" && "text-right",
+                      i === 0 && "sticky left-0 z-10 bg-canvas-subtle",
                     )}
                   >
                     {c.type === "number"
@@ -146,7 +161,7 @@ export function ReportTable({
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {wide && pages > 1 && (
         <div className="flex items-center justify-end gap-2 border-t border-border-muted px-4 py-2">
           <span className={cn("text-fg-muted tabular-nums", TYPE.small)}>
