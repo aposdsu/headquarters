@@ -1555,6 +1555,43 @@ test("Confirm someone else's message can be reported with one of four reasons, a
   await expect(dialog(page)).toHaveCount(0);
 });
 
+test("Confirm after reporting a message you can block its sender, and aren't asked about someone already blocked", async ({
+  page,
+}, testInfo) => {
+  const blockToo = () => button(dialog(page), "Block Jordan too");
+  const sendReport = async () => {
+    await click(reason(page, "Spam or a scam"));
+    await click(button(dialog(page), "Send report"));
+    await expect(dialog(page)).toHaveAccessibleName("Report sent");
+    await expect(button(dialog(page), "Done")).toBeVisible();
+  };
+  await open(page, { chat: "jl" });
+  await report(page, REPORTED);
+  await sendReport();
+  await expect(blockToo()).toBeVisible();
+  await shot(page, testInfo, "messages-report-sent-block");
+
+  await click(blockToo());
+  await expect(dialog(page)).toContainText("Block Jordan Lee?");
+  await expect(button(dialog(page), "Cancel")).toBeVisible();
+  await click(button(dialog(page), "Block"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "Blocked Jordan. You can unblock them in Settings, under Privacy.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+
+  // A phone still has the options out under the first message.
+  if (isPhone(page) && (await button(log(page), "Options").isVisible())) {
+    await click(log(page).getByText(REPORTED, { exact: true }));
+  }
+  await report(page, "Yep, bringing the good camera.");
+  await sendReport();
+  await expect(blockToo()).toHaveCount(0);
+});
+
 test("Confirm your own message has no Report among its options", async ({
   page,
 }) => {
@@ -1669,6 +1706,7 @@ test("Confirm a group's name, photo and description can be reported from its pag
   await click(reason(page, "Something else"));
   await click(button(dialog(page), "Send report"));
   await expect(dialog(page)).toHaveAccessibleName("Report sent");
+  await expect(button(dialog(page), /^Block /)).toHaveCount(0);
   await click(button(dialog(page), "Done"));
   await expect(dialog(page)).toHaveCount(0);
 });

@@ -54,7 +54,11 @@ import {
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { dailyTasks, handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
-import { deleteOldReports, listReports } from "@/server/message-reports.ts";
+import {
+  canRemove,
+  deleteOldReports,
+  listReports,
+} from "@/server/message-reports.ts";
 import { chatPeople } from "@/server/messages/chats.ts";
 import { messagesToken } from "@/server/messages/token.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
@@ -818,6 +822,55 @@ describe("Removing a reported message", () => {
       },
     ]);
     expect(JSON.stringify(await w.entries())).not.toContain("unkind");
+  });
+});
+
+describe("Removing a reported message when the answer is lost", () => {
+  it("Confirm when the message is removed but the answer never arrives, trying again says it was removed, by this officer, with one audit entry", async () => {
+    const w = await world();
+    const officer = await w.officeHolder("Grace");
+    const { ana, ben, chatId, messageId } = await w.pair();
+    const reportId = await w.reported(ana, chatId, messageId);
+    w.pass();
+    const answered = fetch;
+    let lose = true;
+    vi.stubGlobal(
+      "fetch",
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const { pathname } = new URL(new Request(input, init).url);
+        const response = await answered(input, init);
+        if (lose && pathname.endsWith("/remove")) {
+          lose = false;
+          throw new TypeError("fetch failed");
+        }
+        return response;
+      },
+    );
+
+    expect(
+      await removeReportedMessage(w.db, officer.actor, { reportId }),
+    ).toMatchObject({ ok: false });
+    expect(lose, "the call to remove it was made").toBe(false);
+    await w.deliver();
+    expect((await w.seenBy(ben, chatId))[0]).toMatchObject({ gone: "removed" });
+    expect(canRemove((await w.rowOf(reportId))!)).toBe(true);
+    w.pass();
+
+    expect(
+      await removeReportedMessage(w.db, officer.actor, { reportId }),
+    ).toEqual({ ok: true, data: { removed: true } });
+    await w.deliver();
+    expect(await w.rowOf(reportId)).toMatchObject({
+      messageRemovedAt: now(),
+      messageRemovedByMemberId: officer.id,
+    });
+    expect(await w.reportEntries()).toMatchObject([
+      {
+        action: "message-reports.remove-message",
+        summary: "Removed a reported message",
+        actorMemberId: officer.id,
+      },
+    ]);
   });
 });
 
@@ -1653,6 +1706,73 @@ describe("Telling the executive board and admins about a report", () => {
       expect(written).not.toContain(who.id);
     }
   });
+});
+
+describe("Telling the reporter a report was looked at", () => {
+  for (const what of ["message", "group"] as const) {
+    it(`Confirm closing a report about a ${what} tells the reporter once, in HQ only, and nobody else, and no other step tells anyone`, async () => {
+      const w = await world();
+      const officer = await w.admin("Grace");
+      let reporter: Person, about: Person, reportId: string;
+      if (what === "message") {
+        const { ana, ben, chatId, messageId } = await w.pair();
+        [reporter, about] = [ana, ben];
+        reportId = await w.reported(ana, chatId, messageId);
+      } else {
+        const g = await describedGroup(w);
+        await g.describe();
+        reporter = await w.person("Dee");
+        about = g.ben;
+        await w.change(g.chatId, { add: [reporter.id], by: g.ana.id });
+        reportId = await w.reported(reporter, g.chatId, null);
+      }
+      await withDevice(w, reporter);
+      const all = () => w.db.select().from(notifications);
+      const before = await all();
+      const step = async (result: Promise<{ ok: boolean }>) => {
+        w.pass();
+        expect((await result).ok).toBe(true);
+      };
+      const added = async () =>
+        (await all()).filter((n) => !before.some((old) => old.id === n.id));
+
+      await step(openReport(w.db, officer.actor, { reportId }));
+      if (what === "message") {
+        await step(removeReportedMessage(w.db, officer.actor, { reportId }));
+      }
+      await step(
+        turnOffSending(w.db, officer.actor, { reportId, memberId: about.id }),
+      );
+      expect(await added()).toEqual([]);
+
+      const close = { reportId, note: "Spoke with them about it" };
+      await step(closeReport(w.db, officer.actor, close));
+
+      const sent = await added();
+      expect(sent).toMatchObject([
+        {
+          memberId: reporter.id,
+          kind: "report-looked-at",
+          icon: "flag",
+          href: null,
+        },
+      ]);
+      expect(plainText(sent[0]!.parts as TextPart[])).toBe(
+        `Someone looked at the ${what} you reported. Thank you for telling us.`,
+      );
+      expect(
+        (await w.db.select().from(outbox)).filter(
+          (row) =>
+            (row.payload as { notificationId?: string }).notificationId ===
+            sent[0]!.id,
+        ),
+      ).toEqual([]);
+
+      await step(reopenReport(w.db, officer.actor, { reportId }));
+      await step(closeReport(w.db, officer.actor, close));
+      expect(await added()).toEqual(sent);
+    });
+  }
 });
 
 describe("Choosing push and email for a reported message", () => {

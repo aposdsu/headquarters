@@ -55,6 +55,7 @@ import {
   chats,
   featureSwitches,
   members,
+  messageSendingOff,
   outbox,
   signInMethods,
 } from "@/server/db/schema.ts";
@@ -441,6 +442,61 @@ describe("Who may change a group", () => {
 
     expect(await w.kept(chatId)).toEqual(before);
     expect(await w.queued()).toEqual([]);
+  });
+
+  it("Confirm someone whose sending is off can't add people or change the name or description, and can once it's back on", async () => {
+    const w = await world();
+    const [ana, ben, cal, dee, eve] = await w.people(
+      "Ana",
+      "Ben",
+      "Cal",
+      "Dee",
+      "Eve",
+    );
+    const chatId = await w.group([ana!, ben!, cal!], "Rides");
+    await w.db
+      .insert(messageSendingOff)
+      .values([{ memberId: ben!.id }, { memberId: eve!.id }]);
+    const before = await w.kept(chatId);
+    const lines = [...w.lines(chatId)];
+    const add = () =>
+      addPeople(w.db, ben!.actor, { chatId, memberIds: [dee!.id] });
+    const save = () =>
+      saveDetails(w.db, ben!.actor, {
+        chatId,
+        name: "Carpool",
+        description: "Who's driving",
+      });
+
+    const refusal = await startChat(w.db, ben!.actor, {
+      id: randomUUID(),
+      memberIds: [dee!.id],
+    });
+    expect(refusal).toMatchObject(refusedAs("sending-off"));
+    expect(await add()).toEqual(refusal);
+    expect(await save()).toEqual(refusal);
+    for (const answer of [
+      await addPeople(w.db, eve!.actor, { chatId, memberIds: [dee!.id] }),
+      await saveDetails(w.db, eve!.actor, {
+        chatId,
+        name: "Mine",
+        description: "",
+      }),
+    ]) {
+      expect(answer).toEqual({ ok: false, error: "not-found" });
+    }
+    expect(await w.kept(chatId)).toEqual(before);
+    expect(w.lines(chatId)).toEqual(lines);
+    expect(await w.queued()).toEqual([]);
+
+    await w.db.delete(messageSendingOff);
+    await w.done(add());
+    await w.done(save());
+    expect(await w.inIt(chatId)).toEqual(ids(ana!, ben!, cal!, dee!));
+    expect(await w.chatRow(chatId)).toMatchObject({
+      name: "Carpool",
+      description: "Who's driving",
+    });
   });
 
   it("Confirm only a group admin can remove someone or choose group admins", async () => {

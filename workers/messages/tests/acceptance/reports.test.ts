@@ -94,9 +94,13 @@ async function report(
 const removeReported = async (
   chatId: string,
   messageId: string,
+  reportId: string = uuid(),
 ): Promise<unknown> =>
   answerTo(
-    await signed("POST", callPath("remove-reported", chatId), { messageId }),
+    await signed("POST", callPath("remove-reported", chatId), {
+      reportId,
+      messageId,
+    }),
     "remove-reported",
   );
 
@@ -748,6 +752,53 @@ describe("Removing a reported message", () => {
   });
 });
 
+it("Confirm the same report asking again is told its message was removed and nobody is told twice, until the report is deleted or the words are erased", async () => {
+  startClock();
+  const { chatId, a, b } = await threeInAGroup();
+  const first = await say(a, chatId, "Reported, then the report goes");
+  const second = await say(a, chatId, "Reported, then the words go");
+  const [one, two] = [uuid(), uuid()];
+  for (const [message, reportId] of [
+    [first, one],
+    [second, two],
+  ] as const) {
+    expect(await removeReported(chatId, message.id, reportId)).toEqual({
+      removed: true,
+    });
+  }
+  await settled(a, b);
+  const told = allChanges(a, b).length;
+  const before = await everything();
+  tick(MINUTE);
+
+  expect(await removeReported(chatId, first.id, one)).toEqual({
+    removed: true,
+  });
+  expect(await removeReported(chatId, first.id, two)).toEqual({
+    removed: false,
+  });
+  expect(await everything()).toEqual(before);
+  await settled(a, b);
+  expect(allChanges(a, b)).toHaveLength(told);
+
+  await answerTo(
+    await bodiless("DELETE", callPath("delete-report", one)),
+    "delete-report",
+  );
+  expect(await removeReported(chatId, first.id, one)).toEqual({
+    removed: false,
+  });
+  expect(await removeReported(chatId, second.id, two)).toEqual({
+    removed: true,
+  });
+
+  tick(KEPT);
+  expect(await runDurableObjectAlarm(chapter())).toBe(true);
+  expect(await removeReported(chatId, second.id, two)).toEqual({
+    removed: false,
+  });
+});
+
 // ---- Files ----
 
 describe("Calls about a report's files, while the service keeps none", () => {
@@ -813,7 +864,11 @@ it("Confirm each of the five calls about reports is answered when signed and ref
       callPath("report", chatId),
       { reportId: uuid(), messageId: message.id, reporterId: me.memberId },
     ],
-    ["POST", callPath("remove-reported", chatId), { messageId: message.id }],
+    [
+      "POST",
+      callPath("remove-reported", chatId),
+      { reportId: uuid(), messageId: message.id },
+    ],
     ["POST", callPath("report-links", uuid()), { fileIds: [uuid()] }],
     ["DELETE", callPath("delete-report", uuid()), null],
     ["GET", callPath("reports"), null],
@@ -877,6 +932,7 @@ it("Confirm the calls about reports log nothing anyone wrote, a removal that fai
   });
   await settled(a, b);
   const failed = await signed("POST", callPath("remove-reported", chatId), {
+    reportId: uuid(),
     messageId: message.id,
   });
   expect(failed.status).toBe(503);
