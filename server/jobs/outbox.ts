@@ -108,12 +108,14 @@ export const DUE_EARLY_MS = 60 * 1000;
 export class OutOfTime extends Waiting {}
 
 // The delivery running now: when it stops, for work that takes many calls,
-// whether it has got anything done, whether this row ran out of time, and
-// whether work asked for another delivery that QStash didn't take.
+// whether it has got anything done, whether this row ran out of time or was
+// refused itself before, and whether work asked for another delivery that
+// QStash didn't take.
 type Delivery = {
   until?: Date;
   progress: boolean;
   ranOut?: boolean;
+  wasRefused?: boolean;
   notTaken?: true;
 };
 const running = new AsyncLocalStorage<Delivery>();
@@ -131,6 +133,10 @@ export function stopIfOutOfTime(waitMs = 0): void {
     throw new OutOfTime("Carries on in the next delivery.");
   }
 }
+
+/** Whether a service refused the work being carried out itself, in an earlier try. */
+export const wasRefusedBefore = (): boolean =>
+  running.getStore()?.wasRefused ?? false;
 
 /** Says part of a row's work is done for good, such as one of many emails. */
 export function madeProgress(): void {
@@ -413,6 +419,7 @@ export async function processOutbox(
       const handler = handlers[row.kind];
       if (!handler) throw new Error(`Nothing carries out "${row.kind}".`);
       delivery.ranOut = false;
+      delivery.wasRefused = row.lastError?.includes(WAS_REFUSED) ?? false;
       await running.run(delivery, () =>
         handler({
           payload: row.payload,

@@ -8,9 +8,11 @@ import { askAgain, type GoogleService } from "./ask-again.ts";
 import {
   GoogleConnectionBroken,
   GoogleNeedsPermission,
+  GoogleRequestFailed,
   type GoogleDeps,
 } from "./client.ts";
-import { countWaiting } from "./status.ts";
+import { countWaiting, loadGoogleStatus } from "./status.ts";
+import { cannotWork } from "./warning.ts";
 
 // "Try now": asks a service that refused HQ whether it still does. When it
 // works, what waited goes out.
@@ -66,17 +68,28 @@ export async function tryNow(
     ) {
       return { works: false, why: "refused" };
     }
-    // An answer about the read itself, such as a 404, ends the stop as well,
-    // and what waited is on its way.
+    // A 404 ends the stop as well: Google answered as the account.
     if ((await stops()).some((s) => stopsEverything(s.reason))) {
+      if (error instanceof GoogleRequestFailed) {
+        return { works: false, why: "refused" };
+      }
       logError("Couldn't ask Google whether it works again", error);
       return { works: false, why: "no-answer" };
     }
   }
-  const all = service === "client";
+  const status = await loadGoogleStatus(db, deps?.env);
+  // It can be read, and still lack the permission to send.
+  if (service !== "client" && cannotWork(status[service])) {
+    return { works: false, why: "refused" };
+  }
+  /** Whether what waits for it goes now: a limit can last after the stop. */
+  const goes = (account: "sending" | "calendar") =>
+    (service === "client" || service === account) &&
+    status[account].state === "connected" &&
+    !status[account].cantSend;
   return {
     works: true,
-    emails: all || service === "sending" ? emails : 0,
-    calendarChanges: all || service === "calendar" ? calendarChanges : 0,
+    emails: goes("sending") ? emails : 0,
+    calendarChanges: goes("calendar") ? calendarChanges : 0,
   };
 }
