@@ -1,8 +1,11 @@
 name: messages-restore
+# What the owner sees when asked to approve it.
+run-name: "${{ inputs.do }} (${{ inputs.copy }}): chat ${{ inputs.chat }}, time ${{ inputs.time || 'none' }}"
 
 # Puts one damaged chat of the messages service back as it was at a time in the
 # last 30 days, while every other chat goes on. "look" only counts what would
-# come back. Each run waits for the owner's approval.
+# come back. "open" opens a chat that a restore left closed, as it is. Each run
+# waits for the owner's approval.
 #
 # The copy it works from holds every chat, so it stays on this machine, which is
 # erased at the end, and nothing from it is printed or uploaded.
@@ -13,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       do:
-        description: "Only look at what would come back, or restore the chat"
+        description: "Look at what would come back, restore the chat, or open one that a restore left closed"
         type: choice
-        options: [look, restore]
+        options: [look, restore, open]
         default: look
       copy:
         description: "The previews' copy of the messages, or the live one"
@@ -27,9 +30,9 @@ on:
         type: string
         required: true
       time:
-        description: "A few minutes before the damage, such as 2027-03-14T09:00:00-07:00"
+        description: "A few minutes before the damage, such as 2027-03-14T09:00:00-07:00. Leave it empty for open"
         type: string
-        required: true
+        required: false
       hq:
         description: "Only for previews: the preview's address, or none if GitHub can't open it"
         type: string
@@ -65,7 +68,7 @@ jobs:
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
 
-      - name: Look, or restore the chat
+      - name: Look, restore or open the chat
         env:
           CLOUDFLARE_DEPLOY_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}

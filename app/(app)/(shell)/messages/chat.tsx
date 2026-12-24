@@ -102,6 +102,11 @@ export function Chat({
             model.open(chatId);
           }}
         />
+      ) : load === "closed" ? (
+        // Placeholder words, until the design has some for this.
+        <Nothing title="This chat is being restored.">
+          Try again in a little while.
+        </Nothing>
       ) : load !== "ready" || !chat || !room ? (
         <div className="flex-1">
           <SkeletonBubbles />

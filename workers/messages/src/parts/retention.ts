@@ -68,6 +68,7 @@ function eraseOld(chapter: Chapter): void {
   later((Math.floor(now / DAY) + 1) * DAY, OLD, "");
   sql.exec("DELETE FROM erased_members WHERE at < ?", now - MARK_KEPT);
   sql.exec("DELETE FROM erased_chats WHERE at < ?", now - MARK_KEPT);
+  sql.exec("DELETE FROM gone_messages WHERE at < ?", now - MARK_KEPT);
   let left = AT_ONCE;
   const chats = sql.exec<{ id: string }>("SELECT id FROM chats").toArray();
   for (const { id } of chats) {

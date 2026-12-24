@@ -1,8 +1,12 @@
 // What a restore does when a chat lost its own row too, and which tables it
 // has to know about.
+import { runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { callPath } from "../../../../lib/messages/contract.ts";
-import { RESTORED_TABLES } from "../../../../lib/messages/parts/restore.ts";
+import { callPath, type ChatState } from "../../../../lib/messages/contract.ts";
+import {
+  RESTORED_TABLES,
+  ROWS_A_DAY,
+} from "../../../../lib/messages/parts/restore.ts";
 import { signCall } from "../../../../lib/messages/sign.ts";
 import {
   begin,
@@ -17,16 +21,19 @@ import {
   seat,
   startClock,
   tick,
+  HOUR,
 } from "../acceptance/helpers.ts";
 import {
   chapter,
   connect,
   inObject,
   person,
+  putMember,
   request,
   SECRETS,
   signed,
   uuid,
+  type Person,
 } from "../acceptance/service.ts";
 
 beforeEach(async () => {
@@ -51,10 +58,10 @@ const rowsOf = (table: string, chatId: string): Promise<Rows> =>
   });
 
 async function post(
-  name: "start" | "rows" | "finish",
+  name: "start" | "rows" | "finish" | "compare",
   id: string,
   body: object,
-) {
+): Promise<unknown> {
   const path = callPath(`restore-${name}`, id);
   const text = JSON.stringify(body);
   const call = { method: "POST", path, body: text };
@@ -65,7 +72,53 @@ async function post(
     await signCall(SECRETS, call, Date.now(), "restore"),
   );
   expect(response.status, name).toBe(200);
+  return response.json();
 }
+
+const sql = (query: string, ...values: (string | number)[]) =>
+  inObject(({ storage }) => void storage.sql.exec(query, ...values));
+
+/** Every row of the chat, by table, in the order they're put back. */
+async function take(chatId: string): Promise<Map<string, Rows>> {
+  const copy = new Map<string, Rows>();
+  for (const table of RESTORED_TABLES) {
+    const found = await rowsOf(table, chatId);
+    if (found.rows.length > 0) copy.set(table, found);
+  }
+  return copy;
+}
+
+/** Closes the chat and puts all of the copy back, without opening it. */
+async function putBack(
+  chatId: string,
+  copy: Map<string, Rows>,
+  newest: number,
+): Promise<string> {
+  const run = uuid();
+  await post("start", chatId, { run, newest });
+  for (const [table, rows] of copy)
+    await post("rows", chatId, { run, table, ...rows });
+  return run;
+}
+
+/** Ends a restore with the state HQ sends for it. */
+async function open(chatId: string, run: string, state: ChatState) {
+  await post("finish", chatId, { run, opensWith: "asked" });
+  await signed("PUT", callPath("chat", chatId), {
+    state,
+    lines: [],
+    restored: run,
+  });
+}
+
+const writtenToday = () =>
+  inObject(
+    ({ storage }) =>
+      storage.sql
+        .exec<{ rows: number }>("SELECT rows FROM restored_rows")
+        .toArray()
+        .at(0)?.rows ?? 0,
+  );
 
 it("puts a chat that lost everything before what was said since, and keeps what's new to each person", async () => {
   const [me, sam] = [person("Made Up Me"), person("Made Up Sam")];
@@ -76,9 +129,7 @@ it("puts a chat that lost everything before what was said since, and keeps what'
   for (const text of ["one", "two", "three"])
     before.push(await say(a, chatId, text));
   await read(b, chatId, before[1]!.id);
-  const copy = new Map<string, Rows>();
-  for (const table of RESTORED_TABLES)
-    copy.set(table, await rowsOf(table, chatId));
+  const copy = await take(chatId);
 
   await inObject(({ storage: { sql } }) => {
     sql.exec("DELETE FROM messages WHERE chat_id = ?", chatId);
@@ -93,17 +144,7 @@ it("puts a chat that lost everything before what was said since, and keeps what'
   expect(since[0]!.n).toBe(1);
   await read(b, chatId, since[0]!.id);
 
-  const run = uuid();
-  await post("start", chatId, { run, newest: 3 });
-  for (const table of RESTORED_TABLES)
-    if (copy.get(table)!.rows.length > 0)
-      await post("rows", chatId, { run, table, ...copy.get(table) });
-  await post("finish", chatId, { run, opensWith: "asked" });
-  await signed("PUT", callPath("chat", chatId), {
-    state,
-    lines: [],
-    restored: run,
-  });
+  await open(chatId, await putBack(chatId, copy, 3), state);
 
   const opened = await openChat(await connect(sam), chatId);
   expect(opened.items.map(({ id, n }) => ({ id, n }))).toEqual(
@@ -180,6 +221,7 @@ it("knows of every table that holds something about a chat", async () => {
   // A new table either goes in the list to put back, or here with why not.
   const notPutBack = {
     erased_chats: "it only says what mustn't come back",
+    gone_messages: "it only says what mustn't come back",
     removed_for_reports: "the report may be gone since",
     restores: "it's the restore itself",
   };
@@ -189,4 +231,182 @@ it("knows of every table that holds something about a chat", async () => {
       ...Object.keys(notPutBack),
     ].sort(),
   );
+});
+
+it("stops once restores have written their share of a day, and carries on the next", async () => {
+  const me = person("Made Up Me");
+  const chatId = await newChat([me]);
+  const other = await newChat([me]);
+  const a = await connect(me);
+  const said = [await say(a, chatId, "one"), await say(a, chatId, "two")];
+  const copy = await take(chatId);
+  await sql("DELETE FROM messages WHERE chat_id = ?", chatId);
+  await sql(
+    "INSERT INTO restored_rows (day, rows) VALUES (?, ?)",
+    Math.floor(Date.now() / (24 * HOUR)),
+    ROWS_A_DAY,
+  );
+  const run = uuid();
+  const messages = { run, table: "messages", ...copy.get("messages")! };
+  await post("start", chatId, { run, newest: 2 });
+  // The clock starts at noon UTC.
+  const until = Date.now() - (Date.now() % (24 * HOUR)) + 24 * HOUR;
+  expect(await post("rows", chatId, messages)).toEqual({
+    added: 0,
+    repaired: 0,
+    until,
+  });
+  expect((await rowsOf("messages", chatId)).rows).toEqual([]);
+  // Everyone else goes on.
+  await say(a, other, "elsewhere");
+
+  tick(12 * HOUR);
+  expect(await post("rows", chatId, messages)).toEqual({
+    added: 2,
+    repaired: 0,
+  });
+  expect(await writtenToday()).toBeLessThan(20);
+  await open(chatId, run, chatOf([seat(me)]));
+  const opened = await openChat(await connect(me), chatId);
+  expect(opened.items.map(({ id }) => id)).toEqual(said.map(({ id }) => id));
+});
+
+it("says beforehand about how many rows a restore writes", async () => {
+  const people = [person("Made Up Me"), person("Made Up Sam")];
+  const [me, sam] = people as [Person, Person];
+  const chatId = await newChat(people);
+  const a = await connect(me);
+  const b = await connect(sam);
+  for (let i = 0; i < 20; i += 1) {
+    const { id: messageId } = await say(a, chatId, `message ${i}`);
+    await b.ask({
+      type: "react",
+      requestId: uuid(),
+      chatId,
+      messageId,
+      emoji: "\u{1F44D}",
+    });
+  }
+  const copy = await take(chatId);
+  await sql("DELETE FROM reactions WHERE chat_id = ?", chatId);
+  await sql("DELETE FROM messages WHERE chat_id = ?", chatId);
+  await sql("DELETE FROM seats WHERE chat_id = ?", chatId);
+
+  let expected = 0;
+  for (const [table, rows] of copy) {
+    const { rows: some } = (await post("compare", chatId, {
+      table,
+      ...rows,
+    })) as { rows: number };
+    expected += some;
+  }
+  await putBack(chatId, copy, 20);
+  const written = await writtenToday();
+  expect(expected).toBeGreaterThanOrEqual(80);
+  // The rest is what keeps count of it and remembers the copy.
+  expect(written - expected).toBeGreaterThanOrEqual(0);
+  expect(written - expected).toBeLessThan(15);
+});
+
+it("tells someone who left since the copy only how the chat looked in it", async () => {
+  const [me, sam, pat] = [
+    person("Made Up Me"),
+    person("Made Up Sam"),
+    person("Made Up Pat"),
+  ];
+  const chatId = await newChat([me, sam], { name: "The old name" });
+  await say(await connect(me), chatId, "one");
+  const copy = await take(chatId);
+  await sql(
+    "DELETE FROM seats WHERE chat_id = ? AND member_id = ?",
+    chatId,
+    sam.memberId,
+  );
+  await putMember(pat);
+  const left = seat(sam, {
+    inChat: false,
+    leftHow: "left",
+    periods: [{ from: 1_000, until: Date.now() }],
+  });
+  await putChat(
+    chatId,
+    chatOf([seat(me), seat(pat)], { version: 2, name: "The new name" }),
+  );
+  // One that stopped, and the one that carries on.
+  await putBack(chatId, copy, 1);
+  const run = await putBack(chatId, copy, 1);
+  await open(
+    chatId,
+    run,
+    chatOf([seat(me), seat(pat), left], { version: 3, name: "The new name" }),
+  );
+  const { chat } = await openChat(await connect(sam), chatId);
+  expect(chat.name).toBe("The old name");
+  expect(chat.first.map(({ name }) => name)).toEqual([me.name]);
+});
+
+it("keeps what was archived or cleared after the damage that way, though newer messages come back", async () => {
+  const [me, sam] = [person("Made Up Me"), person("Made Up Sam")];
+  const chatId = await newChat([me, sam]);
+  const a = await connect(me);
+  const b = await connect(sam);
+  const first = await say(a, chatId, "one");
+  const last = await say(a, chatId, "two");
+  const copy = await take(chatId);
+  await sql("DELETE FROM messages WHERE id = ?", last.id);
+  tick();
+  await a.ask({ type: "archive", requestId: uuid(), chatId, archived: true });
+  await b.ask({ type: "delete-chat", requestId: uuid(), chatId });
+
+  const run = await putBack(chatId, copy, 2);
+  await open(chatId, run, chatOf([seat(me), seat(sam)]));
+
+  const mine = await openChat(await connect(me), chatId);
+  expect(mine.items.map(({ id }) => id)).toEqual([first.id, last.id]);
+  expect(mine.chat.you.archived).toBe(true);
+  expect((await openChat(await connect(sam), chatId)).items).toEqual([]);
+});
+
+it("forgets that a message was deleted only after longer than a copy reaches back", async () => {
+  const me = person("Made Up Me");
+  const chatId = await newChat([me]);
+  const a = await connect(me);
+  const { id: messageId } = await say(a, chatId, "deleted");
+  await a.ask({ type: "delete", requestId: uuid(), chatId, messageId });
+  const marks = async () => (await rowsOf("gone_messages", chatId)).rows.length;
+  for (const [days, left] of [
+    [31, 1],
+    [30, 0],
+  ] as const) {
+    tick(days * 24 * HOUR);
+    // The first erases what's old, or the words. The next does what it noted.
+    for (let i = 0; i < 3; i += 1) await runDurableObjectAlarm(chapter());
+    expect(await marks()).toBe(left);
+  }
+});
+
+it("doesn't mark a closed chat read, or tell HQ to email about it", async () => {
+  const [me, sam] = [person("Made Up Me"), person("Made Up Sam")];
+  const chatId = await newChat([me, sam]);
+  await say(await connect(me), chatId, "one");
+  const b = await connect(sam);
+  const copy = await take(chatId);
+  const run = await putBack(chatId, copy, 1);
+  const unread = async () => {
+    const response = await signed("POST", callPath("unread"), {
+      memberIds: [sam.memberId],
+    });
+    const { members } = (await response.json()) as { members: unknown[] };
+    return members.length;
+  };
+  await b.ask({
+    type: "mark",
+    requestId: uuid(),
+    chatIds: [chatId],
+    unread: false,
+    upTo: Date.now(),
+  });
+  expect(await unread()).toBe(0);
+  await open(chatId, run, chatOf([seat(me), seat(sam)]));
+  expect(await unread()).toBe(1);
 });

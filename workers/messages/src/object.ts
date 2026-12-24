@@ -16,6 +16,7 @@ import {
   type SignIn,
 } from "../../../lib/messages/sign.ts";
 import { Connections, isOpen } from "./connections.ts";
+import { rowsWritten, watched } from "./counting.ts";
 import { isDailyLimit } from "./daily-limit.ts";
 import { Due } from "./due.ts";
 import { askHq } from "./hq.ts";
@@ -34,19 +35,6 @@ import { mayUse, visible } from "./visible.ts";
 export const WHO_HEADER = "X-App-Who";
 /** Until when messages are paused, on an answer that lets nobody in. */
 export const PAUSED_HEADER = "X-App-Paused";
-
-/** The same database, keeping the cursor of each query for its rows written. */
-const watched = (
-  sql: SqlStorage,
-  cursors: { readonly rowsWritten: number }[],
-): SqlStorage =>
-  ({
-    exec: (query: string, ...values: unknown[]) => {
-      const cursor = sql.exec(query, ...values);
-      cursors.push(cursor);
-      return cursor;
-    },
-  }) as SqlStorage;
 
 /** HQ's calls that read or change a chat's messages. */
 const ABOUT_MESSAGES: readonly CallName[] = ["report", "remove-reported"];
@@ -246,8 +234,7 @@ export class ChapterMessages extends DurableObject<Env> {
             { memberId, connection, place: place! },
             command,
           );
-          const rows = cursors.reduce((sum, one) => sum + one.rowsWritten, 0);
-          this.limits.count(connection, command, rows);
+          this.limits.count(connection, command, rowsWritten(cursors));
           return answer;
         },
         watched(this.ctx.storage.sql, cursors),

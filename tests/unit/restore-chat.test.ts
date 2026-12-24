@@ -48,16 +48,17 @@ beforeEach(() => {
   calls = [];
   answers = {
     "restore-counts": () => ({ messages: 9, files: 0, closed: false }),
-    "restore-compare": ({ rows }: CallBody<"restore-compare">) => ({
-      missing: rows.length - 1,
-      damaged: 1,
-    }),
+    "restore-compare": ({ table, rows }: CallBody<"restore-compare">) =>
+      table === "messages"
+        ? { missing: rows.length - 1, damaged: 1, rows: 2 * rows.length }
+        : { missing: 0, damaged: 0, rows: 1 },
     "restore-start": () => ({ closed: true }),
     "restore-rows": ({ table, rows }: CallBody<"restore-rows">) => ({
       added: table === "messages" ? rows.length : 0,
       repaired: 0,
     }),
     "restore-finish": () => ({ ok: true }),
+    restorable: () => ({ known: true }),
     restored: () => ({ arrived: true }),
   };
   vi.stubGlobal("fetch", answer);
@@ -175,6 +176,8 @@ it("only looks, and says how much would come back", async () => {
   expect(said).toContain("250 messages in the copy");
   expect(said).toContain("9 messages there now");
   expect(said).toContain("bring back 248 messages and mend 2 messages");
+  expect(said).toContain("about 502 rows, of the 50,000");
+  expect(said).not.toContain("days");
   expect(said).not.toContain("Private words");
   expect(new Set(names())).toEqual(
     new Set(["restore-counts", "restore-compare"]),
@@ -279,13 +282,59 @@ it("asks again when Cloudflare is busy, and gives its reason when it refuses", a
 it("stops when HQ deleted the chat, and when the day's limit is reached", async () => {
   answers["restore-start"] = () => ({ closed: false });
   await expect(go()).rejects.toThrow(/HQ deleted/);
-  expect(names()).toEqual(["restore-start"]);
+  expect(names()).toEqual(["restorable", "restore-start"]);
   answers["restore-start"] = () =>
     Response.json(
       { ok: false, pausedUntil: 1_805_000_000_000 },
       { status: 503 },
     );
   await expect(go()).rejects.toThrow(/limit for the day/);
+});
+
+it("says when a restore takes more than a day", async () => {
+  env.DO = "look";
+  answers["restore-compare"] = () => ({ missing: 0, damaged: 0, rows: 20_000 });
+  expect(await go()).toContain("about 80,000 rows");
+  expect(await go()).toContain("it takes 2 days");
+});
+
+it("stops once restores have written all they may today, and never ends that run", async () => {
+  const until = Date.parse("2027-03-15T00:00:00Z");
+  let sent = 0;
+  answers["restore-rows"] = ({ rows }: CallBody<"restore-rows">) =>
+    (sent += 1) > 2
+      ? { added: 0, repaired: 0, until }
+      : { added: rows.length, repaired: 0 };
+  await expect(go()).rejects.toThrow(
+    /isn't all back yet.*from 2027-03-15T00:00:00.000Z/,
+  );
+  expect(names()).not.toContain("restore-finish");
+});
+
+it("closes nothing unless HQ has the chat and answers", async () => {
+  for (const [said, why] of [
+    [() => ({ known: false }), /HQ has no chat/],
+    [() => new Response(null, { status: 503 }), /HQ couldn't be reached/],
+  ] as const) {
+    for (const what of ["restore", "open"]) {
+      env.DO = what;
+      answers["restore-counts"] = () => ({ messages: 9, files: 0, closed: true });
+      answers.restorable = said;
+      await expect(go(), what).rejects.toThrow(why);
+      expect(names()).not.toContain("restore-start");
+    }
+  }
+});
+
+it("opens a chat as it is, without a time or a copy", async () => {
+  env.DO = "open";
+  env.TIME = "";
+  expect(await go()).toContain("isn't closed");
+  answers["restore-counts"] = () => ({ messages: 9, files: 0, closed: true });
+  expect(await go()).toContain("open again");
+  expect(asked, "no copy is asked for").toEqual([]);
+  expect(names()).not.toContain("restore-rows");
+  expect(sent("restored")).toMatchObject([{ chatId: CHAT, restoredTo: null }]);
 });
 
 it("says everything that's wrong with what it was asked", () => {

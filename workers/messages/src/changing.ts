@@ -36,17 +36,24 @@ export const eraseWordsLater = (
 ) => later(goneAt + KEPT_MS, "erase-words", messageId);
 
 /**
- * When each message whose words are still to be erased was deleted or removed.
+ * When each message of a chat was deleted or removed, for the last 60 days.
  * It's known here even when the message itself was lost.
  */
-export const goneTimes = (sql: SqlStorage): ReadonlyMap<string, number> =>
+export const goneMarks = (
+  sql: SqlStorage,
+  chatId: string,
+): ReadonlyMap<string, { at: number; how: "deleted_at" | "removed_at" }> =>
   new Map(
     sql
-      .exec<{ at: number; what: string }>(
-        "SELECT at, what FROM due WHERE kind = 'erase-words'",
+      .exec<{ message_id: string; at: number; removed: number }>(
+        "SELECT message_id, at, removed FROM gone_messages WHERE chat_id = ?",
+        chatId,
       )
       .toArray()
-      .map(({ at, what }) => [what, at - KEPT_MS]),
+      .map(({ message_id, at, removed }) => [
+        message_id,
+        { at, how: removed === 1 ? "removed_at" : "deleted_at" },
+      ]),
   );
 
 /**
@@ -65,6 +72,14 @@ export function hideMessage(
     now,
     chatId,
     row.n,
+  );
+  chapter.sql.exec(
+    `INSERT INTO gone_messages (chat_id, message_id, at, removed)
+     VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    chatId,
+    row.id,
+    now,
+    how === "removed_at" ? 1 : 0,
   );
   eraseWordsLater(chapter, row.id, now);
   tellGone(chapter, chatId, { ...row, [how]: now });

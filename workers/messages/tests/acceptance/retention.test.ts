@@ -633,24 +633,56 @@ describe("Every table", () => {
     await endAccess([pat], Date.now());
 
     // A chat closed for a restore has a row of its own until it opens or goes.
-    const path = callPath("restore-start", doomed);
-    const body = JSON.stringify({
-      run: uuid(),
+    const restoreCall = async (
+      name: "restore-start" | "restore-rows",
+      sent: object,
+    ) => {
+      const path = callPath(name, doomed);
+      const body = JSON.stringify(sent);
+      return request(
+        "POST",
+        path,
+        body,
+        await signCall(
+          SECRETS,
+          { method: "POST", path, body },
+          Date.now(),
+          "restore",
+        ),
+      );
+    };
+    const run = uuid();
+    const started = await restoreCall("restore-start", {
+      run,
       restoredTo: Date.now(),
       newest: 100,
     });
-    const started = await request(
-      "POST",
-      path,
-      body,
-      await signCall(
-        SECRETS,
-        { method: "POST", path, body },
-        Date.now(),
-        "restore",
-      ),
-    );
     expect(await started.json()).toEqual({ closed: true });
+
+    // Restores count what they write, so one message that's missing is put back.
+    const like = await inObject((state) =>
+      state.storage.sql
+        .exec<Record<string, string | number | null>>(
+          "SELECT * FROM messages WHERE id = ?",
+          anasDoomed.id,
+        )
+        .one(),
+    );
+    const lost = {
+      ...like,
+      id: uuid(),
+      n: 100,
+      sent_at: Date.now(),
+      text: "Doomed words put back",
+      edited_at: null,
+    };
+    const put = await restoreCall("restore-rows", {
+      run,
+      table: "messages",
+      columns: Object.keys(lost),
+      rows: [Object.values(lost)],
+    });
+    expect(await put.json()).toEqual({ added: 1, repaired: 0 });
 
     // A table added later is empty here until this test fills it.
     for (const [table, rows] of Object.entries(await everything())) {

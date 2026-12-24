@@ -95,7 +95,7 @@ const counts = async (chatId: string) =>
 
 type Rows = { columns: string[]; rows: (string | number | null)[][] };
 /** The chat's rows in the copy, by table, in the order they're sent. */
-type Copy = { table: string; data: Rows }[];
+type Copy = { table: (typeof TABLES)[number]; data: Rows }[];
 
 const TABLES = RESTORED_TABLES;
 
@@ -296,10 +296,20 @@ async function arrange(
   });
 }
 
-/** The chat's row on the list of someone who connects now. */
+/** The chat's row for someone who connects now, archived or not. */
 async function rowFor(who: Person, chatId: string) {
-  const listed = await list(await connect(who));
-  return listed.chats.find((chat) => chat.chatId === chatId);
+  const tab = await connect(who);
+  const listed = await list(tab);
+  const archived = await tab.ask({
+    type: "list",
+    requestId: uuid(),
+    only: "archived",
+  });
+  expect(archived.type).toBe("list");
+  return [
+    ...listed.chats,
+    ...(archived as { chats: typeof listed.chats }).chats,
+  ].find((chat) => chat.chatId === chatId);
 }
 
 // ---- The tests ----

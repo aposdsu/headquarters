@@ -11,7 +11,7 @@ import { isErased } from "../erased.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
 import { knowsOf, showChat, unseenChat } from "../unseen.ts";
-import { restoreOf } from "../restoring.ts";
+import { copiedOf, lookInCopy, restoreOf } from "../restoring.ts";
 import { lookOf, peopleIn, youOf } from "../view.ts";
 import type { Kept } from "../visible.ts";
 import { LOST } from "./access.ts";
@@ -91,6 +91,9 @@ function savePeople(
   people: readonly ChatPerson[],
   keep: (memberId: string) => string | null,
 ): Set<string> {
+  // Empty but while the chat is closed for a restore.
+  const copied = copiedOf(sql, chatId);
+  const cameBack = new Set(copied.back);
   const before = new Map(
     sql
       .exec<
@@ -139,9 +142,13 @@ function savePeople(
       ? null
       : sameStays
         ? was.kept
-        : was
-          ? keep(person.memberId)
-          : null;
+        : !was
+          ? null
+          : !cameBack.has(person.memberId)
+            ? keep(person.memberId)
+            : was.seat.here
+              ? lookInCopy(sql, copied, person.memberId)
+              : was.kept;
     const from = firstFrom(person.periods);
     const after =
       was && firstFrom(JSON.parse(was.seat.periods)) === from

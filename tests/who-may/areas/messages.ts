@@ -29,6 +29,53 @@ async function signedPushes(secret: string) {
   });
 }
 
+/** The secret the messages service has with HQ in the calls below. */
+const secret = "made-up secret for the restore's calls";
+
+/** Asks about a chat HQ doesn't have, signed as the restore workflow does. */
+async function restoreCall(
+  name: "restorable" | "restored",
+  signedWith: string,
+) {
+  const method = name === "restorable" ? "GET" : "POST";
+  const path = callPath(name, name === "restorable" ? group : undefined);
+  const body =
+    name === "restorable"
+      ? undefined
+      : JSON.stringify({ chatId: group, restoredTo: null, run: report });
+  const headers = await signCall(
+    { current: signedWith },
+    { method, path, body: body ?? "" },
+    now().getTime(),
+    "restore",
+  );
+  return new Request(`http://localhost:3000${path}`, { method, headers, body });
+}
+
+/** One that only the workflow that restores a chat may call. */
+const byRestore = (
+  name: "restorable" | "restored",
+  route: (request: Request) => Promise<Response>,
+): Line => ({
+  who: "the workflow that restores a chat, by its signature; no sign-in",
+  input: () => restoreCall(name, secret),
+  call: async (_w, _asker, input) => {
+    const before = { ...process.env };
+    process.env.MESSAGES_URL = "http://localhost:8787";
+    process.env.MESSAGES_SECRET = secret;
+    try {
+      return await route((await input) as Request);
+    } finally {
+      process.env = before;
+    }
+  },
+  allowed: ["signed-out"],
+  refused: ["signed-out", "admin", "system-admin"].map((as) => ({
+    as: as as "admin",
+    input: () => restoreCall(name, "another made-up secret, for nobody"),
+  })),
+});
+
 const permissions = {
   write: "everyone",
   react: "everyone",
@@ -346,6 +393,17 @@ export default {
       input: () => signedPushes("another secret"),
     })),
   },
+  "GET /api/messages/restored/[id]": byRestore(
+    "restorable",
+    async (request) => {
+      const { GET } = await import("@/app/api/messages/restored/[id]/route.ts");
+      return GET(request, { params: Promise.resolve({ id: group }) });
+    },
+  ),
+  "POST /api/messages/restored": byRestore("restored", async (request) => {
+    const { POST } = await import("@/app/api/messages/restored/route.ts");
+    return POST(request);
+  }),
   "POST /api/messages/token": {
     who: "everyone",
     allowed: ["plain"],

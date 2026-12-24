@@ -2,10 +2,11 @@
 // last 30 days, while every other chat goes on. The `messages-restore` workflow
 // runs this, and what it's asked for comes in the environment:
 //
-//   DO     look (only counts, and changes nothing) or restore
+//   DO     look (only counts, and changes nothing), restore, or open (a chat
+//          that a restore left closed, as it is)
 //   COPY   previews or live
 //   CHAT   the chat's ID
-//   TIME   a time with its zone, such as 2027-03-14T09:00:00-07:00
+//   TIME   a time with its zone, such as 2027-03-14T09:00:00-07:00. Not for open
 //   HQ     for previews: the preview's address, or "none" if it can't be called
 //
 // It works from Cloudflare's copy of the whole database, which holds every chat.
@@ -35,7 +36,10 @@ import type {
   CallBody,
   CallName,
 } from "../../lib/messages/contract.ts";
-import { RESTORED_TABLES } from "../../lib/messages/parts/restore.ts";
+import {
+  RESTORED_TABLES,
+  ROWS_A_DAY,
+} from "../../lib/messages/parts/restore.ts";
 import { id } from "../../lib/messages/shapes.ts";
 import {
   callMessages,
@@ -67,14 +71,15 @@ const LETTERS_AT_ONCE = 100_000;
 
 // ---- What it's asked for ----
 
-export type Asked = {
-  restore: boolean;
+type About = {
   copy: Copy;
   chatId: string;
-  time: Date;
   /** HQ's address, or null for a preview that can't be called. */
   hq: string | null;
 };
+/** A look or a restore works from the copy of a time. */
+type FromCopy = About & { does: "look" | "restore"; time: Date };
+export type Asked = FromCopy | (About & { does: "open" });
 
 const TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -84,19 +89,24 @@ export function askedFor(env: Env, now = new Date()): Asked {
   const live = env.COPY === "live";
   if (!live && env.COPY !== "previews")
     problems.push("COPY has to be previews or live.");
-  if (env.DO !== "look" && env.DO !== "restore")
-    problems.push("DO has to be look or restore.");
+  const does = env.DO;
+  if (does !== "look" && does !== "restore" && does !== "open")
+    problems.push("DO has to be look, restore or open.");
   const chatId = id.safeParse(env.CHAT?.trim());
   if (!chatId.success) problems.push("That isn't a chat's ID.");
 
   const typed = env.TIME?.trim() ?? "";
   const time = new Date(TIME.test(typed) ? typed : NaN);
   const back = now.getTime() - time.getTime();
-  if (Number.isNaN(back)) {
+  // A chat that's opened as it is needs no copy, and so no time.
+  if (does !== "open" && Number.isNaN(back)) {
     problems.push(
       "Write the time with its zone, such as 2027-03-14T09:00:00-07:00.",
     );
-  } else if (back <= 0 || back > DAYS_BACK * 24 * 60 * 60_000) {
+  } else if (
+    does !== "open" &&
+    (back <= 0 || back > DAYS_BACK * 24 * 60 * 60_000)
+  ) {
     problems.push(
       `The time has to be in the last ${DAYS_BACK} days: Cloudflare keeps nothing older.`,
     );
@@ -113,7 +123,7 @@ export function askedFor(env: Env, now = new Date()): Asked {
     };
     hq = new URL(agency.environments.production_url).origin;
   } else if (url?.protocol === "https:") hq = url.origin;
-  else if (address !== "none" && env.DO === "restore")
+  else if (address !== "none" && does !== "look")
     problems.push(
       "For previews, HQ is the preview's address, starting with https://, or \"none\" if GitHub can't open it.",
     );
@@ -131,13 +141,10 @@ export function askedFor(env: Env, now = new Date()): Asked {
   if (!env.R2_ACCOUNT_ID)
     problems.push("Missing from the repository's secrets: R2_ACCOUNT_ID.");
   if (problems.length > 0) throw new Stop(problems.join("\n"));
-  return {
-    restore: env.DO === "restore",
-    copy,
-    chatId: chatId.data!,
-    time,
-    hq,
-  };
+  const about = { copy, chatId: chatId.data!, hq };
+  return does === "open"
+    ? { ...about, does }
+    : { ...about, does: does as FromCopy["does"], time };
 }
 
 // ---- Cloudflare's copy ----
@@ -170,7 +177,7 @@ async function reasonOf(response: Response): Promise<string> {
 /** Saves Cloudflare's copy of the database at a time, as the ZIP it sends. */
 async function download(
   env: Env,
-  { copy, time }: Asked,
+  { copy, time }: FromCopy,
   file: string,
   pauses: readonly number[],
 ): Promise<void> {
@@ -323,76 +330,91 @@ const callsTo =
     }
   };
 
+const number = (count: number) => count.toLocaleString("en-US");
 const many = (count: number) =>
-  `${count.toLocaleString("en-US")} ${count === 1 ? "message" : "messages"}`;
+  `${number(count)} ${count === 1 ? "message" : "messages"}`;
 
 async function look(
   call: Call,
-  { chatId, time }: Asked,
+  { chatId, time }: FromCopy,
   copy: ReadonlyMap<Table, Rows>,
 ): Promise<string> {
   const { messages: now, closed } = await call("restore-counts", chatId, null);
   const messages = copy.get("messages");
-  const would = { missing: 0, damaged: 0 };
-  let had = 0;
-  if (messages) {
-    const kind = messages.columns.indexOf("kind");
-    had = messages.rows.filter((row) => row[kind] === "message").length;
-    for (const part of inParts(messages)) {
-      const { missing, damaged } = await call("restore-compare", chatId, part);
-      would.missing += missing;
-      would.damaged += damaged;
+  const kind = messages?.columns.indexOf("kind") ?? -1;
+  const had =
+    messages?.rows.filter((row) => row[kind] === "message").length ?? 0;
+  const would = { missing: 0, damaged: 0, rows: 0 };
+  for (const [table, rows] of copy)
+    for (const part of inParts(rows)) {
+      const found = await call("restore-compare", chatId, { table, ...part });
+      would.missing += found.missing;
+      would.damaged += found.damaged;
+      would.rows += found.rows;
     }
-  }
-  return `Chat ${chatId}: ${many(had)} in the copy from ${time.toISOString()}, ${many(now)} there now. A restore would bring back ${many(would.missing)} and mend ${many(would.damaged)}. Nothing was changed.${closed ? " The chat is closed, because a restore of it didn't finish." : ""}`;
+  const days = Math.ceil(would.rows / ROWS_A_DAY);
+  const cost = `It would write about ${number(would.rows)} rows, of the ${number(ROWS_A_DAY)} that restores may write in a day${days > 1 ? `, so it takes ${days} days and the chat stays closed until the last` : ""}.`;
+  return `Chat ${chatId}: ${many(had)} in the copy from ${time.toISOString()}, ${many(now)} there now. A restore would bring back ${many(would.missing)} and mend ${many(would.damaged)}. ${cost} Nothing was changed.${closed ? " The chat is closed, because a restore of it didn't finish." : ""}`;
 }
 
 /** What's said when a chat was closed and something then went wrong. */
 const STAYS_CLOSED =
-  "Nobody can read or write in the chat until a run finishes. Run it again with the same time: it carries on, and nothing is there twice.";
+  'Nobody can read or write in the chat until a run finishes. Run it again with the same time: it carries on, and nothing is there twice. To open the chat as it is instead, run it with "open".';
 
-async function restore(
+/** Stops unless HQ has the chat, because only HQ's state opens it again. */
+async function checkHq(callHq: Call, chatId: string): Promise<void> {
+  const answer = await callHq("restorable", chatId, null).catch(
+    (error: unknown) => {
+      if (error instanceof ServiceUnavailable) return null;
+      throw error;
+    },
+  );
+  if (!answer)
+    throw new Stop(
+      "HQ couldn't be reached, and only HQ can open the chat again. This run changed nothing.",
+    );
+  if (!answer.known)
+    throw new Stop(
+      `HQ has no chat ${chatId}, so nothing could open it again. This run changed nothing.`,
+    );
+}
+
+/** Closes the chat for this run, or stops when HQ deleted it. */
+async function start(
   call: Call,
-  callHq: Call | null,
-  { chatId, time }: Asked,
-  copy: ReadonlyMap<Table, Rows>,
+  chatId: string,
+  newest: number,
 ): Promise<string> {
-  const thisRun = randomUUID();
-  const messages = copy.get("messages");
-  const number = messages?.columns.indexOf("n") ?? -1;
-  const { closed } = await call("restore-start", chatId, {
-    run: thisRun,
-    newest: Number(messages?.rows.at(-1)?.[number] ?? 0),
-  });
+  const run = randomUUID();
+  const { closed } = await call("restore-start", chatId, { run, newest });
   if (!closed)
     throw new Stop(
       `HQ deleted chat ${chatId}, so it can't be restored. Nothing was changed.`,
     );
+  return run;
+}
 
-  const done = { added: 0, repaired: 0 };
-  for (const [table, rows] of copy) {
-    for (const part of inParts(rows)) {
-      const { added, repaired } = await call("restore-rows", chatId, {
-        run: thisRun,
-        table,
-        ...part,
-      });
-      done.added += added;
-      done.repaired += repaired;
-    }
-  }
+/** Ends a run by having HQ open the chat. `done` says what it did until then. */
+async function finish(
+  call: Call,
+  callHq: Call | null,
+  chatId: string,
+  {
+    run,
+    restoredTo,
+    done,
+  }: { run: string; restoredTo: Date | null; done: string },
+): Promise<string> {
   await call("restore-finish", chatId, {
-    run: thisRun,
+    run,
     opensWith: callHq ? "asked" : "newer",
   });
-  const back = `Chat ${chatId} is back as it was at ${time.toISOString()}. This run brought back ${many(done.added)} and mended ${many(done.repaired)}.`;
   if (!callHq)
-    return `${back} It's still closed. To open it, change something about the chat on the preview, such as its name.`;
-
+    return `${done} It's still closed. To open it, change something about the chat on the preview, such as its name.`;
   const arrived = await callHq("restored", undefined, {
     chatId,
-    restoredTo: time.getTime(),
-    run: thisRun,
+    restoredTo: restoredTo?.getTime() ?? null,
+    run,
   }).then(
     (answer) => answer.arrived,
     (error: unknown) => {
@@ -402,12 +424,65 @@ async function restore(
   );
   if (!arrived)
     throw new Stop(
-      `${back}\nHQ couldn't be reached, or couldn't send who's in the chat, so it's still closed. ${STAYS_CLOSED} For a preview that GitHub can't open, write "none" as its address.`,
+      `${done}\nHQ couldn't be reached, or couldn't send who's in the chat, so it's still closed. ${STAYS_CLOSED} For a preview that GitHub can't open, write "none" as its address.`,
     );
-  return `${back} It's open again.`;
+  return `${done} It's open again.`;
 }
 
-/** Looks or restores, and answers with what it did in words. */
+async function restore(
+  call: Call,
+  callHq: Call | null,
+  { chatId, time }: FromCopy,
+  copy: ReadonlyMap<Table, Rows>,
+): Promise<string> {
+  if (callHq) await checkHq(callHq, chatId);
+  const messages = copy.get("messages");
+  const n = messages?.columns.indexOf("n") ?? -1;
+  const newest = Number(messages?.rows.at(-1)?.[n] ?? 0);
+  const run = await start(call, chatId, newest);
+
+  const done = { added: 0, repaired: 0 };
+  const did = () =>
+    `This run brought back ${many(done.added)} and mended ${many(done.repaired)}.`;
+  for (const [table, rows] of copy) {
+    for (const part of inParts(rows)) {
+      const { added, repaired, until } = await call("restore-rows", chatId, {
+        run,
+        table,
+        ...part,
+      });
+      if (until !== undefined)
+        throw new Stop(
+          `Chat ${chatId} isn't all back yet. ${did()} It stopped because restores have written all they may today, which leaves the rest of the day's limit for everyone else. They may go on from ${new Date(until).toISOString()}. ${STAYS_CLOSED}`,
+        );
+      done.added += added;
+      done.repaired += repaired;
+    }
+  }
+  return finish(call, callHq, chatId, {
+    run,
+    restoredTo: time,
+    done: `Chat ${chatId} is back as it was at ${time.toISOString()}. ${did()}`,
+  });
+}
+
+/** Opens a chat that a restore left closed, with whatever is there now. */
+async function openAsItIs(
+  call: Call,
+  callHq: Call | null,
+  chatId: string,
+): Promise<string> {
+  const { closed } = await call("restore-counts", chatId, null);
+  if (!closed) return `Chat ${chatId} isn't closed. Nothing was changed.`;
+  if (callHq) await checkHq(callHq, chatId);
+  return finish(call, callHq, chatId, {
+    run: await start(call, chatId, 0),
+    restoredTo: null,
+    done: `Chat ${chatId} is left as it is, with what earlier runs brought back.`,
+  });
+}
+
+/** Looks, restores or opens, and answers with what it did in words. */
 export async function restoreChat(
   env: Env,
   { now, pauses = PAUSES_MS }: { now?: Date; pauses?: readonly number[] } = {},
@@ -416,9 +491,14 @@ export async function restoreChat(
   const secrets = { current: env[asked.copy.secretName]! };
   const service = { address: await addressOf(env, asked.copy), secrets };
   const call = callsTo(service, pauses);
+  const callHq = asked.hq
+    ? callsTo({ address: asked.hq, secrets }, pauses)
+    : null;
   const folder = mkdtempSync(path.join(env.RUNNER_TEMP ?? tmpdir(), "chat-"));
   let copy: DatabaseSync | undefined;
   try {
+    if (asked.does === "open")
+      return await openAsItIs(call, callHq, asked.chatId);
     const zip = path.join(folder, "copy.zip");
     await download(env, asked, zip, pauses);
     copy = await openCopy(zip, folder);
@@ -427,17 +507,17 @@ export async function restoreChat(
       throw new Stop(
         `The copy from that time has no chat ${asked.chatId}. Nothing was changed. Check the ID and the time.`,
       );
-    if (!asked.restore) return await look(call, asked, rows);
-    const hq = asked.hq && { address: asked.hq, secrets };
-    return await restore(call, hq ? callsTo(hq, pauses) : null, asked, rows);
+    return asked.does === "look"
+      ? await look(call, asked, rows)
+      : await restore(call, callHq, asked, rows);
   } catch (error) {
     if (error instanceof MessagesPaused)
       throw new Stop(
-        `The messages service has reached its limit for the day, until ${error.until.toISOString()}. Run this again after that.${asked.restore ? " If the chat was closed, it stays closed until then." : ""}`,
+        `The messages service has reached its limit for the day, until ${error.until.toISOString()}. Run this again after that.${asked.does !== "look" ? " If the chat was closed, it stays closed until then." : ""}`,
       );
     if (error instanceof ServiceUnavailable)
       throw new Stop(
-        `${error.message} ${asked.restore ? `If the chat was closed, it still is. ${STAYS_CLOSED}` : "Nothing was changed."}`,
+        `${error.message} ${asked.does !== "look" ? `If the chat was closed, it still is. ${STAYS_CLOSED}` : "Nothing was changed."}`,
       );
     throw error;
   } finally {
@@ -459,7 +539,7 @@ if (import.meta.main) {
       error instanceof Stop
         ? error.message.split("\n")
         : [
-            "Something went wrong that this didn't expect. If the chat was closed, it stays closed until a run finishes.",
+            "Something went wrong that this didn't expect. If the chat was closed, it stays closed until a run finishes, or one opens it as it is.",
             ...((error as Error).stack?.match(/^\s+at .*$/gm) ?? []),
           ];
     for (const line of lines) console.error(`::error::${line}`);
