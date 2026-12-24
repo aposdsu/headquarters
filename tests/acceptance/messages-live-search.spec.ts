@@ -1,4 +1,4 @@
-// Searching a chat and opening its links between real signed-in members,
+// Searching a chat and opening its links, photos and files between real signed-in members,
 // against the messages service running beside HQ.
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../support/test";
@@ -125,4 +125,107 @@ test("Confirm a chat in the small window on a computer can be searched", async (
   await expect(button(small, 'Back to results for "zebrawood"')).toBeVisible();
   await expect(b.page, "still on the page it was").toHaveURL(/\/$/);
   await shot(b.page, testInfo, "messages-window-search");
+});
+
+/** Chooses files through "Add to your message" and sends them. */
+async function attach(
+  page: Page,
+  kind: "Photos" | "File",
+  chosen: { name: string; mimeType: string; buffer: Buffer },
+) {
+  await click(button(page, "Add photos, a file, an event or a poll"));
+  const picker = page.waitForEvent("filechooser");
+  const sheet = page.getByRole("dialog", { name: "Add to your message" });
+  await click(button(sheet, kind));
+  await (await picker).setFiles(chosen);
+  const waiting = page.getByRole("button", { name: /^Remove( |$)/ });
+  await expect(waiting).toHaveCount(1);
+  await expect(button(page, "Send")).toBeEnabled();
+  await click(button(page, "Send"));
+  await expect(waiting).toHaveCount(0);
+  await expect(page.getByText("Sending…")).toHaveCount(0);
+}
+
+/** A real picture, drawn by the browser. */
+async function picture(page: Page) {
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 48;
+    const draw = canvas.getContext("2d")!;
+    draw.fillStyle = "#0033ab";
+    draw.fillRect(0, 0, 64, 48);
+    return canvas.toDataURL("image/jpeg").split(",")[1]!;
+  });
+  return {
+    name: "pier.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(data, "base64"),
+  };
+}
+
+const PDF = "zebrawood-minutes.pdf";
+const A_DATE =
+  /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Today)\b|\d{1,2}[:/]\d{2}/;
+
+async function openMedia(page: Page) {
+  await click(button(page, /about this chat/));
+  await click(about(page).getByRole("tab", { name: "Media", exact: true }));
+}
+
+test("Confirm a sent photo and PDF are under Photos and Files, each leading back to its message, and the PDF is found by its name", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob, cat] = [
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+  ];
+  const chat = await liveChat(alice, bob, cat);
+  const a = await browserFor(browser, testInfo, alice);
+  const b = await browserFor(browser, testInfo, bob);
+  await openChat(a.page, chat.id, chat.groupName);
+  await attach(a.page, "Photos", await picture(a.page));
+  await attach(a.page, "File", {
+    name: PDF,
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7\n made up"),
+  });
+  await openChat(b.page, chat.id, chat.groupName);
+
+  await openMedia(b.page);
+  await click(button(about(b.page), `Photo from ${alice.name}`));
+  const viewer = b.page.getByRole("dialog");
+  await expect(viewer).toContainText(alice.name);
+  await expect(viewer).toContainText(A_DATE);
+  await shot(b.page, testInfo, "messages-live-media-photo");
+  await click(
+    button(viewer, "Show in chat").or(
+      viewer.getByRole("link", { name: "Show in chat", exact: true }),
+    ),
+  );
+  await expect(viewer).toHaveCount(0);
+  await expect(
+    wentTo(b.page).getByRole("button", {
+      name: new RegExp(`^Photo\\b.*from ${alice.name}$`),
+    }),
+  ).toBeVisible();
+
+  await openMedia(b.page);
+  await click(button(about(b.page), "Files"));
+  await expect(about(b.page)).toContainText(PDF);
+  await expect(about(b.page)).toContainText(alice.name);
+  await expect(about(b.page)).toContainText(A_DATE);
+  await shot(b.page, testInfo, "messages-live-media-files");
+  await click(button(about(b.page), "Show in chat"));
+  await expect(wentTo(b.page)).toContainText(PDF);
+
+  await openSearch(b.page);
+  await field(b.page).fill("MINUTES");
+  await expect(found(b.page)).toHaveCount(1);
+  await expect(found(b.page)).toContainText(PDF);
+  await expect(found(b.page)).toContainText(alice.name);
+  await expect(found(b.page).locator("mark")).toHaveText("minutes");
+  await click(found(b.page));
+  await expect(wentTo(b.page)).toContainText(PDF);
 });

@@ -27,6 +27,7 @@ import {
   type Said,
 } from "./helpers.ts";
 import { deletion, done, editTo } from "./changing.ts";
+import { DAY, file, photo, sending, upload, type Upload } from "./uploading.ts";
 
 export const searching = (chatId: string, text: string) =>
   ({ type: "search", requestId: uuid(), chatId, text }) as const;
@@ -117,13 +118,26 @@ export const SECRET_WORD = "quokka";
 const hiddenText = (i: number) =>
   `${COMMON} ${SECRET_WORD} ${i} https://${SECRET_WORD}.made-up.org/${i}`;
 
-export type World = {
+export type World<T = Said> = {
   me: Person;
   writer: Person;
   tab: Tab;
   chatId: string;
-  /** What `me` can see, oldest first: exactly a page of links. */
-  seen: Said[];
+  /** What `me` can see, oldest first: exactly a page of what's listed. */
+  seen: T[];
+};
+
+/** What the chats of these ways are filled with. */
+export type Kit<T> = {
+  /** Sends what `me` can see: the ones numbered from `from`. */
+  sees: (
+    tab: Tab,
+    chatId: string,
+    from?: number,
+    count?: number,
+  ) => Promise<T[]>;
+  /** Sends one message `me` must never be shown. */
+  hides: (tab: Tab, chatId: string, i: number) => Promise<{ id: string }>;
 };
 
 const people = () =>
@@ -147,6 +161,12 @@ async function sees(tab: Tab, chatId: string, from = 0, count = 30) {
   return said;
 }
 
+/** Messages of words, each of the seen ones with a link. */
+const WORDS: Kit<Said> = {
+  sees,
+  hides: (tab, chatId, i) => spaced(tab, chatId, hiddenText(i)),
+};
+
 /** The links of `seen`, as a first page shows them. */
 export const seenLinks = ({ me, seen }: World) =>
   seen
@@ -164,18 +184,19 @@ export const seenLinks = ({ me, seen }: World) =>
  * One hidden message older than everything seen and one newer, so either of
  * them would change the first page or say there's more.
  */
-async function around(
+async function around<T>(
+  kit: Kit<T>,
   chatId: string,
   me: Person,
   writer: Person,
-  conceal: (hidden: Said[], w: Tab, mine: Tab) => Promise<void>,
-): Promise<World> {
+  conceal: (hidden: { id: string }[], w: Tab) => Promise<void>,
+): Promise<World<T>> {
   const w = await connect(writer);
   const tab = await connect(me);
-  const first = await spaced(w, chatId, hiddenText(1));
-  const seen = await sees(tab, chatId);
-  const last = await spaced(w, chatId, hiddenText(2));
-  await conceal([first, last], w, tab);
+  const first = await kit.hides(w, chatId, 1);
+  const seen = await kit.sees(tab, chatId);
+  const last = await kit.hides(w, chatId, 2);
+  await conceal([first, last], w);
   return { me, writer, tab, chatId, seen };
 }
 
@@ -202,20 +223,26 @@ const periodsOfMine = (
 export const block = (who: Person, blocked: Person[], version: number) =>
   putMember(who, { version, blocked: blocked.map((one) => one.memberId) });
 
-export const WAYS: { what: string; make: () => Promise<World> }[] = [
+type Way = {
+  what: string;
+  make: <T>(kit: Kit<T>) => Promise<World<T>>;
+};
+
+/** The ways any message can be out of sight, whatever it holds. */
+const ANY_MESSAGE: Way[] = [
   {
     what: "deleted by its writer",
-    make: async () => {
+    make: async (kit) => {
       const [me, writer, third] = people();
       const chatId = await newChat([me, writer, third]);
-      return around(chatId, me, writer, async (hidden, w) => {
+      return around(kit, chatId, me, writer, async (hidden, w) => {
         for (const one of hidden) await done(w, deletion(chatId, one.id));
       });
     },
   },
   {
     what: "removed for everyone",
-    make: async () => {
+    make: async (kit) => {
       const [me, writer, third] = people();
       const lets: Thing[] = ["write", "react", "add"];
       const chatId = await newChat([me, writer, third]);
@@ -231,7 +258,7 @@ export const WAYS: { what: string; make: () => Promise<World> }[] = [
         ),
       );
       const remover = await connect(third);
-      return around(chatId, me, writer, async (hidden) => {
+      return around(kit, chatId, me, writer, async (hidden) => {
         for (const one of hidden) {
           await done(remover, {
             type: "remove",
@@ -244,30 +271,13 @@ export const WAYS: { what: string; make: () => Promise<World> }[] = [
     },
   },
   {
-    what: "the earlier wording of an edited message",
-    make: async () => {
-      const [me, writer, third] = people();
-      const chatId = await newChat([me, writer, third]);
-      const w = await connect(writer);
-      const tab = await connect(me);
-      const reworded = async (i: number) => {
-        const one = await spaced(w, chatId, hiddenText(i));
-        await done(w, editTo(chatId, one.id, "Nothing of note"));
-      };
-      await reworded(1);
-      const seen = await sees(tab, chatId);
-      await reworded(2);
-      return { me, writer, tab, chatId, seen };
-    },
-  },
-  {
     what: "from before they were added",
-    make: async () => {
+    make: async (kit) => {
       const [me, writer, third] = people();
       const chatId = await newChat([writer, third]);
       const w = await connect(writer);
-      await spaced(w, chatId, hiddenText(1));
-      await spaced(w, chatId, hiddenText(2));
+      await kit.hides(w, chatId, 1);
+      await kit.hides(w, chatId, 2);
       tick();
       await putMember(me);
       await periodsOfMine(
@@ -277,96 +287,218 @@ export const WAYS: { what: string; make: () => Promise<World> }[] = [
         [{ from: Date.now(), until: null }],
       );
       const tab = await connect(me);
-      return { me, writer, tab, chatId, seen: await sees(tab, chatId) };
+      return { me, writer, tab, chatId, seen: await kit.sees(tab, chatId) };
     },
   },
   {
     what: "said while they were out",
-    make: async () => {
+    make: async (kit) => {
       const all = people();
       const [me, writer] = all;
       const chatId = await newChat([...all]);
       const w = await connect(writer);
       const tab = await connect(me);
-      const seen = await sees(tab, chatId, 0, 15);
+      const seen = await kit.sees(tab, chatId, 0, 15);
       tick();
       const left = { from: 1_000, until: Date.now() };
       await periodsOfMine(chatId, 2, all, [left]);
-      await spaced(w, chatId, hiddenText(1));
-      await spaced(w, chatId, hiddenText(2));
+      await kit.hides(w, chatId, 1);
+      await kit.hides(w, chatId, 2);
       tick();
       await periodsOfMine(chatId, 3, all, [
         left,
         { from: Date.now(), until: null },
       ]);
-      seen.push(...(await sees(tab, chatId, 15, 15)));
+      seen.push(...(await kit.sees(tab, chatId, 15, 15)));
       return { me, writer, tab, chatId, seen };
     },
   },
   {
     what: "sent after they left",
-    make: async () => {
+    make: async (kit) => {
       const all = people();
       const [me, writer] = all;
       const chatId = await newChat([...all]);
       const w = await connect(writer);
       const tab = await connect(me);
-      const seen = await sees(tab, chatId);
+      const seen = await kit.sees(tab, chatId);
       tick();
       await periodsOfMine(chatId, 2, all, [{ from: 1_000, until: Date.now() }]);
-      await spaced(w, chatId, hiddenText(1));
+      await kit.hides(w, chatId, 1);
       return { me, writer, tab, chatId, seen };
     },
   },
   {
     what: "cleared by their deleting the chat",
-    make: async () => {
+    make: async (kit) => {
       const [me, writer, third] = people();
       const chatId = await newChat([me, writer, third]);
       const w = await connect(writer);
       const tab = await connect(me);
-      await spaced(w, chatId, hiddenText(1));
-      await spaced(w, chatId, hiddenText(2));
+      await kit.hides(w, chatId, 1);
+      await kit.hides(w, chatId, 2);
       tick();
       await done(tab, { type: "delete-chat", requestId: uuid(), chatId });
-      return { me, writer, tab, chatId, seen: await sees(tab, chatId) };
+      return { me, writer, tab, chatId, seen: await kit.sees(tab, chatId) };
     },
   },
   {
     what: "from someone they blocked, in a group",
-    make: async () => {
+    make: async (kit) => {
       const [me, writer, third] = people();
       const chatId = await newChat([me, writer, third]);
-      return around(chatId, me, writer, async () => {
+      return around(kit, chatId, me, writer, async () => {
         await block(me, [writer], 2);
       });
     },
   },
   {
     what: "from someone they blocked, one to one",
-    make: async () => {
+    make: async (kit) => {
       const [me, writer] = people();
       const chatId = await newChat([me, writer], {
         kind: "direct",
         name: null,
       });
-      return around(chatId, me, writer, async () => {
+      return around(kit, chatId, me, writer, async () => {
         await block(me, [writer], 2);
       });
     },
   },
   {
     what: "in another chat",
-    make: async () => {
+    make: async (kit) => {
       const [me, writer, third] = people();
       const chatId = await newChat([me, writer, third]);
       const other = await newChat([me, writer], { name: "Made Up Other" });
       const w = await connect(writer);
       const tab = await connect(me);
-      await spaced(w, other, hiddenText(1));
-      const seen = await sees(tab, chatId);
-      await spaced(w, other, hiddenText(2));
+      await kit.hides(w, other, 1);
+      const seen = await kit.sees(tab, chatId);
+      await kit.hides(w, other, 2);
       return { me, writer, tab, chatId, seen };
     },
   },
 ];
+
+const REWORDED = {
+  what: "the earlier wording of an edited message",
+  make: async () => {
+    const [me, writer, third] = people();
+    const chatId = await newChat([me, writer, third]);
+    const w = await connect(writer);
+    const tab = await connect(me);
+    const reworded = async (i: number) => {
+      const one = await spaced(w, chatId, hiddenText(i));
+      await done(w, editTo(chatId, one.id, "Nothing of note"));
+    };
+    await reworded(1);
+    const seen = await sees(tab, chatId);
+    await reworded(2);
+    return { me, writer, tab, chatId, seen };
+  },
+};
+
+export const WAYS: { what: string; make: () => Promise<World> }[] = [
+  ...ANY_MESSAGE.map(({ what, make }) => ({ what, make: () => make(WORDS) })),
+  REWORDED,
+];
+
+// ---- The same ways, for photos and files ----
+
+/** Messages one upload made, with the names of what's in it. */
+export type Shared = { id: string; at: number; names: string[] };
+
+/** Uploads these and sends them in one message. */
+export async function shareFiles(
+  tab: Tab,
+  chatId: string,
+  uploads: Upload[],
+  words = "",
+): Promise<Shared> {
+  await upload(tab, chatId, uploads);
+  tick();
+  const command = sending(
+    chatId,
+    uploads.map((one) => one.id),
+    words,
+  );
+  const answer = await tab.ask(command);
+  expect(answer, "send").toMatchObject({ type: "sent" });
+  return {
+    id: command.messageId,
+    at: (answer as EventOf<"sent">).at,
+    names: uploads.map((one) => one.asked.name),
+  };
+}
+
+export function namedPhoto(name: string): Upload {
+  const one = photo();
+  return { ...one, asked: { ...one.asked, name } };
+}
+
+export type Sharing = { photos: Shared[]; files: Shared[] };
+
+/**
+ * `count` photos and as many other files, ten to a message. A member can send
+ * 30 files a day, so each lot gets a day of its own.
+ */
+const FILES: Kit<Sharing> = {
+  async sees(tab, chatId, from = 0, count = 30) {
+    const lot = async (make: (i: number) => Upload) => {
+      tick(DAY);
+      const sent: Shared[] = [];
+      for (let at = 0; at < count; at += 10) {
+        const uploads = Array.from(
+          { length: Math.min(10, count - at) },
+          (_, i) => make(from + at + i),
+        );
+        sent.push(await shareFiles(tab, chatId, uploads));
+      }
+      return sent;
+    };
+    const photos = await lot((i) => namedPhoto(`${COMMON} ${i}.jpg`));
+    const files = await lot((i) => file(`${COMMON} ${i}.pdf`));
+    return [{ photos, files }];
+  },
+  hides: (tab, chatId, i) =>
+    shareFiles(tab, chatId, [
+      namedPhoto(`${COMMON} ${SECRET_WORD} ${i}.jpg`),
+      file(`${COMMON} ${SECRET_WORD} ${i}.pdf`),
+    ]),
+};
+
+export const FILE_WAYS = ANY_MESSAGE.map(({ what, make }) => ({
+  what,
+  make: () => make(FILES),
+}));
+
+/** One page of a chat's photos or files. */
+export async function filesOf(
+  tab: Tab,
+  chatId: string,
+  kind: "photos" | "files",
+  before: string | null = null,
+) {
+  const command = {
+    type: "media",
+    requestId: uuid(),
+    chatId,
+    kind,
+    before,
+  } as const;
+  const answer = await tab.ask(command);
+  expect(answer, `the ${kind} ${tab.who.name} is shown`).toMatchObject({
+    type: "media",
+    requestId: command.requestId,
+    chatId,
+  });
+  const { items, more } = answer as EventOf<"media">;
+  return {
+    items: items.map((item) => {
+      if (item.kind !== "file") throw new Error(`A link among the ${kind}.`);
+      return item;
+    }),
+    more,
+  };
+}

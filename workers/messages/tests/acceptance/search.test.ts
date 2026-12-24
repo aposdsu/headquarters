@@ -40,6 +40,9 @@ import { ask } from "./polling.ts";
 import {
   block,
   COMMON,
+  FILE_WAYS,
+  namedPhoto,
+  shareFiles,
   found,
   links,
   linksOf,
@@ -49,6 +52,7 @@ import {
   spaced,
   WAYS,
 } from "./finding.ts";
+import { file } from "./uploading.ts";
 
 beforeEach(begin);
 afterEach(() => {
@@ -292,6 +296,84 @@ describe("What nobody may find", () => {
   );
 });
 
+describe("Searching by the name of a photo or file", () => {
+  it("Confirm a message with no words is found by the name of a photo or file in it, capitals ignored, and once when its words hold it too", async () => {
+    startClock();
+    const { chatId, tab, w } = await pair();
+    const picture = await shareFiles(w, chatId, [
+      namedPhoto("Zebrawood bench.jpg"),
+    ]);
+    const paper = await shareFiles(w, chatId, [
+      file("other.pdf"),
+      file("ZEBRAWOOD plan.pdf"),
+    ]);
+    const both = await shareFiles(
+      w,
+      chatId,
+      [file("zebrawood.pdf")],
+      "The zebrawood list",
+    );
+    await shareFiles(w, chatId, [file("walrus.pdf")]);
+
+    const answer = await search(tab, chatId, "zebraWOOD");
+    expect(answer.map((one) => one.id)).toEqual([
+      both.id,
+      paper.id,
+      picture.id,
+    ]);
+    const opened = await openChat(tab, chatId);
+    expect(answer[1]).toMatchObject({
+      text: "",
+      files: [{ name: "other.pdf" }, { name: "ZEBRAWOOD plan.pdf" }],
+    });
+    expect(answer[1]!.files.map((one) => one.id)).toEqual(
+      (
+        opened.items.find(
+          (one) => one.id === paper.id,
+        ) as (typeof answer)[number]
+      ).files.map((one) => one.id),
+    );
+    expect(await found(tab, chatId, "bench.JPG")).toEqual([picture.id]);
+  });
+
+  it.each([
+    ["a percent sign", "0%", "100% sure.pdf", "100 sure.pdf"],
+    ["an underscore", "e_c", "snake_case.pdf", "snakexcase.pdf"],
+    ["a double quote", '"h', 'say "hi".pdf', "say hi.pdf"],
+    ["an apostrophe", "t's", "it's on.pdf", "its on.pdf"],
+    ["an emoji", "🎉 t", "party 🎉 time.pdf", "party time.pdf"],
+    ["a capital É", "Él", "élan vital.pdf", "elan.pdf"],
+    ["a small é", "él", "ÉLAN.pdf", "elan.pdf"],
+  ])(
+    "Confirm %s in a file's name is looked for as typed",
+    async (_, typed, holding, without) => {
+      startClock();
+      const { chatId, tab, w } = await pair();
+      const wanted = await shareFiles(w, chatId, [file(holding)]);
+      await shareFiles(w, chatId, [file(without)]);
+
+      expect(await found(tab, chatId, typed)).toEqual([wanted.id]);
+    },
+  );
+
+  it.each(FILE_WAYS)(
+    "Confirm a search by file name answers as if a message had never been there when it's $what",
+    async ({ make }) => {
+      startClock();
+      const { tab, chatId, seen } = await make();
+      const sent = seen.flatMap(({ photos, files }) => [...photos, ...files]);
+
+      expect(await search(tab, chatId, SECRET_WORD)).toEqual([]);
+      const answer = await search(tab, chatId, COMMON);
+      expect(answer.map((one) => one.id)).toEqual(
+        sent.map((one) => one.id).reverse(),
+      );
+      expect(JSON.stringify(answer)).not.toContain(SECRET_WORD);
+    },
+    60_000,
+  );
+});
+
 /** Uses up the day's 200 searches, slowly enough for the connection. */
 async function searchADay(tab: Tab, chatId: string) {
   for (let i = 0; i < 200; i += 1) {
@@ -342,7 +424,9 @@ describe("The day's limits", () => {
     startClock();
     const { me, writer, chatId, tab, w } = await pair();
     const oldest = await say(w, chatId, "Zebrawood first");
-    await fill(chatId, writer, 19_999);
+    // Just under the 20,000 that are searched, so the oldest stays among them
+    // after one more is written below.
+    await fill(chatId, writer, 19_998);
     const reset = nextReset();
 
     let answered = 0;
