@@ -113,13 +113,13 @@ async function hold(count: number) {
       ...invitation,
     });
   };
-  for (let i = 0; i < count; i++)
-    await invite({ email: `held-${i}@example.test` });
+  const email = () => `${randomUUID()}@example.test`;
+  for (let i = 0; i < count; i++) await invite({ email: email() });
   await invite({ email: null });
-  await invite({ email: "gone@example.test", removedAt: DECEMBER });
-  await invite({ email: "bounces@example.test", emailBouncedAt: DECEMBER });
-  await invite({ email: "never@example.test" }, { expiresAt: opens });
-  await invite({ email: "went@example.test" }, { sentAt: DECEMBER });
+  await invite({ email: email(), removedAt: DECEMBER });
+  await invite({ email: email(), emailBouncedAt: DECEMBER });
+  await invite({ email: email() }, { expiresAt: opens });
+  await invite({ email: email() }, { sentAt: DECEMBER });
 }
 const status = (sending: object, calendar: object = {}) =>
   ({
