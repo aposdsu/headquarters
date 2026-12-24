@@ -44,7 +44,7 @@ Refusals are returned and change nothing. If your work throws anything else, the
 
    In the browser, call it through `within15s` or `saved` (`lib/utils.ts`), and pass `{ background: true }` for a request the member didn't make, such as a poll, or `{ read: true }` for one that doesn't save the form, such as the check before "Are you sure?" or an image's upload. That's what opens "You're signed out" when the session has ended and keeps what was typed for after sign-in; the form does nothing itself. Put fields in a `<form>`, and give one that can hold a secret (a private link, a key) `data-never-kept`; passwords and sign-in codes are left out already. A new picker that isn't a plain text field, checkbox or radio group calls `useKeptControl` (`components/signed-out/`). Never call `refresh()` for a `not-signed-in` answer: it leaves the page, and the typing with it.
 
-9. **Test it** with Vitest and PGlite (`createTestDb()` from `tests/support/db.ts`): a refusal for each check, the change and its one audit entry on success, and nothing saved when the work throws.
+9. **Test it** with Vitest and PGlite (`createTestDb()` from `tests/support/db.ts`): a refusal for each check, the change and its one audit entry on success, and nothing saved when the work throws. Then run `pnpm who-may`, which adds it to the table of who may do what. An `"any-member"` action, or one whose work refuses some people who have the permission, first needs a line in `tests/who-may/areas/` saying who may do it, with someone it works for and someone it's refused for, the wrong group, event or person included. A test fails and names it until then.
 
 ## Example
 
