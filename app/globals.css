@@ -699,6 +699,19 @@ body {
   }
 }
 
+/* One of the three dots of someone typing, each a little after the one before. */
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
 /* Without JavaScript, a page that streams would stay on its loading screen:
    its content arrives after it, hidden, at the end of <body>, and only a
    script moves it into place. So hide each loading screen (the one element

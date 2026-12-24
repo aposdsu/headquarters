@@ -177,6 +177,24 @@ it("never pushes what was written while a chat was muted", async () => {
   expect(sent).toHaveLength(1);
 });
 
+it("pushes nothing someone deleted for themselves, and what comes after it", async () => {
+  const [ana, ben] = [person(), person()];
+  const chatId = await newChat([ana, ben], {}, phones([ben]));
+  const tab = await connect(ana);
+  await say(tab, chatId, "Before");
+  const theirs = await connect(ben);
+  await theirs.ask({ type: "delete-chat", requestId: uuid(), chatId });
+  await wait(MINUTE);
+  expect(sent).toEqual([]);
+  await say(tab, chatId, "After");
+  await wait(MINUTE);
+  expect(sent).toHaveLength(1);
+  // The wait before the next one has begun.
+  await say(tab, chatId, "And again");
+  await wait(MINUTE);
+  expect(sent).toHaveLength(1);
+});
+
 it("tries again after the object restarts, with whoever still hasn't read it", async () => {
   const [ana, ben, cal] = [person(), person(), person()];
   const chatId = await newChat([ana, ben, cal], {}, phones([ben, cal]));

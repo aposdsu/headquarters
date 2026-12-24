@@ -60,6 +60,8 @@ export interface Visible {
   /** The number of the last message they've been emailed about. */
   emailedTo: number;
   arranged: Arranged;
+  /** Whether they show how far they've read and when they type, and are shown it. */
+  showsSeen: boolean;
   /** Whose messages are kept out of their sight, and count for nothing. */
   blocked: ReadonlySet<string>;
   /** Whether they may read a message with this number, sent then. */
@@ -73,8 +75,14 @@ export interface Visible {
    * The values `where` needs, for the numbers after one, before one or both.
    * Ask here and not with a condition of your own: a query goes by one limit at
    * each end, and with two it can read everything up to the wider one.
+   * `cleared` takes in what they deleted for themselves, which is only for what
+   * others are told of how far they've read: never for what they see.
    */
-  values(range?: { after?: number; before?: number }): (string | number)[];
+  values(range?: {
+    after?: number;
+    before?: number;
+    cleared?: boolean;
+  }): (string | number)[];
 }
 
 type SeatRow = {
@@ -95,11 +103,12 @@ type SeatRow = {
   after_n: number;
   up_to_n: number | null;
   periods: string;
+  show_seen: number | null;
   blocked: string | null;
 };
 const SEATS = `SELECT chat_id, here, admin, lets, left_how, kept, read_n, emailed_n,
     pinned_at, muted_until, mentions_through, archived_n, cleared_n,
-    marked_unread, after_n, up_to_n, periods, blocked
+    marked_unread, after_n, up_to_n, periods, show_seen, blocked
   FROM seats LEFT JOIN members ON members.id = member_id WHERE member_id = ?`;
 
 /**
@@ -138,6 +147,7 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
       clearedN: row.cleared_n,
       markedUnread: row.marked_unread === 1,
     },
+    showsSeen: row.show_seen === 1,
     blocked: new Set(
       row.blocked === null ? [] : (JSON.parse(row.blocked) as string[]),
     ),
@@ -145,7 +155,7 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     where: WHERE,
     values: (range = {}) => [
       chatId,
-      Math.max(after, range.after ?? 0),
+      Math.max(range.cleared ? row.after_n : after, range.after ?? 0),
       Math.min(upTo, (range.before ?? Infinity) - 1),
       row.periods,
     ],

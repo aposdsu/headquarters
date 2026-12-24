@@ -6,6 +6,7 @@ import {
 } from "../../../../lib/messages/sign.ts";
 import { isErased } from "../erased.ts";
 import type { Chapter, Part } from "../part.ts";
+import { look } from "../presence.ts";
 import { mayUse } from "../visible.ts";
 
 const MINUTE = 60_000;
@@ -81,8 +82,8 @@ export default {
     ) WITHOUT ROWID`,
   },
   commands: {
-    visible: ({ update }, { connection }, { visible, messages }) =>
-      update(connection, { visible, messages }),
+    visible: (chapter, { connection }, { visible, messages }) =>
+      look(chapter, connection, { visible, messages }),
   },
   calls: {
     close: ({ sql, end }, _about, { memberIds, endedAt }) => {

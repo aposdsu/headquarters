@@ -182,6 +182,8 @@ export type ScreenPart = {
 
   /** Before the header's own line: "Online". */
   headerSays?: (at: InChat & Tools) => string | null;
+  /** In the header, after how many people a group has: "2 online". */
+  besidePeople?: (at: InChat & Tools) => string | null;
   /** Between the header and the messages: the pinned message. */
   UnderHeader?: ComponentType<InChat>;
   /** After the newest message, outside what's read out: "Seen", typing. */
@@ -206,7 +208,7 @@ export type ScreenPart = {
   rowSays?: Ordered & { says: (at: InList) => RowSays | null };
   /** What a row's "…", a long press and its swipes offer. */
   rowActions?: (at: InList) => readonly (Ordered & RowChoice)[];
-  /** On a person's photo: the green dot. */
+  /** On a person's photo, where it says whether they're there: the green dot. */
   OnPhoto?: ComponentType<{ memberId: string }>;
   /** More lines at the top of New message. */
   newMessage?: (tools: Tools) => readonly (Ordered & Choice)[];
