@@ -183,6 +183,8 @@ const AS_IT_HAPPENS = [
   "server/notifications/email.ts › createNotificationEmailHandler",
   "server/notifications/event-changed.ts › sendEventChangedNotices",
   "server/permissions/givers.ts › giversOnly",
+  "server/recovery.ts › addFirstMember",
+  "server/recovery.ts › renewFirstMemberLink",
   "server/suggestions.ts › tellEditors",
   "server/term-start.ts › carryHolders",
 ];
