@@ -12,6 +12,7 @@ import type { ComponentType, ReactNode } from "react";
 import type { ChatView, MessageView, Thing } from "@/lib/messages/shapes";
 import type { MessagesModel, SendExtras } from "./model";
 import type { MessagesService } from "./service";
+import type { Nav } from "./use-view";
 
 type Ordered = { order: number };
 
@@ -22,6 +23,8 @@ export type Choice = {
   note?: string;
   icon: LucideIcon;
   danger?: boolean;
+  /** It asks something in a sheet of its own, which takes this one's place. */
+  asks?: boolean;
   choose: () => void;
 };
 
@@ -35,6 +38,8 @@ export type Box = {
   insert: (words: string) => void;
   /** Sends a message of its own, such as a poll, leaving what's typed. */
   send: (text: string, extras?: SendExtras) => void;
+  /** Sends these words as Send does: with whatever goes with the next message, and emptying the box. */
+  sendNow: (text: string, extras?: SendExtras) => void;
   focus: () => void;
 };
 
@@ -77,6 +82,19 @@ export type Tools = {
   showSheet: (sheet: PartSheet) => void;
   /** Null until it has loaded. */
   service: MessagesService | null;
+  /** Where the member is. */
+  nav: Nav;
+};
+
+/** One of a row's choices, which a swipe may show too. */
+export type RowChoice = Choice & {
+  swipe?: {
+    /** The way the finger goes. */
+    to: "left" | "right";
+    label: string;
+    /** Happens at once when the row is swiped most of the way. */
+    atOnce?: boolean;
+  };
 };
 
 type InChat = { chat: ChatView };
@@ -145,6 +163,8 @@ export type ScreenPart = {
   sendsWith?: (at: InChat & Tools) => SendExtras | null;
   /** A message has just been sent from the box, so what went with it can go. */
   afterSend?: (at: InChat & Tools) => void;
+  /** Send is pressed and held, with something to send in the box. */
+  onHoldSend?: (at: InBox & Tools) => void;
   /** Takes the box over, such as while a sent message is changed. */
   takesBox?: (at: InChat & Tools) => TakenBox | null;
   /** The up arrow in an empty box, on a computer. True when it did something. */
@@ -181,7 +201,7 @@ export type ScreenPart = {
   /** In place of a chat's last message; the lowest order that isn't null shows. */
   rowSays?: Ordered & { says: (at: InList) => RowSays | null };
   /** What a row's "…", a long press and its swipes offer. */
-  rowActions?: (at: InList) => readonly (Ordered & Choice)[];
+  rowActions?: (at: InList) => readonly (Ordered & RowChoice)[];
   /** On a person's photo: the green dot. */
   OnPhoto?: ComponentType<{ memberId: string }>;
   /** More lines at the top of New message. */

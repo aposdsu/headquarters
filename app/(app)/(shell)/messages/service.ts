@@ -1,3 +1,4 @@
+import type { PushSetup } from "@/server/notifications/push-setup";
 import type { Gone } from "@/lib/messages/client";
 import type { Connection } from "@/lib/messages/contract";
 import type { Reason } from "@/lib/messages/report-reasons";
@@ -60,6 +61,9 @@ export type MessagesService = {
   report: (report: ReportInput) => Promise<boolean>;
   /** The ids of the messages they reported before. */
   reported: () => Promise<string[]>;
+
+  /** What turning push on needs, until they've been asked whether to. */
+  push?: { setup: PushSetup; asked: () => void };
 
   /** Doing either twice changes nothing. The other person isn't told. */
   block: (memberId: string) => Promise<Changed>;

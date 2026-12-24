@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent,
 } from "react";
 import { TYPE } from "@/components/ui/type";
 import { may } from "@/lib/messages/may";
@@ -21,6 +22,8 @@ import { TextButton } from "./states";
 import { chatName, firstName, people } from "./words";
 
 // The box to write in, or why nobody can write from here.
+
+const HOLD_MS = 450;
 
 /** Whether there's something to send without any words. */
 const holdsMore = ({ files, event, poll }: SendExtras) =>
@@ -100,6 +103,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       });
     },
     send: (words, extras) => model.send(chatId, words, extras),
+    sendNow,
     focus: () => field.current?.focus(),
   };
 
@@ -157,13 +161,33 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
     const typed = /^\/(\w+)(?:\s+([\s\S]*))?$/.exec(words);
     const command =
       typed && commands.find((one) => one.name === typed[1]!.toLowerCase());
-    if (command) return run(command, typed[2] ?? "");
-    const extras = sendsWith();
-    if ((!words && !holdsMore(extras)) || problem?.stops) return;
+    if (problem?.stops) return;
+    if (command) run(command, typed[2] ?? "");
+    else sendNow(words);
+  }
+
+  function sendNow(words: string, more?: SendExtras) {
+    const extras = { ...sendsWith(), ...more };
+    if (!words && !holdsMore(extras)) return;
     model.send(chatId, words, extras);
     setText("");
     for (const part of parts) part.afterSend?.({ chat, ...tools });
     field.current?.focus();
+  }
+
+  // Pressed this long, Send offers more than sending.
+  const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const held = useRef(false);
+  const letGo = () => clearTimeout(holding.current);
+  useEffect(() => letGo, []);
+  function hold(e: PointerEvent) {
+    held.current = false;
+    letGo();
+    if (e.button !== 0 || taken || !ready) return;
+    holding.current = setTimeout(() => {
+      held.current = true;
+      for (const part of parts) part.onHoldSend?.({ chat, box, ...tools });
+    }, HOLD_MS);
   }
 
   function key(e: KeyboardEvent) {
@@ -311,6 +335,17 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
           type="submit"
           aria-label={taken?.saves ?? "Send"}
           disabled={!ready}
+          onPointerDown={hold}
+          onPointerUp={letGo}
+          onPointerLeave={letGo}
+          onPointerCancel={letGo}
+          // A finger held on a button would bring up the phone's own menu.
+          onContextMenu={(e) => held.current && e.preventDefault()}
+          onClick={(e) => {
+            // The end of a press that already did something.
+            if (held.current) e.preventDefault();
+            held.current = false;
+          }}
           className={cn(
             "flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-default",
             ready

@@ -48,7 +48,11 @@ export const reportGonePayload = z.object({ reportId: id });
 export const resendPayload = memberPayload.extend({ every: z.boolean() });
 /** What Messages was before: "unset" when nobody had ever set its switch. */
 const was = z.enum(["on", "off", "unset"]);
-export const followPayload = z.object({ was: was.default("on") });
+export const followPayload = z.object({
+  was: was.default("on"),
+  /** It was the push notifications switch. */
+  pushes: z.boolean().optional(),
+});
 
 type Queued = {
   key?: string;
@@ -276,12 +280,12 @@ export async function queueCheck(tx: Database, day: string): Promise<void> {
  */
 export const queueFollow = (
   tx: Database,
-  was: z.output<typeof followPayload>["was"],
+  switched: z.output<typeof followPayload>,
 ) =>
   queueSideEffect(tx, {
     key: `${MESSAGES_FOLLOW}:${crypto.randomUUID()}`,
     kind: MESSAGES_FOLLOW,
-    payload: { was } satisfies z.input<typeof followPayload>,
+    payload: switched satisfies z.input<typeof followPayload>,
   });
 
 /** Has the service delete what it kept for a report HQ no longer has. */

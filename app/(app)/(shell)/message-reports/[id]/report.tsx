@@ -26,6 +26,7 @@ import { Page } from "../../../_shell/page-frame";
 import { Fact } from "../../group-email/parts";
 import { Box } from "../../groups/parts";
 import type { ShownMessage, ShownReport } from "../show";
+import { TurnOnDialog } from "../turn-on-dialog";
 import { close, removeMessage, reopen, turnOff, turnOn } from "./actions";
 
 type Answer<T = unknown> =
@@ -302,28 +303,16 @@ export function Report({ first }: { first: ShownReport }) {
           </DialogContent>
         )}
         {asking?.what === "on" && (
-          <DialogContent
-            title={`Turn on sending for ${asking.who.name}?`}
-            footer={
-              <>
-                {cancel}
-                <Button
-                  variant="primary"
-                  busy={busy}
-                  onClick={() =>
-                    void run(
-                      turnOn({ reportId, memberId: asking.who.id }),
-                      "Couldn't turn on sending. Try again.",
-                    )
-                  }
-                >
-                  {busy ? "Turning on…" : "Turn on sending"}
-                </Button>
-              </>
+          <TurnOnDialog
+            who={asking.who}
+            busy={busy}
+            onTurnOn={() =>
+              void run(
+                turnOn({ reportId, memberId: asking.who.id }),
+                "Couldn't turn on sending. Try again.",
+              )
             }
-          >
-            <p>{`${asking.who.firstName} can write messages again right away.`}</p>
-          </DialogContent>
+          />
         )}
       </Dialog>
     </Page>

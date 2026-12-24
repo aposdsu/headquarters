@@ -19,6 +19,7 @@ import {
   madeProgress,
   stopIfOutOfTime,
   transactionThenDeliver,
+  MoreTomorrow,
   UntilSweep,
   Waiting,
   type Handler,
@@ -60,7 +61,9 @@ export async function eraseMembers(
     let done = false;
     while (!done) {
       if (calls === CALLS_A_DAY)
-        throw new UntilSweep("There's more to erase. It carries on tomorrow.");
+        throw new MoreTomorrow(
+          "There's more to erase. It carries on tomorrow.",
+        );
       calls += 1;
       stopIfOutOfTime();
       ({ done } = await callMessages(service, "delete-member", {

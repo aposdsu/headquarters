@@ -34,16 +34,18 @@ export interface Chapter {
   end(memberId: string, endedAt: number): void;
   /** Notes something for a part's `due` to do at a time. */
   later(at: number, kind: string, what: string): void;
+  /** Makes one of the signed calls HQ answers. Throws when it isn't answered well. */
+  askHq<N extends CallName>(name: N, body: CallBody<N>): Promise<CallAnswer<N>>;
   /** Sends to every connection of one member. */
   tell(memberId: string, event: MessagesEvent): void;
   /**
-   * Sends to every connection of the people in a chat now who may read
-   * something from then, each their own version of it. `besides` is left out,
+   * Sends to every connection of the people in a chat now who may read this
+   * message or line of it, each their own version of it. `besides` is left out,
    * and so is everyone who doesn't know of the chat yet.
    */
   tellChat(
     chatId: string,
-    sentAt: number,
+    about: { n: number; sentAt: number },
     eventFor: (place: Visible) => MessagesEvent,
     besides?: WebSocket,
   ): void;

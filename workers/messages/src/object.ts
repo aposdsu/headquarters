@@ -18,6 +18,7 @@ import {
 import { Connections, isOpen } from "./connections.ts";
 import { isDailyLimit } from "./daily-limit.ts";
 import { Due } from "./due.ts";
+import { askHq } from "./hq.ts";
 import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
 import { Refused, type Chapter } from "./part.ts";
@@ -289,16 +290,18 @@ export class ChapterMessages extends DurableObject<Env> {
         }
       },
       later: (at, kind, what) => this.due.add(at, kind, what),
+      askHq: (name, body) =>
+        askHq(sql, { current: this.env.MESSAGES_SECRET }, name, body),
       tell: (memberId, event) => {
         for (const to of this.connections.of(memberId)) send(to, event);
       },
       // Asked of each member with a tab open, not of everyone in the chat: that
       // reads one row for each, however big the chat is.
-      tellChat: (chatId, sentAt, eventFor, besides) => {
+      tellChat: (chatId, { n, sentAt }, eventFor, besides) => {
         const unseen = unseenChat(sql, chatId);
         for (const memberId of this.connections.memberIds()) {
           const place = visible(sql, memberId, chatId);
-          if (!place?.seat.inChat || !place.at(sentAt)) continue;
+          if (!place?.seat.inChat || !place.mayRead(n, sentAt)) continue;
           if (unseen && unseen.startedBy !== memberId) continue;
           const event = eventFor(place);
           for (const to of this.connections.of(memberId))

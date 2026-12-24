@@ -49,7 +49,7 @@ const Payload = z.object({
 });
 
 // A phone that's off for longer than a day finds it in HQ instead.
-const DAY_S = 24 * 60 * 60;
+export const DAY_S = 24 * 60 * 60;
 
 // Old news isn't worth a buzz. Long enough for a push to wait for waking
 // hours and then be retried for a day.
@@ -68,7 +68,7 @@ export type SendPush = (
   options: { urgency: "high" | "normal"; ttl: number; topic?: string },
 ) => Promise<unknown>;
 
-const sendWebPush: SendPush = async (
+export const sendWebPush: SendPush = async (
   subscription,
   payload,
   { urgency, ttl, topic },
@@ -317,7 +317,7 @@ const LASTING = [400, 401, 403, 413];
  * good, or the push was refused in a way that repeating won't change. Null for
  * anything that can pass, such as an outage or too many at once.
  */
-function refusalOf(
+export function refusalOf(
   error: unknown,
 ): "gone" | { status: number; reason: string | null } | null {
   const { statusCode: status, body } = (error ?? {}) as {

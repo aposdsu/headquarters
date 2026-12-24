@@ -6,7 +6,7 @@ import { may } from "@/lib/messages/may";
 import type { ChatView } from "@/lib/messages/shapes";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import { useMessages } from "../context";
+import { useMessages, useTools } from "../context";
 import type { Tools } from "../part";
 import { row } from "../people/list";
 import { EditGroup } from "../people/settings";
@@ -33,8 +33,8 @@ export const hasSettings = (chat: ChatView, tools: Tools) =>
   chat.kind === "chapter" && (runs(chat, tools) || edits(chat, tools));
 
 export function ChapterSettings({ chat }: { chat: ChatView }) {
-  const { showSheet, model, service } = useMessages();
-  const tools = { model, showSheet, service };
+  const tools = useTools();
+  const { showSheet } = tools;
   const { chatId } = chat;
   return (
     <div className="pt-2 [&_svg]:size-5 [&_svg]:shrink-0">

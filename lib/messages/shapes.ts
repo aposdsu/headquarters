@@ -428,6 +428,8 @@ export const place = z.object({
   mentionsThrough: z.boolean(),
   pinnedAt: at.nullable(),
   archived: z.boolean(),
+  /** They deleted it for themselves and nobody has written since: it's off their list. */
+  deleted: z.boolean().optional(),
 });
 
 /**

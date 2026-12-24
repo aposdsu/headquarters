@@ -181,6 +181,16 @@ const core = part({
       unread: z.int().nonnegative(),
       archived: z.int().nonnegative(),
       archivedUnread: z.int().nonnegative(),
+      /** When the first of their mutes ends, which nothing is sent about. */
+      muteEnds: at.nullable().optional(),
+      /**
+       * The chats they ever deleted for themselves, with the number of the last
+       * message each had: a tab drops what it kept up to there. Not with a later
+       * part of the list.
+       */
+      cleared: z
+        .array(z.object({ chatId: id, upTo: z.int().positive() }))
+        .optional(),
     }),
     /** Answers "open". */
     z.object({
@@ -272,7 +282,11 @@ const core = part({
       method: "PUT",
       path: "/v1/members/{id}",
       body: memberState,
-      answer: z.object({ version }),
+      answer: z.object({
+        version,
+        /** Of the devices it was sent, those that no longer take pushes. */
+        gone: z.array(z.string()).optional(),
+      }),
     },
     {
       name: "settings",

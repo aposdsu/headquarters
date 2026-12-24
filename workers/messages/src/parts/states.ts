@@ -196,7 +196,7 @@ function saveLine(chapter: Chapter, chatId: string, line: Line): void {
   );
   if (!saved) return;
   const { n } = saved;
-  chapter.tellChat(chatId, line.at, () => ({
+  chapter.tellChat(chatId, { n, sentAt: line.at }, () => ({
     type: "message",
     item: { kind: "line", id: line.key, chatId, n, at: line.at, line },
   }));
@@ -233,23 +233,38 @@ function chat(
   return { version: newer ? state.version : before };
 }
 
+const goneDevices = (sql: SqlStorage, memberId: string) =>
+  new Set(
+    sql
+      .exec<{ gone_devices: string }>(
+        "SELECT gone_devices FROM members WHERE id = ?",
+        memberId,
+      )
+      .toArray()
+      .flatMap((row) => JSON.parse(row.gone_devices) as string[]),
+  );
+
 function member(
   { sql, tell, end }: Chapter,
   memberId: string,
   state: MemberState,
-): { version: number } {
+): { version: number; gone?: string[] } {
   if (isErased(sql, memberId)) return { version: state.version };
   const before = held(sql, "members", memberId);
   if (before !== null && state.version <= before) return { version: before };
+  // HQ hears which of its devices are gone only from this answer, so it may send
+  // them again until it has.
+  const dead = goneDevices(sql, memberId);
+  const gone = state.devices.map((d) => d.endpoint).filter((e) => dead.has(e));
   sql.exec(
     `INSERT INTO members (id, version, name, may_use, may_send, show_seen,
-       show_online, blocked, devices, push)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       show_online, blocked, devices, push, gone_devices)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT DO UPDATE SET version = excluded.version, name = excluded.name,
        may_use = excluded.may_use, may_send = excluded.may_send,
        show_seen = excluded.show_seen, show_online = excluded.show_online,
        blocked = excluded.blocked, devices = excluded.devices,
-       push = excluded.push`,
+       push = excluded.push, gone_devices = excluded.gone_devices`,
     memberId,
     state.version,
     state.name,
@@ -258,12 +273,13 @@ function member(
     flag(state.showSeen),
     flag(state.showOnline),
     JSON.stringify(state.blocked),
-    JSON.stringify(state.devices),
+    JSON.stringify(state.devices.filter((d) => !dead.has(d.endpoint))),
     flag(state.push),
+    JSON.stringify(gone),
   );
   tell(memberId, { type: "you", you: youOf(sql, memberId) });
   if (!state.mayUse) end(memberId, Date.now());
-  return { version: state.version };
+  return { version: state.version, ...(gone.length > 0 && { gone }) };
 }
 
 function settings(

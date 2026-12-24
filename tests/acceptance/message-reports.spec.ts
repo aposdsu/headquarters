@@ -16,6 +16,7 @@ import {
   memberByEmail,
   removeReports,
   sql,
+  turnedOff,
 } from "./message-reports-helpers";
 import {
   SEEDED,
@@ -38,7 +39,7 @@ const main = (page: Page) => page.getByRole("main");
 const dialog = (page: Page) => page.getByRole("dialog");
 const button = (scope: Page | Locator, name: string) =>
   scope.getByRole("button", { name, exact: true });
-const tab = (page: Page, name: "Open" | "Closed") => {
+const tab = (page: Page, name: "Open" | "Closed" | "Sending is off") => {
   const starts = new RegExp(`^${name}`);
   return main(page)
     .getByRole("link", { name: starts })
@@ -434,9 +435,18 @@ test("Confirm removing a message asks first, and says so and changes nothing whe
   await checkAccessibility(page);
   await shot(page, testInfo, "message-report-remove-dialog");
 
+  // HQ is out of reach for this one attempt, whatever services are running.
+  await page.route("**/*", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
   await click(button(box, "Remove message"));
-  await expect(page.getByText(/Couldn.t|could not/i).first()).toBeVisible();
+  await expect(
+    page
+      .getByText("Couldn't remove the message. Try again.", { exact: true })
+      .first(),
+  ).toBeVisible();
   await shot(page, testInfo, "message-report-remove-failed");
+  await page.unroute("**/*");
   await page.reload();
   await expect(button(main(page), "Remove the message")).toBeVisible();
   await expect(main(page).getByText(/You removed this message/)).toHaveCount(0);
@@ -533,4 +543,88 @@ test("Confirm a report with a very long word fits the width, also with text twic
     await enlarge(page, "page");
     expect(await sidewaysScroll(page), "the list").toBe(0);
   }
+});
+
+const offRow = (page: Page, member: { name: string }) =>
+  main(page).getByRole("listitem").filter({ hasText: member.name });
+
+test("Confirm the Sending is off tab lists who can't send, and turning it on there takes the row away and moves to the next", async ({
+  context,
+  page,
+}, testInfo) => {
+  const president = await memberByEmail(SEEDED.exec);
+  const first = await makePerson("Ryan");
+  const next = await makePerson("Ben");
+  // Later than anything another test makes, so these two stay next to each other.
+  const latest = Date.now() + (365 + Math.random() * 365) * 86_400_000;
+  await turnedOff(first, president, new Date(latest));
+  await turnedOff(next, president, new Date(latest - 1));
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(LIST);
+  await click(tab(page, "Sending is off"));
+  await expect(page).toHaveURL(/\?tab=sending-off/);
+  await expect(tab(page, "Sending is off")).toContainText(/\d+/);
+  const mine = offRow(page, first);
+  await expect(mine).toContainText(
+    new RegExp(
+      `Off since [A-Z][a-z]{2} \\d{1,2}, \\d{4} · Turned off by ${president.name}`,
+    ),
+  );
+  await expect(mine.getByRole("link", { name: first.name })).toHaveAttribute(
+    "href",
+    new RegExp(first.id),
+  );
+  await checkAccessibility(page);
+  await shot(page, testInfo, "message-reports-sending-off");
+
+  await click(button(mine, "Turn on sending"));
+  const ask = dialog(page);
+  await expect(ask).toHaveAccessibleName(`Turn on sending for ${first.name}?`);
+  await expect(ask).toContainText(
+    `${first.firstName} can write messages again right away.`,
+  );
+  await click(button(ask, "Turn on sending"));
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(
+    page.getByText(`Sending is on for ${first.name}. They were told.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(mine).toHaveCount(0);
+  await expect(button(offRow(page, next), "Turn on sending")).toBeFocused();
+  expect(await sendingOff(first.id)).toEqual([]);
+
+  // Someone else turns it on first.
+  await sql("delete from message_sending_off where member_id = $1", [next.id]);
+  await click(button(offRow(page, next), "Turn on sending"));
+  await click(button(dialog(page), "Turn on sending"));
+  await expect(
+    page.getByText(`Sending is already on for ${next.name}.`, { exact: true }),
+  ).toBeVisible();
+  await expect(offRow(page, next)).toHaveCount(0);
+});
+
+test("Confirm an officer whose own sending is off doesn't see themselves under Sending is off", async ({
+  context,
+  page,
+}) => {
+  test.skip(
+    isPhone(page),
+    "One width: it's about who is listed, and both would change the president's row",
+  );
+  const president = await memberByEmail(SEEDED.exec);
+  const other = await makePerson("Ryan");
+  await turnedOff(president, other);
+  await turnedOff(other, president);
+
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${LIST}?tab=sending-off`);
+  await expect(offRow(page, other)).toBeVisible();
+  // Their name is also on the other row, as who turned it off.
+  await expect(
+    main(page)
+      .getByRole("listitem")
+      .getByRole("link", { name: president.name }),
+  ).toHaveCount(0);
 });

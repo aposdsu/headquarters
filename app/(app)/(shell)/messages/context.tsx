@@ -63,8 +63,8 @@ export function useParts(): Messages["parts"] {
 
 /** What the parts' functions are given. */
 export function useTools(): Tools {
-  const { model, showSheet, service } = useMessages();
-  return { model, showSheet, service };
+  const { model, showSheet, service, nav } = useMessages();
+  return { model, showSheet, service, nav };
 }
 
 const MINUTE = 60_000;

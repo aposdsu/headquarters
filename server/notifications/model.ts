@@ -48,6 +48,7 @@ export const ACTION_DONE_TEXT: Record<NotificationAction, string> = {
 
 /** The icons a notification can show, as Lucide names. */
 export const NOTIFICATION_ICONS = [
+  "ban",
   "bell",
   "calendar-check",
   "calendar-clock",

@@ -73,6 +73,22 @@ export class LeftUntil extends Waiting {
 export class UntilSweep extends Error {}
 
 /**
+ * Work that got as far as it may in a day and carries on in the next daily
+ * sweep. Nothing refused it, so it isn't listed as failing.
+ */
+export class MoreTomorrow extends UntilSweep {
+  readonly onlyWaits = true;
+}
+
+/**
+ * Whether a try only has to wait. An error that counts as a failed try but only
+ * means a limit has to pass says so with `onlyWaits`.
+ */
+export const onlyWaits = (error: unknown): boolean =>
+  error instanceof Waiting ||
+  (error instanceof Error && "onlyWaits" in error && error.onlyWaits === true);
+
+/**
  * In the error of work that a service refused itself, while others may be let
  * through. It goes after everything else from then on, so it isn't always what
  * finds out for the rest.
@@ -374,6 +390,9 @@ export async function processOutbox(
         // A hold still there when it ended was a delivery that died: one try,
         // so a row that stops every delivery is left to the sweep too.
         attempts: sql`${outbox.attempts} + (${outbox.claimedUntil} is not null)::int`,
+        // One that was only waiting for its time was held on purpose.
+        failures: sql`${outbox.failures} + (${outbox.claimedUntil} is not null and not ${outbox.waiting})::int`,
+        waiting: false,
       })
       .where(
         and(
@@ -435,6 +454,9 @@ export async function processOutbox(
       processed++;
       delivery.progress = true;
     } catch (error) {
+      const outcome = onlyWaits(error)
+        ? { waiting: true }
+        : { failures: sql`${outbox.failures} + 1` };
       // Not a failure: retrying can't help until then, and an answer of
       // 500 would only spend QStash's retries.
       if (error instanceof Waiting) {
@@ -443,6 +465,7 @@ export async function processOutbox(
         await db
           .update(outbox)
           .set({
+            ...outcome,
             // Waiting beside others doesn't change that it was refused.
             lastError:
               row.lastError?.includes(WAS_REFUSED) &&
@@ -458,6 +481,7 @@ export async function processOutbox(
         await db
           .update(outbox)
           .set({
+            ...outcome,
             attempts: sql`greatest(${outbox.attempts}, ${DELIVERY_MAX_ATTEMPTS})`,
             lastError: error.message,
             claimedUntil: null,
@@ -474,6 +498,7 @@ export async function processOutbox(
       await db
         .update(outbox)
         .set({
+          ...outcome,
           attempts: sql`${outbox.attempts} + 1`,
           lastError: (error instanceof Error
             ? (error.stack ?? String(error))

@@ -7,49 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { currentSubscription } from "@/lib/push-device";
-import { cn, saved, within15s } from "@/lib/utils";
+import { cn, saved } from "@/lib/utils";
 import type { PushSetup } from "@/server/notifications/push-setup";
-import { turnOffPush, turnOnPush } from "./actions";
+import { turnOffPush } from "./actions";
+import { prepare, readDevice, subscribe, type DeviceState } from "./device";
 
 // Push for the device the member is on. Only its browser knows whether it can
 // get push, is subscribed or is blocked, so nothing shows until it answers.
-
-type DeviceState =
-  | "unsupported" // No push in this browser: nothing to offer.
-  | "needs-home-screen"
-  | "blocked"
-  | "off"
-  | "stopped" // Turned on with another push key than HQ's now.
-  | "on";
-
-/** Safari on an iPhone or iPad gives push only to apps on the Home Screen. */
-function needsHomeScreen(): boolean {
-  const apple =
-    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    // An iPad says it's a Mac, but no Mac has a touch screen.
-    (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
-  return apple && !matchMedia("(display-mode: standalone)").matches;
-}
-
-async function readDevice(
-  endpoints: string[],
-  stopped: string[],
-): Promise<DeviceState> {
-  if (needsHomeScreen()) return "needs-home-screen";
-  if (
-    !("serviceWorker" in navigator) ||
-    !("PushManager" in window) ||
-    !("Notification" in window)
-  ) {
-    return "unsupported";
-  }
-  if (Notification.permission === "denied") return "blocked";
-  const current = await currentSubscription();
-  if (current && endpoints.includes(current.endpoint)) return "on";
-  if (current && stopped.includes(current.endpoint)) return "stopped";
-  // One that isn't theirs is from someone else who used this device.
-  return "off";
-}
 
 /** Null until the browser has answered. */
 function useDeviceState(endpoints: string[], stopped: string[] = []) {
@@ -68,31 +32,6 @@ function useDeviceState(endpoints: string[], stopped: string[] = []) {
     };
   }, [known, knownStopped]);
   return [state, setState] as const;
-}
-
-/** What subscribing needs, which takes a moment to get. */
-async function prepare() {
-  const { pushManager } = await within15s(navigator.serviceWorker.ready);
-  return { pushManager, before: await pushManager.getSubscription() };
-}
-
-async function subscribe(
-  publicKey: string,
-  { pushManager, before }: Awaited<ReturnType<typeof prepare>>,
-): Promise<boolean> {
-  // One left by another member, or made with an older key, can't be reused.
-  await before?.unsubscribe();
-  const made = await pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: publicKey,
-  });
-  const { endpoint, keys } = made.toJSON();
-  const replaces = before?.endpoint;
-  if (await saved(turnOnPush({ endpoint, keys, publicKey, replaces }))) {
-    return true;
-  }
-  await made.unsubscribe();
-  return false;
 }
 
 async function unsubscribe(): Promise<boolean> {

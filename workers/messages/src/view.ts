@@ -7,7 +7,13 @@ import type {
   PersonView,
 } from "../../../lib/messages/contract.ts";
 import type { Chapter } from "./part.ts";
-import type { Kept, Look, Visible } from "./visible.ts";
+import {
+  FOR_GOOD,
+  isMuted,
+  type Kept,
+  type Look,
+  type Visible,
+} from "./visible.ts";
 
 /** A row of `messages`: a message, or a gray line. */
 export type MessageRow = {
@@ -235,6 +241,26 @@ export function unreadIn(
   return { count, firstId: id };
 }
 
+/**
+ * Whether a chat is in someone's Archived: until someone they haven't blocked
+ * writes there, and for as long as it's muted.
+ */
+export function isArchived(sql: SqlStorage, place: Visible): boolean {
+  const { arranged, blocked, where, values } = place;
+  if (arranged.archivedN === null) return false;
+  if (isMuted(arranged)) return true;
+  return (
+    sql
+      .exec(
+        `SELECT 1 FROM messages WHERE ${where} AND kind = 'message'
+           AND sender_id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`,
+        ...values({ after: arranged.archivedN }),
+        JSON.stringify([...blocked]),
+      )
+      .toArray().length === 0
+  );
+}
+
 type ChatRow = {
   kind: string;
   name: string | null;
@@ -294,7 +320,7 @@ export function chatFor(
   unread = unreadIn(chapter.sql, place),
 ): ChatView {
   const { sql } = chapter;
-  const { chatId, memberId, seat, where, values } = place;
+  const { chatId, memberId, seat, arranged, where, values } = place;
   const { kind, look } = lookOf(sql, chatId)!;
   const { may_send } = sql
     .exec<{ may_send: number }>(
@@ -330,12 +356,18 @@ export function chatFor(
       leftHow: place.leftHow,
       maySend: may_send === 1,
       unread: unread.count,
-      markedUnread: false,
+      markedUnread: arranged.markedUnread,
       mentionedBy: null,
-      mutedUntil: null,
-      mentionsThrough: true,
-      pinnedAt: null,
-      archived: false,
+      mutedUntil: !isMuted(arranged)
+        ? null
+        : arranged.mutedUntil === FOR_GOOD
+          ? "for-good"
+          : arranged.mutedUntil,
+      mentionsThrough: arranged.mentionsThrough,
+      pinnedAt: arranged.pinnedAt,
+      archived: isArchived(sql, place),
+      ...(arranged.clearedN !== null &&
+        last[0]?.kind !== "message" && { deleted: true }),
     },
     last: itemsFor(chapter, place, last)[0] ?? null,
     movedAt: last[0]?.sent_at ?? place.since,

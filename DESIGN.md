@@ -1079,7 +1079,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
 - **Forgot password** (`/forgot-password`, from "Forgot password?" on the sign-in page and in Settings › Password):
   - Heading "Reset your password". Under it: "Enter the email you sign in with. HQ emails you a link to set a new password."
   - The panel: "Email" (filled in when it came from Settings), then a full-width green "Email me a link" ("Sending…"). Under the panel: "Back to sign in" as a link.
-  - **Sent:** heading "Check your email". Under it: "If j•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour." Then "Send it again", a link, which waits 60 seconds first (until then, in small `fg-muted`: "You can send it again in 45s"). Then "Back to sign in". While HQ can't send email, this screen has other words (Stopped work › Who sees it).
+  - **Sent:** heading "Check your email". Under it: "If j•••••@example.edu has an APO App account, a link to set a new password is on its way. It works for 1 hour from when you asked." Then "Send it again", a link, which waits 60 seconds first (until then, in small `fg-muted`: "You can send it again in 45s"). Then "Back to sign in". While HQ can't send email, this screen has other words (Stopped work › Who sees it).
   - **Errors:** a wrong address gets "Enter an email address, like name@example.com." under the field. After 5 tries in 15 minutes, a danger flash above the panel: "Too many tries. Wait 15 minutes and try again." After a whole day's worth: "Too many tries today. Try again tomorrow, or ask an officer for help.", also on the page an officer's reset opens. It promises no reset: an officer can't do one for everyone.
 - **Set a new password** (the link in the email):
   - Heading "Set a new password". The panel: "New password" (hint "At least 8 characters."), "Confirm new password", and a green "Set password" ("Saving…").
@@ -3097,7 +3097,7 @@ Designed 2026-12-23. An outside service can refuse everything HQ asks of it unti
 - **Whoever sent a group email** reads "HQ can't reach Gmail right now." (Group email › The email's page) while the sending account is stopped. While it's paused, the page has its own words. Nothing about Upstash's token shows there, since a group email still goes out at once.
 - **Someone asking for a new password** (rewritten 2026-12-23) reads an attention flash above the panel while HQ can't send email, and while no sending account was ever connected: "HQ can't send email right now.", second line "Until it's working again, a link may not come. Try again later, or ask an officer for help." Nothing shows for Upstash's token, since a link still goes out at once.
   - **The green button stays on.** Each request gets one try at once, and one that goes through is how HQ learns that email works again.
-  - **After asking,** the screen promises nothing. In place of "Check your email", the heading is "HQ can't send email right now", and under it: "If j•••••@example.edu has an APO App account, a link may still come. It works for 1 hour. If it doesn't come, try again later, or ask an officer for help." No flash, since the heading says it. "Send it again" and "Back to sign in" stay. HQ reads whether it can send before it shows either screen, so nobody sees one turn into the other.
+  - **After asking,** the screen promises nothing. In place of "Check your email", the heading is "HQ can't send email right now", and under it: "If j•••••@example.edu has an APO App account, a link may still come. It works for 1 hour from when you asked. If it doesn't come, try again later, or ask an officer for help." No flash, since the heading says it. "Send it again" and "Back to sign in" stay. HQ reads whether it can send before it shows either screen, so nobody sees one turn into the other.
   - **After an officer's reset** (the page that sends the link again), the same flash, and the line under the heading is "An officer reset your password, so you need a link to set a new one. It goes to j•••••@example.edu." Sending it again says "HQ will try to send it." with the `info` icon, not "Link sent."
   - **How to reach the chapter** is behind "About" at the foot of these pages, for someone who knows no officer.
   - **While email is paused,** a link still gets a try at once, so nothing shows before asking. After asking, Check your email adds a line in small `fg-muted`, 8px under its text: "HQ's email is limited right now. If the link isn't there in a few minutes, try again later."
@@ -3136,14 +3136,62 @@ Designed 2026-12-04: the boxes the System page (see Screens designed so far) gai
    - **When the key that protects the saved sign-ins is missing or wrong** (Google connection): a danger flash at the top of the box, 16px inside it, with the same first line, "HQ can't use any of its Google accounts right now." The system admin's second line: "`GOOGLE_TOKEN_ENCRYPTION_KEY` is missing or wrong in HQ's settings on Vercel. Put back the copy from the password manager, then redeploy. If there's no copy, HQ's environment variables guide says how to make a new one, and then an admin reconnects each account." The muted line about reconnecting isn't shown. An admin's second line is the Google connection page's, without the setting's name.
 6. **Backups** (as in Screens designed so far › System page).
    - After it, **Push notifications,** only while something is wrong (Stopped work).
-7. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
+7. **Jobs that keep failing** (2026-12-23), for the system admin only: an admin who can see the page gets neither the box nor its line in the summary. It's work HQ gave up trying through the day, so only the daily work still tries it. No aside. It's always there, so the system admin can see that nothing is failing.
+   - **A row** for each job, the one queued first on top, with `circle-alert` in `fg-muted`: the work in item title type ("Updating an event in Google Calendar"), then in small `fg-muted` "Queued Mar 14 at 9:20 AM · Failed 7 times" (the year too when it isn't this one: "Mar 14, 2026 at 9:20 AM"), and on its own line "Last error: Google answered 503." The row isn't a link and has no button: HQ tries again by itself.
+   - **The error** is cut with "…" at the first word that could be private. When nothing is left before the cut: "Its error isn't shown, because it may say something private." None saved: "No error was saved."
+   - **Under the rows,** in small `fg-muted`: "And 3 more." past the 50 shown, then "HQ tries each one again every morning. One that goes through leaves this list."
+   - **None:** "No jobs keep failing." in small `fg-muted`. **Can't be read:** "Couldn't read", as any box here.
+   - **What each kind is called.** A kind that isn't in the table shows its own name in words ("invite-email" as "Invite email"), so a new one shows without a change here.
+
+     | Kind | Name |
+     |---|---|
+     | `push` | Push notification |
+     | `event-changed-notice` | Notices that an event changed |
+     | `event-cancelled-email` | Emails that an event is cancelled |
+     | `google-sign-in-email` | Email about Google sign-in |
+     | `two-step-code-email` | Two-step sign-in code email |
+     | `two-step-reset-email` | Email that two-step sign-in was reset |
+     | `email-change-confirm` | Email to confirm a new address |
+     | `email-change-notice` | Email that an address is being changed |
+     | `email-changed` | Email that an address changed |
+     | `invitation-moved` | Email that an invitation moved to a new address |
+     | `invite-email-batch` | Invite emails for imported people |
+     | `google-calendar` | Making a chapter calendar in Google |
+     | `google-private-calendar` | Making a private calendar in Google |
+     | `google-calendar-name` | Renaming a calendar in Google |
+     | `google-calendar-sharing` | Changing who sees a calendar in Google |
+     | `google-calendar-delete` | Deleting a calendar in Google |
+     | `google-event` | Updating an event in Google Calendar |
+     | `google-event-attendees` | Updating an event's guests in Google Calendar |
+     | `google-guest-lists` | Hiding guests from each other in Google Calendar |
+     | `google-calendar-revoke` | Disconnecting a member's Google Calendar |
+     | `calendar-share` | Sharing a calendar by email |
+     | `calendar-unshare` | Ending a calendar's sharing by email |
+     | `member-event-copy` | Updating an event in a member's own calendar |
+     | `member-event-copies` | Updating an event in members' own calendars |
+     | `subscribed-calendar-read` | Reading a subscribed calendar |
+     | `blog-rebuild` | Updating the public blog feed |
+     | `shared-file-thumbnail` | Making a shared file's picture |
+     | `stored-file-delete` | Deleting a stored file |
+     | `sweep-schedule` | Setting the time of the daily work |
+     | `messages-chat` | Updating who's in a chat |
+     | `messages-member` | Updating a member in Messages |
+     | `messages-resend` | Updating a member's chats |
+     | `messages-access` | Ending someone's access to Messages |
+     | `messages-settings` | Updating the app's name in Messages |
+     | `messages-follow` | Turning Messages on or off |
+     | `messages-report-gone` | Erasing an old message report |
+     | `messages-account-deleted` | Erasing a deleted account's messages |
+     | `messages-chat-deleted` | Erasing a deleted chat |
+     | `messages-check` | The daily check of every chat |
+8. **Usage elsewhere:** link rows that open in a new tab, each with the `external-link` icon on the right in place of the chevron: "PostHog" ("Errors and recordings") and "Vercel" ("Hosting").
    - **PostHog is dropping error reports** because the month's free amount is used up: PostHog's second line reads, in `attention-fg`, "PostHog dropped an error report on Mar 12. The month's free amount was used up, so new ones may not reach it until its month starts again." In the summary, as attention: "PostHog dropped an error report on Mar 12". The date is the latest one's, and both go 31 days after it, when PostHog's month has started again whatever day it starts on. There's no warning on other pages: nothing members do is affected.
 
 - **What needs a look, at the top.** Under the header's "Read when…" line, 16px above the first box, one summary so a problem never waits seven boxes down a phone:
-  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Files account disconnected", "Files account connected as the wrong account", "Sending account needs reconnecting", as a danger, when HQ has no permission to send, "Google accounts not working" in place of one for each account when none can be used, the lines in Stopped work, "Compute hours run out Mar 24", "Data transfer runs out Mar 24", "Data transfer used up until Apr 1", "Background jobs run out around 8 PM", "Background jobs used up until 4:00 PM", "File storage is over the free limit", "Backup overdue", and for a meter that couldn't be read, "Couldn't read" and what it is: "Couldn't read emails sent", "Couldn't read the Google connection", "Couldn't read the last backup", "Couldn't read whether PostHog dropped error reports", "Couldn't read the chapter's time zone, so times here are in UTC"). A danger label anywhere (Runs out early, Limit reached, Disconnected, Wrong account, Not working, Overdue) makes it a danger flash instead.
+  - Something needs a look: an attention flash, "3 things need a look", listing each as a link that scrolls to its row, in the boxes' order: "Emails run out around 8 PM", "File storage is 86% used", "Sending account disconnected" (and "Files account disconnected", "Files account connected as the wrong account", "Sending account needs reconnecting", as a danger, when HQ has no permission to send, "Google accounts not working" in place of one for each account when none can be used, the lines in Stopped work, "Compute hours run out Mar 24", "Data transfer runs out Mar 24", "Data transfer used up until Apr 1", "Background jobs run out around 8 PM", "Background jobs used up until 4:00 PM", "File storage is over the free limit", "Backup overdue", and for a meter that couldn't be read, "Couldn't read" and what it is: "Couldn't read emails sent", "Couldn't read the Google connection", "Couldn't read the last backup", "Couldn't read whether PostHog dropped error reports", "Couldn't read the chapter's time zone, so times here are in UTC"). For the system admin, "3 jobs keep failing" ("1 job keeps failing"), an attention line that links to Jobs that keep failing, after the backups' line, or "Couldn't read the jobs that keep failing". So the page never says all is well above a list of failed jobs. A danger label anywhere (Runs out early, Limit reached, Disconnected, Wrong account, Not working, Overdue) makes it a danger flash instead.
   - All is well: one small `fg-muted` line, "Everything is within its limit."
   - The boxes keep their order below it.
-- **Desktop:** the service boxes sit in two equal columns, 24px apart, filling them in order and alternating as Home's blocks do (Database, Background jobs and Google connection on the left; Email, File storage and Backups on the right), so each meter is about half as long. Usage elsewhere goes full width under both. Phones and tablets keep one column.
+- **Desktop:** the service boxes sit in two equal columns, 24px apart, filling them in order and alternating as Home's blocks do (Database, Background jobs and Google connection on the left; Email, File storage and Backups on the right), so each meter is about half as long. Jobs that keep failing, then Usage elsewhere, go full width under both, since an error needs the room. Phones and tablets keep one column.
 - Each meter reads when the page opens and on its own (Meter › Loading). One that can't be read shows "Couldn't read" with the service named ("Gmail didn't answer."), and the rest still show.
 - A meter appears only once its service is built (brief), so the page grows box by box.
 
@@ -3267,7 +3315,7 @@ Designed 2026-12-04.
 - **Signed in:** Help opens inside the app shell (the sidebar on desktop with Help current, the rail on tablets and the tab bar on phones, the drawer marking Help), so the way back to the app never disappears. The text sits in the 720px reading column on the page's left edge, styled as the reading pages are.
 - **Signed out:** the reading pages' 56px header, with "Sign in" on the right. The logo links home.
 - **Content:** the h1 "Help", one paragraph ("How to do the main things in HQ. If something's missing or broken, report a bug from the menu."), then "On this page": a list of links to the sections below. On phones the list is a box of link rows, 44px each, so neighbouring links never overlap under a finger; tablet and desktop keep the list.
-- **Sections,** each an h2 with its own anchor (`/help#tasks`), in this order: Signing in (#signing-in), Adding the app to your home screen (#home-screen), Checking your progress (#progress), Signing up for events (#signing-up), Checking in (#checking-in), Sending attendance (#attendance), Tasks (#tasks), Dues and what you owe (#dues), Notifications (#notifications), Reporting a bug (#report-a-bug). Each is a few short paragraphs or a numbered list, with the button names in bold as they appear on screen.
+- **Sections,** each an h2 with its own anchor (`/help#tasks`), in this order: Signing in (#signing-in), Adding the app to your home screen (#home-screen), Checking your progress (#progress), Signing up for events (#signing-up), Checking in (#checking-in), Sending attendance (#attendance), Tasks (#tasks), Dues and what you owe (#dues), Notifications (#notifications), Messages (#messages, only while Messages is on; its text is in Layout › Messages), Reporting a bug (#report-a-bug). Each is a few short paragraphs or a numbered list, with the button names in bold as they appear on screen.
 - **The text:** `content/help-page.md`, a draft for Kingsley to approve in the PR that builds it. It uses `GLOSSARY.md`'s words and the button names DESIGN.md gives, so a renamed button means an edit there too.
 - **Other pages link to sections:** the iPhone push flash in Settings › Notifications links to `/help#home-screen`.
 
@@ -4011,7 +4059,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
     - "HQ stopped trying after 30 days." (2026-12-23), for one that still couldn't go 30 days after its day. Nothing is wrong with the address, so Resend is all it needs, or
     - "Their email was changed, so the old invitation stopped.", without the date before it.
     One that left HQ and came back, for a reason that isn't the address (2026-12-23), reads "Gmail couldn't deliver it on Jan 1. It may go through now." in place of all that, since it was sent that day. Resend's toast is then the usual one, "Sent a new invitation. The old link no longer works.", because that email held a link.
-    When HQ doesn't know why, only the date. The table's Sent and Expires columns both show "—".
+    When HQ doesn't know why, only the date. The table's Sent and Expires columns both show "—", the long dash that every empty cell in Members and Invitations has, never the shorter "–".
   - **Expired** (attention "Expired"): "Resend".
   - **No email** (default "No email"): "Add email".
   - **Going out** (default "Going out"; 2026-12-23): its email hasn't gone yet, and goes by itself. The third line reads "Goes out Jan 1" before its day, and "Due Jan 1 · goes out by itself" from then until it's sent. Never "Sent" or "expires": its 7 days start when the email goes. In the table, Sent reads "Goes out Jan 1" before its day and "Due Jan 1" from then, and Expires "—". No button, and its "…" has "Change email" and "Cancel invitation…" but no "Resend invitation": that would only send the same email later. Pressed on a page opened before, Resend sends nothing, and a toast with the `info` icon says "It hasn't gone out yet. It goes by itself." Until Cancel invitation is built, the "…" has only "Change email", with no divider. Someone who shouldn't be invited is stopped with Remove from chapter, in the Members tab's "…" menu: HQ doesn't email someone who has been removed, and a link already sent stops working.
@@ -4675,7 +4723,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Icons after the name:** `pin`, `bell-off`, `ban` (someone you blocked), `archive`, each with a word for screen readers.
 - **Order:** pinned chats first, then the rest, each with the latest message first. Only a message moves a chat: never a reaction, an edit, a vote, a pin, a new name or someone joining. The list never reorders under a finger.
 - **Time:** "2:14 PM" today, "Yesterday", the weekday within a week ("Sat"), then "Mar 10".
-- **Filters** (buttons, 36px high with a 44px target): All, Unread, Groups, once there are more than 8 chats. Archived joins them while something is archived, with how many are unread. Under Unread, "Mark all read", with Undo; it leaves archived chats alone. Empty: "Nothing unread." and "You aren't in any groups."
+- **Filters** (buttons, 36px high with a 44px target): All, Unread, Groups, once there are more than 8 chats. Archived joins them while something is archived, with how many are unread. Under Unread, "Mark all read", with Undo; it leaves archived chats alone. Empty: "Nothing unread." and "You aren't in any groups." Under Archived, once the last one is taken out: "Nothing archived."
 - **Swipes** (phones only): right shows Unread and Pin, left shows Mute and Archive, 76px each. Past 55% of the width, Unread or Archive happens at once. The first is `accent-emphasis`, the rest dark gray. Press and hold on phones and tablets, or the "…" button on desktop, opens the same choices with words, and Delete chat.
 - **Search** filters chats and people as you type. "People" lists members you haven't written to. It finds archived chats too. Nothing: "No chats or people match "{search}"."
 - 30 load at a time as the list scrolls, with two skeleton rows at the bottom.
@@ -4890,14 +4938,24 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Someone who left or was removed can still report a message they could see.
 
 **Message reports** (`/message-reports`, `flag`, last in the Officer group, for the executive board and admins)
-- **The list:** tabs Open (with a counter) and Closed. A row: the reported member, then what's wrong, who reported it and when. Closed rows add who closed it and what was done. Empty: "No open reports." "When a member reports a message, it shows here and you're notified."
+- **The list:** tabs Open (with a counter), Closed and Sending is off (with a counter). A row: the reported member, then what's wrong, who reported it and when. Closed rows add who closed it and what was done. Empty: "No open reports." "When a member reports a message, it shows here and you're notified."
 - **A report:** the title "Report about Ryan Cooper". "The message and the 10 before it" lists them plainly, not as bubbles, each with its name and time. The reported one has a `danger-muted` background and a danger "Reported" label. An edited one adds "Before the edit: …". Photos stay hidden, "1 photo, hidden until you choose to see it." with "Show photo", because a reported one may be upsetting. Files are tiles, as in the chat. A side column (on top on phones and tablets) holds "About this report" and "What you can do".
 - **A report about a group** has the title "Report about the group Spring formal". In place of messages it lists the name, photo and description as they were when it was reported, each with who set it and when. The photo is hidden until "Show photo". "Turn off sending" is there for the person who set what was reported, and names them.
 - **Under it:** "Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on Mar 15, 2028."
 - **Close report** (green): "What was done" (optional, seen only by people who can open reports), and "Zoe is told that someone looked at the report, not what was done." A closed report can be reopened.
 - **Remove the message** (danger outline, `trash-2`; Kingsley, 2026-12-22): "Remove this message?", "Everyone in the chat sees "Message removed" in its place. This report keeps its copy. Ryan sees that it was removed, and may guess that someone reported it.", "The audit log records that you removed it, not what it said.", danger "Remove message". Afterwards: "You removed this message from the chat today." It isn't there for a message that's already deleted.
 - **Turn off sending** (danger outline): "Turn off sending for Ryan Cooper?", "Ryan can't write messages, react or start chats until someone turns it back on. Ryan sees that sending is off and is asked to talk to the executive board.", "Ryan can still read messages and use the rest of HQ." Afterwards the box says since when, with "Turn on sending".
+- **Turn on sending** asks first, wherever it's pressed: "Turn on sending for Ryan Cooper?", "Ryan can write messages again right away.", green "Turn on sending" ("Turning on…") and "Cancel".
+- **Sending is off** (the third tab, `?tab=sending-off`): everyone whose sending is off, whether or not a report about them is still kept, so nobody stays off because the report is gone. The one turned off last comes first.
+  - **A row,** in the same box as the reports: the 32px avatar, the name in item title type, a link to their profile, and under it in small `fg-muted` "Off since Mar 15, 2027 · Turned off by Grace Liu". The year is always there, since it can be longer than a year. The row itself isn't a link and has no chevron.
+  - **"Turn on sending"** is a small default button. Desktop: at the row's right end, level with its middle. Phones and tablets: 8px under the text, starting where the text does, with a 44px tap area.
+  - **Once it's on,** the row goes, the counter drops, and a toast says "Sending is on for Ryan Cooper. They were told." There's no Undo, because they've been told. Focus goes to the next row's button, or to the tab when none is left.
+  - **It didn't work:** "Couldn't turn on sending. Try again.", in a toast that stays, and the dialog stays open. Someone else did it first: the row goes, with the toast "Sending is already on for Ryan Cooper."
+  - **Officers never see their own entry,** in the list or its counter, and nothing says one was left out. They know from the notification and from the line in place of the box.
+  - **Someone removed from the chapter** isn't listed, since they can't sign in. If they're restored, their sending is still off and they're listed again. A deleted account is never listed.
+  - **Empty:** `ban`, "No one here.", "When someone's sending is turned off from a report, they show here until it's turned back on." It doesn't say that nobody's sending is off, which would be wrong for an officer whose own is. **Loading:** the page's skeleton rows.
 - **The member it happens to** sees, in place of the box: "Sending messages is turned off for you. Talk to the executive board if you have questions."
+- **They're told each time it changes,** in HQ only, never by push or email, since those show on a locked phone. Turned off: `ban`, "Sending messages is turned off for you. Talk to the executive board if you have questions." Turned on: `circle-check`, "You can send messages again." The row opens Messages. It never says who did it, or that there was a report.
 - **Nobody opens a report about themselves.** It isn't in their list, they aren't notified, and its address says "This report doesn't exist or was deleted.", as for one that isn't there.
 - **In the audit log,** opening, closing and reopening read "**Grace Liu** opened a message report.", "closed a message report.", "reopened a message report." and "removed a reported message.": no name of anyone in it, and no link. The person a report is about doesn't see those entries in the log or its download, so nothing there tells them. Turning sending off or on does name them ("turned off sending messages for Ryan Cooper"), since they're told.
 
@@ -4913,11 +4971,97 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **Settings**
 - **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "Groups of more than 20 people never show who has seen a message." and "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), "Show when I'm online", with "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either." (off: "Nobody sees when you have HQ open, and you don't see it for them."), "Join an event's chat when I sign up", off to start, with "You choose Join chat on each event." (on: "You're added when you sign up. You can leave any time."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", by name, with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from your chat with them."
 - **Notifications** adds a "Messages" group with "Someone messages you" (push on, email off, with "The email comes at most once a day, in the morning, if you haven't opened it by then."). For officers gets "A member reports a message" (both on), for people who can open reports.
+  - **The morning email** says who, never what they wrote or in which chat. One person: "Jordan Lee wrote to you, and you haven't opened it yet." Several: "These people wrote to you, and you haven't opened it yet:", then a name on each line, whoever wrote last first, up to 10, then "and 4 more". Under it the link "Open in APO App", to Messages, and the usual footer (Notification wording).
+  - **A group with no name,** in a push: "New messages in a group chat." It never lists who's in it, since a push shows on a locked phone.
+  - **The unsubscribe page** says "You won't get emails about new messages anymore. You'll still see them in HQ." For officers, "reported messages" takes the place of "new messages".
 
 **Paused until the reset.** HQ's message service has a daily limit, which starts again at 5:00 PM in summer and 4:00 PM in winter, Pacific time. If it's reached:
 - the list has an attention band, "Messages are paused until 5:00 PM. HQ reached today's limit. Nothing you sent is lost.";
 - a chat stays readable, its box replaced by "Messages are paused until 5:00 PM. HQ reached today's limit for messages. What you typed is kept.";
 - the time is always in the chapter's time zone, and it comes back by itself.
+
+**The privacy notice's section** (a draft for Kingsley to approve before it's used). It goes into `content/privacy-notice.md` after Push notifications, with a new "Last updated" date. It shows only while Messages is on for everyone or for the person reading, and so do the lines under it. Each fact has to be true of what's built on the day it shows: one about a part that isn't there yet waits for that part. Members are told in HQ before Messages is switched on, as the notice promises.
+
+> ### Private messages
+>
+> You can message other members, one to one or in a group. The chapter and its events can have chats too.
+>
+> **Who can read a chat**
+>
+> - Only the people in it. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it.
+> - Someone added to a group reads from when they were added. Someone who joins an event's chat can read all of it.
+> - Someone who joins a chapter chat reads from when they joined. If the chat is set to let new people see earlier messages, they can read back to when that was turned on.
+> - Someone who leaves a chat, or is taken out, can still read what was there until then.
+> - Messages aren't end-to-end encrypted. They're encrypted while they travel and where they're stored, but the person who runs the service could technically read them.
+>
+> **If someone makes a report**
+>
+> - The executive board and admins can open it, except anyone it's about. The app records each time one of them does.
+> - A report about a message shares that message and up to 10 before it, as far as the person reporting could see them. It includes who wrote each one and when, what it said before any edit, and its photos and files.
+> - A report about a group shares its name, photo and description, and who set them.
+> - Both share which chat it was, who made the report, and the reason they gave.
+> - The app deletes a report 12 months after it's made. Nightly backups can hold a copy for up to 30 more days.
+>
+> **How long messages are kept**
+>
+> - Messages are erased after 12 months, with their photos, files, reactions and votes. If your account is deleted, yours are erased sooner.
+> - A message that's deleted or removed leaves everyone's screen at once. The app keeps it out of sight for 14 days, in case someone reports it, then erases it.
+> - If you edit a message, the app keeps what it said before for as long as it keeps the message. Only a report shows it.
+> - Deleting a chat clears it for you only. Everyone else in it keeps theirs.
+> - Erased text stays in Cloudflare's recovery history for up to 30 more days. It could be used to restore a damaged chat.
+>
+> **What other people see about you**
+>
+> - People you can message see when you have the app open, and people in chats of up to 20 see when you've read a message or are typing. You can turn off either one in your settings. The app keeps no history of when you were online.
+> - Everyone in a chat can see who voted for what in a poll, and who reacted to a message.
+> - A push notification or email about a message says who wrote or which chat it's in, never what it says.
+>
+> **Links, photos and files**
+>
+> - When you paste or send a link, the app's service reads that page once to show a preview. The site isn't told who you are.
+> - Files aren't checked for viruses. Only open ones from people you trust.
+>
+> **Where messages are stored**
+>
+> - Cloudflare stores messages and their photos and files, apart from the app's own database. The app's database holds who's in each chat, the names and descriptions of chats, whom you've blocked, and reports.
+> - The app counts how Messages is used, such as how often people open it, and never what's in it. If you turn off recordings of your visits, yours isn't counted.
+
+These lines elsewhere in the notice change with it:
+
+- **The services that run the app,** a new row: "Cloudflare" · "Delivers and stores private messages, with their photos and files"
+- **How the app protects your information,** after "a link to a file that stops working after an hour": "Links to photos and files in messages work for up to a day."
+- **When your account is deleted,** under "The app removes": "your private messages in every chat, with their photos, files, reactions and votes. This starts right away, and can take more than a day if you wrote a lot"
+- **When your account is deleted,** under "Some copies last longer":
+  - "Messages of yours that are in a report stay until the report is 12 months old, shown as from "Former member"."
+  - "Erased messages stay in Cloudflare's recovery history for up to 30 days."
+
+**The help page's section** goes into `content/help-page.md` between Notifications and Reporting a bug, and into its "On this page" list as "Messages", under the same switch.
+
+> ## Messages {#messages}
+>
+> **Messages** is where you write to other members. To start, choose **New message** and pick a person, or choose **New group** and pick two or more. Only the people in a chat can read it, unless someone reports a message.
+>
+> **The chapter's chats** are for people in the same group, position or account type, such as all current members. The app adds you and takes you out as those change, so you can't leave one. Mute or archive it instead.
+>
+> **An event's chat** is for people going to the event. Sign up, then choose **Join chat** on the event. You can leave the chat and stay signed up.
+>
+> **Photos and files:** choose the plus button beside the message box. You can add up to 10 to a message: photos, PDFs, and Word, Excel and PowerPoint files up to 10 MB each. Files aren't checked for viruses, so only open ones from people you trust.
+>
+> **Editing and deleting your own message:** you can change its words for 5 minutes. You can delete it at any time, for everyone in the chat.
+>
+> To quiet a chat or clear it from your list:
+>
+> - **Mute** stops its notifications for an hour, until tomorrow, or until you unmute it. Nobody is told.
+> - **Archive** takes it off your list until someone writes. If it's muted, it stays archived.
+> - **Delete chat** clears your copy for good. Everyone else keeps theirs.
+>
+> **Blocking someone:** open your chat with them, choose their name at the top, then **Block**. They can't message you or add you to a group, and their messages in groups you share are hidden. They aren't told. Unblock them in **Settings**, under **Privacy**.
+>
+> **Reporting a message:** press and hold it, or choose the three dots beside it on a computer, then choose **Report**. The executive board and admins get that message, up to 10 before it, and your name. The app doesn't tell the person who wrote it. If someone is in danger, call 911.
+>
+> **If it says messages are paused,** the app reached its limit for the day. It comes back by itself at the time shown. You can still read your chats, and what you typed is kept.
+>
+> **Your settings:** in **Settings**, under **Privacy**, choose whether people see when you're online and when you've read a message, and whether you join an event's chat when you sign up. Under **Notifications**, choose push, or an email in the morning about messages you haven't opened.
 
 **Loading and failing** follow Components › Loading and Error states: 7 skeleton rows for the list, 4 skeleton bubbles for a chat, "Still loading…" after 10 seconds, then "Couldn't load your messages." or "Couldn't load this chat." with "Check your connection." and "Try again". Failed actions use a toast that stays until it's dismissed: "Couldn't delete the message. Try again.", "Couldn't save your change. Try again.", "Couldn't add your reaction. Try again.", "Couldn't save your vote. Try again.", "Couldn't leave the group. Try again.", "Couldn't block Jordan. Try again." (or "unblock"), "Couldn't send the report. Try again."
 
@@ -5777,7 +5921,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog post (built in milestone 4) | Submitted, for people with "Publish blog posts" | `newspaper` | **Jordan Lee** submitted **Beach cleanup recap** for approval. | Beach cleanup recap is waiting for approval | The post, with Approve and publish |
 | Blog post (built in milestone 4) | Published, for its author | `circle-check` | Your post **Beach cleanup recap** was published. | Your post was published: Beach cleanup recap | The post |
 | Blog post (built in milestone 4) | Sent back, for its author | `circle-alert` | **Diego Flores** sent back **Beach cleanup recap**: "Add who drove and the total hours." | Your post was sent back: Beach cleanup recap | The post's editor, with the note |
-| Someone messages you (Messages, off at launch) | One chat; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. A mention: **Hannah Park** mentioned you in **Spring formal**, at once. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people") | The chat |
+| Someone messages you (Messages, off at launch) | One chat; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. A group with no name: New messages in a group chat. A mention: **Hannah Park** mentioned you in **Spring formal**, at once. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people"). Its body is in Layout › Messages › Settings | The chat; the email, Messages |
 | A member reports a message (Messages, off at launch) | To the executive board and admins, never to the person reported | `flag` | A member reported a message. | A member reported a message | The report |
 | Your report (always in HQ only, no setting) | The report is closed, for the person who sent it | `flag` | Someone looked at the message you reported. Thank you for telling us. | None | Nothing: the row isn't a link |
 | Sending messages (always in HQ only, no setting) | Turned off or on for a member | `ban` / `circle-check` | Sending messages is turned off for you. Talk to the executive board if you have questions. (On: You can send messages again.) | None | Messages |
@@ -5901,6 +6045,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Messages (off at launch) | No messages yet. Message anyone in the chapter, or start a group. | none (the header's New message) |
 | Messages search | No chats or people match "{search}". | none |
 | Message reports | No open reports. When a member reports a message, it shows here and you're notified. | none |
+| Message reports, Sending is off | No one here. When someone's sending is turned off from a report, they show here until it's turned back on. | none |
 | Announcements, Scheduled | Nothing scheduled. | none |
 | Announcements search | No announcements match "{search}". | Clear search |
 | A post's comments | No comments yet. Be the first. | none |

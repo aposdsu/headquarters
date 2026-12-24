@@ -141,6 +141,7 @@ export type GoogleLimit = "sending" | "project" | "speed";
  * limit. That can last several hours, so it isn't retried here.
  */
 export class GoogleDailyLimit extends Error implements Refusal {
+  readonly onlyWaits = true;
   readonly status: number;
   readonly kind: GoogleLimit;
   readonly retryAt: Date | null;
@@ -199,6 +200,7 @@ export class GoogleStopped extends GoogleConnectionBroken {
 
 /** Google takes no more changes to calendars for now, and doesn't say how long. */
 export class GoogleCalendarLimit extends GoogleRequestFailed {
+  readonly onlyWaits = true;
   static readonly SAYS = "Google's limit for calendar changes is reached.";
   constructor(status: number, reason?: string) {
     super(status, reason, GoogleCalendarLimit.SAYS);
