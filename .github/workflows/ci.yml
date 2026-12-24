@@ -523,6 +523,11 @@ jobs:
           done
       - name: Compare component screenshots
         run: pnpm screenshots
+      # Every landing has to pass this on the dev site before it goes live. A
+      # change that breaks the check itself would hold up everyone's, so it's
+      # tried here first, on this build run as if it were the dev site.
+      - name: The dev site's check passes
+        run: pnpm exec playwright test -c playwright.dev-site.config.ts
       # Holds a failed screenshot's -diff.png, showing what changed.
       - name: Keep the screenshot differences when a test fails
         if: failure()

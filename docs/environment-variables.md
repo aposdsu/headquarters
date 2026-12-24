@@ -22,6 +22,7 @@ The names, accounts and dates here are APOSDSU's. Another chapter follows the sa
 |---|---|---|---|
 | **Vercel** | The app, on the live site (**Production**) and on test copies (**Preview**) | vercel.com › project `headquarters` › **Settings › Environment Variables** | Kingsley's Vercel login, which owns the project |
 | **GitHub repository secrets** | The nightly backup, and the job that builds previews | github.com/aposdsu/headquarters › **Settings › Secrets and variables › Actions** | An admin of the repository |
+| **GitHub environment `dev-site`** | The job that checks each version on the dev site and then has it built for the live site. Only code on `main` can use it | The same repository › **Settings › Environments › dev-site** | An admin of the repository |
 | **GitHub environment `messages-live`** | The job that puts the private messages service online. Only code on `main` can use it | The same repository › **Settings › Environments › messages-live** | An admin of the repository |
 | **Cloudflare Workers** `app-messages` and `app-messages-dev` | The private messages service | Nobody types these in. The job above copies them from GitHub | The job |
 | **`.env.local`** on your own computer | The app when you run it yourself | A file in the main checkout, which git ignores | You |
@@ -78,6 +79,9 @@ Some services need the same value in two places. The table below says where, and
 | [`BACKUP_R2_BUCKET`](#the-nightly-backup) | Where backups are kept | GitHub repository secret | No | No, but backups stop |
 | [`BACKUP_R2_ACCESS_KEY_ID`](#the-nightly-backup) | Opens the backup bucket, with the next one | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_R2_SECRET_ACCESS_KEY`](#the-nightly-backup) | The password half of the pair | GitHub repository secret | Yes | No, but backups stop |
+| [`VERCEL_BYPASS_SECRET`](#the-dev-site) | Lets GitHub's check open the dev site | Not made yet. GitHub `dev-site` | Yes | No, but new versions stop going live |
+| [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from the branch `live` | Not made yet. GitHub `dev-site` | Yes | No, but new versions stop going live |
+| [`DEV_SITE`](#the-dev-site) | `on` puts each version on the live site after the dev site's check | Not made yet. GitHub repository variable | No | No |
 | [`VERCEL_TOKEN`](#building-previews) | Lets GitHub build previews on Vercel | GitHub repository secret | Yes | No |
 
 ## How to change one
@@ -141,7 +145,7 @@ Start with whichever of these leaked, because each can open members' data: `DATA
 
 ### Database (Neon)
 
-Neon holds the database. Organization **APOSDSU**, with two projects: `aposdsu-app` is the live one, with all members' data, and `aposdsu-app-dev` is the test one. Your own computer uses its shared database, `neondb`. Each pull request's preview has a database of its own beside that one, named `preview_` and the pull request's number, which every build wipes and fills with the made-up chapter.
+Neon holds the database. Organization **APOSDSU**, with two projects: `aposdsu-app` is the live one, with all members' data, and `aposdsu-app-dev` is the test one. Your own computer uses its shared database, `neondb`. Each pull request's preview has a database of its own beside that one, named `preview_` and the pull request's number, which every build wipes and fills with the made-up chapter. The dev site has one too, `dev_site`. Its first build makes and fills it, and later builds keep what's there.
 
 | Variable | Production | Preview |
 |---|---|---|
@@ -188,6 +192,8 @@ For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview en
    ```
 
 3. On your own computer, open a new terminal, so an address set earlier isn't used. Run `pnpm db:migrate`, then `pnpm db:seed`.
+
+**To start the dev site's database again,** for example when someone changed a made-up person the check signs in as: in Neon, open `aposdsu-app-dev`, choose its default branch, and under **Databases** delete `dev_site`. Check the project's name first. Then redeploy the newest build of `main` in Vercel, which makes and fills it again.
 
 **To replace `NEON_API_KEY`:** in Neon, open the organization's **Settings › API keys › Create new**, choose **Project-scoped**, and pick `aposdsu-app`. Only an admin of the organization can. It's shown once. Save it in Vercel, redeploy, check that the app's System page shows the database hours, then revoke the old key from its menu.
 
@@ -465,6 +471,18 @@ Or on a phone: **Actions › messages › Run workflow**, with **go-back**. If m
 **To replace `BACKUP_PASSPHRASE`:** save the new one in GitHub and the password manager. **Keep the old one for 30 days,** marked with the date it ended, because the backups made before then still need it.
 
 To restore a backup, follow "Restoring a backup" in the README.
+
+### The dev site
+
+Each version runs on the dev site before it goes live. [Turn on the dev site](runbooks/turn-on-the-dev-site.md) has the steps that make all three of these.
+
+- **`VERCEL_BYPASS_SECRET`** opens every address of the project that asks for a Vercel login: the dev site and the previews, which have only made-up people. It doesn't sign anyone in to the app.
+- **`DEPLOY_HOOK_URL`** is an address that builds the branch `live` when it's called. Anyone who has it can build again what's already live, and use up the day's 100 versions.
+- **`DEV_SITE`** isn't secret. While it's anything but `on`, nothing moves `live`.
+
+**To replace one:** make the new one in Vercel, under **Deployment Protection** or **Git › Deploy Hooks**, save it in the GitHub environment `dev-site`, and delete the old one in Vercel after the next landing has gone live.
+
+The dev site uses Vercel's **Preview** values, like every preview. It won't start with a key that reaches a real person: Google's, QStash's, the push key or the GitHub App's.
 
 ### Building previews
 

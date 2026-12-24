@@ -1,3 +1,7 @@
+import { siteOf } from "../site.ts";
+
+type Env = Record<string, string | undefined>;
+
 /**
  * The variables production can't run without: the database addresses, the
  * sign-in secret and address, the Neon key and project for the hours alert,
@@ -28,14 +32,41 @@ const TEST_ONLY = [
   "APP_SWITCHES",
 ] as const;
 
+/** The test-only settings that are set here. Names only, never values. */
+export const testOnlySet = (env: Env) => TEST_ONLY.filter((name) => env[name]);
+
+/**
+ * Keys that reach a real outside service and so real people, each with the
+ * setting that points its calls at a mock. One with none is never allowed.
+ */
+const REACHES_PEOPLE: [key: string, mock: string | null][] = [
+  ["GOOGLE_INTERNAL_CLIENT_SECRET", "GOOGLE_TEST_URL"],
+  ["GOOGLE_MEMBERS_CLIENT_SECRET", "GOOGLE_TEST_URL"],
+  ["GOOGLE_API_KEY", "GOOGLE_TEST_URL"],
+  ["GITHUB_APP_PRIVATE_KEY", "GITHUB_TEST_URL"],
+  ["QSTASH_TOKEN", null],
+  ["VAPID_PRIVATE_KEY", null],
+];
+
+/** Refuses to start the dev site with a key that could reach someone real. */
+function checkDevSite(env: Env): void {
+  for (const [key, mock] of REACHES_PEOPLE) {
+    if (!env[key]) continue;
+    if (mock && env.APP_TEST_PAGES === "1" && env[mock]) continue;
+    throw new Error(
+      `The dev site won't start with ${key}, which reaches a real service. ${mock ? `Take it out of Vercel's Preview environment, or set APP_TEST_PAGES=1 and ${mock} so it goes to the mock.` : "Take it out of Vercel's Preview environment."}`,
+    );
+  }
+}
+
 /**
  * Refuses to start HQ in production when a required variable is missing, or
  * with a test-only setting such as APP_SWITCHES (every switch on or off, for
- * CI). Names only, never values. Called from instrumentation.ts.
+ * CI), and the dev site with a key that reaches someone real. Names only, never
+ * values. Called from instrumentation.ts.
  */
-export function checkTestSettings(
-  env: Record<string, string | undefined>,
-): void {
+export function checkTestSettings(env: Env): void {
+  if (siteOf(env) === "dev") checkDevSite(env);
   if (env.VERCEL_ENV !== "production") return;
   const missing = REQUIRED_IN_PRODUCTION.filter((name) => !env[name]);
   if (missing.length > 0) {
@@ -43,11 +74,10 @@ export function checkTestSettings(
       `HQ won't start in production without ${missing.join(", ")}. Set each one under Settings › Environment Variables for the Production environment in Vercel, then redeploy.`,
     );
   }
-  for (const name of TEST_ONLY) {
-    if (env[name]) {
-      throw new Error(
-        `${name} is a test-only setting. HQ won't start with it in production.`,
-      );
-    }
+  const [name] = testOnlySet(env);
+  if (name) {
+    throw new Error(
+      `${name} is a test-only setting. HQ won't start with it in production.`,
+    );
   }
 }
