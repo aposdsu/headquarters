@@ -166,7 +166,7 @@ function send(
         eventId: message.event,
       } satisfies MessageView["card"])
     : message.card && !message.poll
-      ? cardFor(chapter, memberId, text)
+      ? cardFor(chapter, place, messageId, text)
       : null;
   const poll = message.poll
     ? JSON.stringify({ ...message.poll, endedAt: null } satisfies KeptPoll)

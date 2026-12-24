@@ -21,6 +21,23 @@ function readerOf(body: ReadableStream<Uint8Array>) {
   return reader;
 }
 
+/** A body as it arrives. One that breaks off just ends, too short to be read. */
+export async function* chunksOf(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<Uint8Array> {
+  const reader = readerOf(body);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    // Whoever has read enough leaves the rest where it is.
+    await reader.cancel().catch(() => {});
+  }
+}
+
 const ENDED = { done: true, value: undefined } as const;
 
 /** A body's bytes up to a number of them, and the charset they're in. */

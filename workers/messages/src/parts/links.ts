@@ -1,18 +1,22 @@
 import { env } from "cloudflare:workers";
 import type {
   CommandOf,
+  EventOf,
   MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
 import { isGone, messageFor, tellChanged } from "../changing.ts";
 import { appOf } from "../hq.ts";
 import {
-  cardView,
   dropOldReadings,
+  dropPicture,
+  dropReadings,
+  eraseOldPictures,
   keepReading,
   keptCard,
   OLD_READINGS,
   readingOf,
-  type KeptLink,
+  readingView,
+  showPictures,
 } from "../link-cards.ts";
 import { mayVisit } from "../link-reader.ts";
 import {
@@ -27,6 +31,8 @@ import type { MessageRow } from "../view.ts";
 /** How long "Remove preview" can be undone. */
 const UNDO_MS = 5 * 60_000;
 const ERASE_CARD = "erase-link-card";
+const OLD_PICTURES = "old-link-pictures";
+const DAY = 24 * 60 * 60_000;
 
 /**
  * Every address that's HQ's or the service's own, as far as is known here:
@@ -60,32 +66,30 @@ function readLink(
   { memberId }: From<"read-link">,
   { requestId, address }: CommandOf<"read-link">,
 ): MessagesEvent | Later {
-  const answer = (card: KeptLink | null): MessagesEvent => ({
+  const answer = (card: EventOf<"link">["card"]): MessagesEvent => ({
     type: "link",
     requestId,
-    card: card && linkView(card),
+    card,
   });
   const own = ownAddresses(chapter);
   if (!mayVisit(address, own)) return answer(null);
   const known = readingOf(chapter.sql, memberId, address);
-  if (known) return answer(known);
+  if (known) return answer(readingView(chapter, known));
   return {
     later: async () => {
       const reader = await readerFor(address);
       const page = await reader.read(address, own);
       return (then) => {
         if (!page) return answer(null);
-        const card: KeptLink = { kind: "link", address, ...page };
-        keepReading(then, memberId, card);
-        return answer(card);
+        const kept = keepReading(then, memberId, {
+          kind: "link",
+          address,
+          ...page,
+        });
+        return answer(readingView(then, kept));
       };
     },
   };
-}
-
-function linkView(card: KeptLink) {
-  const view = cardView(JSON.stringify(card));
-  return view?.kind === "link" ? view : null;
 }
 
 /** Takes a link's card off for everyone, or puts it back. Your own, at any age. */
@@ -132,6 +136,7 @@ function eraseRemoved(chapter: Chapter, messageId: string): void {
   if (card?.kind !== "link" || card.removedAt === undefined) return;
   if (Date.now() < card.removedAt + UNDO_MS) return;
   keepCard(chapter, row!.chat_id, row!, null);
+  dropPicture(chapter, row!.chat_id, messageId);
 }
 
 /** Links' cards: reading a pasted link's page, and taking its card off. */
@@ -147,11 +152,25 @@ export default {
       card TEXT NOT NULL,
       PRIMARY KEY (member_id, address)
     ) WITHOUT ROWID`,
+    "first-old-pictures": `INSERT INTO due (at, kind, what)
+      VALUES ((unixepoch() / 86400 + 1) * 86400000, '${OLD_PICTURES}', '')`,
   },
   commands: { "read-link": readLink, "remove-card": removeCard },
-  due: { [OLD_READINGS]: dropOldReadings, [ERASE_CARD]: eraseRemoved },
+  due: {
+    [OLD_READINGS]: dropOldReadings,
+    [ERASE_CARD]: eraseRemoved,
+    // Looked for each day and not noted with each message, so one that came back
+    // with a restored chat is found too.
+    [OLD_PICTURES]: (chapter) => {
+      // Noted first, so a run that fails doesn't end the days.
+      chapter.later((Math.floor(Date.now() / DAY) + 1) * DAY, OLD_PICTURES, "");
+      eraseOldPictures(chapter);
+    },
+  },
+  fill: showPictures,
   erased: {
-    member: ({ sql }, memberId) =>
-      void sql.exec("DELETE FROM read_links WHERE member_id = ?", memberId),
+    // A message's own picture goes with its photos and files.
+    member: (chapter, memberId) =>
+      dropReadings(chapter, "member_id = ?", [memberId]),
   },
 } satisfies Part;

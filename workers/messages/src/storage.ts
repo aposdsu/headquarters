@@ -65,7 +65,9 @@ export const FILE_COLUMNS =
 export function addressesOf(
   chapter: Pick<Chapter, "signFile">,
   home: { of: "chat" | "report"; about: string } | { of: "link" },
-  file: Omit<FileRow, "kind" | "width" | "height">,
+  file: Omit<FileRow, "kind" | "type" | "width" | "height"> &
+    // A link's picture can be a type that nobody may send.
+    Pick<FileGrant, "type">,
 ): NonNullable<FileView["addresses"]> {
   const until = shownUntil(Date.now());
   const address = (copy: Copy, download: boolean) =>

@@ -51,7 +51,7 @@ function edit(
     row.text,
     row.mentions,
   );
-  const card = cardAfterEdit(row.card, text);
+  const card = cardAfterEdit(chapter, place.chatId, row, text);
   sql.exec(
     "UPDATE messages SET text = ?, mentions = ?, card = ?, edited_at = ? WHERE chat_id = ? AND n = ?",
     text,
