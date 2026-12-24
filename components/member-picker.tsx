@@ -22,7 +22,6 @@ import {
 } from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
-import { DialogError } from "@/components/ui/dialog-error";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -955,7 +954,6 @@ export function PickFromButton({
             <SheetPrimitive.Title className="sr-only">
               {label}
             </SheetPrimitive.Title>
-            <DialogError className="shrink-0 px-4 pt-2" />
             <div className="flex min-h-0 flex-1 flex-col p-4 pt-2">
               {search}
             </div>

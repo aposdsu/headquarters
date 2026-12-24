@@ -18,7 +18,7 @@ import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { DialogError } from "./dialog-error";
+import { DialogError, KEEPS_ERROR } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
 // shadcn/ui's Dialog: a sheet from
@@ -192,6 +192,7 @@ export function DialogContent({
           </div>
           {!hideX && !asking && (
             <DialogPrimitive.Close
+              {...KEEPS_ERROR}
               aria-label="Close"
               onClick={onClosing}
               className={buttonClass(
@@ -204,6 +205,8 @@ export function DialogContent({
             </DialogPrimitive.Close>
           )}
         </div>
+        {/* Outside what's hidden while it asks: an error can come up then too. */}
+        <DialogError className="shrink-0 px-4 pb-4" />
         {/* Hidden, not taken away, while it asks: what was typed is kept. */}
         <div
           className={asking ? "hidden" : "contents"}
@@ -212,7 +215,6 @@ export function DialogContent({
             if (e.currentTarget.contains(e.target)) lastUsed.current = e.target;
           }}
         >
-          <DialogError className="shrink-0 px-4 pb-4" />
           {children && (
             <div
               className={cn(
@@ -229,6 +231,7 @@ export function DialogContent({
           // Named by the question: a screen reader doesn't read out words that
           // change in a dialog already open, only what focus moves into.
           <DialogFooter
+            {...KEEPS_ERROR}
             role="group"
             aria-labelledby={`${id}-question`}
             aria-describedby={`${id}-loss`}

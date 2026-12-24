@@ -12,7 +12,13 @@ import {
   type RaisedError,
 } from "@/lib/dialog-errors.ts";
 
-// Where an error goes: into the dialog that's open, or a toast.
+// Where an error goes: into the dialog it was raised in, or a toast.
+
+/** Nothing done in these can fail, so an error is never theirs. */
+const NO_ERRORS_OF_THEIR_OWN = [
+  "components/member-picker.tsx", // the phone's sheet, where someone is chosen
+  "components/ui/sheet.tsx", // the phone's menu and the tablet's More
+];
 
 let removes: (() => void)[] = [];
 beforeEach(() => void vi.useFakeTimers());
@@ -25,9 +31,10 @@ afterEach(() => {
 function dialog() {
   const it = {
     open: true,
+    used: true,
     shown: null as RaisedError | null,
     place: {
-      isOpen: (): boolean => it.open,
+      takesErrors: (): boolean => it.open && it.used,
       show: (error: RaisedError | null) => void (it.shown = error),
     },
     remove: () => {},
@@ -46,6 +53,25 @@ beforeEach(() => toasts.mockClear());
 it("is a toast at once while no dialog is open", () => {
   expect(raise("Couldn't save.")).toBe("toast");
   expect(toasts).toHaveBeenCalledWith("Couldn't save.", undefined);
+});
+
+it("is a toast while nothing in the open dialog has been pressed: it's from the page behind", () => {
+  const it = dialog();
+  it.used = false;
+  raise("Couldn't save.");
+  vi.runAllTimers();
+  expect(it.shown).toBeNull();
+  expect(toasts).toHaveBeenCalledOnce();
+});
+
+it("goes to the dialog in use under one that isn't", () => {
+  const under = dialog();
+  const over = dialog();
+  over.used = false;
+  raise("Couldn't save.");
+  vi.runAllTimers();
+  expect(under.shown?.message).toBe("Couldn't save.");
+  expect(over.shown).toBeNull();
 });
 
 it("shows in the dialog opened last, and only there", () => {
@@ -81,6 +107,38 @@ it("becomes a toast, with the same id, when its dialog goes by itself, and not o
   vi.runAllTimers();
   noticeError(closed.place);
   closed.remove();
+  expect(toasts).not.toHaveBeenCalled();
+});
+
+it("goes to the dialog underneath when the one over it goes by itself, and leaves nothing behind", () => {
+  const under = dialog();
+  const over = dialog();
+  const id = raise("The file wasn't attached.");
+  vi.runAllTimers();
+  over.remove();
+  expect(over.shown).toBeNull();
+  vi.runAllTimers();
+  expect(under.shown).toMatchObject({
+    id,
+    message: "The file wasn't attached.",
+  });
+  expect(toasts).not.toHaveBeenCalled();
+});
+
+it("keeps both of two errors, the first as a toast, but shows the same one once", () => {
+  const it = dialog();
+  const first = raise("The photo wasn't added.");
+  raise("The note wasn't saved.");
+  vi.runAllTimers();
+  expect(it.shown?.message).toBe("The note wasn't saved.");
+  expect(toasts).toHaveBeenCalledExactlyOnceWith("The photo wasn't added.", {
+    id: first,
+  });
+
+  toasts.mockClear();
+  const again = raise("The note wasn't saved.");
+  vi.runAllTimers();
+  expect(it.shown?.id).toBe(again);
   expect(toasts).not.toHaveBeenCalled();
 });
 
@@ -137,5 +195,7 @@ it("has a place in every dialog built on the library's own", () => {
       !text.includes("<DialogError")
     );
   });
-  expect(without, "add a <DialogError /> above its body").toEqual([]);
+  expect(without.sort(), "add a <DialogError /> above its body").toEqual(
+    NO_ERRORS_OF_THEIR_OWN,
+  );
 });

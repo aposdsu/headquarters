@@ -3,7 +3,6 @@
 import { Dialog as SheetPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { DialogError } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
 // shadcn/ui's Sheet.
@@ -34,7 +33,6 @@ export function SheetContent({
         {...props}
       >
         {noteOpener}
-        <DialogError className="shrink-0 p-4" />
         {children}
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>
