@@ -318,7 +318,11 @@ it("closes nothing unless HQ has the chat and answers", async () => {
   ] as const) {
     for (const what of ["restore", "open"]) {
       env.DO = what;
-      answers["restore-counts"] = () => ({ messages: 9, files: 0, closed: true });
+      answers["restore-counts"] = () => ({
+        messages: 9,
+        files: 0,
+        closed: true,
+      });
       answers.restorable = said;
       await expect(go(), what).rejects.toThrow(why);
       expect(names()).not.toContain("restore-start");
