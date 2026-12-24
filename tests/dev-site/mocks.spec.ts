@@ -103,6 +103,58 @@ async function invite(page: Page, lastName: string, email: string) {
   await expect(dialog).toBeHidden();
 }
 
+// Before the one that turns Gmail off: until HQ asks again an hour later, it
+// sends nothing, and wouldn't notice that its access ended.
+test("Confirm when Google ends the sending account's access the System page names the command to run, email waits, and it goes out once there's new access", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  const tag = randomUUID().slice(0, 8);
+  const held = { last: `Wait${tag}`, email: `wait-${tag}@example.test` };
+  const isNow = (state: string) =>
+    expect(
+      ownAccounts(page).getByText(`Sending account, ${HQ_SENDING}: ${state}`),
+    ).toBeVisible();
+  await signIn(page, ADMIN);
+  await openMocks(page);
+  await isNow("works");
+  const system = await systemAdmin(browser, baseURL);
+  try {
+    await ownAccounts(page)
+      .getByRole("button", { name: `End access for ${HQ_SENDING}` })
+      .click();
+    await isNow("access ended");
+    await invite(page, held.last, held.email);
+    await expect(async () => {
+      await system.goto("/system");
+      await expect(system.getByText("pnpm google-account sending")).toBeVisible(
+        { timeout: 2_000 },
+      );
+    }).toPass({ timeout: 60_000 });
+    await expect(
+      system.getByText("GOOGLE_SENDING_ACCOUNT").first(),
+    ).toBeVisible();
+    await openMocks(page);
+    await expect(emailTo(page, held.email)).toHaveCount(0);
+  } finally {
+    await openMocks(page);
+    await ownAccounts(page)
+      .getByRole("button", { name: `Give ${HQ_SENDING} access again` })
+      .click();
+    await isNow("works");
+  }
+  // Opening it tries the new access, and sends what waited.
+  await system.goto("/system");
+  await expect(system.getByText("pnpm google-account sending")).toHaveCount(0);
+  await expect(async () => {
+    await openMocks(page);
+    await expect(emailTo(page, held.email)).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+  await system.context().close();
+});
+
 test("Confirm an invitation can be sent, read in the mock inbox and accepted, and that the officer is told when Gmail is turned off", async ({
   page,
   browser,
@@ -193,54 +245,4 @@ test("Confirm an invitation can be sent, read in the mock inbox and accepted, an
     await openMocks(page);
     await gmailAnswers(page, "Normal answers");
   }
-});
-
-test("Confirm when Google ends the sending account's access the System page names the command to run, email waits, and it goes out once there's new access", async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  test.setTimeout(300_000);
-  const tag = randomUUID().slice(0, 8);
-  const held = { last: `Wait${tag}`, email: `wait-${tag}@example.test` };
-  const isNow = (state: string) =>
-    expect(
-      ownAccounts(page).getByText(`Sending account, ${HQ_SENDING}: ${state}`),
-    ).toBeVisible();
-  await signIn(page, ADMIN);
-  await openMocks(page);
-  await isNow("works");
-  const system = await systemAdmin(browser, baseURL);
-  try {
-    await ownAccounts(page)
-      .getByRole("button", { name: `End access for ${HQ_SENDING}` })
-      .click();
-    await isNow("access ended");
-    await invite(page, held.last, held.email);
-    await expect(async () => {
-      await system.goto("/system");
-      await expect(system.getByText("pnpm google-account sending")).toBeVisible(
-        { timeout: 2_000 },
-      );
-    }).toPass({ timeout: 60_000 });
-    await expect(
-      system.getByText("GOOGLE_SENDING_ACCOUNT").first(),
-    ).toBeVisible();
-    await openMocks(page);
-    await expect(emailTo(page, held.email)).toHaveCount(0);
-  } finally {
-    await openMocks(page);
-    await ownAccounts(page)
-      .getByRole("button", { name: `Give ${HQ_SENDING} access again` })
-      .click();
-    await isNow("works");
-  }
-  // Opening it tries the new access, and sends what waited.
-  await system.goto("/system");
-  await expect(system.getByText("pnpm google-account sending")).toHaveCount(0);
-  await expect(async () => {
-    await openMocks(page);
-    await expect(emailTo(page, held.email)).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 60_000 });
-  await system.context().close();
 });

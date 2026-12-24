@@ -37,7 +37,10 @@ import { countWaiting, loadGoogleStatus } from "@/server/google/status.ts";
 import { stoppedWords } from "@/server/google/stopped-words.ts";
 import {} from "@/server/google/tokens.ts";
 import { tryNow } from "@/server/google/try-now.ts";
-import { googleWarning } from "@/server/google/warning.ts";
+import {
+  ASK_THE_SYSTEM_ADMIN,
+  googleWarning,
+} from "@/server/google/warning.ts";
 import { processOutbox, WAS_REFUSED } from "@/server/jobs/outbox.ts";
 import { dropOldTries } from "@/server/rate-limit.ts";
 import { shareUpload, startUpload } from "@/server/shared-files/uploads.ts";
@@ -635,7 +638,7 @@ it("a refused sign-in reads as disconnected, with since when, until it works or 
     });
     expect(googleWarning(await status())).toMatchObject({
       lead: "HQ can't update calendars.",
-      text: "Google ended its access to the calendar account.",
+      text: `Google ended its access to the calendar account. ${ASK_THE_SYSTEM_ADMIN}`,
     });
     api = works;
     if (again === "works") {

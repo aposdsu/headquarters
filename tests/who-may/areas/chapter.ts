@@ -151,6 +151,9 @@ export default {
     refused: ["plain"],
     saysYes: (answer) => (answer as { error?: string }).error === "closed",
   },
+  "chapter-settings.changeChapterSettings": {
+    input: () => ({ senderName: "Made-up chapter" }),
+  },
   "/_shell/try-now-action.tryServiceNow": {
     who: "an admin who may see the System page, and the system admin",
     input: () => "client",

@@ -282,7 +282,9 @@ export default {
     service: "gmail",
     answer: "refused",
   }),
-  "/test/mocks/actions.putBack": mocksPage("putBack"),
+  "/test/mocks/actions.putBack": mocksPage("putBack", {
+    account: "sending",
+  }),
   "/test/mocks/actions.bounceEmail": mocksPage("bounceEmail", {
     id: "made-up",
     why: "blocked",

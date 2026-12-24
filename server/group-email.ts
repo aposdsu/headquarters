@@ -29,7 +29,7 @@ import { emailLimit } from "./email/limit.ts";
 import { isOn } from "./features/check.ts";
 import { googleAddress } from "./google/accounts.ts";
 import { loadGoogleStatus } from "./google/status.ts";
-import { cannotWork } from "./google/warning.ts";
+import { cannotWork, notSetUp } from "./google/warning.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
@@ -501,7 +501,8 @@ export async function getGroupEmail(
     .where(
       and(eq(groupEmailSkipped.groupEmailId, id), isNull(members.removedAt)),
     );
-  const stopped = cannotWork((await loadGoogleStatus(db)).sending);
+  const { sending } = await loadGoogleStatus(db);
+  const stopped = notSetUp(sending) || cannotWork(sending);
   const held = email.sending && !stopped ? await emailLimit(db) : null;
   return {
     ...email,

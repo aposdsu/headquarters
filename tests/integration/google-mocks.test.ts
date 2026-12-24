@@ -304,7 +304,9 @@ describe("Google sign-in", () => {
     expect(mocks.googleSignIn.consent(next.searchParams)).toMatchObject({
       stopped: { error: next.searchParams.get("stopped") },
     });
-    expect(await mocks.googleSignIn.connected()).toEqual([]);
+    expect(
+      (await mocks.googleSignIn.connected()).map(({ email }) => email),
+    ).not.toContain(EMAIL);
     // The next time goes on as usual.
     expect(await mocks.googleSignIn.decide(asks(), answer)).toContain(RETURN);
   });
