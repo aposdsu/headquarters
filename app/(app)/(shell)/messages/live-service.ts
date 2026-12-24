@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { connectLive } from "@/lib/messages/client";
+import { connectLive, liveFileUrl } from "@/lib/messages/client";
 import { keepTyped, readTyped } from "@/lib/messages/drafts";
 import {
   addToGroup,
@@ -57,6 +57,7 @@ export function liveService(
       : undefined,
     connect: (told) =>
       connectLive({ me, onSignedOut: told?.signedOut, onGone: told?.gone }),
+    fileUrl: liveFileUrl,
     typed: {
       read() {
         const store = storage();

@@ -52,6 +52,8 @@ export type MessagesService = {
     /** They signed out, or someone else is signed in: nothing of theirs may stay. */
     gone: (why: Gone) => void;
   }) => Connection;
+  /** Where a picture or a file is, from the path the service gave. The path itself, when left out. */
+  fileUrl?: (path: string) => string;
   /** What they typed and didn't send, kept from page to page in this tab. */
   typed?: { read: () => Typed; keep: (typed: Typed) => void };
   people: () => Promise<Person[]>;

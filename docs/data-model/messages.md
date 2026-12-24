@@ -94,6 +94,7 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | `votes` | All that one person chooses in a poll: the options by position (JSON) and when. One row for each person and not for each option, so a vote that moves is one write and nobody is counted twice after a restore. Also indexed by member | chat, message and member |
 | `earlier_wording` | An edit's earlier text and mentions | chat, message and time |
 | `files` | A photo, file or link, for messages and the Media page | chat, message and position |
+| `read_links` | What a page gave to whoever pasted its address, its picture's id included, until their message is sent or 10 minutes are over | member and address |
 | `due` | Something for the alarm, and how often it was tried | time, kind and what |
 | `erased_members` | An account erased: its id and when, kept 60 days so neither a restore nor a late state from HQ brings anything back. The service keeps no row in `members` or `seats` for a deleted account | member |
 | `erased_chats` | A chat HQ deleted: its id and when, kept 60 days so a restore can't bring it back | chat |

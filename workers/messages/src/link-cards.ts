@@ -57,10 +57,7 @@ const nameOf = ({ type }: Pick<FileGrant, "type">) =>
   type.replace("image/", "picture.");
 
 /** A picture as it's shown, at an address of the service's own. */
-function pictureView(
-  chapter: Chapter,
-  file: PictureFile,
-): LinkCard["picture"] {
+function pictureView(chapter: Chapter, file: PictureFile): LinkCard["picture"] {
   const { id, type, size, width, height } = file;
   if (width === null || height === null) return null;
   const { full, until } = addressesOf(

@@ -447,6 +447,12 @@ export default {
       },
     ],
   },
+  // An address that's no Google file, so HQ asks nobody about it.
+  "POST /api/messages/google-file": {
+    who: "everyone",
+    input: () => ({ body: { address: "https://made-up.test/" } }),
+    allowed: ["plain"],
+  },
   "GET /api/messages/people": { who: "everyone", allowed: ["plain"] },
   "POST /api/messages/push": byService(
     "push",
