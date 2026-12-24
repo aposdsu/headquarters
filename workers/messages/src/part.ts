@@ -25,6 +25,11 @@ export interface Chapter {
    * stays when the command then fails, so do it last.
    */
   update(connection: WebSocket, changes: Partial<Attached>): void;
+  /**
+   * Whether a member has any of the day's looks left. Past them, what working
+   * out who's online and who has read would cost isn't spent on them.
+   */
+  mayLook(memberId: string): boolean;
   /** Closes a connection, after everything sent to it before. */
   close(connection: WebSocket, code: number): void;
   /**

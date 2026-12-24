@@ -7,12 +7,13 @@ export default part({
   commands: [z.object({ type: z.literal("typing"), ...askedInChat })],
   events: [
     /**
-     * How far people have read, for those who show it: always all of them, so
-     * each takes the place of the last.
+     * How far people have read, for those who show it: who read further, or
+     * everyone, in place of what was sent before, when `all` is set.
      */
     z.object({
       type: z.literal("seen"),
       chatId: id,
+      all: z.boolean(),
       seen: z.array(z.object({ memberId: id, messageId })),
     }),
     z.object({ type: z.literal("typing"), chatId: id, memberId: id }),

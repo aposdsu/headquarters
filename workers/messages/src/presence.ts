@@ -18,22 +18,29 @@ import { visible, type Visible } from "./visible.ts";
 //
 // What it costs a chapter of 70 with everyone in one big chat, on a busy day.
 // The big chat has none of it, so all of this is for their smaller ones:
-// - Requests: "typing" is the only new thing tabs send, about 3,200 a day for
-//   1,600 messages. They count 20 to 1, so 160, or 0.2% of what's free.
-// - Rows written: none, and no alarm is set.
+// - Requests: tabs send "typing" about 3,200 times for 1,600 messages, and say
+//   6,000 times that they're hidden or shown again, twice for each of 1,500
+//   connections. They count 20 to 1, so 460, or 0.5% of what's free.
+// - Rows written: none, and no alarm is set. The limits count what tabs ask to
+//   see, which writes a row for every 25 and when someone's last tab closes.
 // - Rows read, measured with 10 tabs showing Messages, for someone in 12 small
-//   chats: 70 when they come or go, 75 when their tab is told who's online, 110
-//   when it's told who has read in a group of 20, 140 when someone reads there
-//   and 40 when they type. With 3,000, 4,500, 3,000, 3,000 and 3,200 of those a
-//   day, that's 1.4 million of the 5 million that are free if everyone were as
-//   busy as that person. A chat with one other person takes a fifth of that.
+//   chats: 70 when they come or go, 70 when their tab is told who's online, 60
+//   when it's told who has read in a group of 20, 20 when someone reads there
+//   and 40 when they type. With hiding and showing a tab, there are 9,000,
+//   7,500, 6,000, 3,000 and 3,200 of those a day. That's 1.7 million of the 5
+//   million that are free if everyone were as busy as that person. Reading and
+//   typing in a chat with one other person take a third of that at most.
 // - Sending to tabs is free: one event for each tab that may be told.
 
 type Setting = "show_online" | "show_seen";
 type Seen = EventOf<"seen">["seen"];
 
-/** Passed on at most this often from one tab. */
+/** Passed on at most this often from one person in a chat. */
 const TYPING_EVERY = 8_000;
+
+/** Whether a tab puts its member online: it's on screen, and others were told. */
+const isShown = (tab: { visible: boolean; untold?: boolean }) =>
+  tab.visible && !tab.untold;
 
 const isWatching = (tab: { visible: boolean; messages: boolean }) =>
   tab.visible && tab.messages;
@@ -57,7 +64,7 @@ const isOnline = (
 ) =>
   connections
     .of(memberId)
-    .some((one) => one !== besides && connections.attached(one).visible);
+    .some((one) => one !== besides && isShown(connections.attached(one)));
 
 /** Of these people, those who may be told this about the member, and the member about them. */
 function eachOther(
@@ -163,7 +170,7 @@ function onlineFor({ sql, connections }: Chapter, memberId: string): string[] {
   const online = connections
     .all()
     .map((one) => connections.attached(one))
-    .filter((tab) => tab.visible)
+    .filter(isShown)
     .map((tab) => tab.memberId);
   const shown = eachOther(sql, memberId, new Set(online), "show_online");
   return inSmallChatWith(sql, memberId, shown, "member").sort();
@@ -204,30 +211,55 @@ export function look(
 ): void {
   const before = chapter.connections.attached(connection);
   const { memberId, chatId } = before;
-  if (
-    now.visible !== before.visible &&
-    !isOnline(chapter, memberId, connection)
-  )
-    tellOnline(chapter, memberId, now.visible);
-  if (isWatching(now) && !isWatching(before)) {
+  const mayLook = chapter.mayLook(memberId);
+  // Someone who was shown as online still goes, which happens once for a tab.
+  const untold = now.visible && !isShown(before) && !mayLook;
+  const comes = isShown({ ...now, untold });
+  if (comes !== isShown(before) && !isOnline(chapter, memberId, connection))
+    tellOnline(chapter, memberId, comes);
+  if (mayLook && isWatching(now) && (!isWatching(before) || before.untold)) {
     // It was told nothing while it showed something else.
     chapter.send(connection, everyoneOnline(onlineFor(chapter, memberId)));
     if (chatId) saySeen(chapter, connection, chatId);
   }
-  chapter.update(connection, now);
+  chapter.update(connection, { ...now, untold });
 }
 
 /** A tab is closing, or has closed. It can be said twice. */
 export function gone(chapter: Chapter, connection: WebSocket): void {
-  const { memberId, visible: wasVisible } =
-    chapter.connections.attached(connection);
-  if (!wasVisible) return;
+  const before = chapter.connections.attached(connection);
+  const { memberId } = before;
+  if (!before.visible) return;
   chapter.update(connection, { visible: false });
-  if (!isOnline(chapter, memberId, connection))
+  if (isShown(before) && !isOnline(chapter, memberId, connection))
     tellOnline(chapter, memberId, false);
 }
 
 // ---- Seen ----
+
+type Read = { id: string; n: number; sent_at: number };
+
+/** The last message someone has read, as others are told of it. */
+function lastRead(sql: SqlStorage, place: Visible): Read | undefined {
+  // Only what they could read: someone new begins after what came before them,
+  // and hasn't seen it. Deleting the chat for themselves changes nothing here,
+  // or the others could tell.
+  const [last] = sql.exec<Read>(
+    `SELECT id, n, sent_at FROM messages
+     WHERE ${place.where} ORDER BY n DESC LIMIT 1`,
+    ...place.values({ before: place.readTo + 1, cleared: true }),
+  );
+  return last;
+}
+
+/** Whether someone in a small chat may be told that another there has read this. */
+const mayKnow = (to: Visible, reader: Visible, last: Read): boolean =>
+  to.memberId !== reader.memberId &&
+  to.showsSeen &&
+  reader.showsSeen &&
+  !to.blocked.has(reader.memberId) &&
+  !reader.blocked.has(to.memberId) &&
+  to.mayRead(last.n, last.sent_at);
 
 /**
  * How far each person in a chat has read, for whoever is asked about: of those
@@ -235,43 +267,18 @@ export function gone(chapter: Chapter, connection: WebSocket): void {
  */
 function readIn({ sql }: Chapter, chatId: string): (memberId: string) => Seen {
   const here = isClosed(sql, chatId) ? [] : peopleInSmall(sql, chatId);
-  if (here.length === 0) return () => [];
-  const shows = new Set(
-    sql
-      .exec<{ id: string }>(
-        `SELECT id FROM members
-         WHERE id IN (SELECT value FROM json_each(?)) AND show_seen = 1`,
-        JSON.stringify(here),
-      )
-      .toArray()
-      .map(({ id }) => id),
-  );
   const people = new Map(
-    here
-      .filter((id) => shows.has(id))
-      .map((id) => [id, visible(sql, id, chatId)!]),
+    here.map((id) => [id, visible(sql, id, chatId)!] as const),
   );
   const read = [...people.values()].flatMap((place) => {
-    // Only what they could read: someone new begins after what came before them,
-    // and hasn't seen it.
-    const [last] = sql.exec<{ id: string; n: number; sent_at: number }>(
-      `SELECT id, n, sent_at FROM messages
-       WHERE ${place.where} ORDER BY n DESC LIMIT 1`,
-      ...place.values({ before: place.readTo + 1 }),
-    );
+    const last = place.showsSeen && lastRead(sql, place);
     return last ? [{ place, last }] : [];
   });
   return (memberId) => {
     const own = people.get(memberId);
     if (!own) return [];
     return read
-      .filter(
-        ({ place, last }) =>
-          place.memberId !== memberId &&
-          !own.blocked.has(place.memberId) &&
-          !place.blocked.has(memberId) &&
-          own.mayRead(last.n, last.sent_at),
-      )
+      .filter(({ place, last }) => mayKnow(own, place, last))
       .map(({ place, last }) => ({
         memberId: place.memberId,
         messageId: last.id,
@@ -287,7 +294,7 @@ function saySeen(
   const { memberId } = chapter.connections.attached(connection);
   const seen = readIn(chapter, chatId)(memberId);
   // Also with nobody in it: what the tab had from before is out of date.
-  chapter.send(connection, { type: "seen", chatId, seen });
+  chapter.send(connection, { type: "seen", chatId, all: true, seen });
 }
 
 /** Tells a tab that has just opened a chat how far the others have read. */
@@ -300,45 +307,71 @@ export function saySeenIn(
     saySeen(chapter, connection, chatId);
 }
 
-/** Someone read further, which those with the chat on screen see. */
+/** Someone read further, which those with the chat on screen are told. */
 export function tellSeen(
-  chapter: Chapter,
-  { memberId: reader, chatId }: Visible,
+  { sql, connections, send }: Chapter,
+  /** Their place, with how far they've read now. */
+  reader: Visible,
 ): void {
-  const open = [...watching(chapter)]
-    .filter(([memberId]) => memberId !== reader)
-    .flatMap(([memberId, tabs]) => tabs.map((tab) => ({ memberId, tab })))
-    .filter(({ tab }) => chapter.connections.attached(tab).chatId === chatId);
-  if (open.length === 0) return;
-  const readFor = readIn(chapter, chatId);
-  for (const { memberId, tab } of open) {
-    const seen = readFor(memberId);
-    // Whoever isn't told of them hears nothing at all, or when it came would
-    // say that they had just read.
-    if (seen.some((one) => one.memberId === reader))
-      chapter.send(tab, { type: "seen", chatId, seen });
-  }
+  const { memberId, chatId } = reader;
+  // Whoever isn't told of them hears nothing at all, or when it came would say
+  // that they had just read.
+  if (!reader.showsSeen || !reader.seat.inChat) return;
+  const open = connections.all().filter((one) => {
+    const tab = connections.attached(one);
+    return (
+      isWatching(tab) && tab.chatId === chatId && tab.memberId !== memberId
+    );
+  });
+  if (open.length === 0 || !isSmall(sql, chatId)) return;
+  const last = lastRead(sql, reader);
+  if (!last) return;
+  const told = new Set(
+    [...new Set(open.map((one) => connections.attached(one).memberId))].filter(
+      (id) => {
+        const to = visible(sql, id, chatId);
+        return to?.seat.inChat && mayKnow(to, reader, last);
+      },
+    ),
+  );
+  for (const to of open)
+    if (told.has(connections.attached(to).memberId))
+      send(to, {
+        type: "seen",
+        chatId,
+        all: false,
+        seen: [{ memberId, messageId: last.id }],
+      });
 }
 
 // ---- Typing ----
 
 /**
- * When each tab last had its typing passed on, by chat. In memory only: once
- * the object has slept, one more can go through.
+ * When each person's typing in a chat was last passed on, oldest first. By
+ * person and not by tab, so connecting again doesn't start it over. In memory
+ * only: once the object has slept, one more can go through.
  */
-const passedOn = new WeakMap<WebSocket, Map<string, number>>();
+const passedOn = new Map<string, number>();
+
+/** Whether it's time to pass someone's typing on again, and notes that it was. */
+function isTimeFor({ memberId, chatId }: Visible): boolean {
+  const now = Date.now();
+  for (const [key, at] of passedOn) {
+    if (now - at < TYPING_EVERY) break;
+    passedOn.delete(key);
+  }
+  const key = `${memberId} ${chatId}`;
+  if (now - (passedOn.get(key) ?? -Infinity) < TYPING_EVERY) return false;
+  passedOn.delete(key);
+  passedOn.set(key, now);
+  return true;
+}
 
 /** Tells the others in a chat that someone is typing there. */
-export function tellTyping(
-  chapter: Chapter,
-  connection: WebSocket,
-  { memberId, chatId }: Visible,
-): void {
+export function tellTyping(chapter: Chapter, place: Visible): void {
   const { sql } = chapter;
-  const now = Date.now();
-  const last = passedOn.get(connection) ?? new Map<string, number>();
-  if (now - (last.get(chatId) ?? -Infinity) < TYPING_EVERY) return;
-  passedOn.set(connection, last.set(chatId, now));
+  const { memberId, chatId } = place;
+  if (!isTimeFor(place)) return;
   const tabs = watching(chapter);
   const here = peopleInSmall(sql, chatId).filter((id) => tabs.has(id));
   if (here.length === 0) return;
@@ -387,7 +420,8 @@ export function mattersFor(
 /**
  * Makes a change to a setting, a block or who's in a chat, and tells each tab
  * what's different on it since. One where nothing is hears nothing, so a change
- * of someone it isn't told of doesn't show.
+ * of someone it isn't told of doesn't show. Someone who's hidden now goes with
+ * the same words as someone who closed HQ.
  */
 export function tellDifference(
   chapter: Chapter,
@@ -413,14 +447,21 @@ export function tellDifference(
         });
       });
   };
-  const differs = (a: unknown, b: unknown) =>
-    JSON.stringify(a) !== JSON.stringify(b);
   const before = new Map(onTabs().map((one) => [one.tab, one]));
   change();
   for (const { tab, online, chatId, seen } of onTabs()) {
     const was = before.get(tab)!;
-    if (differs(online, was.online)) chapter.send(tab, everyoneOnline(online));
-    if (chatId && differs(seen, was.seen))
-      chapter.send(tab, { type: "seen", chatId, seen });
+    const people = [
+      ...was.online
+        .filter((id) => !online.includes(id))
+        .map((memberId) => ({ memberId, online: false })),
+      ...online
+        .filter((id) => !was.online.includes(id))
+        .map((memberId) => ({ memberId, online: true })),
+    ];
+    if (people.length > 0)
+      chapter.send(tab, { type: "online", all: false, people });
+    if (chatId && JSON.stringify(seen) !== JSON.stringify(was.seen))
+      chapter.send(tab, { type: "seen", chatId, all: true, seen });
   }
 }

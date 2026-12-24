@@ -111,6 +111,19 @@ describe("someone typing", () => {
     expect(everyoneTyping(model.state)).toEqual([]);
   });
 
+  it("is gone when Messages was left and opened again", async () => {
+    const { model, stop, tell } = await begin();
+    await tell(typing);
+    stop();
+    const stopAgain = followPresence(model);
+    expect(everyoneTyping(model.state)).toEqual([]);
+    await tell(typing);
+    expect(everyoneTyping(model.state)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(12 * SECOND);
+    expect(everyoneTyping(model.state)).toEqual([]);
+    stopAgain();
+  });
+
   it("goes at once when their message comes", async () => {
     const { service, model, tell } = await begin();
     await tell(typing);
@@ -161,6 +174,7 @@ describe("Seen", () => {
       tell({
         type: "seen",
         chatId: CHATS.jordan,
+        all: true,
         seen: [{ memberId: jordan, messageId }],
       });
     const newest = () => model.state.rooms[CHATS.jordan]!.items.at(-1)!.id;
@@ -182,5 +196,27 @@ describe("Seen", () => {
     await settle();
     await seen(newest());
     expect(readers()).toEqual([]);
+  });
+
+  it("keeps the others when one reads further, and starts over when it's told everyone", async () => {
+    const { model, tell, readers } = await begin();
+    model.open(CHATS.jordan);
+    await settle();
+    model.send(CHATS.jordan, "On my way");
+    await settle();
+    const messageId = model.state.rooms[CHATS.jordan]!.items.at(-1)!.id;
+    const seen = (all: boolean, ...memberIds: string[]) =>
+      tell({
+        type: "seen",
+        chatId: CHATS.jordan,
+        all,
+        seen: memberIds.map((memberId) => ({ memberId, messageId })),
+      });
+    await seen(true, jordan);
+    await seen(false, priya);
+    await seen(false, priya);
+    expect(readers()).toEqual([jordan, priya]);
+    await seen(true, priya);
+    expect(readers()).toEqual([priya]);
   });
 });

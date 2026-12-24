@@ -112,7 +112,12 @@ export function followPresence(model: MessagesModel): () => void {
         break;
       case "seen": {
         const { seen } = presenceIn(model.state);
-        keep({ seen: { ...seen, [event.chatId]: event.seen } });
+        const { chatId } = event;
+        const read = new Set(event.seen.map((one) => one.memberId));
+        const others = event.all
+          ? []
+          : (seen[chatId] ?? []).filter((one) => !read.has(one.memberId));
+        keep({ seen: { ...seen, [chatId]: [...others, ...event.seen] } });
         break;
       }
       case "message":
@@ -153,5 +158,7 @@ export function followPresence(model: MessagesModel): () => void {
     stopEvents();
     stopWatching();
     forgetTimers();
+    // Nothing would take them away once it follows again.
+    if (everyoneTyping(model.state).length > 0) keep({ typing: [] });
   };
 }

@@ -127,6 +127,11 @@ export class ChapterMessages extends DurableObject<Env> {
     if (this.pausedUntil === null) this.leaving(connection);
   }
 
+  /** One that breaks is as good as closed. It can be told of both. */
+  webSocketError(connection: WebSocket): void {
+    this.webSocketClose(connection);
+  }
+
   /** Until when messages are paused, or null. */
   async status(): Promise<number | null> {
     return this.paused();
@@ -298,6 +303,7 @@ export class ChapterMessages extends DurableObject<Env> {
       connections: this.connections,
       update: (connection, changes) =>
         this.connections.update(connection, changes),
+      mayLook: (memberId) => this.limits.mayLook(memberId),
       close,
       send,
       end: (memberId, endedAt) => {

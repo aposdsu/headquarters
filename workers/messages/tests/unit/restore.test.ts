@@ -416,7 +416,12 @@ it("keeps what was archived or cleared after the damage that way, though newer m
   const mine = await openChat(await connect(me), chatId);
   expect(mine.items.map(({ id }) => id)).toEqual([first.id, last.id]);
   expect(mine.chat.you.archived).toBe(true);
-  expect((await openChat(await connect(sam), chatId)).items).toEqual([]);
+  const sams = await connect(sam);
+  const { items, chat } = await openChat(sams, chatId);
+  expect(items).toEqual([]);
+  expect(chat.you.unread).toBe(0);
+  await say(await connect(me), chatId, "three");
+  expect((await openChat(sams, chatId)).chat.you.unread).toBe(1);
 });
 
 it("forgets that a message was deleted only after longer than a copy reaches back", async () => {

@@ -130,9 +130,12 @@ function loudOnes(sql: SqlStorage, chatId: string): Loud[] {
   return newest.filter((one) => !off.has(one.sender_id));
 }
 
+/** What nobody is pushed about: what they've read or deleted for themselves. */
+const DONE_TO = "MAX(read_n, COALESCE(cleared_n, 0))";
+
 type Seat = {
   member_id: string;
-  read_n: number;
+  done_to: number;
   muted_until: number | null;
   pushed_at: number | null;
   push_step: number;
@@ -141,7 +144,7 @@ type Seat = {
 /** Who a push is for, with their devices, and who wrote the newest message it's about. */
 type Owed = {
   memberId: string;
-  readTo: number;
+  doneTo: number;
   devices: Device[];
   from: string;
 };
@@ -157,21 +160,21 @@ function whoIsOwed(
   now: number,
 ): { owed: Owed[]; next: number | null } {
   const { sql } = chapter;
-  const news = new Map<string, { readTo: number; messages: Loud[] }>();
+  const news = new Map<string, { doneTo: number; messages: Loud[] }>();
   let next: number | null = null;
   const seats = sql.exec<Seat>(
-    `SELECT member_id, read_n, muted_until, pushed_at, push_step FROM seats
-     WHERE chat_id = ? AND here = 1`,
+    `SELECT member_id, ${DONE_TO} AS done_to, muted_until, pushed_at, push_step
+     FROM seats WHERE chat_id = ? AND here = 1`,
     chatId,
   );
   for (const seat of seats) {
-    const { member_id: memberId, read_n: readTo, muted_until: muted } = seat;
+    const { member_id: memberId, done_to: doneTo, muted_until: muted } = seat;
     if (muted !== null && muted > now) continue;
     // What was written while it was muted stays quiet once that has ended.
     const since = Math.max(seat.pushed_at ?? 0, muted ?? 0);
     const theirs = messages.filter(
       (one) =>
-        one.n > readTo && one.sent_at > since && one.sender_id !== memberId,
+        one.n > doneTo && one.sent_at > since && one.sender_id !== memberId,
     );
     if (theirs.length === 0) continue;
     if (seat.pushed_at !== null && seat.push_step > 0) {
@@ -183,7 +186,7 @@ function whoIsOwed(
       }
     }
     if (!isLooking(chapter, memberId))
-      news.set(memberId, { readTo, messages: theirs });
+      news.set(memberId, { doneTo, messages: theirs });
   }
   const reachable = sql
     .exec<{ id: string; devices: string }>(
@@ -194,7 +197,7 @@ function whoIsOwed(
     )
     .toArray();
   const owed = reachable.flatMap(({ id: memberId, devices }) => {
-    const { readTo, messages: theirs } = news.get(memberId)!;
+    const { doneTo, messages: theirs } = news.get(memberId)!;
     const place = visible(sql, memberId, chatId)!;
     // Newest first, so it's the one the push is worded from.
     const newest = theirs.find(
@@ -205,7 +208,7 @@ function whoIsOwed(
       ? [
           {
             memberId,
-            readTo,
+            doneTo,
             devices: JSON.parse(devices) as Device[],
             from: newest.sender_id,
           },
@@ -333,15 +336,15 @@ export async function push(chapter: Chapter, what: string): Promise<void> {
     devices.some((one) => !untried.has(one.endpoint)),
   );
   if (reached.length < owed.length) tryAgain();
-  for (const { memberId, readTo } of reached)
+  for (const { memberId, doneTo } of reached)
     sql.exec(
       // Not for someone who has read it meanwhile, whose waits start over.
       `UPDATE seats SET pushed_at = ?, push_step = push_step + 1
-       WHERE member_id = ? AND chat_id = ? AND read_n = ?`,
+       WHERE member_id = ? AND chat_id = ? AND ${DONE_TO} = ?`,
       now,
       memberId,
       chatId,
-      readTo,
+      doneTo,
     );
   if (gone.size > 0) forget(sql, owed, gone);
 }

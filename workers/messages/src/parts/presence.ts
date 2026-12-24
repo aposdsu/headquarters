@@ -7,11 +7,11 @@ import { asked } from "./sending.ts";
 export default {
   name: "presence",
   commands: {
-    typing(chapter, { connection, place }) {
+    typing(chapter, { place }) {
       const { person, chat } = asked(chapter.sql, place);
       const why = whyNot(person, chat, "write");
       if (why) throw new Refused(why);
-      tellTyping(chapter, connection, place);
+      tellTyping(chapter, place);
     },
   },
 } satisfies Part;

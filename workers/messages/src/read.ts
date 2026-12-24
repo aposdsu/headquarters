@@ -34,5 +34,5 @@ export function markRead(chapter: Chapter, place: Visible, n: number): void {
     chat: chatFor(chapter, { ...place, readTo: n, arranged }),
     people: null,
   });
-  if (n > place.readTo) tellSeen(chapter, place);
+  if (n > place.readTo) tellSeen(chapter, { ...place, readTo: n });
 }

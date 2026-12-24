@@ -2,11 +2,14 @@
 // they're connected.
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ChapterMessages } from "../../src/object.ts";
 import {
   begin,
   chatOf,
   connectWith,
   end,
+  list,
+  MINUTE,
   newChat,
   openChat,
   putChat,
@@ -18,6 +21,7 @@ import {
 } from "../acceptance/helpers.ts";
 import {
   chapter,
+  inObject,
   person,
   putMember,
   tokenFor,
@@ -36,8 +40,13 @@ afterEach(end);
 const look = (tab: Tab, visible: boolean) =>
   tab.ask({ type: "visible", requestId: uuid(), visible, messages: true });
 
+const typing = (tab: Tab, chatId: string) =>
+  tab.ask({ type: "typing", requestId: uuid(), chatId });
+
+const connected = async (who: Person) => connectWith(who, await tokenFor(who));
+
 async function watching(who: Person): Promise<Tab> {
-  const tab = await connectWith(who, await tokenFor(who));
+  const tab = await connected(who);
   await look(tab, true);
   return tab;
 }
@@ -52,6 +61,13 @@ function heard(tab: Tab) {
       .filter((e) => ["online", "typing", "seen"].includes(e.type));
   };
 }
+
+/** What a tab is told when someone closes HQ, and also when they're hidden from it. */
+const left = ({ memberId }: Person) => ({
+  type: "online",
+  all: false,
+  people: [{ memberId, online: false }],
+});
 
 /** The rows the object reads and writes while it does something. */
 async function rows(run: () => Promise<unknown>) {
@@ -105,31 +121,27 @@ it("costs a chapter of 70 in one big chat few rows, and writes none", async () =
     going: await rows(() => look(busyTab, false)),
     // Who came back, told to the others, and everyone else, told to them.
     coming: await rows(() => look(busyTab, true)),
-    typing: await rows(() =>
-      readerTab.ask({ type: "typing", requestId: uuid(), chatId: group }),
-    ),
-    typingInBig: await rows(() =>
-      readerTab.ask({ type: "typing", requestId: uuid(), chatId: big }),
-    ),
+    typing: await rows(() => typing(readerTab, group)),
+    typingInBig: await rows(() => typing(readerTab, big)),
   };
   const told = heard(busyTab);
   const reading = await rows(() => read(readerTab, group, last.id));
-  expect(await told()).toMatchObject([
+  expect(await told()).toEqual([
     {
       type: "seen",
-      seen: expect.arrayContaining([
-        { memberId: reader.memberId, messageId: last.id },
-      ]),
+      chatId: group,
+      all: false,
+      seen: [{ memberId: reader.memberId, messageId: last.id }],
     },
   ]);
   for (const [what, { written }] of Object.entries(costs))
     expect(written, what).toBe(0);
   expect(costs.going.read).toBeLessThan(90);
-  expect(costs.coming.read).toBeLessThan(320);
+  expect(costs.coming.read).toBeLessThan(230);
   expect(costs.typing.read).toBeLessThan(50);
   expect(costs.typingInBig.read).toBeLessThan(10);
   // With what reading always read: its own chat, for its own tabs.
-  expect(reading.read).toBeLessThan(180);
+  expect(reading.read).toBeLessThan(50);
   expect(reading.written).toBe(1);
 });
 
@@ -157,9 +169,8 @@ it("stops telling people of each other once their chat is too big or one is take
       { version: 2 },
     ),
   );
-  const camOnly = [{ memberId: cam.memberId, online: true }];
-  expect(await onA()).toEqual([{ type: "online", all: true, people: camOnly }]);
-  expect(await onB()).toEqual([{ type: "online", all: true, people: [] }]);
+  expect(await onA()).toEqual([left(ben)]);
+  expect(await onB()).toEqual([left(ana)]);
 
   // Small again, without Ben.
   const again = [heard(a), heard(b)];
@@ -210,4 +221,192 @@ it("sends nothing to those a block between two others doesn't matter to", async 
     e.people.some((p) => p.memberId === ana.memberId && !p.online),
   );
   expect(await later()).toEqual([]);
+});
+
+it("says the same of someone who blocked them as of someone who closed HQ", async () => {
+  const [ana, ben] = [person(), person()];
+  const chatId = await newChat([ana, ben]);
+  const [a, b] = [await watching(ana), await watching(ben)];
+  await say(a, chatId, "Hello");
+  const blocked = heard(b);
+  await putMember(ana, { version: 2, blocked: [ben.memberId] });
+  expect(await blocked()).toEqual([left(ana)]);
+  await putMember(ana, { version: 3 });
+  const closed = heard(b);
+  a.socket.close(1000);
+  await b.next("online", (e) => e.people.some((p) => !p.online));
+  await vi.waitFor(async () => expect(await closed()).toEqual([left(ana)]));
+});
+
+it("goes on showing others how far someone read after they delete the chat, and no further", async () => {
+  const [ana, ben] = [person(), person()];
+  const chatId = await newChat([ana, ben]);
+  const [a, b] = [await watching(ana), await watching(ben)];
+  const first = await say(a, chatId, "First");
+  await read(b, chatId, first.id);
+  await say(a, chatId, "Second");
+  await openChat(a, chatId);
+  const seen = async () => {
+    const told = heard(a);
+    await openChat(a, chatId);
+    return (await told()).flatMap((e) => (e.type === "seen" ? e.seen : []));
+  };
+  const upTo = (messageId: string) => [{ memberId: ben.memberId, messageId }];
+  expect(await seen()).toEqual(upTo(first.id));
+
+  const meanwhile = heard(a);
+  await b.ask({ type: "delete-chat", requestId: uuid(), chatId });
+  expect(await meanwhile()).toEqual([]);
+  expect(await seen(), "with one unread").toEqual(upTo(first.id));
+  expect((await list(b)).unread, "none of it is new to them").toBe(0);
+
+  const third = await say(a, chatId, "Third");
+  const { unread, chats } = await list(b);
+  expect([unread, chats[0]!.you.unread]).toEqual([1, 1]);
+  expect((await openChat(b, chatId)).firstUnread).toBe(third.id);
+  await read(b, chatId, third.id);
+  expect(await seen()).toEqual(upTo(third.id));
+});
+
+it("lets go of someone whose connection breaks, once", async () => {
+  const [ana, ben] = [person(), person()];
+  const chatId = await newChat([ana, ben]);
+  await say(await connected(ana), chatId, "Hello");
+  const [, b] = [await watching(ana), await watching(ben)];
+  const told = heard(b);
+  await runInDurableObject(chapter(), (instance, state) => {
+    const service = instance as ChapterMessages;
+    for (const one of state.getWebSockets(ana.memberId)) {
+      service.webSocketError(one);
+      service.webSocketClose(one);
+    }
+  });
+  expect(await told()).toEqual([left(ana)]);
+});
+
+// ---- A day's looks ----
+
+const A_DAY = 2_000;
+
+/** Puts someone this many looks into their day. */
+async function looked(who: Person, today: number) {
+  await inObject(({ storage }) => {
+    const kind = { today: 0, from: 0, inMinute: 0 };
+    storage.sql.exec(
+      "UPDATE members SET counts = ? WHERE id = ?",
+      JSON.stringify({
+        day: Math.floor(Date.now() / (24 * 60 * MINUTE)),
+        all: today,
+        saved: today,
+        messages: kind,
+        changes: kind,
+        searches: kind,
+        links: kind,
+        looks: { ...kind, today },
+      }),
+      who.memberId,
+    );
+  });
+}
+
+it("refuses lists and chats past a day's looks, over every connection, until the next day", async () => {
+  const [ana, ben] = [person(), person()];
+  const chatId = await newChat([ana, ben]);
+  await looked(ana, A_DAY - 2);
+  const one = await connected(ana);
+  await list(one);
+  await openChat(one, chatId);
+  const asks = [{ type: "list" }, { type: "open", chatId }] as const;
+  const refused = { type: "refused", why: "too-fast" };
+  one.socket.close(1000);
+  const again = await connected(ana);
+  for (const ask of asks)
+    expect(await again.ask({ ...ask, requestId: uuid() })).toMatchObject(
+      refused,
+    );
+  // Everything else goes on.
+  await say(again, chatId, "Still here");
+  await list(await connected(ben));
+  tick(24 * 60 * MINUTE);
+  await list(await connected(ana));
+});
+
+it("takes that a tab is on screen past a day's looks, and tells nobody", async () => {
+  const [ana, ben] = [person(), person()];
+  const chatId = await newChat([ana, ben]);
+  await say(await connected(ben), chatId, "Hello");
+  await looked(ana, A_DAY - 1);
+  const b = await watching(ben);
+  const a = await watching(ana);
+  const told = heard(b);
+  const cost = await rows(async () => {
+    // The dot others were shown goes, once.
+    for (let i = 0; i < 40; i += 1) await look(a, i % 2 === 1);
+  });
+  expect(await told()).toEqual([left(ana)]);
+  expect(cost.written).toBe(0);
+  expect(cost.read).toBeLessThan(80);
+  const onScreen = await inObject((state) =>
+    state
+      .getWebSockets(ana.memberId)
+      .map(
+        (ws) => (ws.deserializeAttachment() as { visible: boolean }).visible,
+      ),
+  );
+  expect(onScreen).toEqual([true]);
+  a.socket.close(1000);
+  const next = heard(b);
+  await look(await connected(ana), true);
+  expect(await next()).toEqual([]);
+  tick(24 * 60 * MINUTE);
+  await look(await connected(ana), true);
+  expect(await next()).toEqual([
+    { ...left(ana), people: [{ memberId: ana.memberId, online: true }] },
+  ]);
+});
+
+it("saves a day's looks every 25 and when someone's last tab closes, without when they were", async () => {
+  const ana = person();
+  await newChat([ana]);
+  const a = await connected(ana);
+  const { written } = await rows(async () => {
+    for (let i = 0; i < 25; i += 1) await list(a);
+  });
+  expect(written).toBe(1);
+  await list(a);
+  a.socket.close(1000);
+  const saved = () =>
+    inObject(
+      ({ storage }) =>
+        storage.sql
+          .exec<{ looks: string }>(
+            "SELECT counts ->> 'looks' AS looks FROM members WHERE id = ?",
+            ana.memberId,
+          )
+          .one().looks,
+    );
+  await vi.waitFor(async () =>
+    expect(JSON.parse(await saved())).toEqual({
+      today: 26,
+      from: 0,
+      inMinute: 0,
+    }),
+  );
+});
+
+it("passes typing on once in 8 seconds, also after connecting again", async () => {
+  const [ana, ben] = [person(), person()];
+  const chatId = await newChat([ana, ben]);
+  const b = await watching(ben);
+  const one = await connected(ana);
+  await say(one, chatId, "Hello");
+  const told = heard(b);
+  await typing(one, chatId);
+  one.socket.close(1000);
+  const again = await connected(ana);
+  await typing(again, chatId);
+  expect(await told()).toHaveLength(1);
+  tick(9_000);
+  await typing(again, chatId);
+  expect(await told()).toHaveLength(2);
 });
