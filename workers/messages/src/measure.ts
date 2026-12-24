@@ -20,6 +20,7 @@ export type Where =
   | "alarm"
   | "set the alarm again"
   | "push"
+  | "read a link"
   | "due"
   | `due ${string}`
   | `command ${CommandType}`
