@@ -76,7 +76,7 @@ import {
   type EventAudience,
 } from "../db/schema.ts";
 import { audienceKeys, outsideWhoCanSee } from "../../lib/audience.ts";
-import { canSeeCalendar, loadReach } from "../audience.ts";
+import { canSeeCalendar, heldThroughBreaks, loadReach } from "../audience.ts";
 import {
   EVENT_CANCELLED_KIND,
   eventCancelledKey,
@@ -130,7 +130,7 @@ import {
 } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { tellEditors } from "../suggestions.ts";
-import { termForToday, termOnDay } from "../terms.ts";
+import { termOnDay } from "../terms.ts";
 import { fillSpot, leaveForSignUpList } from "../waitlist.ts";
 import {
   defineAction,
@@ -562,7 +562,7 @@ async function audiences(
     live!.whoCanSignUp === "everyone-who-can-see"
       ? []
       : outsideWhoCanSee(
-          await loadReach(tx, (await termForToday(tx))?.id ?? null),
+          await loadReach(tx, ...(await heldThroughBreaks(tx))),
           live!.whoCanSee,
           live!.whoCanSignUp,
         );
@@ -1592,7 +1592,7 @@ async function spreadAudience(
     .from(events)
     .where(inArray(events.id, ids));
   const calendarRows = await loadCalendarAudiences(tx);
-  const reach = await loadReach(tx, (await termForToday(tx))?.id ?? null);
+  const reach = await loadReach(tx, ...(await heldThroughBreaks(tx)));
   const who = (d: Omit<(typeof dates)[number], "id">) => ({
     whoCanSee: d.whoCanSee,
     whoCanSignUp: d.whoCanSignUp,
