@@ -10,6 +10,7 @@ import type {
   MessagesEvent,
   MessageView,
 } from "../../../../lib/messages/contract.ts";
+import { messageFor } from "../changing.ts";
 import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
@@ -127,13 +128,12 @@ function send(
   if (!mayPost(person, chat, message))
     throw new Refused(whyNot(person, chat, "write") ?? "not-allowed");
   // Refused and not left out: whoever sent it would think it was all there.
-  if (
-    message.files?.length ||
-    message.poll ||
-    message.replyTo ||
-    message.mentions?.length
-  )
+  if (message.files?.length || message.poll || message.mentions?.length)
     throw new Refused("bad-request");
+  // Only to one of this chat that they may read. One deleted while they wrote
+  // is still answered, and the quote says it's gone.
+  const replyTo = message.replyTo ?? null;
+  if (replyTo !== null) messageFor(sql, place, replyTo);
 
   const unseen = unseenChat(sql, chatId);
   const at = Date.now();
@@ -147,14 +147,15 @@ function send(
       } satisfies MessageView["card"])
     : null;
   sql.exec(
-    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, card, silent)
-     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?)`,
+    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, card, silent)
+     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?)`,
     chatId,
     n,
     messageId,
     memberId,
     text,
     at,
+    replyTo,
     card,
     silent ? 1 : 0,
   );
@@ -169,6 +170,7 @@ function send(
     deleted_at: null,
     removed_at: null,
     line: null,
+    reply_to: replyTo,
     card,
     silent: silent ? 1 : 0,
   };
