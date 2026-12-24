@@ -1,8 +1,10 @@
 // Photos and files between two signed-in members, each with a browser of their
 // own, against the messages service running beside HQ. The pictures are made
 // here, so there's no file in the repository to keep.
-import type { Locator, Page } from "@playwright/test";
+import type { JSHandle, Locator, Page } from "@playwright/test";
 import { sql, type SQL } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { CHAPTER_START } from "../../lib/messages/may";
 import { checkAccessibility, expect, test } from "../support/test";
 import {
   box,
@@ -19,6 +21,7 @@ import {
   tellChat,
 } from "./messages-live-helpers";
 import { getDb } from "../../server/db";
+import { chatMembers, chats } from "../../server/db/schema";
 import { signIn } from "../support/auth";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -107,6 +110,69 @@ const wordFile: Chosen = {
 
 const query = async <T>(text: SQL) =>
   ((await getDb().execute(text)) as unknown as { rows: T[] }).rows;
+
+/**
+ * A chapter chat of these two, the first its group admin, with who may add as
+ * given. It's written straight in: who a chapter chat is for isn't what's
+ * tested here.
+ */
+async function chapterChat(
+  people: { id: string }[],
+  add: "everyone" | "admins",
+) {
+  const id = randomUUID();
+  const name = `Chapter ${id.slice(0, 8)}`;
+  await getDb()
+    .insert(chats)
+    .values({
+      id,
+      kind: "chapter",
+      name,
+      permissions: { ...CHAPTER_START, add },
+      startedByMemberId: people[0]!.id,
+    });
+  await getDb()
+    .insert(chatMembers)
+    .values(
+      people.map((one, i) => ({
+        chatId: id,
+        memberId: one.id,
+        joinedAt: new Date(),
+        seesFrom: new Date(),
+        isAdmin: i === 0,
+      })),
+    );
+  await tellChat(id);
+  return { id, groupName: name };
+}
+
+/**
+ * Drags a file over part of the page and lets it go. True when the page took
+ * both, so the browser can't open the file in the page's place.
+ */
+const drop = (target: Locator, held: JSHandle<DataTransfer>) =>
+  target.evaluate((el, dataTransfer) => {
+    const fire = (type: string) =>
+      !el.dispatchEvent(
+        new DragEvent(type, {
+          dataTransfer,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    fire("dragenter");
+    const over = fire("dragover");
+    const dropped = fire("drop");
+    return over && dropped;
+  }, held);
+
+const heldPhoto = (page: Page, chosen: Chosen) =>
+  page.evaluateHandle((data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const held = new DataTransfer();
+    held.items.add(new File([bytes], "a.jpg", { type: "image/jpeg" }));
+    return held;
+  }, chosen.buffer.toString("base64"));
 
 // ---- What's on screen ----
 
@@ -467,12 +533,7 @@ test("Confirm photos can be dropped onto a chat or pasted into it", async ({
   const a = await signedIn(browser, testInfo, alice);
   await openChat(a.page, chat.id, bob.name);
   const chosen = await picture(a.page, "image/jpeg", "a.jpg");
-  const transfer = await a.page.evaluateHandle((data) => {
-    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    const held = new DataTransfer();
-    held.items.add(new File([bytes], "a.jpg", { type: "image/jpeg" }));
-    return held;
-  }, chosen.buffer.toString("base64"));
+  const transfer = await heldPhoto(a.page, chosen);
 
   await log(a.page).dispatchEvent("dragenter", { dataTransfer: transfer });
   await log(a.page).dispatchEvent("dragover", { dataTransfer: transfer });
@@ -492,6 +553,49 @@ test("Confirm photos can be dropped onto a chat or pasted into it", async ({
     );
   }, transfer);
   await expect(removes(a.page)).toHaveCount(2);
+});
+
+test("Confirm a file dropped on a chat while adding is off never opens in HQ's place, and isn't added", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "Computers only");
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const direct = await liveChat(alice, bob);
+  // Only its group admins add here, and Bob isn't one.
+  const chapter = await chapterChat([alice, bob], "admins");
+  const b = await signedIn(browser, testInfo, bob);
+  const service = await gate(b.page);
+  /** `bottom` is the box, or what stands in its place. */
+  const dropEverywhere = async (bottom: Locator) => {
+    const held = await heldPhoto(
+      b.page,
+      await picture(b.page, "image/jpeg", "a.jpg"),
+    );
+    const header = b.page
+      .getByRole("button", { name: /about this chat/ })
+      .filter({ visible: true });
+    for (const [i, part] of [log(b.page), bottom, header].entries()) {
+      expect(await drop(part, held), `part ${i} of the chat`).toBe(true);
+    }
+    await expect(b.page.getByText("Drop to add to your message")).toBeHidden();
+    await expect(removes(b.page)).toHaveCount(0);
+  };
+
+  await openChat(b.page, chapter.id, chapter.groupName);
+  await expect(
+    b.page.getByRole("button", { name: PLUS, exact: true }),
+  ).toHaveCount(0);
+  await dropEverywhere(box(b.page, chapter.groupName));
+
+  await openChat(b.page, direct.id, alice.name);
+  service.say({ type: "paused", until: Date.now() + 3_600_000 });
+  service.refuse();
+  await service.drop(4005);
+  const paused = b.page
+    .getByRole("region", { name: "Chat", exact: true })
+    .getByText(/Messages are paused until .* What you typed is kept\./);
+  await expect(paused).toBeVisible();
+  await dropEverywhere(paused);
 });
 
 test("Confirm a deleted message's photo says it's no longer available to someone who has it open", async ({
@@ -537,61 +641,66 @@ test("Confirm a deleted message's photo says it's no longer available to someone
   await shot(b.page, testInfo, "messages-photo-gone");
 });
 
-test("Confirm a group's photo set in Edit group is shown to the others", async ({
-  browser,
-}, testInfo) => {
-  const people = [await liveMember(), await liveMember(), await liveMember()];
-  const [alice, bob] = people;
-  const chat = await liveChat(...people);
-  const a = await signedIn(browser, testInfo, alice!);
-  await openChat(a.page, chat.id, chat.groupName);
+for (const kind of ["group", "chapter chat"] as const) {
+  test(`Confirm a ${kind}'s photo set in Edit group is shown to the others`, async ({
+    browser,
+  }, testInfo) => {
+    const people = [await liveMember(), await liveMember(), await liveMember()];
+    const [alice, bob] = people;
+    const chat =
+      kind === "group"
+        ? await liveChat(...people)
+        : await chapterChat(people, "everyone");
+    const a = await signedIn(browser, testInfo, alice!);
+    await openChat(a.page, chat.id, chat.groupName);
 
-  await click(a.page.getByRole("button", { name: /about this chat/ }));
-  const about = a.page.getByRole("region", {
-    name: "About this chat",
-    exact: true,
-  });
-  await click(about.getByRole("tab", { name: "Settings", exact: true }));
-  await click(
-    about.getByRole("button", {
-      name: "Edit name, photo and description",
+    await click(a.page.getByRole("button", { name: /about this chat/ }));
+    const about = a.page.getByRole("region", {
+      name: "About this chat",
       exact: true,
-    }),
-  );
-  const edit = a.page.getByRole("dialog").last();
-  const picker = a.page.waitForEvent("filechooser");
-  await click(
-    edit.getByRole("button", { name: "Choose a photo", exact: true }),
-  );
-  await (await picker).setFiles(await picture(a.page, "image/jpeg", "g.jpg"));
-  await shot(a.page, testInfo, "messages-group-photo");
-  await checkAccessibility(a.page);
-  await click(edit.getByRole("button", { name: "Save", exact: true }));
-  await expect(a.page.getByRole("dialog")).toHaveCount(0);
+    });
+    await click(about.getByRole("tab", { name: "Settings", exact: true }));
+    await click(
+      about.getByRole("button", {
+        name: "Edit name, photo and description",
+        exact: true,
+      }),
+    );
+    const edit = a.page.getByRole("dialog").last();
+    const picker = a.page.waitForEvent("filechooser");
+    await click(
+      edit.getByRole("button", { name: "Choose a photo", exact: true }),
+    );
+    await (await picker).setFiles(await picture(a.page, "image/jpeg", "g.jpg"));
+    await shot(a.page, testInfo, "messages-group-photo");
+    await checkAccessibility(a.page);
+    await click(edit.getByRole("button", { name: "Save", exact: true }));
+    await expect(a.page.getByRole("dialog")).toHaveCount(0);
 
-  const saved = async () =>
-    (
-      await query<{ photo_file_id: string | null }>(
-        sql`select photo_file_id from chats where id = ${chat.id}`,
+    const saved = async () =>
+      (
+        await query<{ photo_file_id: string | null }>(
+          sql`select photo_file_id from chats where id = ${chat.id}`,
+        )
+      )[0]!.photo_file_id;
+    await expect.poll(saved).not.toBeNull();
+    // Nothing delivers what HQ queues in this run.
+    await tellChat(chat.id);
+
+    const b = await signedIn(browser, testInfo, bob!);
+    await openChat(b.page, chat.id, chat.groupName);
+    const shownPhoto = b.page
+      .locator(`img[src*="/v1/files/c/${chat.id}/${await saved()}"]`)
+      .filter({ visible: true })
+      .first();
+    await expect(shownPhoto).toBeVisible();
+    await expect
+      .poll(() =>
+        shownPhoto.evaluate((el) => (el as HTMLImageElement).naturalWidth),
       )
-    )[0]!.photo_file_id;
-  await expect.poll(saved).not.toBeNull();
-  // Nothing delivers what HQ queues in this run.
-  await tellChat(chat.id);
-
-  const b = await signedIn(browser, testInfo, bob!);
-  await openChat(b.page, chat.id, chat.groupName);
-  const shownPhoto = b.page
-    .locator(`img[src*="/v1/files/c/${chat.id}/${await saved()}"]`)
-    .filter({ visible: true })
-    .first();
-  await expect(shownPhoto).toBeVisible();
-  await expect
-    .poll(() =>
-      shownPhoto.evaluate((el) => (el as HTMLImageElement).naturalWidth),
-    )
-    .toBeGreaterThan(0);
-});
+      .toBeGreaterThan(0);
+  });
+}
 
 test("Confirm a photo opened from the small window covers the page", async ({
   browser,

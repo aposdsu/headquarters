@@ -79,12 +79,10 @@ export function ReportedPhotos({
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
       <p role={state === "failed" ? "alert" : undefined}>
         {state === "failed"
-          ? // Placeholder copy, not yet worded by the designer: the chat's own line, with this button.
-            `Couldn't load ${one ? "this photo" : "these photos"}.`
+          ? `Couldn't load ${one ? "this photo" : "these photos"}. Try again.`
           : one
             ? "1 photo, hidden until you choose to see it."
-            : // Placeholder copy, not yet worded by the designer: only one photo's is.
-              `${ids.length} photos, hidden until you choose to see them.`}
+            : `${ids.length} photos, hidden until you choose to see them.`}
       </p>
       <Button busy={state === "asking"} onClick={() => void show()}>
         {one ? "Show photo" : "Show photos"}

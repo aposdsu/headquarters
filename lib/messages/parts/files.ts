@@ -14,7 +14,8 @@ const address = z.string().max(4_000);
 /**
  * A place that was asked for before and whose upload failed. An address is good
  * for one try, so trying again asks for a new place, which takes the old one's
- * and doesn't count against the day's limit again.
+ * and counts against the day's limit again only after a few tries. No two files
+ * name the same one.
  */
 const insteadOf = id.optional();
 
@@ -59,6 +60,13 @@ export default part({
           (files) =>
             new Set(files.map((file) => file.id)).size === files.length,
           { error: "each file has its own id" },
+        )
+        .refine(
+          (files) => {
+            const failed = files.flatMap((file) => file.insteadOf ?? []);
+            return new Set(failed).size === failed.length;
+          },
+          { error: "each file takes a failed one's place of its own" },
         ),
       /**
        * It's one photo, for the chat itself. HQ then says which one it is, so

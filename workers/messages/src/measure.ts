@@ -19,6 +19,7 @@ export type Where =
   | "keep the counts of a connection"
   | "alarm"
   | "work on files"
+  | "note an upload"
   | "set the alarm again"
   | "push"
   | "read a link"

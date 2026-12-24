@@ -209,7 +209,13 @@ export class ChapterMessages extends DurableObject<Env> {
     const paused = await this.paused();
     if (paused !== null) return { pausedUntil: paused };
     const note = does === "takes" ? takeUpload : uploadStored;
-    return note(this.ctx.storage.sql, id, copy);
+    try {
+      return note(this.ctx.storage.sql, id, copy);
+    } catch (error) {
+      if (!isDailyLimit(error)) throw error;
+      logFailure("note an upload", error);
+      return { pausedUntil: this.pause() };
+    }
   }
 
   /** Where the service's own errors go, for the Worker in front to ask. */

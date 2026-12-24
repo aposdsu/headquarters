@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshAddresses } from "@/app/(app)/(shell)/messages/files/addresses";
-import { filesSay, sorted } from "@/app/(app)/(shell)/messages/files/choose";
+import {
+  filesSay,
+  make,
+  sorted,
+} from "@/app/(app)/(shell)/messages/files/choose";
 import {
   createWaiting,
   holdsSend,
@@ -115,6 +119,16 @@ describe("choosing", () => {
     expect(filesSay(3, null)).toBe("3 photos");
     expect(filesSay(0, "a.pdf")).toBe("a.pdf");
     expect(filesSay(0, null)).toBeNull();
+  });
+});
+
+describe("a long name", () => {
+  it("keeps its end, and never half of an emoji", async () => {
+    const name = `${"a".repeat(50)}😀${"b".repeat(195)}.pdf`;
+    const [chosen] = sorted([pdf(name)], 1).chosen;
+    const made = await make(chosen!);
+    // 200 from the end is in the middle of the emoji.
+    expect(made).toMatchObject({ about: { name: `${"b".repeat(195)}.pdf` } });
   });
 });
 

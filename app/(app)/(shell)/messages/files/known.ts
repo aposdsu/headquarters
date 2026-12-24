@@ -1,7 +1,8 @@
 import type { FileView } from "@/lib/messages/shapes";
 
 // The photos and files this page has put with a message, from the device's own
-// copy: they're drawn before the service has the message, and never fetched back.
+// copy: they're drawn before the service has the message, and until its own
+// picture is there.
 
 const known = new Map<string, FileView>();
 
@@ -23,7 +24,7 @@ export function remember(
 export const previewOf = (id: string): string | undefined =>
   known.get(id)?.addresses?.small ?? undefined;
 
-/** It was taken off, so its picture can go. */
+/** It was taken off, or the service's own picture shows, so this one can go. */
 export function forget(id: string): void {
   const preview = previewOf(id);
   if (preview) URL.revokeObjectURL(preview);

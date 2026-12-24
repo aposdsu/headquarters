@@ -26,6 +26,7 @@ import {
   homeOf,
   isStored,
   spaceLeft,
+  triesAfter,
   uploadOf,
   viewOf,
   workOnFiles,
@@ -73,12 +74,15 @@ function attach(
     if (before?.sender_id !== memberId || before.chat_id !== chatId)
       throw new Refused("bad-request");
   }
-  const failed = files.flatMap(
-    ({ insteadOf: id }) => failedUpload(sql, { memberId, chatId, id }) ?? [],
+  const failed = files.map(({ insteadOf: id }) =>
+    failedUpload(sql, { memberId, chatId, id }),
   );
-  dropUploads(chapter, failed);
+  dropUploads(
+    chapter,
+    failed.filter((one) => one !== null),
+  );
   const now = Date.now();
-  const rows = files.map((file): Upload => {
+  const rows = files.map((file, i): Upload => {
     if (isTaken(sql, file.id)) throw new Refused("bad-request");
     const photo = file.kind === "photo" ? file : null;
     return {
@@ -97,6 +101,7 @@ function attach(
       used: 0,
       stored: 0,
       created_at: now,
+      again: triesAfter(failed[i]!),
     };
   });
   const bytes = rows.reduce((sum, row) => sum + bytesOf(row), 0);
@@ -593,6 +598,8 @@ export default {
       bytes INTEGER NOT NULL
     );
     INSERT INTO space (one, bytes) VALUES (1, 0)`,
+    "tried-again":
+      "ALTER TABLE uploads ADD COLUMN again INTEGER NOT NULL DEFAULT 0",
     "first-count": `INSERT INTO due (at, kind, what)
       VALUES ((unixepoch() / 86400 + 1) * 86400000, '${COUNT}', '')`,
   },

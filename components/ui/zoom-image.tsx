@@ -62,7 +62,7 @@ export function ZoomImage({
   return (
     <div
       ref={box}
-      // Placeholder copy, not yet worded by the designer. Reached by keyboard, so it can be scrolled with the arrow keys.
+      // Reached by keyboard, so it can be scrolled with the arrow keys.
       tabIndex={big ? 0 : undefined}
       role={big ? "group" : undefined}
       aria-label={big ? "The photo, bigger" : undefined}

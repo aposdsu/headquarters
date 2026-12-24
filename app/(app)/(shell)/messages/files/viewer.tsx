@@ -234,7 +234,6 @@ function Photos({ chatId, photos, first, isAway, onShowInChat }: Opened) {
           // It scrolls, so the keyboard has to reach it.
           tabIndex={photos.length > 1 ? 0 : undefined}
           role="group"
-          // Placeholder copy, not yet worded by the designer.
           aria-label="Photos"
           style={way}
           {...swipe}

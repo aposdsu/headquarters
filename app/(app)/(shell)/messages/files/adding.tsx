@@ -20,7 +20,6 @@ function failedSays(items: readonly Waiting[]): string | null {
   const failed = items.filter((item) => item.state === "failed");
   if (failed.length === 0) return null;
   const photos = failed.filter((item) => item.kind === "photo").length;
-  // Placeholder copy, not yet worded by the designer: only one photo's is.
   const what =
     photos === failed.length
       ? photos === 1
@@ -97,10 +96,13 @@ function Tile({
 }) {
   const preview = kind === "photo" ? previewOf(id) : undefined;
   const isGoing = state === "making" || state === "uploading";
+  const tile = useRef<HTMLLIElement>(null);
   return (
     <li
+      ref={tile}
+      tabIndex={-1}
       className={cn(
-        "relative flex h-16 shrink-0 items-center overflow-hidden rounded-[0.625rem] bg-control-hover text-sm",
+        "relative flex h-16 shrink-0 items-center overflow-hidden rounded-[0.625rem] bg-control-hover text-sm focus-inside",
         kind === "photo"
           ? "w-16"
           : "max-w-[min(15.625rem,100%)] gap-2 pr-10 pl-3",
@@ -135,7 +137,11 @@ function Tile({
       {state === "failed" && (
         <button
           type="button"
-          onClick={onAgain}
+          onClick={() => {
+            // This button goes, and the keyboard mustn't go with it.
+            tile.current?.focus();
+            onAgain();
+          }}
           className="absolute inset-x-0 bottom-0 h-6 bg-button-danger text-center text-[0.6875rem] font-semibold text-white focus-inside focus-visible:outline-white"
         >
           Try again
@@ -175,7 +181,6 @@ export function DropOnChat({ chat }: { chat: ChatView }) {
   const [isOver, setIsOver] = useState(false);
 
   useEffect(() => {
-    if (!mayAdd) return;
     // What holds the messages and the box under them.
     const pane = here.current!.parentElement!.parentElement!;
     const files = filesOf(model);
@@ -191,13 +196,16 @@ export function DropOnChat({ chat }: { chat: ChatView }) {
       run: (e: HTMLElementEventMap[K]) => void,
     ) => pane.addEventListener(type, run, { signal: stop.signal });
     on("dragenter", (e) => {
-      if (!holdsFiles(e.dataTransfer)) return;
+      if (!mayAdd || !holdsFiles(e.dataTransfer)) return;
       over++;
       setIsOver(true);
     });
     on("dragover", (e) => {
-      // Or the browser would open the file in this page's place.
-      if (holdsFiles(e.dataTransfer)) e.preventDefault();
+      if (!holdsFiles(e.dataTransfer)) return;
+      // Or the browser would open the file in this page's place, also while
+      // none can be added.
+      e.preventDefault();
+      if (!mayAdd) e.dataTransfer!.dropEffect = "none";
     });
     on("dragleave", (e) => {
       if (holdsFiles(e.dataTransfer) && --over <= 0) leave();
@@ -206,9 +214,10 @@ export function DropOnChat({ chat }: { chat: ChatView }) {
       leave();
       if (!holdsFiles(e.dataTransfer)) return;
       e.preventDefault();
-      void files.add(chatId, [...e.dataTransfer!.files]);
+      if (mayAdd) void files.add(chatId, [...e.dataTransfer!.files]);
     });
     on("paste", (e) => {
+      if (!mayAdd) return;
       const pasted = [...(e.clipboardData?.files ?? [])];
       // A spreadsheet's cells come as words and as a picture of them.
       if (pasted.length === 0 || e.clipboardData!.getData("text/plain")) return;
