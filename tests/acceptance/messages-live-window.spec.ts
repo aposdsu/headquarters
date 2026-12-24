@@ -7,6 +7,7 @@ import {
   box,
   browserFor,
   closeBrowsers,
+  expectCount,
   follow,
   liveChat,
   liveMember,
@@ -357,7 +358,7 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
   browser,
 }, testInfo) => {
   const [alice, bob] = [await liveMember(), await liveMember()];
-  await liveChat(alice, bob);
+  const chat = await liveChat(alice, bob);
   const { context, page } = await browserFor(browser, testInfo, alice);
   // Short enough that the page scrolls.
   await page.setViewportSize({ width: 1280, height: 500 });
@@ -404,22 +405,43 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
   await expect(bar(page)).toHaveCount(0);
   await expect(theSwitch).toBeEnabled();
 
+  // Something unread, for the count a phone shows.
+  const b = await browserFor(browser, testInfo, bob);
+  await openChat(b.page, chat.id, alice.name);
+  await send(b.page, alice.name, "See you there.");
+
   const other = await context.newPage();
   const { sockets } = watch(other);
   const tokens = tokenRequests(other);
   await other.clock.install();
-  for (const width of [1280, 390]) {
-    await other.setViewportSize({ width, height: 800 });
-    for (const path of ["/", "/events"]) {
-      await other.goto(path);
-      await expect(other.getByRole("heading", { level: 1 })).toBeVisible();
-      // Past any wait before connecting.
-      await other.clock.runFor(10_000);
-      await expect(bar(other), path).toHaveCount(0);
-    }
+  const hasNoBar = async (path: string) => {
+    await expect(other.getByRole("heading", { level: 1 })).toBeVisible();
+    // Past any wait before connecting.
+    await other.clock.runFor(10_000);
+    await expect(bar(other), path).toHaveCount(0);
+  };
+  await other.setViewportSize({ width: 1280, height: 800 });
+  for (const path of ["/", "/events"]) {
+    await other.goto(path);
+    await hasNoBar(path);
   }
   expect(sockets).toHaveLength(0);
   expect(tokens).toHaveLength(0);
+
+  // Phones have no bar to turn off: the count stays on the Messages tab. The
+  // page is left before narrowing it, so only the phone's pages can connect.
+  await other.goto("about:blank");
+  await other.setViewportSize({ width: 390, height: 800 });
+  await other.goto("/");
+  await hasNoBar("/");
+  await expectCount(other, 1);
+  // By the tab, so the page isn't loaded again and keeps its connection.
+  await follow(other, "Events");
+  await expect(other).toHaveURL(/\/events$/);
+  await hasNoBar("/events");
+  await expectCount(other, 1);
+  expect(sockets).toHaveLength(1);
+  expect(tokens).toHaveLength(1);
 
   await other.setViewportSize({ width: 1280, height: 800 });
   await other.goto("/messages");
