@@ -1467,19 +1467,14 @@ describe("The ci workflow", () => {
     const shards = Array.from({ length: picked }, (_, i) => i + 1);
 
     const { jobs } = workflow("ci.yml");
-    const needs = new Map(
-      [...jobs].map(([id, job]) => {
-        const list = job.match(
-          /^ {4}needs:([ \t]*[\w-]+|\s*\[[^\]]*\]|(\n {6}- [\w-]+)+)/m,
-        )?.[1];
-        return [id, list?.match(/\w[\w-]*/g) ?? []];
-      }),
-    );
+    const needs = jobNeeds(jobs);
 
     /** How many runners a job takes: one for each combination of its matrix. */
     const runners = (id: string) => {
       const matrix = jobs.get(id)!.match(/^ {6}matrix:.*(\n {7,}.*)*/m)?.[0];
       if (!matrix) return 1;
+      if (/fromJSON\(\s*github\./.test(matrix))
+        return shardList(jobs.get(id)!, "merge_group").length;
       // As many as the picking job says.
       if (matrix.includes("fromJSON(needs.e2e-plan.outputs.shards)"))
         return picked;
@@ -1511,21 +1506,6 @@ describe("The ci workflow", () => {
           { outputs: id === "e2e-plan" ? plan : changes },
         ]),
       );
-      // Without a status function, a job is also left out when one it needs was.
-      const runs = (id: string): boolean => {
-        const condition =
-          jobs.get(id)!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "true";
-        const waits = /\b(always|cancelled|failure)\s*\(/.test(condition);
-        return (
-          (waits || needs.get(id)!.every(runs)) &&
-          jobRuns(condition, {
-            cancelled: false,
-            failed: false,
-            event: "merge_group",
-            needs: outputs,
-          })
-        );
-      };
       // None of a group waits for another in it.
       let most = { count: 0, jobs: [] as string[] };
       const grow = (rest: string[], group: string[], count: number) => {
@@ -1538,7 +1518,7 @@ describe("The ci workflow", () => {
             grow(rest.slice(i + 1), [...group, id], count + runners(id));
         });
       };
-      grow([...jobs.keys()].filter(runs), [], 0);
+      grow(jobsThatRun(jobs, "merge_group", outputs), [], 0);
       return most;
     };
 
@@ -1601,7 +1581,7 @@ describe("The ci workflow", () => {
     expect(limit("launch-check.yml")).toBe(limit("ci.yml"));
   });
 
-  it("Confirm Vitest runs in a job of its own, split over at least two runners with every part run, on pull requests and in the merge queue", () => {
+  it("Confirm Vitest runs in a job of its own, split over four runners on a pull request and two in the merge queue, the nightly run and a run started by hand, with every part run", () => {
     const { jobs } = workflow("ci.yml");
     // The agency.json command keys a job loops over.
     const keys = (job: string) =>
@@ -1624,15 +1604,15 @@ describe("The ci workflow", () => {
     expect(job.match(/^ {4}if:.*$/m)?.[0] ?? "").not.toContain("event_name");
     expect(jobs.get("ci")).not.toMatch(new RegExp(`= ${id} \\]`));
 
-    const matrix = job.match(/^ {6}matrix:.*(\n {7,}.*)*/m)?.[0] ?? "";
-    const list = matrix.match(/\bshard:\s*\[([^\]]*)\]/)?.[1];
-    const parts = list
-      ? list.split(",").map(Number)
-      : [...matrix.matchAll(/\bshard:\s*(\d+)/g)].map((m) => Number(m[1]));
-    expect(parts.length, `${id} has at least two parts`).toBeGreaterThan(1);
-    expect([...parts].sort((a, b) => a - b)).toEqual(
-      parts.map((_, i) => i + 1),
-    );
+    for (const [event, count] of [
+      ["pull_request", 4],
+      ["merge_group", 2],
+      ["schedule", 2],
+      ["workflow_dispatch", 2],
+    ] as const)
+      expect(shardList(job, event), `${id} on ${event}`).toEqual(
+        Array.from({ length: count }, (_, i) => i + 1),
+      );
 
     // The total given to --shard, written out or through a variable.
     const arg = job.match(/--shard=((?:\$\{\{[^}]*\}\}|[^\s"'])+)/)?.[1];
@@ -1644,20 +1624,12 @@ describe("The ci workflow", () => {
     const [, part, total] =
       value?.match(/^["']?(\$\{\{[^}]*\}\}|\d+)\/(.+?)["']?$/) ?? [];
     expect(part, value).toMatch(/matrix\.shard\b/);
-    if (total.includes("strategy.job-total"))
-      // job-total counts every combination, so shard is the only thing varied.
-      expect(matrix).toMatch(
-        /matrix:\s*(\{\s*)?shard:\s*(\[[^\]]*\]|(\n\s+-\s*\d+)+)\s*\}?\s*$/,
-      );
-    else if (/^\d+$/.test(total)) expect(Number(total)).toBe(parts.length);
-    else {
-      const totals = [...matrix.matchAll(/\bshards:\s*\[?\s*(\d+)/g)];
-      expect(total).toMatch(/matrix\.shards\b/);
-      expect(totals.map((m) => Number(m[1]))).toEqual(
-        totals.map(() => parts.length),
-      );
-      expect(totals.length).toBeGreaterThan(0);
-    }
+    // job-total counts every combination, so shard is the only thing varied.
+    expect(total).toContain("strategy.job-total");
+    const matrix = job.match(/^ {6}matrix:.*(\n {7,}.*)*/m)?.[0] ?? "";
+    expect([...matrix.matchAll(/^ {8}([\w-]+):/gm)].map((m) => m[1])).toEqual([
+      "shard",
+    ]);
   });
 });
 
@@ -1873,6 +1845,56 @@ function jobRuns(
   );
 }
 
+// The jobs each job waits for.
+function jobNeeds(jobs: Map<string, string>) {
+  return new Map(
+    [...jobs].map(([id, job]) => {
+      const list = job.match(
+        /^ {4}needs:([ \t]*[\w-]+|\s*\[[^\]]*\]|(\n {6}- [\w-]+)+)/m,
+      )?.[1];
+      return [id, list?.match(/\w[\w-]*/g) ?? []];
+    }),
+  );
+}
+
+/** The jobs GitHub starts when every job that runs passes. */
+function jobsThatRun(
+  jobs: Map<string, string>,
+  event: string,
+  outputs: Record<string, { outputs: Record<string, string> }>,
+) {
+  const needs = jobNeeds(jobs);
+  // Without a status function, a job is also left out when one it needs was.
+  const runs = (id: string): boolean => {
+    const condition = jobs.get(id)!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "true";
+    const waits = /\b(always|cancelled|failure)\s*\(/.test(condition);
+    return (
+      (waits || needs.get(id)!.every(runs)) &&
+      jobRuns(condition, {
+        cancelled: false,
+        failed: false,
+        event,
+        needs: outputs,
+      })
+    );
+  };
+  return [...jobs.keys()].filter(runs);
+}
+
+/** A job's `shard` matrix on one event, written out or worked out from it. */
+function shardList(job: string, event: string): number[] {
+  const value = job
+    .match(/^ {8}shard:(.*(?:\n {9,}.*)*)/m)?.[1]
+    .replace(/^\s*[>|][+-]?/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  expect(value, "the job has a shard matrix").toBeTruthy();
+  const expr = value!.match(/^\$\{\{(.*)\}\}$/)?.[1];
+  if (!expr) return JSON.parse(value!) as number[];
+  const evaluate = new Function("github", "fromJSON", `return (${expr});`);
+  return evaluate({ event_name: event }, JSON.parse) as number[];
+}
+
 // The only jq call the required check makes, for computers without jq.
 const JQ_FILTER = String.raw`to_entries[] | "\(.key)=\(.value.result)"`;
 const JQ_STAND_IN = `const [flag, filter] = process.argv.slice(2);
@@ -1889,9 +1911,74 @@ function bashPath() {
   return path.resolve(git.stdout.trim(), "../../../bin/bash.exe");
 }
 
-describe("The required ci check", () => {
-  const ciJob = () => workflow("ci.yml").jobs.get("ci") ?? "";
+const ciJob = () => workflow("ci.yml").jobs.get("ci") ?? "";
 
+/**
+ * The required check's own shell step, run for real on made-up results. `jq`
+ * is a command to run in jq's place, for when it goes wrong.
+ */
+function requiredCheck({ jq }: { jq?: string } = {}) {
+  const job = ciJob();
+  const needed = (job.match(/^ {4}needs:\s*\[([^\]]*)\]/m)?.[1] ?? "")
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  expect(needed).toContain("changes");
+
+  const lines = job.split("\n");
+  const start = lines.findIndex((line) => /^ {8}run: \|/.test(line));
+  expect(start, "the job checks results in a shell step").toBeGreaterThan(-1);
+  const body: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() && !line.startsWith(" ".repeat(10))) break;
+    body.push(line.slice(10));
+  }
+
+  const dir = tempDir();
+  const slashes = (p: string) => p.replaceAll("\\", "/");
+  const standIn = path.join(dir, "jq.cjs");
+  writeFileSync(standIn, JQ_STAND_IN);
+  const script = path.join(dir, "step.sh");
+  writeFileSync(
+    script,
+    [
+      jq
+        ? `jq() { ${jq}; }`
+        : `command -v jq > /dev/null || jq() { "${slashes(process.execPath)}" "${slashes(standIn)}" "$@"; }`,
+      ...body,
+    ].join("\n"),
+  );
+  const bash = bashPath();
+
+  // Docs only, no component drawn and no plan: the run that lets the most jobs
+  // be skipped.
+  const check = (
+    results: Record<string, string>,
+    run: Record<string, string> = {},
+  ) => {
+    const needs = Object.fromEntries(
+      needed.map((id) => [id, { result: results[id] ?? "skipped" }]),
+    );
+    const r = spawnSync(bash, ["-e", slashes(script)], {
+      encoding: "utf8",
+      timeout: 30_000,
+      env: {
+        ...process.env,
+        NEEDS: JSON.stringify(needs, null, 2),
+        CHANGES: needs.changes.result,
+        DOCS_ONLY: "true",
+        SCREENSHOTS: "",
+        SHARDS: "",
+        FULL: "",
+        ...run,
+      },
+    });
+    return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+  };
+  return { needed, check };
+}
+
+describe("The required ci check", () => {
   const condition = () =>
     (ciJob().match(/^ {4}if:[ \t]*(.*(?:\n {5,}.*)*)/m)?.[1] ?? "")
       .replace(/^[>|][+-]?/, "")
@@ -1925,71 +2012,6 @@ describe("The required ci check", () => {
       expect(cancelled("merge_group"), `merge queue: if: ${found}`).toBe(true);
     }
   });
-
-  /**
-   * The required check's own shell step, run for real on made-up results. `jq`
-   * is a command to run in jq's place, for when it goes wrong.
-   */
-  function requiredCheck({ jq }: { jq?: string } = {}) {
-    const job = ciJob();
-    const needed = (job.match(/^ {4}needs:\s*\[([^\]]*)\]/m)?.[1] ?? "")
-      .split(",")
-      .map((n) => n.trim())
-      .filter(Boolean);
-    expect(needed).toContain("changes");
-
-    const lines = job.split("\n");
-    const start = lines.findIndex((line) => /^ {8}run: \|/.test(line));
-    expect(start, "the job checks results in a shell step").toBeGreaterThan(-1);
-    const body: string[] = [];
-    for (const line of lines.slice(start + 1)) {
-      if (line.trim() && !line.startsWith(" ".repeat(10))) break;
-      body.push(line.slice(10));
-    }
-
-    const dir = tempDir();
-    const slashes = (p: string) => p.replaceAll("\\", "/");
-    const standIn = path.join(dir, "jq.cjs");
-    writeFileSync(standIn, JQ_STAND_IN);
-    const script = path.join(dir, "step.sh");
-    writeFileSync(
-      script,
-      [
-        jq
-          ? `jq() { ${jq}; }`
-          : `command -v jq > /dev/null || jq() { "${slashes(process.execPath)}" "${slashes(standIn)}" "$@"; }`,
-        ...body,
-      ].join("\n"),
-    );
-    const bash = bashPath();
-
-    // Docs only, no component drawn and no plan: the run that lets the most jobs
-    // be skipped.
-    const check = (
-      results: Record<string, string>,
-      run: Record<string, string> = {},
-    ) => {
-      const needs = Object.fromEntries(
-        needed.map((id) => [id, { result: results[id] ?? "skipped" }]),
-      );
-      const r = spawnSync(bash, ["-e", slashes(script)], {
-        encoding: "utf8",
-        timeout: 30_000,
-        env: {
-          ...process.env,
-          NEEDS: JSON.stringify(needs, null, 2),
-          CHANGES: needs.changes.result,
-          DOCS_ONLY: "true",
-          SCREENSHOTS: "",
-          SHARDS: "",
-          FULL: "",
-          ...run,
-        },
-      });
-      return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
-    };
-    return { needed, check };
-  }
 
   it("Confirm the required check fails when a job it needs failed or was cancelled, even where a skip is allowed", () => {
     const { needed, check } = requiredCheck();
@@ -2159,6 +2181,335 @@ describe("The required ci check", () => {
   }, 120_000);
 });
 
+const json = (value: unknown) => JSON.stringify(value, null, 2);
+const SETTINGS = {
+  project: "headquarters",
+  commands: { install: "pnpm install", test: "pnpm test" },
+  browser_checks: { ran: "^e2e" },
+  environments: { production_url: "https://example.org" },
+};
+const LIMITS = { files: 20, lines: 400 };
+const both = (base: unknown, head: unknown): Settings => ({
+  base: json(base),
+  head: json(head),
+});
+const UNREAD_SETTING = both(SETTINGS, { ...SETTINGS, size_limits: LIMITS });
+
+/** What the `changes` job says to run, and where it said it from. */
+function said(
+  what: string,
+  files: string[],
+  event: string,
+  settings: Settings,
+) {
+  const lines = changes(files, event, settings);
+  return {
+    what: `${what}, ${event}`,
+    docs_only: lines.includes("docs_only=true"),
+    screenshots: lines.includes("screenshots=true"),
+    messages: lines.includes("messages=true"),
+  };
+}
+const skipsAll = (what: string) => ({
+  what,
+  docs_only: true,
+  screenshots: false,
+  messages: false,
+});
+const runsAll = (what: string) => ({
+  what,
+  docs_only: false,
+  screenshots: true,
+  messages: true,
+});
+
+function expectSkipped(
+  what: string,
+  files: string[],
+  event: string,
+  settings: Settings,
+) {
+  const got = said(what, files, event, settings);
+  expect(got).toEqual(skipsAll(got.what));
+}
+function expectEverything(
+  what: string,
+  files: string[],
+  event: string,
+  settings: Settings,
+) {
+  const got = said(what, files, event, settings);
+  expect(got).toEqual(runsAll(got.what));
+}
+
+/** Changes to docs and to settings nothing reads, and nothing else. */
+const UNREAD: [string, string[], Settings][] = [
+  ["a setting added", ["agency.json"], UNREAD_SETTING],
+  [
+    "a setting changed, with docs",
+    ["README.md", "docs/services.md", "agency.json"],
+    both(
+      { ...SETTINGS, size_limits: LIMITS },
+      { ...SETTINGS, size_limits: { files: 30 } },
+    ),
+  ],
+  [
+    "a setting removed",
+    ["agency.json"],
+    both({ ...SETTINGS, size_limits: LIMITS }, SETTINGS),
+  ],
+  [
+    "the same values laid out and ordered differently",
+    ["agency.json", "docs/services.md"],
+    {
+      base: json(SETTINGS),
+      head: JSON.stringify(
+        Object.fromEntries(Object.entries(SETTINGS).toReversed()),
+      ),
+    },
+  ],
+];
+
+/**
+ * Runs the workflow's jobs for what the `changes` job said, then the required
+ * check on their results.
+ */
+function expectOnlyChangesAndCi(
+  files: string[],
+  event: string,
+  settings: Settings,
+) {
+  const lines = changes(files, event, settings);
+  const value = (name: string) =>
+    lines.find((line) => line.startsWith(`${name}=`))?.slice(name.length + 1) ??
+    "";
+  const found = {
+    docs_only: value("docs_only"),
+    screenshots: value("screenshots"),
+    messages: value("messages"),
+    database: "false",
+  };
+  const { jobs } = workflow("ci.yml");
+  // A job that is skipped writes no outputs.
+  const outputs = Object.fromEntries(
+    [...jobs.keys()].map((id) => [
+      id,
+      { outputs: id === "changes" ? found : {} },
+    ]),
+  );
+  const ran = jobsThatRun(jobs, event, outputs);
+  expect(ran.sort(), `${event}: the jobs that run`).toEqual(["changes", "ci"]);
+
+  const { check } = requiredCheck();
+  const r = check(
+    { changes: "success" },
+    {
+      DOCS_ONLY: found.docs_only,
+      SCREENSHOTS: found.screenshots,
+      MESSAGES: found.messages,
+      DATABASE: found.database,
+    },
+  );
+  expect(r.code, `${event}: ${r.out}`).toBe(0);
+}
+
+describe("A change to docs and to settings in agency.json", () => {
+  it("Confirm a pull request that changes only docs and settings nothing reads skips the app tests, browser specs, screenshots and messages checks, and ci passes", () => {
+    for (const event of ["pull_request", "workflow_dispatch"]) {
+      for (const [what, files, settings] of UNREAD)
+        expectSkipped(what, files, event, settings);
+      expectOnlyChangesAndCi(
+        ["README.md", "agency.json"],
+        event,
+        UNREAD_SETTING,
+      );
+    }
+  }, 240_000);
+
+  it("Confirm the merge queue skips the same checks for docs and settings nothing reads", () => {
+    for (const [what, files, settings] of UNREAD)
+      expectSkipped(what, files, "merge_group", settings);
+    expectSkipped("docs alone", ["README.md"], "merge_group", UNCHANGED);
+    expectOnlyChangesAndCi(
+      ["README.md", "agency.json"],
+      "merge_group",
+      UNREAD_SETTING,
+    );
+  }, 240_000);
+
+  it("Confirm a change to a command, or to any setting not known to be unread, runs everything", () => {
+    const test = { ...SETTINGS.commands, test: "pnpm test --bail" };
+    const others: [string, unknown][] = [
+      ["a command changed", { ...SETTINGS, commands: test }],
+      [
+        "a command added",
+        { ...SETTINGS, commands: { ...SETTINGS.commands, e2e: "pnpm e2e" } },
+      ],
+      [
+        "a command named like the unread setting",
+        {
+          ...SETTINGS,
+          commands: { ...SETTINGS.commands, size_limits: "true" },
+        },
+      ],
+      ["browser_checks changed", { ...SETTINGS, browser_checks: {} }],
+      ["environments changed", { ...SETTINGS, environments: {} }],
+      ["a setting nobody has heard of", { ...SETTINGS, lantern: "lit" }],
+      [
+        "a setting removed",
+        Object.fromEntries(
+          Object.entries(SETTINGS).filter(([key]) => key !== "project"),
+        ),
+      ],
+    ];
+    for (const event of ["pull_request", "merge_group", "workflow_dispatch"]) {
+      expectSkipped("the unread one", ["agency.json"], event, UNREAD_SETTING);
+      for (const [what, head] of others) {
+        const withLimits = { ...(head as object), size_limits: LIMITS };
+        expectEverything(what, ["agency.json"], event, both(SETTINGS, head));
+        expectEverything(
+          `${what}, with the unread one and docs`,
+          ["README.md", "agency.json"],
+          event,
+          both(SETTINGS, withLimits),
+        );
+      }
+    }
+  }, 600_000);
+
+  it("Confirm an app or test change with a setting nothing reads runs what it would without it", () => {
+    for (const event of ["pull_request", "merge_group", "workflow_dispatch"]) {
+      expectSkipped(
+        "the setting alone",
+        ["agency.json"],
+        event,
+        UNREAD_SETTING,
+      );
+      for (const file of ["app/page.tsx", "tests/unit/dates.test.ts"])
+        expectEverything(file, [file, "agency.json"], event, UNREAD_SETTING);
+    }
+  }, 240_000);
+
+  it("Confirm an agency.json that can't be read or compared runs everything", () => {
+    const good = json(SETTINGS);
+    const limited = json({ ...SETTINGS, size_limits: LIMITS });
+    const withValue = (value: string) =>
+      `{ "project": "headquarters", "size_limits": ${value} }`;
+    const flag = (value: unknown) =>
+      json({ ...SETTINGS, browser_checks: { strict: [value] } });
+    const cases: [string, string | null, string | null][] = [
+      ["no file before", null, json({ size_limits: LIMITS })],
+      ["no file after", json({ size_limits: LIMITS }), null],
+      ["invalid JSON before", "{ nope", limited],
+      ["invalid JSON after", good, "{ nope"],
+      ...["[]", '"text"', "1", "null", "true"].map(
+        (text): [string, string, string] => [
+          `${text} on both sides`,
+          text,
+          text,
+        ],
+      ),
+      ["a list before", "[]", "{}"],
+      ["a list after", "{}", "[]"],
+      ...["NaN", "Infinity", "-Infinity"].flatMap(
+        (value): [string, string, string][] => [
+          [`${value} before`, withValue(value), withValue("1")],
+          [`${value} after`, withValue("1"), withValue(value)],
+        ],
+      ),
+      ["true turned into 1", flag(true), flag(1)],
+      ["0 turned into false", flag(0), flag(false)],
+    ];
+    for (const event of ["pull_request", "merge_group", "workflow_dispatch"]) {
+      expectSkipped("a file that can", ["agency.json"], event, UNREAD_SETTING);
+      for (const [what, base, head] of cases)
+        expectEverything(what, ["agency.json"], event, { base, head });
+    }
+  }, 600_000);
+
+  it("Confirm moving a file into docs/ is not a docs-only change", () => {
+    // Nobody's own git settings, and git's own default of following renames.
+    const config = path.join(tempDir(), "gitconfig");
+    writeFileSync(config, "");
+    const own = {
+      GIT_CONFIG_GLOBAL: config,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.test",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.test",
+    };
+    const words = "a line that stays the same\n".repeat(20);
+    for (const [from, to] of [
+      ["app/page.tsx", "docs/page.tsx"],
+      ["agency.json", "docs/agency.json"],
+    ]) {
+      const cwd = tempDir();
+      const git = (...args: string[]) => {
+        const done = spawnSync("git", args, {
+          cwd,
+          encoding: "utf8",
+          env: { ...process.env, ...own },
+        });
+        expect(done.status, `git ${args.join(" ")}: ${done.stderr}`).toBe(0);
+        return done.stdout.trim();
+      };
+      git("init", "-q", "-b", "main");
+      git("config", "diff.renames", "true");
+      mkdirSync(path.dirname(path.join(cwd, from)), { recursive: true });
+      writeFileSync(
+        path.join(cwd, from),
+        from === "agency.json" ? json(SETTINGS) : words,
+      );
+      git("add", "-A");
+      git("commit", "-q", "-m", "start");
+      const base = git("rev-parse", "HEAD");
+      mkdirSync(path.join(cwd, "docs"));
+      git("mv", from, to);
+      git("commit", "-q", "-m", "move");
+      expect(
+        git("diff", "--name-only", base, "HEAD"),
+        "git follows the move, so it names only where the file went",
+      ).toBe(to);
+
+      for (const event of [
+        "pull_request",
+        "merge_group",
+        "workflow_dispatch",
+      ]) {
+        const lines = diffStep(
+          event,
+          [
+            'git() { case "$1" in fetch) ;; ls-remote) printf "%s\\trefs/heads/main\\n" "$BASE" ;; *) command git "$@" ;; esac; }',
+            'gh() { [ "$1" = api ] || return 9; echo "$BASE"; }',
+          ],
+          { cwd, env: { ...own, BASE: base } },
+        );
+        expect(lines, `${from} moved, ${event}`).toContain(`base=${base}`);
+        expect(lines, `${from} moved, ${event}`).not.toContain(
+          "docs_only=true",
+        );
+      }
+    }
+  }, 120_000);
+
+  it("Confirm Prettier leaves agency.json alone, since a settings change can skip lint", () => {
+    const ignored = (file: string) => {
+      const r = spawnSync(
+        process.execPath,
+        [at("node_modules/prettier/bin/prettier.cjs"), "--file-info", file],
+        { cwd: ROOT, encoding: "utf8", timeout: 30_000 },
+      );
+      expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+      return (JSON.parse(r.stdout) as { ignored: boolean }).ignored;
+    };
+    expect(ignored("agency.json"), "agency.json is ignored").toBe(true);
+    expect(ignored("package.json"), "package.json is still checked").toBe(
+      false,
+    );
+  }, 60_000);
+});
+
 describe("The pull request description check", () => {
   const FILE = "pr-description.yml";
 
@@ -2192,54 +2543,106 @@ describe("The pull request description check", () => {
   });
 });
 
+/**
+ * agency.json as the compared commit and as the change have it, each as the
+ * file's text, or null where that commit has no such file.
+ */
+type Settings = { base: string | null; head: string | null };
+const UNCHANGED: Settings = {
+  base: '{ "commands": { "test": "pnpm test" } }',
+  head: '{ "commands": { "test": "pnpm test" } }',
+};
+
+// Windows' own `python3` can be a shortcut to the store that runs nothing.
+const PYTHON_STAND_IN =
+  'python3 -c "" > /dev/null 2>&1 || python3() { py -3 "$@"; }';
+
+const slashes = (p: string) => p.replaceAll("\\", "/");
+
+/**
+ * The `changes` job's own shell step, run for real after `standIns`, the shell
+ * lines that answer for what it can't reach. Returns the outputs it wrote.
+ */
+function diffStep(
+  event: string,
+  standIns: string[],
+  { cwd, env }: { cwd?: string; env: Record<string, string> },
+) {
+  const job = workflow("ci.yml").jobs.get("changes") ?? "";
+  const step = job.slice(job.indexOf("id: diff"));
+  const lines = step.split("\n");
+  const start = lines.findIndex((line) => /^ {8}run: \|/.test(line));
+  expect(start, "the job lists the changed files").toBeGreaterThan(-1);
+  const body: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() && !line.startsWith(" ".repeat(10))) break;
+    body.push(line.slice(10));
+  }
+
+  const dir = tempDir();
+  const output = path.join(dir, "output");
+  writeFileSync(output, "");
+  const script = path.join(dir, "step.sh");
+  writeFileSync(script, [...standIns, PYTHON_STAND_IN, ...body].join("\n"));
+  const r = spawnSync(bashPath(), ["-e", slashes(script)], {
+    cwd,
+    encoding: "utf8",
+    timeout: 30_000,
+    env: {
+      ...process.env,
+      GITHUB_REPOSITORY: "owner/repository",
+      GITHUB_SHA: "change",
+      GITHUB_EVENT_NAME: event,
+      GITHUB_OUTPUT: slashes(output),
+      ...env,
+    },
+  });
+  expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+  return readFileSync(output, "utf8").split(/\r?\n/);
+}
+
+/** The `changes` job's own shell step, run on a made-up list of files. */
+function changes(
+  files: string[],
+  event = "pull_request",
+  settings = UNCHANGED,
+) {
+  const dir = tempDir();
+  for (const side of ["base", "head"] as const) {
+    const text = settings[side];
+    if (text !== null) writeFileSync(path.join(dir, side), text);
+  }
+  return diffStep(
+    event,
+    [
+      // Git answers with the made-up change, where main is and either side's
+      // agency.json, and fetches nothing. GitHub answers where a branch left
+      // main.
+      'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; ls-remote) [ "$3" = refs/heads/main ] || return 9; printf "main-now\\trefs/heads/main\\n" ;; show) case "$2" in "$COMPARED:agency.json") cat "$SETTINGS/base" 2> /dev/null || return 128 ;; HEAD:agency.json) cat "$SETTINGS/head" 2> /dev/null || return 128 ;; *) return 9 ;; esac ;; fetch) ;; *) return 9 ;; esac; }',
+      'gh() { [ "$1" = api ] || return 9; echo branch-point; }',
+    ],
+    {
+      env: {
+        FILES: files.join("\n"),
+        SETTINGS: slashes(dir),
+        COMPARED:
+          event === "pull_request"
+            ? "base"
+            : event === "merge_group"
+              ? "main-now"
+              : "branch-point",
+        // What GitHub says the queued change was merged onto.
+        QUEUE_BASE: "queued-ahead",
+      },
+    },
+  );
+}
+
 // The messages service is a package of its own in workers/messages/, deployed
 // to Cloudflare. The app never installs, checks or builds it.
 const SERVICE_DIR = "workers/messages";
 
 describe("The messages service's checks", () => {
-  /** The `changes` job's own shell step, run on a made-up list of files. */
-  function changes(files: string[], event = "pull_request") {
-    const job = workflow("ci.yml").jobs.get("changes") ?? "";
-    const step = job.slice(job.indexOf("id: diff"));
-    const lines = step.split("\n");
-    const start = lines.findIndex((line) => /^ {8}run: \|/.test(line));
-    expect(start, "the job lists the changed files").toBeGreaterThan(-1);
-    const body: string[] = [];
-    for (const line of lines.slice(start + 1)) {
-      if (line.trim() && !line.startsWith(" ".repeat(10))) break;
-      body.push(line.slice(10));
-    }
-
-    const dir = tempDir();
-    const slashes = (p: string) => p.replaceAll("\\", "/");
-    const output = path.join(dir, "output");
-    writeFileSync(output, "");
-    const script = path.join(dir, "step.sh");
-    writeFileSync(
-      script,
-      [
-        // Git answers with the made-up change and where main is, and fetches
-        // nothing.
-        'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; ls-remote) [ "$3" = refs/heads/main ] || return 9; printf "main-now\\trefs/heads/main\\n" ;; fetch) ;; *) return 9 ;; esac; }',
-        ...body,
-      ].join("\n"),
-    );
-    const r = spawnSync(bashPath(), ["-e", slashes(script)], {
-      encoding: "utf8",
-      timeout: 30_000,
-      env: {
-        ...process.env,
-        FILES: files.join("\n"),
-        GITHUB_EVENT_NAME: event,
-        GITHUB_OUTPUT: slashes(output),
-        // What GitHub says the queued change was merged onto.
-        QUEUE_BASE: "queued-ahead",
-      },
-    });
-    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
-    return readFileSync(output, "utf8").split(/\r?\n/);
-  }
-
   it("Confirm a queued change is compared with main, not with the queued change ahead of it", () => {
     expect(changes(["app/page.tsx"], "merge_group")).toContain("base=main-now");
     expect(workflow("ci.yml").jobs.get("changes")).not.toMatch(
@@ -2247,7 +2650,7 @@ describe("The messages service's checks", () => {
     );
   });
 
-  it("Confirm CI checks the messages service when it or what it shares with the app changes, and always in the merge queue", () => {
+  it("Confirm CI checks the messages service when it or what it shares with the app changes, and in the merge queue for every change to the app", () => {
     for (const file of [
       `${SERVICE_DIR}/src/index.ts`,
       `${SERVICE_DIR}/package.json`,
@@ -2259,13 +2662,16 @@ describe("The messages service's checks", () => {
     for (const files of [
       ["app/page.tsx", "server/db/seed.ts"],
       ["lib/dates.ts"],
-      ["README.md"],
     ]) {
       expect(changes(files), files.join()).not.toContain("messages=true");
       expect(changes(files, "merge_group"), files.join()).toContain(
         "messages=true",
       );
     }
+    for (const event of ["pull_request", "merge_group"])
+      expect(changes(["README.md"], event), event).not.toContain(
+        "messages=true",
+      );
   }, 120_000);
 
   it("Confirm the messages job runs the service's install, lint, typecheck, tests and browser check, only when the change calls for it", () => {

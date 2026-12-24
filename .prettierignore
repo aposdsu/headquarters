@@ -17,3 +17,6 @@ workers/messages/.wrangler/
 workers/messages/worker-configuration.d.ts
 # CI and issue templates are reviewed by the repo owner (CODEOWNERS).
 .github/
+# A change to settings nothing reads skips lint in CI, so nothing would catch its
+# layout until the next change failed on it.
+agency.json
