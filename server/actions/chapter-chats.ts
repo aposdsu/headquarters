@@ -138,6 +138,7 @@ const create = defineAction({
     await lockPeople(tx);
     const meanwhile = await madeBefore();
     if (meanwhile) return meanwhile;
+    await refuseSendingOff(tx, actor.memberId);
     await refuseSecondMain(tx, audience === "everyone");
     const joining = await whoWouldJoin(tx, audience);
     refuseTooMany(joining);

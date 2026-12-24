@@ -119,7 +119,6 @@ const start = defineAction({
   audit: () => null,
 });
 
-/** Refuses a group of more people than one can have. */
 /** Refuses a member whose sending is turned off. They can still read. */
 export async function refuseSendingOff(tx: Database, memberId: string) {
   const [off] = await tx
@@ -134,6 +133,7 @@ export async function refuseSendingOff(tx: Database, memberId: string) {
   }
 }
 
+/** Refuses a group of more people than one can have. */
 export function refuseFullGroup(size: number, limit: number) {
   if (size > limit) {
     throw refuse(
