@@ -27,6 +27,7 @@ import {
 import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { AddGuestsDialog } from "./[id]/add-guests-dialog";
 import { LinkMinutesDialog, type MinutesLinking } from "./[id]/minutes";
@@ -147,7 +148,16 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
         setWorking(false);
         return;
       }
-      toast.success("Cancelled. Everyone signed up is being told.");
+      // The event's page, where they are next, shows the message that went out.
+      const keptFirst = saidKeptFirst(result);
+      if (result.data.keptMessage) {
+        // Placeholder copy, not yet worded by the designer.
+        toast.error(
+          "Your first try did go through for this date, so its people were told your first message. The other dates have the new one.",
+        );
+      } else if (!keptFirst) {
+        toast.success("Cancelled. Everyone signed up is being told.");
+      }
       setMode(null);
       setMessage("");
       if (afterCancel) router.push(afterCancel);
