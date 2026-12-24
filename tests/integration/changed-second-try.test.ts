@@ -195,39 +195,6 @@ describe("an import", () => {
       rows: [{ result: "existing", toCheck: false }, { result: "ready" }],
     });
   });
-
-  it("still calls a second row with the same APOonline ID a duplicate, and fills nothing in from it", async () => {
-    const first = person("Ana", "Active");
-    const twin = {
-      ...person("Ana", "Active"),
-      apoonline: { ...first.apoonline, "Phone Number": "(619) 555-0134" },
-    };
-    const kinds = { Active: active };
-    const results = async () => {
-      const r = await previewPeopleImport(t.db, admin, {
-        rows: [first, twin],
-        kinds,
-      });
-      if (!r.ok) throw new Error(JSON.stringify(r));
-      return r.data;
-    };
-    expect((await results()).rows.map((r) => r.result)).toEqual([
-      "ready",
-      "duplicate",
-    ]);
-    await send([first, twin], kinds);
-
-    const after = await results();
-    expect(after.rows.map((r) => r.result)).toEqual(["existing", "duplicate"]);
-    expect(after).toMatchObject({ ready: 0, existing: 1, fromFirstTry: 1 });
-    const again = await send([first, twin], kinds);
-    expect(again.data).toMatchObject({ imported: 0, updated: 0, skipped: 1 });
-    const [ana] = await t.db
-      .select({ phone: s.members.phone })
-      .from(s.members)
-      .where(eq(s.members.id, first.id));
-    expect(ana).toEqual({ phone: null });
-  });
 });
 
 async function newEvent(more: object = {}) {

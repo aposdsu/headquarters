@@ -3126,6 +3126,51 @@ test.describe("Cancelling and deleting an event", () => {
     });
   }
 
+  test("Confirm an event someone else cancelled while the cancel dialog was open keeps their message and says yours wasn't sent", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 1 });
+    await openFromPage(page, ev.id, CANCEL);
+    const dialog = dialogNamed(page, "Cancel this event?");
+    await expect(dialog).toBeVisible();
+
+    const t = tag();
+    const theirs = `The field is flooded ${t}`;
+    const mine = `Rain moved us indoors ${t}`;
+    // Someone else who may cancel it, as an editor of every calendar.
+    const other = await officer(`Raman${t}`, "edit-all-calendars");
+    const done = await (
+      await lifecycle()
+    ).cancelEvent!(
+      getDb(),
+      { memberId: other.id },
+      { id: ev.id, message: theirs },
+    );
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+
+    await dialog.getByLabel("Message").fill(mine);
+    await click(
+      dialog.getByRole("button", { name: "Cancel event", exact: true }),
+    );
+    const said = `${other.name} had already cancelled this event, so your message wasn't sent.`;
+    const shown = page
+      .locator("[data-sonner-toast]")
+      .filter({ has: page.getByText(said, { exact: true }) });
+    await expect(shown).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Dismiss" })).toBeVisible();
+    await expect(
+      page.getByText("Cancelled. Everyone signed up is being told."),
+    ).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      MAIN(page).getByText(theirs).filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expect(MAIN(page).getByText(mine)).toHaveCount(0);
+    await shot(page, testInfo, "cancelled-by-someone-else");
+  });
+
   test("Confirm deleting a date of a series asks which events, and All events deletes every date while This event, the default, deletes only that one", async ({
     context,
     page,
