@@ -404,6 +404,28 @@ it("opens a chat of 500 in under 80 rows read, also after the object slept", asy
   expect(await rowsRead(() => openChat(tab, everyone))).toBeLessThan(80);
 }, 60_000);
 
+it("counts what's unread up to 100, and reads no more than that", async () => {
+  const chatId = await newChat([ana, ben]);
+  const writer = await connect(ben);
+  let first = "";
+  for (let i = 0; i < 250; i += 1) {
+    // Slowly enough for the limit on messages in a minute.
+    tick(3_000);
+    const { id } = await say(writer, chatId, `number ${i}`);
+    first ||= id;
+  }
+  const tab = await connect(ana);
+
+  expect((await list(tab)).chats[0].you.unread).toBe(100);
+  const opened = await openChat(tab, chatId);
+  expect(opened.chat.you.unread).toBe(100);
+  expect(opened.firstUnread).toBe(first);
+
+  // 100 of the 250, and 51 messages to show when it opens.
+  expect(await rowsRead(() => list(tab))).toBeLessThan(130);
+  expect(await rowsRead(() => openChat(tab, chatId))).toBeLessThan(190);
+}, 60_000);
+
 it("shows who's in a chat as it is now, whatever changed since someone last opened it", async () => {
   const chatId = await newChat([ana, ben]);
   const tab = await connect(ana);

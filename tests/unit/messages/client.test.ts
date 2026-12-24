@@ -348,6 +348,44 @@ it("waits longer each time it can't stay open", async () => {
   expect(t.sockets).toHaveLength(before + 1);
 });
 
+it("doesn't make someone wait for earlier trouble when they're back", async () => {
+  const t = setUp();
+  await t.open();
+  // Several short looks, each lost while they were away.
+  for (let i = 0; i < 6; i++) {
+    t.see(false);
+    t.last.shuts(1001);
+    await settle(MINUTE);
+    const before = t.sockets.length;
+    t.see(true);
+    await settle(2_001);
+    expect(t.sockets).toHaveLength(before + 1);
+  }
+
+  // Nor after a long wait with it on screen, whether they look away and back or
+  // the device is back online.
+  for (const back of [
+    () => (t.see(false), t.see(true)),
+    () => t.network(true),
+  ]) {
+    for (let i = 0; i < 5; i++) {
+      const before = t.sockets.length;
+      t.last.shuts(1001);
+      while (t.sockets.length === before) await settle(500);
+      await settle(1);
+    }
+    const before = t.sockets.length;
+    t.last.shuts(1001);
+    await settle(3_000);
+    expect(t.sockets).toHaveLength(before);
+    back();
+    await settle(1);
+    expect(t.sockets, "not all in the same second").toHaveLength(before);
+    await settle(2_000);
+    expect(t.sockets).toHaveLength(before + 1);
+  }
+});
+
 it("asks HQ for a token when the pass doesn't get in", async () => {
   const t = setUp();
   await t.open();
@@ -418,7 +456,7 @@ it("starts over when the tab is opened again or the device is back online", asyn
   t.network(false);
   t.world.service = "up";
   t.network(true);
-  await settle(1);
+  await settle(2_001);
   expect(connection.state).toEqual({ is: "open" });
 });
 
@@ -447,6 +485,9 @@ it("goes by the browser for being offline", async () => {
   expect(t.sockets).toHaveLength(1);
   t.network(true);
   await settle(1);
+  // Everyone in the room can be back online in the same second.
+  expect(t.sockets).toHaveLength(1);
+  await settle(2_000);
   expect(texts(t.last)).toEqual(["one"]);
   expect(t.last.key).toBe("pass-1");
 });
