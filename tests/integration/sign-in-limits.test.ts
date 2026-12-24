@@ -423,6 +423,40 @@ describe("Changing a password", () => {
   });
 });
 
+it("leaves a member's tries at their password as they were once the session asking has ended", async () => {
+  const [email] = await people(1);
+  const cookie = cookiesFrom(
+    await post("/sign-in/email", { email, password: PASSWORD }),
+  );
+  const change = async (currentPassword: string, newPassword: string) =>
+    (
+      await post(
+        "/change-password",
+        { currentPassword, newPassword },
+        ROOM,
+        cookie,
+      )
+    ).status;
+  const tries = async () =>
+    (await t.db.select().from(rateLimits))
+      .filter((r) => /^(own-password|password-change-today)\|/.test(r.key))
+      .map((r) => [r.key.split("|")[0], r.count])
+      .sort();
+  const changedOnce = [
+    ["own-password", 0],
+    ["password-change-today", 1],
+  ];
+  expect(await change(PASSWORD, "another-password")).toBe(200);
+  expect(await tries()).toEqual(changedOnce);
+
+  await t.db.delete(sessions);
+
+  for (let i = 0; i < 3; i++) {
+    expect(await change("guess", "a-third-password")).toBe(401);
+  }
+  expect(await tries()).toEqual(changedOnce);
+});
+
 describe("Asking for a reset link", () => {
   it("sends one account only so many a day, and says so", async () => {
     const [email] = await people(1);
