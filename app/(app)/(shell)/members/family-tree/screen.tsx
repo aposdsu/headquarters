@@ -534,8 +534,12 @@ function FillScreen({ children }: { children: (height: string) => ReactNode }) {
       const desktop = window.matchMedia(DESKTOP).matches;
       const tablet = window.matchMedia(TABLET_UP).matches;
       const main = el.closest("main");
+      // Under it on desktop, the room the Messages bar takes.
+      const bar = document.querySelector<HTMLElement>(
+        "[data-messages-bar-room]",
+      );
       const below = desktop
-        ? 16
+        ? 16 + (bar?.offsetHeight ?? 0)
         : tablet || !main
           ? 0
           : parseFloat(getComputedStyle(main).paddingBottom);

@@ -44,6 +44,11 @@ import { AnnouncementBanners } from "./announcement-banners";
 import { AnnouncementPopups } from "./announcement-popups";
 import { BellBadge, BellProvider, bellLabel, useBellCount } from "./bell";
 import {
+  MessagesBar,
+  MessagesBarProvider,
+  MessagesBarRoom,
+} from "./messages-bar";
+import {
   MessagesCountProvider,
   useMessagesCount,
   withCount,
@@ -85,44 +90,51 @@ export function AppShell({
   return (
     <ShellProvider shell={shell}>
       <BellProvider initial={shell.notifications?.count ?? 0}>
-        <MessagesCountProvider me={shell.messagesFor ?? null}>
-          <MaybeSearch on={!shell.systemAdmin}>
-            <TooltipProvider>
-              <ReportBugProvider>
-                {/* On :root, so menus and drawers portaled to the end of <body> get
+        <MessagesBarProvider setup={shell.messagesBar}>
+          <MessagesCountProvider
+            me={shell.messagesFor ?? null}
+            everywhere={shell.messagesBar !== undefined}
+          >
+            <MaybeSearch on={!shell.systemAdmin}>
+              <TooltipProvider>
+                <ReportBugProvider>
+                  {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
-                <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
-                <TabTitle />
-                <SkipLink />
-                <FocusTitleOnNavigate />
-                <SideColumnRoom />
-                <AppBar />
-                <Rail />
-                {collapsed ? (
-                  <Strip onExpand={toggle} />
-                ) : (
-                  <Sidebar onCollapse={toggle} />
-                )}
-                <main
-                  data-collapsed={collapsed || undefined}
-                  className={cn(
-                    "flex-1 px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] text-[0.9375rem] leading-5.5 min-[30rem]:pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
-                    collapsed
-                      ? "lg:pl-18"
-                      : "lg:pl-[calc(var(--sidebar-width)+1rem)]",
+                  <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+                  <TabTitle />
+                  <SkipLink />
+                  <FocusTitleOnNavigate />
+                  <SideColumnRoom />
+                  <AppBar />
+                  <Rail />
+                  {collapsed ? (
+                    <Strip onExpand={toggle} />
+                  ) : (
+                    <Sidebar onCollapse={toggle} />
                   )}
-                >
-                  <AnnouncementBanners />
-                  <GoogleWarningBanner />
-                  {children}
-                </main>
-                <AnnouncementPopups />
-                <TabBar />
-                <Toaster />
-              </ReportBugProvider>
-            </TooltipProvider>
-          </MaybeSearch>
-        </MessagesCountProvider>
+                  <main
+                    data-collapsed={collapsed || undefined}
+                    className={cn(
+                      "flex-1 px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] text-[0.9375rem] leading-5.5 min-[30rem]:pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                      collapsed
+                        ? "lg:pl-18"
+                        : "lg:pl-[calc(var(--sidebar-width)+1rem)]",
+                    )}
+                  >
+                    <AnnouncementBanners />
+                    <GoogleWarningBanner />
+                    {children}
+                    <MessagesBarRoom />
+                  </main>
+                  <MessagesBar />
+                  <AnnouncementPopups />
+                  <TabBar />
+                  <Toaster />
+                </ReportBugProvider>
+              </TooltipProvider>
+            </MaybeSearch>
+          </MessagesCountProvider>
+        </MessagesBarProvider>
       </BellProvider>
     </ShellProvider>
   );

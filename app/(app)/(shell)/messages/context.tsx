@@ -1,6 +1,11 @@
 "use client";
 
-import { createContext, use, useSyncExternalStore } from "react";
+import {
+  createContext,
+  use,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import type { MessageView } from "@/lib/messages/shapes";
 import { now } from "@/server/clock";
 import type { MessagesModel, State } from "./model";
@@ -30,6 +35,10 @@ export type Messages = {
   showSheet: (sheet: PartSheet) => void;
   /** Someone's name wherever they're met, "Former member" when nobody knows it. */
   nameOf: (memberId: string, chatId?: string) => string;
+  /** The small window's own buttons, at the end of each screen's top row. */
+  corner?: ReactNode;
+  /** Whether a chat may put the focus in itself: not while they're on the page behind the window. */
+  mayTakeFocus: () => boolean;
   /** Their session ended while the page was open. */
   signedOut: boolean;
   /** What a message without words says on one line. */

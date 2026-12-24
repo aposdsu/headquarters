@@ -119,7 +119,7 @@ export function Chat({
 
 /** Back, then the chat's photo, name and a line about it, which open its page. */
 function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
-  const { model, nav, people: everyone } = useMessages();
+  const { nav, corner, people: everyone } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const name = useRef<HTMLButtonElement>(null);
@@ -208,6 +208,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
           </button>
         </h2>
       )}
+      {corner}
     </div>
   );
 }

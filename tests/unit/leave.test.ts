@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { draftKey } from "@/lib/drafts";
 import { forgetMember } from "@/lib/leave";
 import { startBrowserPostHog } from "@/lib/posthog";
+import { createWindowState } from "@/lib/messages/window";
 import { FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY } from "@/lib/sign-in";
 
 const DRAFT = draftKey("group-email-draft", "member-1");
@@ -52,6 +53,14 @@ test("drops the drafts and the push subscription", async () => {
 test("drops the email kept for a page about passwords", async () => {
   for (const key of [FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY])
     sessionStorage.setItem(key, "pat@example.test");
+  pushOn(async () => true);
+  await forgetMember();
+  expect(sessionStorage.length).toBe(0);
+});
+
+test("drops where the small Messages window was", async () => {
+  createWindowState("member-1", () => sessionStorage).change({ open: true });
+  expect(sessionStorage.length).toBe(1);
   pushOn(async () => true);
   await forgetMember();
   expect(sessionStorage.length).toBe(0);
