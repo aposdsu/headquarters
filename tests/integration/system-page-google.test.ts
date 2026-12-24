@@ -77,14 +77,13 @@ afterEach(async () => {
 
 async function words() {
   const { prelude } = await prerender(createElement(SystemPage));
-  const html = await new Response(prelude).text();
-  return (
-    html
-      .replace(/<(script|style)[\s\S]*?<\/\1>/g, "")
-      .replace(/<[^>]+>/g, "")
-      // Whatever is left of a tag isn't a word either.
-      .replace(/[<>]/g, "")
-  );
+  let html = await new Response(prelude).text();
+  // Again until nothing changes, so no script or style is left inside another.
+  for (let before = ""; before !== html;) {
+    before = html;
+    html = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "");
+  }
+  return html.replace(/<[^>]+>/g, "").replace(/[<>]/g, "");
 }
 
 const hold = (account: "sending" | "calendar") =>
