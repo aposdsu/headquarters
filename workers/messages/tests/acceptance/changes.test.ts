@@ -12,6 +12,7 @@ import {
   inObject,
   person,
   putMember,
+  sendCommand,
   uuid,
   type Tab,
 } from "./service.ts";
@@ -503,6 +504,83 @@ describe("Deleting", () => {
     await done(a, deletion(chatId, message.id));
     await settled(after);
     toldDeleted(after, message);
+  });
+});
+
+describe("A message sent again", () => {
+  it("Confirm a message sent again after it was edited or deleted is answered as it is now, never with its old words", async () => {
+    startClock();
+    const [ana, ben] = four();
+    const chatId = await newChat([ana, ben]);
+    const phone = await connect(ana);
+    const laptop = await connect(ana);
+    const b = await connect(ben);
+
+    // The answer to this is taken to be lost, so the phone goes on showing
+    // these words and sends them again.
+    const sending = sendCommand(chatId, "zebrafinch as first sent");
+    const { messageId } = sending;
+    const first = await phone.ask(sending);
+    expect(first).toMatchObject({ type: "sent", messageId });
+    const { n, at } = first as Extract<typeof first, { type: "sent" }>;
+    const again = () => ({ ...sending, requestId: uuid() });
+    const heard = () => b.events.filter((e) => e.type !== "refused").length;
+
+    tick();
+    const editedAt = Date.now();
+    await done(laptop, editTo(chatId, messageId, "narwhal as edited"));
+    await settled(b);
+    const beforeFirstRepeat = heard();
+
+    tick();
+    const afterEdit = again();
+    const edited = await phone.ask(afterEdit);
+    expect(edited).toMatchObject({
+      type: "sent",
+      requestId: afterEdit.requestId,
+      chatId,
+      messageId,
+      n,
+      at,
+      message: {
+        id: messageId,
+        chatId,
+        n,
+        at,
+        from: ana.memberId,
+        text: "narwhal as edited",
+        editedAt,
+        gone: null,
+      },
+    });
+    expect(JSON.stringify(edited)).not.toContain("zebrafinch");
+    await settled(b);
+    expect(heard(), "Ben, after the first repeat").toBe(beforeFirstRepeat);
+
+    await done(laptop, deletion(chatId, messageId));
+    await settled(b);
+    const beforeSecondRepeat = heard();
+
+    tick();
+    const afterDeletion = again();
+    const deleted = await phone.ask(afterDeletion);
+    expect(deleted).toMatchObject({
+      type: "sent",
+      requestId: afterDeletion.requestId,
+      chatId,
+      messageId,
+      n,
+      at,
+      message: { id: messageId, n, at, text: "", gone: "deleted" },
+    });
+    for (const word of ["zebrafinch", "narwhal"]) {
+      expect(JSON.stringify(deleted), word).not.toContain(word);
+    }
+    await settled(b);
+    expect(heard(), "Ben, after the second repeat").toBe(beforeSecondRepeat);
+
+    const opened = await openChat(b, chatId);
+    expect(opened.items.map((item) => item.id)).toEqual([messageId]);
   });
 });
 
