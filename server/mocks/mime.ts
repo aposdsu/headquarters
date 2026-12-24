@@ -86,7 +86,8 @@ export function linksIn(html: string): { href: string; text: string }[] {
   return [...html.matchAll(/<a\s[^>]*?href="([^"]*)"[^>]*>([^]*?)<\/a>/gi)].map(
     ([, href, words]) => ({
       href: plain(href!),
-      text: plain(words!.replace(/<[^>]*>/g, "")).trim(),
+      // Shown as text only, never as HTML.
+      text: plain(words!.split(/<[^>]*>/).join("")).trim(),
     }),
   );
 }
