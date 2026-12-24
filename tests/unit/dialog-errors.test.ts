@@ -16,6 +16,7 @@ import {
 
 /** Nothing done in these can fail, so an error is never theirs. */
 const NO_ERRORS_OF_THEIR_OWN = [
+  "app/(app)/(shell)/messages/message-options.tsx", // a choice closes it first
   "components/member-picker.tsx", // the phone's sheet, where someone is chosen
   "components/ui/sheet.tsx", // the phone's menu and the tablet's More
 ];
