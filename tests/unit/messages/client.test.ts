@@ -614,7 +614,7 @@ it("gives nothing of theirs to whoever signed in since", async () => {
   expect(connection.send(write("private"))).toBe("waiting");
   await settle(HOUR);
   expect(t.sockets).toHaveLength(1);
-  expect(onGone).toHaveBeenCalledOnce();
+  expect(onGone).toHaveBeenCalledExactlyOnceWith("someone-else");
   expect(t.world.typed).toEqual(["drop"]);
 });
 
@@ -647,7 +647,7 @@ it.each([
 
     t.signOut();
     t.signOut();
-    expect(onGone).toHaveBeenCalledOnce();
+    expect(onGone).toHaveBeenCalledExactlyOnceWith("signed-out");
     Object.assign(t.world, { hq: "gives", service: "up" });
     connection.retry();
     t.see(false);
@@ -658,7 +658,7 @@ it.each([
     const again = vi.fn();
     t.join({ onGone: again });
     await settle(HOUR);
-    expect(again).toHaveBeenCalledOnce();
+    expect(again).toHaveBeenCalledExactlyOnceWith("signed-out");
     expect(t.world.asked).toBe(asked);
     expect(t.sockets).toHaveLength(length);
     expect(t.sockets.every((socket) => socket.readyState === 3)).toBe(true);
