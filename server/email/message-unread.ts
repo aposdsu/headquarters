@@ -27,7 +27,7 @@ import {
 import { whoWants } from "../notifications/preferences.ts";
 import { unsubscribeUrls } from "../notifications/unsubscribe.ts";
 import { emailLimit, isHolding } from "./limit.ts";
-import { escapeHtml, sendEmails, type Email } from "./send.ts";
+import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 import { sendingState } from "./state.ts";
 
 // The morning email about messages nobody has opened yet, for members who turned
@@ -166,7 +166,6 @@ export const createEmailJob =
       const names = await loadNamesOrFormer(db, [
         ...new Set(unread.flatMap((one) => one.from)),
       ]);
-      const app = appName(settings);
       const emails = unread.map(({ memberId, from }): Email => {
         const person = left.find((one) => one.id === memberId)!;
         return {
@@ -177,7 +176,7 @@ export const createEmailJob =
           },
           ...wordsOf(
             from.map((one) => names.get(one)?.name ?? "Someone"),
-            app,
+            appName(settings),
           ),
           unsubscribe: unsubscribeUrls(memberId, "message"),
         };
@@ -214,29 +213,28 @@ export const createEmailJob =
 /** Names in an email before it says how many more. */
 const NAMED = 10;
 
-// Placeholder copy for the body, not yet worded by the designer.
+/** Who wrote and never what, or in which chat. */
 function wordsOf(
   from: readonly string[],
   app: string,
 ): Pick<Email, "subject" | "text" | "html"> {
   const url = appUrl("/messages");
-  const read = `Read ${from.length === 1 ? "it" : "them"} in ${app}`;
-  const subject =
-    from.length === 1
-      ? `${from[0]} sent you a message`
-      : `You have messages from ${from.length} people`;
+  const one = from.length === 1;
+  const subject = one
+    ? `${from[0]} sent you a message`
+    : `You have messages from ${from.length} people`;
   const more = from.length - NAMED;
-  const lines =
-    from.length === 1
-      ? [`${from[0]} sent you a message.`]
-      : [
-          "These people sent you messages:",
-          ...from.slice(0, NAMED),
-          ...(more > 0 ? [`and ${more} more`] : []),
-        ];
+  const lines = one
+    ? [`${from[0]} wrote to you, and you haven't opened it yet.`]
+    : [
+        "These people wrote to you, and you haven't opened it yet:",
+        ...from.slice(0, NAMED),
+        ...(more > 0 ? [`and ${more} more`] : []),
+      ];
+  const open = `Open in ${app}`;
   return {
     subject,
-    text: `${lines.join("\n")}\n\n${read}: ${url}`,
-    html: `<p style="margin:0 0 12px">${lines.map(escapeHtml).join("<br>")}</p><p style="margin:0 0 12px"><a href="${escapeHtml(url)}" style="color:#0969DA;text-decoration:underline">${escapeHtml(read)}</a></p>`,
+    text: `${lines.join("\n")}\n\n${open}: ${url}`,
+    html: `<p style="margin:0 0 12px">${lines.map(escapeHtml).join("<br>")}</p><p style="margin:0 0 12px">${link(url, open)}</p>`,
   };
 }

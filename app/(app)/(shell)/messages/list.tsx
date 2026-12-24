@@ -254,7 +254,6 @@ function Rows({ search }: { search: string }) {
               {"You aren't in any groups."}
             </p>
           ) : list.only === "archived" ? (
-            // Placeholder copy, not yet worded by the designer.
             <p className="px-7 py-11 text-center text-fg-muted">
               Nothing archived.
             </p>

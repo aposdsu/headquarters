@@ -458,8 +458,14 @@ describe("The morning email", () => {
     const off = await w.person("Omar");
     const jordan = await w.person("Jordan", "Lee");
     const [ana, ben] = [await w.person("Ana"), await w.person("Ben")];
-    for (const who of [me, many]) await w.choose(who, "email", true);
+    const lots = await w.person("Pia");
+    const crowd = [];
+    for (let i = 10; i < 24; i += 1) {
+      crowd.push(await w.person("Sender", `Number${i}`));
+    }
+    for (const who of [me, many, lots]) await w.choose(who, "email", true);
     w.service.unread = [
+      unread(lots, crowd),
       unread(me, [jordan]),
       unread(many, [jordan, ana, ben]),
       unread(off, [jordan]),
@@ -470,18 +476,38 @@ describe("The morning email", () => {
 
     expect(w.service.asked.flat()).not.toContain(off.id);
     expect(w.mails.map((m) => m.to).sort()).toEqual(
-      [me.email, many.email].sort(),
+      [me.email, many.email, lots.email].sort(),
     );
     const mail = w.mails.find((m) => m.to === me.email)!;
     expect(mail.subject).toBe("Jordan Lee sent you a message");
+    expect(mail.text).toContain(
+      "Jordan Lee wrote to you, and you haven't opened it yet.",
+    );
+    // The app is called this until the chapter gives it a name.
+    expect(mail.text).toContain("Open in Chapter App");
     expect(mail.text).toContain(`${ORIGIN}/messages`);
     expect(mail.text.toLowerCase()).toContain("unsubscribe");
     const three = w.mails.find((m) => m.to === many.email)!;
     expect(three.subject).toBe("You have messages from 3 people");
-    for (const name of ["Jordan Lee", "Ana Stone", "Ben Stone"]) {
-      expect(three.text).toContain(name);
-    }
-    expect(w.service.emailed.get(me.id)).toBe(w.service.unread[0]!.upTo);
+    // A name on each line, in the order the service gave them.
+    const intro =
+      "These people wrote to you, and you haven't opened it yet:\\s+";
+    expect(three.text).toMatch(
+      new RegExp(`${intro}Jordan Lee\\s*\\nAna Stone\\s*\\nBen Stone`),
+    );
+    expect(three.text).toContain("Open in Chapter App");
+    expect(three.text).not.toMatch(/and \d+ more/);
+    // Ten names at most, then how many are left.
+    const long = w.mails.find((m) => m.to === lots.email)!;
+    const first = Array.from(
+      { length: 10 },
+      (_, i) => `Sender Number${i + 10}`,
+    );
+    expect(long.text).toMatch(
+      new RegExp(`${intro}${first.join("\\s*\\n")}\\s*\\nand 4 more`),
+    );
+    expect(long.text).not.toContain("Sender Number20");
+    expect(w.service.emailed.get(me.id)).toBe(w.service.unread[1]!.upTo);
   });
 
   it("Confirm a sweep that fails sends it the next day, once", async () => {

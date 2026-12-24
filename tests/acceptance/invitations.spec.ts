@@ -886,7 +886,7 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
   if (!isPhone(page)) {
     await expect(
       invitationRow(page, removed.name).getByRole("cell", {
-        name: "–",
+        name: "—",
         exact: true,
       }),
     ).toHaveCount(2);
@@ -948,7 +948,7 @@ test("Confirm an invitation whose email came back reads Not sent, says Gmail cou
     `Gmail couldn't deliver it on ${shortDate(due)}. It may go through now.`,
   );
   await expect(row).not.toContainText(`Not sent ${shortDate(due)}`);
-  await expect(row.getByRole("cell", { name: "–", exact: true })).toHaveCount(
+  await expect(row.getByRole("cell", { name: "—", exact: true })).toHaveCount(
     2,
   );
   await shot(page, testInfo, "invitation-came-back");
