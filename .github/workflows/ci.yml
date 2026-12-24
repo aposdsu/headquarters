@@ -172,19 +172,17 @@ jobs:
         env:
           LIVE: ${{ steps.live.outputs.commit }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/live-on-changed.ts changed "$LIVE"
-      # Without an answer, everything runs.
+      # Without an answer, or when it takes too long, everything runs.
       - name: See whether it only lands pull requests that passed
         id: landing
         if: github.event_name == 'pull_request'
-        continue-on-error: true
-        timeout-minutes: 4
         env:
           BASE: ${{ steps.diff.outputs.base }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          landing="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/landing-group.ts "$BASE")"
+          landing="$(timeout -k 10 200 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/landing-group.ts "$BASE")" || landing=false
           echo "landing=$landing" >> "$GITHUB_OUTPUT"
 
   # Only its name matters: a green run would otherwise look as if the tests had
