@@ -22,10 +22,14 @@ import {
   type StopReason,
 } from "../stopped.ts";
 import {
+  commandFor,
+  GOOGLE_ACCOUNTS,
+  type GoogleAccount,
+} from "./accounts.ts";
+import {
   markGoogleConnectionBroken,
   noteGoogleRefused,
   readRefreshToken,
-  type GoogleAccount,
 } from "./tokens.ts";
 import { googleUrl, refuseRealGoogle } from "./urls.ts";
 import { outsideFetch } from "../mocks/outside.ts";
@@ -172,8 +176,8 @@ export class GoogleBadResponse extends Error {
 }
 
 /**
- * The account isn't connected, or Google revoked its token. Its outbox rows
- * wait, without counting attempts, until an admin connects it again.
+ * The account isn't set up, or Google ended its access. Its outbox rows wait,
+ * without counting attempts, until it's given new access.
  */
 export class GoogleConnectionBroken extends Waiting {
   readonly account: GoogleAccount;
@@ -199,6 +203,13 @@ export class GoogleStopped extends GoogleConnectionBroken {
   }
 }
 
+/** For error tracking, which emails whoever looks after HQ: what to run. */
+const needsNewAccess = (account: GoogleAccount, why: string, cause: Error) =>
+  new Error(
+    `Google ${why} HQ's ${account} account. Run \`${commandFor(account)}\` on a computer with HQ's code, save what it gives as ${GOOGLE_ACCOUNTS[account].setting} in the hosting's settings, then redeploy. What was waiting then goes out.`,
+    { cause },
+  );
+
 /** Google takes no more changes to calendars for now, and doesn't say how long. */
 export class GoogleCalendarLimit extends GoogleRequestFailed {
   readonly onlyWaits = true;
@@ -210,10 +221,10 @@ export class GoogleCalendarLimit extends GoogleRequestFailed {
 }
 
 /**
- * Google refused a call because the account was connected without a permission
- * it needs. Trying again won't change that, so its outbox rows wait, without
- * counting attempts, and the Google connection page asks an admin to connect
- * the account again. The account's other work goes on.
+ * Google refused a call because the account's access lacks a permission it
+ * needs. Trying again won't change that, so its outbox rows wait, without
+ * counting attempts, and the System page says how to give it new access. The
+ * account's other work goes on.
  */
 export class GoogleNeedsPermission extends Waiting {
   readonly account: GoogleAccount;
@@ -265,7 +276,7 @@ export async function googleAnswer(
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
-  // A broken account makes no call at all until it's reconnected.
+  // An account whose access ended makes no call at all until it has new access.
   const connection = await readRefreshToken(db, account, env);
   if (!connection) throw new GoogleConnectionBroken(account);
 
@@ -408,7 +419,10 @@ async function ask(
   if (isRevoked(tokenResponse)) {
     await markGoogleConnectionBroken(db, account, connection.stored);
     const error = new GoogleConnectionBroken(account);
-    errors.captureException(error, { properties: { account } });
+    errors.captureException(
+      needsNewAccess(account, "ended its access to", error),
+      { properties: { account } },
+    );
     throw error;
   }
   const client = clientRefused(tokenResponse);
@@ -479,7 +493,10 @@ async function ask(
     const error = new GoogleNeedsPermission(account);
     // Reported once, however much work needs it.
     if (await noteGoogleRefused(db, account, connection.stored)) {
-      errors.captureException(error, { properties: { account } });
+      errors.captureException(
+        needsNewAccess(account, "refused a permission to", error),
+        { properties: { account } },
+      );
     }
     // The account can still read its mailbox, but no email goes out.
     if (account === "sending" && change) {
