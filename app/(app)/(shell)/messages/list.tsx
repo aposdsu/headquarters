@@ -461,7 +461,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`Options for ${chatName(chat)}`}
-            className="absolute top-1/2 right-3 hidden size-8 -translate-y-1/2 items-center justify-center rounded-md border border-border-default bg-canvas group-focus-within:flex group-hover:flex data-[state=open]:flex pointer-coarse:hidden"
+            className="absolute top-1/2 right-3 flex size-8 -translate-y-1/2 items-center justify-center rounded-md border border-border-default bg-canvas opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden"
           >
             <Ellipsis aria-hidden className="size-4" />
           </DropdownMenuTrigger>
