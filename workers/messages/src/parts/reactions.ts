@@ -69,18 +69,20 @@ export default {
       messages.filter((one) => !one.gone).map((one) => [one.id, one]),
     );
     if (shown.size === 0) return;
-    // As one value, because a query takes 100 at most.
+    // Each as its own value: as one, SQLite reads a row more for each. A query
+    // takes 100 at most, and no page has as many messages.
+    const ids = [...shown.keys()];
     const rows = sql.exec<{
       message_id: string;
       member_id: string;
       emoji: string;
     }>(
       `SELECT message_id, member_id, emoji FROM reactions
-       WHERE chat_id = ? AND message_id IN (SELECT value FROM json_each(?))
+       WHERE chat_id = ? AND message_id IN (${ids.map(() => "?").join()})
          AND at < ?
        ORDER BY at`,
       chatId,
-      JSON.stringify([...shown.keys()]),
+      ...ids,
       outSince ?? Number.MAX_SAFE_INTEGER,
     );
     for (const { message_id, member_id, emoji } of rows) {

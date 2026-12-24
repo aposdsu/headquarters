@@ -328,8 +328,8 @@ it("reads a few rows for each person online when a message changes, however much
   tick(LONG);
   const writer = await connect(ana);
   const { id } = await say(writer, chatId, "the newest");
-  const tabs = [];
-  for (const one of many) tabs.push(await connect(one));
+  await read(writer, chatId, id);
+  const tabs = await Promise.all(many.map((one) => connect(one)));
   const each = async (command: Parameters<typeof done>[1]) => {
     const before = changesOf(tabs[0], id).length;
     const rows = await rowsRead(() => done(writer, command));
@@ -341,7 +341,7 @@ it("reads a few rows for each person online when a message changes, however much
   expect(await each(reactWith(chatId, id, "👍"))).toBeLessThan(20);
   expect(await each(editTo(chatId, id, "the newest, fixed"))).toBeLessThan(20);
   // This one counts what's new to them, as far as a screen says.
-  expect(await each(deletion(chatId, id))).toBeLessThan(400);
+  expect(await each(deletion(chatId, id))).toBeLessThan(150);
   const told = tabs[0].events.findLast((event) => event.type === "changed");
   expect(told?.chat?.you.unread).toBe(100);
 }, 60_000);
