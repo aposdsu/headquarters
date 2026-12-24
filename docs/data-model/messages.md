@@ -94,6 +94,8 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | `files` | A photo, file or link, for messages and the Media page | chat, message and position |
 | `due` | Something for the alarm, and how often it was tried | time, kind and what |
 | `erased_members` | An account erased: its id and when, kept 60 days so neither a restore nor a late state from HQ brings anything back. The service keeps no row in `members` or `seats` for a deleted account | member |
+| `erased_chats` | A chat HQ deleted: its id and when, kept 60 days so a restore can't bring it back | chat |
+| `restores` | A chat that's closed for a restore: which run, the highest message number in its copy, and which state from HQ opens it. The row goes when the chat opens. Its own table, because the chat's own row can be what was lost | chat |
 | `settings` | What HQ sends for the whole service: its address, the app's name, the space for files, where to send measurements | one row |
 | `steps` | A table change that has run, by its part and name | name |
 

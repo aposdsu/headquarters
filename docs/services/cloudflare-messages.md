@@ -14,6 +14,7 @@ What the messages service depends on from Cloudflare, on the free plan. **Messag
 - **Connections do end:** when a phone loses signal, and when new code goes out [W5, W6]. Cloudflare's advice is to connect again after a growing, random wait [W5].
 - **One alarm at a time.** It runs at least once, so it can run twice. If it fails it's tried up to 6 more times, from 2 seconds on, and then not again [W7]. So the service catches its own errors and sets the next alarm itself.
 - **It can go back to any moment of the last 30 days,** all of it together [W8].
+- **A copy of the database at a time in the last 30 days** can be downloaded, without waking the object or changing it [W18]. The newest writes can be missing. It's a ZIP with `main.sqlite` and its log, and `INCOMPLETE.txt` when it isn't whole. Two at once and 10 a minute for the account. **HQ:** `scripts/messages/restore-chat.ts` uses it to restore one chat.
 - **Its classes are listed in `exports`,** and Cloudflare makes, renames or deletes them to match on each deploy [W11].
 
 ## Limits, and what happens at each
@@ -65,7 +66,7 @@ The sender's tab sends the same message again with the same ID, and gets the fir
 - Whether the free plan's cut-off also counts 20 messages as one, or only the bill does. Cloudflare says the rule is for billing. *Find out:* the load test.
 - The exact error at a daily limit. *Find out:* the same test.
 - Whether Cloudflare counts a secret as changed when a deploy sends the same value again. If so, going back only prints a question it answers itself. *Find out:* the first go-back, on the previews' copy.
-- Whether exporting an object's data works on the free plan. *Find out:* try it on the preview copy.
+- Whether exporting an object's data works on the free plan. Cloudflare's page names no plan. *Find out:* "The first try" in `docs/runbooks/restore-a-chat.md`.
 
 ## Sources
 
@@ -90,3 +91,4 @@ Read on 2026-12-23.
 | W15 | [Workers changelog, 2024-06-20](https://developers.cloudflare.com/workers/platform/changelog/) |
 | W16 | [Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) |
 | W17 | [A deploy refused with error 10085](https://www.answeroverflow.com/m/1284416008806727755), a forum post |
+| W18 | [Export a database](https://developers.cloudflare.com/durable-objects/observability/export-database/) |

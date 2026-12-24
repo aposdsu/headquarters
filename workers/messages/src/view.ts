@@ -7,6 +7,7 @@ import type {
   PersonView,
 } from "../../../lib/messages/contract.ts";
 import type { Chapter } from "./part.ts";
+import { isClosed } from "./restoring.ts";
 import {
   FOR_GOOD,
   isMuted,
@@ -321,6 +322,8 @@ export function chatFor(
 ): ChatView {
   const { sql } = chapter;
   const { chatId, memberId, seat, arranged, where, values } = place;
+  // While it's being restored, it's on the list with nothing of what was said.
+  const closed = isClosed(sql, chatId);
   const { kind, look } = lookOf(sql, chatId)!;
   const { may_send } = sql
     .exec<{ may_send: number }>(
@@ -355,7 +358,7 @@ export function chatFor(
       lets: [...seat.lets],
       leftHow: place.leftHow,
       maySend: may_send === 1,
-      unread: unread.count,
+      unread: closed ? 0 : unread.count,
       markedUnread: arranged.markedUnread,
       mentionedBy: null,
       mutedUntil: !isMuted(arranged)
@@ -369,7 +372,7 @@ export function chatFor(
       ...(arranged.clearedN !== null &&
         last[0]?.kind !== "message" && { deleted: true }),
     },
-    last: itemsFor(chapter, place, last)[0] ?? null,
+    last: closed ? null : (itemsFor(chapter, place, last)[0] ?? null),
     movedAt: last[0]?.sent_at ?? place.since,
     pinned: null,
   };
