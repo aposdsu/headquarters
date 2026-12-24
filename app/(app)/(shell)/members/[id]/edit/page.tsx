@@ -4,12 +4,14 @@ import { z } from "zod";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { loadPnmClassChoice } from "@/server/members/pnm-class";
 import { loadProfile } from "@/server/members/roster";
 import { audienceNames, canEdit } from "@/server/profile-fields";
 import { isOn } from "@/server/features/check";
 import { notFoundOrKept } from "@/server/kept-page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
+import { listTerms } from "@/server/terms";
 import { signInEmail } from "../../show-profile";
 import { NoPermission } from "../../../settings/frame";
 import { EditProfileForm, type Choice } from "./edit-form";
@@ -42,6 +44,9 @@ export default async function EditProfilePage({
     profile.fields.map((f) => ({ ...f, shownTo: f.visibility })),
   );
   const isSelf = viewer.memberId === profile.id;
+  const [pnmClass, terms] = viewer.managesRoster
+    ? await Promise.all([loadPnmClassChoice(db, profile.id), listTerms(db)])
+    : [null, []];
   const signIn = await signInEmail(profile.id, viewer.managesRoster);
   // Officers who may force a password reset change someone else's sign-in
   // email from here too, unless they can change permissions.
@@ -69,6 +74,12 @@ export default async function EditProfilePage({
           isSelf={isSelf}
           signsIn={signIn !== null}
           changer={changer}
+          pnmClass={
+            pnmClass && {
+              ...pnmClass,
+              terms: terms.map((t) => ({ id: t.id, name: t.name })),
+            }
+          }
           names={{
             firstName: profile.fullFirstName,
             middleName: profile.middleName ?? "",

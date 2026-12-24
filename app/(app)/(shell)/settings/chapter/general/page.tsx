@@ -44,6 +44,7 @@ export default async function GeneralPage() {
           color: settings.color,
           workspaceDomain: domain ?? "",
           progressSoFar: settings.progressSoFar,
+          showEndedPositions: settings.showEndedPositions,
         }}
         sendingEmail={settings.sendingEmail}
         requirements={requirements}

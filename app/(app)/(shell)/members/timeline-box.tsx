@@ -15,6 +15,7 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
+import { heldDates } from "@/lib/held-dates";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import type {
@@ -185,7 +186,10 @@ function Entry({
         )}
       >
         {entry.kind === "account-type" && `From ${day(entry.date)}`}
-        {entry.kind === "position" && entry.group}
+        {entry.kind === "position" &&
+          [entry.group, entry.held && heldDates(entry.held)]
+            .filter(Boolean)
+            .join(" · ")}
         {entry.kind === "joined" &&
           [day(entry.date), entry.pnmClass && `${entry.pnmClass} PNM class`]
             .filter(Boolean)

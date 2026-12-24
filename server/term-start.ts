@@ -1007,6 +1007,8 @@ async function carryHolders(
         positionId,
         memberId,
         termId: term.id,
+        // However late HQ gets to it, they carried on from the first day.
+        heldFrom: term.startsOn,
       })),
     );
   }

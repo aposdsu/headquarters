@@ -9,6 +9,7 @@ import {
   createPosition,
   deleteGroup,
   deletePosition,
+  removeEndedHolding,
   removeHolder,
   removePositionAccount,
   removePositionOverride,
@@ -53,6 +54,8 @@ export const addPositionHolders = async (
 ) => run(addHolders, input, askAbout(checked));
 export const removePositionHolder = async (input: unknown) =>
   run(removeHolder, input);
+export const removeEndedPositionHolding = async (input: unknown) =>
+  run(removeEndedHolding, input);
 export const saveAccount = async (input: unknown) =>
   run(setPositionAccount, input);
 export const removeAccount = async (input: unknown) =>

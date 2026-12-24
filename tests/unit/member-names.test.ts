@@ -156,6 +156,7 @@ const AS_IT_HAPPENS = [
   "server/actions/officer-table.ts › named",
   "server/actions/onboarding.ts › acceptInvitation",
   "server/actions/onboarding.ts › advance",
+  "server/actions/pnm-class.ts › correctPnmClass",
   "server/actions/requirements.ts › adjusted",
   "server/actions/roles.ts › holderName",
   "server/actions/shared-files.ts › putInList",

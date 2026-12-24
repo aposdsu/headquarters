@@ -14,6 +14,7 @@ import {
 import { MemberAvatar } from "@/components/ui/avatar";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
+import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -21,6 +22,7 @@ import { cn, within15s } from "@/lib/utils";
 import {
   addPositionHolders,
   removeAccount,
+  removeEndedPositionHolding,
   removePosition,
   removePositionHolder,
   renameOnePosition,
@@ -33,6 +35,8 @@ import { Affected, Box, MutedRow, plural, sideButton } from "../../../parts";
 // position's own Google account, Rename and Delete position.
 
 type Holder = { id: string; name: string; initials: string; also?: string };
+/** Someone taken off it while the term ran: "Oct 2 to Nov 14, 2026". */
+type Ended = Holder & { dates: string; until: string };
 
 export function Holders({
   positionId,
@@ -40,9 +44,11 @@ export function Holders({
   term,
   aside,
   holders,
+  ended = [],
   members,
   note,
   nobody,
+  keepsDates = false,
   removed,
   editable = true,
 }: {
@@ -52,18 +58,23 @@ export function Holders({
   /** "Jan 20 to May 22" or "From Aug 24". */
   aside: string;
   holders: Holder[];
+  ended?: Ended[];
   /** Who can be added: everyone with an HQ account. */
   members: PickableMember[];
   /** One muted line above the rows, such as when next term's holders start. */
   note?: string;
   /** In place of "No one holds this position", such as who has it next. */
   nobody?: string;
+  /** The term is running, so HQ keeps when someone taken off it held it. */
+  keepsDates?: boolean;
   /** What someone taken off it loses, for the confirmation. */
   removed: string;
   /** False for someone who can see the position but not change it. */
   editable?: boolean;
 }) {
   const [removing, setRemoving] = useState<Holder | null>(null);
+  const [mistake, setMistake] = useState(false);
+  const [forgetting, setForgetting] = useState<Ended | null>(null);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -81,12 +92,44 @@ export function Holders({
     const failed = "Couldn't remove them. Try again.";
     try {
       const result = await within15s(
-        removePositionHolder({ positionId, termId: term.id, memberId: h.id }),
+        removePositionHolder({
+          positionId,
+          termId: term.id,
+          memberId: h.id,
+          addedByMistake: mistake,
+        }),
       );
       if (result.ok) {
         // Placeholder copy, not yet worded by the designer.
         toast.success("Removed.");
         setRemoving(null);
+      } else if (refusalOf(result)) setRefused(refusalOf(result));
+      else toast.error(failed);
+    } catch {
+      toast.error(failed);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function forget(h: Ended) {
+    setSaving(true);
+    setRefused(null);
+    // Placeholder copy, not yet worded by the designer.
+    const failed = "Couldn't remove it. Try again.";
+    try {
+      const result = await within15s(
+        removeEndedPositionHolding({
+          positionId,
+          termId: term.id,
+          memberId: h.id,
+          until: h.until,
+        }),
+      );
+      if (result.ok) {
+        // Placeholder copy, not yet worded by the designer.
+        toast.success("Removed.");
+        setForgetting(null);
       } else if (refusalOf(result)) setRefused(refusalOf(result));
       else toast.error(failed);
     } catch {
@@ -167,7 +210,41 @@ export function Holders({
                 aria-label={`Remove ${h.name}`}
                 onClick={() => {
                   setRefused(null);
+                  setMistake(false);
                   setRemoving(h);
+                }}
+                className="-mr-2"
+              >
+                <X aria-hidden className="text-fg-muted" />
+              </Button>
+            )}
+          </li>
+        ))}
+        {ended.map((h, i) => (
+          // The same person can have been on it twice.
+          <li
+            key={`${h.id} ${i}`}
+            className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-4 py-2"
+          >
+            <MemberAvatar initials={h.initials} size={32} />
+            <span className="min-w-20 flex-1 text-fg-muted">
+              <span className={cn(TYPE.itemTitle, "block truncate")}>
+                {h.name}
+              </span>
+              {/* Placeholder copy, not yet worded by the designer. */}
+              <span className={cn("block", TYPE.small)}>
+                {held.has(h.id) ? "Held it" : "No longer holds it"} · {h.dates}
+              </span>
+            </span>
+            {editable && (
+              <Button
+                variant="invisible"
+                size="icon"
+                // Placeholder copy, not yet worded by the designer.
+                aria-label={`Remove the record of ${h.name}`}
+                onClick={() => {
+                  setRefused(null);
+                  setForgetting(h);
                 }}
                 className="-mr-2"
               >
@@ -210,6 +287,46 @@ export function Holders({
                   variant="danger"
                   busy={saving}
                   onClick={() => void remove(removing)}
+                >
+                  {saving ? "Removing…" : "Remove"}
+                </Button>
+              </>
+            }
+          >
+            {keepsDates && (
+              // Placeholder copy, not yet worded by the designer.
+              <CheckboxRow
+                checked={mistake}
+                onCheckedChange={setMistake}
+                disabled={saving}
+                detail="HQ keeps no record that they held it."
+              >
+                They were added by mistake
+              </CheckboxRow>
+            )}
+            {refused && <RefusalFlash className="mt-3">{refused}</RefusalFlash>}
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={forgetting !== null}
+        onOpenChange={(open) => !open && !saving && setForgetting(null)}
+      >
+        {forgetting && (
+          <DialogContent
+            // Placeholder copy, not yet worded by the designer.
+            title={`Remove the record of ${forgetting.name}?`}
+            description={`HQ will no longer show that they held ${positionName} (${forgetting.dates}). Do this if they were added by mistake.`}
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={saving}>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="danger"
+                  busy={saving}
+                  onClick={() => void forget(forgetting)}
                 >
                   {saving ? "Removing…" : "Remove"}
                 </Button>
