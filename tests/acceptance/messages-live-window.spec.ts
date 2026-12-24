@@ -336,21 +336,16 @@ test("Confirm a page's dialog covers the open window", async ({
 }, testInfo) => {
   const alice = await liveMember();
   const { page } = await browserFor(browser, testInfo, alice);
-  await page.goto("/settings/account");
+  await page.goto("/");
   await click(bar(page));
   await expect(listHeading(page)).toBeVisible();
   const close = await boundsOf(button(smallWindow(page), "Close"));
 
-  // Opening it asks for the password first, so nothing goes to Google.
-  await click(
-    button(
-      page
-        .getByRole("main")
-        .getByRole("region", { name: "Sign in with Google" }),
-      "Continue with Google",
-    ),
-  );
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // Every member can customize their Home, and opening it saves nothing.
+  await click(button(page.getByRole("main"), "Customize"));
+  await expect(
+    page.getByRole("dialog", { name: "Customize home" }),
+  ).toBeVisible();
   await expect
     .poll(() =>
       smallWindow(page, { includeHidden: true }).evaluate(
