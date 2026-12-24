@@ -1,5 +1,6 @@
 import { getChapterSettings } from "../../chapter-settings.ts";
 import { chapterToday } from "../../chapter-time.ts";
+import { orAtTheReset } from "../../messages/pause.ts";
 import {
   MESSAGES_CHAT_DELETED,
   MESSAGES_CHECK,
@@ -12,9 +13,9 @@ import { deliverSoon, queuedWorkIn } from "../outbox.ts";
 export default {
   handlers: {
     // Compares every chat with the messages service and puts right what differs.
-    [MESSAGES_CHECK]: checkJob,
+    [MESSAGES_CHECK]: orAtTheReset(checkJob),
     // Erases a chat HQ deleted.
-    [MESSAGES_CHAT_DELETED]: eraseChatJob,
+    [MESSAGES_CHAT_DELETED]: orAtTheReset(eraseChatJob),
   },
   daily: [
     {

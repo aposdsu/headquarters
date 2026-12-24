@@ -329,7 +329,7 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 
 Counts are kept in memory and on the connection, and saved at most every 25, so counting doesn't cost a row for each message. A crash can let someone have up to 25 more. These stop mistakes and ordinary abuse. They don't stop a deliberate flood by several people; the answer to that is turning off sending, or the switch.
 
-Cloudflare's pages don't say what it answers past a daily limit. Two public reports have "Exceeded allowed duration in Durable Objects free tier." (seen 2026-12-23), so the service takes any error of that shape for a daily limit, in one place, until the limits run on Cloudflare has shown the real one. Its pages do say that past the limit for rows an object can't start at all, so the Worker in front tells tabs about the pause when the object can't.
+Cloudflare's pages don't say what it answers past a daily limit. Two public reports have "Exceeded allowed duration in Durable Objects free tier." (seen 2026-12-23), so the service takes an error of that shape about duration, requests or rows for a daily limit, in one place, until the limits run on Cloudflare has shown the real one. Full storage isn't one: it doesn't start again each day. Whatever looks like a limit is logged in Cloudflare's own words, so the real wording can be learned. Its pages do say that past the limit for rows an object can't start at all, so the Worker in front tells tabs about the pause when the object can't.
 
 ### Staying inside the free plan
 
@@ -372,7 +372,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 |---|---|---|
 | The object restarts or gets new code | "Reconnecting…", if it takes more than 3 seconds | Every tab reconnects with its pass and catches up. What's due is in a table |
 | The Worker or Cloudflare is down | "Couldn't reconnect." with Try again. What was typed stays | HQ is unaffected. Its calls wait in the outbox |
-| A daily limit is reached | "Messages are paused until 5:00 PM." | Tabs wait for the reset and ask HQ for nothing. It comes back by itself. HQ's own calls wait too, without counting as failed |
+| A daily limit is reached | "Messages are paused until 5:00 PM." | Tabs wait for the reset and ask HQ for nothing. It comes back by itself. HQ's own calls wait too, without counting as failed, and go out when the limit starts again |
 | The object is overloaded | Slow, then "Not sent." with Try again | Same id, so nothing doubles |
 | HQ or its database is down | Chats go on for anyone connected or with a pass. New chats, event cards and reports fail with their own messages | |
 | R2 is down | "Couldn't load this photo", "1 photo didn't upload." | Text goes on |

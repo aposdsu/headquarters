@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import {
   CLOSED,
   CONNECT_PATH,
@@ -6,7 +5,6 @@ import {
   offeredToken,
   PROTOCOL,
   readBody,
-  type status,
   STATUS_PATH,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
@@ -20,11 +18,10 @@ import {
 import { isDailyLimit, nextReset } from "./daily-limit.ts";
 import { logFailure } from "./log.ts";
 import { PAUSED_HEADER, WHO_HEADER } from "./object.ts";
+import { learned, pausedStatus, statusNow } from "./status.ts";
 
 export { ChapterMessages } from "./object.ts";
 export { LinkReader } from "./link-reader.ts";
-
-type Status = z.infer<typeof status>;
 
 /** The next secret is there only while the secret is being changed. */
 type Settings = Env & { MESSAGES_SECRET_NEXT?: string };
@@ -51,6 +48,7 @@ const accepted = (webSocket: WebSocket) =>
  * messages are paused, and closes.
  */
 function sayPaused(until: number): Response {
+  learned(pausedStatus(until));
   const { 0: browser, 1: service } = new WebSocketPair();
   service.accept();
   service.send(
@@ -70,27 +68,12 @@ async function orPaused<T>(
   try {
     return await ask();
   } catch (error) {
-    if (!isDailyLimit(error)) throw error;
+    if (!isDailyLimit(error)) {
+      learned({ ok: false, pausedUntil: null });
+      throw error;
+    }
     logFailure("reach the chapter", error);
     return { pausedUntil: nextReset(Date.now()) };
-  }
-}
-
-const pausedStatus = (pausedUntil: number | null): Status => ({
-  ok: pausedUntil === null,
-  pausedUntil,
-});
-
-/** Whether the service is up, and until when it's paused. */
-async function statusOf(env: Settings): Promise<Status> {
-  try {
-    const { pausedUntil } = await orPaused(async () => ({
-      pausedUntil: await chapter(env).status(),
-    }));
-    return pausedStatus(pausedUntil);
-  } catch (error) {
-    logFailure("ask for the status", error);
-    return { ok: false, pausedUntil: null };
   }
 }
 
@@ -119,6 +102,7 @@ async function connect(request: Request, env: Settings): Promise<Response> {
   if ("pausedUntil" in opened) return sayPaused(opened.pausedUntil);
   const until = opened.headers.get(PAUSED_HEADER);
   if (until !== null) return sayPaused(Number(until));
+  if (opened.webSocket) learned(pausedStatus(null));
   return opened.webSocket ? accepted(opened.webSocket) : refuse(opened.status);
 }
 
@@ -152,8 +136,12 @@ async function answerCall(
   if (done === "unknown") return refuse(404);
   if (done === "failed") return refuse(503);
   // HQ then waits, in place of trying until it gives up for the day.
-  if ("pausedUntil" in done)
-    return Response.json(pausedStatus(done.pausedUntil), { status: 503 });
+  if ("pausedUntil" in done) {
+    const paused = pausedStatus(done.pausedUntil);
+    learned(paused);
+    return Response.json(paused, { status: 503 });
+  }
+  learned(pausedStatus(null));
   return Response.json(done.answer);
 }
 
@@ -163,7 +151,12 @@ export default {
     try {
       if (request.method === "GET" && url.pathname === STATUS_PATH) {
         return Response.json(
-          await statusOf(env),
+          await statusNow(async () => {
+            const { pausedUntil } = await orPaused(async () => ({
+              pausedUntil: await chapter(env).status(),
+            }));
+            return pausedUntil;
+          }),
           // Anyone may ask, and a tab asks from HQ's address.
           { headers: { "Access-Control-Allow-Origin": "*" } },
         );

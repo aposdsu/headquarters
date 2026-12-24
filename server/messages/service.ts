@@ -46,7 +46,11 @@ export class ServiceUnavailable extends Error {}
  * The service has reached its limit for the day. Work for it waits until then
  * without counting as failed, or it would be left until the next morning.
  */
-export class MessagesPaused extends Waiting {}
+export class MessagesPaused extends Waiting {
+  constructor(readonly until: Date) {
+    super(`The messages service is paused until ${until.toISOString()}.`);
+  }
+}
 
 /** Until when a refused call says messages are paused, or null. */
 async function pausedUntil(response: Response): Promise<number | null> {
@@ -95,11 +99,7 @@ export async function callMessages<N extends CallName>(
   });
   if (!response.ok) {
     const until = await pausedUntil(response);
-    if (until !== null) {
-      throw new MessagesPaused(
-        `The messages service is paused until ${new Date(until).toISOString()}.`,
-      );
-    }
+    if (until !== null) throw new MessagesPaused(new Date(until));
     throw new ServiceUnavailable(
       `The messages service answered "${name}" with ${response.status}.`,
     );
