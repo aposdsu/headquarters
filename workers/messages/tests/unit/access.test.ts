@@ -144,7 +144,7 @@ const rows = (query: string) =>
 /** What's noted for later, besides the daily erasing of old messages. */
 const due = () =>
   rows(
-    "SELECT at, kind FROM due WHERE kind NOT IN ('old-messages', 'count-files')",
+    "SELECT at, kind FROM due WHERE kind NOT IN ('old-messages', 'count-files', 'old-link-pictures')",
   );
 const attached = () =>
   runInDurableObject(object(), (_, ctx) =>
