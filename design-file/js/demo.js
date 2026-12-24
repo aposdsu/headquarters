@@ -719,7 +719,8 @@ window.DEMO = (function () {
       case 'calauto': S.gcAuto = !S.gcAuto; if (S.gcAuto) S.gcState = 'catchup'; toast('Saved.'); break;
       case 'caladd6': S.gcState = 'adding'; render(true); setTimeout(function () { S.gcState = 'connected'; toast('Added 6 events.'); render(true); }, 800); return;
       case 'caldisconnect': S.overlay = 'disconnect'; break;
-      case 'set-gconnect': S.set.google = 'connecting'; S.set.flash = null; render(true); setTimeout(function () { S.set.google = 'connected'; toast('Connected.'); render(true); }, 700); return;
+      case 'set-gconnect': S.overlay = 'gconn'; break;
+      case 'set-gdoconnect': S.overlay = null; S.set.google = 'connecting'; S.set.flash = null; render(true); setTimeout(function () { S.set.google = 'connected'; toast('Connected.'); render(true); }, 700); return;
       case 'set-gdisc': S.overlay = 'gdisc'; break;
       case 'set-gdodisc': S.set.google = 'none'; S.overlay = null; toast('Disconnected.'); break;
       case 'set-tfchange': S.overlay = 'tfchange'; break;

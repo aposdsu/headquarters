@@ -805,7 +805,7 @@
     if (o.removed) return [{ t: 'Delete account…', icon: 'trash-2', danger: true, act: 'rs:profile:overlay:delete' }]; // someone already removed
     if (withProfile) items.push({ t: 'View profile', icon: 'user', go: 'profile:' + id }, '-');
     var r0 = OT.filter(function (x) { return x[0] === id; })[0], never = OT_EMAIL[id] === '' || (r0 && /^(Never|Not joined yet|No email)$/.test(r0[3])); // no password to reset yet
-    items.push(o.google || never ? { t: 'Force password reset…', icon: 'key-round', disabled: true, note: never ? 'Hasn’t signed in yet' : 'Signs in with Google only' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' });
+    items.push(o.google || never ? { t: 'Force password reset…', icon: 'key-round', disabled: !!never, note: never ? 'Hasn’t signed in yet' : undefined, act: never ? undefined : 'rs:profile:overlay:reset-google' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' });
     // Two-step sign-in, for a member who has set it up; an admin's is the system admin's to reset.
     if (o.admin) items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', disabled: true, note: 'Only the system admin can reset theirs' });
     else if (id === 'jl') items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', act: 'rs:profile:overlay:reset2' });
@@ -1010,9 +1010,12 @@
       return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name only in the chapter’s own records.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
         foot: foot(ctx, dangerBtn('Delete account', 'rsx:members:tab:removed:Account deleted.', { disabled: !typed })) });
     }
-    if (ov === 'reset' || ov === 'reset-bounce') {
+    // They sign in with Google only: a reset disconnects it and emails a link to set a password.
+    if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>',
+      foot: foot(ctx, dangerBtn('Reset sign-in', 'rsx:profile:overlay::Sign-in reset. ' + name + ' was emailed a link.')) });
+    if (ov === 'reset' || ov === 'reset-bounce' || ov === 'reset-both') {
       var bounce = ov === 'reset-bounce' ? '<div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' bounce, so the link may not arrive. Fix their email first. <a href="#" data-act="rs:profile:overlay:email-bounce">Fix email</a>') + '</div>' : '';
-      return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.</p>' + bounce,
+      return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.' + (ov === 'reset-both' ? ' Google sign-in is disconnected too. They can connect it again afterwards, in Settings.' : '') + '</p>' + bounce,
         foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + name + ' was emailed a link.')) });
     }
     if (ov === 'reset2-held') return modal(ctx, { title: 'Reset ' + name + '’s two-step sign-in?', body: U.flash('danger', mm.first + '’s two-step sign-in can’t be reset until Tue, Mar 16 at 4:12 PM, a day after an officer changed ' + mm.first + '’s sign-in email.', 'The wait stops someone pretending to be ' + mm.first + ' from changing both at once.'), foot: foot(ctx, function (s) { return U.btn('Reset two-step sign-in', { v: 'danger', size: s, disabled: true }); }) });
