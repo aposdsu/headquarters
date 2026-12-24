@@ -150,6 +150,7 @@
     "message-event-cards",
     "message-groups",
     "messages-changes",
+    "messages-emoji",
     "messages-live",
     "messages-live-changes",
     "messages-live-permissions",
@@ -441,6 +442,7 @@
     "message-event-cards",
     "message-groups",
     "messages-changes",
+    "messages-emoji",
     "messages-measure",
     "messages-page"
   ],

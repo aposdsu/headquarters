@@ -11,6 +11,7 @@ import {
   follow,
   liveChat,
   liveMember,
+  log,
   openChat,
   said,
   send,
@@ -305,6 +306,53 @@ test("Confirm the window keeps its chat and what was typed when closed, from pag
   await expect(box(page, bob.name)).toHaveValue("Half a thought");
   await expect(smallWindow(page)).toHaveCount(0);
   await expect(bar(page)).toHaveCount(0);
+});
+
+test("Confirm the emoji picker and More emoji work in the window, and Escape closes only the picker", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  await liveChat(alice, bob);
+  const { page } = await browserFor(browser, testInfo, alice);
+  await page.goto("/");
+  await click(bar(page));
+  await click(chatRow(page, bob.name));
+  const open = smallWindow(page, { includeHidden: true });
+  const party = async (name: "Emoji" | "React") => {
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await dialog.getByLabel("Search emoji", { exact: true }).fill("party");
+    const cell = dialog.getByRole("gridcell", {
+      name: "Party popper",
+      exact: true,
+    });
+    await expect(cell).toBeVisible();
+    const [outer, inner] = [await boundsOf(open), await boundsOf(dialog)];
+    expect(inner.x).toBeGreaterThanOrEqual(outer.x - 1);
+    expect(inner.x + inner.width).toBeLessThanOrEqual(
+      outer.x + outer.width + 1,
+    );
+    await shot(page, testInfo, `messages-window-${name.toLowerCase()}`);
+    await click(cell);
+    return dialog;
+  };
+
+  await click(button(smallWindow(page), "Emoji"));
+  const picker = await party("Emoji");
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(box(page, bob.name)).toHaveValue("🎉");
+
+  await box(page, bob.name).fill("See you there.");
+  await box(page, bob.name).press("Enter");
+  await said(page, "See you there.").hover();
+  await click(button(smallWindow(page), /^Options for your message/));
+  await click(
+    page
+      .getByRole("button", { name: "More emoji", exact: true })
+      .or(page.getByRole("menuitem", { name: "More emoji", exact: true })),
+  );
+  await expect(await party("React")).toHaveCount(0);
+  await expect(button(log(page), "🎉 1, including you")).toBeVisible();
 });
 
 test("Confirm Message on a profile opens the chat in the window and stays on the profile", async ({
