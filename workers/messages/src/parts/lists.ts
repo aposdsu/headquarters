@@ -45,18 +45,25 @@ function named(
 export function countsOf(
   chats: readonly Pick<ChatView, "you">[],
   now: number,
-): Pick<EventOf<"list">, "unread" | "archived" | "archivedUnread"> {
+): Pick<
+  EventOf<"list">,
+  "unread" | "archived" | "archivedUnread" | "muteEnds"
+> {
   const isNew = ({ you }: Pick<ChatView, "you">) =>
     you.unread > 0 || you.markedUnread;
   const isMuted = ({ you: { mutedUntil } }: Pick<ChatView, "you">) =>
     mutedUntil === "for-good" || (mutedUntil !== null && mutedUntil > now);
   const archived = chats.filter(({ you }) => you.archived);
+  const ends = chats.flatMap(({ you: { mutedUntil } }) =>
+    typeof mutedUntil === "number" && mutedUntil > now ? [mutedUntil] : [],
+  );
   return {
     unread: chats.filter(
       (chat) => isNew(chat) && !isMuted(chat) && !chat.you.archived,
     ).length,
     archived: archived.length,
     archivedUnread: archived.filter(isNew).length,
+    ...(ends.length > 0 && { muteEnds: Math.min(...ends) }),
   };
 }
 
@@ -66,16 +73,24 @@ function list(
   { requestId, after, only, search }: CommandOf<"list">,
 ): MessagesEvent {
   const { sql } = chapter;
-  const all = placesOf(sql, memberId)
+  const places = placesOf(sql, memberId);
+  const all = places
     // Leaving takes it off the list. Being removed doesn't.
     .filter((place) => place.leftHow !== "left")
     .map((place) => ({ place, chat: chatFor(chapter, place) }))
     // With a message they can read, there's no need to ask.
     .filter(
-      ({ place, chat }) => chat.last?.kind === "message" || knowsOf(sql, place),
+      ({ place, chat }) =>
+        !chat.you.deleted &&
+        (chat.last?.kind === "message" || knowsOf(sql, place)),
     )
     .map(({ chat }) => chat)
-    .sort((a, b) => b.movedAt - a.movedAt || (a.chatId < b.chatId ? -1 : 1));
+    .sort(
+      (a, b) =>
+        (b.you.pinnedAt ?? 0) - (a.you.pinnedAt ?? 0) ||
+        b.movedAt - a.movedAt ||
+        (a.chatId < b.chatId ? -1 : 1),
+    );
   const words = search?.trim().toLowerCase();
   const matching = words ? named(sql, memberId, all, words) : null;
   const shown = all.filter(
@@ -94,9 +109,15 @@ function list(
     you: youOf(sql, memberId),
     chats: shown.slice(from, to),
     more: to < shown.length,
+    // For a tab that was asleep when they deleted one. Read already, above.
+    ...(!after && {
+      cleared: places.flatMap(({ chatId, arranged: { clearedN } }) =>
+        clearedN ? [{ chatId, upTo: clearedN }] : [],
+      ),
+    }),
     ...countsOf(all, Date.now()),
   };
 }
 
-/** Someone's chats, the latest first. */
+/** Someone's chats: pinned ones, then the latest first. */
 export default { name: "lists", commands: { list } } satisfies Part;

@@ -4,6 +4,7 @@ import type {
   ReportPerson,
   ReportRow,
   ReportView,
+  SendingOffRow,
 } from "@/server/message-reports";
 import { clockTime, dayName, people, some } from "../messages/words";
 
@@ -24,6 +25,15 @@ const personOf = ({ id, name, initials, photoUrl }: ReportPerson): Person => ({
 /** "Today, 1:10 PM", "Mon, Mar 15, 1:10 PM". */
 const moment = (at: Date, timeZone: string) =>
   `${dayName(at.getTime(), now().getTime(), timeZone)}, ${clockTime(at.getTime(), timeZone)}`;
+
+/** "Mar 15, 2027". */
+const dateWithYear = (at: Date, timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(at);
 
 /** In a sentence: "today", "yesterday", "Mon, Mar 15". */
 function dayInWords(at: Date, timeZone: string): string {
@@ -53,6 +63,26 @@ export const showRow = (row: ReportRow, timeZone: string): ShownRow => ({
   closed:
     row.closedBy &&
     `Closed by ${row.closedBy.name}${row.closingNote ? `: ${row.closingNote}` : ""}`,
+});
+
+export type ShownOff = Person & {
+  id: string;
+  firstName: string;
+  /** Who and since when, so one turned off again is another row. */
+  key: string;
+  line: string;
+};
+
+/** With the year always: it can be longer than one. */
+export const showOff = (
+  { member, since, by }: SendingOffRow,
+  timeZone: string,
+): ShownOff => ({
+  ...personOf(member),
+  id: member.id,
+  firstName: member.firstName,
+  key: `${member.id} ${since.toISOString()}`,
+  line: `Off since ${dateWithYear(since, timeZone)} · Turned off by ${by.name}`,
 });
 
 export type ShownMessage = {
@@ -166,12 +196,7 @@ export function showReport(view: ReportView, timeZone: string): ShownReport {
             .join(" · ")
         : null,
     })),
-    deletesOn: new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }).format(view.deletesAt),
+    deletesOn: dateWithYear(view.deletesAt, timeZone),
     closed: closed && {
       by: closed.byYou ? "you" : closed.by.name,
       note: closed.note,

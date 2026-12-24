@@ -68,12 +68,14 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  const { title, body, url, tag } = event.data.json();
+  const { title, body, url, tag, renotify } = event.data.json();
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
       // One already showing is replaced if the same push comes twice.
       tag,
+      // One about a chat replaces the last one, and still buzzes.
+      ...(renotify && { renotify }),
       icon: "/icons/any-192.png",
       badge: "/icons/monochrome-512.png",
       data: { url },

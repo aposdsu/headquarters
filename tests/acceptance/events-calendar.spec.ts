@@ -2097,8 +2097,10 @@ test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an 
     await open(page, isPhone(page) ? "day" : "week", `${testMonth()}-12`);
     const three = main(page).getByText("3 AM", { exact: true });
     await expect(three).toBeAttached();
-    const gutter = (await three.locator("..").boundingBox())!;
-    expect(gutter.width).toBe(isPhone(page) ? 36 : 52);
+    // A phone shows the wider screen's layout for a moment before its own.
+    await expect
+      .poll(async () => (await three.locator("..").boundingBox())?.width)
+      .toBe(isPhone(page) ? 36 : 52);
     const four = main(page).getByText("4 AM", { exact: true });
     expect(
       (await four.boundingBox())!.y - (await three.boundingBox())!.y,

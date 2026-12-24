@@ -99,6 +99,22 @@ const refused = async (page: Page, path = "/system") => {
   ).toHaveCount(0);
 };
 
+/**
+ * For the system admin, whose summary also lists jobs that keep failing, which
+ * other specs may leave behind: all is well, or that's the one thing listed.
+ */
+async function expectNothingElseNeedsALook(page: Page) {
+  const well = page.getByText("Everything is within its limit.");
+  const oneThing = page.getByText("1 thing needs a look");
+  await expect(well.or(oneThing)).toBeVisible();
+  if (await oneThing.isVisible())
+    await expect(
+      page.getByRole("link", {
+        name: /^(1 job keeps|\d+ jobs keep) failing$/,
+      }),
+    ).toBeVisible();
+}
+
 async function expectDatabaseWithinLimit(page: Page) {
   await expect(
     page.getByRole("heading", { level: 1, name: "System" }),
@@ -130,9 +146,7 @@ test("Confirm the system admin sees the database meters, the last backup and the
       page.getByText(/Read when you opened this page, /),
     ).toBeVisible();
     await expect(control(page, "Read again")).toBeVisible();
-    await expect(
-      page.getByText("Everything is within its limit."),
-    ).toBeVisible();
+    await expectNothingElseNeedsALook(page);
     await expect(
       page.getByText(/Last backup \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M/),
     ).toBeVisible();
@@ -494,9 +508,7 @@ test("Confirm the system admin sees the email, background jobs, file storage and
     await expect(
       google.getByRole("link", { name: "Google connection" }),
     ).toHaveCount(0);
-    await expect(
-      page.getByText("Everything is within its limit."),
-    ).toBeVisible();
+    await expectNothingElseNeedsALook(page);
 
     const at = [];
     for (const title of BOXES) at.push((await box(page, title).boundingBox())!);

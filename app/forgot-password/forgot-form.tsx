@@ -104,7 +104,7 @@ export function ForgotForm({ app }: { app: string }) {
         line={
           stopped
             ? `${whose} may still come. It works for 1 hour from when you asked. If it doesn't come, try again later, or ask an officer for help.`
-            : `${whose} to set a new password is on its way. It works for 1 hour.`
+            : `${whose} to set a new password is on its way. It works for 1 hour from when you asked.`
         }
       >
         {asked.email === "paused" && <EmailPausedLine />}

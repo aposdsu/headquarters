@@ -8,9 +8,9 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto } from "./chat-photo";
-import { useMessages, useModel, useParts, useTools } from "./context";
+import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { inOrder, type ScreenPart, type Tools } from "./part";
-import { chatName, clockTime, people } from "./words";
+import { chatName, people, untilTime } from "./words";
 
 // A chat's page: who it's with and, from the parts, what can be done with it.
 
@@ -29,6 +29,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
   useEffect(() => {
     if (open) back.current?.focus({ preventScroll: true });
   }, [open]);
+  const now = useNow();
   if (!chat) return null;
 
   const [other] = chat.kind === "direct" ? chat.first : [];
@@ -69,7 +70,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
             <p className="text-fg-muted">
               {mutedUntil === "for-good"
                 ? "Muted"
-                : `Muted until ${clockTime(mutedUntil, timeZone)}`}
+                : `Muted until ${untilTime(mutedUntil, now, timeZone)}`}
             </p>
           )}
         </div>

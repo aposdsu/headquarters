@@ -86,6 +86,7 @@ const HERE = [
   "server/dues.ts › owesRows",
   "server/dues.ts › treasurerName",
   "server/dues.ts › whoOwesReport",
+  "server/email/message-unread.ts › createEmailJob",
   "server/email/weekly-events.ts › weeklyEventsHandlers",
   "server/features/command.ts › candidates",
   "server/features/store.ts › loadAudience",

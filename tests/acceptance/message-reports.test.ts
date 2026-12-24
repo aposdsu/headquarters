@@ -366,7 +366,6 @@ async function world() {
     reopen: await reopenReport(db, who.actor, { reportId }),
     remove: await removeReportedMessage(db, who.actor, { reportId }),
     off: await turnOffSending(db, who.actor, { reportId, memberId }),
-    on: await turnOnSending(db, who.actor, { reportId, memberId }),
   });
   const ALL_NOT_FOUND = {
     open: NOT_FOUND,
@@ -374,7 +373,6 @@ async function world() {
     reopen: NOT_FOUND,
     remove: NOT_FOUND,
     off: NOT_FOUND,
-    on: NOT_FOUND,
   };
 
   /** Ana and Ben's one-to-one, with one message of Ben's for Ana to report. */
@@ -447,6 +445,9 @@ describe("The switch is off", () => {
     expect(await w.everyAction(officer, reportId, ben.id)).toEqual(
       w.ALL_NOT_FOUND,
     );
+    expect(
+      await turnOnSending(w.db, officer.actor, { memberId: ben.id }),
+    ).toEqual(NOT_FOUND);
     expect(await listReports(w.db, officer.actor, {})).toEqual(NOT_FOUND);
 
     expect(await w.reports()).toEqual(before.reports);
@@ -1244,6 +1245,177 @@ describe("Turning off sending", () => {
   });
 });
 
+// ---- Sending off, whether or not a report is kept ----
+
+/** Marks sending as off with no report behind it. */
+const offSince = (w: World, who: Person, by: Person, at: Date) =>
+  w.db
+    .insert(messageSendingOff)
+    .values({ memberId: who.id, turnedOffAt: at, turnedOffByMemberId: by.id });
+
+describe("Turning sending on when no report is kept", () => {
+  it("Confirm sending can be turned back on after the report is gone, is audited, and does nothing when it's already on", async () => {
+    const w = await world();
+    const officer = await w.officeHolder("Grace");
+    const { ana, ben, chatId, messageId } = await w.pair();
+    const reportId = await w.reported(ana, chatId, messageId);
+    expect(
+      (
+        await turnOffSending(w.db, officer.actor, {
+          reportId,
+          memberId: ben.id,
+        })
+      ).ok,
+    ).toBe(true);
+    await w.deliver();
+    await w.db.delete(messageReports).where(eq(messageReports.id, reportId));
+    w.pass();
+
+    expect(
+      await turnOnSending(w.db, officer.actor, { memberId: ben.id }),
+    ).toMatchObject({ ok: true, data: { changed: true, name: ben.name } });
+    await w.deliver();
+    expect(await w.sendingOff()).toEqual([]);
+    expect(w.service.held.member(ben.id)).toMatchObject({ maySend: true });
+    await w.say(ben, chatId, "Back again");
+
+    w.pass();
+    expect(
+      await turnOnSending(w.db, officer.actor, { memberId: ben.id }),
+    ).toMatchObject({ ok: true, data: { changed: false, name: ben.name } });
+    const turnedOn = (await w.reportEntries()).filter(
+      (e) => e.action === "message-reports.turn-on-sending",
+    );
+    expect(turnedOn).toMatchObject([
+      { actorMemberId: officer.id, recordType: "member", recordId: ben.id },
+    ]);
+  });
+
+  it("Confirm only admins and the executive board can turn sending on, never for themselves", async () => {
+    const w = await world();
+    const grace = await w.admin("Grace");
+    const ryan = await w.officeHolder("Ryan");
+    const chair = await w.officeHolder("Dee", false);
+    const cal = await w.person("Cal");
+    const ben = await w.person("Ben");
+    for (const who of [ryan, ben]) await offSince(w, who, grace, now());
+
+    for (const [actor, memberId] of [
+      [cal, ben.id],
+      [chair, ben.id],
+      [ben, ben.id],
+      [ryan, ryan.id],
+      [grace, randomUUID()],
+    ] as const) {
+      expect(await turnOnSending(w.db, actor.actor, { memberId })).toEqual(
+        NOT_FOUND,
+      );
+    }
+
+    expect((await w.sendingOff()).map((r) => r.memberId).sort()).toEqual(
+      idsOf(ryan, ben),
+    );
+    expect(await w.reportEntries()).toEqual([]);
+    expect(await w.db.select().from(notifications)).toEqual([]);
+  });
+
+  it("Confirm the list of who has sending off is latest first and leaves out the officer reading, removed members and deleted accounts", async () => {
+    const w = await world();
+    const grace = await w.admin("Grace");
+    const ryan = await w.officeHolder("Ryan");
+    const [ben, cal, dee] = [
+      await w.person("Ben"),
+      await w.person("Cal"),
+      await w.person("Dee"),
+    ];
+    const at = (minutes: number) =>
+      new Date(START.getTime() - minutes * MINUTE);
+    await offSince(w, ben, grace, at(30));
+    await offSince(w, ryan, grace, at(20));
+    await offSince(w, cal, grace, at(10));
+    await offSince(w, dee, grace, at(5));
+    const listed = async (who: Person) => {
+      const result = await listReports(w.db, who.actor, {});
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      return result.data.sendingOff;
+    };
+    const names = async (who: Person) =>
+      (await listed(who)).map((row) => row.member.id);
+    const removedAt = (value: Date | null) =>
+      w.db
+        .update(members)
+        .set({ removedAt: value })
+        .where(eq(members.id, cal.id));
+
+    expect(
+      await deleteAccount(w.db, grace.actor, { memberId: dee.id }),
+    ).toMatchObject({ ok: true });
+    await removedAt(now());
+
+    expect(await listed(grace)).toMatchObject([
+      {
+        member: { id: ryan.id, name: ryan.name },
+        since: at(20),
+        by: { name: grace.name },
+      },
+      {
+        member: { id: ben.id, name: ben.name },
+        since: at(30),
+        by: { name: grace.name },
+      },
+    ]);
+    expect(await names(ryan)).toEqual([ben.id]);
+
+    await removedAt(null);
+    expect(await names(grace)).toEqual([cal.id, ryan.id, ben.id]);
+  });
+});
+
+describe("Telling a member their sending changed", () => {
+  it("Confirm the member is told in HQ each time sending changes, never by push or email, and not when nothing changes", async () => {
+    const w = await world();
+    const officer = await w.admin("Grace");
+    const { ana, ben, chatId, messageId } = await w.pair();
+    await withDevice(w, ben);
+    const reportId = await w.reported(ana, chatId, messageId);
+    const toBen = async () =>
+      (
+        await w.db
+          .select()
+          .from(notifications)
+          .where(eq(notifications.memberId, ben.id))
+      ).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const off = () =>
+      turnOffSending(w.db, officer.actor, { reportId, memberId: ben.id });
+    const on = () => turnOnSending(w.db, officer.actor, { memberId: ben.id });
+
+    for (const step of [on, off, off, on, on, off]) {
+      w.pass();
+      expect((await step()).ok).toBe(true);
+    }
+
+    const OFF = [
+      "ban",
+      "Sending messages is turned off for you. Talk to the executive board if you have questions.",
+    ];
+    const rows = await toBen();
+    expect(rows.map((n) => [n.icon, plainText(n.parts as TextPart[])])).toEqual(
+      [OFF, ["circle-check", "You can send messages again."], OFF],
+    );
+    for (const row of rows) {
+      expect(row).toMatchObject({ kind: "sending-changed", href: "/messages" });
+    }
+    expect(JSON.stringify(rows)).not.toMatch(/Grace|Ana|report/i);
+    expect(JSON.stringify(rows)).not.toContain(officer.id);
+    const ids = new Set(rows.map((n) => n.id));
+    expect(
+      (await w.db.select().from(outbox)).filter((row) =>
+        ids.has((row.payload as { notificationId?: string }).notificationId!),
+      ),
+    ).toEqual([]);
+  });
+});
+
 // ---- How long reports stay ----
 
 describe("How long a report stays", () => {
@@ -1759,12 +1931,18 @@ describe("Telling the reporter a report was looked at", () => {
       await step(
         turnOffSending(w.db, officer.actor, { reportId, memberId: about.id }),
       );
-      expect(await added()).toEqual([]);
+      // Only the member whose sending changed has been told anything.
+      const changed = await added();
+      expect(changed).toMatchObject([
+        { memberId: about.id, kind: "sending-changed" },
+      ]);
+      const closing = async () =>
+        (await added()).filter((n) => n.id !== changed[0]!.id);
 
       const close = { reportId, note: "Spoke with them about it" };
       await step(closeReport(w.db, officer.actor, close));
 
-      const sent = await added();
+      const sent = await closing();
       expect(sent).toMatchObject([
         {
           memberId: reporter.id,
@@ -1786,7 +1964,7 @@ describe("Telling the reporter a report was looked at", () => {
 
       await step(reopenReport(w.db, officer.actor, { reportId }));
       await step(closeReport(w.db, officer.actor, close));
-      expect(await added()).toEqual(sent);
+      expect(await closing()).toEqual(sent);
     });
   }
 });

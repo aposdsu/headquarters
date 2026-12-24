@@ -12,6 +12,7 @@ import type { Database } from "../db/index.ts";
 import {
   chatMembers,
   chats,
+  members,
   messageReports,
   messageSendingOff,
   type ReportedDetail,
@@ -34,6 +35,7 @@ import {
 import {
   tellLookedAt,
   tellReported,
+  tellSendingChanged,
 } from "../notifications/message-reported.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
@@ -468,7 +470,7 @@ async function whoIsReported(
 /** The member is told their sending changed, so the entry names them. */
 const sendingEntry = (
   summary: string,
-  input: z.output<typeof oneMember>,
+  input: { memberId: string },
   r: { changed: boolean; name: string },
 ) =>
   r.changed
@@ -497,25 +499,48 @@ export const turnOffSending = defineAction({
       })
       .onConflictDoNothing()
       .returning({ memberId: messageSendingOff.memberId });
-    if (off.length > 0) await membersChanged(tx, [input.memberId]);
+    if (off.length > 0) {
+      await membersChanged(tx, [input.memberId]);
+      await tellSendingChanged(tx, input.memberId, "off");
+    }
     return { changed: off.length > 0, name };
   },
   audit: (input, r) =>
     sendingEntry("Turned off sending messages for a member", input, r),
 });
 
+/**
+ * Lets the member write again. It asks for no report: theirs may be deleted by
+ * now, and nobody's sending stays off because of that.
+ */
 export const turnOnSending = defineAction({
   name: "message-reports.turn-on-sending",
-  input: oneMember,
+  input: z.object({ memberId: uuid }),
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
-    const name = await whoIsReported(tx, actor.memberId, input);
+    const { memberId } = input;
+    const [member] = await tx
+      .select({ id: members.id })
+      .from(members)
+      .where(and(eq(members.id, memberId), isNull(members.deletedAt)));
+    if (
+      !member ||
+      // An officer doesn't turn on their own.
+      memberId === actor.memberId ||
+      !handlesReports(await loadAccess(tx, actor.memberId))
+    ) {
+      throw new NotFound("That member");
+    }
+    const name = (await loadNamesOrFormer(tx, [memberId])).get(memberId)!.name;
     const on = await tx
       .delete(messageSendingOff)
-      .where(eq(messageSendingOff.memberId, input.memberId))
+      .where(eq(messageSendingOff.memberId, memberId))
       .returning({ memberId: messageSendingOff.memberId });
-    if (on.length > 0) await membersChanged(tx, [input.memberId]);
+    if (on.length > 0) {
+      await membersChanged(tx, [memberId]);
+      await tellSendingChanged(tx, memberId, "on");
+    }
     return { changed: on.length > 0, name };
   },
   audit: (input, r) =>

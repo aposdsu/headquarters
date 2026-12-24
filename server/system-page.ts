@@ -17,6 +17,7 @@ import {
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
+import { failedJobs } from "./jobs/failed-jobs.ts";
 import { countJobsWaiting } from "./jobs/stopped-jobs.ts";
 import { stopsOf } from "./stopped.ts";
 import { emailLimit } from "./email/limit.ts";
@@ -111,6 +112,12 @@ function accountTrouble<A extends GoogleAccount>(
   if (state === "wrong-account") return `${account}-wrong-account` as const;
   return cantSend === true && ("sending-cant-send" as const);
 }
+
+/**
+ * The jobs that keep failing, or null when they can't be read. Not one of the
+ * page's other readings: only the system admin may see it.
+ */
+export const readFailedJobs = (db: Database) => attempt(() => failedJobs(db));
 
 type Deps = { db: Database; fetch?: typeof fetch; env?: Env };
 

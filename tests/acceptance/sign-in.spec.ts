@@ -414,7 +414,7 @@ test(
     ).toBeVisible();
     await expect(
       page.getByText(
-        /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
+        /has an APO App account, a link to set a new password is on its way\. It works for 1 hour from when you asked\./,
       ),
     ).toBeVisible();
     await expect(
@@ -428,7 +428,7 @@ test(
     await requestReset(page, stranger);
     await expect(
       page.getByText(
-        /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
+        /has an APO App account, a link to set a new password is on its way\. It works for 1 hour from when you asked\./,
       ),
     ).toBeVisible();
     // Other tests queue reset emails at the same time, but only for real

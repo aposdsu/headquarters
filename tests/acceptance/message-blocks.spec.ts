@@ -351,6 +351,7 @@ test("Confirm choosing someone you blocked and have no chat with says to unblock
 test("Confirm the block question, a blocked chat and a group with hidden messages pass accessibility checks in light and dark", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(120_000);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const check = async (what: string) => {

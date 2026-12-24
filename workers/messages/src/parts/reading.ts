@@ -53,6 +53,8 @@ const AFTER_ALL = Number.MAX_SAFE_INTEGER;
 
 /** Whether someone wrote earlier than this, which they aren't shown. */
 const hidesEarlier = (sql: SqlStorage, place: Visible, n: number) =>
+  // What they deleted themselves isn't news to them.
+  place.arranged.clearedN === null &&
   sql
     .exec(
       `SELECT 1 FROM messages WHERE chat_id = ? AND n < ?
@@ -142,8 +144,8 @@ function read(
 ): void {
   const n = numberOf(chapter.sql, place, upTo);
   // Never back: another tab may have read further.
-  if (n <= place.readTo) return;
-  markRead(chapter, place, n);
+  if (n <= place.readTo && !place.arranged.markedUnread) return;
+  markRead(chapter, place, Math.max(n, place.readTo));
 }
 
 /** Opening a chat, going through its messages, and keeping how far each person has read. */

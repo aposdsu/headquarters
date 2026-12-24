@@ -184,6 +184,8 @@ async function candidates(
 
 /** The switches that decide who may use Messages. */
 const DECIDE_MESSAGES: readonly string[] = ["messages", "two-step-sign-in"];
+/** The one that decides whether a new message is pushed. */
+const PUSHES = "push-notifications";
 
 /**
  * Sets one switch to off, some people or everyone, and records it in the audit
@@ -225,7 +227,8 @@ export async function changeSwitch(
     );
   }
 
-  const follows = DECIDE_MESSAGES.includes(name);
+  const decides = DECIDE_MESSAGES.includes(name);
+  const pushes = name === PUSHES;
   await db.transaction(async (tx) => {
     const targets: Found[] = [];
     for (const text of who) targets.push(await resolve(tx, text));
@@ -245,9 +248,9 @@ export async function changeSwitch(
       at,
       memberId: null,
     });
-    if (follows) {
+    if (decides || pushes) {
       const was = !before ? "unset" : before.state === "off" ? "off" : "on";
-      await queueFollow(tx, was);
+      await queueFollow(tx, { was, ...(pushes && { pushes }) });
     }
     const result =
       state === "everyone"
@@ -268,8 +271,8 @@ export async function changeSwitch(
       at,
     );
   });
+  if (!decides && !pushes) return { waits: false };
   // This ends with the command, so it can't do the app's work in its place.
-  return {
-    waits: follows && !(await deliverSoon(undefined, { here: false })),
-  };
+  const asked = await deliverSoon(undefined, { here: false });
+  return { waits: decides && !asked };
 }
