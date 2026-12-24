@@ -3,6 +3,7 @@
 // quarantined tests, where Vitest runs, and how component pictures are updated. No YAML parser is installed as a direct dependency, so the workflow checks read text.
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -606,9 +607,9 @@ describe("Reading which pull request another one builds on", () => {
   });
 });
 
-describe("Comparing a stacked pull request with the one it builds on", () => {
-  // Nobody's own git settings: a runner has no name to commit with, and Windows
-  // may change line ends.
+// Nobody's own git settings: a runner has no name to commit with, and Windows
+// may change line ends.
+function useOwnGitSettings() {
   beforeAll(() => {
     const settings = path.join(tempDir(), "gitconfig");
     writeFileSync(settings, "");
@@ -618,51 +619,63 @@ describe("Comparing a stacked pull request with the one it builds on", () => {
   afterAll(() => {
     vi.unstubAllEnvs();
   });
+}
 
-  const WHO = {
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.test",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.test",
+const WHO = {
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.test",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.test",
+};
+
+/** What a file holds, or null to delete it. */
+type Files = Record<string, string | null>;
+
+/** A repository of its own, whose main starts with these files. */
+function gitRepository(start: Files) {
+  const cwd = tempDir();
+  const git = (...args: string[]) => {
+    const done = spawnSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, ...WHO },
+    });
+    expect(done.status, `git ${args.join(" ")}: ${done.stderr}`).toBe(0);
+    return done.stdout.trim();
   };
+  const put = (files: Files) => {
+    for (const [name, text] of Object.entries(files)) {
+      const file = path.join(cwd, name);
+      if (text === null) rmSync(file);
+      else {
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, text);
+      }
+    }
+  };
+  /** Commits on a branch, made from `from` when it's new. */
+  const commit = (branch: string, files: Files, from?: string) => {
+    git("checkout", "-q", ...(from ? ["-b", branch, from] : [branch]));
+    put(files);
+    git("add", "-A");
+    git("commit", "-q", "-m", `on ${branch}`);
+  };
+  const merge = (into: string, from: string) => {
+    git("checkout", "-q", into);
+    git("merge", "-q", "--no-ff", "--no-edit", from);
+  };
+  git("init", "-q", "-b", "main");
+  put(start);
+  git("add", "-A");
+  git("commit", "-q", "-m", "start");
+  return { cwd, git, put, commit, merge };
+}
 
-  /** What a file holds, or null to delete it. */
-  type Files = Record<string, string | null>;
+describe("Comparing a stacked pull request with the one it builds on", () => {
+  useOwnGitSettings();
 
   function repository() {
-    const cwd = tempDir();
-    const git = (...args: string[]) => {
-      const done = spawnSync("git", args, {
-        cwd,
-        encoding: "utf8",
-        env: { ...process.env, ...WHO },
-      });
-      expect(done.status, `git ${args.join(" ")}: ${done.stderr}`).toBe(0);
-      return done.stdout.trim();
-    };
-    const put = (files: Files) => {
-      for (const [name, text] of Object.entries(files)) {
-        const file = path.join(cwd, name);
-        if (text === null) rmSync(file);
-        else {
-          mkdirSync(path.dirname(file), { recursive: true });
-          writeFileSync(file, text);
-        }
-      }
-    };
-    /** Commits on a branch, made from `from` when it's new. */
-    const commit = (branch: string, files: Files, from?: string) => {
-      git("checkout", "-q", ...(from ? ["-b", branch, from] : [branch]));
-      put(files);
-      git("add", "-A");
-      git("commit", "-q", "-m", `on ${branch}`);
-    };
-    const merge = (into: string, from: string) => {
-      git("checkout", "-q", into);
-      git("merge", "-q", "--no-ff", "--no-edit", from);
-    };
-    git("init", "-q", "-b", "main");
-    put({
+    const repo = gitRepository({
       "both.txt": "top\n\n\n\n\n\n\n\nbottom\n",
       "app/changes.txt": "as it was\n",
       "app/parents.txt": "as it was\n",
@@ -670,10 +683,8 @@ describe("Comparing a stacked pull request with the one it builds on", () => {
       "app/old name.txt": "the same words in a file that moves\n",
       swaps: "a file\n",
     });
-    git("add", "-A");
-    git("commit", "-q", "-m", "start");
     // What each branch changes. The parent's never shows in the child's answer.
-    commit(
+    repo.commit(
       "parent",
       {
         "both.txt": "parent's top\n\n\n\n\n\n\n\nbottom\n",
@@ -682,7 +693,7 @@ describe("Comparing a stacked pull request with the one it builds on", () => {
       },
       "main",
     );
-    return { cwd, git, put, commit, merge };
+    return repo;
   }
   type Repository = ReturnType<typeof repository>;
 
@@ -1970,6 +1981,8 @@ function requiredCheck({ jq }: { jq?: string } = {}) {
         SCREENSHOTS: "",
         SHARDS: "",
         FULL: "",
+        LANDING: "",
+        GITHUB_EVENT_NAME: "pull_request",
         ...run,
       },
     });
@@ -2179,6 +2192,792 @@ describe("The required ci check", () => {
     );
     expect(unknown.code, unknown.out).toBe(1);
   }, 120_000);
+});
+
+const LANDING = "scripts/landing-group.ts";
+type CheckRun = {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  app: { slug: string } | null;
+  check_suite: { id: number };
+};
+type Pull = {
+  number: number;
+  body: string | null;
+  state: string;
+  merged_at: string | null;
+  base: { ref: string };
+  head: { sha: string; repo: { full_name: string } | null };
+};
+type Landing = {
+  LEFT_TO_QUEUE: string;
+  testedAlready(input: {
+    main: string;
+    head: string;
+    number: number;
+    github: {
+      repo: string;
+      open(): Pull[];
+      pull(number: number): Pull;
+      checks(sha: string): CheckRun[];
+    };
+    cwd?: string;
+  }): { tested: boolean; why: string };
+};
+async function landingScript(): Promise<Landing> {
+  expect(existsSync(at(LANDING)), `${LANDING} exists`).toBe(true);
+  return (await import(pathToFileURL(at(LANDING)).href)) as Landing;
+}
+
+const run = (
+  name: string,
+  conclusion: string | null,
+  suite = 1,
+  app = "github-actions",
+): CheckRun => ({
+  name,
+  status: conclusion === null ? "in_progress" : "completed",
+  conclusion,
+  app: { slug: app },
+  check_suite: { id: suite },
+});
+const PASSED = [run("ci", "success")];
+
+const REPO = "someone/something";
+/** The landing pull request's own number. */
+const ITSELF = 9;
+
+type Fake = {
+  number: number;
+  branch: string;
+  checks?: CheckRun[];
+  body?: string;
+  state?: "open" | "closed";
+  merged?: boolean;
+  from?: string;
+  /** The branch it was opened against. */
+  base?: string;
+};
+
+function landingRepository() {
+  const repo = gitRepository({
+    "both.txt": "top\n\n\n\n\n\n\n\nbottom\n",
+    "app/start.txt": "as it was\n",
+  });
+  repo.git("branch", "landing", "main");
+  const sha = (ref: string) => repo.git("rev-parse", ref);
+  /** A pull request's branch with one commit of its own. */
+  const work = (branch: string, from = "main", files?: Files) =>
+    repo.commit(branch, files ?? { [`app/${branch}.txt`]: "work\n" }, from);
+  const land = (...branches: string[]) => {
+    for (const branch of branches) repo.merge("landing", branch);
+  };
+  /** Merges into the landing branch, stopping before the commit is made. */
+  const mergeByHand = (branch: string, status: number, files: Files) => {
+    repo.git("checkout", "-q", "landing");
+    const merged = spawnSync(
+      "git",
+      ["merge", "--no-ff", "--no-commit", branch],
+      { cwd: repo.cwd, env: { ...process.env, ...WHO } },
+    );
+    expect(merged.status, `merging ${branch}`).toBe(status);
+    repo.put(files);
+    repo.git("add", "-A");
+    repo.git("commit", "-q", "--no-edit");
+  };
+
+  /** Asks about the landing branch, with GitHub knowing these pull requests. */
+  const ask = async (...pulls: Fake[]) => {
+    const { testedAlready } = await landingScript();
+    const all: Fake[] = [
+      ...pulls,
+      // Its own checks are the run that's asking.
+      { number: ITSELF, branch: "landing", checks: [run("ci", null)] },
+    ];
+    const asPull = (p: Fake): Pull => ({
+      number: p.number,
+      body: p.body ?? null,
+      state: p.state ?? "open",
+      merged_at: p.merged ? "2026-01-01T00:00:00Z" : null,
+      base: { ref: p.base ?? "main" },
+      head: { sha: sha(p.branch), repo: { full_name: p.from ?? REPO } },
+    });
+    const state = () => [
+      sha("HEAD"),
+      repo.git("for-each-ref"),
+      repo.git("status", "--porcelain"),
+    ];
+    const before = state();
+    const answer = testedAlready({
+      main: sha("main"),
+      head: sha("landing"),
+      number: ITSELF,
+      cwd: repo.cwd,
+      github: {
+        repo: REPO,
+        open: () => all.map(asPull).filter((p) => p.state === "open"),
+        pull: (number) => {
+          const found = all.find((p) => p.number === number);
+          if (!found) throw new Error(`no pull request #${number}`);
+          return asPull(found);
+        },
+        checks: (commit) =>
+          all
+            .filter((p) => sha(p.branch) === commit)
+            .flatMap((p) => p.checks ?? []),
+      },
+    });
+    expect(state(), "the checkout and the branches are as they were").toEqual(
+      before,
+    );
+    expect(answer.why).toEqual(expect.any(String));
+    return answer;
+  };
+  return { ...repo, sha, work, land, mergeByHand, ask };
+}
+
+const passed = (
+  number: number,
+  branch: string,
+  more?: Partial<Fake>,
+): Fake => ({
+  number,
+  branch,
+  checks: PASSED,
+  ...more,
+});
+
+describe("Telling whether a landing pull request was tested already", () => {
+  useOwnGitSettings();
+
+  const TOP = { "both.txt": "a's top\n\n\n\n\n\n\n\nbottom\n" };
+  const BOTTOM = { "both.txt": "top\n\n\n\n\n\n\n\nb's bottom\n" };
+  const SAME_LINE = { "both.txt": "b's top\n\n\n\n\n\n\n\nbottom\n" };
+  const MARKED =
+    "<<<<<<< HEAD\na's top\n=======\nb's top\n>>>>>>> b\n\n\n\n\n\n\n\nbottom\n";
+
+  it("Confirm a landing pull request whose pull requests each passed on the commit it holds, joined by clean merges, was tested already", async () => {
+    const repo = landingRepository();
+    repo.work("a", "main", TOP);
+    repo.work("b", "main", BOTTOM);
+    repo.work("elsewhere");
+    repo.land("a", "b");
+    const answer = await repo.ask(
+      passed(1, "a", {
+        checks: [...PASSED, run("something else", "failure")],
+      }),
+      passed(2, "b"),
+      // Not held, so how it did says nothing about this one.
+      { number: 3, branch: "elsewhere", checks: [run("ci", "failure")] },
+    );
+    expect(answer.tested, answer.why).toBe(true);
+  });
+
+  it("Confirm clean merges of main, into the landing branch and into a pull request, still count as tested", async () => {
+    const repo = landingRepository();
+    repo.work("a");
+    repo.work("b");
+    repo.land("a");
+    repo.commit("main", { "app/news.txt": "main's\n" });
+    repo.merge("b", "main");
+    repo.land("b");
+    repo.commit("main", { "app/more news.txt": "main's\n" });
+    repo.merge("landing", "main");
+    const answer = await repo.ask(passed(1, "a"), passed(2, "b"));
+    expect(answer.tested, answer.why).toBe(true);
+  });
+
+  it("Confirm a conflict settled by hand in the landing branch means everything runs", async () => {
+    const repo = landingRepository();
+    repo.work("a", "main", TOP);
+    repo.work("b", "main", SAME_LINE);
+    repo.land("a");
+    repo.mergeByHand("b", 1, {
+      "both.txt": "a's and b's top\n\n\n\n\n\n\n\nbottom\n",
+    });
+    const answer = await repo.ask(passed(1, "a"), passed(2, "b"));
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm a merge committed with its conflict markers left in means everything runs", async () => {
+    const repo = landingRepository();
+    repo.work("a", "main", TOP);
+    repo.work("b", "main", SAME_LINE);
+    repo.land("a");
+    repo.mergeByHand("b", 1, { "both.txt": MARKED });
+    const answer = await repo.ask(passed(1, "a"), passed(2, "b"));
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm an edit slipped into an otherwise clean merge means everything runs", async () => {
+    const repo = landingRepository();
+    repo.work("a");
+    repo.work("b");
+    repo.land("a");
+    repo.mergeByHand("b", 0, { "app/start.txt": "slipped in\n" });
+    const answer = await repo.ask(passed(1, "a"), passed(2, "b"));
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it.each([
+    [
+      "a commit made on the landing branch",
+      (repo: ReturnType<typeof landingRepository>) =>
+        repo.commit("landing", { "app/extra.txt": "extra\n" }),
+    ],
+    [
+      "a merged branch that has no pull request",
+      (repo: ReturnType<typeof landingRepository>) => {
+        repo.work("loose");
+        repo.land("loose");
+      },
+    ],
+    [
+      "one merge of three commits",
+      (repo: ReturnType<typeof landingRepository>) => {
+        repo.work("c");
+        repo.work("d");
+        repo.git("checkout", "-q", "landing");
+        repo.git("merge", "-q", "--no-ff", "--no-edit", "c", "d");
+      },
+    ],
+  ])("Confirm %s means everything runs", async (_, add) => {
+    const repo = landingRepository();
+    repo.work("a");
+    repo.land("a");
+    add(repo);
+    const others = repo.git("branch", "--list", "c", "d")
+      ? [passed(3, "c"), passed(4, "d")]
+      : [];
+    const answer = await repo.ask(passed(1, "a"), ...others);
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm an older commit of a pull request, merged instead of its latest, means everything runs", async () => {
+    const repo = landingRepository();
+    repo.work("a");
+    repo.commit("a", { "app/a second.txt": "more\n" });
+    repo.work("b");
+    repo.land("a~1", "b");
+    const answer = await repo.ask(passed(1, "a"), passed(2, "b"));
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it.each([
+    ["has no ci check", { checks: [] }],
+    [
+      "has a ci check only from another app",
+      { checks: [run("ci", "success", 1, "someone-else")] },
+    ],
+    ["is still running ci", { checks: [run("ci", null)] }],
+    ["failed ci", { checks: [run("ci", "failure")] }],
+    ["had ci cancelled", { checks: [run("ci", "cancelled")] }],
+    [
+      "failed one of its two ci runs",
+      { checks: [...PASSED, run("ci", "failure", 2)] },
+    ],
+    ["comes from a fork", { from: "somebody/fork" }],
+  ])(
+    "Confirm everything runs when a pull request it holds %s, even with its commits inside one that passed",
+    async (_, how) => {
+      const repo = landingRepository();
+      repo.work("a");
+      repo.work("b", "a");
+      repo.land("b");
+      const answer = await repo.ask(passed(1, "a", how), passed(2, "b"));
+      expect(answer.tested, answer.why).toBe(false);
+    },
+  );
+
+  it("Confirm the label on an ordinary pull request, which holds no other, skips nothing", async () => {
+    const repo = landingRepository();
+    repo.commit("landing", { "app/own.txt": "its own\n" });
+    repo.commit("main", { "app/news.txt": "main's\n" });
+    repo.merge("landing", "main");
+    repo.work("elsewhere");
+    for (const own of [[run("ci", null)], PASSED]) {
+      const answer = await repo.ask(passed(3, "elsewhere"), {
+        number: ITSELF,
+        branch: "landing",
+        checks: own,
+      });
+      expect(answer.tested, answer.why).toBe(false);
+    }
+  });
+
+  it("Confirm a pull request that skipped its own tests for the merge queue proves nothing by itself", async () => {
+    const { LEFT_TO_QUEUE } = await landingScript();
+    const repo = landingRepository();
+    repo.work("a");
+    repo.land("a");
+    const skipped = [run("ci", "success"), run(LEFT_TO_QUEUE, "success")];
+    const answer = await repo.ask(passed(1, "a", { checks: skipped }));
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm a pull request that skipped its own tests doesn't stop the skip when another that ran them holds its commits", async () => {
+    const { LEFT_TO_QUEUE } = await landingScript();
+    const repo = landingRepository();
+    repo.work("a");
+    repo.work("b", "a");
+    repo.land("b");
+    const skipped = [run("ci", "success"), run(LEFT_TO_QUEUE, "success")];
+    const answer = await repo.ask(
+      passed(1, "a", { checks: skipped }),
+      passed(2, "b"),
+    );
+    expect(answer.tested, answer.why).toBe(true);
+  });
+
+  it("Confirm a pass counts when the job for skipped tests was itself skipped, or the browser specs were left to the merge queue", async () => {
+    const { LEFT_TO_QUEUE } = await landingScript();
+    const repo = landingRepository();
+    repo.work("a");
+    repo.work("b");
+    repo.land("a", "b");
+    const answer = await repo.ask(
+      passed(1, "a", {
+        checks: [run("ci", "success"), run(LEFT_TO_QUEUE, "skipped")],
+      }),
+      passed(2, "b", {
+        checks: [run("ci", "success"), run(NONE_RAN, "success")],
+      }),
+    );
+    expect(answer.tested, answer.why).toBe(true);
+  });
+
+  /** #2 is built on #1 and says so; the landing branch holds #2 from its top. */
+  function stack() {
+    const repo = landingRepository();
+    repo.work("a");
+    repo.work("b", "a");
+    repo.land("b");
+    return repo;
+  }
+  const child = passed(2, "b", { body: "Builds on #1" });
+
+  it("Confirm a stack held through its top was tested already when the one below passed too, or has merged", async () => {
+    const open = await stack().ask(passed(1, "a"), child);
+    expect(open.tested, open.why).toBe(true);
+    const merged = await stack().ask(
+      passed(1, "a", { state: "closed", merged: true }),
+      child,
+    );
+    expect(merged.tested, merged.why).toBe(true);
+  });
+
+  it("Confirm everything runs when the one below in a stack was closed without merging", async () => {
+    const answer = await stack().ask(
+      passed(1, "a", { state: "closed" }),
+      child,
+    );
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm everything runs when the one below in a stack has moved on to a commit that isn't held", async () => {
+    const repo = stack();
+    repo.commit("a", { "app/a later.txt": "later\n" });
+    const answer = await repo.ask(passed(1, "a"), child);
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm everything runs when a pull request it holds was opened against a branch other than main", async () => {
+    const repo = landingRepository();
+    // No pull request holds this branch's own commit.
+    repo.work("untested");
+    repo.work("docs", "untested", { "docs/notes.md": "notes\n" });
+    repo.land("docs");
+    const onMain = await repo.ask(passed(1, "docs"));
+    expect(onMain.tested, onMain.why).toBe(true);
+    const answer = await repo.ask(passed(1, "docs", { base: "untested" }));
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm everything runs when the one below in a stack was merged into a branch other than main", async () => {
+    const below = { state: "closed", merged: true } as const;
+    const onMain = await stack().ask(passed(1, "a", below), child);
+    expect(onMain.tested, onMain.why).toBe(true);
+    const answer = await stack().ask(
+      passed(1, "a", { ...below, base: "other" }),
+      child,
+    );
+    expect(answer.tested, answer.why).toBe(false);
+  });
+
+  it("Confirm the command prints false, with a warning, when GitHub can't be read", () => {
+    const repo = landingRepository();
+    repo.work("a");
+    repo.land("a");
+    // As CI has it: the pull request merged into main.
+    repo.git("checkout", "-q", "--detach", "main");
+    repo.git("merge", "-q", "--no-ff", "--no-edit", "landing");
+    expect(existsSync(at(LANDING)), `${LANDING} exists`).toBe(true);
+    const env: NodeJS.ProcessEnv = { ...process.env, ...WHO };
+    // Windows has it as Path.
+    for (const key of Object.keys(env))
+      if (key.toUpperCase() === "PATH") delete env[key];
+    const r = spawnSync(
+      process.execPath,
+      [
+        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+        at(LANDING),
+        repo.sha("main"),
+      ],
+      {
+        cwd: repo.cwd,
+        encoding: "utf8",
+        timeout: 60_000,
+        env: {
+          ...env,
+          // A computer without GitHub's own command.
+          PATH: tempDir(),
+          GITHUB_REPOSITORY: REPO,
+          PR_NUMBER: String(ITSELF),
+          GITHUB_SHA: repo.sha("HEAD"),
+        },
+      },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe("false\n");
+    expect(r.stderr).toMatch(/^::warning::/m);
+  }, 90_000);
+
+  it("Confirm the job that shows the tests were skipped isn't counted as browser specs having run", async () => {
+    const { LEFT_TO_QUEUE } = await landingScript();
+    const { browser_checks } = JSON.parse(read("agency.json")) as {
+      browser_checks: { ran: string };
+    };
+    expect(LEFT_TO_QUEUE).toEqual(expect.any(String));
+    expect(LEFT_TO_QUEUE).not.toBe("");
+    expect(LEFT_TO_QUEUE).not.toMatch(new RegExp(browser_checks.ran));
+  });
+});
+
+/** The `changes` job's step that asks whether the change was tested already. */
+function landingStep() {
+  const step = workflow("ci.yml")
+    .jobs.get("changes")!
+    .split(/^(?= {6}- )/m)
+    .find((s) => /^(?: {6}- | {8})id:\s*landing\s*$/m.test(s));
+  expect(step, "the changes job has a step with the id landing").toBeDefined();
+  return step!;
+}
+
+/** Whether GitHub would run that step on this event. */
+function looksOn(event: string) {
+  const condition =
+    landingStep().match(/^(?: {6}- | {8})if:\s*(.+)$/m)?.[1] ?? "";
+  return jobRuns(condition, { cancelled: false, failed: false, event });
+}
+
+/** The jobs that run on a change to everything, for what `changes` said. */
+function ranFor(event: string, landing: string) {
+  const { jobs } = workflow("ci.yml");
+  const changes = {
+    docs_only: "",
+    screenshots: "true",
+    messages: "true",
+    database: "true",
+    landing,
+  };
+  const plan = { full: "true", shards: "[]", left: "0" };
+  const outputs = Object.fromEntries(
+    [...jobs.keys()].map((id) => [
+      id,
+      {
+        outputs: id === "changes" ? changes : id === "e2e-plan" ? plan : {},
+      },
+    ]),
+  );
+  return jobsThatRun(jobs, event, outputs).sort();
+}
+
+/** The jobs a landing pull request that was tested already has no use for. */
+const LEFT_OUT = [
+  "tests",
+  "e2e-plan",
+  "e2e-none",
+  "e2e-nothing",
+  "e2e-changed",
+  "e2e",
+  "screenshots",
+  "messages",
+  "live-on-changed",
+];
+
+/** The required check's verdict when those are skipped and the rest passed. */
+function skippedAll(
+  given: Record<string, string> = {},
+  results: Record<string, string> = {},
+) {
+  const { needed, check } = requiredCheck();
+  expect(needed).toContain("landing-tested");
+  return check(
+    {
+      ...Object.fromEntries(needed.map((id) => [id, "success"])),
+      ...Object.fromEntries(LEFT_OUT.map((id) => [id, "skipped"])),
+      ...results,
+    },
+    {
+      DOCS_ONLY: "",
+      SCREENSHOTS: "true",
+      MESSAGES: "true",
+      DATABASE: "true",
+      LANDING: "true",
+      ...given,
+    },
+  );
+}
+
+/**
+ * Commands put first on PATH for the step that asks. `node` answers as
+ * ANSWER says, `git` does nothing, and `timeout` notes the limit it was given
+ * and runs the real one, with a short limit when SHORTEN is set.
+ */
+const STEP_STAND_INS = {
+  node: `case "$*" in *scripts/landing-group.ts*) ;; *) exit 64 ;; esac
+case "$ANSWER" in
+  true | false) echo "$ANSWER" ;;
+  fails) exit 1 ;;
+  fails-after-true) echo true; exit 1 ;;
+  hangs) echo true; exec sleep 30 ;;
+esac`,
+  git: `exit 0`,
+  timeout: `kill= options=
+while :; do
+  case "$1" in
+    -k | --kill-after) kill="$2"; shift 2 ;;
+    --kill-after=*) kill="\${1#*=}"; shift ;;
+    -k*) kill="\${1#-k}"; shift ;;
+    -s | --signal) options="$options $1 $2"; shift 2 ;;
+    -*) options="$options $1"; shift ;;
+    *) break ;;
+  esac
+done
+limit="$1"; shift
+echo "$limit \${kill:-0}" >> "$LIMITS"
+if [ -n "$SHORTEN" ]; then limit=3; kill="\${kill:+1}"; fi
+exec "$REAL_TIMEOUT" $options \${kill:+-k "$kill"} "$limit" "$@"`,
+};
+
+/** Runs the step's own commands, with the script behaving as `answer` says. */
+function ask(command: string, answer: string) {
+  const dir = tempDir();
+  const slashes = (p: string) => p.replaceAll("\\", "/");
+  for (const [name, body] of Object.entries(STEP_STAND_INS)) {
+    writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(path.join(dir, name), 0o755);
+  }
+  const output = path.join(dir, "output");
+  const limits = path.join(dir, "limits");
+  writeFileSync(output, "");
+  writeFileSync(limits, "");
+  const r = spawnSync(
+    bashPath(),
+    [
+      "-e",
+      "-c",
+      `export REAL_TIMEOUT="$(command -v timeout)"\nPATH="$(cd "$STAND_INS" && pwd):$PATH"\n${command}`,
+    ],
+    {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 25_000,
+      env: {
+        ...process.env,
+        STAND_INS: slashes(dir),
+        LIMITS: slashes(limits),
+        ANSWER: answer,
+        SHORTEN: answer === "hangs" ? "1" : "",
+        GITHUB_OUTPUT: slashes(output),
+        BASE: "a".repeat(40),
+      },
+    },
+  );
+  return {
+    status: r.status,
+    stderr: r.stderr,
+    output: readFileSync(output, "utf8").split("\n").filter(Boolean),
+    limits: readFileSync(limits, "utf8").split("\n").filter(Boolean),
+  };
+}
+
+/** A duration as `timeout` reads it, in seconds. */
+function seconds(duration: string) {
+  const unit = { s: 1, m: 60, h: 3600, d: 86400 }[duration.slice(-1)];
+  return unit ? Number(duration.slice(0, -1)) * unit : Number(duration);
+}
+
+describe("A landing pull request that was tested already", () => {
+  it("Confirm CI asks only on a pull request, hands on the answer, and runs everything when asking fails or takes too long", () => {
+    const step = landingStep();
+    expect(step).toContain("scripts/landing-group.ts");
+    expect(step).toMatch(/^ {10}GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/m);
+    expect(step).toMatch(
+      /^ {10}PR_NUMBER:\s*\$\{\{\s*github\.event\.pull_request\.number\s*\}\}/m,
+    );
+    expect(looksOn("pull_request")).toBe(true);
+    for (const event of ["merge_group", "workflow_dispatch", "schedule"])
+      expect(looksOn(event), event).toBe(false);
+
+    const changes = workflow("ci.yml").jobs.get("changes")!;
+    const key = changes.match(
+      /^ {6}landing:\s*\$\{\{\s*steps\.landing\.outputs\.([\w-]+)\s*\}\}/m,
+    )?.[1];
+    expect(key, "the changes job has an output landing").toBeDefined();
+
+    // The step's own commands, whatever the script does.
+    const body = step.split(/^(?: {6}- | {8})run:[ \t]*/m)[1] ?? "";
+    const command = body.replace(/^[|>][+-]?\n/, "").replace(/^ {10}/gm, "");
+    let limits: string[] = [];
+    for (const [answer, expected] of [
+      ["true", "true"],
+      ["false", "false"],
+      ["fails", "false"],
+      ["fails-after-true", "false"],
+      ["hangs", "false"],
+    ]) {
+      const ran = ask(command, answer);
+      expect(ran.status, `${answer}: ${ran.stderr}`).toBe(0);
+      expect(ran.output, answer).toEqual([`${key}=${expected}`]);
+      limits = ran.limits;
+    }
+
+    // A step that fails or is stopped by GitHub would fail the job, so the
+    // script's own limit has to come first.
+    expect(step).not.toMatch(/continue-on-error/);
+    expect(limits, "the script runs under one time limit").toHaveLength(1);
+    const [limit, kill] = limits[0].split(" ").map(seconds);
+    expect(limit).toBeGreaterThan(0);
+    const minutes = (text: string, indent: RegExp) =>
+      Number(text.match(indent)?.[1] ?? Infinity);
+    const job = minutes(changes, /^ {4}timeout-minutes:\s*(\d+)\s*$/m);
+    expect(job, "the changes job has a time limit").toBeLessThan(Infinity);
+    expect(limit + kill).toBeLessThan(job * 60);
+    expect(
+      minutes(step, /^(?: {6}- | {8})timeout-minutes:\s*(\d+)\s*$/m) * 60,
+    ).toBeGreaterThan(limit + kill);
+  }, 150_000);
+
+  it("Confirm a landing pull request that was tested already runs only the quick checks, and ci passes", async () => {
+    const { LEFT_TO_QUEUE } = await landingScript();
+    expect(ranFor("pull_request", "true")).toEqual(
+      ["changes", "ci", "landing-tested", "quick"].sort(),
+    );
+    const job = workflow("ci.yml").jobs.get("landing-tested")!;
+    expect(jobName(job)).toBe(LEFT_TO_QUEUE);
+    expect(jobNeeds(workflow("ci.yml").jobs).get("ci")).toContain(
+      "landing-tested",
+    );
+    expect(ciJob()).toMatch(
+      /^ {10}LANDING:\s*\$\{\{\s*needs\.changes\.outputs\.landing\s*\}\}\s*$/m,
+    );
+    const r = skippedAll();
+    expect(r.code, r.out).toBe(0);
+  }, 60_000);
+
+  it("Confirm any other pull request runs everything as before, and ci passes", () => {
+    const ran = ranFor("pull_request", "false");
+    expect(ran).toEqual(
+      expect.arrayContaining([
+        "quick",
+        "tests",
+        "e2e-plan",
+        "e2e",
+        "screenshots",
+        "messages",
+        "live-on-changed",
+      ]),
+    );
+    expect(ran).not.toContain("landing-tested");
+    expect(ranFor("pull_request", "")).toEqual(ran);
+    const { needed, check } = requiredCheck();
+    expect(needed).toContain("landing-tested");
+    for (const LANDING of ["", "false"]) {
+      const r = check(
+        {
+          ...Object.fromEntries(needed.map((id) => [id, "success"])),
+          "landing-tested": "skipped",
+        },
+        { DOCS_ONLY: "", SCREENSHOTS: "true", SHARDS: "[1]", LANDING },
+      );
+      expect(r.code, r.out).toBe(0);
+    }
+  }, 60_000);
+
+  it("Confirm a landing pull request in the merge queue gets the full checks, and ci never passes them skipped there", () => {
+    // A step that doesn't run writes nothing.
+    expect(looksOn("merge_group")).toBe(false);
+    const ran = ranFor("merge_group", "");
+    expect(ran).toEqual(
+      expect.arrayContaining([
+        "quick",
+        "tests",
+        "e2e-plan",
+        "e2e",
+        "screenshots",
+        "messages",
+        "live-on-changed",
+      ]),
+    );
+    expect(ran).not.toContain("landing-tested");
+    const r = skippedAll({ GITHUB_EVENT_NAME: "merge_group" });
+    expect(r.code, r.out).toBe(1);
+  }, 60_000);
+
+  it("Confirm ci passes those jobs skipped only for a pull request whose answer is exactly true", () => {
+    const yes = skippedAll();
+    expect(yes.code, yes.out).toBe(0);
+    for (const [what, given, results] of [
+      ["no answer", { LANDING: "" }, {}],
+      ["no", { LANDING: "false" }, {}],
+      ["capitals", { LANDING: "TRUE" }, {}],
+      ["more than true", { LANDING: "true false" }, {}],
+      ["a run started by hand", { GITHUB_EVENT_NAME: "workflow_dispatch" }, {}],
+      ["changes failed", {}, { changes: "failure" }],
+      ["changes skipped", {}, { changes: "skipped" }],
+      ["quick skipped", {}, { quick: "skipped" }],
+      ["nothing says it was skipped", {}, { "landing-tested": "skipped" }],
+    ] as const) {
+      const r = skippedAll(given, results);
+      expect(r.code, `${what}: ${r.out}`).toBe(1);
+    }
+  }, 120_000);
+
+  it("Confirm asking only reads, and the nightly run grants every permission ci asks for", () => {
+    const block = (text: string, indent: number) =>
+      text.match(
+        new RegExp(`^ {${indent}}permissions:.*(\\n {${indent + 2},}.*)*`, "m"),
+      )?.[0];
+    const scopes = (text: string) =>
+      Object.fromEntries(
+        [...text.matchAll(/^\s+([\w-]+):\s*(read|write|none)\s*$/gm)].map(
+          (m) => [m[1], m[2]],
+        ),
+      );
+    const ci = workflow("ci.yml");
+    const changes = block(ci.jobs.get("changes")!, 4);
+    expect(changes, "the changes job sets its permissions").toBeDefined();
+    expect(scopes(changes!)).toEqual({
+      contents: "read",
+      "pull-requests": "read",
+      checks: "read",
+    });
+
+    const caller = workflow("nightly.yml").jobs.get("everything")!;
+    const granted = scopes(block(caller, 4) ?? "");
+    const level: Record<string, number> = { none: 0, read: 1, write: 2 };
+    const workflowWide = block(ci.head, 0)!;
+    for (const [id, job] of ci.jobs)
+      for (const [scope, asked] of Object.entries(
+        scopes(block(job, 4) ?? workflowWide),
+      ))
+        expect(
+          level[granted[scope] ?? "none"],
+          `${id} asks for ${scope}: ${asked}`,
+        ).toBeGreaterThanOrEqual(level[asked]);
+  });
 });
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);

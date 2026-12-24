@@ -53,7 +53,7 @@ describe("its job in ci.yml", () => {
   it("takes one runner, and only when the database changed and the screenshots' is free", () => {
     expect(job).toMatch(/^ {4}needs: \[changes, screenshots\]$/m);
     expect(job).toMatch(
-      /^ {4}if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.database == 'true' \}\}$/m,
+      /^ {4}if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.database == 'true' && needs\.changes\.outputs\.landing != 'true' \}\}$/m,
     );
     expect(job).not.toContain("matrix:");
   });

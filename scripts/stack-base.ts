@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /** On a pull request that lands several others, which were each tested already. */
-const GROUP = "landing group";
+export const GROUP = "landing group";
 
 const COMMIT = /^[0-9a-f]{40}$/;
 
