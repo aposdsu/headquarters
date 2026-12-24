@@ -224,7 +224,7 @@ test("Confirm the president makes a chat announcements only, and a chair made it
   ]) {
     await expect(
       sheet.getByRole("button", {
-        name: new RegExp(`^${setting!.replace("'", ".")}`),
+        name: new RegExp(`^${setting!.replaceAll("'", ".")}`),
       }),
     ).toContainText(now!);
   }
