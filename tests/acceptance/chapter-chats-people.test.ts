@@ -27,7 +27,8 @@
 //     setChapterChatEarlier  { chatId, on }
 //     deleteChapterChat      { chatId }
 //     undoDeleteChapterChat  { chatId }
-//     saveChapterChatDetails { chatId, name, description }
+//     saveChapterChatDetails { chatId, name?, description? }, where one left
+//                            out stays as it is
 //   Their audit entries are "chapter-chats.create", ".set-people",
 //   ".set-earlier", ".delete", ".undo-delete" and ".save-details", with the
 //   chat's name as the record's name. A refusal with words is `invalid-input`
@@ -1711,6 +1712,62 @@ describe("The whole chapter's chat", () => {
     ).toMatchObject({ leftHow: "followed" });
   });
 
+  it("Confirm an alum stays out of the whole chapter's chat when a new term begins with no statuses recorded, and current members stay in", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { type: w.rookie });
+    const ben = await w.person("Ben", { type: w.regular });
+    const former = await w.person("Al", { type: w.alum });
+    const chatId = idOf(await w.done(create(w, ana)));
+    // Written straight in, so only the sweep can add her.
+    const late = await w.person("Lea", { type: w.rookie });
+
+    w.goTo("2027-08-23T16:00:00Z");
+    expect(
+      await w.db.$count(
+        memberAccountTypes,
+        eq(memberAccountTypes.termId, w.fall),
+      ),
+    ).toBe(0);
+    await w.sweep();
+
+    const inIt = await w.inIt(chatId);
+    expect(inIt).toEqual(expect.arrayContaining(ids(ana, ben, late)));
+    expect(inIt).not.toContain(former.id);
+  });
+
+  it("Confirm an alum with no status in the new term isn't added to the whole chapter's chat when a current member's status is saved, or by the sweep", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { type: w.rookie });
+    const ben = await w.person("Ben", { type: w.regular });
+    const former = await w.person("Al", { type: w.alum });
+    const chatId = idOf(await w.done(create(w, ana)));
+
+    w.goTo("2027-08-23T16:00:00Z");
+    await w.done(
+      setMemberStatus(w.db, w.officer.actor, {
+        memberId: ana.id,
+        accountTypeId: w.regular,
+      }),
+    );
+    // Hers is the only status in the new term.
+    expect(
+      await w.db
+        .select({ memberId: memberAccountTypes.memberId })
+        .from(memberAccountTypes)
+        .where(eq(memberAccountTypes.termId, w.fall)),
+    ).toEqual([{ memberId: ana.id }]);
+    expect(await w.inIt(chatId)).toEqual(expect.arrayContaining(ids(ana, ben)));
+    expect(await w.inIt(chatId)).not.toContain(former.id);
+
+    // Written straight in, so only the sweep can add her.
+    const late = await w.person("Lea", { type: w.rookie });
+    await w.sweep();
+
+    const inIt = await w.inIt(chatId);
+    expect(inIt).toEqual(expect.arrayContaining(ids(ana, ben, late)));
+    expect(inIt).not.toContain(former.id);
+  });
+
   it("Confirm choosing the last account type as well makes an ordinary mix, not the whole chapter's chat", async () => {
     const w = await world();
     const ana = await w.person("Ana", { type: w.rookie });
@@ -2039,6 +2096,24 @@ describe("Who can change a chat", () => {
     expect(await w.chatRow(chatId)).toMatchObject({
       name: "Hosts",
       description: "Who's bringing what",
+    });
+    // Either can be saved alone, and the other stays as it is.
+    await w.done(
+      saveChapterChatDetails(w.db, ana.actor, { chatId, name: "Party hosts" }),
+    );
+    expect(await w.chatRow(chatId)).toMatchObject({
+      name: "Party hosts",
+      description: "Who's bringing what",
+    });
+    await w.done(
+      saveChapterChatDetails(w.db, ana.actor, {
+        chatId,
+        description: "Snacks and music",
+      }),
+    );
+    expect(await w.chatRow(chatId)).toMatchObject({
+      name: "Party hosts",
+      description: "Snacks and music",
     });
     await w.done(setChapterChatEarlier(w.db, ana.actor, { chatId, on: true }));
   });
