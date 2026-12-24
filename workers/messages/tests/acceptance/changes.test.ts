@@ -45,6 +45,7 @@ import {
   done,
   editTo,
   latest,
+  reactionsOf,
   reactWith,
   refused,
   settled,
@@ -192,6 +193,32 @@ describe("Editing", () => {
       editedAt,
     });
     expect(JSON.stringify(await everything())).not.toContain("Too late");
+  });
+
+  it("Confirm an edit sent again after 5 minutes with the words that were saved is answered as done and changes nothing", async () => {
+    startClock();
+    const [ana, ben] = four();
+    const chatId = await newChat([ana, ben]);
+    const a = await connect(ana);
+    const laptop = await connect(ana);
+    const b = await connect(ben);
+    const message = await say(a, chatId, "First wording");
+
+    // The answer to this is taken to be lost, so it's sent again later.
+    tick(4 * MINUTE);
+    await done(a, editTo(chatId, message.id, "Saved wording"));
+    const editedAt = Date.now();
+
+    tick(message.at + LIMITS.editMs + MINUTE - Date.now());
+    await settled(a, laptop, b);
+    const before = told(a, laptop, b);
+    await done(a, editTo(chatId, message.id, "Saved wording"));
+    await settled(a, laptop, b);
+    expect(told(a, laptop, b)).toEqual(before);
+    expect(await shownIn(b, chatId, message.id)).toMatchObject({
+      text: "Saved wording",
+      editedAt,
+    });
   });
 
   it("Confirm saving the same words again marks nothing as edited and tells nobody", async () => {
@@ -504,6 +531,82 @@ describe("Deleting", () => {
     await done(a, deletion(chatId, message.id));
     await settled(after);
     toldDeleted(after, message);
+  });
+
+  it("Confirm someone who is out of a chat sees the reactions made before they went and none made after, however they load it", async () => {
+    startClock();
+    const [ana, ben, cam, dee] = four();
+    const leaver = person("Made Up Eve");
+    const removed = person("Made Up Fay");
+    const chatId = await newChat([ana, ben, cam, dee, leaver, removed]);
+    const a = await connect(ana);
+    const b = await connect(ben);
+    const c = await connect(cam);
+    const d = await connect(dee);
+    const message = await say(a, chatId, "Who's coming?");
+    tick(MINUTE);
+    await done(a, reactWith(chatId, message.id, "👍"));
+    tick(MINUTE);
+    await done(b, reactWith(chatId, message.id, "😮"));
+
+    tick(MINUTE);
+    const left = Date.now();
+    const stayed = [ana, ben, cam, dee].map((one) => seat(one));
+    const out = (who: typeof leaver, leftHow: "left" | "removed") =>
+      seat(who, {
+        inChat: false,
+        leftHow,
+        periods: [{ from: 1_000, until: left }],
+      });
+    await putChat(
+      chatId,
+      chatOf([...stayed, out(leaver, "left"), out(removed, "removed")], {
+        version: 2,
+      }),
+    );
+
+    // One under an emoji that was already there, and one under a new one.
+    tick(MINUTE);
+    await done(c, reactWith(chatId, message.id, "👍"));
+    tick(MINUTE);
+    await done(d, reactWith(chatId, message.id, "😂"));
+
+    /** Expects these reactions on opening the chat and on the list. */
+    const sees = async (who: typeof ana, expected: ReturnType<typeof by>[]) => {
+      const sorted = (all: ReturnType<typeof by>[]) =>
+        [...all].sort((one, two) => one.emoji.localeCompare(two.emoji));
+      const tab = await connect(who);
+      const opened = await shownIn(tab, chatId, message.id);
+      expect(sorted(reactionsOf(opened)), `${who.name}, opened`).toEqual(
+        sorted(expected),
+      );
+      const last = (await list(tab)).chats[0].last as typeof opened;
+      expect(last.id, `${who.name}, the list`).toBe(message.id);
+      expect(sorted(reactionsOf(last)), `${who.name}, the list`).toEqual(
+        sorted(expected),
+      );
+    };
+    const asLeft = [by("👍", ana), by("😮", ben)];
+    const all = [by("👍", ana, cam), by("😮", ben), by("😂", dee)];
+
+    await sees(ben, all);
+    await sees(leaver, asLeft);
+    await sees(removed, asLeft);
+
+    tick(MINUTE);
+    const back = (who: typeof leaver) =>
+      seat(who, {
+        periods: [
+          { from: 1_000, until: left },
+          { from: Date.now(), until: null },
+        ],
+      });
+    await putChat(
+      chatId,
+      chatOf([...stayed, back(leaver), back(removed)], { version: 3 }),
+    );
+    await sees(leaver, all);
+    await sees(removed, all);
   });
 
   it("Confirm someone who is out of a chat sees each message as it was worded when they left, however they load it", async () => {
