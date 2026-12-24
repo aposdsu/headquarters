@@ -54,6 +54,8 @@ jobs:
     outputs:
       # The commit this change is compared with.
       base: ${{ steps.diff.outputs.base }}
+      # The commit members have today.
+      live: ${{ steps.live.outputs.commit }}
       docs_only: ${{ steps.diff.outputs.docs_only }}
       screenshots: ${{ steps.diff.outputs.screenshots }}
       messages: ${{ steps.diff.outputs.messages }}
@@ -106,6 +108,26 @@ jobs:
           else
             echo "Nothing the messages service is made of changed, so its checks are skipped."
           fi
+      # main, until each version runs on the dev site first. From then on it's the
+      # branch live, which can be several landings behind, and further while the
+      # variable says to hold it.
+      - name: Find the version live today
+        id: live
+        env:
+          BASE: ${{ steps.diff.outputs.base }}
+          DEV_SITE: ${{ vars.DEV_SITE }}
+        run: |
+          set -euo pipefail
+          live="$BASE"
+          if [ "$DEV_SITE" = on ] || [ "$DEV_SITE" = hold ]; then
+            live=$(git ls-remote origin refs/heads/live | cut -f1)
+            if [ -z "$live" ]; then
+              echo "::error::The repository variable DEV_SITE is $DEV_SITE, but there's no branch called live. Make it, or set the variable to off."
+              exit 1
+            fi
+            git fetch --no-tags --depth=1 origin "$live"
+          fi
+          echo "commit=$live" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -114,8 +136,8 @@ jobs:
       - name: See whether the database changed
         id: database
         env:
-          BASE: ${{ steps.diff.outputs.base }}
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/live-on-changed.ts changed "$BASE"
+          LIVE: ${{ steps.live.outputs.commit }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/live-on-changed.ts changed "$LIVE"
 
   # Lint and typecheck, plus the checks on what a branch may change.
   quick:
@@ -523,6 +545,11 @@ jobs:
           done
       - name: Compare component screenshots
         run: pnpm screenshots
+      # Every landing has to pass this on the dev site before it goes live. A
+      # change that breaks the check itself would hold up everyone's, so it's
+      # tried here first, on this build run as if it were the dev site.
+      - name: The dev site's check passes
+        run: pnpm exec playwright test -c playwright.dev-site.config.ts
       # Holds a failed screenshot's -diff.png, showing what changed.
       - name: Keep the screenshot differences when a test fails
         if: failure()
@@ -532,9 +559,9 @@ jobs:
           path: test-results/
 
   # While a new version goes live, the old one keeps running on the database the
-  # new one has changed. So a change to drizzle/ is tried with main's code: main's
-  # own build and browser tests, on a database main set up and this change then
-  # migrated. scripts/live-on-changed.ts picks the tests and says what to do when
+  # new one has changed. So a change to drizzle/ is tried with the live version's
+  # code: its own build and browser tests, on a database it set up and this change
+  # then migrated. scripts/live-on-changed.ts picks the tests and says what to do when
   # they fail. It waits for `screenshots` only to take over its runner, which is
   # done in about 4 minutes: a merge queue run then never has more jobs side by
   # side than it had without this one. It runs whatever `screenshots` found.
@@ -547,10 +574,10 @@ jobs:
     timeout-minutes: 25
     services: *postgres
     steps:
-      # main's code, not the change's: setup, packages, test data and build too.
+      # Its code, not the change's: setup, packages, test data and build too.
       - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.changes.outputs.base }}
+          ref: ${{ needs.changes.outputs.live }}
       - uses: ./.github/actions/setup
         with:
           playwright: true
@@ -567,7 +594,7 @@ jobs:
           done
       # After setup, so the new migrations meet a database with rows in it, as they
       # will when they go live.
-      - name: Put the change's migrations in place of main's
+      - name: Put the change's migrations in place of the live version's
         run: |
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git restore --source="$GITHUB_SHA" -- drizzle scripts/live-on-changed.ts

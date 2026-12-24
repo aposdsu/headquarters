@@ -15,6 +15,7 @@
       "docs/**": false,
       "revert-*/**": false,
       "gh-readonly-queue/**": false,
+      "live": false,
       "pr-assets": false
     }
   }

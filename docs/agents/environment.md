@@ -26,7 +26,7 @@ These are free plans, and their limits are in `CLAUDE.md` and `docs/services.md`
 - **Vercel Hobby:** hosts the app. Previews are built only by the GitHub Actions preview workflow.
 - **Neon Free:**
   - The production database is separate.
-  - Local development shares one development database. Each pull request's preview has its own beside it.
+  - Local development shares one development database. Each pull request's preview has its own beside it, and so does the dev site once it's on.
 - **Vercel connector:** sessions can read deployments and logs through it.
 
 ## Design
