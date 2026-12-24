@@ -196,7 +196,7 @@ Diagnostic-Code: smtp; 426 connection timed out
 
 `server/mocks/gmail.ts`, on the dev site and on a computer with `APP_MOCKS=1`. Its page is `/test/mocks`.
 
-- **It takes an email as this page says Gmail does,** and refuses one with no recipient, a malformed one, more than 500 of them, too many bytes, or past the limits a minute and a day.
+- **It takes an email as this page says Gmail does,** and refuses one with no recipient, a malformed one, more than 500 of them, too many bytes, or past the limits a minute and a day. Every request counts toward the minute at the cost in the table above, reads included.
 - **It plays:** refused, permission missing, access ended, too fast, service down, no answer, a lost answer (the email is kept), the sending limit, the project's limit, Gmail turned off, sign-in refused, and a wrong client secret. For the next call, or until changed.
 - **Bounces:** `5.1.1`, `4.2.2` and `5.7.1`, in the inbox or in spam, with the report in the notice or as an attachment.
 - **It doesn't play yet:** a limit that shows late, a notice about two people, a delayed one, and one from another mail system. Tests of the reading code cover the last three.

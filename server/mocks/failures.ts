@@ -31,6 +31,16 @@ export const FAILURES = {
 } as const satisfies Record<string, Record<string, string>>;
 
 export type ServiceName = keyof typeof FAILURES;
+
+/**
+ * What each mock calls itself when it's asked something it doesn't know: "The
+ * mock Gmail doesn't know …". The check on a live build looks for those words of
+ * every mock here, to see that none is in it.
+ */
+export const MOCK_NAMES: Record<ServiceName, string> = {
+  gmail: "Gmail",
+  qstash: "QStash",
+};
 export type FailureOf<S extends ServiceName> = keyof (typeof FAILURES)[S] &
   string;
 

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, count, desc, eq, gte, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Part } from "../email/notices.ts";
 import badRequest from "./answers/gmail/error-400-bad-request.json";
@@ -38,14 +38,17 @@ export const GMAIL_URL = "https://gmail.googleapis.com/";
 const MESSAGES = "/gmail/v1/users/me/messages";
 
 const KIND = "gmail";
+const SPENT = "gmail-units";
 const SENT = sql`${kept.data}->'labels' ? 'SENT'`;
 
 const MOST_BYTES = 36_700_160;
 const MOST_RECIPIENTS = 500;
 const MOST_A_DAY = 2_000;
-/** 6,000 units a minute, and a send is 100. */
-const MOST_A_MINUTE = 60;
+/** In Gmail's units, of which every request costs some. */
+const MOST_A_MINUTE = 6_000;
+const COST = { send: 100, list: 5, whole: 60, part: 20 };
 const MINUTE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 
 type Saved = {
   /** The whole email, as base64url. */
@@ -172,13 +175,21 @@ export function createGmail(store: Store, env: Env) {
       return failure === "answer-lost" ? loseAnswer() : answer;
     }
     if (request.method === "GET") {
-      if (pathname === MESSAGES) return list(searchParams);
+      if (pathname === MESSAGES)
+        return (await spend(COST.list))
+          ? list(searchParams)
+          : json(403, tooFast);
       const [, id, attachment] =
         /^\/([^/]+)(?:\/attachments\/([^/]+))?$/.exec(
           pathname.slice(MESSAGES.length),
         ) ?? [];
-      if (id && pathname.startsWith(MESSAGES))
-        return read(id, attachment, searchParams.get("format") ?? "full");
+      if (id && pathname.startsWith(MESSAGES)) {
+        const format = searchParams.get("format") ?? "full";
+        const isWhole = !attachment && format === "full";
+        return (await spend(isWhole ? COST.whole : COST.part))
+          ? read(id, attachment, format)
+          : json(403, tooFast);
+      }
     }
     throw new Error(
       `The mock Gmail doesn't know ${request.method} ${pathname}. Teach it what Google's documentation says.`,
@@ -200,13 +211,32 @@ export function createGmail(store: Store, env: Env) {
     if (people.length > MOST_RECIPIENTS) return refuse("Too many recipients");
     if (!people.every((address) => ADDRESS.test(address)))
       return refuse("Invalid To header");
-    const at = now().getTime();
-    if ((await sentSince(at - MINUTE_MS)) >= MOST_A_MINUTE)
-      return json(403, tooFast);
-    if ((await sentSince(at - 24 * 60 * MINUTE_MS)) >= MOST_A_DAY)
+    if (!(await spend(COST.send))) return json(403, tooFast);
+    if ((await sentSince(now().getTime() - DAY_MS)) >= MOST_A_DAY)
       return json(429, sendingLimit);
     const id = await save(raw, ["SENT"]);
     return json(200, { ...accepted, id, threadId: id });
+  }
+
+  /** Takes a request's units from this minute's, unless too few are left. */
+  async function spend(units: number): Promise<boolean> {
+    const db = await store.tables();
+    const at = now();
+    await db
+      .delete(kept)
+      .where(
+        and(
+          eq(kept.kind, SPENT),
+          lt(kept.at, new Date(at.getTime() - MINUTE_MS)),
+        ),
+      );
+    const [row] = await db
+      .select({ spent: sql<number>`coalesce(sum(${kept.data}::int), 0)::int` })
+      .from(kept)
+      .where(eq(kept.kind, SPENT));
+    if (row!.spent + units > MOST_A_MINUTE) return false;
+    await store.keep(SPENT, randomBytes(8).toString("hex"), at, units);
+    return true;
   }
 
   async function sentSince(time: number): Promise<number> {

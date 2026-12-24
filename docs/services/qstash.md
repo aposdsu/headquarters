@@ -128,7 +128,7 @@ None directly. A message only makes us do work we'd already saved. What a repeat
 - A later one stays in the database. It goes when its time has come and HQ next books something, or when someone opens the mock's page.
 - The daily job never runs by itself. The page has a button.
 
-**It plays:** refused, a wrong token, too many, service down, no answer, a lost answer (the message is kept), delivered twice, out of order, and signed with the wrong key.
+**It plays:** refused, a wrong token, too many, service down, no answer, a lost answer (the message is kept), delivered twice, out of order, and signed with the wrong key. Making, listing and deleting the daily schedule fail the same ways.
 
 **It doesn't:** jump ahead in time (HQ leaves a job alone before its own time, so HQ's clock would have to move too), send to the list of failed messages, or read `Retry-After` and 489, which HQ never sends. A 5xx for publishing isn't on Upstash's pages, so its body is a guess.
 

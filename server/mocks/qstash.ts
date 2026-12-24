@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { waitUntil } from "@vercel/functions";
-import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { now } from "../clock.ts";
 import { outsideDelivery } from "../jobs/outbox.ts";
 import {
@@ -65,6 +65,19 @@ export type QueuedMessage = Omit<Saved, "body" | "published" | "heldBack"> & {
   due: Date;
 };
 
+/** What a call to QStash itself can meet, by the status it answers. */
+const REFUSALS = {
+  refused: 400,
+  "access-ended": 401,
+  "too-many": 429,
+  down: 500,
+} as const;
+const CALL_FAILURES = [
+  ...(Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]),
+  "slow",
+  "answer-lost",
+] as const;
+
 const refuse = (status: number, why: string) =>
   json(status, { ...error, error: why });
 
@@ -86,26 +99,15 @@ export function createQStash(
   }
 
   async function answer(request: Request): Promise<Response> {
-    const failure = await store.takeFailure(KIND, [
-      "refused",
-      "access-ended",
-      "too-many",
-      "down",
-      "slow",
-      "answer-lost",
-    ]);
+    const failure = await store.takeFailure(KIND, CALL_FAILURES);
     if (failure === "slow") return neverAnswer(request);
-    if (failure === "down") return json(500, error);
-    if (failure === "too-many") return json(429, error);
-    if (
-      failure === "access-ended" ||
-      request.headers.get("authorization") !== `Bearer ${env.QSTASH_TOKEN}`
-    )
+    if (failure && failure !== "answer-lost")
+      return json(REFUSALS[failure], error);
+    if (request.headers.get("authorization") !== `Bearer ${env.QSTASH_TOKEN}`)
       return json(401, error);
-    if (failure === "refused") return json(400, error);
     const path = request.url.slice(env.QSTASH_URL!.length);
     if (request.method === "GET" && path === "/v2/schedules")
-      return json(200, await schedules.list());
+      return json(200, await listSchedules());
     const [, url] = /^\/v2\/publish\/(.+)$/.exec(path) ?? [];
     if (request.method !== "POST" || !url)
       throw new Error(
@@ -316,26 +318,45 @@ export function createQStash(
     });
   }
 
+  const listSchedules: QStashSchedules["list"] = async () => {
+    const db = await store.tables();
+    const rows = await db
+      .select({ data: kept.data })
+      .from(kept)
+      .where(eq(kept.kind, SCHEDULE));
+    return rows.map(
+      ({ data }) => data as Parameters<QStashSchedules["create"]>[0],
+    );
+  };
+
+  /** A call made through Upstash's library, which throws every answer that isn't a yes. */
+  async function throughLibrary<T>(work: () => Promise<T>): Promise<T> {
+    const failure = await store.takeFailure(KIND, CALL_FAILURES);
+    // The library sets no time limit, so one never answered ends as a broken
+    // connection here, before anything is done.
+    if (failure === "slow") loseAnswer();
+    if (failure && failure !== "answer-lost")
+      throw new Error(
+        `The mock QStash answered ${REFUSALS[failure]}: ${error.error}`,
+      );
+    const done = await work();
+    return failure === "answer-lost" ? loseAnswer() : done;
+  }
+
   /** What HQ asks of the daily schedule through Upstash's library. */
   const schedules: QStashSchedules = {
-    async list() {
-      const db = await store.tables();
-      const rows = await db
-        .select({ data: kept.data })
-        .from(kept)
-        .where(eq(kept.kind, SCHEDULE));
-      return rows.map(
-        ({ data }) => data as Parameters<QStashSchedules["create"]>[0],
-      );
-    },
+    list: () => throughLibrary(listSchedules),
     create: (schedule) =>
-      store.keep(SCHEDULE, schedule.scheduleId, now(), schedule),
-    async delete(scheduleId) {
-      const db = await store.tables();
-      await db
-        .delete(kept)
-        .where(and(eq(kept.kind, SCHEDULE), inArray(kept.id, [scheduleId])));
-    },
+      throughLibrary(() =>
+        store.keep(SCHEDULE, schedule.scheduleId, now(), schedule),
+      ),
+    delete: (scheduleId) =>
+      throughLibrary(async () => {
+        const db = await store.tables();
+        await db
+          .delete(kept)
+          .where(and(eq(kept.kind, SCHEDULE), eq(kept.id, scheduleId)));
+      }),
   };
 
   return {

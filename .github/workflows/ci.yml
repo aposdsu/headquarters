@@ -550,6 +550,14 @@ jobs:
       # tried here first, on this build run as if it were the dev site.
       - name: The dev site's check passes
         run: pnpm exec playwright test -c playwright.dev-site.config.ts
+      # Last, because it takes the place of the build above. `pnpm build` ends by
+      # looking for the mocks of outside services and the stand-in messages
+      # service in a live build, and nothing else builds as live before a change
+      # reaches members.
+      - name: A live build leaves the mocks out
+        env:
+          VERCEL_ENV: production
+        run: pnpm build
       # Holds a failed screenshot's -diff.png, showing what changed.
       - name: Keep the screenshot differences when a test fails
         if: failure()

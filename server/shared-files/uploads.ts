@@ -18,6 +18,7 @@ import {
 import { getGoogleConnection, googleKeyWorks } from "../google/tokens.ts";
 import { googleUrl } from "../google/urls.ts";
 import { appUrl } from "../jobs/qstash.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // Uploading to the chapter's Google Drive as HQ's own files account. HQ's
 // server starts a resumable upload with Google and hands its address to the
@@ -375,7 +376,7 @@ const Finished = z.object({ id: z.string() });
  */
 async function endSession(session: URL): Promise<string | null> {
   const send = (method: string, headers: Record<string, string> = {}) =>
-    fetch(session, {
+    outsideFetch(session, {
       method,
       headers,
       redirect: "manual",

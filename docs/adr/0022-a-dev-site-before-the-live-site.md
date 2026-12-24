@@ -28,7 +28,17 @@ Nothing here works until the settings in [Turn on the dev site](../runbooks/turn
 5. **Two landings close together** take turns. The live site gets each, or the newest that passed: about 20 minutes for two. A commit that a newer one overtakes is left to the newer one's run.
 6. **No mock can be on in the live site.** Vercel itself says which site a build is, so no setting can turn one into the other. A live build now fails when a test-only setting is set, before it replaces anything. The stand-in code is left out of live builds, and the build looks for it, as before. The other way round, the dev site won't start with a key that reaches a real person.
 
-**The mocks on the dev site** (#821). The tests' own can't run there: they're small servers with their memory on one computer, or live inside unit tests (`tests/acceptance/fake-*.ts`), and Vercel's functions share no memory. So mocks are part of the app (`server/mocks/`), left out of live builds the way the stand-in messages service is, and keep what they hold in the dev database, in tables no migration makes. HQ's own calls to them are answered in the same process, because a call to the site's own address would meet Vercel's login: the calls to Google and QStash go through one function (`server/mocks/outside.ts`), and the next services' calls are to join them there. They're on by themselves there, with made-up keys of their own, so nothing has to be set. A Google service with no mock yet is refused, never called. Gmail and QStash are the first two.
+**The mocks on the dev site** (#821). The tests' own can't run there: they're small servers with their memory on one computer, or live inside unit tests (`tests/acceptance/fake-*.ts`), and Vercel's functions share no memory. So mocks are part of the app (`server/mocks/`), left out of live builds the way the stand-in messages service is, and keep what they hold in the dev database, in tables no migration makes. HQ's own calls to them are answered in the same process, because a call to the site's own address would meet Vercel's login: every call HQ makes itself to Google and QStash goes through one function (`server/mocks/outside.ts`), and the next services' calls are to join them there. They're on by themselves there, with made-up keys of their own, so nothing has to be set. A Google service with no mock yet is refused, never called, and so is every call when a build left the mocks out. Gmail and QStash are the first two. CI builds once as the live site and looks for the mocks in it. The check of each version fails when the dev site answers without the secret, because anyone who could open it could use the mocks.
+
+**What stays real on the dev site:**
+
+- **Uploaded files:** the previews' bucket in R2, `aposdsu-app-files-dev`. HQ reads and writes it, and browsers upload to it.
+- **Private messages:** the previews' copy of the messages service.
+- **Link previews and link checks:** HQ opens the public page a link goes to.
+
+**What has no mock yet, and makes no call there for want of a key:** push and GitHub (the dev site won't start with their keys), signing in with Google and connecting a member's calendar (the sign-in library makes that call itself), and Neon's hours and Cloudflare's message counts (their keys are the live site's only, and they only read numbers). PostHog hears only from the live site.
+
+On a computer with `APP_MOCKS=1` the same keys stop the start, and R2's too, unless a test address takes their calls.
 
 ## When something fails
 

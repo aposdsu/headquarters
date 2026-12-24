@@ -11,12 +11,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { testOnlySet } from "../server/features/startup.ts";
+import { MOCK_NAMES } from "../server/mocks/failures.ts";
 
 /** Only the stand-in has these words, so finding them finds it. */
 export const STAND_IN_MARK = "stand-in-messages-secret-for-tests-only";
 
-/** Only the mocks of outside services have these. */
-export const MOCKS_MARK = "made-up-for-the-mocks-signing-key";
+/** Only the mocks of outside services have these: their made-up keys, and each mock. */
+export const MOCKS_MARKS = [
+  "made-up-for-the-mocks-signing-key",
+  ...Object.values(MOCK_NAMES).map((name) => `The mock ${name} doesn't know`),
+];
 
 /** The built files that have these words in them. The build's own cache isn't served. */
 export function filesWith(mark: string, root: string): string[] {
@@ -41,17 +45,19 @@ function main(args: string[]) {
   }
   const at = args.indexOf("--root");
   const root = at === -1 ? ".next" : args[at + 1]!;
-  for (const [what, mark, loader] of [
+  for (const [what, marks, loader] of [
     [
       "The stand-in messages service",
-      STAND_IN_MARK,
+      [STAND_IN_MARK],
       "lib/messages/load-stand-in.ts",
     ],
-    ["A mock of an outside service", MOCKS_MARK, "server/mocks/load.ts"],
+    ["A mock of an outside service", MOCKS_MARKS, "server/mocks/load.ts"],
   ] as const) {
-    const found = filesWith(mark, root);
+    const found = [...new Set(marks.flatMap((mark) => filesWith(mark, root)))];
     if (found.length === 0) {
-      console.log(`${what} isn't in this build.`);
+      console.log(
+        `${what} isn't in this build. Looked for: ${marks.join("; ")}.`,
+      );
       continue;
     }
     console.error(

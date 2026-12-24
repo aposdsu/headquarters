@@ -230,11 +230,6 @@ export default {
       },
     ],
   },
-  "GET /api/version": {
-    who: "no sign-in",
-    input: () => ({}),
-    allowed: ["signed-out"],
-  },
   "/test/mocks/actions.setAnswer": mocksPage("setAnswer", {
     service: "gmail",
     answer: "refused",

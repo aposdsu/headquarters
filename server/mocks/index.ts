@@ -12,8 +12,8 @@ import { createStore } from "./store.ts";
 
 // One mock for each outside service, answering HQ's own calls from inside HQ.
 // To add one: a file beside gmail.ts that answers a Request, its failures in
-// failures.ts, its example answers in answers/, and its addresses below. What it
-// keeps goes in the store.
+// failures.ts with its name, its example answers in answers/, and its addresses
+// below. What it keeps goes in the store.
 
 type Env = Record<string, string | undefined>;
 

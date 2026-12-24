@@ -55,6 +55,9 @@ async function openMocks(page: Page) {
     page.getByRole("heading", { name: "Mocks", level: 1 }),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "QStash" })).toBeVisible();
+  await expect(
+    page.getByText("Never type a real person's address here."),
+  ).toBeVisible();
 }
 
 async function connectSending(page: Page) {

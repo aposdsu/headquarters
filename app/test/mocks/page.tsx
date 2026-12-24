@@ -29,6 +29,7 @@ export default async function MocksPage() {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 p-4">
       <h1 className="text-xl font-semibold">Mocks</h1>
+      <p>Never type a real person&apos;s address here.</p>
       <Service service="gmail" name="Gmail" set={await mocks.failure("gmail")}>
         <form
           action={connectSending}

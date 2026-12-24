@@ -1,3 +1,4 @@
+import { checkNoRealKeys } from "../features/startup.ts";
 import { mocksAreOn } from "./on.ts";
 
 type Env = Record<string, string | undefined>;
@@ -14,5 +15,7 @@ export async function setUpMocks(env: Env = process.env): Promise<void> {
     const { checkDatabase, mockSettings } = await import("./settings.ts");
     checkDatabase(env);
     Object.assign(env, mockSettings(env));
+    // The keys of services with no mock yet are still the real ones.
+    checkNoRealKeys(env);
   }
 }

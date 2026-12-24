@@ -29,6 +29,13 @@ import { SWEEP_PATH, syncSweepSchedule } from "@/server/jobs/sweep-schedule.ts";
 import { createMocks, type Mocks } from "@/server/mocks/index.ts";
 import { setUpMocks } from "@/server/mocks/set-up.ts";
 import { mockSettings } from "@/server/mocks/settings.ts";
+import {
+  readDriveFile,
+  readSignedInAddress,
+  shareWithAnyone,
+} from "@/server/shared-files/drive.ts";
+import { giveUpUpload } from "@/server/shared-files/uploads.ts";
+import { isPublicCalendar } from "@/server/subscribed-calendars.ts";
 import { createTestDb } from "../support/db.ts";
 
 // The mocks of outside services, beside what their acceptance tests cover. HQ's
@@ -215,6 +222,34 @@ describe("Gmail", () => {
     expect((await post()).status).toBe(200);
   });
 
+  it("counts what HQ reads toward Google's limit a minute too", async () => {
+    const ask = async (path: string, body?: object) =>
+      (
+        await mocks.fetch(
+          `https://gmail.googleapis.com/gmail/v1/users/me/messages${path}`,
+          {
+            method: body ? "POST" : "GET",
+            headers: { authorization: "Bearer made-up-access-token" },
+            body: body && JSON.stringify(body),
+          },
+        )
+      ).status;
+    const raw = Buffer.from("To: a@example.test\r\n\r\nHi").toString(
+      "base64url",
+    );
+    for (let i = 0; i < 59; i++) expect(await ask("/send", { raw })).toBe(200);
+    // 100 of the 6,000 units are left: 60, 20 and four of 5.
+    const [email] = await mocks.gmail.inbox();
+    const { id } = email!;
+    expect(await ask(`/${id}?format=full`)).toBe(200);
+    expect(await ask(`/${id}?format=metadata`)).toBe(200);
+    for (let i = 0; i < 4; i++) expect(await ask("?maxResults=1")).toBe(200);
+    expect(await ask("?maxResults=1")).toBe(403);
+    expect(await ask(`/${id}?format=minimal`)).toBe(403);
+    pinClock(addMinutes(now(), 2));
+    expect(await ask("?maxResults=1")).toBe(200);
+  });
+
   it("gives HQ a notice from spam, with its report as an attachment", async () => {
     const [zoe] = await t.db
       .insert(members)
@@ -315,6 +350,32 @@ describe("QStash", () => {
     ).rejects.toThrow("400");
   });
 
+  it.each(["refused", "access-ended", "too-many", "down", "slow"] as const)(
+    "fails to make or delete the daily schedule: %s",
+    async (failure) => {
+      const schedules = getQStashSchedules()!;
+      const daily = { scheduleId: "daily", destination: "d", cron: "c" };
+      await mocks.setFailure("qstash", failure, { times: 1 });
+      await expect(schedules.create(daily)).rejects.toThrow();
+      expect(await schedules.list()).toEqual([]);
+      await schedules.create(daily);
+      await mocks.setFailure("qstash", failure, { times: 1 });
+      await expect(schedules.delete("daily")).rejects.toThrow();
+      expect(await schedules.list()).toEqual([daily]);
+    },
+  );
+
+  it("makes and deletes the daily schedule though its answer is lost", async () => {
+    const schedules = getQStashSchedules()!;
+    const daily = { scheduleId: "daily", destination: "d", cron: "c" };
+    await mocks.setFailure("qstash", "answer-lost", { times: 1 });
+    await expect(schedules.create(daily)).rejects.toThrow();
+    expect(await schedules.list()).toEqual([daily]);
+    await mocks.setFailure("qstash", "answer-lost", { times: 1 });
+    await expect(schedules.delete("daily")).rejects.toThrow();
+    expect(await schedules.list()).toEqual([]);
+  });
+
   it("keeps the daily schedule, and calls the daily job only when asked", async () => {
     await syncSweepSchedule(t.db, getQStashSchedules()!);
     expect(await getQStashSchedules()!.list()).toEqual([
@@ -325,6 +386,19 @@ describe("QStash", () => {
     await mocks.settled();
     expect(calls).toEqual([{ path: SWEEP_PATH, body: "", status: 200 }]);
   });
+});
+
+it("refuses Drive and Google's calendar addresses, and never calls the real ones", async () => {
+  const outside = vi.fn(async () => Response.json({}));
+  vi.stubGlobal("fetch", outside);
+  expect(await readDriveFile("made-up-file", { key: "k" })).toBe("unavailable");
+  expect(await readSignedInAddress("token")).toBeNull();
+  expect(await shareWithAnyone("made-up-file", "token")).toBe(false);
+  const session =
+    "https://www.googleapis.com/upload/drive/v3/files?upload_id=1";
+  expect(await giveUpUpload(t.db, new URL(session))).toBe("google-unavailable");
+  expect(await isPublicCalendar("made-up@example.test")).toBeNull();
+  expect(outside).not.toHaveBeenCalled();
 });
 
 it("refuses a service that has no mock, and never calls the real one", async () => {
@@ -376,8 +450,38 @@ describe("where they're on", () => {
     const without = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
     await setUpMocks(without);
     expect(Object.keys(without)).toEqual(["APP_MOCKS", "DATABASE_URL"]);
-    // A call goes out as usual.
+    // Told that mocks are on, it makes no call rather than a real one.
+    await expect(publish(1)).rejects.toThrow("built as the live site");
+    vi.stubEnv("APP_MOCKS", "");
     await expect(publish(1)).rejects.toThrow("A call left HQ.");
+  });
+
+  it("won't start on a computer with a real key that no mock takes the place of", async () => {
+    const computer = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
+    for (const key of [
+      "GOOGLE_MEMBERS_CLIENT_SECRET",
+      "GOOGLE_API_KEY",
+      "GITHUB_APP_PRIVATE_KEY",
+      "VAPID_PRIVATE_KEY",
+      "R2_SECRET_ACCESS_KEY",
+    ])
+      await expect(
+        setUpMocks({ ...computer, [key]: "a-real-one" }),
+        key,
+      ).rejects.toThrow(`won't start with ${key}`);
+    const files = { R2_SECRET_ACCESS_KEY: "a-real-one" };
+    await setUpMocks({
+      ...computer,
+      ...files,
+      APP_TEST_PAGES: "1",
+      R2_TEST_URL: "http://localhost:4011",
+    });
+    // The dev site has a bucket of its own.
+    await setUpMocks({
+      ...files,
+      VERCEL_ENV: "preview",
+      VERCEL_GIT_COMMIT_REF: "main",
+    });
   });
 
   it("has a page only where they're on", async () => {

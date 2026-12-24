@@ -1,7 +1,7 @@
 // Puts a version on the live site once the dev site has run it. The `dev site`
 // workflow runs this after each landing, one command to a step:
 //
-//   node scripts/dev-site.ts wait      until the dev site runs this commit
+//   node scripts/dev-site.ts wait      until the dev site runs this commit, for nobody without the secret
 //   node scripts/dev-site.ts move      the branch `live` forward to it
 //   node scripts/dev-site.ts go-live   have Vercel build `live`, and wait for it
 //   node scripts/dev-site.ts report    tell people in an issue, or close it
@@ -190,6 +190,37 @@ export async function waitForDevSite(
   );
 }
 
+/**
+ * Makes sure the dev site asks everyone without the secret to sign in at
+ * Vercel, at the address of `main` and at the build's own: anyone who opens it
+ * can use its made-up people and its mocks.
+ */
+export async function checkClosed(
+  addresses: string[],
+  { tries = 3, pauseMs = RETRY_MS }: Waiting = {},
+): Promise<void> {
+  for (const address of addresses) {
+    let status = 0;
+    // No answer, or a passing failure, doesn't say whether it's closed.
+    for (let i = 0; i < tries && (status === 0 || status >= 500); i++) {
+      if (i > 0) await pause(pauseMs);
+      status = await fetch(`${address}/api/version`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(ASK_MS),
+      }).then(
+        (response) => response.status,
+        () => 0,
+      );
+    }
+    if (status === 401 || (status >= 300 && status < 400)) continue;
+    throw new Stop(
+      status === 0 || status >= 500
+        ? "The dev site didn't say whether it's closed to the public. Run the failed jobs again."
+        : "The dev site answers without the secret, so anyone can open it. In Vercel, under Settings › Deployment Protection, turn on Vercel Authentication with Standard Protection. Then run the failed jobs again.",
+    );
+  }
+}
+
 /** Moves the branch `live` to this commit. Only ever forward. */
 export async function moveLive(env: Env): Promise<"moved" | "already"> {
   const sha = thisCommit(env);
@@ -313,7 +344,10 @@ const COMMANDS: Record<string, (env: Env) => Promise<string>> = {
   async wait(env) {
     const site = await waitForDevSite(env);
     output(site);
-    if (site.state === "dev") return "The dev site runs this commit.";
+    if (site.state === "dev") {
+      await checkClosed([env.DEV_SITE_URL!, site.url]);
+      return "The dev site runs this commit, and is closed to the public.";
+    }
     return site.state === "live"
       ? "main still updates the live site by itself, so there's nothing to check."
       : "A newer commit took this one's place. Its own run decides.";

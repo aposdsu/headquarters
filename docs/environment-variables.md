@@ -506,7 +506,7 @@ Copy `.env.example` to `.env.local` in the main checkout and fill in only what y
 |---|---|
 | Anything with the database | `DATABASE_URL` and `DATABASE_URL_UNPOOLED`, from Neon's `aposdsu-app-dev` |
 | Signing in | `BETTER_AUTH_SECRET`, any random value of your own, and `BETTER_AUTH_URL=http://localhost:3000` |
-| Email and background jobs, with no outside account | `APP_MOCKS=1`, and a database on this computer. Mocks answer for Gmail and QStash, with their own keys, and `/test/mocks` has the inbox and what each one answers |
+| Email and background jobs, with no outside account | `APP_MOCKS=1`, and a database on this computer. Mocks answer for Gmail and QStash, with their own keys, and `/test/mocks` has the inbox and what each one answers. The app won't start with it beside a real push, GitHub, Google or R2 key, so take those out while you use it |
 | Uploaded files | A second R2 token of your own, limited to `aposdsu-app-files-dev`, and `R2_BUCKET=aposdsu-app-files-dev` |
 | The design file | `DESIGN_PASSWORD`, anything you like |
 

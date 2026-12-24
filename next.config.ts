@@ -6,12 +6,14 @@ import {
   PHASE_PRODUCTION_BUILD,
 } from "next/constants";
 
+const isLiveBuild = process.env.VERCEL_ENV === "production";
+
 const nextConfig: NextConfig = {
   /* config options here */
   env: {
     // Whether lib/messages/load-stand-in.ts has anything to load. Written into
     // the code as it's built, so the live site's files leave the stand-in out.
-    APP_STAND_IN: process.env.VERCEL_ENV === "production" ? "" : "1",
+    APP_STAND_IN: isLiveBuild ? "" : "1",
   },
   experimental: {
     agentFeedback: true,
@@ -24,8 +26,12 @@ const nextConfig: NextConfig = {
   // so ship design-file/ with that function. tools/ and README.md aren't served.
   // The help text inside the app shell is read from disk at request time too.
   outputFileTracingIncludes: {
-    // The fonts PDF.js reads for a PDF that doesn't carry its own.
-    "/api/jobs/*": ["./node_modules/pdfjs-dist/standard_fonts/*"],
+    // The fonts PDF.js reads for a PDF that doesn't carry its own. Only jobs
+    // read them. Off the live site the mock QStash runs a job inside whichever
+    // page or route booked it, so there every one has them.
+    [isLiveBuild ? "/api/jobs/*" : "/*"]: [
+      "./node_modules/pdfjs-dist/standard_fonts/*",
+    ],
     "/help/in-app": ["./content/help-page.md"],
     "/system/help": ["./content/help-page.md"],
     "/design/*": [
