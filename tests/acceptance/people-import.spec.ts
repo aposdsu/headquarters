@@ -173,12 +173,12 @@ test("Confirm an officer chooses a CSV, sees a preview of every row's result bef
   expect(await tablesHolding(`spare-${t}`)).toEqual([]);
   expect(await tablesHolding(fileName)).toEqual([]);
 
-  // They are in the invitation list, waiting.
+  // They are in the invitation list, going out until their emails have gone.
   await click(control(page, "See invitations").first());
   await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
   for (const p of people) {
     await expect(
-      invitationRow(page, `${p.first} ${p.last}`).getByText("Waiting", {
+      invitationRow(page, `${p.first} ${p.last}`).getByText("Going out", {
         exact: true,
       }),
     ).toBeVisible();
@@ -391,7 +391,7 @@ test("Confirm a row without an email shows No email in the preview, is imported 
   await expect(invitationRow(page, pat.name)).toHaveCount(0);
 });
 
-test("Confirm Add email on a person imported without one asks for an address in a dialog, sends them their invitation, and the row becomes waiting with that address", async ({
+test("Confirm Add email on a person imported without one asks for an address in a dialog, sends them their invitation, and the row is going out to that address", async ({
   context,
   page,
 }, testInfo) => {
@@ -432,7 +432,7 @@ test("Confirm Add email on a person imported without one asks for an address in 
 
   const row = invitationRow(page, nia.name);
   await expect(row).toContainText(address);
-  await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(row.getByText("Going out", { exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "Add email" })).toHaveCount(0);
 
   const [saved] = await memberRow(address);
