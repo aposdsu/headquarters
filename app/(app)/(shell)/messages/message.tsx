@@ -411,7 +411,8 @@ export function Bubble({
               target: "_blank",
               rel: "noopener noreferrer",
             })}
-            className="underline underline-offset-3 focus-visible:outline-current"
+            // PostHog is never told that a shared link was tapped.
+            className="ph-no-capture underline underline-offset-3 focus-visible:outline-current"
           >
             {/* Always left to right, whatever the words around it are. */}
             <bdi dir="ltr">{piece.text}</bdi>

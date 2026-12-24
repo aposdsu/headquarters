@@ -1,4 +1,9 @@
 import type { PostHogConfig } from "posthog-js";
+import {
+  isFailure,
+  type Measured,
+  type MeasuredEvent,
+} from "./messages/measure.ts";
 
 // What the browser needs to start PostHog. Built on the
 // server, so it holds only plain data the page can be sent.
@@ -17,6 +22,20 @@ export function isLive(env: PostHogEnv): boolean {
   return env.VERCEL_ENV === "production";
 }
 
+const ADDRESS = "https://us.i.posthog.com";
+
+/**
+ * Where the messages service reports its own errors, or null for nowhere. The
+ * key is public: every browser gets it too.
+ */
+export function posthogForService(
+  env: PostHogEnv,
+): { token: string; address: string } | null {
+  const token = env.NEXT_PUBLIC_POSTHOG_KEY;
+  if (!isLive(env) || !token) return null;
+  return { token, address: env.NEXT_PUBLIC_POSTHOG_HOST || ADDRESS };
+}
+
 /**
  * The browser's PostHog settings, or null to load nothing. Only a signed-in
  * member on the live site gets PostHog. A member who turned recording off
@@ -31,7 +50,7 @@ export function posthogBrowserConfig(
   if (!isLive(env) || !apiKey || !member) return null;
   return {
     apiKey,
-    apiHost: env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+    apiHost: env.NEXT_PUBLIC_POSTHOG_HOST || ADDRESS,
     options: {
       defaults: "2026-08-30",
       // No effect in current posthog-js: IP addresses are discarded by the
@@ -72,6 +91,7 @@ export function posthogBrowserConfig(
 type PostHogLike = {
   init(apiKey: string, options: object): unknown;
   reset?(resetDeviceId: boolean): unknown;
+  capture?(event: string, properties: object, options?: object): unknown;
 };
 
 /** PostHog in this page, once it has started. */
@@ -84,6 +104,36 @@ let countsVisits = false;
  */
 export function countVisits(on: boolean) {
   countsVisits = on;
+}
+
+let hidesMessages = false;
+
+/**
+ * From now on, and until the page is loaded again, an error says its kind and
+ * where it happened and not its message: it could quote a chat on screen.
+ */
+export function hideErrorMessages() {
+  hidesMessages = true;
+}
+
+/**
+ * Tells PostHog how Messages works. Nothing waits for it, and nothing is said
+ * when it fails or PostHog isn't here. `now` is for when the page may be going.
+ */
+export function measure<E extends MeasuredEvent>(
+  event: E,
+  values: Measured[E],
+  { now = false } = {},
+) {
+  try {
+    running?.capture?.(
+      event,
+      values,
+      now ? { send_instantly: true } : undefined,
+    );
+  } catch {
+    // Messages goes on without it.
+  }
 }
 
 /**
@@ -111,7 +161,9 @@ export async function startBrowserPostHog<P extends PostHogLike>({
       { ...config.options, api_host: config.apiHost },
       {
         origin: globalThis.location?.origin ?? "",
-        sends: (event) => countsVisits || event === "$exception",
+        sends: (event) =>
+          countsVisits || event === "$exception" || isFailure(event),
+        hidesMessages: () => hidesMessages,
       },
     ),
   );

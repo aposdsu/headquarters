@@ -9,6 +9,7 @@ import type {
 } from "../../../../lib/messages/contract.ts";
 import { outSince } from "../../../../lib/messages/may.ts";
 import { isErased } from "../erased.ts";
+import { measureTo } from "../measure.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
 import { mattersFor, mattersIn, tellDifference } from "../presence.ts";
@@ -356,6 +357,7 @@ function settings(
     sent.spaceBytes ?? null,
     json(sent.posthog),
   );
+  measureTo(sent.posthog ?? null);
   return { version: sent.version };
 }
 

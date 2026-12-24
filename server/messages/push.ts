@@ -1,4 +1,5 @@
 import type { CallAnswer, CallBody } from "../../lib/messages/contract.ts";
+import { pushServiceOf } from "../../lib/messages/measure.ts";
 import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import {
@@ -63,7 +64,7 @@ export async function sendMessagePushes(
             continue;
           }
           // Not tried again: the message still shows as unread.
-          const why = `${new URL(endpoint).hostname} ${refusal?.status ?? "failed"}`;
+          const why = `${pushServiceOf(endpoint)} ${refusal?.status ?? "failed"}`;
           failed.set(why, (failed.get(why) ?? 0) + 1);
         }
       }

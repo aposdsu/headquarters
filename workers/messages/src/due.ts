@@ -52,7 +52,10 @@ export class Due {
         if (isDailyLimit(error)) throw error;
         // Kept, with a growing wait: newer code may have noted it, and one that
         // always fails mustn't hold up the rest or use up the day's writes.
-        logFailure(`due ${row.kind}`, error);
+        logFailure(
+          this.handlers.has(row.kind) ? `due ${row.kind}` : "due",
+          error,
+        );
         retryAt = now + Math.min(MINUTE * 2 ** row.tries, LONGEST_WAIT);
       }
       this.storage.transactionSync(() => {
