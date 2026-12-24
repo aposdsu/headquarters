@@ -14,6 +14,7 @@ import {
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chatMembers, chats, members, outbox } from "../db/schema.ts";
+import { createErrorClient, type ErrorClient } from "../errors.ts";
 import {
   madeProgress,
   stopIfOutOfTime,
@@ -202,17 +203,16 @@ async function deletedOf(
 }
 
 /**
- * The daily check: deletes the chats that are over, compares every chat with the
- * service in one call, and sends the state of those that differ.
+ * The daily check: compares every chat with the service in one call, sends the
+ * state of those that differ, and deletes the chats that are over. On a day the
+ * service has a chat HQ can't explain, it deletes nothing at all.
  */
-export async function checkChats(db: Database, step: Step): Promise<void> {
+export async function checkChats(
+  db: Database,
+  step: Step,
+  errors: ErrorClient = createErrorClient(process.env),
+): Promise<void> {
   const service = serviceNow();
-  await step("finished", () =>
-    transactionThenDeliver(db, async (tx) => {
-      await deleteFinished(tx);
-      await eraseMissed(tx);
-    }),
-  );
   const { send, unknown } = await callMessages(service, "versions", {
     body: {
       chats: await db
@@ -221,15 +221,42 @@ export async function checkChats(db: Database, step: Step): Promise<void> {
     },
   });
   const { deleted, unexplained } = await deletedOf(db, unknown);
-  const work = [
-    ...send.map((id) => ({
+  await inTurn(
+    step,
+    send.map((id) => ({
       name: `send:${id}`,
       run: () => sendChat(db, { chatId: id, lines: [] }),
     })),
-    ...deleted.map((id) => ({ name: `erase:${id}`, run: () => eraseChat(id) })),
-  ];
-  // One the service can't take mustn't keep the ones after it waiting, every
-  // day. A service that's down does stop it.
+  );
+  if (unexplained > 0) {
+    const error = new UntilSweep(
+      `Chats the messages service has that HQ neither has nor deleted: ${unexplained}. Nothing was erased. Check that this is the right database and that it wasn't put back to an earlier day.`,
+    );
+    errors.captureException(error, {
+      properties: { source: "daily-sweep", check: "messages-chats" },
+    });
+    throw error;
+  }
+  await step("finished", () =>
+    transactionThenDeliver(db, async (tx) => {
+      await deleteFinished(tx);
+      await eraseMissed(tx);
+    }),
+  );
+  await inTurn(
+    step,
+    deleted.map((id) => ({ name: `erase:${id}`, run: () => eraseChat(id) })),
+  );
+}
+
+/**
+ * Does each. One the service can't take mustn't keep the ones after it waiting,
+ * every day. A service that's down does stop it.
+ */
+async function inTurn(
+  step: Step,
+  work: readonly { name: string; run: () => Promise<void> }[],
+): Promise<void> {
   const failures: unknown[] = [];
   for (const { name, run } of work) {
     stopIfOutOfTime();
@@ -241,11 +268,6 @@ export async function checkChats(db: Database, step: Step): Promise<void> {
     }
   }
   if (failures.length > 0) throw failures[0];
-  if (unexplained > 0) {
-    throw new Error(
-      `Chats the messages service has that HQ neither has nor deleted: ${unexplained}. Nothing was erased. Check that this is the right database and that it wasn't put back to an earlier day.`,
-    );
-  }
 }
 
 export const checkJob: Handler = ({ db, step }) => checkChats(db, step);
