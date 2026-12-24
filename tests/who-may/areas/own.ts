@@ -67,7 +67,7 @@ const resendFor = (target: (w: World) => string) => ({
 
 export default {
   "email-change.resendEmailChange": {
-    who: "for someone else's change that an officer asked for, not if that member can change permissions",
+    who: "for someone else, but not a change an officer asked for if that member can change permissions",
     allowed: [resendFor((w) => w.people.plain)],
     refused: [resendFor((w) => w.people.admin)],
   },

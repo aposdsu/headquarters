@@ -178,7 +178,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | email-change.cancelEmailChange | The member themself, or Force a password reset |
 | email-change.confirm | Whoever opens the link in the email, for its member; no sign-in |
 | email-change.request | The member themself, with their password |
-| email-change.resendEmailChange | The member themself, or Force a password reset, for someone else's change that an officer asked for, not if that member can change permissions |
+| email-change.resendEmailChange | The member themself, or Force a password reset, for someone else, but not a change an officer asked for if that member can change permissions |
 | event-files.addEventFiles | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | event-files.discardEventUpload | The member who uploaded it |
 | event-files.removeEventFile | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
