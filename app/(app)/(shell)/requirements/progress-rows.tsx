@@ -203,7 +203,7 @@ export function ProgressRows({
                   </span>
                   <InfoButton term="needed by now">
                     {
-                      "Where you'd be if you spread this term's required amount evenly over the term."
+                      "Where you'd be if you spread this term's required amount evenly from the day requirements start to the term's last day."
                     }
                   </InfoButton>
                 </span>
@@ -255,13 +255,15 @@ export function ProgressRows({
 export const stillNeeded = (r: { target: number | null; term: number }) =>
   Math.max(0, (r.target ?? 0) - r.term);
 
-/** What a percentage target still asks, in events. */
+/** What a percentage target still asks, in events, once requirements start. */
 export function neededWords(r: {
   target: number | null;
   term: number;
   status: ProgressStatus;
   attendance?: Attendance;
 }): string {
+  // Placeholder copy, not yet worded by the designer.
+  if (r.status === "not-started") return "Requirements haven't started";
   const need = stillNeeded(r);
   const left = r.attendance?.left ?? 0;
   return r.status === "cant-meet"
@@ -273,6 +275,7 @@ export function neededWords(r: {
 function barWords(r: ProgressRow): string {
   const a = r.attendance;
   if (a ? a.percent === 0 : r.target === 0) return "met, 0 required";
+  if (r.status === "not-started") return WORDS[r.status];
   if (a && a.total === 0) {
     const none = a.ended
       ? "no events this term"
@@ -389,6 +392,8 @@ function Figures({
       </span>
       {r.status === "met" ? (
         <span className="ml-auto text-fg-muted">Done for this term</span>
+      ) : r.status === "not-started" ? (
+        <span className="ml-auto text-fg-muted">{neededWords(r)}</span>
       ) : a!.total === 0 || (a!.soFar && r.status !== "cant-meet") ? (
         <span className="ml-auto text-fg-muted tabular-nums">
           {a!.percent}% required

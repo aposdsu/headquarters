@@ -2,7 +2,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { startDayError } from "../../lib/requirements-start.ts";
 import { leavesToday, recordsText } from "../../lib/term-changes.ts";
-import { termRange } from "../../lib/term-dates.ts";
+import { shortDate, termRange } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -61,6 +61,10 @@ function checkStartDay(
   const error = startDayError(start, term);
   if (error) throw new InvalidInput("requirementsStartOn", error);
 }
+
+/** "from not chosen to Feb 1, 2027", for the audit log. */
+const startDayChange = (before: string | null, after: string | null) =>
+  `from ${before ? shortDate(before) : "not chosen"} to ${after ? shortDate(after) : "not chosen"}`;
 
 const NAME_TAKEN = (name: string) => `There's already a term called ${name}.`;
 
@@ -166,6 +170,8 @@ export const createTerm = defineAction({
   permissionGiversCheck: false,
   run: async ({ tx, actor, input }) => {
     await lockTerms(tx);
+    // Choosing the day takes the same permission here as on a term that exists.
+    if (input.requirementsStartOn) await accessNow(tx, actor, DATES);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
     checkStartDay(input.requirementsStartOn ?? null, input);
@@ -199,7 +205,12 @@ export const createTerm = defineAction({
     }
     return term;
   },
-  audit: audit("Created a term"),
+  audit: (input, term) =>
+    audit(
+      input.requirementsStartOn
+        ? `Created a term whose requirements start on ${shortDate(input.requirementsStartOn)}`
+        : "Created a term",
+    )(input, term),
 });
 
 export const updateTerm = defineAction({
@@ -329,7 +340,11 @@ export const changeTermDates = defineAction({
     const datesMoved =
       input.startsOn !== term.startsOn || input.endsOn !== term.endsOn;
     // Nothing else goes by this day, so there's nothing to ask or to start.
-    if (!datesMoved) return { ...term, datesMoved };
+    const startDay =
+      requirementsStartOn === term.requirementsStartOn
+        ? null
+        : startDayChange(term.requirementsStartOn, requirementsStartOn);
+    if (!datesMoved) return { ...term, datesMoved, startDay };
     const today = chapterToday((await getChapterSettings(tx)).timeZone);
     if (!input.confirmed && leavesToday(term, input, today)) {
       throw new InvalidInput(
@@ -344,13 +359,15 @@ export const changeTermDates = defineAction({
       actor.memberId,
       input.starts,
     );
-    return { ...term, datesMoved };
+    return { ...term, datesMoved, startDay };
   },
-  audit: (input, term) =>
+  audit: (input, { startDay, ...term }) =>
     audit(
-      term.datesMoved
+      !startDay
         ? "Changed a term's dates"
-        : "Changed when a term's requirements start",
+        : term.datesMoved
+          ? `Changed a term's dates and when its requirements start, ${startDay}`
+          : `Changed when a term's requirements start, ${startDay}`,
     )(input, term),
 });
 

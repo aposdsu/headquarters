@@ -57,7 +57,8 @@ type Row = {
     | "manage-calendars"
     | "publish-blog-posts"
     | "manage-dues-and-fees"
-    | "change-chapter-settings";
+    | "change-chapter-settings"
+    | "change-term-dates";
   /** The row shows only to admins and the executive board: who they are, not a permission. */
   boardOnly?: true;
 };
@@ -387,21 +388,26 @@ const ROWS = [
     group: "officers",
     label: "A new term needs you",
     detail:
-      // "with no day for requirements to start" is placeholder copy, not yet
-      // worded by the designer.
-      "To review before it starts, started without a review, with no day for requirements to start, or missing after the last one",
+      "To review before it starts, started without a review, or missing after the last one",
     push: true,
     email: true,
-    happenings: [
-      "term-review-due",
-      "term-started-unreviewed",
-      "requirements-start-due",
-      "no-next-term",
-    ],
+    happenings: ["term-review-due", "term-started-unreviewed", "no-next-term"],
     about: "new terms that need you",
     feature: "start-a-term",
-    // Also shown to whoever can change term dates.
     permission: "change-chapter-settings",
+  },
+  {
+    id: "requirements-start-due",
+    group: "officers",
+    // Placeholder copy, not yet worded by the designer.
+    label: "A term needs the day its requirements start",
+    push: true,
+    email: true,
+    happenings: ["requirements-start-due"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "choosing the day requirements start",
+    feature: "requirements",
+    permission: "change-term-dates",
   },
   {
     id: "paid-more-than-owed",

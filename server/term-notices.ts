@@ -148,7 +148,6 @@ export const remindAboutTerms: DailyTask = async ({ db }) => {
     const key = `no-next-term:${term.id}:${term.endsOn}:${step}`;
     await once(key, (tx) => askForNextTerm(tx, key, term, { days, until }));
   }
-  if (!(await switchedOn(db))) return;
   for (const term of await termsWithNoStartDay(db)) {
     const days = daysBetween(chapterToday(timeZone), term.startsOn);
     // Before the first day, the two reminders; from it, one a week.

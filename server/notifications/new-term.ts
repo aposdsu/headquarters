@@ -10,7 +10,7 @@ import { holdersOf } from "../permissions/last-admin.ts";
 import type { Permission } from "../permissions/list.ts";
 import type { TextPart } from "./model.ts";
 import { sendNotificationToMembers } from "./send.ts";
-import { withNotificationsOn } from "./switch.ts";
+import { withNotificationsOn, withSwitchOn } from "./switch.ts";
 
 // What HQ tells the people who can change the chapter's settings about a new
 // term: to review it before it starts, that it started without a review, and
@@ -145,12 +145,15 @@ export async function askForNextTerm(
   });
 }
 
+/** Goes to whoever Requirements is on for, whether or not HQ starts terms by itself. */
 export async function askForStartDay(
   tx: Database,
   key: string,
   term: Term,
 ): Promise<void> {
-  await sendNotificationToMembers(tx, await officers(tx, "change-term-dates"), {
+  const choosers = await officers(tx, "change-term-dates");
+  const to = await withSwitchOn(tx, "requirements", choosers);
+  await sendNotificationToMembers(tx, to, {
     key,
     category: "members",
     kind: "requirements-start-due",

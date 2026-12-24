@@ -2,7 +2,13 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { isBehind } from "../lib/progress-status.ts";
 import { requirementsStarted } from "../lib/requirements-start.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
-import { against, NO_EVENTS, tallies, type Tally } from "./attendance.ts";
+import {
+  against,
+  countedWindow,
+  NO_EVENTS,
+  tallies,
+  type Tally,
+} from "./attendance.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart, chapterToday } from "./chapter-time.ts";
 import { now } from "./clock.ts";
@@ -38,8 +44,9 @@ export type ProgressStatus =
   "on-pace" | "behind" | "cant-meet" | "met" | "counter" | "not-started";
 
 /**
- * A percentage requirement's figures, in events. The row's target is the
- * events needed this term and its term figure the ones attended.
+ * A percentage requirement's figures, in events from the day the term's
+ * requirements start. The row's target is the events needed this term and its
+ * term figure the ones attended.
  */
 export type Attendance = {
   /** The required percentage. */
@@ -165,12 +172,8 @@ async function termWindow(db: Database, termId: string) {
   if (!term) return null;
   const upTo = allTerms.filter((t) => t.startsOn <= term.startsOn);
   const year = term.startsOn.slice(0, 4);
-  const dates = (t: (typeof allTerms)[number]) => ({
-    termId: t.id,
-    start: chapterDayStart(t.startsOn, timeZone),
-    end: chapterDayStart(t.endsOn, timeZone, 1),
-  });
-  const { start, end } = dates(term);
+  const start = chapterDayStart(term.startsOn, timeZone);
+  const end = chapterDayStart(term.endsOn, timeZone, 1);
   const paceFrom = requirementsStarted(term, chapterToday(timeZone))
     ? chapterDayStart(term.requirementsStartOn, timeZone).getTime()
     : null;
@@ -180,7 +183,8 @@ async function termWindow(db: Database, termId: string) {
     end,
     soFar: progressSoFar,
     ended: now() >= end,
-    windows: upTo.map(dates),
+    /** When each term's events count toward a percentage. */
+    counted: upTo.flatMap((t) => countedWindow(t, timeZone) ?? []),
     upTo: upTo.map((t) => t.id),
     sameYear: new Set(
       upTo.filter((t) => t.startsOn.slice(0, 4) === year).map((t) => t.id),
@@ -283,11 +287,11 @@ async function attendanceRecords(
         .from(requirementTerms)
         .where(inArray(requirementTerms.requirementId, [...requirementIds]))
     : [];
-  const windows = w.windows.filter((t) =>
+  const windows = w.counted.filter((t) =>
     set.some((s) => s.termId === t.termId),
   );
   const typed =
-    windows.length > 1 && memberIds.length
+    windows.some((t) => t.termId !== w.termId) && memberIds.length
       ? await db
           .select({
             memberId: memberAccountTypes.memberId,
@@ -346,18 +350,16 @@ function attendanceStanding(
   const status: ProgressStatus =
     percent === 0
       ? "met"
-      : // With no events there's nothing to have missed, and it's met only
-        // once the term can't gain one.
-        term.total === 0
-        ? w.ended
-          ? "met"
-          : started
-            ? "on-pace"
-            : "not-started"
-        : term.attended >= needed
-          ? "met"
-          : !started
-            ? "not-started"
+      : !started
+        ? "not-started"
+        : // With no events there's nothing to have missed, and it's met only
+          // once the term can't gain one.
+          term.total === 0
+          ? w.ended
+            ? "met"
+            : "on-pace"
+          : term.attended >= needed
+            ? "met"
             : cantMeet
               ? "cant-meet"
               : behind
@@ -404,10 +406,14 @@ export async function percentageProgress(
     effectiveTarget(db, requirementId, termId, memberId),
   ]);
   const t = w
-    ? (await tallies(db, [requirementId], [w], [memberId]))(
-        requirementId,
-        w.termId,
-      ).get(memberId)!
+    ? (
+        await tallies(
+          db,
+          [requirementId],
+          w.counted.filter((t) => t.termId === w.termId),
+          [memberId],
+        )
+      )(requirementId, w.termId).get(memberId)!
     : NO_EVENTS;
   return {
     attended: t.attended,

@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import type { AudienceRow } from "./audience.ts";
+import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -52,8 +53,8 @@ export const NO_EVENTS: Readonly<Tally> = {
 };
 
 /**
- * Where an attendance target stands: the events needed over the whole term
- * (part of an event rounds up), whether less than the required percentage of
+ * Where an attendance target stands: the events needed of all that count this
+ * term (part of an event rounds up), whether less than the required percentage of
  * those done so far was attended, and whether more are needed than are left.
  * Nobody is behind before any is done.
  */
@@ -74,6 +75,23 @@ export function against(
 
 /** A term and the times its events start between, as tallies counts them. */
 export type TermWindow = { termId: string; start: Date; end: Date };
+
+/**
+ * When a term's events count toward a percentage, for and against: from the
+ * day its requirements start to its last. Null while nobody has chosen the
+ * day, when none do.
+ */
+export const countedWindow = (
+  term: { id: string; endsOn: string; requirementsStartOn: string | null },
+  timeZone: string,
+): TermWindow | null =>
+  term.requirementsStartOn === null
+    ? null
+    : {
+        termId: term.id,
+        start: chapterDayStart(term.requirementsStartOn, timeZone),
+        end: chapterDayStart(term.endsOn, timeZone, 1),
+      };
 
 /**
  * Each member's tally for each requirement's events starting in each term's

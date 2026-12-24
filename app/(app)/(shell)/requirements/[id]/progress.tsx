@@ -36,7 +36,7 @@ export type ProgressMember = RequirementProgressRow & {
 };
 
 type SortId = "member" | "progress" | "status";
-type Pace = "" | "behind" | "on-pace" | "met" | "cant-meet";
+type Pace = "" | "behind" | "on-pace" | "met" | "cant-meet" | "not-started";
 
 const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "all", label: "Everyone" },
@@ -44,6 +44,7 @@ const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "on-pace", label: "On pace" },
   { value: "met", label: "Met" },
   { value: "cant-meet", label: "Can't meet" },
+  { value: "not-started", label: "Not started" },
 ];
 
 /** Whether the Pace filter keeps a status. Behind keeps everyone "6 behind" counts. */
@@ -409,7 +410,9 @@ export function ProgressTable({
                       )}
                     >
                       {m.attendance
-                        ? m.status === "met" || m.attendance.total === 0
+                        ? m.status === "met" ||
+                          m.status === "not-started" ||
+                          m.attendance.total === 0
                           ? "–"
                           : neededWords(m)
                         : m.neededByNow === null || m.status === "met"

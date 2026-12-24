@@ -19,7 +19,7 @@ import { shortDate } from "../lib/term-dates.ts";
 import { Forbidden, NotFound } from "./actions/define.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart, formatChapterTime } from "./chapter-time.ts";
-import { tallies } from "./attendance.ts";
+import { countedWindow, tallies } from "./attendance.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -173,7 +173,10 @@ async function memberRows(db: Database, access: Access): Promise<ReportData> {
   };
 }
 
-/** Events each member attended toward each percentage requirement. */
+/**
+ * Events each member attended toward each percentage requirement: in each
+ * term, from the day its requirements start, as their progress counts them.
+ */
 async function attendedCounts(db: Database, { termId }: Period) {
   const [set, everyone, { timeZone }] = await Promise.all([
     db
@@ -181,8 +184,8 @@ async function attendedCounts(db: Database, { termId }: Period) {
         requirementId: requirements.id,
         requirement: requirements.name,
         termId: terms.id,
-        startsOn: terms.startsOn,
         endsOn: terms.endsOn,
+        requirementsStartOn: terms.requirementsStartOn,
       })
       .from(requirementTerms)
       .innerJoin(
@@ -209,19 +212,12 @@ async function attendedCounts(db: Database, { termId }: Period) {
     { memberId: string; requirementId: string; requirement: string; n: number }
   >();
   const windows = new Map(
-    set.map((t) => [
-      t.termId,
-      {
-        termId: t.termId,
-        start: chapterDayStart(t.startsOn, timeZone),
-        end: chapterDayStart(t.endsOn, timeZone, 1),
-      },
-    ]),
+    set.map((t) => [t.termId, countedWindow({ ...t, id: t.termId }, timeZone)]),
   );
   const tallyOf = await tallies(
     db,
     [...new Set(set.map((t) => t.requirementId))],
-    [...windows.values()],
+    [...windows.values()].filter((w) => w !== null),
     ids,
   );
   for (const t of set) {
