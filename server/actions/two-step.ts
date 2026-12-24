@@ -94,7 +94,7 @@ async function clearTwoStep(
   byMemberId: string | null,
 ): Promise<Reset> {
   // First, in the order email-change.ts gives.
-  await lockMembers(tx, [memberId]);
+  await lockMembers(tx, [memberId], "no key update");
   const [member] = await tx
     .select({
       ...memberNameColumns,

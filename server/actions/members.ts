@@ -395,7 +395,8 @@ export const changeMemberEmail = defineAction({
       .from(members)
       .leftJoin(accounts, eq(accounts.id, members.accountId))
       .where(notDeleted(input.memberId))
-      .for("update", { of: members });
+      // As lockMembers does for a change made alongside another officer's.
+      .for("no key update", { of: members });
     if (target?.accountEmail) {
       // Your own goes through Settings › Account, which asks for your
       // password, checks Google sign-in and tells the old address.
@@ -613,10 +614,6 @@ export const forcePasswordReset = defineAction({
       .from(members)
       .where(eq(members.id, input.memberId));
     if (!member?.accountId) throw new NotFound("That member");
-    const [account] = await tx
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.id, member.accountId));
     const [password] = await tx
       .select({ id: signInMethods.id })
       .from(signInMethods)
@@ -626,17 +623,20 @@ export const forcePasswordReset = defineAction({
           eq(signInMethods.providerId, "credential"),
         ),
       );
-    if (!account) throw new NotFound("That member");
     // Placeholder copy, not yet worded by the designer.
     if (!password) {
       throw new InvalidInput("memberId", "They sign in with Google only.");
     }
     await countOfficerWork(tx, "password-resets", actor.memberId);
-    await endSessions(tx, member.accountId);
-    await tx
+    // The account before its sessions, as every other change locks them. The
+    // email can have changed while this waited for the account.
+    const [account] = await tx
       .update(accounts)
       .set({ passwordResetForcedAt: now() })
-      .where(eq(accounts.id, member.accountId));
+      .where(eq(accounts.id, member.accountId))
+      .returning({ email: accounts.email });
+    if (!account) throw new NotFound("That member");
+    await endSessions(tx, member.accountId);
     await forgetWrongPasswords(tx, account.email);
     // Queues the email in this transaction (sendResetPassword in server/auth.ts).
     await createAuth(tx).api.requestPasswordReset({
