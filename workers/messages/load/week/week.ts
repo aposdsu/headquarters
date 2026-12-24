@@ -298,7 +298,21 @@ export async function liveThrough(
       }
       await wait(900);
       device.keepsHeard = false;
-      pairs[i]!.out.push(...withoutNames(device));
+      const { who, with: friend } = pairs[i]!;
+      const roles = {
+        [direct]: { [who.memberId]: "me", [friend.memberId]: "friend" },
+        [group]: {
+          [who.memberId]: "me",
+          [blocker.memberId]: "one",
+          [witness.memberId]: "two",
+        },
+      };
+      pairs[i]!.out.push(
+        ...withoutNames(device, roles, {
+          [direct]: "one-to-one",
+          [group]: "group",
+        }),
+      );
     }
     made.blocked.forEach((one, i) => {
       const two = made.other[i] ?? "";
@@ -563,17 +577,34 @@ function seeded(seed: number): () => number {
   };
 }
 
-/** What a device was told, with ids, times, names and words taken out. */
-function withoutNames({ heard }: Device): string[] {
+/**
+ * What a device was told, with ids, times, names and words taken out. People go
+ * by their part in that chat, and are listed by it: the service lists them by
+ * their ids, which say nothing.
+ */
+function withoutNames(
+  { heard }: Device,
+  roles: Record<string, Record<string, string>>,
+  chats: Record<string, string>,
+): string[] {
   const ids = new Map<string, string>();
-  return heard.map((event) =>
-    JSON.stringify(event)
+  return heard.map((event) => {
+    const text = JSON.stringify(event);
+    const chatId = Object.keys(chats).find((id) => text.includes(id));
+    const plain = text
       .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, (id) => {
+        const known = chats[id] ?? (chatId && roles[chatId]![id]);
+        if (known) return known;
         if (!ids.has(id)) ids.set(id, `id ${ids.size + 1}`);
         return ids.get(id)!;
       })
-      .replace(/\b\d{13}\b/g, "time")
+      .replace(/\b\d{13}\b/g, "0")
       .replace(/Made Up \d+/g, "name")
-      .replace(/"text":"[^"]*"/g, '"text":"words"'),
-  );
+      .replace(/"text":"[^"]*"/g, '"text":"words"');
+    return JSON.stringify(JSON.parse(plain), (_, value: unknown) =>
+      Array.isArray(value) && value.every((one) => one?.memberId)
+        ? value.toSorted((a, b) => (a.memberId < b.memberId ? -1 : 1))
+        : value,
+    );
+  });
 }
