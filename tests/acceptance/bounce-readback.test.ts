@@ -549,6 +549,21 @@ async function world() {
   };
 }
 
+/** The one term, made the first time: terms can't overlap. */
+async function thisTerm(w: Awaited<ReturnType<typeof world>>) {
+  const [made] = await w.db.select().from(w.s.terms);
+  if (made) return made;
+  const [term] = await w.db
+    .insert(w.s.terms)
+    .values({
+      name: "Spring 2027",
+      startsOn: "2027-01-01",
+      endsOn: "2027-12-31",
+    })
+    .returning();
+  return term!;
+}
+
 describe("Delivery failures read back", () => {
   it("Confirm a job reads new failure notices, spam included, once 30 minutes have passed after a batch is sent", async () => {
     const w = await world();
@@ -1204,21 +1219,6 @@ describe("Marking a bouncing email as working", () => {
     expect(w.fetched).toContain(id);
   }
 
-  /** The one term, made the first time: terms can't overlap. */
-  async function thisTerm(w: World) {
-    const [made] = await w.db.select().from(w.s.terms);
-    if (made) return made;
-    const [term] = await w.db
-      .insert(w.s.terms)
-      .values({
-        name: "Spring 2027",
-        startsOn: "2027-01-01",
-        endsOn: "2027-12-31",
-      })
-      .returning();
-    return term!;
-  }
-
   /** A member whose only role gives these permissions, this term. */
   async function holding(w: World, email: string, permission: string) {
     const { id } = await w.add("Officer", email);
@@ -1379,6 +1379,8 @@ describe("Marking a bouncing email as working", () => {
 /** The world, with people invited by the real actions and their emails sent. */
 async function invitationWorld() {
   const w = await world();
+  // A member can only be added during a term.
+  await thisTerm(w);
   const actions = await load("@root/server/actions/invitations.ts");
   const onboarding = await load("@root/server/actions/onboarding.ts");
   const lib = await load("@root/server/invitations.ts");
