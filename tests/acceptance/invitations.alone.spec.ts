@@ -137,10 +137,14 @@ test("Confirm while some are going out, their count sits between No email and Wa
   await signIn(context, officer.email);
   await openInvitations(page);
 
-  const options = await page
-    .getByRole("combobox", { name: /^Show/ })
-    .locator("option")
-    .allInnerTexts();
+  const show = page.getByRole("combobox", { name: /^Show/ });
+  // A list that isn't the browser's own has its choices only while it's open.
+  const native = (await show.evaluate((el) => el.tagName)) === "SELECT";
+  if (!native) await click(show);
+  const choices = native ? show.locator("option") : page.getByRole("option");
+  await expect(choices.filter({ hasText: /^Going out/ })).toHaveCount(1);
+  const options = (await choices.allInnerTexts()).map((o) => o.trim());
+  if (!native) await page.keyboard.press("Escape");
   const at = (start: string) => options.findIndex((o) => o.startsWith(start));
   expect(options[at("Going out")]).toBe("Going out (2)");
   expect(at("Going out")).toBe(at("No email") + 1);
