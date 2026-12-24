@@ -5,7 +5,14 @@ import {
 } from "../../../../lib/messages/contract.ts";
 import { whyNot } from "../../../../lib/messages/may.ts";
 import { isGone, messageFor, tellChanged } from "../changing.ts";
-import { Refused, type Chapter, type From, type Part } from "../part.ts";
+import {
+  readOnce,
+  Refused,
+  type Chapter,
+  type From,
+  type Once,
+  type Part,
+} from "../part.ts";
 import {
   MESSAGE_COLUMNS,
   pollOf,
@@ -117,31 +124,37 @@ type Vote = {
   at: number;
 };
 
-/** The votes on these messages that this person may be shown, in no order. */
+/**
+ * The votes on these messages that this person may be shown, in no order:
+ * everyone's, or for someone who's out of the chat those from before they went.
+ * Someone they blocked counts too, because the list is the group's.
+ */
 function votesOn(
   sql: SqlStorage,
-  { chatId, blocked, outSince }: Visible,
+  { chatId, outSince }: Visible,
   messageIds: readonly string[],
+  once: Once,
 ): { messageId: string; memberId: string; options: number[]; at: number }[] {
-  // Not sorted here: that reads each row twice, for everyone looking. Each as its own value: as one, SQLite reads a row more for each. A query
-  // takes 100 at most, and no page has as many messages.
-  return sql
-    .exec<Vote>(
-      `SELECT message_id, member_id, options, at FROM votes
-       WHERE chat_id = ? AND message_id IN (${messageIds.map(() => "?").join()})
-         AND at < ?`,
-      chatId,
-      ...messageIds,
-      outSince ?? Number.MAX_SAFE_INTEGER,
-    )
-    .toArray()
-    .filter((one) => !blocked.has(one.member_id))
-    .map((one) => ({
-      messageId: one.message_id,
-      memberId: one.member_id,
-      options: JSON.parse(one.options) as number[],
-      at: one.at,
-    }));
+  // Not sorted here: that reads each row twice. Each id as its own value: as
+  // one, SQLite reads a row more for each. A query takes 100 at most, and no
+  // page has as many messages.
+  const votes = once(`votes ${messageIds.join()}`, () =>
+    sql
+      .exec<Vote>(
+        `SELECT message_id, member_id, options, at FROM votes
+         WHERE chat_id = ? AND message_id IN (${messageIds.map(() => "?").join()})`,
+        chatId,
+        ...messageIds,
+      )
+      .toArray()
+      .map((one) => ({
+        messageId: one.message_id,
+        memberId: one.member_id,
+        options: JSON.parse(one.options) as number[],
+        at: one.at,
+      })),
+  );
+  return outSince === null ? votes : votes.filter(({ at }) => at < outSince);
 }
 
 function voters(
@@ -152,7 +165,9 @@ function voters(
   const { poll } = pollFor(sql, place, messageId);
   mustVote(sql, place);
   // Whoever voted first is named first.
-  const votes = votesOn(sql, place, [messageId]).sort((a, b) => a.at - b.at);
+  const votes = votesOn(sql, place, [messageId], readOnce()).sort(
+    (a, b) => a.at - b.at,
+  );
   return {
     type: "voters",
     requestId,
@@ -163,23 +178,48 @@ function voters(
   };
 }
 
-/** Erases someone's votes, and has every screen count again. */
-function eraseVotesOf(chapter: Chapter, memberId: string): void {
-  const { sql } = chapter;
-  const polls = sql
-    .exec<{ message_id: string }>(
-      "SELECT message_id FROM votes WHERE member_id = ?",
-      memberId,
-    )
-    .toArray();
-  sql.exec("DELETE FROM votes WHERE member_id = ?", memberId);
-  for (const { message_id } of polls) {
-    const [row] = sql.exec<MessageRow & { chat_id: string }>(
+const MINUTE = 60_000;
+/**
+ * How many polls are counted again at a time. One reads each vote in it and a
+ * few rows for everyone online: with 150 of both, about 800.
+ */
+const COUNTED_AT_ONCE = 5;
+const COUNT_AGAIN = "count-polls-again";
+
+/** Has every screen show how these polls stand now. */
+function countAgain(chapter: Chapter, messageIds: readonly string[]): void {
+  for (const messageId of messageIds) {
+    const [row] = chapter.sql.exec<MessageRow & { chat_id: string }>(
       `SELECT ${MESSAGE_COLUMNS}, chat_id FROM messages WHERE id = ?`,
-      message_id,
+      messageId,
     );
     if (row && !isGone(row)) tellChanged(chapter, row.chat_id, row);
   }
+}
+
+/**
+ * Erases all of someone's votes now, which is little to write. Screens count
+ * again a few polls at a time, a minute apart: the newest first, and at once.
+ */
+function eraseVotesOf(chapter: Chapter, memberId: string): void {
+  const { sql, later } = chapter;
+  const polls = sql
+    .exec<{ message_id: string; at: number }>(
+      "SELECT message_id, at FROM votes WHERE member_id = ?",
+      memberId,
+    )
+    .toArray()
+    .sort((a, b) => b.at - a.at)
+    .map((one) => one.message_id);
+  sql.exec("DELETE FROM votes WHERE member_id = ?", memberId);
+  countAgain(chapter, polls.slice(0, COUNTED_AT_ONCE));
+  const thisMinute = Math.floor(Date.now() / MINUTE);
+  for (let i = 1; i * COUNTED_AT_ONCE < polls.length; i++)
+    later(
+      (thisMinute + i) * MINUTE,
+      COUNT_AGAIN,
+      polls.slice(i * COUNTED_AT_ONCE, (i + 1) * COUNTED_AT_ONCE).join(),
+    );
 }
 
 /**
@@ -203,12 +243,15 @@ export default {
     "votes-by-member": "CREATE INDEX votes_by_member ON votes (member_id)",
   },
   commands: { vote, "end-poll": endPoll, voters },
-  fill({ sql }, place, messages) {
+  due: {
+    [COUNT_AGAIN]: (chapter, polls) => countAgain(chapter, polls.split(",")),
+  },
+  fill({ sql }, place, messages, once) {
     const polls = new Map(
       messages.flatMap(({ id, poll }) => (poll ? [[id, poll] as const] : [])),
     );
     if (polls.size === 0) return;
-    for (const one of votesOn(sql, place, [...polls.keys()])) {
+    for (const one of votesOn(sql, place, [...polls.keys()], once)) {
       const poll = polls.get(one.messageId)!;
       poll.voters += 1;
       for (const i of one.options) poll.options[i]!.votes += 1;

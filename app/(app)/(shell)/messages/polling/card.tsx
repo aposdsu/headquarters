@@ -40,75 +40,77 @@ export function PollInChat({
       <span className="text-fg-muted">
         {ended ? "Poll ended" : poll.many ? "Choose any" : "Choose one"}
       </span>
-      {poll.options.map((option, i) => {
-        const yours = poll.yours.includes(i);
-        const strong = ended ? most > 0 && option.votes === most : yours;
-        return (
-          <button
-            key={i}
-            type="button"
-            aria-label={`${option.text}, ${votesSay(option.votes)}`}
-            aria-pressed={yours}
-            // Still reached by keyboard, so its votes can be read.
-            aria-disabled={!isOpen || undefined}
-            onClick={() => {
-              if (isOpen) void vote(model, message, i);
-            }}
-            className={cn(
-              "grid min-h-11.5 w-full grid-cols-[1.375rem_1fr_auto] items-center gap-x-2 gap-y-1 rounded-md py-1.5 text-left text-[0.9375rem] focus-inside aria-disabled:cursor-default",
-              strong && "font-semibold",
-            )}
-          >
-            <span
-              aria-hidden
+      {/* The chat is read out as it changes, which each vote would be. */}
+      <div aria-live="off" className="grid gap-1">
+        {poll.options.map((option, i) => {
+          const yours = poll.yours.includes(i);
+          const strong = ended ? most > 0 && option.votes === most : yours;
+          return (
+            <button
+              key={i}
+              type="button"
+              aria-label={`${option.text}, ${votesSay(option.votes)}`}
+              aria-pressed={yours}
+              // Still reached by keyboard, so its votes can be read.
+              aria-disabled={!isOpen || undefined}
+              onClick={() => {
+                if (isOpen) void vote(model, message, i);
+              }}
               className={cn(
-                "flex size-5 items-center justify-center border",
-                poll.many ? "rounded-[0.3125rem]" : "rounded-full",
-                yours
-                  ? "border-accent-emphasis bg-accent-emphasis text-white"
-                  : "border-border-field",
+                "grid min-h-11.5 w-full grid-cols-[1.375rem_1fr_auto] items-center gap-x-2 gap-y-1 rounded-md py-1.5 text-left text-[0.9375rem] focus-inside aria-disabled:cursor-default",
+                strong && "font-semibold",
               )}
             >
-              {yours && <Check className="size-3.5" strokeWidth={3} />}
-            </span>
-            <span className="min-w-0 wrap-anywhere">{option.text}</span>
-            <span className="font-normal text-fg-muted tabular-nums">
-              {option.votes}
-            </span>
-            <span
-              aria-hidden
-              className="col-span-2 col-start-2 h-1 overflow-hidden rounded-full bg-progress-track"
-            >
               <span
-                className="block h-full rounded-full bg-accent-emphasis transition-[width] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
-                style={{
-                  width: `${poll.voters ? (option.votes / poll.voters) * 100 : 0}%`,
-                }}
-              />
-            </span>
-          </button>
-        );
-      })}
-      <span className="mt-1 flex flex-wrap items-center justify-between gap-x-2.5 text-fg-muted">
-        {/* The chat is read out as it changes, which each vote would be. */}
-        <span aria-live="off">
-          {poll.voters === 0
-            ? "No votes yet"
-            : `${poll.voters} ${poll.voters === 1 ? "person" : "people"} voted`}
+                aria-hidden
+                className={cn(
+                  "flex size-5 items-center justify-center border",
+                  poll.many ? "rounded-[0.3125rem]" : "rounded-full",
+                  yours
+                    ? "border-accent-emphasis bg-accent-emphasis text-white"
+                    : "border-border-field",
+                )}
+              >
+                {yours && <Check className="size-3.5" strokeWidth={3} />}
+              </span>
+              <span className="min-w-0 wrap-anywhere">{option.text}</span>
+              <span className="font-normal text-fg-muted tabular-nums">
+                {option.votes}
+              </span>
+              <span
+                aria-hidden
+                className="col-span-2 col-start-2 h-1 overflow-hidden rounded-full bg-progress-track"
+              >
+                <span
+                  className="block h-full rounded-full bg-accent-emphasis transition-[width] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+                  style={{
+                    width: `${poll.voters ? (option.votes / poll.voters) * 100 : 0}%`,
+                  }}
+                />
+              </span>
+            </button>
+          );
+        })}
+        <span className="mt-1 flex flex-wrap items-center justify-between gap-x-2.5 text-fg-muted">
+          <span>
+            {poll.voters === 0
+              ? "No votes yet"
+              : `${poll.voters} ${poll.voters === 1 ? "person" : "people"} voted`}
+          </span>
+          {isSent && mayVote && poll.voters > 0 && (
+            <TextButton
+              onClick={() =>
+                showSheet({
+                  title: "Who voted",
+                  body: <WhoVoted chatId={chatId} id={id} question={text} />,
+                })
+              }
+            >
+              See who voted
+            </TextButton>
+          )}
         </span>
-        {isSent && mayVote && poll.voters > 0 && (
-          <TextButton
-            onClick={() =>
-              showSheet({
-                title: "Who voted",
-                body: <WhoVoted chatId={chatId} id={id} question={text} />,
-              })
-            }
-          >
-            See who voted
-          </TextButton>
-        )}
-      </span>
+      </div>
     </div>
   );
 }

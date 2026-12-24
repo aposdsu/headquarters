@@ -23,7 +23,7 @@ import { askHq } from "./hq.ts";
 import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
 import { measureTo, targetIn } from "./measure.ts";
-import { Refused, type Chapter } from "./part.ts";
+import { readOnce, Refused, type Chapter } from "./part.ts";
 import { letIn } from "./parts/access.ts";
 import { gone } from "./presence.ts";
 import * as registry from "./registry.ts";
@@ -342,9 +342,9 @@ export class ChapterMessages extends DurableObject<Env> {
             if (to !== besides) send(to, event);
         }
       },
-      fill: (place, messages) => {
+      fill: (place, messages, once = readOnce()) => {
         for (const part of registry.parts)
-          part.fill?.(chapter, place, messages);
+          part.fill?.(chapter, place, messages, once);
       },
       eraseKept: (chatId, messageId) => {
         for (const part of registry.parts)

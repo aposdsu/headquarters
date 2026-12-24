@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { PersonPhoto } from "../chat-photo";
 import { useMessages, useModel } from "../context";
 import { TextButton } from "../states";
-import { pollIn } from "./model";
+import { followVoters, pollIn } from "./model";
 
 /** The people who chose each option. It follows the poll while it's open. */
 export function WhoVoted({
@@ -23,20 +23,15 @@ export function WhoVoted({
   const poll = useModel((state) => pollIn(state, { chatId, id }));
   const [chosen, setChosen] = useState<string[][] | "failed" | null>(null);
   const [tries, setTries] = useState(0);
-  const votes = poll?.options.map((option) => option.votes).join();
 
-  useEffect(() => {
-    let isNewest = true;
-    void model.ask({ type: "voters", chatId, messageId: id }).then((answer) => {
-      if (!isNewest) return;
-      if (answer?.type === "voters") setChosen(answer.options);
-      // What's here already stays.
-      else setChosen((before) => before ?? "failed");
-    });
-    return () => {
-      isNewest = false;
-    };
-  }, [model, chatId, id, votes, tries]);
+  useEffect(
+    () =>
+      followVoters(model, { chatId, id }, (now) =>
+        // Without an answer, what's here already stays.
+        setChosen((before) => now ?? before ?? "failed"),
+      ),
+    [model, chatId, id, tries],
+  );
 
   if (chosen === "failed")
     return (

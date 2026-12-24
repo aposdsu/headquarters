@@ -125,6 +125,61 @@ export async function vote(
   toast.error("Couldn't save your vote. Try again.");
 }
 
+// ---- Who voted ----
+
+/** A busy poll changes many times a second, and each look counts for the day. */
+const LOOK_AGAIN_MS = 1_000;
+
+/**
+ * Asks who chose each option, and again as the poll changes, at most once a
+ * second. `show` gets the answer, or null when there was none. Stop it with
+ * what this gives back.
+ */
+export function followVoters(
+  model: MessagesModel,
+  poll: Pick<MessageView, "chatId" | "id">,
+  show: (chosen: string[][] | null) => void,
+): () => void {
+  let asked: Poll | null | undefined;
+  let askedAt = -Infinity;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  let looks = 0;
+  let shown = 0;
+  let isOver = false;
+
+  async function look() {
+    waiting = undefined;
+    asked = pollIn(model.state, poll);
+    askedAt = Date.now();
+    const turn = ++looks;
+    const answer = await model.ask({
+      type: "voters",
+      chatId: poll.chatId,
+      messageId: poll.id,
+    });
+    // One that's slower than the look after it is out of date.
+    if (isOver || turn < shown) return;
+    shown = turn;
+    show(answer?.type === "voters" ? answer.options : null);
+  }
+
+  function follow() {
+    // Each change makes a new one, even when the counts come out the same.
+    if (waiting !== undefined || pollIn(model.state, poll) === asked) return;
+    const wait = askedAt + LOOK_AGAIN_MS - Date.now();
+    if (wait <= 0) void look();
+    else waiting = setTimeout(() => void look(), wait);
+  }
+
+  follow();
+  const stop = model.subscribe(follow);
+  return () => {
+    isOver = true;
+    clearTimeout(waiting);
+    stop();
+  };
+}
+
 // ---- Ending it ----
 
 async function setEnded(

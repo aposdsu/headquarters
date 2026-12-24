@@ -368,7 +368,7 @@ describe("Voting", () => {
     expect(calls).toEqual([]);
   });
 
-  it("Confirm someone sees no vote from a person they blocked, in the counts or the names, and everyone else does", async () => {
+  it("Confirm someone who blocked a voter still sees their vote, counted and named, as everyone else does", async () => {
     startClock();
     const [me, blocked, friend] = four();
     const chatId = await newChat(
@@ -387,22 +387,15 @@ describe("Voting", () => {
     await done(friends, vote(chatId, poll.id, [1]));
     await settled(mine, friends);
 
-    for (const change of changesOf(mine, poll.id)) {
-      expect(change.poll!.options[0]!.votes).toBe(0);
+    for (const tab of [mine, friends]) {
+      const seen = { votes: [1, 1], voters: 2 };
+      expect(tally(latest(tab, poll.id))).toMatchObject(seen);
+      expect(tally(await shownIn(tab, chatId, poll.id))).toMatchObject(seen);
+      expect(await voters(tab, chatId, poll.id)).toEqual([
+        ids(blocked),
+        ids(friend),
+      ]);
     }
-    expect(tally(await shownIn(mine, chatId, poll.id))).toMatchObject({
-      votes: [0, 1],
-      voters: 1,
-    });
-    expect(await voters(mine, chatId, poll.id)).toEqual([[], ids(friend)]);
-    expect(tally(latest(friends, poll.id))).toMatchObject({
-      votes: [1, 1],
-      voters: 2,
-    });
-    expect(await voters(friends, chatId, poll.id)).toEqual([
-      ids(blocked),
-      ids(friend),
-    ]);
   });
 
   it("Confirm someone out of the chat sees the poll as it was when they went", async () => {

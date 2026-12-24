@@ -9,7 +9,7 @@ import type {
 } from "../../../lib/messages/contract.ts";
 import { quoteOf } from "../../../lib/messages/quote.ts";
 import { mentionedIn, mentionsOf } from "./mentions.ts";
-import type { Chapter } from "./part.ts";
+import type { Chapter, Once } from "./part.ts";
 import { isClosed } from "./restoring.ts";
 import {
   FOR_GOOD,
@@ -128,12 +128,13 @@ export function itemsFor(
   { sql, fill }: Chapter,
   place: Visible,
   rows: readonly MessageRow[],
+  once?: Once,
 ): ChatItem[] {
   const items = unfilled(sql, place, rows);
   const messages = items.filter(
     (item): item is MessageView => item.kind === "message",
   );
-  if (messages.length > 0) fill(place, messages);
+  if (messages.length > 0) fill(place, messages, once);
   return items;
 }
 

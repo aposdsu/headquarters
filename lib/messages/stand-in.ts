@@ -454,13 +454,13 @@ export function createStandIn({
       .sort((a, b) => b.memberIds.length - a.memberIds.length);
   }
 
-  /** The votes someone may be shown, by the same rules as reactions. */
+  /**
+   * The votes someone may be shown: up to when they went if they're out of the
+   * chat. Someone they blocked counts too, because the list is the group's.
+   */
   function votesFor(person: ChatPerson, { votes }: Message) {
     const out = outSince(person.periods) ?? Infinity;
-    return [...votes].filter(
-      ([memberId, { at }]) =>
-        at < out && !hasBlocked(person.memberId, memberId),
-    );
+    return [...votes].filter(([, { at }]) => at < out);
   }
   function pollFor(person: ChatPerson, message: Message): MessageView["poll"] {
     const { poll } = message.sent;

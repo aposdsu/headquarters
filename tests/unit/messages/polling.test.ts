@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createModel } from "@/app/(app)/(shell)/messages/model";
 import {
   afterTap,
+  followVoters,
   pollFrom,
   vote,
   votingIn,
@@ -62,6 +63,7 @@ async function begin(many = false) {
   return {
     service,
     model,
+    asked,
     message,
     shown,
     votes: () =>
@@ -175,5 +177,41 @@ describe("voting", () => {
     expect(shown()).toEqual({ votes: [1, 0], voters: 1, yours: [] });
     expect(message().poll!.endedAt).not.toBeNull();
     expect(said()).toEqual([]);
+  });
+});
+
+describe("who voted", () => {
+  it("follows a busy poll, asking at most once a second", async () => {
+    const { service, model, message, asked } = await begin();
+    const looks = () => asked.filter((one) => one.type === "voters").length;
+    let chosen: string[][] | null = null;
+    const stop = followVoters(model, message(), (now) => (chosen = now));
+    await settle();
+    expect(chosen).toEqual([[], []]);
+
+    for (let i = 0; i < 20; i++) {
+      service.change(jordan, {
+        type: "vote",
+        chatId,
+        messageId: message().id,
+        options: [i % 2],
+      });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(looks()).toBe(3);
+    // The last change is never missed.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(looks()).toBe(4);
+    expect(chosen).toEqual([[], [jordan]]);
+
+    stop();
+    service.change(jordan, {
+      type: "vote",
+      chatId,
+      messageId: message().id,
+      options: [],
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(looks()).toBe(4);
   });
 });
