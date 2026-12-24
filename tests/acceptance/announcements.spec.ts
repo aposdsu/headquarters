@@ -681,15 +681,20 @@ test("Confirm Schedule… asks for a date and a quarter-hour time without past t
   const today = new Date(`${before.date}T12:00:00Z`);
   const tomorrow = new Date(today.getTime() + 86_400_000);
   const lastQuarter = 23 * 60 + 45;
+  // The field adds the year to a day outside this one, as tomorrow can be.
+  const written = (d: Date) =>
+    d.getUTCFullYear() === today.getUTCFullYear()
+      ? dayName(d)
+      : `${dayName(d)}, ${d.getUTCFullYear()}`;
   const openings = [
-    ...(before.minutes < lastQuarter ? [dayName(today)] : []),
-    ...(after.minutes >= lastQuarter ? [dayName(tomorrow)] : []),
+    ...(before.minutes < lastQuarter ? [written(today)] : []),
+    ...(after.minutes >= lastQuarter ? [written(tomorrow)] : []),
   ];
   const dateField = dialog.getByLabel(/^Date\b/);
   await expect(dateField).toHaveAccessibleName(
     new RegExp(`^Date, (${openings.join("|")})$`),
   );
-  const onTomorrow = (await dateField.innerText()).trim() === dayName(tomorrow);
+  const onTomorrow = (await dateField.innerText()).trim() === written(tomorrow);
 
   // Quarter hours only: :00, :15, :30 and :45, on today nothing past, and on
   // tomorrow every one of the day's.
