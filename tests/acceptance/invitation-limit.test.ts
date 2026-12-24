@@ -4,6 +4,7 @@
 // keeps what it's told in a test database: any call that gets past it fails.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pinClock, unpinClock } from "../../server/clock.ts";
+import { RETURN_ADDRESS as RETURN } from "../../server/google/approval.ts";
 import {
   invitationTestCommand,
   runInvitationTest,
@@ -13,7 +14,6 @@ import { mockSettings } from "../../server/mocks/settings.ts";
 import { createTestDb } from "../support/db.ts";
 
 const HQ = "http://localhost:3000";
-const RETURN = `${HQ}/api/google/callback`;
 const ADDRESS = "tester@example.net";
 /** Only the given address with something added after a plus. */
 const PLUS_ADDRESS = /^tester\+[^@+]+@example\.net$/;

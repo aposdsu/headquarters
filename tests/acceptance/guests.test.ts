@@ -113,6 +113,7 @@ async function world({ guestsOn = true, waitingListOn = false } = {}) {
     GOOGLE_MEMBERS_CLIENT_SECRET: "members-client-secret",
     BETTER_AUTH_SECRET: "test-secret-for-guests-0123456789abcdef0123456789",
     BETTER_AUTH_URL: "https://hq.example.test",
+    ...accountSetting("calendar", "calendar@example.test", CALENDAR_REFRESH),
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
@@ -173,11 +174,6 @@ async function world({ guestsOn = true, waitingListOn = false } = {}) {
     });
   }
   (await load("@root/server/features/check.ts")).clearSwitchCache();
-
-  Object.assign(
-    env,
-    accountSetting("calendar", "calendar@example.test", CALENDAR_REFRESH),
-  );
 
   const reqActions = await load("@root/server/actions/requirements.ts");
   const evActions = await load("@root/server/actions/events.ts");

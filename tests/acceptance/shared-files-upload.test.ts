@@ -1155,6 +1155,7 @@ describe("HQ's files account", () => {
     expect(GOOGLE_ACCOUNTS.files).toEqual({
       label: "Files account",
       scopes: [DRIVE_FILE_SCOPE],
+      setting: "GOOGLE_FILES_ACCOUNT",
     });
     for (const [account, { scopes }] of Object.entries(GOOGLE_ACCOUNTS) as [
       string,
@@ -1222,8 +1223,16 @@ describe("HQ's files account", () => {
       `HQ lost its Google connection. Google ended its access to all 3 of HQ's accounts. ${ask}`,
     );
 
-    // Not all for the same reason: one only lacks a permission.
+    // One that only lacks a permission still does its other work, so it
+    // doesn't count.
     await note("calendar", { refusedAt: new Date() });
+    expect(await words()).toBe(
+      `HQ lost its Google connection. Google ended its access to 2 of HQ's accounts. ${ask}`,
+    );
+
+    // Not all for the same reason: one isn't allowed by the Workspace.
+    const { noteStopped } = await load("@root/server/stopped.ts");
+    await noteStopped(w.db, "calendar", "not-allowed");
     expect(await words()).toBe(
       `HQ lost its Google connection. All 3 of HQ's accounts aren't working. ${ask}`,
     );

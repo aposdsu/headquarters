@@ -61,6 +61,7 @@ async function world({ sharing = true } = {}) {
     GOOGLE_INTERNAL_CLIENT_ID: "internal-client-id",
     GOOGLE_INTERNAL_CLIENT_SECRET: "internal-client-secret",
     BETTER_AUTH_URL: "https://hq.example.test",
+    ...accountSetting("calendar", "calendar@example.test", CALENDAR_REFRESH),
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
@@ -113,11 +114,6 @@ async function world({ sharing = true } = {}) {
     state: sharing ? "everyone" : "off",
   });
   (await load("@root/server/features/check.ts")).clearSwitchCache();
-
-  Object.assign(
-    env,
-    accountSetting("calendar", "calendar@example.test", CALENDAR_REFRESH),
-  );
 
   const calActions = await load("@root/server/actions/calendars.ts");
   const evActions = await load("@root/server/actions/events.ts");

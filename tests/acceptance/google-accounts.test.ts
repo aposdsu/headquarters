@@ -154,7 +154,7 @@ describe("a new token in the setting", () => {
     w.google.respond(URL_, {
       status: 403,
       json: {
-        error: { code: 403, errors: [{ reason: "accessNotConfigured" }] },
+        error: { code: 403, errors: [{ reason: "domainPolicy" }] },
       },
     });
     await expect(w.call()).rejects.toThrow();
