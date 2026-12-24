@@ -67,7 +67,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", (async (input, init) => {
     const url = String(input);
     if (url === SEND) mails.push(readMessage(init!.body as string));
-    if (!url.startsWith(SERVICE)) return google.fetch(url, init);
+    if (new URL(url).origin !== SERVICE) return google.fetch(url, init);
     const path = new URL(url).pathname;
     const body = JSON.parse(String(init?.body ?? "null"));
     if (path === callPath("unread")) {

@@ -278,7 +278,7 @@ async function world() {
   const mails: ReturnType<typeof readMessage>[] = [];
   vi.stubGlobal("fetch", (async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (!url.startsWith(SERVICE)) {
+    if (new URL(url).origin !== SERVICE) {
       if (url === SEND) mails.push(readMessage(init!.body as string));
       return google.fetch(url, init);
     }
