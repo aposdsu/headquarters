@@ -194,7 +194,8 @@ function send(
   // after waiting offline. Only when that clears something: it's one more row,
   // in place of the one this tab would write by saying it has read them.
   const onScreen = chapter.connections.attached(connection).chatId === chatId;
-  if (onScreen && unreadIn(sql, place).count > 0) markRead(chapter, place, n);
+  if (onScreen && unreadIn(sql, place, 1).count > 0)
+    markRead(chapter, place, n);
   return sent(n, at);
 }
 
