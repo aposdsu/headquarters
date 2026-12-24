@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { googleSignInUser } from "../../server/google/sign-in.ts";
 import { readSignedInAddress } from "../../server/shared-files/drive.ts";
-import claims from "../support/service-answers/google-sign-in/id-token-claims.json";
-import userinfo from "../support/service-answers/google-sign-in/userinfo.json";
+import claims from "../../server/mocks/answers/google-sign-in/id-token-claims.json";
+import userinfo from "../../server/mocks/answers/google-sign-in/userinfo.json";
 
 // Who Google says signed in, for signing in and for picking a file from Drive.
 // Google's published example gives email_verified as text, so both forms are

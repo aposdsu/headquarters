@@ -25,7 +25,7 @@ import { googleWarning } from "@/server/google/warning.ts";
 import { stopsOf } from "@/server/stopped.ts";
 import { createFakeGoogle, type Reply } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
-import gmailTurnedOff from "../support/service-answers/gmail/error-403-gmail-turned-off.json";
+import gmailTurnedOff from "../../server/mocks/answers/gmail/error-403-gmail-turned-off.json";
 
 // What HQ does with each answer Gmail's own error page lists for a send. The
 // bodies are that page's examples, except a 429's: it gives those messages but
