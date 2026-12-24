@@ -16,6 +16,7 @@ import { TYPE } from "@/components/ui/type";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
+import { unblockPerson, useBlocked } from "./blocking/use-blocked";
 import { useMessages, useModel, useTools } from "./context";
 import { inOrder } from "./part";
 import type { Person } from "./service";
@@ -32,7 +33,7 @@ const round =
   "flex size-[min(2.5rem,13vw)] shrink-0 items-center justify-center rounded-full bg-control-hover";
 
 export function NewMessage() {
-  const { nav, parts, people, me, newMessageSearch } = useMessages();
+  const { nav, parts, people, me, newMessageSearch, service } = useMessages();
   const tools = useTools();
   const chats = useModel((state) => state.chats);
   const { start, starting } = useStartChat();
@@ -41,6 +42,9 @@ export function NewMessage() {
   const [name, setName] = useState("");
   const [typed, setTyped] = useState(newMessageSearch);
   const [failed, setFailed] = useState<string | null>(null);
+  /** Who it was about, when it's someone this member blocked. */
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const isBlocked = useBlocked();
   const search = useDeferredValue(typed.trim());
 
   const everyone = Object.values(chats).find((chat) => chat.everyone);
@@ -50,7 +54,9 @@ export function NewMessage() {
 
   async function begin(ids: readonly string[], called?: string) {
     setFailed(null);
-    setFailed(await start([...ids], called));
+    const why = await start([...ids], called);
+    setFailed(why);
+    setBlocked(ids.find((id) => why && isBlocked.includes(id)) ?? null);
   }
   const toggle = (id: string) => {
     setFailed(null);
@@ -70,7 +76,24 @@ export function NewMessage() {
       onChoose={(id) => (group ? toggle(id) : void begin([id]))}
     />
   );
-  const problem = failed && <Problem>{failed}</Problem>;
+  const problem = failed && (
+    <Problem>
+      {failed}
+      {blocked && (
+        <>
+          {" "}
+          <TextButton
+            onClick={async () => {
+              const { name: whom } = people!.get(blocked)!;
+              if (await unblockPerson(service, blocked, whom)) setFailed(null);
+            }}
+          >
+            Unblock
+          </TextButton>
+        </>
+      )}
+    </Problem>
+  );
 
   return (
     <DialogContent
@@ -248,14 +271,14 @@ export function SameChat({ chat }: { chat?: ChatView }) {
 }
 
 /** Why it didn't work, above the list. */
-export function Problem({ children }: { children: string }) {
+export function Problem({ children }: { children: ReactNode }) {
   return (
     <p
       role="alert"
       className={cn("mb-2 flex items-start gap-1.5 text-danger-fg", TYPE.small)}
     >
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-      {children}
+      <span>{children}</span>
     </p>
   );
 }
@@ -323,6 +346,7 @@ export function PeopleList({
   offSays?: (id: string) => string | null;
   onChoose: (id: string) => void;
 }) {
+  const blocked = useBlocked();
   const { people, peopleFailed, loadPeople } = useMessages();
   if (!people) {
     return peopleFailed ? (
@@ -358,7 +382,15 @@ export function PeopleList({
             person={person}
             checked={chosen?.includes(person.id) ?? null}
             busy={starting !== null}
-            off={offSays?.(person.id) ?? null}
+            off={
+              offSays?.(person.id) ??
+              (chosen && blocked.includes(person.id)
+                ? `You blocked ${firstName(person.name)}. Unblock them to add them.`
+                : null)
+            }
+            note={
+              blocked.includes(person.id) ? "You blocked them" : person.detail
+            }
             onChoose={onChoose}
           />
         </li>
@@ -372,12 +404,15 @@ function PersonLine({
   checked,
   busy,
   off,
+  note,
   onChoose,
 }: {
   person: Person;
   checked: boolean | null;
   busy: boolean;
+  /** Why they can't be chosen. */
   off: string | null;
+  note: string | null;
   onChoose: (id: string) => void;
 }) {
   return (
@@ -400,7 +435,7 @@ function PersonLine({
             TYPE.small,
           )}
         >
-          {off ?? person.detail}
+          {off ?? note}
         </span>
       </span>
       {checked !== null && (
