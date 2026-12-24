@@ -19,7 +19,6 @@ export async function goTo(
   chatId: string,
   messageId: string,
 ) {
-  // Placeholder words, until the design has some for this.
   if (!(await model.goTo(chatId, messageId)))
     toast.error("Couldn't go to that message. Try again.");
 }

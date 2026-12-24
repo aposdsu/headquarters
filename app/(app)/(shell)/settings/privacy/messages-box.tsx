@@ -49,6 +49,10 @@ const ROWS: {
   {
     name: "showBar",
     label: "Show the Messages bar on every page",
+    says: {
+      on: "The bar at the bottom right on computers. If you turn it off, the menu stops counting your unread chats too.",
+      off: "The menu doesn't count your unread chats either. Open Messages to see them.",
+    },
     desktopOnly: true,
   },
 ];

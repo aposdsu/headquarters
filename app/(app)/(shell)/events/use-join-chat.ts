@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { within15s } from "@/lib/utils";
 import { joinChat } from "./chat-actions";
 
-// Placeholder copy, not yet worded by the designer.
 const REFUSED = "You can't join this event's chat right now.";
 const UNANSWERED =
   "Couldn't join the chat. Check your connection and try again.";

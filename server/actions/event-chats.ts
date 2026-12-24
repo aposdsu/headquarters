@@ -38,7 +38,6 @@ const join = defineAction({
       case "no-place":
         throw new Forbidden();
       case "full":
-        // Placeholder copy, not yet worded by the designer.
         throw new InvalidInput(
           "chat-full",
           `This chat is full. A chat can have ${LIMITS.people} people.`,

@@ -241,7 +241,9 @@ function Frame({
         if (!here) return;
         // The next press tries again.
         change({ open: false });
-        toast.error("Couldn't load your messages. Try again.");
+        toast.error(
+          "Couldn't load your messages. Check your connection and try again.",
+        );
       },
     );
     return () => {
