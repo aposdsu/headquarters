@@ -89,6 +89,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/jobs/deliver | HQ's own schedule, by its signature; no sign-in |
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
+| POST /api/messages/google-file | Everyone signed in |
 | POST /api/messages/push | The messages service, by its signature; no sign-in |
 | POST /api/messages/removed | The messages service, by its signature; no sign-in |
 | POST /api/messages/restored | The workflow that restores a chat, by its signature; no sign-in |
