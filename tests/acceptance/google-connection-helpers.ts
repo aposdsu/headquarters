@@ -81,8 +81,18 @@ export async function setAddresses(on: boolean) {
  */
 export const GOOGLE_LOCK = 40_000_040;
 
+/**
+ * Deletes the invitations held for a coming day, which only tests make: the
+ * admins' warning counts them, on every admin page.
+ */
+export const clearHeldInvitations = () =>
+  getDb().$client.query(
+    "delete from invitations where sent_at > now() and expires_at > sent_at",
+  );
+
 async function reset() {
   const db = getDb();
+  await clearHeldInvitations();
   await db.delete(googleConnections);
   await db.delete(outbox).where(like(outbox.key, "gconn-%"));
   // HQ counts every undone row held for an account, and a spec that ran the

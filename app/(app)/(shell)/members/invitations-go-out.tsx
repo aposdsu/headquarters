@@ -56,12 +56,74 @@ export function sentOrWaits(
 }
 
 /** The last step's sentence. */
-export function invitationsWentOut(held: HeldUntil, deviceZone?: string) {
-  if (!held) return "Invitations go out over the next few minutes.";
+export function invitationsWentOut(
+  held: HeldUntil,
+  deviceZone?: string,
+  { count = 2, email = "works" }: { count?: number; email?: EmailState } = {},
+) {
+  if (!held) return SOON[email][count === 1 ? "one" : "many"];
   const { line, onDevice } = goOutAt(held, deviceZone);
-  return onDevice
-    ? `${line} ${onDevice} If the time zone is wrong, change it before then, and the invitations move with it.`
-    : line;
+  return [
+    line,
+    onDevice &&
+      `${onDevice} If the time zone is wrong, change it before then, and the invitations move with it.`,
+    email === "stopped" &&
+      "HQ can't send email yet, so an admin has to fix that first.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+const STOPPED = "HQ can't send email right now";
+const PAUSED = "Gmail isn't taking more email from HQ for now";
+const USUAL = "Invitations go out over the next few minutes.";
+const SOON: Record<EmailState, Record<"one" | "many", string>> = {
+  works: { one: USUAL, many: USUAL },
+  paused: {
+    one: `${PAUSED}. HQ sends the invitation by itself, within a day or so. You don't need to resend it.`,
+    many: `${PAUSED}. HQ sends the invitations by itself, within a day or so. You don't need to resend any.`,
+  },
+  stopped: {
+    one: `${STOPPED}. The invitation goes out by itself once an admin fixes it. You don't need to resend it.`,
+    many: `${STOPPED}. The invitations go out by themselves once an admin fixes it. You don't need to resend any.`,
+  },
+};
+
+/** What an update did about email: its invitations, and its links to a new sign-in email. */
+export function updateSent(
+  {
+    invitations,
+    linked,
+    held,
+    email,
+  }: {
+    invitations: number;
+    /** The names of the people who get a link. */
+    linked: string[];
+    held: HeldUntil;
+    email: EmailState;
+  },
+  deviceZone?: string,
+): string {
+  const [name] = linked;
+  const first = name?.split(" ")[0];
+  const one = linked.length === 1;
+  // With invitations too, their sentence has said it.
+  const wait = linked.length > 0 && invitations === 0 && email !== "works";
+  return [
+    invitations > 0 &&
+      invitationsWentOut(held, deviceZone, { count: invitations, email }),
+    wait &&
+      (email === "stopped"
+        ? `${STOPPED}, so ${one ? `the link to ${first} waits` : "the links wait"} until an admin fixes it.`
+        : `${PAUSED}, so ${one ? `the link to ${first}` : "the links"} may take a day or so.`),
+    one &&
+      `${name}'s sign-in email changes once ${first} opens ${wait ? "it" : "the link"}.`,
+    linked.length > 1 &&
+      `${linked.length} sign-in emails change once those members open their links.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** The line above the preview's tabs, or a warning when this device disagrees. */

@@ -467,38 +467,47 @@ for (const { when, days } of [
       goingOut: true,
     });
     if (days > 0) await holdFor(person.memberId, days);
-    const day = shortDate(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+    // One held for a coming day is counted by the admins' warning, so it goes.
+    const drop = () =>
+      getDb().$client.query("delete from invitations where member_id = $1", [
+        person.memberId,
+      ]);
+    try {
+      const day = shortDate(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
 
-    await signIn(context, officer.email);
-    await openInvitations(page);
-    const row = invitationRow(page, person.name);
-    await expect(row.getByText("Going out", { exact: true })).toBeVisible();
-    if (isPhone(page)) {
-      await expect(row).toContainText(
-        days > 0 ? `Goes out ${day}` : `Due ${day} · goes out by itself`,
-      );
-    } else {
-      // The table's Sent and Expires columns.
-      await expect(
-        row.getByRole("cell", {
-          name: days > 0 ? `Goes out ${day}` : `Due ${day}`,
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(
-        row.getByRole("cell", { name: "—", exact: true }),
-      ).toBeVisible();
+      await signIn(context, officer.email);
+      await openInvitations(page);
+      const row = invitationRow(page, person.name);
+      await expect(row.getByText("Going out", { exact: true })).toBeVisible();
+      if (isPhone(page)) {
+        await expect(row).toContainText(
+          days > 0 ? `Goes out ${day}` : `Due ${day} · goes out by itself`,
+        );
+      } else {
+        // The table's Sent and Expires columns.
+        await expect(
+          row.getByRole("cell", {
+            name: days > 0 ? `Goes out ${day}` : `Due ${day}`,
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          row.getByRole("cell", { name: "—", exact: true }),
+        ).toBeVisible();
+      }
+      await expect(row).not.toContainText(/Sent|expires/);
+      await shot(page, testInfo, `going-out-${days > 0 ? "held" : "due"}`);
+
+      // Its "…" is the only button, and offers no Resend.
+      await expect(row.getByRole("button")).toHaveCount(1);
+      await click(row.getByRole("button", { name: `More for ${person.name}` }));
+      await expect(page.getByRole("menuitem")).toHaveText(["Change email"]);
+      // Closed, so the check after the test reads the page and not behind a menu.
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    } finally {
+      if (days > 0) await drop();
     }
-    await expect(row).not.toContainText(/Sent|expires/);
-    await shot(page, testInfo, `going-out-${days > 0 ? "held" : "due"}`);
-
-    // Its "…" is the only button, and offers no Resend.
-    await expect(row.getByRole("button")).toHaveCount(1);
-    await click(row.getByRole("button", { name: `More for ${person.name}` }));
-    await expect(page.getByRole("menuitem")).toHaveText(["Change email"]);
-    // Closed, so the check after the test reads the page and not behind a menu.
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("menu")).toHaveCount(0);
   });
 }
 

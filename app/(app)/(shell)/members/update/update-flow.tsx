@@ -23,11 +23,12 @@ import { dayLimitOf, RefusalFlash, refusalOf } from "@/components/refusal";
 import { cn, within15s } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
+import type { EmailState } from "@/server/email/state";
 import type { HeldUntil } from "@/server/invitations";
 import {
   heldDay,
   InvitationsGoOut,
-  invitationsWentOut,
+  updateSent,
   useInvitationsFrom,
 } from "../invitations-go-out";
 import { useSteps } from "../use-steps";
@@ -60,6 +61,8 @@ type Done = {
   invitations: number;
   links: number;
   invitationsOn: string | null;
+  /** Whether what it sent goes now. */
+  email: EmailState;
 };
 
 const count = (n: number, one: string, many = `${one}s`) =>
@@ -246,6 +249,7 @@ export function UpdateFlow({
               invitations,
               links: linked.length,
               invitationsOn: result.data.invitationsOn,
+              email: result.data.email,
             },
       );
       setConfirming(false);
@@ -438,12 +442,12 @@ export function UpdateFlow({
             </p>
             {(done.invitations > 0 || done.links > 0) && (
               <p className="text-fg-muted">
-                {done.invitations > 0 &&
-                  `${invitationsWentOut(done.invitationsOn ? held : null)} `}
-                {linked.length === 1 &&
-                  `${linked[0]!.name}'s sign-in email changes once ${linked[0]!.name.split(" ")[0]} opens the link.`}
-                {linked.length > 1 &&
-                  `${linked.length} sign-in emails change once those members open their links.`}
+                {updateSent({
+                  invitations: done.invitations,
+                  linked: linked.map((m) => m.name),
+                  held: done.invitationsOn ? held : null,
+                  email: done.email,
+                })}
               </p>
             )}
             <Link href="/members/manage" className={buttonClass("default")}>
