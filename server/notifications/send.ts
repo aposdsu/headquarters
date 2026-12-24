@@ -55,6 +55,8 @@ export type NewNotification = {
   push?: Words["push"];
   /** Not pushed before this time, such as when the chapter's waking hours next start. */
   pushFrom?: Date;
+  /** Only the row in HQ: no push or email, as for more of what was already sent. */
+  quiet?: boolean;
   /** When it happened; now unless a test or a backfill says otherwise. */
   createdAt?: Date;
 };
@@ -135,12 +137,13 @@ export async function sendNotifications(
   const byKey = new Map(all.map((n) => [n.key, n]));
   const made = rows.map(({ id, key }) => ({ ...byKey.get(key)!, id }));
   if (made.length === 0) return made;
-  await queuePushes(tx, made);
+  const loud = made.filter((n) => !n.quiet);
+  await queuePushes(tx, loud);
   // Not queued when the member turned it off, so it costs no job; the handler
   // asks again, in case they turn it off before it sends.
   const emailed = await wanting(
     tx,
-    made.filter((n) => n.email),
+    loud.filter((n) => n.email),
     "email",
   );
   await queueSideEffects(
@@ -181,6 +184,7 @@ async function wanting(
  * with an Urgent banner is pushed whatever they chose.
  */
 async function queuePushes(tx: Database, made: Made[]): Promise<void> {
+  if (made.length === 0) return;
   const memberIds = made.map((n) => n.memberId);
   const subscribed = await tx
     .selectDistinct({ memberId: pushSubscriptions.memberId })

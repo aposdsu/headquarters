@@ -2511,6 +2511,10 @@ export const sharedFiles = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    // When the adder's group of files that are told of together began, and
+    // when this one was; null for a file added before grouping.
+    noticeGroupAt: timestamp("notice_group_at", { withTimezone: true }),
+    announcedAt: timestamp("announced_at", { withTimezone: true }),
     // HQ's picture of a PDF's first page.
     thumbnailFileId: uuid("thumbnail_file_id").references(() => storedFiles.id),
     // Set while the daily check finds it no longer opens for anyone.
