@@ -56,6 +56,9 @@ it("takes only the answer to the approval it started, and leaves no code in the 
   expect(await settled(p.answer)).toBe("still waiting");
 
   expect(await p.get(right)).toEqual({ status: 303, to: "/done" });
+  // Not yet: whoever waits stops the page, and the browser would show an error.
+  expect(await settled(p.answer)).toBe("still waiting");
+  expect((await p.get("/done")).status).toBe(200);
   expect(await p.answer).toEqual({ kind: "code", code: "the-code" });
 });
 
@@ -87,10 +90,13 @@ it("hands the clipboard's program the value through its input, and says nothing 
 it("never shows a secret that's typed, and stops at Ctrl+C", async () => {
   const typed = async (isHidden: boolean, keys: string) => {
     const [input, output] = [new PassThrough(), new PassThrough()];
+    let shown = "";
+    output.on("data", (chunk) => (shown += chunk));
     const answer = question("Asked: ", isHidden, { input, output });
     input.write(keys);
     const got = await answer.catch(() => "stopped");
-    return { got, shown: String(output.read()) };
+    await new Promise(setImmediate);
+    return { got, shown };
   };
   const secret = await typed(true, "the-secret\r");
   expect(secret.got).toBe("the-secret");

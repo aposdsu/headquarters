@@ -63,8 +63,8 @@ export type Approved = {
   kind: "approved";
   /** The account's environment variable. */
   setting: string;
-  /** What to save in it. Not given with an hour's access. */
-  value?: string;
+  /** What to save in it. Empty with an hour's access. */
+  value: string;
   /** Works for an hour. */
   accessToken: string;
   /** Everything Google granted. */
@@ -145,7 +145,7 @@ export async function finishApproval(
     return {
       kind: "approved",
       setting: GOOGLE_ACCOUNTS[account].setting,
-      ...(!onlyNow && lasting && { value: accountValue(email, lasting) }),
+      value: !onlyNow && lasting ? accountValue(email, lasting) : "",
       accessToken: tokens.access_token,
       scopes: given,
     };

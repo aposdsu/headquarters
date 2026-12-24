@@ -175,6 +175,7 @@ it("asks for an hour's access with only the permissions named, and gives no valu
   ).toEqual({
     kind: "approved",
     setting: "GOOGLE_CALENDAR_ACCOUNT",
+    value: "",
     accessToken: "access",
     scopes: ["openid", onlyNow[0]],
   });

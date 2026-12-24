@@ -33,7 +33,7 @@ async function handOver(
   const address = await askAddress("Its email address: ");
   const { value } = await approve(google, { account, address });
   try {
-    await copy(value!);
+    await copy(value);
     say(`Approved. The value for ${setting} is on your clipboard.`);
     say(
       warning ??

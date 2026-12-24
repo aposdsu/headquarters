@@ -49,6 +49,7 @@ export async function waitForApproval(
 ): Promise<{ answer: Promise<Answer>; stop: () => void }> {
   const state = randomBytes(32).toString("base64url");
   const { promise: answer, resolve: settle } = Promise.withResolvers<Answer>();
+  let given: Answer | undefined;
 
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", origin);
@@ -62,8 +63,10 @@ export async function waitForApproval(
       );
       return;
     }
-    if (url.pathname === "/done")
+    if (url.pathname === "/done") {
+      response.once("close", () => given && settle(given));
       return say(response, 200, "Close this tab and go back to the terminal.");
+    }
     if (url.pathname !== pathname) return say(response, 404, "Not found.");
     if (!same(url.searchParams.get("state") ?? "", state))
       return say(
@@ -75,14 +78,14 @@ export async function waitForApproval(
     send(response, "/done");
     const code = url.searchParams.get("code");
     const reason = url.searchParams.get("error") ?? "";
-    settle(
-      code
-        ? { kind: "code", code }
-        : {
-            kind: "refused",
-            reason: /^[a-z_]{1,60}$/.test(reason) ? reason : "unknown",
-          },
-    );
+    given ??= code
+      ? { kind: "code", code }
+      : {
+          kind: "refused",
+          reason: /^[a-z_]{1,60}$/.test(reason) ? reason : "unknown",
+        };
+    // The browser gets its last page before this ends, unless it never asks.
+    setTimeout(settle, 2_000, given).unref();
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -97,8 +100,7 @@ export async function waitForApproval(
     stop: () => {
       clearTimeout(timer);
       server.close();
-      // The tab's last page may still be on its way.
-      setTimeout(() => server.closeAllConnections(), 1_000).unref();
+      server.closeAllConnections();
     },
   };
 }
