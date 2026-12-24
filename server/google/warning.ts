@@ -136,7 +136,9 @@ export function googleWarning(
 ): GoogleWarning | null {
   const { sending, calendar, files } = status;
   const bad = [sending, calendar, files].filter(cannotWork);
-  const alsoDue = cannotWork(sending) && due ? heldEmail(0, due) : "";
+  const unset = aboutSetUp(sending, due);
+  const alsoDue =
+    cannotWork(sending) && due ? heldEmail(0, due) : (unset?.text ?? "");
   if (bad.some((a) => a.state === "not-working")) {
     return {
       lead: "HQ can't send email.",
@@ -179,21 +181,10 @@ export function googleWarning(
     return { lead, text };
   }
   const calendarWarning = cannotWork(calendar) ? aboutCalendar(calendar) : null;
-  // A new chapter isn't asked to set it up until something needs it.
-  if (notSetUp(sending) && (sending.waiting > 0 || due)) {
-    const warning =
-      sending.waiting > 0 || !due
-        ? {
-            lead: "HQ can't send email.",
-            text: `The sending account isn't connected. ${heldEmail(sending.waiting, due)}`,
-          }
-        : {
-            lead: "HQ can't send email yet.",
-            text: `${howMany(due.count)} due to go out on ${due.day}. ${due.count === 1 ? "It" : "They"} won't until the sending account is connected.`,
-          };
+  if (unset) {
     return {
-      lead: warning.lead,
-      text: sentences(warning.text, calendarWarning?.text),
+      lead: unset.lead,
+      text: sentences(unset.text, calendarWarning?.text),
       link: "Connect it",
     };
   }
@@ -207,6 +198,29 @@ export function googleWarning(
     };
   }
   return null;
+}
+
+/**
+ * A sending account that isn't set up, once something needs it: a new chapter
+ * isn't asked to before.
+ */
+function aboutSetUp(
+  sending: Status,
+  due: InvitationsDue | null,
+): GoogleWarning | null {
+  if (!notSetUp(sending)) return null;
+  if (sending.waiting > 0) {
+    return {
+      lead: "HQ can't send email.",
+      text: `The sending account isn't connected. ${heldEmail(sending.waiting, due)}`,
+    };
+  }
+  return (
+    due && {
+      lead: "HQ can't send email yet.",
+      text: `${howMany(due.count)} due to go out on ${due.day}. ${due.count === 1 ? "It" : "They"} won't until the sending account is connected.`,
+    }
+  );
 }
 
 function aboutCalendar(calendar: Status): GoogleWarning {

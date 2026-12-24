@@ -121,11 +121,11 @@ async function hold(count: number) {
   await invite({ email: email() }, { expiresAt: opens });
   await invite({ email: email() }, { sentAt: DECEMBER });
 }
-const status = (sending: object, calendar: object = {}) =>
+const status = (sending: object, calendar: object = {}, files: object = {}) =>
   ({
     sending: { state: "connected", waiting: 0, ...sending },
     calendar: { state: "connected", waiting: 0, ...calendar },
-    files: { state: "connected", waiting: 0 },
+    files: { state: "connected", waiting: 0, ...files },
   }) as Parameters<typeof googleWarning>[0];
 
 it("warns before the day that held invitations won't go, until it's put right", async () => {
@@ -175,6 +175,33 @@ it("says what's due beside whatever else is wrong", () => {
     "Google ended its access to the calendar account.",
   );
   expect(text({ state: "paused" })).toBeUndefined();
+});
+
+it("says the sending account isn't set up beside two others that lost their connection", () => {
+  const both = (waiting: number, state = "broken") =>
+    googleWarning(
+      status({ state: "never", waiting }, { state }, { state: "broken" }),
+      { count: 600, day: "January 1" },
+    );
+  const lost = "Google ended its access to 2 of HQ's accounts.";
+  expect(both(0)).toEqual({
+    lead: "HQ lost its Google connection.",
+    text: `${lost} 600 invitations are due to go out on January 1. They won't until the sending account is connected.`,
+  });
+  expect(both(37)!.text).toBe(
+    `${lost} The sending account isn't connected. 37 emails are waiting, and 600 invitations are due to go out on January 1.`,
+  );
+  expect(both(0, "refused")).toEqual({
+    lead: "HQ lost its Google connection.",
+    text: "2 of HQ's accounts aren't working. 600 invitations are due to go out on January 1. They won't until the sending account is connected.",
+    link: "See why",
+  });
+  // Nothing needs it, so only what was lost is said.
+  expect(
+    googleWarning(
+      status({ state: "never" }, { state: "broken" }, { state: "broken" }),
+    )!.text,
+  ).toBe(lost);
 });
 
 it("mentions the calendar account beside a sending account that isn't set up", () => {
