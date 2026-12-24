@@ -206,7 +206,11 @@ test("Confirm the term form saves the day requirements start and shows it again"
     );
     await signIn(context, SEEDED.admin);
     await page.goto(`${TERMS}/${termId}`);
-    const day = page.getByLabel("Requirements start on");
+    // Only the field on screen: the page just left stays in the document,
+    // hidden, still holding what was typed into it.
+    const day = page
+      .getByLabel("Requirements start on")
+      .filter({ visible: true });
     await expect(day).toHaveValue("");
     await day.fill(`${year}-06-24`);
     await click(page.getByRole("button", { name: "Save changes" }));
@@ -215,6 +219,7 @@ test("Confirm the term form saves the day requirements start and shows it again"
     // showing a copy it kept from before the save.
     await expect(page).toHaveURL(/\/settings\/chapter\/terms$/);
     await click(row(page, `Start day term ${termId}`));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}/${termId}$`));
     await expect(day).toHaveValue(`${year}-06-24`);
     // Loading the page afresh shows what's stored.
     await page.reload();
