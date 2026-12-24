@@ -83,11 +83,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | alert-settings.saveAdvisorEmail | System admin |
 | alert-settings.saveAlertSettings | System admin |
 | announcements.closeBanner | Everyone signed in |
-| announcements.deleteAnnouncement | Post announcements |
+| announcements.deleteAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.markPopupsSeen | Everyone signed in |
 | announcements.postAnnouncement | Post announcements |
-| announcements.postScheduledAnnouncementNow | Post announcements |
-| announcements.updateAnnouncement | Post announcements |
+| announcements.postScheduledAnnouncementNow | Post announcements, an executive-board one only for its poster, the executive board and admins |
+| announcements.updateAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | blog.addBlogCategory | Publish blog posts |
 | blog.addBlogComment | Whoever is signed in, on a published post |
 | blog.approveBlogPost | Publish blog posts |
@@ -124,9 +124,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | calendars.findSubscribedCalendar | Manage calendars |
 | calendars.readCalendarNow | Manage calendars |
 | calendars.setCalendarEditors | The calendar's editors, and Edit all calendars |
-| calendars.shareCalendar | Share calendars |
+| calendars.shareCalendar | Share calendars, only a calendar they can see |
 | calendars.subscribeCalendar | Manage calendars |
-| calendars.unshareCalendar | Share calendars |
+| calendars.unshareCalendar | Share calendars, only a calendar they can see |
 | calendars.unsubscribeCalendar | Manage calendars |
 | calendars.updateCalendar | Manage calendars |
 | carpools.changeSeats | The car's driver, signed up for the event |
@@ -176,7 +176,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | email-change.cancelEmailChange | The member themself, or Force a password reset |
 | email-change.confirm | Whoever opens the link in the email, for its member; no sign-in |
 | email-change.request | The member themself, with their password |
-| email-change.resendEmailChange | The member themself, or Force a password reset |
+| email-change.resendEmailChange | The member themself, or Force a password reset, for someone else's change that an officer asked for, not if that member can change permissions |
 | event-files.addEventFiles | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | event-files.discardEventUpload | The member who uploaded it |
 | event-files.removeEventFile | The event's organiser and chairs, its calendar's editors, and Edit all calendars |

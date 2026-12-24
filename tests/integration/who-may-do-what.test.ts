@@ -188,7 +188,13 @@ async function outcomeOf(
   line: Line | undefined,
   answer: unknown,
 ): Promise<Outcome> {
-  if (line?.saysYes) return (await line.saysYes(answer)) ? "yes" : "refused";
+  if (line?.saysYes) {
+    if (await line.saysYes(answer)) return "yes";
+    // A server error is no refusal.
+    return answer instanceof Response && answer.status >= 500
+      ? `status ${answer.status}`
+      : "refused";
+  }
   if (answer instanceof Response) {
     if ([401, 403, 404].includes(answer.status)) return "refused";
     // A route can pass on an action's answer as it is.

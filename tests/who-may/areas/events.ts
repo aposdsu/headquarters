@@ -265,6 +265,26 @@ const signedUp = (person: "other") => (w: World) =>
     .insert(w.tables.eventSignUps)
     .values({ eventId: w.events.coming, memberId: w.people[person] });
 
+const shares: Line = {
+  who: "only a calendar they can see",
+  input: (w) => ({ calendarId: w.calendar, email: "someone@example.test" }),
+  given: (w) =>
+    w.db
+      .update(w.tables.calendars)
+      .set({ googleCalendarId: "made-up@group.calendar.google.com" })
+      .where(w.is(w.tables.calendars.id, w.calendar)),
+  allowed: ["only:share-calendars", "admin"],
+  refused: [
+    {
+      as: "only:share-calendars",
+      given: (w) =>
+        w.db
+          .insert(w.tables.calendarAudiences)
+          .values({ calendarId: w.calendar, groupId: w.group }),
+    },
+  ],
+};
+
 export default {
   // ---- Making and changing an event ----
   "events.createEvent": {
@@ -799,8 +819,8 @@ export default {
     ],
   },
   "calendar-view.saveCalendarView": { who: "everyone" },
-  "calendars.shareCalendar": { add: { email: "someone@example.test" } },
-  "calendars.unshareCalendar": { add: { email: "someone@example.test" } },
+  "calendars.shareCalendar": shares,
+  "calendars.unshareCalendar": shares,
   "calendars.subscribeCalendar": {
     add: { googleId: "made-up@group.calendar.google.com" },
   },

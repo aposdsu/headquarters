@@ -33,10 +33,16 @@ const saved = (shared: boolean) => (w: World) =>
   } as never);
 const changes = (more: object): Line => ({
   who: "their own, and an admin any shared one",
-  given: saved(false),
   input: () => ({ reportId: id, ...more }),
-  allowed: ["only:view-reports"],
-  refused: ["plain", "admin", "all-but:manage-the-ledger"],
+  allowed: [
+    { as: "only:view-reports", given: saved(false) },
+    { as: "admin", given: saved(true) },
+  ],
+  refused: [
+    { as: "plain", given: saved(false) },
+    { as: "admin", given: saved(false) },
+    { as: "all-but:manage-the-ledger", given: saved(false) },
+  ],
 });
 
 export default {
@@ -71,7 +77,14 @@ export default {
   "reports.saveReport": {
     who: "a new one, their own, and an admin any shared one",
     input: () => ({ name: "New", ...definition, shared: false }),
-    allowed: ["only:view-reports"],
+    allowed: [
+      "only:view-reports",
+      {
+        as: "admin",
+        given: saved(true),
+        input: () => ({ id, name: "New", ...definition, shared: true }),
+      },
+    ],
     refused: [
       "plain",
       {
