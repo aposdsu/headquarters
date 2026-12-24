@@ -25,6 +25,15 @@ export async function groupLimit(db: Database): Promise<number> {
   return set > 0 ? Math.min(set, LIMITS.people) : LIMITS.people;
 }
 
+/**
+ * The last check on how many people a chat has, for every way into one. Each of
+ * those refuses in its own words first, or adds only who fits.
+ */
+export function refuseTooLarge(size: number) {
+  if (size > LIMITS.people)
+    throw new Error(`A chat can't have more than ${LIMITS.people} people.`);
+}
+
 /** Names a set of people, whatever order they're in. */
 const peopleKeyOf = (memberIds: readonly string[]) =>
   createHash("sha256")
@@ -72,6 +81,7 @@ export async function makeChat(
     memberIds: readonly string[];
   },
 ): Promise<Chat> {
+  refuseTooLarge(chat.memberIds.length);
   const at = now();
   const [made] = await tx
     .insert(chats)
@@ -205,6 +215,7 @@ export async function chatPeople(
   }
 
   if (joining.length > 0) {
+    refuseTooLarge(inIt.length - leaving.size + joining.length);
     const before = new Set(rows.map((r) => r.memberId));
     const seesFrom = (memberId: string) => {
       // An event's chat hides nothing from the people signed up.

@@ -62,8 +62,11 @@ export default part({
       key: "call",
       method: "POST",
       path: "/v1/chats/{id}/remove",
-      body: z.object({ messageId }),
-      /** False when it was already deleted or removed. */
+      body: z.object({ reportId: id, messageId }),
+      /**
+       * False when it was already deleted or removed. The report it was removed
+       * for is answered true again, in case HQ never got the first answer.
+       */
       answer: z.object({ removed: z.boolean() }),
     },
     {

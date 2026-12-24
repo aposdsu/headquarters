@@ -211,7 +211,11 @@ const core = part({
      * gets "sent" and not this; the member's other tabs get this.
      */
     z.object({ type: z.literal("message"), item: chatItem }),
-    /** Messages that changed, and the chat itself when something about it did. */
+    /**
+     * Messages that changed, and the chat itself when something about it did. A
+     * reaction or an edit comes without it, also to the chat's last message, so
+     * a tab puts the new one there.
+     */
     z.object({
       type: z.literal("changed"),
       chatId: id,
@@ -230,6 +234,8 @@ const core = part({
       messageId: id,
       n: z.int().positive(),
       at,
+      /** For a repeat, the message as it is now, if it has changed since it was sent. */
+      message: messageView.optional(),
     }),
     /** Answers every command that has nothing more to say. */
     z.object({ type: z.literal("done"), ...asked }),

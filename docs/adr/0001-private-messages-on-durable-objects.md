@@ -146,9 +146,9 @@ There are four kinds. HQ is in charge of who's in each, and always sends the who
 | Chapter chat | Everyone its groups, positions and account types reach | No. Mute or archive it |
 
 - **The same people have one chat.** HQ keeps a key made from the sorted member ids, unique in the database among one-to-ones and, apart from them, among groups. So a group that shrinks to two people never takes the place of the chat between those two: "Message" on a profile always opens the one-to-one. If two people start the same chat at once, the second gets the first one's. If someone leaving gives two groups the same people, both stay, and starting that chat again opens the older one. Event chats and chapter chats don't count.
-- **Chapter chats** use the audience shape HQ already has for "Who can see it": a mix of groups, positions and account types, worked out in `server/audience.ts`. HQ's groups still don't nest: the whole chapter's chat is a mix, saved as "everyone" so an account type added later is in it too.
+- **Chapter chats** use the audience shape HQ already has for "Who can see it": a mix of groups, positions and account types, worked out in `server/audience.ts`. HQ's groups still don't nest: the whole chapter's chat is a mix, saved as "everyone" so an account type added later is in it too. **It's for current members** (2026-12-23): every account type but the last in the graduation order, which is how HQ tells alumni. With about 600 people on record, a chat for all of them wouldn't fit, and every opening of a chat reads everyone in it. Alumni who want a chat get one of their own.
   - One function brings them in step, in the transaction of every change to a position, a group, an account type or a member. It also runs when someone gets their account, when the `messages` switch goes on for anyone (it only ever adds people then), and when HQ carries positions and statuses into a new term. The daily sweep runs it again, for the days a term begins or ends by its dates alone.
-  - It holds at most 500 people. Choosing more is refused. If a change to HQ's groups would take it past 500, those already in it stay and nobody else is added until there's room; the change itself is never refused. The system admin's group limit is only for groups members make.
+  - It holds at most 500 people. Choosing more is refused, counting people who have no account yet, so a chat can't outgrow it as they accept their invitations. If a change to HQ's groups would take it past 500, those already in it stay and nobody else is added until there's room; the change itself is never refused. Current members get the room before alumni. How many didn't fit is saved on the chat for whoever manages chapter chats, and is in the audit log when it goes up. `chatPeople` checks the limit last, for every kind of chat. The system admin's group limit is only for groups members make.
   - Someone who makes one they aren't part of doesn't join it. They choose a group admin from its people.
   - A change to who it's for, or to what new people see, puts a line in the chat, so nobody's audience changes without them knowing.
   - When an HQ group is deleted, the chat stays for whoever else is in it. If that would leave nobody, the people in it stay as they were and can read it for 30 days, then it's deleted.
@@ -281,7 +281,7 @@ HQ's `sendNotification` isn't used for each message: it writes to the database, 
 
 - **Messages** go after 12 months with their photos, files, reactions and votes. **Reports** go 12 months after they're made.
 - **A deleted account:** a job has the Worker erase that member's messages, files, reactions, votes and earlier wording from every chat, and tries again until it's done. In HQ their rows say "Former member".
-- **The daily check,** in the 6:00 am sweep: one call compares every chat's version, and HQ's state is sent again where they differ. It also sends push devices again, removes chats that have had nobody in them for 12 months, and deletes files with no record.
+- **The daily check,** in the 6:00 am sweep: one call compares every chat's version, and HQ's state is sent again where they differ. It also sends push devices again, removes chats that have had nobody in them for 12 months, and deletes files with no record. A chat the Worker has and HQ neither has nor deleted is never erased: HQ's database may have been put back to an earlier day, and the Worker's copy may be the only one. The check then fails and says how many there are.
 - **What "erased" means:** gone from HQ and the Worker at once, but in Cloudflare's recovery history for up to 30 days. The privacy notice says so.
 
 ### Restoring one chat
@@ -329,6 +329,8 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
 
 Counts are kept in memory and on the connection, and saved at most every 25, so counting doesn't cost a row for each message. A crash can let someone have up to 25 more. These stop mistakes and ordinary abuse. They don't stop a deliberate flood by several people; the answer to that is turning off sending, or the switch.
 
+Cloudflare's pages don't say what it answers past a daily limit. Two public reports have "Exceeded allowed duration in Durable Objects free tier." (seen 2026-12-23), so the service takes an error of that shape about duration, requests or rows for a daily limit, in one place, until the limits run on Cloudflare has shown the real one. Full storage isn't one: it doesn't start again each day. Whatever looks like a limit is logged in Cloudflare's own words, so the real wording can be learned. Its pages do say that past the limit for rows an object can't start at all, so the Worker in front tells tabs about the pause when the object can't.
+
 ### Staying inside the free plan
 
 An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,500 connections, a chapter-wide chat with 100 messages.
@@ -370,7 +372,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 |---|---|---|
 | The object restarts or gets new code | "Reconnecting…", if it takes more than 3 seconds | Every tab reconnects with its pass and catches up. What's due is in a table |
 | The Worker or Cloudflare is down | "Couldn't reconnect." with Try again. What was typed stays | HQ is unaffected. Its calls wait in the outbox |
-| A daily limit is reached | "Messages are paused until 5:00 PM." | Tabs wait for the reset and ask HQ for nothing. It comes back by itself |
+| A daily limit is reached | "Messages are paused until 5:00 PM." | Tabs wait for the reset and ask HQ for nothing. It comes back by itself. HQ's own calls wait too, without counting as failed, and go out when the limit starts again |
 | The object is overloaded | Slow, then "Not sent." with Try again | Same id, so nothing doubles |
 | HQ or its database is down | Chats go on for anyone connected or with a pass. New chats, event cards and reports fail with their own messages | |
 | R2 is down | "Couldn't load this photo", "1 photo didn't upload." | Text goes on |

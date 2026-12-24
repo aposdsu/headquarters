@@ -85,6 +85,25 @@ describe("buildMenu", () => {
   });
 });
 
+describe("Message reports in the menu", () => {
+  const officer = (extra: Partial<MenuAccess>) =>
+    labels(member(["manage-groups-and-positions"], extra))[2]?.[1];
+
+  it("is last in the Officer group for admins and the executive board", () => {
+    for (const who of [{ isAdmin: true }, { onExecutiveBoard: true }])
+      expect(officer(who)?.at(-1)).toBe("Message reports");
+  });
+
+  it("isn't there for anyone else, whatever permissions they have, or while Messages is off", () => {
+    expect(labels(member([], { can: () => true })).flat(2)).not.toContain(
+      "Message reports",
+    );
+    expect(
+      officer({ onExecutiveBoard: true, isOn: (f) => f !== "messages" }),
+    ).not.toContain("Message reports");
+  });
+});
+
 describe("parentOf", () => {
   const menu = buildMenu(member(["post-announcements"]));
 

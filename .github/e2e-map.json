@@ -91,6 +91,7 @@
     "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/groups": [
+    "chapter-chats-people",
     "ended-session-links",
     "groups-and-positions",
     "loading-screens",
@@ -140,11 +141,15 @@
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
+  "app/(app)/(shell)/message-reports": ["message-reports"],
   "app/(app)/(shell)/messages": [
+    "chapter-chats-people",
     "message-blocks",
     "message-event-cards",
     "message-groups",
+    "messages-changes",
     "messages-live",
+    "messages-live-changes",
     "messages-page"
   ],
   "app/(app)/(shell)/money": [
@@ -430,8 +435,10 @@
     "message-blocks",
     "message-event-cards",
     "message-groups",
+    "messages-changes",
     "messages-page"
   ],
+  "app/test/components/signed-out": ["signed-out-late-list"],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
   "content/about-page.md": [

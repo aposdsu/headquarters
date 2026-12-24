@@ -895,11 +895,14 @@ async function showsWholeChoice(page: Page, choice: string) {
           for (let at: Element | null = holder; at; at = at.parentElement) {
             const style = getComputedStyle(at);
             if (style.textOverflow === "ellipsis") cut.push("an ellipsis");
-            // An inline element has no size of its own to overflow.
+            // An inline element has no size of its own to overflow. The box's
+            // tap area reaches past its top and bottom, which counts as more
+            // height though nothing is cut: the lines inside the box's edges,
+            // above, cover its own height.
             if (
               style.display !== "inline" &&
               (at.scrollWidth > at.clientWidth ||
-                at.scrollHeight > at.clientHeight)
+                (at !== el && at.scrollHeight > at.clientHeight))
             )
               cut.push(`more than shows in a ${at.tagName.toLowerCase()}`);
             if (at === el) break;

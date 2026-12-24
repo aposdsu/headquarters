@@ -1,3 +1,4 @@
+import { isDailyLimit } from "./daily-limit.ts";
 import { logFailure } from "./log.ts";
 
 /** What to do when something noted for later comes up. It can run twice. */
@@ -47,6 +48,8 @@ export class Due {
         if (!handler) throw new Error("Nothing handles this kind");
         await handler(row.what);
       } catch (error) {
+        // Nothing works until tomorrow, so all of it stays as it is.
+        if (isDailyLimit(error)) throw error;
         // Kept, with a growing wait: newer code may have noted it, and one that
         // always fails mustn't hold up the rest or use up the day's writes.
         logFailure(`due ${row.kind}`, error);

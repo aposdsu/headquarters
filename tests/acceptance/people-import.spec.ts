@@ -93,98 +93,102 @@ async function expectRefused(page: Page, path: string) {
   await expect(page.getByLabel("Choose a file")).toHaveCount(0);
 }
 
-test("Confirm an officer chooses a CSV, sees a preview of every row's result before anything is saved, imports it, and HQ keeps nothing from the file", async ({
-  context,
-  page,
-}, testInfo) => {
-  const t = tag();
-  const officer = await makeInviter(`Importer${t}`);
-  const spare = `spare-${t}, ext 9`;
-  const fileName = `people-${t}.csv`;
-  const people = [1, 2, 3].map((i) => ({
-    first: "Imp",
-    last: `Row${i}${t}`,
-    email: `imp-${i}-${t}@example.test`,
-  }));
-  const text = csv([
-    ["Name", "Email", "Phone"],
-    ...people.map((p) => [`${p.first} ${p.last}`, p.email, spare]),
-  ]);
+test(
+  "Confirm an officer chooses a CSV, sees a preview of every row's result before anything is saved, imports it, and HQ keeps nothing from the file",
+  { tag: NEEDS_EMAIL },
+  async ({ context, page }, testInfo) => {
+    const t = tag();
+    const officer = await makeInviter(`Importer${t}`);
+    const spare = `spare-${t}, ext 9`;
+    const fileName = `people-${t}.csv`;
+    const people = [1, 2, 3].map((i) => ({
+      first: "Imp",
+      last: `Row${i}${t}`,
+      email: `imp-${i}-${t}@example.test`,
+    }));
+    const text = csv([
+      ["Name", "Email", "Phone"],
+      ...people.map((p) => [`${p.first} ${p.last}`, p.email, spare]),
+    ]);
 
-  await signIn(context, officer.email);
-  await openImport(page);
-  await expect(
-    page.getByText(
-      "A CSV file with a column of names and, if you have them, a column of emails.",
-    ),
-  ).toBeVisible();
-  await shot(page, testInfo, "choose-a-file");
-  await chooseFile(page, csvFile(text, fileName));
-  await next(page, "Match columns");
-
-  // The columns, one row each; the ones named like HQ's fields are matched already.
-  await expectStep(page, 2, "Match columns");
-  await settledLabel(columnSelect(page, "Name")).toBe("Name");
-  await settledLabel(columnSelect(page, "Email")).toBe("Email");
-  await matchColumn(page, "Phone", "Don't import");
-  await shot(page, testInfo, "match-columns");
-  await next(page, "Preview import");
-
-  // The preview, with nothing saved yet.
-  await expectStep(page, 3, "Check the preview");
-  await expect(
-    page.getByText(
-      "Nothing is saved until you import, and HQ doesn't keep the file.",
-    ),
-  ).toBeVisible();
-  await expect(summary(page)).toContainText("3 ready");
-  await expect(page.getByRole("tab", { name: /^All/ })).toContainText("3");
-  await expect(page.getByRole("tab", { name: /^Ready/ })).toBeVisible();
-  await expect(page.getByRole("tab", { name: /^Won.t import/ })).toBeVisible();
-  for (const p of people) {
+    await signIn(context, officer.email);
+    await openImport(page);
     await expect(
-      previewRow(page, `${p.first} ${p.last}`).getByText("Ready", {
-        exact: true,
-      }),
+      page.getByText(
+        "A CSV file with a column of names and, if you have them, a column of emails.",
+      ),
     ).toBeVisible();
-    expect(await memberRow(p.email), `${p.email} isn't saved yet`).toHaveLength(
-      0,
-    );
-  }
-  await shot(page, testInfo, "check-the-preview");
+    await shot(page, testInfo, "choose-a-file");
+    await chooseFile(page, csvFile(text, fileName));
+    await next(page, "Match columns");
 
-  await next(page, "Import 3 people");
-  await expect(page.getByText("3 people imported")).toBeVisible();
-  await expect(
-    page.getByText("Invitations go out over the next few minutes."),
-  ).toBeVisible();
-  await expect(control(page, "See invitations").first()).toBeVisible();
-  await shot(page, testInfo, "people-imported");
+    // The columns, one row each; the ones named like HQ's fields are matched already.
+    await expectStep(page, 2, "Match columns");
+    await settledLabel(columnSelect(page, "Name")).toBe("Name");
+    await settledLabel(columnSelect(page, "Email")).toBe("Email");
+    await matchColumn(page, "Phone", "Don't import");
+    await shot(page, testInfo, "match-columns");
+    await next(page, "Preview import");
 
-  // Each person is a member record with an account type and one invitation.
-  for (const p of people) {
-    const [made] = await memberRow(p.email);
-    expect(made, `${p.email} was imported`).toBeTruthy();
-    expect(await invitationCount(made!.id)).toBe(1);
-    expect(await accountTypesOf(made!.id)).toHaveLength(1);
-    expect(await queuedKindsFor(made!.id)).toEqual(["invite-email-batch"]);
-  }
-
-  // The file's other columns, and the file itself, are kept nowhere.
-  expect(await tablesHolding(`spare-${t}`)).toEqual([]);
-  expect(await tablesHolding(fileName)).toEqual([]);
-
-  // They are in the invitation list, going out until their emails have gone.
-  await click(control(page, "See invitations").first());
-  await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
-  for (const p of people) {
+    // The preview, with nothing saved yet.
+    await expectStep(page, 3, "Check the preview");
     await expect(
-      invitationRow(page, `${p.first} ${p.last}`).getByText("Going out", {
-        exact: true,
-      }),
+      page.getByText(
+        "Nothing is saved until you import, and HQ doesn't keep the file.",
+      ),
     ).toBeVisible();
-  }
-});
+    await expect(summary(page)).toContainText("3 ready");
+    await expect(page.getByRole("tab", { name: /^All/ })).toContainText("3");
+    await expect(page.getByRole("tab", { name: /^Ready/ })).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: /^Won.t import/ }),
+    ).toBeVisible();
+    for (const p of people) {
+      await expect(
+        previewRow(page, `${p.first} ${p.last}`).getByText("Ready", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      expect(
+        await memberRow(p.email),
+        `${p.email} isn't saved yet`,
+      ).toHaveLength(0);
+    }
+    await shot(page, testInfo, "check-the-preview");
+
+    await next(page, "Import 3 people");
+    await expect(page.getByText("3 people imported")).toBeVisible();
+    await expect(
+      page.getByText("Invitations go out over the next few minutes."),
+    ).toBeVisible();
+    await expect(control(page, "See invitations").first()).toBeVisible();
+    await shot(page, testInfo, "people-imported");
+
+    // Each person is a member record with an account type and one invitation.
+    for (const p of people) {
+      const [made] = await memberRow(p.email);
+      expect(made, `${p.email} was imported`).toBeTruthy();
+      expect(await invitationCount(made!.id)).toBe(1);
+      expect(await accountTypesOf(made!.id)).toHaveLength(1);
+      expect(await queuedKindsFor(made!.id)).toEqual(["invite-email-batch"]);
+    }
+
+    // The file's other columns, and the file itself, are kept nowhere.
+    expect(await tablesHolding(`spare-${t}`)).toEqual([]);
+    expect(await tablesHolding(fileName)).toEqual([]);
+
+    // They are in the invitation list, going out until their emails have gone.
+    await click(control(page, "See invitations").first());
+    await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+    for (const p of people) {
+      await expect(
+        invitationRow(page, `${p.first} ${p.last}`).getByText("Going out", {
+          exact: true,
+        }),
+      ).toBeVisible();
+    }
+  },
+);
 
 test("Confirm columns whose header says name or email are matched for the officer, and any other column starts as Don't import", async ({
   context,

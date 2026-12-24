@@ -8,6 +8,7 @@ import {
   BackupCodesStep,
   setupLine,
   useEmailedCode,
+  CodeMayNotCome,
   useSetupCode,
   type Emailed,
 } from "@/components/two-step";
@@ -124,6 +125,11 @@ function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
         <Flash variant="danger" className="mb-4">
           {flash}
         </Flash>
+      )}
+      {emailed === "maybe" && (
+        <div className="mb-4 *:mt-0">
+          <CodeMayNotCome app={false} backup={false} />
+        </div>
       )}
       <div className={BOX}>
         <p role="status">{setupLine(emailed, to)}</p>

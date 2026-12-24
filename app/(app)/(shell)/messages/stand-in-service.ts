@@ -1,4 +1,10 @@
-import { callPath, type CallBody } from "@/lib/messages/contract";
+import {
+  callNamed,
+  callPath,
+  readAnswer,
+  type CallBody,
+  type CallName,
+} from "@/lib/messages/contract";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
 import type { ChatPerson, ChatState } from "@/lib/messages/shapes";
 import { signCall } from "@/lib/messages/sign";
@@ -67,30 +73,33 @@ export function standInService(
     });
   }
 
-  /** Makes a signed call, as HQ does. */
-  async function send<N extends "chat" | "member">(
+  /** One of HQ's signed calls, or null when it's refused. */
+  async function ask<N extends CallName>(
     name: N,
-    id: string,
+    about: string,
     body: CallBody<N>,
-  ): Promise<boolean> {
+  ) {
     const call = {
-      method: "PUT",
-      path: callPath(name, id),
+      method: callNamed(name).method,
+      path: callPath(name, about),
       body: JSON.stringify(body),
     };
-    const answer = await standIn.fetch(ADDRESS + call.path, {
+    const response = await standIn.fetch(ADDRESS + call.path, {
       method: call.method,
       body: call.body,
       headers: await signCall(secrets, call, now().getTime()),
     });
-    return answer.ok;
+    const answer = response.ok && readAnswer(name, await response.text());
+    return answer && answer.ok ? answer.value : null;
   }
-  /** Sends a chat's whole state. */
-  const put = (
+  const reported = new Set<string>();
+
+  /** Sends a chat's whole state, as HQ does. */
+  const put = async (
     chatId: string,
     state: ChatState,
     lines: CallBody<"chat">["lines"],
-  ) => send("chat", chatId, { state, lines });
+  ) => (await ask("chat", chatId, { state, lines })) !== null;
 
   const blocks = (by: string, whom: string) =>
     standIn.held.member(by)?.blocked.includes(whom) ?? false;
@@ -100,14 +109,14 @@ export function standInService(
     const mine = standIn.held.member(me.id);
     if (!mine || blocks(me.id, memberId) === on) return { ok: true };
     const others = mine.blocked.filter((id) => id !== memberId);
-    const told = await send("member", me.id, {
+    const told = await ask("member", me.id, {
       ...mine,
       version: mine.version + 1,
       blocked: on ? [...others, memberId] : others,
     });
     const chatId = direct.get(memberId);
     const chat = chatId ? standIn.held.chat(chatId) : null;
-    if (told && chatId && chat) {
+    if (told !== null && chatId && chat) {
       const takesMessages =
         (standIn.held.member(memberId)?.mayUse ?? false) &&
         !blocks(me.id, memberId) &&
@@ -115,7 +124,7 @@ export function standInService(
       const state = { ...chat, version: chat.version + 1, takesMessages };
       await put(chatId, state, []);
     }
-    return told ? { ok: true } : { ok: false, words: null };
+    return told !== null ? { ok: true } : { ok: false, words: null };
   }
 
   /** Why someone can't be chosen, in the words HQ uses, or null. */
@@ -326,6 +335,13 @@ export function standInService(
         Object.assign(chat, { name, description });
         return lines;
       }),
+    async report({ id: reportId, chatId, messageId }) {
+      const body = { reportId, messageId, reporterId: me.id };
+      const copy = await ask("report", chatId, body);
+      if (copy?.found && messageId) reported.add(messageId);
+      return copy?.found ?? false;
+    },
+    reported: async () => [...reported],
   };
 }
 

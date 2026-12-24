@@ -1,4 +1,5 @@
 import type { MessagesEvent } from "../../../lib/messages/contract.ts";
+import type { Counts, Unsaved } from "./limits.ts";
 import { logFailure } from "./log.ts";
 
 /**
@@ -16,6 +17,10 @@ export interface Attached {
   messages: boolean;
   /** The chat on screen. */
   chatId: string | null;
+  /** What its member has done today and this minute. */
+  counts?: Counts;
+  /** Rows written through it that no chat's total has yet. */
+  unsaved?: Unsaved;
 }
 
 /** With when it last said it's on screen: its first ping comes only after that. */

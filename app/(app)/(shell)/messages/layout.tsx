@@ -4,6 +4,7 @@ import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { messagesService } from "@/server/messages/service";
+import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { EventsOffered } from "./event-cards/offered";
 import { LiveMessages } from "./live";
@@ -30,7 +31,11 @@ export default async function MessagesLayout({
     <>
       <EventsOffered on={events} />
       {messagesService() ? (
-        <LiveMessages me={access.memberId} timeZone={timeZone} />
+        <LiveMessages
+          me={access.memberId}
+          managesChats={can(access, "manage-chapter-chats")}
+          timeZone={timeZone}
+        />
       ) : (
         <MadeUpMessages timeZone={timeZone} />
       )}

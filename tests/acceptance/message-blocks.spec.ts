@@ -12,6 +12,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -123,6 +124,8 @@ test("Confirm blocking from a chat's page asks first with what it does, and can 
   await click(button(dialog(page), "Block"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(toast(page, BLOCKED_TOAST)).toBeVisible();
+  // An earlier toast fades out as the new one comes, with its own Undo.
+  await expect(button(page, "Undo")).toHaveCount(1);
   await click(button(page, "Undo"));
   await expect(toast(page, "Unblocked Jordan.")).toBeVisible();
   await expect(button(page, "Undo")).toHaveCount(0);
@@ -161,6 +164,8 @@ test("Confirm the chat of someone you blocked keeps what was said, says so in th
   // Nothing is asked first, and it can be taken back.
   await expect(toast(page, "Unblocked Jordan.")).toBeVisible();
   await expect(anyBox(page)).toBeVisible();
+  // An earlier toast fades out as the new one comes, with its own Undo.
+  await expect(button(page, "Undo")).toHaveCount(1);
   await click(button(page, "Undo"));
   await expect(toast(page, "Blocked Jordan.")).toBeVisible();
   await expect(button(page, "Undo")).toHaveCount(0);
@@ -410,6 +415,7 @@ test("Confirm Privacy settings lists the people you blocked, and Unblock takes e
   context,
   page,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const [me, first, second, blocker] = [
     await someone(),
     await someone(),
@@ -439,6 +445,8 @@ test("Confirm Privacy settings lists the people you blocked, and Unblock takes e
   await click(button(item(first.name), /^Unblock/));
   await expect(toast(page, "Unblocked Pat.")).toBeVisible();
   await expect(item(first.name)).toHaveCount(0);
+  // An earlier toast fades out as the new one comes, with its own Undo.
+  await expect(button(page, "Undo")).toHaveCount(1);
   await click(button(page, "Undo"));
   await expect(toast(page, "Blocked Pat.")).toBeVisible();
   await expect(button(page, "Undo")).toHaveCount(0);
@@ -464,6 +472,7 @@ test("Confirm Privacy settings says how to block someone when you haven't blocke
   context,
   page,
 }, testInfo) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const me = await someone();
   await signIn(context, me.email);
   await page.goto("/settings/privacy");
@@ -518,6 +527,7 @@ test("Confirm People you blocked is up to date each time Privacy settings is ope
   context,
   page,
 }) => {
+  test.skip(!switchOn("messages"), "Messages is off.");
   const [me, them] = [await someone(), await someone()];
   await signIn(context, me.email);
   await page.goto("/settings/privacy");

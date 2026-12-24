@@ -355,9 +355,14 @@ test("Confirm with features switched off a member's Home, menu, Events and its F
   for (const href of pages.values()) {
     const response = await page.goto(href);
     expect.soft(response?.status() ?? 200, href).toBeLessThan(400);
-    await expect
-      .soft(page.getByRole("heading", { level: 1 }).first(), href)
-      .toBeVisible();
+    // A link to one file opens its preview over the list, which hides the
+    // page's own heading from the accessibility tree while it's open.
+    const { pathname, searchParams } = new URL(href, page.url());
+    const heading =
+      pathname.startsWith("/files") && searchParams.has("file")
+        ? page.getByRole("dialog").getByRole("heading", { level: 2 })
+        : page.getByRole("heading", { level: 1 });
+    await expect.soft(heading.first(), href).toBeVisible();
     await expect
       .soft(
         page.getByRole("heading", { name: "This is no longer available" }),

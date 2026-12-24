@@ -511,11 +511,11 @@ describe("Moving pages within their group", () => {
       direction: "up",
     });
     expect(members.error).toBe("invalid-input");
-    const groups = await w.menuActions.moveMenuPage(w.db, w.actor, {
-      href: "/groups",
+    const reports = await w.menuActions.moveMenuPage(w.db, w.actor, {
+      href: "/message-reports",
       direction: "down",
     });
-    expect(groups.error).toBe("invalid-input");
+    expect(reports.error).toBe("invalid-input");
   });
 
   it("Confirm Membership and Groups and positions can move though they can't be hidden", async () => {

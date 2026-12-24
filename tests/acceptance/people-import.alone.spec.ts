@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { makeInviter, memberRow, tag } from "./invitations-helpers";
+import { makeInviter, markSent, memberRow, tag } from "./invitations-helpers";
 import {
   chooseFile,
   columnSelect,
@@ -10,6 +11,7 @@ import {
   expectStep,
   holdImportLock,
   IMPORT,
+  importThroughTheScreens,
   main,
   matchColumn,
   next,
@@ -20,9 +22,10 @@ import {
 } from "./people-import-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 
-// Imports that have to wait for one that is still saving. The tests hold the
-// one lock every preview and import in the database waits for, so they run
-// alone: beside other import tests they would make those fail.
+// Imports that have to wait for one that is still saving, and one while HQ
+// can't send email. The waiting tests hold the one lock every preview and import
+// in the database waits for, and the other disconnects the sending account, so
+// they run alone: beside other tests they would make those fail.
 
 needsDatabase();
 
@@ -259,4 +262,39 @@ test("Confirm a preview that answers after the officer has gone Back, removed th
   await chooseFile(page, file);
   await next(page, "Match columns");
   await expectStep(page, 2, "Match columns");
+});
+
+test("Confirm the import's last step says HQ can't send email, and that the invitations go out once an admin fixes it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Stopped${t}`);
+  const people = [1, 2].map((i) => ({
+    name: `Held Up${i}${t}`,
+    email: `held-up-${i}-${t}@example.test`,
+  }));
+  // None has been connected, as far as HQ can tell.
+  await getDb().$client.query(
+    "delete from google_connections where account = 'sending'",
+  );
+  await signIn(context, officer.email);
+  try {
+    await importThroughTheScreens(page, people);
+    await expect(
+      page.getByText(
+        "HQ can't send email right now. The invitations go out by themselves once an admin fixes it. You don't need to resend any.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Invitations go out over the next few minutes."),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "people-imported-email-stopped");
+  } finally {
+    // Nothing is left waiting for the account.
+    for (const { email } of people) {
+      const [made] = await memberRow(email);
+      if (made) await markSent(made.id);
+    }
+  }
 });

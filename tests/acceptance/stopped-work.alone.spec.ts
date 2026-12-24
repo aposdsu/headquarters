@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
+import { RESET_REQUIRED_EMAIL_KEY } from "../../lib/sign-in.ts";
 import { chapterSettings, googleConnections } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { TZ, daysAhead } from "./announcements-helpers";
@@ -110,11 +111,74 @@ async function askForLink(page: Page, email: string) {
   ).toBeVisible();
 }
 
+/**
+ * Asks for a link while email is stopped, and reads the screen after it, which
+ * is never "Check your email" first.
+ */
+async function askWhileStopped(page: Page, email: string) {
+  await openForgot(page);
+  await expect(page.getByText(CANT_SEND, { exact: true })).toBeVisible();
+  await expect(page.getByText(NO_LINK_YET, { exact: true })).toBeVisible();
+  const ask = page.getByRole("button", { name: "Email me a link" });
+  await expect(ask).toBeEnabled();
+  await page.getByLabel("Email").fill(email);
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.body.innerText.includes("Check your email"))
+        document.body.dataset.promised = "yes";
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  await click(ask);
+  await expect(
+    page.getByRole("heading", {
+      name: "HQ can't send email right now",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText(MAY_STILL_COME)).toBeVisible();
+  // The heading says it, so there's no flash.
+  await expect(page.getByText(CANT_SEND, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/You can send it again in \d+s/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Back to sign in" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.body.dataset.promised ?? null),
+  ).toBeNull();
+}
+
+/** The page after an officer's reset, asking for the link again. */
+async function askAgainWhileStopped(page: Page) {
+  await page.evaluate(
+    ([key, email]) => sessionStorage.setItem(key!, email!),
+    [RESET_REQUIRED_EMAIL_KEY, `nobody-${tag()}@example.test`],
+  );
+  await page.goto("/reset-required");
+  await expect(page.getByText(CANT_SEND, { exact: true })).toBeVisible();
+  await expect(page.getByText(NO_LINK_YET, { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      /^An officer reset your password, so you need a link to set a new one\. It goes to \S+@example\.test\.$/,
+    ),
+  ).toBeVisible();
+  await click(page.getByRole("button", { name: "Send the link again" }));
+  await expect(page.getByText("HQ will try to send it.")).toBeVisible();
+  await expect(page.getByText("Link sent.")).toHaveCount(0);
+}
+
 const STOPPED_LINE =
   "Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.";
 const STOPPED_HELP =
   "Whoever manages the chapter's Google Workspace can turn it on. Reconnecting won't help.";
-const CANT_SEND = "HQ can't send email right now. Try again later.";
+const CANT_SEND = "HQ can't send email right now.";
+const NO_LINK_YET =
+  "Until it's working again, a link may not come. Try again later, or ask an officer for help.";
+const MAY_STILL_COME =
+  /^If \S+ has an APO App account, a link may still come\. It works for 1 hour from when you asked\. If it doesn't come, try again later, or ask an officer for help\.$/;
 const LIMITED =
   "HQ's email is limited right now. If the link isn't there in a few minutes, try again later.";
 
@@ -278,7 +342,7 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
   await expect(page.getByText(LIMITED)).toBeVisible();
 });
 
-test("Confirm while email is stopped the new password page says so before and after asking, the same whether or not the address has an account", async ({
+test("Confirm while email is stopped Forgot password and the page after an officer's reset say a link may not come, the same whether or not the address has an account", async ({
   page,
 }, testInfo) => {
   // Disconnected, so the link asked for here makes no call to Google. One that
@@ -288,10 +352,7 @@ test("Confirm while email is stopped the new password page says so before and af
 
   const read: string[] = [];
   for (const email of [member.email, `nobody-${tag()}@example.test`]) {
-    await openForgot(page);
-    await expect(page.getByText(CANT_SEND)).toBeVisible();
-    await askForLink(page, email);
-    await expect(page.getByText(CANT_SEND)).toBeVisible();
+    await askWhileStopped(page, email);
     // Only the masked address and the seconds left to wait may differ.
     read.push(
       (await main(page).innerText())
@@ -301,6 +362,16 @@ test("Confirm while email is stopped the new password page says so before and af
   }
   expect(read[1]).toBe(read[0]);
   await shot(page, testInfo, "stopped-new-password");
+
+  await askAgainWhileStopped(page);
+  await shot(page, testInfo, "stopped-after-reset");
+});
+
+test("Confirm before any sending account is connected the pages that send a password link say HQ can't send email", async ({
+  page,
+}) => {
+  await askWhileStopped(page, `nobody-${tag()}@example.test`);
+  await askAgainWhileStopped(page);
 });
 
 test("Confirm while Upstash refuses HQ's token an admin is warned that reminders may go out late and the System page says why, and the new password page says nothing", async ({

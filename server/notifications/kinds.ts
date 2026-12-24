@@ -43,7 +43,8 @@ type Row = {
     | "subscribed-calendars"
     | "blog"
     | "dues"
-    | "start-a-term";
+    | "start-a-term"
+    | "messages";
   /** The row shows only to someone holding this permission. */
   permission?:
     | "suggest-events"
@@ -55,6 +56,8 @@ type Row = {
     | "publish-blog-posts"
     | "manage-dues-and-fees"
     | "change-chapter-settings";
+  /** The row shows only to admins and the executive board: who they are, not a permission. */
+  boardOnly?: true;
 };
 
 const ROWS = [
@@ -274,6 +277,18 @@ const ROWS = [
     permission: "manage-shared-files",
   },
   {
+    id: "message-reported",
+    group: "officers",
+    label: "A member reports a message",
+    push: true,
+    email: true,
+    happenings: ["message-reported"],
+    // Placeholder copy, not yet worded by the designer.
+    about: "reported messages",
+    feature: "messages",
+    boardOnly: true,
+  },
+  {
     id: "event-to-close",
     group: "officers",
     label: "An event is waiting for you to close it",
@@ -381,7 +396,13 @@ const ROWS = [
 
 export type SettingKind = (typeof ROWS)[number]["id"];
 /** What happened, such as "spot-opened": a notification's `kind`. */
-export type NotificationKind = (typeof ROWS)[number]["happenings"][number];
+export type NotificationKind =
+  (typeof ROWS)[number]["happenings"][number] | (typeof IN_HQ_ONLY)[number];
+
+/** What's only ever told in HQ, never pushed or emailed, so it has no row. */
+const IN_HQ_ONLY = ["report-looked-at"] as const;
+export const isInHqOnly = (kind: string) =>
+  (IN_HQ_ONLY as readonly string[]).includes(kind);
 
 export const SETTING_KINDS: readonly (Row & { id: SettingKind })[] = ROWS;
 export const SETTING_IDS = ROWS.map((r) => r.id) as [

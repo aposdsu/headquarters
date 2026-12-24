@@ -8,6 +8,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lte,
   min,
   ne,
   or,
@@ -229,6 +230,7 @@ export const notSent = (row: { sentAt: Date; expiresAt: Date }) =>
 
 function stateOf(row: {
   goingOut: boolean;
+  notSentReason: NotSentReason | null;
   acceptedAt: Date | null;
   bouncedAt: Date | null;
   sentAt: Date;
@@ -241,6 +243,8 @@ function stateOf(row: {
   if (row.bouncedAt) return "bouncing";
   if (notSent(row)) return "not-sent";
   if (row.goingOut) return "going-out";
+  // Its link goes on working, in case it did arrive.
+  if (row.notSentReason === "not-delivered") return "not-sent";
   return row.expiresAt <= now() ? "expired" : "waiting";
 }
 
@@ -295,19 +299,23 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
     .where(isNull(members.removedAt))
     .orderBy(desc(invitations.sentAt));
   return rows
-    .map((r) => ({
-      id: r.id,
-      memberId: r.memberId,
-      name: memberName(r),
-      email: r.email,
-      state: stateOf({ ...r, goingOut: goingOut.has(r.tokenHash) }),
-      notSentReason: notSent(r) ? r.notSentReason : null,
-      createdAt: r.createdAt,
-      sentAt: r.sentAt,
-      expiresAt: r.expiresAt,
-      acceptedAt: r.acceptedAt,
-      bouncedAt: r.acceptedAt ? null : r.bouncedAt,
-    }))
+    .map((r) => {
+      const state = stateOf({ ...r, goingOut: goingOut.has(r.tokenHash) });
+      return {
+        id: r.id,
+        memberId: r.memberId,
+        name: memberName(r),
+        email: r.email,
+        state,
+        notSentReason:
+          notSent(r) || state === "not-sent" ? r.notSentReason : null,
+        createdAt: r.createdAt,
+        sentAt: r.sentAt,
+        expiresAt: r.expiresAt,
+        acceptedAt: r.acceptedAt,
+        bouncedAt: r.acceptedAt ? null : r.bouncedAt,
+      };
+    })
     .sort((a, b) => ORDER[a.state] - ORDER[b.state]);
 }
 
@@ -459,11 +467,48 @@ export async function startDays(
   return row?.expiresAt ?? null;
 }
 
+/** The header an invitation's email carries, with what says which link is in it. */
+export const INVITATION_HEADER = "X-HQ-Invitation";
+export const invitationMark = (token: string) =>
+  ({
+    name: INVITATION_HEADER,
+    value: hash(token),
+  }) as const;
+
+/** Two servers' clocks can differ by this much. */
+const CLOCKS_DIFFER_MS = 60 * 1000;
+
+/**
+ * For a notice that an invitation's email, sent at `sentAt`, didn't arrive:
+ * it's listed as not sent, so an officer sends it again. Only while that link
+ * is the current one, nobody has joined with it, and no later email had it.
+ */
+export async function markNotDelivered(
+  db: Database,
+  { mark, sentAt }: { mark: string; sentAt: Date },
+): Promise<void> {
+  await db
+    .update(invitations)
+    .set({ notSentReason: "not-delivered" })
+    .where(
+      and(
+        eq(invitations.tokenHash, mark),
+        isNull(invitations.acceptedAt),
+        gt(invitations.expiresAt, invitations.sentAt),
+        lte(invitations.sentAt, new Date(sentAt.getTime() + CLOCKS_DIFFER_MS)),
+      ),
+    );
+}
+
 /** Its email went out: it's listed with the day its days started. */
 export async function markSent(db: Database, token: string, expiresAt: Date) {
   await db
     .update(invitations)
-    .set({ sentAt: new Date(expiresAt.getTime() - DAYS_MS) })
+    .set({
+      sentAt: new Date(expiresAt.getTime() - DAYS_MS),
+      // One before it that didn't arrive no longer counts.
+      notSentReason: null,
+    })
     .where(eq(invitations.tokenHash, hash(token)));
 }
 
