@@ -83,6 +83,9 @@ export type Browser = {
   };
 };
 
+/** Why nothing of a member's may stay on the page made for them. */
+export type Gone = "signed-out" | "someone-else";
+
 export type LiveOptions = {
   /** The member this page was made for. */
   me: string;
@@ -96,7 +99,7 @@ export type LiveOptions = {
    * connection has closed for good and what was typed is dropped: take
    * everything of theirs off the screen.
    */
-  onGone?: () => void;
+  onGone?: (why: Gone) => void;
 };
 
 /** One place in the tab that uses Messages. */
@@ -158,7 +161,7 @@ export function createLive(me: string, browser: Browser) {
   let isShut = false;
   /** What HQ answered in place of a token. Only `retry` asks again. */
   let refused: "signed-out" | "no-access" | null = null;
-  let isGone = false;
+  let whyGone: Gone | null = null;
 
   /** Goes up whenever what's under way no longer counts. */
   let turn = 0;
@@ -290,7 +293,7 @@ export function createLive(me: string, browser: Browser) {
         // Someone else may have signed in since this page loaded. They mustn't
         // send this member's messages, or be shown their chats.
         if (who !== me) {
-          gone();
+          gone("someone-else");
           browser.typed.drop();
           return null;
         }
@@ -334,11 +337,13 @@ export function createLive(me: string, browser: Browser) {
       if (again.list) put(again.list);
       if (again.open) put(again.open);
     }
+    if (browser.isVisible()) stopPing = browser.after(PING_EVERY_MS, ping);
+    setState(state);
+    // After whoever wrote them was told: they know which older ones weren't
+    // answered, and send those first.
     const held = waiting;
     waiting = [];
     for (const { command } of held) put(command);
-    if (browser.isVisible()) stopPing = browser.after(PING_EVERY_MS, ping);
-    setState(state);
   }
 
   const put = (command: Command) => socket?.send(JSON.stringify(command));
@@ -434,9 +439,9 @@ export function createLive(me: string, browser: Browser) {
   }
 
   /** Closes for good, and keeps nothing. */
-  function gone() {
-    if (isGone) return;
-    isGone = true;
+  function gone(why: Gone) {
+    if (whyGone) return;
+    whyGone = why;
     drop();
     pass = null;
     isShut = true;
@@ -445,7 +450,7 @@ export function createLive(me: string, browser: Browser) {
     state = { is: "stopped" };
     const all = [...uses];
     uses.clear();
-    for (const use of all) use.onGone?.();
+    for (const use of all) use.onGone?.(why);
   }
 
   browser.watch({
@@ -475,7 +480,7 @@ export function createLive(me: string, browser: Browser) {
       setState({ is: "offline" });
     },
     restored() {
-      if (isGone) return;
+      if (whyGone) return;
       // Someone may have signed out since, which a page put away isn't told.
       // Only HQ knows, so the pass won't do.
       pass = null;
@@ -484,7 +489,7 @@ export function createLive(me: string, browser: Browser) {
       setState({ is: "reconnecting" });
       startOver();
     },
-    signedOut: gone,
+    signedOut: () => gone("signed-out"),
   });
 
   // ---- What the page uses ----
@@ -499,9 +504,10 @@ export function createLive(me: string, browser: Browser) {
     };
     const isFirst = uses.size === 0;
     // Told once the caller has its connection.
-    if (isGone) queueMicrotask(() => onGone?.());
+    const why = whyGone;
+    if (why) queueMicrotask(() => onGone?.(why));
     else uses.add(use);
-    if (!isGone && isFirst) {
+    if (!why && isFirst) {
       state = { is: "connecting" };
       startOver();
     } else if (refused === "signed-out") {
@@ -605,7 +611,7 @@ let live: ReturnType<typeof createLive> | null = null;
  */
 export function connectLive({ me, ...options }: LiveOptions): Connection {
   if (live?.me !== me) {
-    live?.gone();
+    live?.gone("someone-else");
     live = createLive(me, thisBrowser());
   }
   return live.connect(options);

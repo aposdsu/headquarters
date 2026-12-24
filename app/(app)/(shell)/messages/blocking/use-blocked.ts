@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast, type ExternalToast } from "sonner";
 import { withUndo } from "@/components/ui/undo";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { useMessages, useModel } from "../context";
@@ -72,6 +72,18 @@ export function useHidden(
 
 type Change = "block" | "unblock";
 
+/** The last toast about each person. */
+const said = new Map<string, string | number>();
+/**
+ * Says what was done, in place of what was said about them before: its Undo
+ * would now undo the wrong thing.
+ */
+function say(memberId: string, words: string, options?: ExternalToast) {
+  const last = said.get(memberId);
+  if (last !== undefined) toast.dismiss(last);
+  said.set(memberId, toast.success(words, options));
+}
+
 const failed = (what: Change, name: string) =>
   `Couldn't ${what} ${firstName(name)}. Try again.`;
 
@@ -97,7 +109,8 @@ const undo = (
   withUndo(
     () =>
       void change(what, service, memberId, name, () =>
-        toast.success(
+        say(
+          memberId,
           `${what === "block" ? "Blocked" : "Unblocked"} ${firstName(name)}.`,
         ),
       ),
@@ -110,7 +123,8 @@ export const blockPerson = (
   name: string,
 ) =>
   change("block", service, memberId, name, () =>
-    toast.success(
+    say(
+      memberId,
       `Blocked ${firstName(name)}. You can unblock them in Settings, under Privacy.`,
       undo("unblock", service, memberId, name),
     ),
@@ -123,7 +137,8 @@ export const unblockPerson = (
   name: string,
 ) =>
   change("unblock", service, memberId, name, () =>
-    toast.success(
+    say(
+      memberId,
       `Unblocked ${firstName(name)}.`,
       undo("block", service, memberId, name),
     ),
