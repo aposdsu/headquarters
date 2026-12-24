@@ -14,10 +14,10 @@ import { inOrder, type Box, type PartSheet } from "./part";
 // The sheets over Messages: from the bottom on phones, a dialog on wider
 // screens. Each is a step in the history, so Back closes it.
 
-const line =
+export const line =
   "-mx-4 box-content flex min-h-13 w-full items-center gap-3.5 px-4 py-1.5 text-left focus-inside hover:bg-control-hover [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-fg-muted";
 
-function Words({ label, note }: { label: string; note?: string }) {
+export function Words({ label, note }: { label: string; note?: string }) {
   return (
     <span className="min-w-0">
       <span className="block">{label}</span>
@@ -123,6 +123,7 @@ function Plus({ chat }: { chat: ChatView }) {
     insert: (words) =>
       model.setDraft(chatId, (model.state.drafts[chatId] ?? "") + words),
     send: (text, extras) => model.send(chatId, text, extras),
+    sendNow: (text, extras) => model.send(chatId, text, extras),
     focus: () => {},
   };
   return (

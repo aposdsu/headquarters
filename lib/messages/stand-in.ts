@@ -2,8 +2,8 @@
 // and HQ's side without the real one. It keeps to the same contract, asks the
 // same `may` and checks the same signatures. It does what every chat needs:
 // lists, opening, older messages, sending and reading, reacting to a message,
-// editing or deleting your own, and HQ's calls about reports. Any other command
-// is refused.
+// editing or deleting your own, arranging your own list, and HQ's calls about
+// reports. Any other command is refused.
 //
 // It never goes to the live site: screens reach it through load-stand-in.ts.
 
@@ -119,6 +119,26 @@ type Chat = {
   items: Item[];
   /** The number of the last message each member has read. */
   read: Map<string, number>;
+  /** What each member did to it on their own list. */
+  arranged: Map<string, Arranged>;
+};
+
+type Arranged = {
+  pinnedAt: number | null;
+  mutedUntil: number | "for-good" | null;
+  mentions: boolean;
+  /** The number of the newest message when they archived or deleted it. */
+  archivedN: number | null;
+  clearedN: number | null;
+  marked: boolean;
+};
+const AS_IT_CAME: Arranged = {
+  pinnedAt: null,
+  mutedUntil: null,
+  mentions: true,
+  archivedN: null,
+  clearedN: null,
+  marked: false,
 };
 
 /** One connection, from the service's side. */
@@ -222,7 +242,30 @@ export function createStandIn({
   const canSee = (person: ChatPerson, item: Item) =>
     mayRead(person.periods, item.at);
   const visible = (chat: Chat, person: ChatPerson) =>
-    chat.items.filter((item) => canSee(person, item));
+    chat.items.filter(
+      (item) =>
+        canSee(person, item) &&
+        item.n > (arrangedBy(chat, person.memberId).clearedN ?? 0),
+    );
+  const arrangedBy = (chat: Chat, memberId: string): Arranged =>
+    chat.arranged.get(memberId) ?? AS_IT_CAME;
+  const mutedUntil = (chat: Chat, memberId: string) => {
+    const { mutedUntil: until } = arrangedBy(chat, memberId);
+    return typeof until === "number" && until <= now() ? null : until;
+  };
+  const isArchived = (chat: Chat, person: ChatPerson) => {
+    const { archivedN } = arrangedBy(chat, person.memberId);
+    return (
+      archivedN !== null &&
+      (mutedUntil(chat, person.memberId) !== null ||
+        !visible(chat, person).some(
+          (item) =>
+            item.kind === "message" &&
+            item.n > archivedN &&
+            !hasBlocked(person.memberId, item.from),
+        ))
+    );
+  };
   const hasBlocked = (memberId: string, other: string) =>
     members.get(memberId)?.blocked.includes(other) ?? false;
 
@@ -248,10 +291,14 @@ export function createStandIn({
     state.startedBy === memberId ||
     items.some((item) => item.kind === "message");
   /** Whether it's on this person's list. One they left isn't, nor one they're out of with nothing to read. */
+  const isDeleted = (chat: Chat, person: ChatPerson) =>
+    arrangedBy(chat, person.memberId).clearedN !== null &&
+    !visible(chat, person).some((item) => item.kind === "message");
   const isListed = (chat: Chat, person: ChatPerson) => {
     const { kind, startedBy } = chat.state;
     if (person.leftHow === "left" || !isTold(chat, person.memberId))
       return false;
+    if (isDeleted(chat, person)) return false;
     return (
       person.inChat ||
       kind === "event" ||
@@ -389,6 +436,7 @@ export function createStandIn({
     const messages = items.filter((item) => item.kind === "message");
     const last = messages.at(-1) ?? items.at(-1);
     const unread = unreadOf(chat, person);
+    const arranged = arrangedBy(chat, person.memberId);
     return {
       chatId: chat.id,
       kind: state.kind,
@@ -407,15 +455,16 @@ export function createStandIn({
         lets: person.lets,
         leftHow: person.leftHow,
         unread: unread.length,
-        markedUnread: false,
+        markedUnread: arranged.marked,
         mentionedBy:
           unread.find((m) =>
             m.sent.mentions?.some((one) => one.memberId === person.memberId),
           )?.from ?? null,
-        mutedUntil: null,
-        mentionsThrough: true,
-        pinnedAt: null,
-        archived: false,
+        mutedUntil: mutedUntil(chat, person.memberId),
+        mentionsThrough: arranged.mentions,
+        pinnedAt: arranged.pinnedAt,
+        archived: isArchived(chat, person),
+        ...(isDeleted(chat, person) && { deleted: true }),
       },
       last: last ? itemView(chat, person, last) : null,
       movedAt: last?.at ?? person.periods.at(-1)?.from ?? 0,
@@ -479,6 +528,10 @@ export function createStandIn({
     if (command.type === "leave") tab.openChat = null;
     if (command.type === "leave" || command.type === "visible")
       return { type: "done", requestId };
+    if (command.type === "mark") {
+      mark(tab.memberId, command);
+      return { type: "done", requestId };
+    }
     // What's left is about one chat, and the person's place in it comes first.
     if (!("chatId" in command)) return refuse("bad-request");
     const chat = chats.get(command.chatId);
@@ -540,6 +593,13 @@ export function createStandIn({
           more: from + size < items.length,
           hidden: false,
         };
+      }
+      case "pin-chat":
+      case "mute":
+      case "archive":
+      case "delete-chat": {
+        const why = arrange(chat, person, command);
+        return why ? refuse(why) : { type: "done", requestId };
       }
       case "send":
         return send(tab, chat, person, command);
@@ -632,6 +692,11 @@ export function createStandIn({
   /** Keeps how far this member has read, and tells all their tabs. */
   function readTo(chat: Chat, person: ChatPerson, n: number) {
     chat.read.set(person.memberId, n);
+    if (arrangedBy(chat, person.memberId).marked)
+      chat.arranged.set(person.memberId, {
+        ...arrangedBy(chat, person.memberId),
+        marked: false,
+      });
     if (isTold(chat, person.memberId)) tellChat(chat, person);
   }
 
@@ -645,6 +710,76 @@ export function createStandIn({
         chat: chatView(chat, person),
         people: null,
       });
+  }
+
+  /** What a member does to a chat on their own list. Null when it may. */
+  function arrange(
+    chat: Chat,
+    person: ChatPerson,
+    command: CommandOf<"pin-chat" | "mute" | "archive" | "delete-chat">,
+  ): Refusal | null {
+    const { memberId } = person;
+    const was = arrangedBy(chat, memberId);
+    const newest = chat.items.at(-1)?.n ?? 0;
+    const change = (to: Partial<Arranged>) => {
+      chat.arranged.set(memberId, { ...was, ...to });
+      tellChat(chat, person);
+      return null;
+    };
+    switch (command.type) {
+      case "pin-chat": {
+        if (!command.pinned) return change({ pinnedAt: null });
+        const pinned = [...chats.values()].filter(
+          (one) => arrangedBy(one, memberId).pinnedAt !== null,
+        );
+        if (!pinned.includes(chat) && pinned.length >= LIMITS.pinnedChats)
+          return "pinned-chats-full";
+        return change({ pinnedAt: was.pinnedAt ?? now(), archivedN: null });
+      }
+      case "mute":
+        return change({
+          mutedUntil: command.until,
+          mentions: command.mentions,
+          archivedN: isArchived(chat, person) ? was.archivedN : null,
+        });
+      case "archive":
+        return change(
+          command.archived
+            ? { archivedN: newest, pinnedAt: null }
+            : { archivedN: null },
+        );
+      case "delete-chat":
+        chat.read.set(memberId, newest);
+        return change({
+          clearedN: newest,
+          pinnedAt: null,
+          archivedN: null,
+          marked: false,
+        });
+    }
+  }
+
+  function mark(memberId: string, command: CommandOf<"mark">): void {
+    for (const id of command.chatIds) {
+      const chat = chats.get(id);
+      const person = chat && personIn(chat, memberId);
+      if (!person) continue;
+      if (command.unread) {
+        if (unreadOf(chat, person).length > 0) continue;
+        const was = arrangedBy(chat, memberId);
+        chat.arranged.set(memberId, { ...was, marked: true });
+        tellChat(chat, person);
+        continue;
+      }
+      const upTo = visible(chat, person).findLast(
+        (item) => item.at <= command.upTo,
+      );
+      readTo(
+        chat,
+        person,
+        Math.max(upTo?.n ?? 0, chat.read.get(memberId) ?? 0),
+      );
+    }
   }
 
   function list(
@@ -665,14 +800,23 @@ export function createStandIn({
           },
         ];
       })
-      .sort((a, b) => b.view.movedAt - a.view.movedAt);
+      .sort(
+        (a, b) =>
+          (b.view.you.pinnedAt ?? 0) - (a.view.you.pinnedAt ?? 0) ||
+          b.view.movedAt - a.view.movedAt,
+      );
+    const isNew = ({ you }: ChatView) => you.unread > 0 || you.markedUnread;
+    const archived = all.filter(({ view }) => view.you.archived);
+    const ends = all.flatMap(({ view: { you } }) =>
+      typeof you.mutedUntil === "number" ? [you.mutedUntil] : [],
+    );
     const words = command.search?.trim().toLowerCase();
     const shown = all
       .filter(
         ({ view, names }) =>
-          (command.only !== "unread" || view.you.unread > 0) &&
+          (command.only !== "unread" || isNew(view)) &&
           (command.only !== "groups" || view.kind !== "direct") &&
-          command.only !== "archived" &&
+          (words || view.you.archived === (command.only === "archived")) &&
           (!words || names.some((name) => name.includes(words))),
       )
       .map(({ view }) => view);
@@ -686,9 +830,13 @@ export function createStandIn({
       you: youOf(memberId, member),
       chats: shown.slice(from, to),
       more: to < shown.length,
-      unread: all.filter(({ view }) => view.you.unread > 0).length,
-      archived: 0,
-      archivedUnread: 0,
+      unread: all.filter(
+        ({ view }) =>
+          isNew(view) && view.you.mutedUntil === null && !view.you.archived,
+      ).length,
+      archived: archived.length,
+      archivedUnread: archived.filter(({ view }) => isNew(view)).length,
+      ...(ends.length > 0 && { muteEnds: Math.min(...ends) }),
     };
   }
 
@@ -880,6 +1028,7 @@ export function createStandIn({
       asTheyLeft: new Map(),
       items: [],
       read: new Map(),
+      arranged: new Map(),
     };
     follow(chat, state);
     chats.set(id, chat);

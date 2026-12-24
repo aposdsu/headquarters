@@ -10,6 +10,7 @@ import {
 } from "@/server/actions/message-groups";
 import { block, unblock } from "@/server/actions/message-blocks";
 import { startChat } from "@/server/actions/messages";
+import { savePreference } from "@/server/actions/preferences";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -50,4 +51,12 @@ export async function setGroupAdmin(input: unknown) {
 
 export async function saveGroupDetails(input: unknown) {
   return saveDetails(getDb(), await getRequestActor(), input);
+}
+
+/** They sent their first message and were asked about push, which happens once. */
+export async function askedAboutPush() {
+  return savePreference(getDb(), await getRequestActor(), {
+    name: "messages-push-asked",
+    value: true,
+  });
 }

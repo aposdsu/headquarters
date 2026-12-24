@@ -24,6 +24,8 @@ const SLOW_MS = 10_000;
 const GIVE_UP_MS = 15_000;
 /** Reconnecting shows only once it has taken this long. */
 const RECONNECTING_MS = 3_000;
+/** How long until the list is asked for again when a mute hadn't ended yet. */
+const ASK_AGAIN_MS = 60_000;
 /** Filters show once there are more chats than this. */
 const FEW_CHATS = 8;
 
@@ -119,11 +121,17 @@ function without<T>(all: Readonly<Record<string, T>>, key: string) {
   return rest;
 }
 
+const isNew = ({ you }: ChatView) => you.unread > 0 || you.markedUnread;
 /** Whether a chat adds to the count on the menu. */
-const counts = ({ you }: ChatView) =>
-  (you.unread > 0 || you.markedUnread) &&
-  you.mutedUntil === null &&
-  !you.archived;
+const counts = (chat: ChatView) =>
+  isNew(chat) && chat.you.mutedUntil === null && !chat.you.archived;
+
+/** Whether a chat is one of those a filter shows. */
+const belongs = (chat: ChatView, only: Only) =>
+  !chat.you.deleted &&
+  chat.you.archived === (only === "archived") &&
+  (only !== "groups" || chat.kind !== "direct") &&
+  (only !== "unread" || isNew(chat));
 
 /** A command as the screens write it: the model numbers it. */
 type Unnumbered<C> = C extends unknown ? Omit<C, "requestId"> : never;
@@ -148,19 +156,63 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
   /** Which unsent message each "send" was for. */
   const sends = new Map<string, string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>[]>();
+  /** When the first mute ends, and the last one the list was asked for again at. */
+  let muteEnds: number | null = null;
+  let askedAt: number | null = null;
+  /** Chats with news that the list left out: asking again wouldn't show them. */
+  const askedAbout = new Set<string>();
 
   function set(change: Partial<State>) {
     state = { ...state, ...change };
     for (const listener of listeners) listener();
   }
-  /** Changes a chat this tab knows, and the count with it. */
+  /** Changes a chat this tab knows, and the counts with it. */
   function setChat(chat: ChatView) {
     const before = state.chats[chat.chatId];
-    const more = before ? Number(counts(chat)) - Number(counts(before)) : 0;
+    const after = (was: number, is: (one: ChatView) => boolean) =>
+      Math.max(0, was + (before ? Number(is(chat)) - Number(is(before)) : 0));
+    const { unread, list } = state;
     set({
       chats: { ...state.chats, [chat.chatId]: chat },
-      unread: state.unread === null ? null : Math.max(0, state.unread + more),
+      unread: unread === null ? null : after(unread, counts),
+      list: {
+        ...list,
+        archived: after(list.archived, ({ you }) => you.archived),
+        archivedUnread: after(
+          list.archivedUnread,
+          (one) => one.you.archived && isNew(one),
+        ),
+      },
     });
+    waitForMutes();
+  }
+
+  /**
+   * Nothing is sent when a mute ends, so the tab asks for its list again then:
+   * only the service knows of chats this tab hasn't listed.
+   */
+  function waitForMutes() {
+    const ends = Object.values(state.chats).flatMap(({ you }) =>
+      typeof you.mutedUntil === "number" ? [you.mutedUntil] : [],
+    );
+    if (muteEnds !== null) ends.push(muteEnds);
+    if (ends.length === 0) return clearTimers("mutes");
+    const first = Math.min(...ends);
+    // Asked once already for this one, by a clock ahead of the service's.
+    const again = first === askedAt ? ASK_AGAIN_MS : 0;
+    after("mutes", [
+      [Math.max(first - now() + 1_000, again), () => mutesEnded(first)],
+    ]);
+  }
+  function mutesEnded(first: number) {
+    askedAt = first;
+    muteEnds = null;
+    for (const chat of Object.values(state.chats)) {
+      const { mutedUntil } = chat.you;
+      if (typeof mutedUntil === "number" && mutedUntil <= now())
+        setChat({ ...chat, you: { ...chat.you, mutedUntil: null } });
+    }
+    if (state.connection.is === "open") loadList();
   }
   const setList = (change: Partial<State["list"]>) =>
     set({ list: { ...state.list, ...change } });
@@ -226,6 +278,8 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       else if (again && last && chats[id]!.movedAt < last.movedAt) ids.add(id);
     }
     const all = !state.list.only && !state.list.search;
+    for (const id of ids) askedAbout.delete(id);
+    muteEnds = event.muteEnds ?? null;
     set({
       chats,
       you: event.you,
@@ -242,6 +296,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         archivedUnread: event.archivedUnread,
       },
     });
+    waitForMutes();
   }
 
   // ---- A chat ----
@@ -322,29 +377,41 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     set({ unsent: withoutSent([item]) });
     if (!chat) {
       // One this tab hasn't listed: only the service knows what it's called.
-      if (state.list.load === "ready") loadList();
+      // Once: one that's archived and muted stays off the list however much
+      // is written there.
+      if (state.list.load === "ready" && !askedAbout.has(chatId)) {
+        askedAbout.add(chatId);
+        loadList();
+      }
       return;
     }
-    const counts = item.kind === "message" && item.from !== me;
+    const fromOther = item.kind === "message" && item.from !== me;
     const isNews = item.n > (chat.last?.n ?? 0);
     const next: ChatView = { ...chat };
     if (item.kind === "message" && isNews) {
       next.last = item;
       next.movedAt = item.at;
-      if (counts && !item.hidden)
-        next.you = { ...chat.you, unread: chat.you.unread + 1 };
+      // Someone writing brings it back from Archived, unless it's muted, and
+      // back at all when they had deleted it.
+      if (!item.hidden)
+        next.you = {
+          ...chat.you,
+          unread: chat.you.unread + (fromOther ? 1 : 0),
+          archived: chat.you.archived && chat.you.mutedUntil !== null,
+          deleted: undefined,
+        };
     } else if (item.kind === "line" && chat.last?.kind !== "message") {
       next.last = item;
     }
     setChat(next);
+    listIfItBelongs(next);
+  }
+
+  /** Puts a chat on the list as it's filtered now. */
+  function listIfItBelongs(chat: ChatView) {
     const { only, search, ids } = state.list;
-    const belongs =
-      !search &&
-      only !== "archived" &&
-      (only !== "groups" || chat.kind !== "direct") &&
-      (only !== "unread" || next.you.unread > 0);
-    if (belongs && !ids.has(chatId))
-      setList({ ids: new Set([...ids, chatId]) });
+    if (!search && belongs(chat, only) && !ids.has(chat.chatId))
+      setList({ ids: new Set([...ids, chat.chatId]) });
   }
 
   function onChanged(event: EventOf<"changed">) {
@@ -363,18 +430,21 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       if (before && last) setChat({ ...before, last });
       return;
     }
-    const isNew = !before;
     setChat(chat);
     // Only the service knows whether one this tab hasn't met was counted.
-    if (isNew && state.unread !== null) loadList();
+    if (!before && state.unread !== null) loadList();
+    // Deleted for this member, on whichever device: nothing older stays here.
+    if (chat.you.deleted && !before?.you.deleted) {
+      set({ rooms: without(state.rooms, chatId) });
+      if (opened?.chatId === chatId) openChat(chatId);
+    }
     // Someone who's back missed what was said until the service knew they were,
     // so it's asked for again.
     if (before && !before.you.inChat && chat.you.inChat) {
       if (opened?.chatId === chatId) openChat(chatId);
       if (state.list.ids.has(chatId)) loadList();
     }
-    if (isNew && !state.list.search && !state.list.only)
-      setList({ ids: new Set([...state.list.ids, chatId]) });
+    listIfItBelongs(chat);
   }
 
   /** It's true in every chat, so an open one closes its box at once. */

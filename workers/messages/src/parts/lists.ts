@@ -45,18 +45,25 @@ function named(
 export function countsOf(
   chats: readonly Pick<ChatView, "you">[],
   now: number,
-): Pick<EventOf<"list">, "unread" | "archived" | "archivedUnread"> {
+): Pick<
+  EventOf<"list">,
+  "unread" | "archived" | "archivedUnread" | "muteEnds"
+> {
   const isNew = ({ you }: Pick<ChatView, "you">) =>
     you.unread > 0 || you.markedUnread;
   const isMuted = ({ you: { mutedUntil } }: Pick<ChatView, "you">) =>
     mutedUntil === "for-good" || (mutedUntil !== null && mutedUntil > now);
   const archived = chats.filter(({ you }) => you.archived);
+  const ends = chats.flatMap(({ you: { mutedUntil } }) =>
+    typeof mutedUntil === "number" && mutedUntil > now ? [mutedUntil] : [],
+  );
   return {
     unread: chats.filter(
       (chat) => isNew(chat) && !isMuted(chat) && !chat.you.archived,
     ).length,
     archived: archived.length,
     archivedUnread: archived.filter(isNew).length,
+    ...(ends.length > 0 && { muteEnds: Math.min(...ends) }),
   };
 }
 

@@ -181,6 +181,8 @@ const core = part({
       unread: z.int().nonnegative(),
       archived: z.int().nonnegative(),
       archivedUnread: z.int().nonnegative(),
+      /** When the first of their mutes ends, which nothing is sent about. */
+      muteEnds: at.nullable().optional(),
     }),
     /** Answers "open". */
     z.object({

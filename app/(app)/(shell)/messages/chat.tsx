@@ -284,7 +284,9 @@ function Talk({
   const read = useCallback(() => {
     const el = box.current;
     if (!el || !open || !looking()) return;
-    if (!model.state.chats[chatId]?.you.unread) return;
+    const { unread = 0, markedUnread = false } =
+      model.state.chats[chatId]?.you ?? {};
+    if (!unread && !markedUnread) return;
     // The last row whose end is in sight.
     const edge = el.getBoundingClientRect().bottom + AT_END;
     const all = log.current!.children;
@@ -302,8 +304,8 @@ function Talk({
       const { row } = (all[i] as HTMLElement).dataset;
       seen = row && items.findLast((item) => item.id === row);
     }
-    if (!seen || seen.n <= readTo.current) return;
-    readTo.current = seen.n;
+    if (!seen || (seen.n <= readTo.current && !markedUnread)) return;
+    readTo.current = Math.max(readTo.current, seen.n);
     model.read(chatId, seen.id);
   }, [model, chatId, open]);
 
