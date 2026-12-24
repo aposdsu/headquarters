@@ -61,6 +61,8 @@ function storage(): Storage | null {
 
 /** Messages for the member this page was made for. */
 export function liveService(me: string): MessagesService {
+  /** The last chat asked for whose answer never came: it may have been started. */
+  let unanswered: { id: string; people: string } | null = null;
   return {
     me,
     connect: (told) =>
@@ -84,15 +86,21 @@ export function liveService(me: string): MessagesService {
       return everyone.parse(await answer.json()).people;
     },
     async startChat(memberIds, name) {
-      const id = crypto.randomUUID();
+      const people = memberIds.toSorted().join();
+      const id =
+        unanswered?.people === people ? unanswered.id : crypto.randomUUID();
       const result = await answered(startChatWith({ id, memberIds, name }));
-      return result?.ok
-        ? {
-            ok: true,
-            chatId: result.data.id,
-            existing: result.data.existing,
-          }
-        : { ok: false, words: wordsOf(result) };
+      unanswered = result ? null : { id, people };
+      if (!result?.ok) return { ok: false, words: wordsOf(result) };
+      const { data } = result;
+      // The first try did start it, so what it's called now is saved to it. Any
+      // other chat with these people has an id of its own, and keeps its name.
+      if (data.existing && data.id === id && data.name !== (name ?? null)) {
+        await answered(
+          saveGroupDetails({ chatId: data.id, name: name ?? null }),
+        );
+      }
+      return { ok: true, chatId: data.id, existing: data.existing };
     },
 
     block: (memberId) => changed(blockMember({ memberId })),

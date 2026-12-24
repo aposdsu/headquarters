@@ -78,7 +78,12 @@ export function MessagesPage({
         if (found?.typed) model.keepTyped(found.typed);
         const connection = found?.connect({
           signedOut: () => setEnded("signed-out"),
-          gone: () => setEnded("gone"),
+          gone(why) {
+            setEnded("gone");
+            // Signing out leads to the sign-in screen by itself. Whoever signed
+            // in instead gets Messages made for them.
+            if (why === "someone-else") window.location.reload();
+          },
         });
         model.start(connection ?? null, found?.me);
         void readPeople(found);
