@@ -553,8 +553,9 @@ jobs:
       # Last, because it takes the place of the build above. `pnpm build` ends by
       # looking for the mocks of outside services and the stand-in messages
       # service in a live build, and nothing else builds as live before a change
-      # reaches members.
+      # reaches members. It says so whatever the steps before it found.
       - name: A live build leaves the mocks out
+        if: ${{ !cancelled() }}
         env:
           VERCEL_ENV: production
         run: pnpm build
