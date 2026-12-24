@@ -1,10 +1,17 @@
 // What HQ tells the messages service about PostHog, so the service can report
 // its own errors. HQ's signed calls go to the stand-in service in place of
 // `fetch`, and the settings call is read as it was sent.
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { callPath } from "@/lib/messages/contract.ts";
 import { createStandIn, STAND_IN_SECRETS } from "@/lib/messages/stand-in.ts";
 import { now } from "@/server/clock.ts";
-import { featureSwitches } from "@/server/db/schema.ts";
+import {
+  accounts,
+  featureSwitches,
+  members,
+  signInMethods,
+} from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
@@ -39,13 +46,19 @@ afterEach(async () => {
   close = undefined;
 });
 
-/** Runs the daily job and its queue, and gives back the settings calls made. */
-async function settingsSent() {
+/**
+ * Runs the daily job and its queue with one member who may use Messages (HQ
+ * sends nothing while nobody may), and gives back the settings calls made, and
+ * whether that member's state was sent.
+ */
+async function dailySends() {
   const t = await createTestDb();
   close = t.close;
   const service = createStandIn({ start: null, now: () => now().getTime() });
   const bodies: Record<string, unknown>[] = [];
+  const paths: string[] = [];
   vi.stubGlobal("fetch", ((input, init) => {
+    paths.push(new URL(String(input)).pathname);
     if (String(input).endsWith("/v1/settings") && init?.method === "PUT")
       bodies.push(JSON.parse(String(init.body)));
     return service.fetch(input as string, init);
@@ -54,9 +67,32 @@ async function settingsSent() {
     .insert(featureSwitches)
     .values({ name: "messages", state: "everyone" });
   clearSwitchCache();
+
+  const accountId = randomUUID();
+  const email = "member@example.test";
+  await t.db
+    .insert(accounts)
+    .values({ id: accountId, name: "Pat Stone", email });
+  await t.db.insert(signInMethods).values({
+    id: randomUUID(),
+    accountId,
+    providerId: "credential",
+    userId: accountId,
+    password: "never-signs-in",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  const [member] = await t.db
+    .insert(members)
+    .values({ firstName: "Pat", lastName: "Stone", email, accountId })
+    .returning({ id: members.id });
+
   await messagesWork.daily[0]!.task({ db: t.db, qstash: null });
   await processOutbox(t.db, handlers);
-  return bodies;
+  return {
+    bodies,
+    memberSent: paths.includes(callPath("member", member!.id)),
+  };
 }
 
 describe("The service's settings", () => {
@@ -69,7 +105,7 @@ describe("The service's settings", () => {
       vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_made_up");
       vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", host);
 
-      const bodies = await settingsSent();
+      const { bodies } = await dailySends();
 
       expect(bodies.length).toBeGreaterThan(0);
       for (const body of bodies)
@@ -78,7 +114,7 @@ describe("The service's settings", () => {
   );
 
   it("Confirm the live site without a PostHog key sends the service nothing about PostHog", async () => {
-    const bodies = await settingsSent();
+    const { bodies } = await dailySends();
 
     expect(bodies.length).toBeGreaterThan(0);
     for (const body of bodies) expect(body).not.toHaveProperty("posthog");
@@ -88,7 +124,10 @@ describe("The service's settings", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_made_up");
 
-    for (const body of await settingsSent())
-      expect(body).not.toHaveProperty("posthog");
+    const { bodies, memberSent } = await dailySends();
+
+    // The job did reach the service, and still sent no settings.
+    expect(memberSent).toBe(true);
+    expect(bodies).toEqual([]);
   });
 });
