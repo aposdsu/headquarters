@@ -1168,6 +1168,12 @@ test("Confirm taking people off positions this term asks before saving, saying w
       "delete from position_holders where position_id = any($1)",
       [board],
     );
+    // Saving a removal during the term keeps that they held it, and that
+    // record has to go before its position can.
+    await $client.query(
+      "delete from ended_position_holdings where position_id = any($1)",
+      [board],
+    );
     await $client.query("delete from positions where id = any($1)", [board]);
   }
   await deleteGroup(page, url);

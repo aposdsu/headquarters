@@ -211,6 +211,12 @@ test("Confirm the term form saves the day requirements start and shows it again"
     await day.fill(`${year}-06-24`);
     await click(page.getByRole("button", { name: "Save changes" }));
     await expect(page.getByText("Saved.")).toBeVisible();
+    // Saving goes back to the list. Opening the term from there catches the app
+    // showing a copy it kept from before the save.
+    await expect(page).toHaveURL(/\/settings\/chapter\/terms$/);
+    await click(row(page, `Start day term ${termId}`));
+    await expect(day).toHaveValue(`${year}-06-24`);
+    // Loading the page afresh shows what's stored.
     await page.reload();
     await expect(day).toHaveValue(`${year}-06-24`);
   } finally {
