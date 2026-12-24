@@ -25,6 +25,24 @@ export type Look = Pick<
 /** How it looked to someone when they went: all they're told of it since. */
 export type Kept = Look & Pick<ChatView, "first">;
 
+/** What someone did to a chat on their own list. */
+export interface Arranged {
+  pinnedAt: number | null;
+  /** `FOR_GOOD`, or a time, which may have passed. */
+  mutedUntil: number | null;
+  mentionsThrough: boolean;
+  /** The newest number when they archived it. A later message brings it back. */
+  archivedN: number | null;
+  /** The newest number when they deleted it for themselves. */
+  clearedN: number | null;
+  markedUnread: boolean;
+}
+
+/** A mute with no end: later than any time there is. */
+export const FOR_GOOD = Number.MAX_SAFE_INTEGER;
+export const isMuted = ({ mutedUntil }: Pick<Arranged, "mutedUntil">) =>
+  mutedUntil !== null && mutedUntil > Date.now();
+
 /** What one person may read in one chat. */
 export interface Visible {
   memberId: string;
@@ -39,6 +57,9 @@ export interface Visible {
   outSince: number | null;
   /** The number of the last message their tab said they'd read. */
   readTo: number;
+  /** The number of the last message they've been emailed about. */
+  emailedTo: number;
+  arranged: Arranged;
   /** Whose messages are kept out of their sight, and count for nothing. */
   blocked: ReadonlySet<string>;
   /** Whether they may read something from then. */
@@ -64,13 +85,21 @@ type SeatRow = {
   left_how: string | null;
   kept: string | null;
   read_n: number;
+  emailed_n: number;
+  pinned_at: number | null;
+  muted_until: number | null;
+  mentions_through: number;
+  archived_n: number | null;
+  cleared_n: number | null;
+  marked_unread: number;
   after_n: number;
   up_to_n: number | null;
   periods: string;
   blocked: string | null;
 };
-const SEATS = `SELECT chat_id, here, admin, lets, left_how, kept, read_n, after_n,
-    up_to_n, periods, blocked
+const SEATS = `SELECT chat_id, here, admin, lets, left_how, kept, read_n, emailed_n,
+    pinned_at, muted_until, mentions_through, archived_n, cleared_n,
+    marked_unread, after_n, up_to_n, periods, blocked
   FROM seats LEFT JOIN members ON members.id = member_id WHERE member_id = ?`;
 
 /**
@@ -97,6 +126,15 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     since: Math.max(0, ...periods.map(({ from }) => from)),
     outSince: outSince(periods),
     readTo: row.read_n,
+    emailedTo: row.emailed_n,
+    arranged: {
+      pinnedAt: row.pinned_at,
+      mutedUntil: row.muted_until,
+      mentionsThrough: row.mentions_through === 1,
+      archivedN: row.archived_n,
+      clearedN: row.cleared_n,
+      markedUnread: row.marked_unread === 1,
+    },
     blocked: new Set(
       row.blocked === null ? [] : (JSON.parse(row.blocked) as string[]),
     ),
@@ -104,7 +142,7 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     where: WHERE,
     values: ({ after = 0, before = Infinity } = {}) => [
       chatId,
-      Math.max(row.after_n, after),
+      Math.max(row.after_n, row.cleared_n ?? 0, after),
       Math.min(row.up_to_n ?? Number.MAX_SAFE_INTEGER, before - 1),
       row.periods,
     ],

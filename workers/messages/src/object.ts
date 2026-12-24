@@ -18,6 +18,7 @@ import {
 import { Connections, isOpen } from "./connections.ts";
 import { isDailyLimit } from "./daily-limit.ts";
 import { Due } from "./due.ts";
+import { askHq } from "./hq.ts";
 import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
 import { Refused, type Chapter } from "./part.ts";
@@ -289,6 +290,8 @@ export class ChapterMessages extends DurableObject<Env> {
         }
       },
       later: (at, kind, what) => this.due.add(at, kind, what),
+      askHq: (name, body) =>
+        askHq(sql, { current: this.env.MESSAGES_SECRET }, name, body),
       tell: (memberId, event) => {
         for (const to of this.connections.of(memberId)) send(to, event);
       },

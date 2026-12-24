@@ -46,6 +46,8 @@ export default part({
             memberId: id,
             /** How many chats have some. */
             chats: z.int().positive(),
+            /** Who wrote them, whoever wrote last first. */
+            from: z.array(id).min(1),
             /** When the newest was sent, to send back once the email is queued. */
             upTo: at,
           }),

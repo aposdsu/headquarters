@@ -140,5 +140,23 @@ export const tables: StepsOf = {
       UPDATE chats SET people = NULL
       WHERE id = OLD.chat_id AND people IS NOT NULL;
     END`,
+    // What each person did to a chat on their own list. The times and numbers
+    // are compared when they matter, so nothing runs when a mute ends and a new
+    // message writes nothing for an archived chat.
+    arranged: `ALTER TABLE seats ADD COLUMN pinned_at INTEGER;
+    ALTER TABLE seats ADD COLUMN muted_until INTEGER;
+    ALTER TABLE seats ADD COLUMN mentions_through INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE seats ADD COLUMN archived_n INTEGER;
+    ALTER TABLE seats ADD COLUMN cleared_n INTEGER;
+    ALTER TABLE seats ADD COLUMN marked_unread INTEGER NOT NULL DEFAULT 0`,
+    // When each person was last pushed about a chat, how many times since they
+    // last read it, and up to where they've been emailed about it; before when
+    // a chat isn't looked at again for pushes; and the devices in a member's
+    // last state that no longer take any.
+    pushed: `ALTER TABLE seats ADD COLUMN pushed_at INTEGER;
+    ALTER TABLE seats ADD COLUMN push_step INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE seats ADD COLUMN emailed_n INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chats ADD COLUMN push_after INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE members ADD COLUMN gone_devices TEXT NOT NULL DEFAULT '[]'`,
   },
 };

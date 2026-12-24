@@ -72,10 +72,17 @@ function list(
     .map((place) => ({ place, chat: chatFor(chapter, place) }))
     // With a message they can read, there's no need to ask.
     .filter(
-      ({ place, chat }) => chat.last?.kind === "message" || knowsOf(sql, place),
+      ({ place, chat }) =>
+        !chat.you.deleted &&
+        (chat.last?.kind === "message" || knowsOf(sql, place)),
     )
     .map(({ chat }) => chat)
-    .sort((a, b) => b.movedAt - a.movedAt || (a.chatId < b.chatId ? -1 : 1));
+    .sort(
+      (a, b) =>
+        (b.you.pinnedAt ?? 0) - (a.you.pinnedAt ?? 0) ||
+        b.movedAt - a.movedAt ||
+        (a.chatId < b.chatId ? -1 : 1),
+    );
   const words = search?.trim().toLowerCase();
   const matching = words ? named(sql, memberId, all, words) : null;
   const shown = all.filter(
@@ -98,5 +105,5 @@ function list(
   };
 }
 
-/** Someone's chats, the latest first. */
+/** Someone's chats: pinned ones, then the latest first. */
 export default { name: "lists", commands: { list } } satisfies Part;

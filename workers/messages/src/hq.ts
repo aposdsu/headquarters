@@ -1,0 +1,52 @@
+import {
+  callNamed,
+  callPath,
+  readAnswer,
+  type CallAnswer,
+  type CallBody,
+  type CallName,
+} from "../../../lib/messages/contract.ts";
+import { signCall, type Secrets } from "../../../lib/messages/sign.ts";
+
+/** HQ may be sending to hundreds of devices before it answers. */
+const TIMEOUT_MS = 30_000;
+
+/** HQ's address and the app's name, or null where nothing is to be pushed. */
+export function appOf(sql: SqlStorage): { url: string; name: string } | null {
+  const [app] = sql.exec<{ app_url: string | null; app_name: string | null }>(
+    "SELECT app_url, app_name FROM settings",
+  );
+  return app?.app_url ? { url: app.app_url, name: app.app_name ?? "" } : null;
+}
+
+/** One signed call to HQ. Throws unless it's answered as the contract says. */
+export async function askHq<N extends CallName>(
+  sql: SqlStorage,
+  secrets: Secrets,
+  name: N,
+  body: CallBody<N>,
+): Promise<CallAnswer<N>> {
+  const app = appOf(sql);
+  if (!app) throw new Error("HQ hasn't said where it is");
+  const { method, key } = callNamed(name);
+  const path = callPath(name);
+  const text = JSON.stringify(body);
+  const response = await fetch(`${app.url}${path}`, {
+    method,
+    body: text,
+    redirect: "manual",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: {
+      ...(await signCall(
+        secrets,
+        { method, path, body: text },
+        Date.now(),
+        key,
+      )),
+      "Content-Type": "application/json",
+    },
+  });
+  const answer = response.ok ? readAnswer(name, await response.text()) : null;
+  if (!answer?.ok) throw new Error("HQ didn't answer the call");
+  return answer.value;
+}

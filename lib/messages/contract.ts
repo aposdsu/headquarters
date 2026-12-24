@@ -272,7 +272,11 @@ const core = part({
       method: "PUT",
       path: "/v1/members/{id}",
       body: memberState,
-      answer: z.object({ version }),
+      answer: z.object({
+        version,
+        /** Of the devices it was sent, those that no longer take pushes. */
+        gone: z.array(z.string()).optional(),
+      }),
     },
     {
       name: "settings",
