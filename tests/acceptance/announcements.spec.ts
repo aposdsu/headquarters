@@ -48,6 +48,7 @@ import {
   textBox,
   toAccountTypes,
   uploads,
+  when,
   whoFor,
   TZ,
 } from "./announcements-helpers";
@@ -1600,6 +1601,15 @@ const chooses = (memberId: string, channel: "push" | "email") =>
     [memberId, channel],
   );
 
+/** A preview's words as they look: the previews can't be pressed or read out. */
+const shown = (page: Page) => confirmDialog(page).locator("[inert]");
+
+/** The same words as a screen reader gets them, outside the previews. */
+const readOut = (page: Page) =>
+  confirmDialog(page).locator(
+    'xpath=.//*[contains(concat(" ", normalize-space(@class), " "), " sr-only ") and not(ancestor-or-self::*[@inert])]',
+  );
+
 test("Confirm Post first shows the announcement as members will get it, with who it reaches, and posts nothing until confirmed, while Back to editing, Escape and the x keep everything on the form", async ({
   context,
   page,
@@ -1612,13 +1622,10 @@ test("Confirm Post first shows the announcement as members will get it, with who
     "insert into member_account_types (member_id, term_id, account_type_id) select $1, term_id, account_type_id from member_account_types where member_id = $2",
     [poster.id, readers[0]!.id],
   );
-  for (const m of [poster, readers[0]!]) {
-    await addDevice(m.email);
-    await chooses(m.id, "push");
-    await chooses(m.id, "email");
-  }
-  // A phone with push for announcements left off.
-  await addDevice(readers[1]!.email);
+  // One reader has push and email on, which the count mustn't give away.
+  await addDevice(readers[0]!.email);
+  await chooses(readers[0]!.id, "push");
+  await chooses(readers[0]!.id, "email");
   const text = textOf("Preview before posting");
   const url = `http://news.test/article?t=${tag()}`;
   const photo = await makePhoto(browser, 800, 600);
@@ -1643,16 +1650,23 @@ test("Confirm Post first shows the announcement as members will get it, with who
     `${type.plural} · 3 members`,
   );
   await expect(fact(page, "When")).toHaveText("Now");
-  await expect(fact(page, "Push")).toHaveText("1 member");
-  await expect(fact(page, "Email")).toHaveText("1 member");
+  await expect(fact(page, "Notified")).toHaveText(
+    "2 members, in HQ, and by push or email if they turned it on",
+  );
+  await expect(fact(page, "Push")).toHaveCount(0);
+  await expect(fact(page, "Email")).toHaveCount(0);
   await expect(
     dialog.getByText("In Announcements", { exact: true }),
   ).toBeVisible();
-  await expect(dialog.getByText(`Pat ${poster.lastName}`)).toBeVisible();
-  await expect(dialog.getByText(text)).toBeVisible();
-  await expect(dialog.getByText("Spring Food Drive Wrap-up")).toBeVisible();
+  await expect(shown(page).getByText(`Pat ${poster.lastName}`)).toBeVisible();
+  await expect(shown(page).getByText(text)).toBeVisible();
+  await expect(
+    shown(page).getByText("Spring Food Drive Wrap-up"),
+  ).toBeVisible();
   await expect(dialog.locator('img[alt="A flyer to check"]')).toBeVisible();
-  await expect(dialog.getByText("Important", { exact: true })).toBeVisible();
+  await expect(
+    shown(page).getByText("Important", { exact: true }),
+  ).toBeVisible();
   await expect(dialog.getByText("The banner", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText("The pop-up", { exact: true })).toHaveCount(0);
   await shot(page, testInfo, "preview-before-posting");
@@ -1697,12 +1711,17 @@ test("Confirm Post first shows the announcement as members will get it, with who
   await popupText(page).fill("Pop-up words to check");
   await setUntil(page, "popup", 2);
   await click(postButton(page));
-  await expect(fact(page, "Push")).toHaveText("2 members, whatever they chose");
+  await expect(fact(page, "Notified")).toHaveText(
+    "2 members, in HQ and by push whatever they chose, and by email if they turned it on",
+  );
   await expect(dialog.getByText("The banner", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Banner to check")).toBeVisible();
+  await expect(shown(page).getByText("Banner to check")).toBeVisible();
   await expect(dialog.getByText("The pop-up", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Pop-up to check")).toBeVisible();
-  await expect(dialog.getByText("Pop-up words to check")).toBeVisible();
+  await expect(shown(page).getByText("Pop-up to check")).toBeVisible();
+  await expect(shown(page).getByText("Pop-up words to check")).toBeVisible();
+  for (const words of [text, "Banner to check", "Pop-up words to check"]) {
+    await expect(readOut(page).filter({ hasText: words })).toHaveCount(1);
+  }
 
   await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
@@ -1717,6 +1736,8 @@ test("Confirm scheduling and Post now each show the preview first, and leaving i
   const { type } = await makeAudience("Ahead");
   const text = textOf("Previewed for later");
   const day = daysAhead(3);
+  // The chapter's date today, as in "Fri, Mar 19".
+  const today = when(new Date()).split(", ").slice(0, 2).join(", ");
   const postedAt = () =>
     query<{ posted_at: Date | null }>(
       "select posted_at from announcements where posted_by = $1",
@@ -1728,14 +1749,24 @@ test("Confirm scheduling and Post now each show the preview first, and leaving i
     await openForm(page);
     await textBox(page).fill(text);
     await onlyType(page, type.plural);
+    await openSection(page, "popup");
+    await popupTitle(page).fill("Pop-up for later");
+    await popupText(page).fill("");
+    await setUntil(page, "popup", 5);
     await schedule(page, day, "9:00 AM");
     const send = page.getByRole("button", { name: /^Schedule for/ });
     const dialog = confirmDialog(page);
     await click(send);
     await expect(dialog).toHaveAccessibleName("Schedule this for 1 member?");
     await expect(fact(page, "When")).toHaveText(`${dayName(day)}, 9:00 AM`);
-    await expect(fact(page, "Push")).toHaveText("Nobody");
-    await expect(fact(page, "Email")).toHaveText("Nobody");
+    await expect(fact(page, "Notified")).toHaveText(
+      "1 member, in HQ, and by push or email if they turned it on",
+    );
+    // The pop-up is dated the day it posts, and borrows the announcement's text.
+    const popup = shown(page).filter({ hasText: "Pop-up for later" });
+    await expect(popup).toContainText(dayName(day));
+    await expect(popup).not.toContainText(today);
+    await expect(popup.getByText(text)).toBeVisible();
     await shot(page, testInfo, "preview-before-scheduling");
     await click(dialog.getByRole("button", { name: "Back to editing" }));
     await expect(send).toBeVisible();
@@ -1752,13 +1783,71 @@ test("Confirm scheduling and Post now each show the preview first, and leaving i
     await click(postNow);
     await expect(dialog).toHaveAccessibleName("Post this to 1 member?");
     await expect(fact(page, "When")).toHaveText("Now");
-    await expect(dialog.getByText(text)).toBeVisible();
+    await expect(shown(page).getByText(text).first()).toBeVisible();
     await click(dialog.getByRole("button", { name: "Cancel" }));
     await expect(dialog).toHaveCount(0);
     expect(await postedAt()).toEqual([{ posted_at: null }]);
     await click(postNow);
     await click(dialog.getByRole("button", { name: "Post", exact: true }));
     await expect(said(page, "Posted.")).toBeVisible();
+  } finally {
+    await unschedule(poster.id);
+  }
+});
+
+test("Confirm Post now shows the announcement as saved now, and one changed while its dialog is open doesn't post until the new words are shown", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Changed");
+  const loaded = textOf("As Manage loaded it");
+  const saved = textOf("Saved before Post now");
+  const newest = textOf("Saved with the dialog open");
+  const save = (text: string) =>
+    query("update announcements set text = $2 where posted_by = $1", [
+      poster.id,
+      text,
+    ]);
+  const postedAt = () =>
+    query<{ posted_at: Date | null }>(
+      "select posted_at from announcements where posted_by = $1",
+      [poster.id],
+    );
+
+  try {
+    await seedAnnouncement(poster, {
+      text: loaded,
+      audience: toAccountTypes(type),
+      postAt: `${daysAhead(3).toISOString().slice(0, 10)}T09:00`,
+    });
+    await signIn(context, poster.email);
+    await page.goto("/announcements/manage");
+    await click(tab(page, /^Scheduled/));
+    const row = rowOf(page, loaded);
+    await expect(row).toBeVisible();
+
+    await save(saved);
+    await click(row.getByRole("button", { name: "Post now" }));
+    const dialog = confirmDialog(page);
+    await expect(shown(page).getByText(saved)).toBeVisible();
+    await expect(dialog.getByText(loaded)).toHaveCount(0);
+
+    await save(newest);
+    await click(dialog.getByRole("button", { name: "Post", exact: true }));
+    await expect(
+      said(
+        page,
+        "Someone changed it just now. Check it again before it posts.",
+      ),
+    ).toBeVisible();
+    await expect(shown(page).getByText(newest)).toBeVisible();
+    await expect(dialog.getByText(saved)).toHaveCount(0);
+    expect(await postedAt()).toEqual([{ posted_at: null }]);
+
+    await click(dialog.getByRole("button", { name: "Post", exact: true }));
+    await expect(said(page, "Posted.")).toBeVisible();
+    expect(await postedAt()).toEqual([{ posted_at: expect.any(Date) }]);
   } finally {
     await unschedule(poster.id);
   }
