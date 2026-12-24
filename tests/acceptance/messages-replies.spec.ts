@@ -26,7 +26,11 @@ const button = (scope: Page | Locator, name: string | RegExp) =>
 const item = (page: Page, name: string) =>
   page.getByRole("menuitem", { name, exact: true });
 /** The quote above a message's words, which goes to the original. */
-const quote = (page: Page, name: string | RegExp) => button(log(page), name);
+const quote = (page: Page, of: string) =>
+  button(log(page), `In reply to ${of}`);
+/** A quote found by how it starts, whatever its words are. */
+const quoteStarting = (page: Page, of: string) =>
+  button(log(page), startsWith(`In reply to ${of}`));
 /** The pinned message's bar, under the header. */
 const bar = (page: Page) => button(page, /^Pinned\b/);
 const replying = (page: Page, to: string) =>
@@ -209,7 +213,7 @@ test("Confirm Reply says who you're answering, can be cancelled, and the sent me
   await click(cancelReply(page));
   await expect(replying(page, "Jordan Lee")).toHaveCount(0);
   await send(page, "Jordan Lee", "No quote on this");
-  await expect(quote(page, /^Jordan:/)).toHaveCount(0);
+  await expect(quoteStarting(page, "Jordan:")).toHaveCount(0);
 
   await choose(page, "Bring sunscreen", "Reply");
   await send(page, "Jordan Lee", "Packed already");
@@ -269,7 +273,7 @@ test("Confirm tapping a quote goes to the original and outlines it, and the newe
   await open(page, { chat: "long" });
   await receive(page, "long", "nw", "Remember this?", STOP_1);
   // The original is far up the chat, and not loaded yet.
-  const theQuote = quote(page, startsWith("Jordan: Stop 1: coffee"));
+  const theQuote = quoteStarting(page, "Jordan: Stop 1: coffee");
   await expect(theQuote).toBeVisible();
 
   await click(theQuote);
@@ -312,7 +316,9 @@ test("Confirm a quote of a deleted message says so, without its words", async ({
   // Once where the message was, and once in the quote.
   await expect(said(page, "Message deleted")).toHaveCount(2);
   await expect(log(page).getByText("Bring sunscreen")).toHaveCount(0);
-  await expect(quote(page, /Bring sunscreen|Message deleted/)).toHaveCount(0);
+  await expect(
+    button(log(page), /Bring sunscreen|Message deleted/),
+  ).toHaveCount(0);
   await shot(page, testInfo, "messages-quote-deleted");
 });
 
@@ -332,7 +338,7 @@ test("Confirm a quote of someone you blocked says only that", async ({
   await click(button(about(page), /^(Back|Close)$/));
 
   await expect(said(page, "Message from someone you blocked")).toBeVisible();
-  await expect(quote(page, /^Maya:/)).toHaveCount(0);
+  await expect(quoteStarting(page, "Maya:")).toHaveCount(0);
   await expect(log(page).getByText(words)).toHaveCount(0);
   await shot(page, testInfo, "messages-quote-blocked");
 });
@@ -358,7 +364,7 @@ test("Confirm a quote of something said while you were out of the group says it'
 
   await expect(said(page, "An earlier message")).toBeVisible();
   await expect(log(page).getByText(words)).toHaveCount(0);
-  await expect(quote(page, /^Hannah:/)).toHaveCount(0);
+  await expect(quoteStarting(page, "Hannah:")).toHaveCount(0);
   await shot(page, testInfo, "messages-quote-earlier");
 });
 
