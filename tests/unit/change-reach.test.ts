@@ -55,11 +55,6 @@ const FILES: Record<string, string> = {
   "tests/support/fake-google.ts": "",
   "tests/support/test.ts": "",
   "tests/support/db.ts": "",
-  "tests/support/service-answers/drive/full.json": "{}",
-  "tests/support/service-answers/push/gone.json": "{}",
-  "tests/support/fake-push.ts": "read(`service-answers/push/${name}.json`);",
-  "tests/unit/drive.test.ts": `import full from "../support/service-answers/drive/full.json";`,
-  "tests/acceptance/push.spec.ts": `import { push } from "../support/fake-push";`,
   "tests/unit/tasks.test.ts": `import { list } from "@/server/tasks.ts";`,
   "tests/acceptance/tasks.test.ts": "",
   "tests/acceptance/event-helpers.ts":
@@ -191,15 +186,6 @@ describe("which browser specs can notice a change", () => {
     for (const mock of ["here", "gmail"])
       expect(runs(`server/mocks/${mock}.ts`)).toEqual([]);
     expect(runs("server/mocks/outside.ts")).toBe("all");
-  });
-
-  it("runs no spec for a service's recorded answer, until something a spec uses reads it", () => {
-    const answers = "tests/support/service-answers";
-    expect(runs(`${answers}/drive/full.json`)).toEqual([]);
-    expect(runs(`${answers}/new-service/ok.json`)).toEqual([]);
-    expect(runs(`${answers}/push/gone.json`)).toBe("all");
-    // One that's been taken out is missed by the same readers.
-    expect(runs(`${answers}/push/old.json`)).toBe("all");
   });
 
   it("treats one taken out of a gathered folder as if it were still there", () => {

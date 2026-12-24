@@ -33,7 +33,14 @@ const scheduled: Line = {
 
 /** What the mocks' pages do: `sent` is the form. */
 const mocksPage = (
-  name: keyof typeof import("@/app/test/mocks/actions.ts") | "decide",
+  name:
+    | keyof typeof import("@/app/test/mocks/actions.ts")
+    | "decide"
+    | "GET"
+    | "HEAD"
+    | "PUT"
+    | "picker"
+    | "picker script",
   sent: Record<string, string> = {},
 ): Line => ({
   who: "anyone on the dev site or a computer with mocks, and nobody in the live app",
@@ -61,13 +68,38 @@ const mocksPage = (
         );
         return answer.status !== 404;
       }
+      if (name === "GET" || name === "HEAD" || name === "PUT") {
+        const route =
+          await import("@/app/test/mocks/outside/[...path]/route.ts");
+        const answer = await route[name](
+          new Request(
+            "http://localhost/test/mocks/outside/made-up-for-the-mocks-account.r2.cloudflarestorage.com/made-up-files/photo.png",
+            { method: name },
+          ),
+        );
+        // The storage asks for a signature, so they were let in.
+        return answer.status === 401;
+      }
+      if (name === "picker" || name === "picker script") {
+        const route = await import("@/app/test/mocks/picker/route.ts");
+        const answer =
+          name === "picker"
+            ? await route.POST(
+                new Request("http://localhost/test/mocks/picker", {
+                  method: "POST",
+                  body: JSON.stringify(sent),
+                }),
+              )
+            : await route.GET();
+        return answer.status !== 404;
+      }
       await actions[name](form);
       return true;
     } catch (error) {
       const { digest = "", message } = error as Error & { digest?: string };
-      // It looked for the email, event or guest, so they were let in.
+      // It looked for the email, device or guest, so they were let in.
       if (
-        /^(There's no such (email|event|calendar)|They aren't a guest of such an event)\.$/.test(
+        /^(There's no such (email|event|calendar|member|device|file)|They aren't a guest of such an event)\.$/.test(
           message,
         )
       )
@@ -280,6 +312,27 @@ export default {
     calendar: "made-up",
     event: "made-up",
   }),
+  "/test/mocks/actions.turnPushOn": mocksPage("turnPushOn", {
+    email: "made-up@example.test",
+    maker: "Apple",
+  }),
+  "/test/mocks/actions.changeDevice": mocksPage("changeDevice", {
+    endpoint: "made-up",
+    state: "off",
+  }),
+  "/test/mocks/actions.changeDriveFile": mocksPage("changeDriveFile", {
+    id: "made-up",
+    change: "trash",
+  }),
+  "GET /test/mocks/picker": mocksPage("picker script"),
+  "POST /test/mocks/picker": mocksPage("picker", {
+    what: "list",
+    token: "made-up",
+    lists: "DOCS",
+  }),
+  "GET /test/mocks/outside/[...path]": mocksPage("GET"),
+  "HEAD /test/mocks/outside/[...path]": mocksPage("HEAD"),
+  "PUT /test/mocks/outside/[...path]": mocksPage("PUT"),
   "POST /test/mocks/google/decide": mocksPage("decide", { decision: "cancel" }),
   "GET /test/whoami": {
     who: "anyone on a test server, and nobody in the live app",

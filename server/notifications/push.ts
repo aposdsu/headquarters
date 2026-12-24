@@ -1,5 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { sendNotification as sendWebPushMessage } from "web-push";
+import {
+  generateRequestDetails,
+  type RequestOptions,
+  sendNotification as sendWebPushMessage,
+} from "web-push";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
@@ -17,6 +21,8 @@ import { getQStash } from "../jobs/qstash.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import { slotFor } from "../jobs/slots.ts";
 import { membersChanged } from "../messages/access.ts";
+import { mocksAreOn } from "../mocks/on.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { believedWait, retryAfterTime } from "../retry-after.ts";
 import { offerStands } from "../waitlist.ts";
@@ -68,6 +74,38 @@ export type SendPush = (
   options: { urgency: "high" | "normal"; ttl: number; topic?: string },
 ) => Promise<unknown>;
 
+const LONGEST_WAIT_MS = 10_000;
+
+/**
+ * What web-push does with a message, for where mocks are on: it sends with
+ * Node's own https, which they can't answer. Fails with the same fields.
+ */
+async function sendToMock(
+  subscription: Parameters<SendPush>[0],
+  payload: string,
+  options: RequestOptions,
+): Promise<void> {
+  const { endpoint, method, headers, body } = generateRequestDetails(
+    subscription,
+    payload,
+    options,
+  );
+  const answer = await outsideFetch(endpoint, {
+    method,
+    headers: Object.fromEntries(
+      Object.entries(headers).map(([name, value]) => [name, String(value)]),
+    ),
+    body: new Uint8Array(body),
+    signal: AbortSignal.timeout(LONGEST_WAIT_MS),
+  });
+  if (answer.ok) return;
+  throw Object.assign(new Error("Received unexpected response code"), {
+    statusCode: answer.status,
+    body: await answer.text(),
+    headers: Object.fromEntries(answer.headers),
+  });
+}
+
 export const sendWebPush: SendPush = async (
   subscription,
   payload,
@@ -81,7 +119,8 @@ export const sendWebPush: SendPush = async (
       "Push needs VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and CHAPTER_CONTACT_EMAIL. Make the two keys with `pnpm exec web-push generate-vapid-keys`.",
     );
   }
-  await sendWebPushMessage(subscription, payload, {
+  const send = mocksAreOn() ? sendToMock : sendWebPushMessage;
+  await send(subscription, payload, {
     headers: {
       Authorization: pushAuthorization(new URL(subscription.endpoint).origin, {
         publicKey,
@@ -92,7 +131,7 @@ export const sendWebPush: SendPush = async (
     urgency,
     TTL: ttl,
     topic,
-    timeout: 10_000,
+    timeout: LONGEST_WAIT_MS,
   });
 };
 
