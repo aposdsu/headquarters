@@ -18,7 +18,7 @@ export default async function SubscribePage() {
   const settings = await getChapterSettings(db);
   return (
     <FindCalendar
-      shareWith={googleAddress("calendar") ?? ""}
+      shareWith={googleAddress("calendar")}
       data={await loadCalendarFormData(db, access)}
       timeZone={settings.timeZone}
     />

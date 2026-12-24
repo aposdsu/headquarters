@@ -119,7 +119,6 @@ export default async function SettingsExamplePage({
               progressSoFar: false,
               showEndedPositions: true,
             }}
-            sendingEmail="notifications@app.example.org"
             requirements
             accountsOnDomain={0}
             logoUrl={null}

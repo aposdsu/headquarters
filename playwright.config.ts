@@ -283,6 +283,8 @@ export default defineConfig({
         ...SERVER_ENV,
         BETTER_AUTH_URL: offURL,
         APP_SWITCHES: "off",
+        // As before anyone has set up the account HQ sends from.
+        GOOGLE_SENDING_ACCOUNT: "",
       },
       reuseExistingServer: false,
       timeout: 240_000,

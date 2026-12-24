@@ -91,7 +91,7 @@ export default async function SubscribedCalendarPage({
         <CantRead
           calendarId={id}
           name={row.name}
-          shareWith={googleAddress("calendar") ?? ""}
+          shareWith={googleAddress("calendar")}
           lastRead={day}
         />
       )}

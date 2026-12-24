@@ -118,6 +118,11 @@ export function googleWarning(
   const unset = aboutSetUp(sending, due);
   const alsoDue =
     cannotWork(sending) && due ? heldEmail(0, due) : (unset?.text ?? "");
+  // Changes to calendars pile up without a word otherwise.
+  const calendarNotSetUp =
+    notSetUp(calendar) && calendar.waiting > 0
+      ? `The calendar account isn't set up. ${heldChanges(calendar.waiting)}`
+      : "";
   if (bad.some((a) => a.state === "not-working")) {
     return {
       lead: "HQ can't send email.",
@@ -138,29 +143,31 @@ export function googleWarning(
         : "Email and calendar changes are waiting until it's fixed.";
     return {
       lead: "HQ lost its Google connection.",
-      text: sentences(text, alsoDue, ASK_THE_SYSTEM_ADMIN),
+      text: sentences(text, alsoDue, calendarNotSetUp, ASK_THE_SYSTEM_ADMIN),
     };
   }
   if (cannotWork(sending)) {
     const held = heldEmail(sending.waiting, due);
+    const refused = refusal("sending", sending, held);
     return {
       lead: "HQ can't send email.",
-      text:
-        refusal("sending", sending, held) ??
-        sentences(
-          cannotBeUsed(sending.state)
-            ? ended("sending")
-            : "It doesn't have permission to send from the sending account.",
-          held,
-          ASK_THE_SYSTEM_ADMIN,
-        ),
+      text: refused
+        ? sentences(refused, calendarNotSetUp)
+        : sentences(
+            cannotBeUsed(sending.state)
+              ? ended("sending")
+              : "It doesn't have permission to send from the sending account.",
+            held,
+            calendarNotSetUp,
+            ASK_THE_SYSTEM_ADMIN,
+          ),
     };
   }
   const calendarText = cannotWork(calendar)
     ? (refusal("calendar", calendar, heldChanges(calendar.waiting)) ??
       sentences(ended("calendar"), heldChanges(calendar.waiting)))
-    : "";
-  const askAboutCalendar = calendar.state === "broken";
+    : calendarNotSetUp;
+  const askAboutCalendar = calendar.state !== "refused";
   if (unset) {
     return {
       lead: unset.lead,
@@ -172,6 +179,7 @@ export function googleWarning(
       lead: "HQ can't update calendars.",
       text: sentences(
         calendarText,
+        cannotWork(files) ? "Uploads to shared files are off." : "",
         askAboutCalendar ? ASK_THE_SYSTEM_ADMIN : "",
       ),
     };

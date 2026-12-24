@@ -17,7 +17,6 @@
   var ic = function (name) { return '<span class="set-ic">' + I(name, 16) + '</span>'; };
   var who = function (id) { return D.member(id); };
   var nm = function (id) { return U.name(who(id)); };
-  var SEND = 'notifications@app.aposdsu.org', CALA = 'calendar@app.aposdsu.org', FILESA = 'files@app.aposdsu.org';
   function failFlash(ctx) { return U.flash('danger', 'HQ couldn’t load this page. Check your connection and try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }); }
   function addBtnHead(text, act) { return U.btn(text, { size: 'sm', icon: 'plus', act: act }); }
   // Tablet and desktop: the small default button in the box header (Layout › Tablets); phones: full width under the box.
@@ -99,7 +98,7 @@
     // Address for replies. st.reply: 'empty' | 'bad'
     var rep = st.reply === 'bad' ? 'officers@aposdsu' : st.reply === 'empty' ? '' : 'officers@aposdsu.org';
     var reply = U.field({ label: 'Address for replies', opt: true, hint: 'When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn’t change with each term.', inp: { value: rep, ph: 'officers@yourchapter.org', state: st.reply === 'bad' ? 'error' : '' }, err: st.reply === 'bad' ? 'Enter an email address, like name@example.com.' : null }) +
-      (st.reply === 'empty' ? '<div class="warn-line" style="margin:8px 0 0">' + I('circle-alert', 16) + '<span>Replies go to notifications@app.aposdsu.org, where nobody may read them.</span></div>' : '');
+      (st.reply === 'empty' ? '<div class="warn-line" style="margin:8px 0 0">' + I('circle-alert', 16) + '<span>Replies go to the account HQ sends from, where nobody may read them.</span></div>' : '');
     // st.givers: a time zone where today is another day, which would change who can change permissions
     var refused = !st.givers ? '' : U.flash('danger', 'Only someone who can change permissions can choose Hawaii time now, because it’s a different day there and that changes who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>';
     var tz = U.field({ label: 'Time zone', hint: 'Event times, due dates and the audit log use it.', inp: { value: st.givers ? 'Hawaii time' : st.overlay === 'tz' ? 'Mountain time (Denver)' : 'Pacific time (Los Angeles)', select: true } });
@@ -500,26 +499,26 @@
   };
 
   /* ================= HQ's Google accounts (DESIGN.md › HQ's Google accounts): rows on the System page, and the admins' warning ================= */
-  // Each: [icon, name, address, its setting, what the command calls it, what waits while it can't be used]
+  // Each, with no address: HQ's accounts aren't shown. [icon, name, its setting, what the command calls it, what waits while it can't be used]
   var G_ACC = {
-    send: ['mail', 'Sending account', SEND, 'GOOGLE_SENDING_ACCOUNT', 'sending', '37 emails are waiting to go out.'],
-    cal: ['calendar', 'Calendar account', CALA, 'GOOGLE_CALENDAR_ACCOUNT', 'calendar', '5 calendar changes are waiting.'],
-    files: ['folder', 'Files account', FILESA, 'GOOGLE_FILES_ACCOUNT', 'files', 'Uploads to shared files are off.']
+    send: ['mail', 'Sending account', 'GOOGLE_SENDING_ACCOUNT', 'sending', '37 emails are waiting to go out.'],
+    cal: ['calendar', 'Calendar account', 'GOOGLE_CALENDAR_ACCOUNT', 'calendar', '5 calendar changes are waiting.'],
+    files: ['folder', 'Files account', 'GOOGLE_FILES_ACCOUNT', 'files', 'Uploads to shared files are off.']
   };
   var gMono = function (t) { return '<span class="t-mono" style="overflow-wrap:anywhere">' + t + '</span>'; };
   // state: connected | broken (Google ended its access) | nosend (no permission to send) | unset | blocked | limit | down (no account can be used)
   function gAccount(ctx, kind, state, sysadmin) {
     var acc = G_ACC[kind], line = function (t) { return '<div class="row-meta">' + t + '</div>'; };
     var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), nosend: U.lbl('danger', 'Needs a permission'), unset: U.lbl('', 'Not set up'), blocked: U.lbl('danger', 'Not working'), limit: U.lbl('attention', 'Paused'), down: U.lbl('danger', 'Not working') }[state];
-    var held = ' <span class="ad-bad">' + acc[5] + '</span>';
-    var todo = !sysadmin ? line('The system admin can fix it.') : (state === 'unset' ? line(gMono(acc[3]) + ' is missing, or isn’t a value the command gave.') : '') +
-      line('On a computer with HQ’s code, run ' + gMono('pnpm google-account ' + acc[4]) + '. It gives a new value for ' + gMono(acc[3]) + '. Save it in HQ’s settings on Vercel, then redeploy.');
+    var held = ' <span class="ad-bad">' + acc[4] + '</span>';
+    var todo = !sysadmin ? line('The system admin can fix it.') : (state === 'unset' ? line(gMono(acc[2]) + ' is missing, or isn’t a value the command gave.') : '') +
+      line('On a computer with HQ’s code, run ' + gMono('pnpm google-account ' + acc[3]) + '. It gives a new value for ' + gMono(acc[2]) + '. Save it in HQ’s settings on Vercel, then redeploy.');
     var text = state === 'broken' ? line('Google ended HQ’s access on Mar 14 at 9:20 AM.') + todo : state === 'unset' ? todo
       : state === 'nosend' ? line('HQ doesn’t have permission to send email from this account.' + held) + todo
       // Stopped by the chapter's Google Workspace: new access can't help, so it says who can, with Try now (DESIGN.md › Stopped work)
       : state === 'blocked' ? line('Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.' + held) + line('Whoever manages the chapter’s Google Workspace can turn it on.') + '<div style="margin-top:8px">' + U.btn('Try now', { size: isD(ctx) ? 'sm' : 'md', act: 'toast:Working again. HQ is sending 37 waiting emails now.' }) + '</div>'
-      : state === 'limit' ? line('Gmail isn’t taking more email from HQ for now. That can last several hours. HQ tries again at 3:15 PM, and sends the rest once one goes through. <span style="color:var(--attention-fg);font-weight:600">' + acc[5] + '</span>') : '';
-    var meta = (state === 'unset' ? '' : line(acc[2])) + text;
+      : state === 'limit' ? line('Gmail isn’t taking more email from HQ for now. That can last several hours. HQ tries again at 3:15 PM, and sends the rest once one goes through. <span style="color:var(--attention-fg);font-weight:600">' + acc[4] + '</span>') : '';
+    var meta = text;
     if (isD(ctx)) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + acc[1] + '</div>' + meta + '</div><div class="ad-gright">' + label + '</div></div>';
     // Phones and tablets: the state label on the first line, beside the account's name.
     return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title ad-gtop"><span>' + acc[1] + '</span>' + label + '</div>' + meta + '</div></div>';
@@ -533,8 +532,8 @@
     // An admin warning is a banner under the page header, with no x: it stays until it's fixed (Components › Banner).
     return U.banner('attention', '<b>' + t[0] + '</b> ' + t[1]);
   }
-  // The sending account isn't set up: never | neverdue (invitations are held for a coming day) | neverdue1 (one is) ; senddue: Google ended its access before that day
-  var G_HELD = { never: ['HQ can’t send email.', 'The sending account isn’t set up. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'], neverdue: ['HQ can’t send email yet.', '600 invitations are due to go out on January 1. They won’t until the sending account is set up. Ask the system admin to fix it. The System page tells them how.'], neverdue1: ['HQ can’t send email yet.', '1 invitation is due to go out on January 1. It won’t until the sending account is set up. Ask the system admin to fix it. The System page tells them how.'], senddue: ['HQ can’t send email.', 'Google ended its access to the sending account. 600 invitations are due to go out on January 1, and won’t until this is fixed. Ask the system admin to fix it. The System page tells them how.'] };
+  // The sending account isn't set up: never | calnever (the calendar account) | neverdue (invitations are held for a coming day) | neverdue1 (one is) ; senddue: Google ended its access before that day
+  var G_HELD = { calnever: ['HQ can’t update calendars.', 'The calendar account isn’t set up. 5 changes are waiting. Ask the system admin to fix it. The System page tells them how.'], never: ['HQ can’t send email.', 'The sending account isn’t set up. 37 emails are waiting. Ask the system admin to fix it. The System page tells them how.'], neverdue: ['HQ can’t send email yet.', '600 invitations are due to go out on January 1. They won’t until the sending account is set up. Ask the system admin to fix it. The System page tells them how.'], neverdue1: ['HQ can’t send email yet.', '1 invitation is due to go out on January 1. It won’t until the sending account is set up. Ask the system admin to fix it. The System page tells them how.'], senddue: ['HQ can’t send email.', 'Google ended its access to the sending account. 600 invitations are due to go out on January 1, and won’t until this is fixed. Ask the system admin to fix it. The System page tells them how.'] };
   S.googleWarn = function (ctx, st) {
     var r = S.home(ctx, {}), w = (st || {}).which, h = G_HELD[w];
     r.banner = h ? U.banner('attention', '<b>' + h[0] + '</b> ' + h[1]) : gWarn(w);
@@ -858,8 +857,8 @@
       sec('Size caps', num('Images', e === 'cap' ? '8' : '2', 'MB', '2 MB to start, at most 5.', e === 'cap' ? 'Enter a cap of 5 MB or less. Bigger images fail on phones.' : null) + num('Documents', '10', 'MB', '10 MB to start.')) +
       // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
       sec('Shared file uploads', (st.files === 'none' ? U.box({ body: U.fact('folder', 'HQ shared files', 'HQ’s files account isn’t working, so uploads to shared files are off. The System page tells you how to fix it.', { bad: true }) })
-        : (st.folder === 'again' ? '<p class="ad-attn">HQ’s files account is now uploads@app.aposdsu.org. Uploads to shared files are off until you choose the folder again.</p>' : st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
-        : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive · as files@app.aposdsu.org') })) +
+        : (st.folder === 'again' ? '<p class="ad-attn">HQ has a new files account. Uploads to shared files are off until you choose the folder again.</p>' : st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
+        : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive') })) +
         '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>')) +
       '<p class="t-small muted" style="margin-top:24px">Changes apply to new uploads. Files already stored don’t change. <a href="#" data-act="toast:Defaults filled in. Save to use them.">Put back the defaults</a></p>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'rs:ss-uploads:err:quality');

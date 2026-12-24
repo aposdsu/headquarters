@@ -105,8 +105,15 @@ export { storageFigures } from "./meter-alerts.ts";
 /** What needs a look about one of HQ's Google accounts, if anything does. */
 function accountTrouble<A extends GoogleAccount>(
   account: A,
-  { state, cantSend }: Pick<AccountStatus, "state" | "cantSend">,
+  {
+    state,
+    cantSend,
+    waiting,
+  }: Pick<AccountStatus, "state" | "cantSend" | "waiting">,
 ) {
+  // Only once something needs it: a new chapter isn't asked to before.
+  if (state === "never")
+    return waiting > 0 && (`${account}-not-set-up` as const);
   if (state === "broken") return `${account}-disconnected` as const;
   if (state === "refused") return `${account}-not-working` as const;
   return cantSend === true && ("sending-cant-send" as const);

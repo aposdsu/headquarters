@@ -458,6 +458,24 @@ async function NeedsLook({
           danger: true,
           text: "Files account disconnected",
         };
+      case "sending-not-set-up":
+        return {
+          href: "#google-sending",
+          danger: true,
+          text: "Sending account not set up",
+        };
+      case "calendar-not-set-up":
+        return {
+          href: "#google-calendar",
+          danger: true,
+          text: "Calendar account not set up",
+        };
+      case "files-not-set-up":
+        return {
+          href: "#google-files",
+          danger: true,
+          text: "Files account not set up",
+        };
       case "google-unreadable":
         return { href: "#google", text: "Couldn't read HQ's Google accounts" };
       case "backup-overdue":
@@ -988,7 +1006,6 @@ async function Google({
               )
             }
           >
-            {a.address && <p className="truncate">{a.address}</p>}
             {words && (
               <>
                 <p>

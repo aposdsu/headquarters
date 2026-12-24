@@ -80,7 +80,7 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
     case "ready":
       return (
         <p className={cn("break-words text-fg-muted", TYPE.small)}>
-          In the HQ shared drive · as {setup.address}
+          In the HQ shared drive
         </p>
       );
     case "no-folder":
