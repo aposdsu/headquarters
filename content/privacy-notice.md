@@ -115,7 +115,7 @@ You can message other members, one to one or in a group. The chapter can have ch
 
 **Who can read a chat**
 
-- Only the people in it. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it.
+- Only the people in it. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it. They'd have to be added to it, and the app records that.
 - Someone added to a group reads from when they were added.
 - Someone who joins a chapter chat reads from when they joined. If the chat is set to let new people see earlier messages, they can read back to when that was turned on.
 - Someone who leaves a chat, or is taken out, can still read what was there until then.
@@ -126,14 +126,14 @@ You can message other members, one to one or in a group. The chapter can have ch
 - The executive board and admins can open it, except anyone it's about. The app records each time one of them does.
 - A report about a message shares that message and up to 10 before it, as far as the person reporting could see them. It includes who wrote each one and when, and what it said before any edit.
 - A report about a group shares its name and description, and who set them.
-- Both share which chat it was, who made the report, and the reason they gave.
+- Both share which chat it was, who's in it now, who made the report, and the reason they gave.
 - The app deletes a report 12 months after it's made. Nightly backups can hold a copy for up to 30 more days.
 
 **How long messages are kept**
 
 - Messages are erased after 12 months, with their reactions. If your account is deleted, yours are erased sooner.
 - A message that's deleted or removed leaves everyone's screen at once. The app keeps it out of sight for 14 days, in case someone reports it, then erases it.
-- If you edit a message, the app keeps what it said before for as long as it keeps the message. Only a report shows it.
+- If you edit a message, the app keeps what it said before for as long as it keeps the message. A report shows it. Someone who left the chat before the edit still sees the old words.
 - Deleting a chat clears it for you only. Everyone else in it keeps theirs.
 - Erased text stays in Cloudflare's recovery history for up to 30 more days. It could be used to restore a damaged chat.
 
@@ -144,7 +144,7 @@ You can message other members, one to one or in a group. The chapter can have ch
 
 **Where messages are stored**
 
-- Cloudflare stores messages, apart from the app's own database. The app's database holds who's in each chat, the names and descriptions of chats, whom you've blocked, and reports.
+- Cloudflare stores messages, apart from the app's own database. It also holds members' names and which devices get push notifications. The app's database holds who's in each chat, the names and descriptions of chats, whom you've blocked, and reports.
 
 <!-- /messages -->
 ## Your Google Calendar, if you connect it
