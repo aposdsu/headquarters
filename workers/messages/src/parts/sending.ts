@@ -11,14 +11,16 @@ import type {
   MessageView,
 } from "../../../../lib/messages/contract.ts";
 import { messageFor } from "../changing.ts";
+import { mentionsToKeep } from "../mentions.ts";
 import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
-import { pushLater } from "../pushes.ts";
+import { mentionLater, pushLater } from "../pushes.ts";
 import { showChat, unseenChat } from "../unseen.ts";
 import {
   itemsFor,
   MESSAGE_COLUMNS,
+  peopleIn,
   unreadIn,
   type MessageRow,
 } from "../view.ts";
@@ -128,12 +130,20 @@ function send(
   if (!mayPost(person, chat, message))
     throw new Refused(whyNot(person, chat, "write") ?? "not-allowed");
   // Refused and not left out: whoever sent it would think it was all there.
-  if (message.files?.length || message.poll || message.mentions?.length)
-    throw new Refused("bad-request");
+  if (message.files?.length || message.poll) throw new Refused("bad-request");
   // Only to one of this chat that they may read. One deleted while they wrote
   // is still answered, and the quote says it's gone.
   const replyTo = message.replyTo ?? null;
   if (replyTo !== null) messageFor(sql, place, replyTo);
+
+  const mentions = mentionsToKeep(
+    {
+      kind: chat.kind,
+      here: () => peopleIn(sql, chatId).map((one) => one.memberId),
+    },
+    text,
+    message.mentions,
+  );
 
   const unseen = unseenChat(sql, chatId);
   const at = Date.now();
@@ -147,8 +157,8 @@ function send(
       } satisfies MessageView["card"])
     : null;
   sql.exec(
-    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, card, silent)
-     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, mentions, card, silent)
+     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?, ?)`,
     chatId,
     n,
     messageId,
@@ -156,6 +166,7 @@ function send(
     text,
     at,
     replyTo,
+    mentions,
     card,
     silent ? 1 : 0,
   );
@@ -171,6 +182,7 @@ function send(
     removed_at: null,
     line: null,
     reply_to: replyTo,
+    mentions,
     card,
     silent: silent ? 1 : 0,
   };
@@ -202,7 +214,10 @@ function send(
     (place.arranged.markedUnread || unreadIn(sql, place, 1).count > 0)
   )
     markRead(chapter, place, n);
-  if (!silent) pushLater(chapter, place, at);
+  if (!silent) {
+    pushLater(chapter, place, at);
+    mentionLater(chapter, row);
+  }
   return sent(n, at);
 }
 

@@ -463,6 +463,7 @@ function finder(sql: SqlStorage, table: string): (row: Row) => boolean {
 /**
  * What putting these rows back would do. The rows it would write are about
  * right: each new row of a table is one, and one more for each of its indexes.
+ * An index of only some rows isn't counted: few are in it.
  */
 function compare(
   { sql }: Chapter,
@@ -475,7 +476,7 @@ function compare(
   // Its key is one of the indexes, because the tables have no row id.
   const each = sql
     .exec<{ count: number }>(
-      "SELECT COUNT(*) AS count FROM pragma_index_list(?)",
+      "SELECT COUNT(*) AS count FROM pragma_index_list(?) WHERE partial = 0",
       table,
     )
     .one().count;
