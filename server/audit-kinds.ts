@@ -52,7 +52,12 @@ export const KINDS = [
   {
     value: "messages",
     label: "Messages",
-    prefixes: ["chapter-chats.", "message-reports.", "message-settings."],
+    prefixes: [
+      "chapter-chats.",
+      "message-reports.",
+      "message-settings.",
+      "messages.",
+    ],
     // Offered only to someone the feature is on for.
     feature: "messages",
   },
