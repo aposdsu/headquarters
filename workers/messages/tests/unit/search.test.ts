@@ -144,7 +144,8 @@ describe("A search that nobody waits for any more", () => {
       expect(second).toMatchObject({ type: "found" });
       expect(others).toMatchObject({ type: "found" });
     });
-    expect(read).toBeLessThan(50_000);
+    // The older one may be some way in by then. Three whole ones read over 60,000.
+    expect(read).toBeLessThan(59_000);
   }, 60_000);
 
   it.each([1, 25])(

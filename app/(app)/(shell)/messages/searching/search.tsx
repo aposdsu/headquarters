@@ -7,9 +7,11 @@ import { TYPE } from "@/components/ui/type";
 import { excerpt, isIn, soughtIn, wordsIn } from "@/lib/messages/matching";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
+import { useTwoPanes } from "../../../_shell/side-column-room";
 import { PersonPhoto } from "../chat-photo";
 import { useMessages, useModel, useNow } from "../context";
-import { Nothing, TextButton } from "../states";
+import { Nothing, SkeletonChats, TextButton } from "../states";
+import { useDrag } from "../use-drag";
 import { clockTime, listTime } from "../words";
 import {
   arrive,
@@ -52,9 +54,19 @@ export function SearchChat({ chat: { chatId } }: { chat: ChatView }) {
   }, [model, typed, answered]);
 
   const close = () => nav.closeSheet(SEARCH);
+  const whole = useRef<HTMLDivElement>(null);
+  const wide = useTwoPanes();
+  // The chat is under it already, so nothing else changes on the way.
+  useDrag(whole, {
+    enabled: !wide && !about,
+    onBack: close,
+    onSwiping: () => {},
+    onTimes: () => {},
+  });
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col"
+      ref={whole}
+      className="flex min-h-0 flex-1 flex-col bg-canvas one-pane:ease-[cubic-bezier(0.32,0.72,0,1)] one-pane:motion-safe:transition-transform one-pane:motion-safe:duration-300"
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
         // It would empty the field, and close the small window.
@@ -96,20 +108,19 @@ const none = "px-7 py-6 text-center text-fg-muted";
 
 /** How a search is going, in one place that stays, or a screen reader wouldn't say it. */
 function Status({ answer }: { answer: Searching["answer"] }) {
-  // The design has nothing to show for a search that's under way.
   if (!answer) return <span className="sr-only">Searching…</span>;
   if (answer.is !== "found") return null;
   const count = answer.messages.length;
   if (count === 0)
     return (
-      <Nothing title={`Nothing here matches "${answer.to}".`}>
-        Search finds words in this chat only.
+      <Nothing key={answer.to} title={`No matches for "${answer.to}".`}>
+        Search looks through the newest 20,000 messages in this chat.
       </Nothing>
     );
   return (
-    <span className="sr-only">
-      {/* Placeholder copy, not yet worded by the designer. */}
-      {`${count} ${count === 1 ? "result" : "results"} for "${answer.to}"`}
+    // A new one for each search, or as many as last time wouldn't be read out.
+    <span key={answer.to} className="sr-only">
+      {count === 1 ? "1 result" : `${count} results`}
     </span>
   );
 }
@@ -123,6 +134,9 @@ function Found({ searching }: { searching: Searching | null }) {
       <div role="status">{asked && <Status answer={asked.answer} />}</div>
       {!asked && (
         <p className={none}>Finds words in messages, and file names.</p>
+      )}
+      {asked && !answer && (
+        <SkeletonChats widths={[52, 38, 60]} photo="size-[min(2.5rem,13vw)]" />
       )}
       {answer?.is === "limit" && (
         <p role="alert" className={none}>

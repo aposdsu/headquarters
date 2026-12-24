@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
 import type { MessagesEvent } from "@/lib/messages/contract";
 import {
@@ -155,7 +156,7 @@ function Items({ chatId, kind }: { chatId: string; kind: MediaKind }) {
       {items.length > 0 && (
         <ul
           aria-label={KINDS.find((one) => one.kind === kind)!.label}
-          className={cn(kind === "photos" && "grid grid-cols-3 gap-[3px]")}
+          className={cn(kind === "photos" && PHOTOS)}
         >
           {items.map((item) =>
             item.kind === "link" ? (
@@ -181,7 +182,10 @@ function Items({ chatId, kind }: { chatId: string; kind: MediaKind }) {
         <p className="px-7 py-6 text-center text-fg-muted">{`No ${kind} yet.`}</p>
       )}
       {load === "loading" && items.length === 0 && (
-        <StillLoading slow={false} what={`Loading ${kind}…`} />
+        <div role="status">
+          <span className="sr-only">{`Loading ${kind}…`}</span>
+          {kind === "photos" ? <SkeletonPhotos /> : <SkeletonRows />}
+        </div>
       )}
       {load === "more" && (
         <More key={last} what={kind} onSeen={() => ask(last)} />
@@ -189,6 +193,19 @@ function Items({ chatId, kind }: { chatId: string; kind: MediaKind }) {
     </>
   );
 }
+
+const PHOTOS = "grid grid-cols-3 gap-[3px]";
+
+const SkeletonPhotos = () => (
+  <div aria-hidden className={PHOTOS}>
+    {Array.from({ length: 6 }, (_, i) => (
+      <span
+        key={i}
+        className="aspect-square animate-pulse bg-control-hover motion-reduce:animate-none"
+      />
+    ))}
+  </div>
+);
 
 function PhotoTile({
   chatId,
@@ -286,12 +303,9 @@ function LinkRow({ chatId, item }: { chatId: string; item: LinkItem }) {
           <span className="truncate">
             {card.title || card.address.replace(/^https?:\/\//i, "")}
           </span>
-          <span className={cn("truncate text-fg-muted", TYPE.small)}>
-            {[
-              // Without a title, the address already says it.
-              ...(card.title ? [card.site] : []),
-              ...sentBy(item),
-            ].join(" · ")}
+          {/* The site is never cut: its end can be what gives a fake one away. */}
+          <span className={cn("wrap-anywhere text-fg-muted", TYPE.small)}>
+            {[card.site, ...sentBy(item)].join(" · ")}
           </span>
         </span>
       </a>

@@ -101,7 +101,7 @@ export function Chat({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {cover && (
-        <div className="absolute inset-0 z-10 flex flex-col bg-canvas">
+        <div className="absolute inset-0 z-10 flex flex-col">
           <cover.Show chat={chat} />
         </div>
       )}
