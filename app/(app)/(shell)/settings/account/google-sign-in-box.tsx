@@ -119,7 +119,7 @@ export function GoogleSignInBox({
             <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
               Google gives the app your name, email address and profile picture.
               They&apos;re used only to sign you in.{" "}
-              <Link href="/privacy" className="text-link hover:underline">
+              <Link href="/privacy" className="text-link underline">
                 Privacy notice
               </Link>
             </p>
