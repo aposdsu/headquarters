@@ -54,7 +54,7 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 Every ticket and PR gets every field filled in when it's created, so the client can read the history and the state of the work at a glance.
 
 **Every ticket sits under an epic, and every PR closes a ticket.**
-- A new ticket is created as a sub-issue of its epic (`--parent <epic>`), including follow-ups, bugs and design gaps found mid-work. Only epics and the Decisions needed issue have no parent.
+- A new ticket is created as a sub-issue of its epic (`--parent <epic>`), including follow-ups, bugs and design gaps found mid-work. Only epics and the client's lists (Decisions needed, What we need from you) have no parent.
 - Work that isn't a product feature, such as CI, process, agency files, dependency updates or docs, still gets a ticket first, usually under the Foundation epic. Then the PR says `Closes #<ticket>`. A fix that follows a merged feature PR goes on the same ticket.
 
 **Tickets**

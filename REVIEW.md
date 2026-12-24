@@ -12,7 +12,7 @@ The reviewer checks correctness against the ticket, the brief or spec, the decis
 - Data integrity: a write that can leave things half-done, a missing constraint, a side effect (email, calendar, payment) that can be lost or sent twice.
 - A UI that breaks a frontend default in `agency:system-design` with no decision record: a view or form missing its loading, empty or error state, a browser request with no timeout, a form that can double-submit or loses input on failure, content or forms that silently fail without JavaScript, or an accessibility scan failure.
 - A test that hasn't been shown to work: a new or changed one with no failing line in the PR (before the fix, or with it taken out), or one that would still pass with the behaviour it names removed.
-- A second stand-in for an outside service that has a mock in `server/mocks/`, or a mock of the project's own code or database.
+- A new stand-in for an outside service that already has a mock or a fake server, or a test that mocks the behavior it's about.
 - `waitForTimeout`, `networkidle` or a hand-written sleep in a new test.
 - A new dependency that the client didn't approve.
 - The PR description is wrong about what the PR does, or a new engineer couldn't follow it: a summary that doesn't open with what the PR does and why, files named without saying what changed in them, or a test plan that can't be repeated step by step.
