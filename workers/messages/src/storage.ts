@@ -104,6 +104,12 @@ export type FilePlace = "here" | "leaving" | "away" | "unknown" | "gone";
 
 export type SentFile = FileRow & { message_id: string; place: FilePlace };
 
+/**
+ * What a message's own row says it holds, so a chat's photos and files are found
+ * in the order of its messages, and nobody looks for those of one that has none.
+ */
+export const HOLDS = { photos: 1, files: 2 } as const;
+
 /** The photos and files of these messages of a chat, in the order they were sent. */
 export function filesOf(
   sql: SqlStorage,

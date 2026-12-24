@@ -14,6 +14,7 @@ import {
   type Part,
 } from "../part.ts";
 import { isClosed } from "../restoring.ts";
+import { filesOf } from "../storage.ts";
 import {
   asWordedFor,
   goneOf,
@@ -40,18 +41,40 @@ type Search = {
   left: number;
 };
 
+type SearchedRow = MessageRow & { holds: number };
+
+/** A query takes 100 values at most, and the chat is one. */
+const IDS = 99;
+
+/** The names of what these messages hold. */
+function namesOf(
+  sql: SqlStorage,
+  chatId: string,
+  rows: readonly SearchedRow[],
+): Map<string, string[]> {
+  const ids = rows.filter((row) => row.holds !== 0).map((row) => row.id);
+  const names = new Map<string, string[]>();
+  for (let i = 0; i < ids.length; i += IDS)
+    for (const file of filesOf(sql, chatId, ids.slice(i, i + IDS)))
+      names.set(file.message_id, [
+        ...(names.get(file.message_id) ?? []),
+        file.name,
+      ]);
+  return names;
+}
+
 /**
  * Those of these messages that this person may read and that have the words.
  * In code and not with LIKE, which takes 50 bytes at most, has signs of its own
  * and knows only the capitals of a to z.
  */
-const having = (
+function having(
   sql: SqlStorage,
   place: Visible,
-  rows: readonly MessageRow[],
+  rows: readonly SearchedRow[],
   sought: string,
-): MessageRow[] =>
-  asWordedFor(
+): SearchedRow[] {
+  const shown = asWordedFor(
     sql,
     place,
     rows.filter(
@@ -60,11 +83,16 @@ const having = (
         !place.blocked.has(row.sender_id!) &&
         place.mayRead(row.n, row.sent_at),
     ),
-  ).filter((row) =>
-    [row.text ?? "", ...(pollOf(row)?.options ?? [])].some((words) =>
-      isIn(words, sought),
-    ),
   );
+  const names = namesOf(sql, place.chatId, shown);
+  return shown.filter((row) =>
+    [
+      row.text ?? "",
+      ...(pollOf(row)?.options ?? []),
+      ...(names.get(row.id) ?? []),
+    ].some((words) => isIn(words, sought)),
+  );
+}
 
 /** Goes through the next messages back. Whether there are more to go through. */
 function goOn(chapter: Chapter, place: Visible, search: Search): boolean {
@@ -72,8 +100,8 @@ function goOn(chapter: Chapter, place: Visible, search: Search): boolean {
   const sql = watched(chapter.sql, cursors);
   const size = Math.min(AT_A_TIME, search.left);
   const rows = sql
-    .exec<MessageRow>(
-      `SELECT ${MESSAGE_COLUMNS} FROM messages
+    .exec<SearchedRow>(
+      `SELECT ${MESSAGE_COLUMNS}, holds FROM messages
        WHERE ${place.where} AND kind = 'message' ORDER BY n DESC LIMIT ?`,
       ...place.values({ before: search.before }),
       size,

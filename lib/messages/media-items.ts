@@ -1,4 +1,4 @@
-// The links of a message as Media lists them.
+// The photos, links and files of a message as Media lists them.
 
 import { siteOf } from "../links/page.ts";
 import { websitesIn } from "./addresses.ts";
@@ -43,9 +43,30 @@ export function linksOf({
 }
 
 export type MediaKind = CommandOf<"media">["kind"];
+export type FileItem = Extract<MediaItem, { kind: "file" }>;
+
+/** A message's photos, or its other files. A photo that can't be shown is left out. */
+export const filesOf = (
+  kind: "photos" | "files",
+  {
+    id: messageId,
+    from,
+    at,
+    files,
+  }: Pick<MessageView, "id" | "from" | "at" | "files">,
+): FileItem[] =>
+  files
+    .filter((file) =>
+      kind === "photos"
+        ? file.kind === "photo" && file.addresses !== null
+        : file.kind === "file",
+    )
+    .map((file) => ({ kind: "file", messageId, from, at, file }));
 
 /** What a message adds to one of Media's lists: nothing once it's out of sight. */
 export const itemsOf = (kind: MediaKind, message: MessageView): MediaItem[] =>
-  message.gone === null && !message.hidden && kind === "links"
-    ? linksOf(message)
-    : [];
+  message.gone !== null || message.hidden
+    ? []
+    : kind === "links"
+      ? linksOf(message)
+      : filesOf(kind, message);

@@ -33,7 +33,7 @@ import {
   type ServiceSettings,
   type ShownLine,
 } from "./contract.ts";
-import { itemsOf, MEDIA_PAGE, type MediaItem } from "./link-items.ts";
+import { itemsOf, MEDIA_PAGE, type MediaItem } from "./media-items.ts";
 import { isFound, soughtIn } from "./matching.ts";
 import {
   mayPost,

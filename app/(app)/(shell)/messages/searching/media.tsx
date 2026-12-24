@@ -9,7 +9,7 @@ import {
   type LinkItem,
   type MediaItem,
   type MediaKind,
-} from "@/lib/messages/link-items";
+} from "@/lib/messages/media-items";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { useMessages, useModel, useNow } from "../context";

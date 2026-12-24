@@ -8,7 +8,7 @@ import {
   type,
 } from "@/app/(app)/(shell)/messages/searching/model";
 import type { Command, Connection } from "@/lib/messages/contract";
-import { linksOf } from "@/lib/messages/link-items";
+import { linksOf } from "@/lib/messages/media-items";
 import { excerpt, isIn, marked, soughtIn } from "@/lib/messages/matching";
 import type { MessageView } from "@/lib/messages/shapes";
 import { CHATS, createStandIn, MEMBERS } from "@/lib/messages/stand-in";
