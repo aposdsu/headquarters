@@ -45,12 +45,12 @@ async function bothSchemes(page: Page, testInfo: TestInfo, name: string) {
   }
 }
 
-test("Confirm someone without the permission finds Everyone in the chapter first in New message, and is offered nothing that makes or changes a chapter chat", async ({
+test("Confirm someone without the permission finds the chat for all current members first in New message, and is offered nothing that makes or changes a chapter chat", async ({
   page,
 }, testInfo) => {
   await page.goto(PAGE);
   await click(button(page, "New message"));
-  const everyone = button(dialog(page), /Everyone in the chapter/);
+  const everyone = button(dialog(page), /Whole chapter\s*All current members/);
   const newGroup = button(dialog(page), /^New group/);
   await expect(everyone).toBeVisible();
   await expect(newGroup).toBeVisible();
@@ -69,6 +69,9 @@ test("Confirm someone without the permission finds Everyone in the chapter first
   await expect(about.getByRole("heading", { level: 2 })).toHaveText(
     "Whole chapter",
   );
+  // Alumni are on record too, so it never says everyone in the chapter.
+  await expect(about).toContainText("All current members.");
+  await expect(about).not.toContainText("Everyone in the chapter");
   const settings = about.getByRole("tab", { name: "Settings", exact: true });
   if (await settings.count()) await click(settings);
   await expect(button(about, /^Leave/)).toHaveCount(0);

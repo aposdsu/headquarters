@@ -834,6 +834,11 @@ describe("Making a chapter chat", () => {
     );
     refusedSaying(await create("Service", {}), "Choose at least one.");
     expectRefused(await create("n".repeat(61), { positionIds: [w.chair] }));
+    await w.person("Nev", { holds: [w.host], account: false });
+    refusedSaying(
+      await create("Hosts", { positionIds: [w.host] }),
+      "None of these people can use Messages yet.",
+    );
     expect(await w.db.$count(chats)).toBe(0);
   });
 
@@ -867,11 +872,11 @@ describe("Making a chapter chat", () => {
 });
 
 describe("How many a chat is for", () => {
-  /** 600 Rookies, of whom only 100 have an account. */
+  /** 614 Rookies, of whom 495 have no account, so one more makes 615. */
   async function mostlyWithout() {
     const w = await world();
-    await w.crowd(100, w.rookie);
-    await w.crowd(500, w.rookie, { account: false });
+    await w.crowd(119, w.rookie);
+    await w.crowd(495, w.rookie, { account: false });
     return w;
   }
 
@@ -886,7 +891,7 @@ describe("How many a chat is for", () => {
         ...chosen({ accountTypeIds: [w.rookie] }),
         adminMemberId: ana.id,
       }),
-      "A chat can have 500 people. This is 601",
+      "A chat can have 500 people. This is 615, counting 495 who can't use Messages yet.",
     );
     expect(await w.db.$count(chats)).toBe(0);
   });
@@ -904,9 +909,9 @@ describe("How many a chat is for", () => {
     refusedSaying(
       await setChapterChatPeople(w.db, w.officer.actor, {
         chatId,
-        ...chosen({ accountTypeIds: [w.rookie] }),
+        ...chosen({ accountTypeIds: [w.rookie], positionIds: [w.host] }),
       }),
-      "A chat can have 500 people. This is 600",
+      "A chat can have 500 people. This is 615, counting 495 who can't use Messages yet.",
     );
     expect(await w.kept(chatId)).toEqual(before);
   });
@@ -1081,10 +1086,12 @@ describe("A full chat", () => {
       });
       return kept;
     };
+    // Each entry counts only who didn't fit that time.
     const entry = {
       actorKind: "hq",
       actorMemberId: null,
       recordName: "Committee chat",
+      summary: "Couldn't add 1 person to a full chapter chat",
     };
 
     expect(await waiting()).toBe(1);
@@ -1104,6 +1111,12 @@ describe("A full chat", () => {
     );
     expect(await waiting()).toBe(2);
     expect(await logged()).toMatchObject([entry, entry]);
+
+    // Nobody new arrived, so turning Messages off and on logs nothing.
+    await w.done(w.switchMessages("off"));
+    await w.done(w.switchMessages("everyone"));
+    expect(await waiting()).toBe(2);
+    expect(await logged()).toHaveLength(2);
 
     for (const leaver of [many[1]!, many[2]!]) {
       await w.done(
@@ -1764,14 +1777,18 @@ describe("The whole chapter's chat", () => {
     const ana = await w.person("Ana", { type: w.rookie });
     const first = idOf(await w.done(create(w, ana)));
 
-    expectRefused(await create(w, ana, "Another"));
+    refusedSaying(
+      await create(w, ana, "Another"),
+      "There's already a chat for all current members: Whole chapter.",
+    );
     expect(await w.db.$count(chats)).toBe(1);
 
     await w.done(deleteChapterChat(w.db, w.officer.actor, { chatId: first }));
     await w.done(create(w, ana, "The new one"));
 
-    expectRefused(
+    refusedSaying(
       await undoDeleteChapterChat(w.db, w.officer.actor, { chatId: first }),
+      "There's a new chat for all current members, so this one stays deleted.",
     );
     expect((await w.chatRow(first)).readOnlyUntil).not.toBeNull();
   });
@@ -2450,7 +2467,11 @@ describe("Deleting a chat for everyone", () => {
       expectRefused(await undoDeleteChapterChat(w.db, who.actor, { chatId }));
     }
     w.later(11 * MINUTE);
-    expectRefused(await undoDeleteChapterChat(w.db, ana.actor, { chatId }));
+    // Deleted on Feb 10, so readable for 30 days from then.
+    refusedSaying(
+      await undoDeleteChapterChat(w.db, ana.actor, { chatId }),
+      "It's too late to undo. People can read the chat until Mar 12, then it's deleted.",
+    );
     expect((await w.chatRow(chatId)).readOnlyUntil).not.toBeNull();
   });
 
