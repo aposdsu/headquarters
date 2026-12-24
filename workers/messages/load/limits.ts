@@ -91,7 +91,7 @@ export async function findLimits(
   const refusals = new Map<string, number>();
   for (const tab of tabs) tab.onClose = () => (closed += 1);
   // A restart forgets the count, and changes when it says it started.
-  const first = await service.ask({ do: "usage" });
+  const first = await asked(service, { do: "usage" });
   const before = first.status === 200 ? (first.answer as Usage).started : null;
   const started = Date.now();
   const until = started + 15 * 60_000;
@@ -136,20 +136,22 @@ export async function findLimits(
   );
   const answersAfter = await tryEach(service, say);
   say(
-    received !== null && received > 100_000 && answersAfter
-      ? "Over 100,000 messages reached the object and it still answers, so the daily cut-off doesn't count each message as a request."
-      : received !== null && received > 100_000
-        ? "Over 100,000 reached the object and then it stopped answering: compare when with the requests a day."
-        : closed > 0 || refusals.size > 0
-          ? "They were stopped before 100,000 reached the object: if the lines above show the limit reached, the cut-off counts each message as a request."
-          : "Fewer than 100,000 reached the object and none was stopped, so this doesn't answer whether 20 messages count as one.",
+    received === null
+      ? `Without the object's count this doesn't answer whether 20 messages count as one. At least ${done} were answered.`
+      : received > 100_000 && answersAfter
+        ? "Over 100,000 messages reached the object and it still answers, so the daily cut-off doesn't count each message as a request."
+        : received > 100_000
+          ? "Over 100,000 reached the object and then it stopped answering: compare when with the requests a day."
+          : closed > 0 || refusals.size > 0
+            ? "They were stopped before 100,000 reached the object: if the lines above show the limit reached, the cut-off counts each message as a request."
+            : "Fewer than 100,000 reached the object and none was stopped, so this doesn't answer whether 20 messages count as one.",
   );
   for (const tab of tabs) tab.close();
 
-  const { answer, status } = await service.ask({ do: "usage" });
+  const { answer, status } = await asked(service, { do: "usage" });
   if (status === 200)
     say(`Rows written so far: ${(answer as Usage).rowsWritten}`);
-  const burnt = await service.ask({ do: "burn", most: ROWS });
+  const burnt = await asked(service, { do: "burn", most: ROWS });
   const { rows, failure } = burnt.answer as {
     rows?: number;
     failure?: Failure | null;
