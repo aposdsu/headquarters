@@ -8,6 +8,7 @@ import {
   GITHUB_APP_PRIVATE_KEY,
   GITHUB_APP_REPOSITORY,
 } from "./tests/acceptance/fake-github-server";
+import { SERVER_GOOGLE_ENV } from "./tests/support/google-accounts";
 import { requireLocalDatabase } from "./tests/support/local-database";
 import {
   GITHUB_PORT,
@@ -126,14 +127,11 @@ const SERVER_ENV = {
   R2_SECRET_ACCESS_KEY: "fake-secret-key",
   GOOGLE_MEMBERS_CLIENT_ID: "e2e-members-client",
   GOOGLE_MEMBERS_CLIENT_SECRET: "e2e-members-secret",
-  // HQ's own accounts connect through the internal project's client, separate from
-  // the members' one; the fake Google answers both clients.
-  GOOGLE_INTERNAL_CLIENT_ID: "e2e-internal-client",
-  GOOGLE_INTERNAL_CLIENT_SECRET: "e2e-internal-secret",
+  // HQ's own accounts, and the client that got their access; the fake Google
+  // answers both this client and the members' one.
+  ...SERVER_GOOGLE_ENV,
   // The internal project's API key, which reads a Drive file anyone can open.
   GOOGLE_API_KEY: "e2e-api-key",
-  // 32 bytes in base64, made up for tests: encrypts HQ's own refresh tokens.
-  GOOGLE_TOKEN_ENCRYPTION_KEY: "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=",
   // A pair made for this run, so Notification settings offers push.
   VAPID_PUBLIC_KEY: vapid.publicKey,
   VAPID_PRIVATE_KEY: vapid.privateKey,
