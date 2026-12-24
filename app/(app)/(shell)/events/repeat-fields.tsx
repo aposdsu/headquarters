@@ -316,7 +316,7 @@ function EndsField({
             onChange={(date) => onChange({ ...value, kind: "on", date })}
             today={today}
             className={cn(
-              "w-34",
+              "w-auto min-w-34",
               value.kind === "on" && errorId && "border-danger-fg",
             )}
           />

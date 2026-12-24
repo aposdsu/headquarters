@@ -35,7 +35,7 @@ import {
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
-import { DatePicker } from "@/components/ui/date-picker";
+import { DatePicker, showsYear } from "@/components/ui/date-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass, fieldTap } from "@/components/ui/field";
@@ -1623,7 +1623,14 @@ function FormBody({
     timeError && wrong ? "event-time-error" : undefined;
   const wrongEndTime = typos.has("end") || errors.ends === END_BEFORE_START;
   const wrongEndDate = !!errors.ends && errors.ends !== END_BEFORE_START;
-  const line = allDay ? DAYS_LINE : TIMES_LINE;
+  const years = showsYear(start.date, today) || showsYear(end.date, today);
+  const line = allDay
+    ? years
+      ? YEARS_DAYS_LINE
+      : DAYS_LINE
+    : years
+      ? YEARS_LINE
+      : TIMES_LINE;
   const sentence =
     "dates" in built
       ? seriesSentence(built.repeat, built.dates, start.date)
@@ -2562,6 +2569,15 @@ const TIMES_LINE: Line = {
   date: "md:@min-[34rem]:w-34",
 };
 
+/** The same, with the year beside a date that isn't this year's. */
+const YEARS_LINE: Line = {
+  row: "md:@min-[38rem]:flex-row md:@min-[38rem]:items-center",
+  to: "md:@min-[38rem]:block",
+  label: "md:@min-[38rem]:hidden",
+  fields: "md:@min-[38rem]:flex-row",
+  date: "md:@min-[38rem]:w-auto md:@min-[38rem]:min-w-34",
+};
+
 /** An all-day event's, which has only the dates to fit. */
 const DAYS_LINE: Line = {
   row: "md:@min-[19.5rem]:flex-row md:@min-[19.5rem]:items-center",
@@ -2569,6 +2585,14 @@ const DAYS_LINE: Line = {
   label: "md:@min-[19.5rem]:hidden",
   fields: "md:@min-[19.5rem]:flex-row",
   date: "md:@min-[19.5rem]:w-34",
+};
+
+const YEARS_DAYS_LINE: Line = {
+  row: "md:@min-[23rem]:flex-row md:@min-[23rem]:items-center",
+  to: "md:@min-[23rem]:block",
+  label: "md:@min-[23rem]:hidden",
+  fields: "md:@min-[23rem]:flex-row",
+  date: "md:@min-[23rem]:w-auto md:@min-[23rem]:min-w-34",
 };
 
 const TIME_WIDTH = "w-28 shrink-0 @max-[14.75rem]:w-full";
