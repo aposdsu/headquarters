@@ -387,3 +387,248 @@ test("Confirm the picker says when the emoji can't be loaded, loads them on Try 
   await expect(dialog.getByRole("gridcell")).toHaveCount(0);
   await shot(page, testInfo, "messages-emoji-no-match");
 });
+
+/**
+ * Where the emoji list is scrolled to, and where the active emoji sits in it.
+ * "In view" is inside the scrolling list's own box, not just the page's.
+ */
+const listState = (dialog: Locator) =>
+  dialog.evaluate((el) => {
+    const grid = el.querySelector('[role="grid"]')!;
+    let list: Element = grid.querySelector('[role="gridcell"]') ?? grid;
+    while (
+      list.parentElement &&
+      !(
+        list.scrollHeight > list.clientHeight + 1 &&
+        /auto|scroll/.test(getComputedStyle(list).overflowY)
+      )
+    )
+      list = list.parentElement;
+    const shown = list.getBoundingClientRect();
+    const active = grid.querySelector("[data-active]");
+    const at = active?.getBoundingClientRect();
+    return {
+      scrolled: list.scrollTop,
+      row: Number(
+        active?.closest("[aria-rowindex]")?.getAttribute("aria-rowindex") ?? 0,
+      ),
+      rows: Number(grid.getAttribute("aria-rowcount") ?? 0),
+      inView: !!at && at.top >= shown.top - 1 && at.bottom <= shown.bottom + 1,
+      nearTop: !!at && at.top - shown.top < shown.height / 2,
+    };
+  });
+
+/** Waits for scrolling to stop: the same place for several frames. */
+async function scrollRest(dialog: Locator) {
+  let last = -1;
+  await expect
+    .poll(async () => {
+      const before = last;
+      await dialog.evaluate(
+        () =>
+          new Promise<void>((done) => {
+            let frames = 8;
+            const tick = () =>
+              --frames ? requestAnimationFrame(tick) : done();
+            requestAnimationFrame(tick);
+          }),
+      );
+      last = (await listState(dialog)).scrolled;
+      return last === before;
+    })
+    .toBe(true);
+  return last;
+}
+
+/** Turns the wheel where the mouse is, and waits for the list to move. */
+async function wheel(page: Page, dialog: Locator, by: number) {
+  const before = (await listState(dialog)).scrolled;
+  await page.mouse.wheel(0, by);
+  await expect
+    .poll(async () => ((await listState(dialog)).scrolled - before) * by)
+    .toBeGreaterThan(0);
+  return scrollRest(dialog);
+}
+
+const rowCell = (dialog: Locator, row: number) =>
+  dialog
+    .locator(`[role="grid"] [aria-rowindex="${row}"]`)
+    .getByRole("gridcell")
+    .first();
+
+/** Puts the mouse on an emoji and leaves it there, making it the active one. */
+async function point(dialog: Locator, row: number) {
+  await rowCell(dialog, row).hover();
+  await expect
+    .poll(async () => (await listState(dialog)).row, "the one hovered")
+    .toBe(row);
+  return (await rowCell(dialog, row).getAttribute("aria-label"))!;
+}
+
+test("Confirm an arrow key after scrolling away with the wheel moves on from the emoji under the mouse, in view", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "For a mouse and arrow keys, on a computer");
+
+  await page.goto(PAGE);
+  let dialog = await openPicker(page);
+  await search(dialog).click();
+  const high = await point(dialog, 3);
+  const start = (await listState(dialog)).scrolled;
+  for (let i = 0; i < 20; i++) {
+    const at = await wheel(page, dialog, 300);
+    if (at - start >= 800 && !(await cell(dialog, high).count())) break;
+  }
+  await expect(cell(dialog, high), "scrolled far past it").toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(() => listState(dialog), "the row after, in view")
+    .toMatchObject({ row: 4, inView: true });
+  await shot(page, testInfo, "messages-emoji-arrow-after-wheel-down");
+
+  await page.goto(PAGE);
+  dialog = await openPicker(page);
+  await search(dialog).click();
+  await point(dialog, 3);
+  const deep = 40;
+  for (let i = 0; i < 40; i++) {
+    if (await rowCell(dialog, deep).count()) break;
+    await wheel(page, dialog, 200);
+  }
+  const low = await point(dialog, deep);
+  for (let i = 0; i < 40 && (await listState(dialog)).scrolled > 0; i++)
+    await wheel(page, dialog, -300);
+  await expect(cell(dialog, low), "scrolled far past it").toHaveCount(0);
+  await page.keyboard.press("ArrowUp");
+  await expect
+    .poll(() => listState(dialog), "the row before, in view")
+    .toMatchObject({ row: deep - 1, inView: true });
+  await shot(page, testInfo, "messages-emoji-arrow-after-wheel-up");
+});
+
+test("Confirm an arrow key after Page Down chooses an emoji you can see", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "For a keyboard, on a computer");
+  await page.goto(PAGE);
+  const dialog = await openPicker(page);
+  await expect(dialog.getByRole("gridcell").first()).toBeVisible();
+  const onList = () =>
+    page.evaluate(() => {
+      const el = document.activeElement!;
+      if (el.matches('[role="dialog"], [role="gridcell"]')) return false;
+      return !!(
+        el.matches('[role="grid"]') ||
+        el.querySelector('[role="grid"]') ||
+        el.closest('[role="grid"]')
+      );
+    });
+  for (let i = 0; i < 25 && !(await onList()); i++)
+    await page.keyboard.press("Tab");
+  expect(await onList(), "Tab reaches the list").toBe(true);
+
+  for (let i = 0; i < 3; i++) {
+    const before = (await listState(dialog)).scrolled;
+    await page.keyboard.press("PageDown");
+    await expect
+      .poll(async () => (await listState(dialog)).scrolled)
+      .toBeGreaterThan(before);
+    await scrollRest(dialog);
+  }
+  await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(() => listState(dialog), "in view, near the top")
+    .toMatchObject({ inView: true, nearTop: true });
+  await scrollRest(dialog);
+  const after = await listState(dialog);
+  expect(after).toMatchObject({ inView: true, nearTop: true });
+  expect(after.row, "not at the list's far end").toBeLessThan(after.rows - 10);
+  await shot(page, testInfo, "messages-emoji-arrow-after-page-down");
+});
+
+test("Confirm an emoji added to a long message can be seen in the words above the list", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones use their own keyboard's emoji");
+  /**
+   * Whether the emoji among the words is on screen: a line cut off still counts
+   * as visible, so measure it against every box that hides what overflows.
+   */
+  const emojiSeen = (dialog: Locator, words: string) =>
+    dialog.evaluate((root, text) => {
+      const holder = [...root.querySelectorAll("*")].find(
+        (el) =>
+          el.textContent!.includes(text) &&
+          ![...el.children].some((child) => child.textContent!.includes(text)),
+      );
+      if (!holder) return "the words aren't shown";
+      let skip = holder.textContent!.indexOf(text) + text.indexOf("🎉");
+      const nodes = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+      let node = nodes.nextNode() as Text;
+      while (skip >= node.length) {
+        skip -= node.length;
+        node = nodes.nextNode() as Text;
+      }
+      const range = document.createRange();
+      range.setStart(node, skip);
+      range.setEnd(node, skip + "🎉".length);
+      const emoji = range.getBoundingClientRect();
+      if (!emoji.height) return "the emoji isn't drawn";
+      const within = (box: DOMRect) =>
+        emoji.top >= box.top - 3 &&
+        emoji.bottom <= box.bottom + 3 &&
+        emoji.left >= box.left - 3 &&
+        emoji.right <= box.right + 3;
+      for (let el: Element | null = holder; el; el = el.parentElement) {
+        const style = getComputedStyle(el);
+        const hides = /hidden|auto|scroll|clip/.test(
+          style.overflowX + style.overflowY,
+        );
+        if ((el === holder || hides) && !within(el.getBoundingClientRect()))
+          return "the emoji is cut off";
+        if (el === root) break;
+      }
+      return within(new DOMRect(0, 0, innerWidth, innerHeight))
+        ? "seen"
+        : "the emoji is off the screen";
+    }, words);
+
+  /** Writes the message, puts the cursor after `before` and adds an emoji. */
+  async function add(before: string, after: string) {
+    await page.goto(PAGE);
+    await box(page).fill(before + after);
+    await box(page).evaluate((el, at) => {
+      (el as HTMLTextAreaElement).setSelectionRange(at + 1, at + 1);
+    }, before.length);
+    // A real key press, so the box's own record of the cursor is up to date.
+    await box(page).press("ArrowLeft");
+    const dialog = await openPicker(page);
+    await click(await find(dialog, "party", "Party popper"));
+    const words = `${before}🎉${after}`;
+    await expect(
+      page.getByRole("textbox", {
+        name: `Message ${CHAT}`,
+        exact: true,
+        includeHidden: true,
+      }),
+    ).toHaveValue(words);
+    await expect.poll(() => emojiSeen(dialog, words)).toBe("seen");
+  }
+
+  const long =
+    "Reminder for Saturday: bring sunscreen, water and closed shoes.\n" +
+    "We meet at the pier at five and carpool from the library lot. ";
+  // ArrowLeft needs a character after the cursor to step back over.
+  await add(long, " ");
+  await shot(page, testInfo, "messages-emoji-long-message");
+
+  const lines = Array.from(
+    { length: 20 },
+    (_, i) => `Line ${i + 1}: bring sunscreen, water and closed shoes.`,
+  );
+  await add(
+    `${lines.slice(0, 10).join("\n")}\nThe middle `,
+    `of it.\n${lines.slice(10).join("\n")}`,
+  );
+  await shot(page, testInfo, "messages-emoji-longer-message");
+});
