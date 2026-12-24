@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import {
@@ -21,12 +22,19 @@ import {
 } from "../lib/announcements.ts";
 import { reachedLine, type OfferedType } from "../lib/included-types.ts";
 import type { Actor } from "./actions/define.ts";
-import { reachedMembers, reachesMember, typesInOrder } from "./audience.ts";
+import {
+  audienceReader,
+  reachedMembers,
+  reachesMember,
+  typesInOrder,
+} from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   announcementDismissals,
+  announcementReached,
   announcements,
   groups,
   storedFiles,
@@ -48,16 +56,117 @@ const imagePath = (id: string) => `/announcements/image/${id}`;
 // read. The audience is checked when it's read, never stored as a list of
 // people, so a member who joins an account type sees what was posted to it.
 
+/** Today's term and day, which decide who holds a position, as for reading one. */
+async function audienceDay(
+  db: Database,
+): Promise<[termId: string | null, on: { day: string }]> {
+  const { timeZone } = await getChapterSettings(db);
+  const term = await termIncludingToday(db);
+  return [term?.id ?? null, { day: chapterToday(timeZone) }];
+}
+
 /** The members an audience reaches today, each once: who is notified when it posts. */
 export async function audienceMembers(
   db: Database,
   audience: AnnouncementAudience,
 ): Promise<string[]> {
-  return reachedMembers(
+  return reachedMembers(db, audience, ...(await audienceDay(db)));
+}
+
+/** A banner's tone while its window hasn't ended, else null. */
+export const liveTone = (row: Pick<Row, "bannerTone" | "bannerUntil">) =>
+  row.bannerUntil && row.bannerUntil > now()
+    ? (row.bannerTone as BannerTone)
+    : null;
+
+/**
+ * Who a posted announcement would reach with this audience, and which of them
+ * it would reach for the first time. Someone it was for before, told or not,
+ * isn't new: when it posted, after any edit since, or by joining one of its
+ * account types later. Nor is whoever posted it.
+ */
+export async function newlyReached(
+  db: Database,
+  row: Pick<Row, "id" | "postedBy" | "audience">,
+  audience: AnnouncementAudience,
+): Promise<{ before: string[]; reached: string[]; added: string[] }> {
+  const read = await audienceReader(db, ...(await audienceDay(db)));
+  const before = read(row.audience);
+  const recorded = await db
+    .select({ memberId: announcementReached.memberId })
+    .from(announcementReached)
+    .where(eq(announcementReached.announcementId, row.id));
+  const known = new Set([
+    row.postedBy,
+    ...before,
+    ...recorded.map((r) => r.memberId),
+  ]);
+  const reached = read(audience);
+  return { before, reached, added: reached.filter((id) => !known.has(id)) };
+}
+
+/** What the officer is shown before an announcement goes to anyone. */
+export type AnnouncementReach = {
+  /** Everyone it's for. */
+  members: number;
+  /** It's for the whole chapter. */
+  everyone: boolean;
+  /** Who is notified: all but the poster, or only the people an edit adds. */
+  notified: number;
+  audienceLine: string;
+  /** The one that goes out as saved, as it is now. */
+  saved: { view: AnnouncementView; version: string } | null;
+};
+
+/** What an announcement holds, in short, to tell whether it changed since. */
+export const announcementVersion = (row: Row) =>
+  createHash("sha256").update(JSON.stringify(row)).digest("hex");
+
+/**
+ * Who an announcement goes to if it's posted, scheduled or saved now. With
+ * `id` it's one already there; `written` is who the form has it for, and
+ * without that it goes out as saved. Null when it's gone or hidden from them.
+ */
+export async function announcementReach(
+  db: Database,
+  access: Access,
+  id: string | null,
+  written: AnnouncementAudience | null,
+): Promise<AnnouncementReach | null> {
+  const [row] = id
+    ? await db.select().from(announcements).where(eq(announcements.id, id))
+    : [];
+  if (id && (!row || !mayManage(access, row))) return null;
+  const audience = written ?? row?.audience;
+  if (!audience) return null;
+  let members: string[];
+  let told: string[];
+  if (row?.postedAt) {
+    const { reached, added } = await newlyReached(db, row, audience);
+    members = reached;
+    told = added.filter((m) => m !== access.memberId);
+  } else {
+    members = await audienceMembers(db, audience);
+    const poster = row?.postedBy ?? access.memberId;
+    told = members.filter((m) => m !== poster);
+  }
+  const names = await audienceNames(
     db,
-    audience,
-    (await termIncludingToday(db))?.id ?? null,
+    audience.kind === "custom" ? audience.memberIds : [],
   );
+  return {
+    members: members.length,
+    everyone: audience.kind === "everyone",
+    notified: told.length,
+    audienceLine: audienceLine(audience, names),
+    saved:
+      row && !written
+        ? {
+            view: (await toViews(db, [row]))[0]!,
+            version: announcementVersion(row),
+          }
+        : null,
+  };
 }
 
 /** What each group, position and member is called, and the account types in their order. */
@@ -324,6 +433,10 @@ export type AnnouncementDraft = {
   /** ISO, for a scheduled one. */
   postAt: string | null;
   posted: boolean;
+  /** ISO, once it has posted. */
+  postedAt: string | null;
+  /** Who posted it, who may not be the one editing. */
+  poster: AnnouncementView["poster"];
   image: {
     fileId: string;
     name: string;
@@ -357,6 +470,8 @@ export async function announcementForEditing(
     priority: row.priority as Priority,
     postAt: row.postAt?.toISOString() ?? null,
     posted: row.postedAt !== null,
+    postedAt: view!.postedAt,
+    poster: view!.poster,
     image:
       row.imageFileId && view!.image
         ? {

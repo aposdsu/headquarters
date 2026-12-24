@@ -14,6 +14,7 @@ import {
   openAs,
   openForm,
   postButton,
+  confirmPost,
   rowOf,
   said,
   tag,
@@ -149,6 +150,7 @@ test("Confirm the form's Show a banner and Show a pop-up when members open HQ ro
   await click(sectionRow(page, "popup"));
   await limitTo(page, type);
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
   const saved = await stored((await idOfText(text))!);
   expect(saved).toMatchObject({
@@ -220,6 +222,7 @@ test("Confirm Show a banner has Banner text starting as the announcement's first
   await bannerText(page).fill(line);
   await setUntil(page, "banner", 2);
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
   const saved = await stored((await idOfText(text))!);
   expect(saved).toMatchObject({ banner_text: line, banner_tone: "warning" });
@@ -264,6 +267,7 @@ test("Confirm Show a pop-up when members open HQ has a required Title, Text star
 
   await setUntil(page, "popup", 2);
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
   const saved = await stored((await idOfText(text))!);
   expect(saved).toMatchObject({ popup_title: "Rush week", popup_text: text });
@@ -412,6 +416,7 @@ test("Confirm a poster posts a banner and a pop-up from the form, readers in the
   await popupText(page).fill("The pop-up's own text.");
   await setUntil(page, "popup", 2);
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
 
   const reader = await visit(browser, readers[0]!.email, "/announcements");

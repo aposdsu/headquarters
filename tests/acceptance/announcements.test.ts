@@ -672,6 +672,7 @@ describe("editing and deleting", () => {
     expect(r.ok).toBe(true);
     expect(await w.seen(reader.id)).toEqual(["Meeting at 7"]);
     expect(await w.noticesFor(reader.id)).toHaveLength(1);
+    expect(r.data.notified).toBe(0);
   });
 
   it("Confirm deleting an announcement removes it for everyone and notifies nobody", async () => {
@@ -692,6 +693,217 @@ describe("editing and deleting", () => {
       id: made.data.id,
     });
     expect(again).toEqual({ ok: false, error: "not-found" });
+  });
+});
+
+describe("adding people to a posted announcement", () => {
+  type World = Awaited<ReturnType<typeof world>>;
+  const toTypes = (...types: { id: string }[]) => ({
+    kind: "account-types",
+    accountTypeIds: types.map((t) => t.id),
+  });
+  const BANNER = {
+    bannerText: "Rush week starts Monday",
+    bannerTone: "urgent",
+    bannerUntil: "2027-02-12T09:00",
+  };
+  const edit = async (
+    w: World,
+    id: string,
+    over: Record<string, unknown>,
+    who = w.actor,
+  ) => {
+    const r = await w.actions.updateAnnouncement(w.db, who, {
+      id,
+      text: "Chapter meeting moved to Thursday.",
+      ...over,
+    });
+    expect(r.ok).toBe(true);
+    return r.data.notified as number;
+  };
+  /** How many announcement notices each of these members has. */
+  const counts = async (w: World, ...members: { id: string }[]) => {
+    const all: number[] = [];
+    for (const m of members) all.push((await w.noticesFor(m.id)).length);
+    return all;
+  };
+  /** Accepts the invitation: neither push nor email goes to someone who hasn't. */
+  const joins = async (w: World, memberId: string) => {
+    const accountId = `user-${memberId}`;
+    await w.insert(w.s.accounts, {
+      id: accountId,
+      name: "Test Person",
+      email: `${accountId}@example.test`,
+    });
+    await w.rows(
+      "update members set account_id = $2 where id = $1",
+      memberId,
+      accountId,
+    );
+  };
+  const phone = (w: World, memberId: string) =>
+    w.insert(w.s.pushSubscriptions, {
+      memberId,
+      endpoint: `https://push.example.test/${memberId}`,
+      p256dh: "key",
+      auth: "auth",
+    });
+  const chooses = (
+    w: World,
+    memberId: string,
+    channel: "push" | "email",
+    enabled: boolean,
+  ) =>
+    w.db
+      .insert(w.s.notificationChoices)
+      .values({ memberId, kind: "announcement", channel, enabled });
+  /** The kinds of push and email waiting to go out for a member. */
+  const queuedFor = async (w: World, memberId: string) =>
+    (
+      await w.rows(
+        "select o.kind from outbox o join notifications n on n.id::text = o.payload->>'notificationId' where n.member_id = $1 order by o.kind",
+        memberId,
+      )
+    ).map((r) => r.kind as string);
+
+  it("Confirm the people an edit adds are told as posting would tell them, and nobody else is, and changing only the words tells nobody", async () => {
+    const w = await world();
+    const actives = await w.accountType("Actives");
+    const alumni = await w.accountType("Alumni");
+    const first = await w.member(actives.id);
+    const added = await w.member(alumni.id);
+    const quiet = await w.member(alumni.id);
+    await joins(w, added.id);
+    await joins(w, quiet.id);
+    await phone(w, added.id);
+    await chooses(w, added.id, "push", true);
+    await chooses(w, added.id, "email", true);
+    await phone(w, quiet.id);
+    const made = await w.post({ audience: toTypes(actives) });
+    const id = made.data.id as string;
+    const joinedLater = await w.member(actives.id);
+
+    expect(
+      await edit(w, id, { text: "New words", audience: toTypes(actives) }),
+    ).toBe(0);
+    expect(await counts(w, first, joinedLater, added)).toEqual([1, 0, 0]);
+
+    expect(await edit(w, id, { audience: toTypes(actives, alumni) })).toBe(2);
+    expect(await counts(w, first, joinedLater, added, quiet)).toEqual([
+      1, 0, 1, 1,
+    ]);
+    const [mine] = await w.noticesFor(added.id);
+    const [theirs] = await w.noticesFor(first.id);
+    expect(mine!.key).toBe(`announcement:${id}:${added.id}`);
+    expect(mine!.parts).toEqual(theirs!.parts);
+    expect(await queuedFor(w, added.id)).toEqual([
+      "notification-email",
+      "push",
+    ]);
+    expect(await queuedFor(w, quiet.id)).toEqual([]);
+  });
+
+  it("Confirm the poster, the officer saving, and anyone taken off and added back are never told, even once their notice is gone", async () => {
+    const w = await world();
+    const actives = await w.accountType("Actives");
+    const alumni = await w.accountType("Alumni");
+    const first = await w.member(actives.id);
+    const told = await w.member(alumni.id);
+    const officer = await w.grantedOnly("post-announcements");
+    for (const m of [w.poster, officer]) {
+      await w.insert(w.s.memberAccountTypes, {
+        memberId: m.id,
+        termId: w.term.id,
+        accountTypeId: alumni.id,
+      });
+    }
+    const made = await w.post({ audience: toTypes(actives, alumni) });
+    const id = made.data.id as string;
+    await w.rows("delete from notifications");
+
+    const who = { memberId: officer.id };
+    expect(await edit(w, id, { audience: toTypes(actives) }, who)).toBe(0);
+    expect(await edit(w, id, { audience: toTypes(actives, alumni) }, who)).toBe(
+      0,
+    );
+    expect(await counts(w, first, told, w.poster, officer)).toEqual([
+      0, 0, 0, 0,
+    ]);
+  });
+
+  it("Confirm a poster and a saving officer added by an edit are left out of those told", async () => {
+    const w = await world();
+    const actives = await w.accountType("Actives");
+    const alumni = await w.accountType("Alumni");
+    await w.member(actives.id);
+    const added = await w.member(alumni.id);
+    const officer = await w.grantedOnly("post-announcements");
+    for (const m of [w.poster, officer]) {
+      await w.insert(w.s.memberAccountTypes, {
+        memberId: m.id,
+        termId: w.term.id,
+        accountTypeId: alumni.id,
+      });
+    }
+    const made = await w.post({ audience: toTypes(actives) });
+    const notified = await edit(
+      w,
+      made.data.id,
+      { audience: toTypes(actives, alumni) },
+      { memberId: officer.id },
+    );
+    expect(notified).toBe(1);
+    expect(await counts(w, added, w.poster, officer)).toEqual([1, 0, 0]);
+  });
+
+  it("Confirm an Urgent banner pushes to the people added whatever they chose, but not once it has ended", async () => {
+    const w = await world();
+    const actives = await w.accountType("Actives");
+    const alumni = await w.accountType("Alumni");
+    const parents = await w.accountType("Parents");
+    await w.member(actives.id);
+    const during = await w.member(alumni.id);
+    const after = await w.member(parents.id);
+    for (const m of [during, after]) {
+      await joins(w, m.id);
+      await phone(w, m.id);
+      await chooses(w, m.id, "push", false);
+    }
+    const made = await w.post({ audience: toTypes(actives), ...BANNER });
+    const id = made.data.id as string;
+
+    await edit(w, id, { audience: toTypes(actives, alumni), ...BANNER });
+    expect(await queuedFor(w, during.id)).toEqual(["push"]);
+
+    w.clock.pinClock(new Date("2027-02-13T20:00:00Z"));
+    expect(
+      await edit(w, id, { audience: toTypes(actives, alumni, parents) }),
+    ).toBe(1);
+    expect(await counts(w, after)).toEqual([1]);
+    expect(await queuedFor(w, after.id)).toEqual([]);
+  });
+
+  it("Confirm editing one still scheduled tells nobody until it posts, then everyone once, however often its job runs", async () => {
+    const w = await world();
+    const actives = await w.accountType("Actives");
+    const alumni = await w.accountType("Alumni");
+    const first = await w.member(actives.id);
+    const added = await w.member(alumni.id);
+    const made = await w.post({
+      audience: toTypes(actives),
+      postAt: "2027-02-12T09:00",
+    });
+    expect(
+      await edit(w, made.data.id, {
+        audience: toTypes(actives, alumni),
+        postAt: "2027-02-12T09:00",
+      }),
+    ).toBe(0);
+    expect(await counts(w, first, added)).toEqual([0, 0]);
+
+    await w.runJobsAt(w.at("2027-02-12T09:00"));
+    await w.runJobsAt(w.at("2027-02-12T09:15"));
+    expect(await counts(w, first, added)).toEqual([1, 1]);
   });
 });
 

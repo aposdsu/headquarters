@@ -127,6 +127,7 @@ const COLUMNS: Record<string, string> = {
   "member_busy_sync.member_id": CLEARED,
   "member_busy_times.member_id": CLEARED,
   "announcement_dismissals.member_id": CLEARED,
+  "announcement_reached.member_id": CLEARED,
   "shared_file_stars.member_id": CLEARED,
   "link_reads.member_id": CLEARED,
   // Settings that chose people by name.
@@ -624,6 +625,10 @@ async function fillEverything() {
     },
   });
   await add(s.announcementDismissals, {
+    announcementId: announcement.id,
+    memberId,
+  });
+  await add(s.announcementReached, {
     announcementId: announcement.id,
     memberId,
   });

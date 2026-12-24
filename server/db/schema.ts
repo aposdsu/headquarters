@@ -3307,6 +3307,24 @@ export const announcementDismissals = pgTable(
 );
 
 /**
+ * Everyone a posted announcement has ever been for, so adding people to it
+ * tells only the ones it hasn't reached. Someone taken off it stays here, and
+ * so does someone whose notification is gone.
+ */
+export const announcementReached = pgTable(
+  "announcement_reached",
+  {
+    announcementId: uuid("announcement_id")
+      .notNull()
+      .references(() => announcements.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.announcementId, t.memberId] })],
+);
+
+/**
  * An email an officer sent to a chosen group of members. Each copy's
  * sending is recorded in email_sends under the job "group-email:<id>".
  */
