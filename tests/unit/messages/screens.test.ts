@@ -1,4 +1,4 @@
-import { act, createElement } from "react";
+import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MessagesScreens } from "@/app/(app)/(shell)/messages/messages";
@@ -57,8 +57,7 @@ const show = (load: () => Promise<MessagesService>, chatId: string | null) =>
         timeZone: "America/New_York",
         parts: [],
         nav: { view: { chatId, about: false } } as unknown as Nav,
-        children: null,
-      }),
+      } as unknown as ComponentProps<typeof MessagesScreens>),
     ),
   );
 
