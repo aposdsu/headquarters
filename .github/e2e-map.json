@@ -152,6 +152,7 @@
     "messages-changes",
     "messages-live",
     "messages-live-changes",
+    "messages-live-permissions",
     "messages-measure",
     "messages-page"
   ],

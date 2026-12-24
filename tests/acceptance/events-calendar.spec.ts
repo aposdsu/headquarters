@@ -152,6 +152,39 @@ needsDatabase();
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 60_000 });
 
+/** The Messages bar fixed to the bottom of a computer's screen, while it's on. */
+const messagesBar = (page: Page) =>
+  page.getByRole("button", { name: /^Messages(, \d+ unread)?$/ });
+
+/** What the calendar may reach down to: the bar's top, or the screen's bottom. */
+async function bottomEdge(page: Page) {
+  const bar = messagesBar(page);
+  return (await bar.count())
+    ? { bar: true, y: (await bar.boundingBox())!.y }
+    : { bar: false, y: page.viewportSize()!.height };
+}
+
+/**
+ * `target` ends at most 40px above the Messages bar, or less than `clear` above
+ * the screen's bottom without it, and never below either.
+ */
+async function expectReachesBottom(
+  page: Page,
+  target: Locator,
+  clear: number,
+  message: string,
+) {
+  await ready(page);
+  await expect(async () => {
+    const edge = await bottomEdge(page);
+    const box = (await target.boundingBox())!;
+    const gap = edge.y - (box.y + box.height);
+    expect(gap, message).toBeGreaterThanOrEqual(0);
+    if (edge.bar) expect(gap, message).toBeLessThanOrEqual(40);
+    else expect(gap, message).toBeLessThan(clear);
+  }).toPass();
+}
+
 // Tests share one database, and a page lists every event in its month, so a
 // month shared by every test (and every repeat) grows slow and its day cells
 // overflow into "N more". Each test gets a month of its own.
@@ -572,16 +605,12 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
       ).toBeVisible();
     for (const e of made)
       await expect(column.getByText(e.title)).toHaveCount(1);
-    const height = page.viewportSize()!.height;
-    await expect
-      .poll(
-        async () => {
-          const box = (await column.boundingBox())!;
-          return box.y + box.height;
-        },
-        { message: "the column reaches the bottom of the screen" },
-      )
-      .toBeGreaterThan(height - 48);
+    await expectReachesBottom(
+      page,
+      column,
+      48,
+      "the column reaches the bottom of the screen",
+    );
     await shot(page, testInfo, "summary-column");
     await clickUntil(
       column.getByRole("link", { name: "Show on calendar" }).first(),
@@ -723,12 +752,12 @@ test("Confirm Month fills the height left under the header on a large screen", a
     await open(page, "month");
     const grid = page.getByRole("grid");
     await expect(grid).toBeVisible();
-    await expect
-      .poll(async () => {
-        const box = (await grid.boundingBox())!;
-        return box.y + box.height;
-      })
-      .toBeGreaterThan(page.viewportSize()!.height - 40);
+    await expectReachesBottom(
+      page,
+      grid,
+      40,
+      "the month reaches the bottom of the screen",
+    );
     await expect
       .poll(
         () =>
@@ -4978,7 +5007,6 @@ for (const { device, width, height } of [
           const at = await box!.evaluate((el) => ({
             scrolled: el.scrollTop,
             bottom: el.getBoundingClientRect().bottom,
-            screen: window.innerHeight,
           }));
           const seven = (await label("7 AM").boundingBox())!;
           const hour = (await label("8 AM").boundingBox())!.y - seven.y;
@@ -4989,7 +5017,7 @@ for (const { device, width, height } of [
           expect(
             at.bottom,
             `${size}: the box ends on screen`,
-          ).toBeLessThanOrEqual(at.screen + 1);
+          ).toBeLessThanOrEqual((await bottomEdge(page)).y + 1);
           expect(
             await page.evaluate(() => window.scrollY),
             `${size}: the page itself isn't scrolled`,
