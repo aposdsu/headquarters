@@ -228,7 +228,11 @@ test("Confirm two photos, a PDF and a Word file are sent, seen by the other memb
   expect(new URL((await opened).url()).searchParams.get("download")).toBeNull();
   await b.page.bringToFront();
 
-  const download = b.page.waitForEvent("download");
+  // A browser with no viewer of its own saves the PDF above, so only the Word
+  // file's download counts.
+  const download = b.page.waitForEvent("download", (one) =>
+    one.suggestedFilename().endsWith(".docx"),
+  );
   await click(tile("plan.docx"));
   expect((await download).suggestedFilename()).toBe("plan.docx");
   await expect(
@@ -601,7 +605,7 @@ test("Confirm a photo opened from the small window covers the page", async ({
   await add(a.page, "Photos", [await picture(a.page, "image/jpeg", "a.jpg")]);
   await sendAttached(a.page);
 
-  await b.page.goto("/home");
+  await b.page.goto("/");
   await click(
     b.page.getByRole("button", { name: /^Messages(, \d+ unread)?$/ }),
   );

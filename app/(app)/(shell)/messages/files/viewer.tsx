@@ -60,13 +60,7 @@ function wayFrom(fileId: string): CSSProperties {
   ) as CSSProperties;
 }
 
-export function Viewer({
-  chatId,
-  photos,
-  first,
-  isAway,
-  onShowInChat,
-}: {
+type Opened = {
   chatId: string;
   /** As they were when it was opened. */
   photos: readonly FileItem[];
@@ -76,10 +70,29 @@ export function Viewer({
   isAway?: (photo: FileItem) => boolean;
   /** Offers to go to a photo's message, for photos opened somewhere else. */
   onShowInChat?: (messageId: string) => void;
-}) {
+};
+
+export function Viewer(opened: Opened) {
+  const { noteOpener, onCloseAutoFocus } = useReturnFocus();
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black duration-[280ms] data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
+      <DialogPrimitive.Content
+        aria-describedby={undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="group/viewer fixed inset-0 z-50 overflow-hidden text-white outline-none data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:fade-out-0 motion-reduce:animate-none"
+      >
+        {noteOpener}
+        <Photos {...opened} />
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  );
+}
+
+/** On its own, because a dialog's contents are there only after the dialog is. */
+function Photos({ chatId, photos, first, isAway, onShowInChat }: Opened) {
   const { model, nav, nameOf, timeZone } = useMessages();
   const today = useNow();
-  const { noteOpener, onCloseAutoFocus } = useReturnFocus();
   const [k, setK] = useState(first);
   const [big, setBig] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -100,8 +113,8 @@ export function Viewer({
 
   // Opened on the one that was tapped.
   useLayoutEffect(() => {
-    const el = track.current!;
-    el.scrollLeft = first * el.clientWidth;
+    const el = track.current;
+    if (el) el.scrollLeft = first * el.clientWidth;
   }, [first]);
 
   function show(next: number) {
@@ -131,127 +144,124 @@ export function Viewer({
     return () => sizes.disconnect();
   }, [k]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (big) return;
+      if (e.key === "ArrowLeft") go(-1);
+      if (e.key === "ArrowRight") go(1);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
   const swipe = useSwipeDown(!big, () => nav.closeSheet());
 
   return (
-    <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black duration-[280ms] data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
-      <DialogPrimitive.Content
-        aria-describedby={undefined}
-        onCloseAutoFocus={onCloseAutoFocus}
-        onKeyDown={(e) => {
-          if (big) return;
-          if (e.key === "ArrowLeft") go(-1);
-          if (e.key === "ArrowRight") go(1);
-        }}
-        className="group/viewer fixed inset-0 z-50 overflow-hidden text-white outline-none data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:fade-out-0 motion-reduce:animate-none"
-      >
-        {noteOpener}
-        {isGone ? (
-          <p
-            role="status"
-            className={cn(
-              "flex size-full flex-col items-center justify-center gap-2 px-6 text-center",
-              TYPE.body,
-            )}
-          >
-            <ImageOff aria-hidden className="size-6" />
-            {NO_LONGER}
+    <>
+      {isGone ? (
+        <p
+          role="status"
+          className={cn(
+            "flex size-full flex-col items-center justify-center gap-2 px-6 text-center",
+            TYPE.body,
+          )}
+        >
+          <ImageOff aria-hidden className="size-6" />
+          {NO_LONGER}
+        </p>
+      ) : (
+        <div
+          ref={track}
+          style={way}
+          {...swipe}
+          // A finger stops it on its way.
+          onPointerDown={() => (goal.current = null)}
+          onScroll={({ currentTarget: el }) => {
+            const at = Math.round(el.scrollLeft / el.clientWidth);
+            if (goal.current === at) goal.current = null;
+            if (goal.current === null && at !== k && photos[at]) show(at);
+          }}
+          className={cn(
+            "flex size-full snap-x snap-mandatory [scrollbar-width:none] ease-[cubic-bezier(0.32,0.72,0,1)] group-data-[state=closed]/viewer:animate-out group-data-[state=closed]/viewer:duration-200 group-data-[state=open]/viewer:animate-in group-data-[state=open]/viewer:duration-[280ms] motion-reduce:animate-none",
+            big
+              ? "overflow-hidden"
+              : "touch-pan-x overflow-x-auto overflow-y-hidden",
+          )}
+        >
+          {photos.map((one, i) => (
+            <div key={one.file.id} className="size-full shrink-0 snap-center">
+              <Full
+                chatId={chatId}
+                file={one.file}
+                // The next ones are there before they're gone to.
+                near={Math.abs(i - k) <= 1}
+                inert={i !== k}
+                big={big && i === k}
+                onBig={setBig}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="absolute inset-x-0 top-0 flex items-center gap-1.5 bg-linear-to-b from-black/65 to-transparent px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2">
+        <DialogPrimitive.Close asChild>
+          <Control label="Close">
+            <X aria-hidden className="size-5.5" />
+          </Control>
+        </DialogPrimitive.Close>
+        <div className="min-w-0 flex-1">
+          <DialogPrimitive.Title className="truncate text-base leading-5 font-semibold">
+            {nameOf(photo.from, chatId)}
+          </DialogPrimitive.Title>
+          <p aria-live="polite" className={cn("opacity-85", TYPE.small)}>
+            {photos.length > 1 && `${k + 1} of ${photos.length} · `}
+            {onShowInChat && `${dayName(photo.at, today, timeZone)} `}
+            {clockTime(photo.at, timeZone)}
           </p>
-        ) : (
-          <div
-            ref={track}
-            style={way}
-            {...swipe}
-            // A finger stops it on its way.
-            onPointerDown={() => (goal.current = null)}
-            onScroll={({ currentTarget: el }) => {
-              const at = Math.round(el.scrollLeft / el.clientWidth);
-              if (goal.current === at) goal.current = null;
-              if (goal.current === null && at !== k && photos[at]) show(at);
-            }}
-            className={cn(
-              "flex size-full snap-x snap-mandatory [scrollbar-width:none] ease-[cubic-bezier(0.32,0.72,0,1)] group-data-[state=closed]/viewer:animate-out group-data-[state=closed]/viewer:duration-200 group-data-[state=open]/viewer:animate-in group-data-[state=open]/viewer:duration-[280ms] motion-reduce:animate-none",
-              big
-                ? "overflow-hidden"
-                : "touch-pan-x overflow-x-auto overflow-y-hidden",
-            )}
-          >
-            {photos.map((one, i) => (
-              <div key={one.file.id} className="size-full shrink-0 snap-center">
-                <Full
-                  chatId={chatId}
-                  file={one.file}
-                  // The next ones are there before they're gone to.
-                  near={Math.abs(i - k) <= 1}
-                  inert={i !== k}
-                  big={big && i === k}
-                  onBig={setBig}
-                />
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="absolute inset-x-0 top-0 flex items-center gap-1.5 bg-linear-to-b from-black/65 to-transparent px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2">
-          <DialogPrimitive.Close asChild>
-            <Control label="Close">
-              <X aria-hidden className="size-5.5" />
-            </Control>
-          </DialogPrimitive.Close>
-          <div className="min-w-0 flex-1">
-            <DialogPrimitive.Title className="truncate text-base leading-5 font-semibold">
-              {nameOf(photo.from, chatId)}
-            </DialogPrimitive.Title>
-            <p aria-live="polite" className={cn("opacity-85", TYPE.small)}>
-              {photos.length > 1 && `${k + 1} of ${photos.length} · `}
-              {onShowInChat && `${dayName(photo.at, today, timeZone)} `}
-              {clockTime(photo.at, timeZone)}
-            </p>
-            {onShowInChat && !isGone && (
-              <button
-                type="button"
-                onClick={() => onShowInChat(photo.messageId)}
-                className={cn(
-                  "min-h-11 underline underline-offset-3 focus-visible:outline-white",
-                  TYPE.small,
-                )}
-              >
-                Show in chat
-              </button>
-            )}
-          </div>
-          {!isGone && (
-            <>
-              <Control
-                label={big ? SMALLER : BIGGER}
-                onClick={() => setBig(!big)}
-              >
-                {big ? (
-                  <ZoomOut aria-hidden className="size-5.5" />
-                ) : (
-                  <ZoomIn aria-hidden className="size-5.5" />
-                )}
-              </Control>
-              <Control
-                label="Download"
-                aria-busy={saving}
-                onClick={() => {
-                  if (saving) return;
-                  setSaving(true);
-                  void saveToDevice(model, chatId, photo.file.id).finally(() =>
-                    setSaving(false),
-                  );
-                }}
-              >
-                <Download aria-hidden className="size-5.5" />
-              </Control>
-            </>
+          {onShowInChat && !isGone && (
+            <button
+              type="button"
+              onClick={() => onShowInChat(photo.messageId)}
+              className={cn(
+                "min-h-11 underline underline-offset-3 focus-visible:outline-white",
+                TYPE.small,
+              )}
+            >
+              Show in chat
+            </button>
           )}
         </div>
-        {!isGone && photos[k - 1] && <Step by={-1} onGo={go} />}
-        {!isGone && photos[k + 1] && <Step by={1} onGo={go} />}
-      </DialogPrimitive.Content>
-    </DialogPrimitive.Portal>
+        {!isGone && (
+          <>
+            <Control
+              label={big ? SMALLER : BIGGER}
+              onClick={() => setBig(!big)}
+            >
+              {big ? (
+                <ZoomOut aria-hidden className="size-5.5" />
+              ) : (
+                <ZoomIn aria-hidden className="size-5.5" />
+              )}
+            </Control>
+            <Control
+              label="Download"
+              aria-busy={saving}
+              onClick={() => {
+                if (saving) return;
+                setSaving(true);
+                void saveToDevice(model, chatId, photo.file.id).finally(() =>
+                  setSaving(false),
+                );
+              }}
+            >
+              <Download aria-hidden className="size-5.5" />
+            </Control>
+          </>
+        )}
+      </div>
+      {!isGone && photos[k - 1] && <Step by={-1} onGo={go} />}
+      {!isGone && photos[k + 1] && <Step by={1} onGo={go} />}
+    </>
   );
 }
 
