@@ -14,19 +14,21 @@ Going back takes **seconds** once you confirm: Vercel says the switch usually fi
 Going back does **not** undo database changes: the older code runs on the newer database.
 
 1. In **Deployments**, open the current production version, then **Build Logs**, and search for `Applied`. Do the same for any failed build of `main` since the version before: its database changes stay.
-2. `No migrations to apply.` means it's safe: go to step 3.
+2. Only if every one of those logs says `No migrations to apply.` is it safe: go to step 3.
 3. Otherwise, each `Applied <name>.` is a file `drizzle/<name>.sql` on GitHub. Read it:
 
 | The file does this | Go back? |
 |---|---|
-| `CREATE TABLE`, a new index that isn't `UNIQUE` | Safe |
+| `CREATE TABLE`, if every `REFERENCES` in it says `ON DELETE cascade` or `ON DELETE set null` | Safe |
+| A new index that isn't `UNIQUE` | Safe |
 | `ADD COLUMN` that may be empty, or has a `DEFAULT` | Safe |
+| A new column or table that hides, blocks or turns something off | **No**: the old code doesn't know about it, and would show or allow it again |
 | `DROP TABLE`, `DROP COLUMN`, `RENAME`, a changed column type | **No**: the old code asks for what's gone |
 | A new `NOT NULL` column with no `DEFAULT`, or `SET NOT NULL` | **No**: the old code's saves fail |
 | A new `UNIQUE`, `CHECK`, `REFERENCES` or trigger on an existing table | **No**, unless the old code could never break it |
 | `UPDATE` or `DELETE` of existing rows | **No**, unless the old code doesn't read them |
 
-A table that isn't listed, or several files you can't judge: treat it as **No**. Even when it's safe, the old code may not understand rows or queued work the new version wrote.
+Every statement in every file has to be Safe. One that matches two rows goes by the **No**, and so does one that's in no row or that you can't judge. Even when it's safe, the old code may not understand rows or queued work the new version wrote.
 
 **If it's No,** don't go back. Turn the feature off (step 1.1) if you can, and fix forward (step 5). If data was deleted or overwritten, reverting code won't bring it back: see "Restoring a backup" in the [README](../../README.md#restoring-a-backup).
 
@@ -38,7 +40,9 @@ A table that isn't listed, or several files you can't judge: treat it as **No**.
 4. Check that `app.aposdsu.org` is among the domains listed, then click **Confirm Rollback**.
 5. Reload HQ and repeat what was broken.
 
-The old version also gets back the Vercel settings (environment variables) it was built with. The messages service at Cloudflare doesn't move: if Messages is what broke, on GitHub open **Actions** › **messages** › **Run workflow**, choose `go-back`, and run it on `main`.
+The old version also gets back the Vercel settings (environment variables) it was built with. The messages service at Cloudflare doesn't move.
+
+**If Messages broke after a run of the messages workflow** (on GitHub, **Actions** › **messages** shows when), whatever step 2 says: **Run workflow**, choose `go-back`, and run it on `main`.
 
 ## 4. Until you undo it, nothing new goes live
 
