@@ -1,3 +1,4 @@
+import type { InvitationsDue } from "../invitations.ts";
 import type { AccountStatus } from "./status.ts";
 
 // The admins' warning when Google ended HQ's access to one of its accounts, its
@@ -103,90 +104,100 @@ function refusal(
   };
 }
 
-/** The warning for the accounts that need reconnecting, or null when none does. */
-export function googleWarning(status: {
-  sending: Status;
-  calendar: Status;
-  files: Status;
-}): GoogleWarning | null {
+const howMany = (n: number) =>
+  n === 1 ? "1 invitation is" : `${n} invitations are`;
+
+/** What email waits for the sending account, and what's due on a coming day. */
+function heldEmail(n: number, due: InvitationsDue | null): string {
+  if (!due) return n ? `${emails(n)} waiting.` : "";
+  const invitations = `${howMany(due.count)} due to go out on ${due.day}`;
+  return n
+    ? `${emails(n)} waiting, and ${invitations}.`
+    : `${invitations}, and won't until this is fixed.`;
+}
+
+const why = (account: string, { state }: Status) =>
+  state === "broken"
+    ? `Google ended its access to the ${account} account.`
+    : state === "unreadable"
+      ? `Its saved sign-in to the ${account} account doesn't work anymore.`
+      : `The ${account} account is connected as the wrong Google account.`;
+
+const sentences = (...all: (string | undefined)[]) =>
+  all.filter(Boolean).join(" ");
+
+/**
+ * The warning for the accounts that need reconnecting, or null when none does.
+ * `due` is the invitations held for a coming day, which aren't late yet.
+ */
+export function googleWarning(
+  status: { sending: Status; calendar: Status; files: Status },
+  due: InvitationsDue | null = null,
+): GoogleWarning | null {
   const { sending, calendar, files } = status;
   const bad = [sending, calendar, files].filter(cannotWork);
+  const alsoDue = cannotWork(sending) && due ? heldEmail(0, due) : "";
   if (bad.some((a) => a.state === "not-working")) {
     return {
       lead: "HQ can't send email.",
-      text: "Calendar changes and uploads to shared files have stopped too. Ask the system admin to fix it. The System page tells them how.",
+      text: sentences(
+        "Calendar changes and uploads to shared files have stopped too. Ask the system admin to fix it. The System page tells them how.",
+        alsoDue,
+      ),
       noLink: true,
     };
   }
   if (bad.length > 1) {
     const lead = "HQ lost its Google connection.";
     if (bad.some((b) => b.state === "refused")) {
-      return {
-        lead,
-        text: `${bad.length} of HQ's accounts aren't working.`,
-        link: "See why",
-      };
+      const text = `${bad.length} of HQ's accounts aren't working.`;
+      return { lead, text: sentences(text, alsoDue), link: "See why" };
     }
     if (!cannotWork(files)) {
-      return {
-        lead,
-        text: "Email and calendar changes are waiting until it's reconnected.",
-      };
+      const text =
+        "Email and calendar changes are waiting until it's reconnected.";
+      return { lead, text: sentences(text, alsoDue) };
     }
     const all = bad.length === 3;
-    return {
-      lead,
-      text: bad.every((a) => a.state === "broken")
-        ? `Google ended its access to ${all ? "all 3" : "2"} of HQ's accounts.`
-        : `${all ? "All 3" : "2"} of HQ's accounts need reconnecting.`,
-    };
+    const text = bad.every((a) => a.state === "broken")
+      ? `Google ended its access to ${all ? "all 3" : "2"} of HQ's accounts.`
+      : `${all ? "All 3" : "2"} of HQ's accounts need reconnecting.`;
+    return { lead, text: sentences(text, alsoDue) };
   }
-  const why = (account: string, { state }: Status) =>
-    state === "broken"
-      ? `Google ended its access to the ${account} account.`
-      : state === "unreadable"
-        ? `Its saved sign-in to the ${account} account doesn't work anymore.`
-        : `The ${account} account is connected as the wrong Google account.`;
   if (cannotWork(sending)) {
-    const n = sending.waiting;
-    const held = n ? `${emails(n)} waiting.` : "";
+    const lead = "HQ can't send email.";
+    const held = heldEmail(sending.waiting, due);
     const refused = refusal("sending", sending, held);
-    if (refused) return { lead: "HQ can't send email.", ...refused };
-    if (!cannotBeUsed(sending.state)) {
-      return {
-        lead: "HQ can't send email.",
-        text: [
+    if (refused) return { lead, ...refused };
+    const text = cannotBeUsed(sending.state)
+      ? sentences(why("sending", sending), held)
+      : sentences(
           "It doesn't have permission to send from the sending account.",
           held,
           "Reconnect it, and tick every box on Google's page.",
-        ]
-          .filter(Boolean)
-          .join(" "),
-      };
-    }
-    return {
-      lead: "HQ can't send email.",
-      text: `${why("sending", sending)}${n ? ` ${emails(n)} waiting.` : ""}`,
-    };
+        );
+    return { lead, text };
   }
+  const calendarWarning = cannotWork(calendar) ? aboutCalendar(calendar) : null;
   // A new chapter isn't asked to set it up until something needs it.
-  if (notSetUp(sending) && sending.waiting > 0) {
+  if (notSetUp(sending) && (sending.waiting > 0 || due)) {
+    const warning =
+      sending.waiting > 0 || !due
+        ? {
+            lead: "HQ can't send email.",
+            text: `The sending account isn't connected. ${heldEmail(sending.waiting, due)}`,
+          }
+        : {
+            lead: "HQ can't send email yet.",
+            text: `${howMany(due.count)} due to go out on ${due.day}. ${due.count === 1 ? "It" : "They"} won't until the sending account is connected.`,
+          };
     return {
-      lead: "HQ can't send email.",
-      text: `${emails(sending.waiting)} waiting.`,
-      link: "See why",
+      lead: warning.lead,
+      text: sentences(warning.text, calendarWarning?.text),
+      link: "Connect it",
     };
   }
-  if (cannotWork(calendar)) {
-    const n = calendar.waiting;
-    const held = n ? `${changes(n)} waiting.` : "";
-    const refused = refusal("calendar", calendar, held);
-    if (refused) return { lead: "HQ can't update calendars.", ...refused };
-    return {
-      lead: "HQ can't update calendars.",
-      text: `${why("calendar", calendar)}${n ? ` ${changes(n)} waiting.` : ""}`,
-    };
-  }
+  if (calendarWarning) return calendarWarning;
   if (cannotWork(files)) {
     const refused = refusal("files", files, "");
     if (refused) return { lead: "HQ can't upload files.", ...refused };
@@ -196,4 +207,13 @@ export function googleWarning(status: {
     };
   }
   return null;
+}
+
+function aboutCalendar(calendar: Status): GoogleWarning {
+  const n = calendar.waiting;
+  const held = n ? `${changes(n)} waiting.` : "";
+  const lead = "HQ can't update calendars.";
+  const refused = refusal("calendar", calendar, held);
+  if (refused) return { lead, ...refused };
+  return { lead, text: sentences(why("calendar", calendar), held) };
 }
