@@ -112,18 +112,24 @@ const create = defineAction({
   permission: "manage-chapter-chats",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    /** The chat a first try made, if this is a second. */
+    const madeBefore = async () => {
+      const [chat] = await tx
+        .select({ id: chats.id, name: chats.name, by: chats.startedByMemberId })
+        .from(chats)
+        .where(eq(chats.id, input.id));
+      if (chat && chat.by !== actor.memberId) throw new NotFound("That chat");
+      return chat && { ...chat, job: null };
+    };
+    // Before anything is refused: what was chosen may have been deleted since.
+    const first = await madeBefore();
+    if (first) return first;
     const audience = await audienceFrom(tx, input);
     // The members' rows before the lock on who's in chats, as everywhere.
     await holdMembership(tx, (await whoWouldJoin(tx, audience)).memberIds);
     await lockPeople(tx);
-    const [already] = await tx
-      .select({ id: chats.id, name: chats.name, by: chats.startedByMemberId })
-      .from(chats)
-      .where(eq(chats.id, input.id));
-    if (already) {
-      if (already.by !== actor.memberId) throw new NotFound("That chat");
-      return { ...already, job: null };
-    }
+    const meanwhile = await madeBefore();
+    if (meanwhile) return meanwhile;
     await refuseSecondMain(tx, audience === "everyone");
     const joining = await whoWouldJoin(tx, audience);
     refuseTooMany(joining);
