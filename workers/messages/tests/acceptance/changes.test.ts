@@ -571,8 +571,15 @@ describe("Deleting", () => {
     tick(MINUTE);
     await done(d, reactWith(chatId, message.id, "😂"));
 
-    /** Expects these reactions on opening the chat and on the list. */
-    const sees = async (who: typeof ana, expected: ReturnType<typeof by>[]) => {
+    /**
+     * Expects these reactions on opening the chat, and on the list too for
+     * someone whose list still has it: one who left on their own doesn't.
+     */
+    const sees = async (
+      who: typeof ana,
+      expected: ReturnType<typeof by>[],
+      { listed = true } = {},
+    ) => {
       const sorted = (all: ReturnType<typeof by>[]) =>
         [...all].sort((one, two) => one.emoji.localeCompare(two.emoji));
       const tab = await connect(who);
@@ -580,6 +587,7 @@ describe("Deleting", () => {
       expect(sorted(reactionsOf(opened)), `${who.name}, opened`).toEqual(
         sorted(expected),
       );
+      if (!listed) return;
       const last = (await list(tab)).chats[0].last as typeof opened;
       expect(last.id, `${who.name}, the list`).toBe(message.id);
       expect(sorted(reactionsOf(last)), `${who.name}, the list`).toEqual(
@@ -590,7 +598,7 @@ describe("Deleting", () => {
     const all = [by("👍", ana, cam), by("😮", ben), by("😂", dee)];
 
     await sees(ben, all);
-    await sees(leaver, asLeft);
+    await sees(leaver, asLeft, { listed: false });
     await sees(removed, asLeft);
 
     tick(MINUTE);
