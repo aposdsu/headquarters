@@ -315,6 +315,13 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
     new RegExp(`Saved\\. .*${w.a.lastName} owes 1h 30m\\.`),
   );
   await expect(saved).toBeVisible();
+  // Their row is in the list, so the page has grown all it will.
+  await expect(
+    MAIN(page)
+      .getByRole("listitem")
+      .filter({ hasText: w.a.lastName })
+      .filter({ hasText: "1h 30m" }),
+  ).toBeVisible();
   // Focus is back on the button that opened the dialog, the one most likely to
   // be pressed next, and below desktop width the message isn't over it. This
   // first adjustment also makes the list above it taller after the message
