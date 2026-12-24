@@ -174,6 +174,7 @@ const AS_IT_HAPPENS = [
   "server/email/invite.ts › emailInvitation",
   "server/email/invite.ts › inviterName",
   "server/email/password-changed.ts › sendPasswordChangedEmail",
+  "server/email/password-reset.ts › officerName",
   "server/email/two-step-reset.ts › sendTwoStepResetEmail",
   "server/event-edits.ts › whatChanged",
   "server/late-fees.ts › addLateFees",

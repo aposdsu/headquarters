@@ -28,6 +28,8 @@ export function ResetForm() {
   const confirmInput = useRef<HTMLInputElement>(null);
 
   const token = query?.get("token");
+  // An officer's reset has a link that works for longer.
+  const byOfficer = query?.get("reset") === "officer";
   // Once the address is read: Better Auth's error, or no token at all.
   const linkGone =
     expired || (query !== null && (query.has("error") || !token));
@@ -36,7 +38,7 @@ export function ResetForm() {
     return (
       <AuthScreen
         heading="This link has expired"
-        line="Links to set a new password work for 1 hour, and only once."
+        line={`Links to set a new password work for ${byOfficer ? "24 hours" : "1 hour"}, and only once.`}
       >
         <Link
           href="/forgot-password"
@@ -93,7 +95,14 @@ export function ResetForm() {
 
   const problems = [errors.password, errors.confirm].filter(Boolean).length;
   return (
-    <AuthScreen heading="Set a new password">
+    <AuthScreen
+      heading="Set a new password"
+      line={
+        byOfficer
+          ? "An officer reset your password, so set a new one to sign in."
+          : undefined
+      }
+    >
       {(failed || problems > 1) && (
         <Flash variant="danger" className="mt-4">
           {failed ?? `Fix ${problems} problems before saving.`}

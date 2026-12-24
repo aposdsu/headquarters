@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import {
@@ -16,13 +16,17 @@ import {
   members,
   outbox,
   signInMethods,
+  verifications,
 } from "@/server/db/schema.ts";
 import {
   PASSWORD_CHANGED_KIND,
   queuePasswordChangedEmail,
   sendPasswordChangedEmail,
 } from "@/server/email/password-changed.ts";
-import { RESET_EMAIL_KIND } from "@/server/email/password-reset.ts";
+import {
+  RESET_EMAIL_KIND,
+  sendPasswordResetEmail,
+} from "@/server/email/password-reset.ts";
 import type { Email } from "@/server/email/send.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
@@ -133,7 +137,14 @@ const rows = async (kind = PASSWORD_CHANGED_KIND) =>
 /** Asks for a reset link, or takes the one an officer sent, and uses it. */
 async function useLink(newPassword = SECOND) {
   const [mail] = (await rows(RESET_EMAIL_KIND)).slice(-1);
-  const token = new URL(String(mail!.payload.url)).pathname.split("/").pop();
+  let url = String(mail!.payload.url);
+  if (mail!.payload.byMemberId) {
+    // An officer's link is made as its email goes.
+    await sendPasswordResetEmail(async ({ emails }) => {
+      url = /https?:\S+/.exec(emails[0]!.text)![0];
+    })({ db: t.db, payload: mail!.payload, step: (_, fn) => fn() });
+  }
+  const token = new URL(url).pathname.split("/").pop();
   return post("/reset-password", { token, newPassword });
 }
 const askForLink = (email: string) =>
@@ -185,6 +196,42 @@ it("says a password changed in Settings was changed, when, and where to reset it
     expect(kept).not.toContain(secret);
   expect((await deliver()).sent).toEqual([]);
 });
+
+it.each(["changed", "set for the first time"])(
+  "a password %s in Settings ends a link asked for before it, and a refused change doesn't",
+  async (how) => {
+    const p = await person("jordan@example.test");
+    const first = how !== "changed";
+    if (first) await forgetPassword(p);
+    await askForLink(p.email);
+    const save = (newPassword: string) =>
+      first
+        ? auth.api
+            .setPassword({
+              headers: new Headers({ cookie: p.cookie }),
+              body: { newPassword },
+            })
+            .then(
+              () => 200,
+              () => 400,
+            )
+        : change(p, FIRST, newPassword).then((res) => res.status);
+    expect(await save("short")).toBe(400);
+    const links = () =>
+      t.db.$count(
+        verifications,
+        and(
+          eq(verifications.value, p.accountId),
+          like(verifications.identifier, "reset-password:%"),
+        ),
+      );
+    expect(await links()).toBe(1);
+
+    expect(await save(SECOND)).toBe(200);
+    expect((await useLink("the-third-password")).status).toBe(400);
+    expect(await signsIn(p.email, SECOND)).toBe(true);
+  },
+);
 
 it("sends nothing when the change is refused", async () => {
   const p = await person("jordan@example.test");
