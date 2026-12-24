@@ -9,7 +9,10 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { postAuth } from "@/lib/sign-in";
+import { TYPE } from "@/components/ui/type";
+import { useGoogleSignInOn } from "@/lib/use-google-sign-in-on";
 import { useQuery } from "@/lib/use-query";
+import { cn } from "@/lib/utils";
 import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
 
 // The emailed link goes to Better
@@ -18,6 +21,7 @@ import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
 
 export function ResetForm() {
   const query = useQuery();
+  const googleOn = useGoogleSignInOn();
   const [expired, setExpired] = useState(false);
   const [fields, setFields] = useState({ password: "", confirm: "" });
   const [errors, setErrors] = useState<NewPasswordErrors>({});
@@ -103,6 +107,12 @@ export function ResetForm() {
           : undefined
       }
     >
+      {googleOn && (
+        <p className={cn("mt-1 text-center text-fg-muted", TYPE.small)}>
+          If you sign in with Google, a new password disconnects it. You can
+          connect it again afterwards, in Settings, under Account.
+        </p>
+      )}
       {(failed || problems > 1) && (
         <Flash variant="danger" className="mt-4">
           {failed ?? `Fix ${problems} problems before saving.`}

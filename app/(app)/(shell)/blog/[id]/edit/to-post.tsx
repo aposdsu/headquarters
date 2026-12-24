@@ -9,7 +9,7 @@ import { Page } from "../../../../_shell/page-frame";
 /**
  * The editor's loading screen, on the way to the post itself. The loading
  * screen has already been sent by the time the server knows, and a redirect
- * then opens the post and loads it again a second later.
+ * then loads a whole page a second time, where this doesn't.
  */
 export function ToPost({ id }: { id: string }) {
   const router = useRouter();

@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import type { BetterAuthOptions } from "better-auth";
 import {
   APIError,
+  getAuthoritativeSessionFromCtx,
   getIP,
-  getSessionFromCtx,
   isAPIError,
   type createAuthMiddleware,
 } from "better-auth/api";
@@ -172,7 +172,9 @@ export async function takeSignInTry(db: Database, ctx: HookContext) {
   } else if (ctx.path === "/request-password-reset") {
     if (email !== undefined) await take(db, askingForReset(ctx, email));
   } else if (asksForPassword(ctx)) {
-    const session = await getSessionFromCtx(ctx);
+    // Read from the database, as Better Auth does here: the browser's own copy
+    // of a session is trusted for a few minutes after it ends.
+    const session = await getAuthoritativeSessionFromCtx(ctx);
     if (!session) return;
     const { id } = session.user;
     await take(db, [
@@ -239,7 +241,8 @@ export async function forgetCodesForNewPassword(
 export async function giveSignInTryBack(db: Database, ctx: HookContext) {
   if (!ctx.request) return;
   if (isAPIError(ctx.context.returned)) {
-    const session = changesPassword(ctx) && (await getSessionFromCtx(ctx));
+    const session =
+      changesPassword(ctx) && (await getAuthoritativeSessionFromCtx(ctx));
     if (session) await giveTriesBack(db, [passwordChange(session.user.id)]);
     return;
   }
@@ -250,7 +253,8 @@ export async function giveSignInTryBack(db: Database, ctx: HookContext) {
   }
   const code = checksCode(ctx.path);
   if (!code && !asksForPassword(ctx)) return;
-  const session = ctx.context.newSession ?? (await getSessionFromCtx(ctx));
+  const session =
+    ctx.context.newSession ?? (await getAuthoritativeSessionFromCtx(ctx));
   if (!session) return;
   const { id } = session.user;
   await giveTriesBack(db, code ? checking(ctx.path, id) : [ownPassword(id)]);

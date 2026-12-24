@@ -12,7 +12,11 @@ import {
   stillInHq,
   type AudienceRow,
 } from "@/server/audience";
-import { otherCalendarColors, type CalendarAudience } from "@/server/calendars";
+import {
+  googleCalendarsOn,
+  otherCalendarColors,
+  type CalendarAudience,
+} from "@/server/calendars";
 import type { Database } from "@/server/db";
 import { accountTypes, groups, roles } from "@/server/db/schema";
 import { loadChoices } from "@/server/free-time";
@@ -81,6 +85,8 @@ export async function loadCalendarFormData(db: Database, access: Access) {
     ...people,
   ];
   return {
+    /** Whether HQ keeps the chapter's calendars in Google. */
+    inGoogle: await googleCalendarsOn(db),
     everyoneCount: everyone.length,
     boardId: board?.id ?? null,
     boardCount: board ? count(board.id) : 0,

@@ -31,11 +31,12 @@ export default async function RemovedPage() {
     );
   }
   const db = getDb();
-  const [rows, settings, rosterOn, invitesOn] = await Promise.all([
+  const [rows, settings, rosterOn, invitesOn, sharing] = await Promise.all([
     listRemoved(db),
     getChapterSettings(db),
     isOn(db, "roster", access),
     isOn(db, "invitations", access),
+    isOn(db, "calendar-sharing", access),
   ]);
   const invites = invitesOn && can(access, "invite-and-import-members");
   const canRestore = can(access, "remove-members");
@@ -56,6 +57,7 @@ export default async function RemovedPage() {
         lost: lost?.get(r.id) ?? null,
       }))}
       canRestore={canRestore}
+      sharing={sharing}
       profilesOn={rosterOn}
       counts={{
         members,

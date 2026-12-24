@@ -6,6 +6,7 @@ import {
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { MEMBER_WAIT_MS } from "@/server/google/member-copies";
+import { whoIsIn } from "@/server/messages/chats";
 import {
   everyoneSees,
   eventsToShare,
@@ -19,16 +20,13 @@ import { isSameOrigin } from "@/server/same-origin";
 // Events shared in a chat, for the signed-in member. `?ids=` answers what their
 // cards show, leaving out the ones they may not see without saying which, and
 // `?upcoming=1` lists the ones they could share. A POST says whether everyone in
-// a chat may see one: it changes nothing, but a chat's people are too many for
-// an address.
+// a chat may see one. Only someone in the chat is answered, about the people HQ
+// has in it, so nobody can ask what a member of their choosing may see.
 
 const headers = { "Cache-Control": "private, no-store" };
 const id = z.uuid();
 
-const Sharing = z.object({
-  event: id,
-  people: z.array(id).max(1_000),
-});
+const Sharing = z.object({ event: id, chat: id });
 
 /** The member, or why there's no answer. */
 async function whoAsks(): Promise<Access | Response> {
@@ -87,9 +85,12 @@ export async function POST(request: Request) {
   if (access instanceof Response) return access;
   const asked = Sharing.safeParse(await request.json().catch(() => null));
   if (!asked.success) return new Response("Bad request", { status: 400 });
-  const { event, people } = asked.data;
+  const { event, chat } = asked.data;
+  const db = getDb();
+  const people = await whoIsIn(db, chat, access.memberId);
+  if (!people) return new Response("Not found", { status: 404 });
   return Response.json(
-    { everyone: await everyoneSees(getDb(), access, event, people) },
+    { everyone: await everyoneSees(db, access, event, people) },
     { headers },
   );
 }

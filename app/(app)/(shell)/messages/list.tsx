@@ -2,6 +2,7 @@
 
 import {
   Archive,
+  Ban,
   BellOff,
   CircleAlert,
   Ellipsis,
@@ -23,6 +24,11 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
+import {
+  blockedOther,
+  useHiddenInLines,
+  useRowChat,
+} from "./blocking/use-blocked";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { asSent, inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
@@ -76,7 +82,13 @@ export function ChatList({ className }: { className?: string }) {
   return (
     <section
       aria-labelledby="page-title"
-      className={cn("@container flex min-w-0 flex-col bg-canvas", className)}
+      className={cn(
+        "@container flex min-w-0 flex-col bg-canvas",
+        // On a phone turned sideways the rows alone would have no room to
+        // scroll in, so all of it does.
+        "[@media(max-height:499px)]:two-panes:overflow-y-auto [@media(max-height:499px)]:two-panes:overscroll-contain",
+        className,
+      )}
     >
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-2.5">
         <h1
@@ -147,7 +159,7 @@ export function ChatList({ className }: { className?: string }) {
         </div>
       )}
       <ConnectionBand over="list" />
-      <div className="min-h-0 flex-1 md:overflow-y-auto md:overscroll-contain">
+      <div className="min-h-0 flex-1 two-panes:overflow-y-auto two-panes:overscroll-contain [@media(max-height:499px)]:two-panes:flex-none [@media(max-height:499px)]:two-panes:overflow-visible">
         {load === "loading" || load === "slow" ? (
           <>
             <SkeletonChats widths={CHAT_WIDTHS} />
@@ -307,10 +319,13 @@ function ChatRow({ chat }: { chat: ChatView }) {
   const tools = useTools();
   const now = useNow();
   const own = useOwnWords(chat);
+  const blocked = useModel((state) => blockedOther(state, chat) !== null);
+  const hiddenInLines = useHiddenInLines();
+  const row = useRowChat(chat);
   const { you } = chat;
   const current = nav.view.chatId === chat.chatId;
   const to = { chatId: chat.chatId, about: false };
-  const isNew = you.unread > 0 || you.markedUnread;
+  const isNew = !blocked && (you.unread > 0 || you.markedUnread);
   const actions = inOrder(parts.map((p) => p.rowActions?.({ chat, ...tools })));
 
   function open(e: MouseEvent) {
@@ -338,13 +353,14 @@ function ChatRow({ chat }: { chat: ChatView }) {
             <span
               className={cn(
                 "truncate text-base leading-5.5 @max-[16rem]:basis-full",
-                isNew ? "font-bold" : "font-medium",
+                isNew ? "font-semibold" : "font-medium",
               )}
             >
               {chatName(chat)}
             </span>{" "}
             <RowIcon icon={Pin} says="Pinned" on={you.pinnedAt !== null} />
             <RowIcon icon={BellOff} says="Muted" on={you.mutedUntil !== null} />
+            <RowIcon icon={Ban} says="Blocked" on={blocked} />
             <RowIcon icon={Archive} says="Archived" on={you.archived} />{" "}
             {chat.last && (
               <span
@@ -384,10 +400,16 @@ function ChatRow({ chat }: { chat: ChatView }) {
                   {own.words}
                 </span>
               ) : (
-                lastSays(chat, me, (id) => nameOf(id, chat.chatId), says)
+                lastSays(
+                  row,
+                  me,
+                  (id) => nameOf(id, chat.chatId),
+                  says,
+                  hiddenInLines,
+                )
               )}
             </span>{" "}
-            <Unread chat={chat} />
+            {!blocked && <Unread chat={chat} />}
           </span>
         </span>
       </a>

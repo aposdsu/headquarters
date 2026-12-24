@@ -137,9 +137,17 @@ type NameOf = (memberId: string) => string;
 const capital = (words: string) =>
   words.charAt(0).toLocaleUpperCase() + words.slice(1);
 
-/** A gray line: "Hannah Park added Aisha Mohammed". */
-export function lineSays(line: ShownLine, nameOf: NameOf): string {
-  const by = line.byMemberId ? nameOf(line.byMemberId) : null;
+/**
+ * A gray line: "Hannah Park added Aisha Mohammed". One about something done by
+ * someone who `isHidden` says neither who did it nor what they wrote.
+ */
+export function lineSays(
+  line: ShownLine,
+  nameOf: NameOf,
+  isHidden: (memberId: string) => boolean = () => false,
+): string {
+  const hidden = line.byMemberId !== undefined && isHidden(line.byMemberId);
+  const by = line.byMemberId && !hidden ? nameOf(line.byMemberId) : null;
   /** What someone did, or how it reads when HQ did it. */
   const did = (what: string, alone: string) => (by ? `${by} ${what}` : alone);
   const whom = "memberIds" in line ? some(line.memberIds.map(nameOf)) : "";
@@ -168,7 +176,9 @@ export function lineSays(line: ShownLine, nameOf: NameOf): string {
           ? did("removed the group's name", "The group's name was removed")
           : did(
               `named the group ${line.value}`,
-              `The group was named ${line.value}`,
+              hidden
+                ? "The group's name was changed"
+                : `The group was named ${line.value}`,
             );
       case "described":
         return did("changed the description", "The description was changed");
@@ -249,11 +259,16 @@ export function lastSays(
   me: string,
   nameOf: (memberId: string) => string,
   says: (message: MessageView) => string | null,
+  isHidden: (memberId: string) => boolean = () => false,
 ): string {
   const last: ChatItem | null = chat.last;
   if (!last) return "No messages yet";
   if (last.kind === "line")
-    return lineSays(last.line, (id) => (id === me ? "you" : nameOf(id)));
+    return lineSays(
+      last.line,
+      (id) => (id === me ? "you" : nameOf(id)),
+      isHidden,
+    );
   const words = messageSays(last, says);
   if (last.from === me) return `You: ${words}`;
   if (chat.kind === "direct" || last.hidden) return words;

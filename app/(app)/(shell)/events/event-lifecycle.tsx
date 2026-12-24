@@ -27,6 +27,7 @@ import {
 import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
+import { cancelledBeforeWords } from "@/lib/cancelled-before";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { AddGuestsDialog } from "./[id]/add-guests-dialog";
@@ -150,11 +151,13 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
       }
       // The event's page, where they are next, shows the message that went out.
       const keptFirst = saidKeptFirst(result);
-      if (result.data.keptMessage) {
-        // Placeholder copy, not yet worded by the designer.
-        toast.error(
-          "Your first try did go through for this date, so its people were told your first message. The other dates have the new one.",
-        );
+      const { before, cancelled } = result.data;
+      if (before) {
+        const { kind, text } = cancelledBeforeWords(before, {
+          more: cancelled > 0,
+          hasMessage: message.trim() !== "",
+        });
+        toast[kind](text);
       } else if (!keptFirst) {
         toast.success("Cancelled. Everyone signed up is being told.");
       }

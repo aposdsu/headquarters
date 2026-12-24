@@ -141,8 +141,10 @@
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
   "app/(app)/(shell)/messages": [
+    "message-blocks",
     "message-event-cards",
     "message-groups",
+    "messages-live",
     "messages-page"
   ],
   "app/(app)/(shell)/money": [
@@ -305,6 +307,7 @@
   "app/(app)/(shell)/settings/privacy": [
     "delete-account",
     "loading-screens",
+    "message-blocks",
     "messages-page",
     "notifications",
     "posthog"
@@ -340,6 +343,8 @@
     "buttons-and-dialogs",
     "ended-session-links",
     "focus-rings",
+    "messages-live",
+    "messages-page",
     "push-notifications",
     "search",
     "shell-keyboard-focus",
@@ -387,7 +392,7 @@
   "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
-  "app/api/messages": ["message-event-cards"],
+  "app/api/messages": ["message-event-cards", "messages-live"],
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
@@ -422,10 +427,12 @@
     "waits-for-switch"
   ],
   "app/test/components/messages": [
+    "message-blocks",
     "message-event-cards",
     "message-groups",
     "messages-page"
   ],
+  "app/test/components/signed-out": ["signed-out-late-list"],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
   "content/about-page.md": [

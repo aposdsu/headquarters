@@ -1,9 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { adminsWarning } from "@/server/admins-warning.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   chapterSettings,
   googleConnections,
+  invitations,
+  members,
   outbox,
 } from "@/server/db/schema.ts";
 import { sendEmails } from "@/server/email/send.ts";
@@ -12,6 +15,7 @@ import { GoogleConnectionBroken } from "@/server/google/client.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { googleWarning } from "@/server/google/warning.ts";
+import { invitationExpiry } from "@/server/invitations.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -24,6 +28,7 @@ const env = {
   GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
 };
 const KIND = "invite-email";
+const DECEMBER = new Date("2026-12-23T20:00:00Z");
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
@@ -36,9 +41,10 @@ afterEach(async () => {
 });
 
 const setAddress = () =>
-  t.db
-    .insert(chapterSettings)
-    .values({ name: "sendingEmail", value: "notifications@example.test" });
+  t.db.insert(chapterSettings).values([
+    { name: "sendingEmail", value: "notifications@example.test" },
+    { name: "timeZone", value: "America/Los_Angeles" },
+  ]);
 const connect = () =>
   saveGoogleConnection(
     t.db,
@@ -88,6 +94,128 @@ const deliver = () =>
       ),
     "bounce-check": async () => {},
   });
+/** Invitations held for the day HQ opens, and ones that wouldn't go then. */
+async function hold(count: number) {
+  const opens = new Date("2027-01-01T08:00:00Z");
+  const invite = async (
+    member: Partial<typeof members.$inferInsert>,
+    invitation: Partial<typeof invitations.$inferInsert> = {},
+  ) => {
+    const [row] = await t.db
+      .insert(members)
+      .values({ firstName: "Pat", lastName: "Lee", ...member })
+      .returning();
+    await t.db.insert(invitations).values({
+      memberId: row!.id,
+      tokenHash: randomUUID(),
+      sentAt: opens,
+      expiresAt: invitationExpiry(opens),
+      ...invitation,
+    });
+  };
+  const email = () => `${randomUUID()}@example.test`;
+  for (let i = 0; i < count; i++) await invite({ email: email() });
+  await invite({ email: null });
+  await invite({ email: email(), removedAt: DECEMBER });
+  await invite({ email: email(), emailBouncedAt: DECEMBER });
+  await invite({ email: email() }, { expiresAt: opens });
+  await invite({ email: email() }, { sentAt: DECEMBER });
+}
+const status = (sending: object, calendar: object = {}, files: object = {}) =>
+  ({
+    sending: { state: "connected", waiting: 0, ...sending },
+    calendar: { state: "connected", waiting: 0, ...calendar },
+    files: { state: "connected", waiting: 0, ...files },
+  }) as Parameters<typeof googleWarning>[0];
+
+it("warns before the day that held invitations won't go, until it's put right", async () => {
+  pinClock(DECEMBER);
+  await setAddress();
+  const said = () => adminsWarning(t.db, { push: false, env });
+  expect(await said()).toBeNull();
+  await hold(1);
+  expect(await said()).toEqual({
+    lead: "HQ can't send email yet.",
+    text: "1 invitation is due to go out on January 1. It won't until the sending account is connected.",
+    link: "Connect it",
+  });
+  await hold(2);
+  expect((await said())!.text).toBe(
+    "3 invitations are due to go out on January 1. They won't until the sending account is connected.",
+  );
+  await connect();
+  expect(await said()).toBeNull();
+  await t.db.update(googleConnections).set({ brokenAt: new Date() });
+  expect(await said()).toEqual({
+    lead: "HQ can't send email.",
+    text: "Google ended its access to the sending account. 3 invitations are due to go out on January 1, and won't until this is fixed.",
+  });
+});
+
+it("says what's due beside whatever else is wrong", () => {
+  const due = { count: 600, day: "January 1" };
+  const wont =
+    "600 invitations are due to go out on January 1, and won't until this is fixed.";
+  const text = (...accounts: Parameters<typeof status>) =>
+    googleWarning(status(...accounts), due)?.text;
+  expect(text({ state: "broken", waiting: 37 })).toBe(
+    "Google ended its access to the sending account. 37 emails are waiting, and 600 invitations are due to go out on January 1.",
+  );
+  expect(text({ state: "never", waiting: 37 })).toBe(
+    "The sending account isn't connected. 37 emails are waiting, and 600 invitations are due to go out on January 1.",
+  );
+  expect(text({ state: "broken" }, { state: "broken" })).toBe(
+    `Email and calendar changes are waiting until it's reconnected. ${wont}`,
+  );
+  expect(text({ state: "not-working" })).toBe(
+    `Calendar changes and uploads to shared files have stopped too. Ask the system admin to fix it. The System page tells them how. ${wont}`,
+  );
+  // Email works, so they go; and a limit of Gmail's clears by itself.
+  expect(text({}, { state: "broken" })).toBe(
+    "Google ended its access to the calendar account.",
+  );
+  expect(text({ state: "paused" })).toBeUndefined();
+});
+
+it("says the sending account isn't set up beside two others that lost their connection", () => {
+  const both = (waiting: number, state = "broken") =>
+    googleWarning(
+      status({ state: "never", waiting }, { state }, { state: "broken" }),
+      { count: 600, day: "January 1" },
+    );
+  const lost = "Google ended its access to 2 of HQ's accounts.";
+  expect(both(0)).toEqual({
+    lead: "HQ lost its Google connection.",
+    text: `${lost} 600 invitations are due to go out on January 1. They won't until the sending account is connected.`,
+  });
+  expect(both(37)!.text).toBe(
+    `${lost} The sending account isn't connected. 37 emails are waiting, and 600 invitations are due to go out on January 1.`,
+  );
+  expect(both(0, "refused")).toEqual({
+    lead: "HQ lost its Google connection.",
+    text: "2 of HQ's accounts aren't working. 600 invitations are due to go out on January 1. They won't until the sending account is connected.",
+    link: "See why",
+  });
+  // Nothing needs it, so only what was lost is said.
+  expect(
+    googleWarning(
+      status({ state: "never" }, { state: "broken" }, { state: "broken" }),
+    )!.text,
+  ).toBe(lost);
+});
+
+it("mentions the calendar account beside a sending account that isn't set up", () => {
+  expect(
+    googleWarning(
+      status({ state: "never", waiting: 2 }, { state: "broken", waiting: 5 }),
+    ),
+  ).toEqual({
+    lead: "HQ can't send email.",
+    text: "The sending account isn't connected. 2 emails are waiting. Google ended its access to the calendar account. 5 changes are waiting.",
+    link: "Connect it",
+  });
+});
+
 const warning = async () => googleWarning(await loadGoogleStatus(t.db, env));
 
 it.each([
@@ -146,8 +274,8 @@ it.each([
     expect(await sendingState(t.db, env)).toBe("stopped");
     expect(await warning()).toEqual({
       lead: "HQ can't send email.",
-      text: "3 emails are waiting.",
-      link: "See why",
+      text: "The sending account isn't connected. 3 emails are waiting.",
+      link: "Connect it",
     });
 
     await putRight();

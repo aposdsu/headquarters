@@ -23,7 +23,7 @@ import {
 import { toast } from "sonner";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
-import { Field, fieldClass } from "@/components/ui/field";
+import { Field, fieldClass, fieldTap } from "@/components/ui/field";
 import {
   Popover,
   PopoverAnchor,
@@ -407,22 +407,24 @@ export function RichTextEditor({
         </div>
         {linking && (
           <div className="flex items-center gap-2 border-b border-border-muted p-2">
-            <input
-              aria-label="Link address"
-              type="url"
-              autoFocus
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addLink();
-                }
-                if (e.key === "Escape") setLinking(false);
-              }}
-              placeholder="https://"
-              className={fieldClass()}
-            />
+            <label className={cn(fieldTap, "min-w-0 flex-1")}>
+              <input
+                aria-label="Link address"
+                type="url"
+                autoFocus
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addLink();
+                  }
+                  if (e.key === "Escape") setLinking(false);
+                }}
+                placeholder="https://"
+                className={fieldClass()}
+              />
+            </label>
             <Button onClick={addLink}>Add link</Button>
           </div>
         )}

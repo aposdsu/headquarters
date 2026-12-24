@@ -1,10 +1,8 @@
 "use client";
 
-import { Search } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { fieldClass } from "@/components/ui/field";
+import { SearchField } from "@/components/ui/search-field";
 import { matches } from "@/lib/announcements";
-import { cn } from "@/lib/utils";
 import type { AnnouncementView } from "@/server/announcements";
 import { AnnouncementRow } from "./announcement-row";
 
@@ -34,21 +32,12 @@ export function AnnouncementsList({
   const found = views.filter((v) => matches(v, search));
   return (
     <div className="flex flex-col gap-4">
-      <div className="relative">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          ref={searchField}
-          type="search"
-          aria-label="Search announcements"
-          placeholder="Search announcements"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className={cn(fieldClass(), "pl-9")}
-        />
-      </div>
+      <SearchField
+        label="Search announcements"
+        ref={searchField}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
       {found.length === 0 ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-fg-muted">
           {search.trim() ? (

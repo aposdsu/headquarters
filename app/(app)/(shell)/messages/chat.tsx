@@ -19,6 +19,8 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { now as clockNow } from "@/server/clock";
+import { hasTwoPanes } from "../../_shell/side-column-room";
+import { useHiddenInLines } from "./blocking/use-blocked";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
@@ -131,7 +133,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
   const there = Boolean(chat);
   useEffect(() => {
     // On a phone, the chat's name: the keyboard would cover the chat.
-    if (open && there && window.matchMedia("(width < 48rem)").matches)
+    if (open && there && !hasTwoPanes())
       name.current?.focus({ preventScroll: true });
   }, [open, there]);
 
@@ -146,7 +148,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
         .join(" · ")
     : "";
   return (
-    <div className="@container flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default bg-canvas pr-2.5 pl-1 md:pl-2.5">
+    <div className="@container flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default bg-canvas pr-2.5 pl-1 two-panes:pl-2.5">
       <button
         type="button"
         onClick={nav.up}
@@ -155,7 +157,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
             ? `Back, ${others} other ${others === 1 ? "chat" : "chats"} unread`
             : "Back"
         }
-        className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full pr-1.5 hover:bg-control-hover md:hidden"
+        className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full pr-1.5 hover:bg-control-hover two-panes:hidden"
       >
         <ChevronLeft aria-hidden className="size-6" />
         {others > 0 && (
@@ -380,9 +382,14 @@ function Talk({
     if (el.scrollTop < NEAR_TOP && room.older === "more")
       void model.loadOlder(chatId);
     read();
-    // The day of what's in sight floats at the top for a moment.
+    // The day of what's in sight floats at the top for a moment, except over the
+    // chat's own first line, which may ask to try again.
     const id = place.current.row?.dataset.at;
-    if (left > FAR && id) {
+    const atTop =
+      log.current!.firstElementChild!.getBoundingClientRect().bottom >
+      el.getBoundingClientRect().top;
+    if (atTop) setDay(null);
+    else if (left > FAR && id) {
       setDay(dayName(Number(id), clockNow().getTime(), timeZone));
       clearTimeout(hideDay.current);
       hideDay.current = setTimeout(() => setDay(null), 1200);
@@ -540,6 +547,7 @@ function RowView({
   onTap: (id: string) => void;
   times: boolean;
 }) {
+  const hiddenInLines = useHiddenInLines();
   switch (row.kind) {
     case "day":
       return (
@@ -569,7 +577,7 @@ function RowView({
           data-at={row.item.at}
           className={cn(middle, "pt-2.5 pb-1 wrap-anywhere", TYPE.small)}
         >
-          {lineSays(row.item.line, nameOf)}
+          {lineSays(row.item.line, nameOf, hiddenInLines)}
         </p>
       );
     case "said":

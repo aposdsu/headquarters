@@ -57,11 +57,13 @@ const SEND = `${BASE}/send`;
 const SENDING = "notifications@example.test";
 
 // Emails someone is waiting for: password resets, sign-in codes, the email
-// after a two-step reset and changes to a sign-in email.
+// after a two-step reset, Google sign-in connected or disconnected, and changes
+// to a sign-in email.
 const AT_ONCE_KINDS = [
   "password-reset-email",
   "two-step-code-email",
   "two-step-reset-email",
+  "google-sign-in-email",
   "email-change-confirm",
   "email-change-notice",
   "email-changed",

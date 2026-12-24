@@ -19,6 +19,7 @@ import { useReturnFocus } from "@/components/ui/return-focus";
 import { openPage } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchRow, SearchType } from "@/server/search";
+import { fieldTap } from "@/components/ui/field";
 import { ICONS, useShell } from "./nav";
 
 // HQ's Search: a dialog on tablets and
@@ -450,7 +451,12 @@ function SearchBox({ onDone }: { onDone: () => void }) {
   return (
     <>
       <div className="flex min-h-14 shrink-0 items-center gap-2 pr-2 pl-4 max-md:pl-3 md:border-b md:border-border-default lg:min-h-12">
-        <label className="flex min-w-0 flex-1 items-center gap-2 max-md:h-10 max-md:rounded-md max-md:border max-md:border-border-field max-md:px-3">
+        <label
+          className={cn(
+            fieldTap,
+            "flex min-w-0 flex-1 items-center gap-2 max-md:h-10 max-md:rounded-md max-md:border max-md:border-border-field max-md:px-3",
+          )}
+        >
           <Search aria-hidden className="size-4 shrink-0 text-fg-muted" />
           <input
             ref={field}

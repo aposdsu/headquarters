@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { inArray } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { chapterSettings } from "../../server/db/schema.ts";
@@ -39,6 +39,12 @@ async function openWhatPnmsSee(page: Page) {
   await expect(dialog).toBeVisible();
   return dialog;
 }
+
+/**
+ * The one of them that shows: while part of a page is still arriving it's in a
+ * hidden box first, so for a moment the same words are there twice.
+ */
+const shown = (found: Locator) => found.filter({ visible: true }).first();
 
 test("Confirm an officer with Manage families chooses in Membership whether PNMs see families, and lines with bigs and littles, and a PNM's pages follow each choice", async ({
   page,
@@ -98,24 +104,24 @@ test("Confirm an officer with Manage families chooses in Membership whether PNMs
       page.getByText("PNMs now see lines, bigs and littles."),
     ).toBeVisible();
     await open(`/members/${alex.id}`);
-    await expect(line).toBeVisible();
+    await expect(shown(line)).toBeVisible();
     await expect(familyName).toHaveCount(0);
     await open(TREE);
-    await expect(line.first()).toBeVisible();
+    await expect(shown(line)).toBeVisible();
     await expect(their.getByText(/famil(y|ies)\b(?! tree)/i)).toHaveCount(0);
     await shot(their, testInfo, "tree without families");
 
     await click(families);
     await expect(page.getByText("PNMs now see families.")).toBeVisible();
     await open(`/members/${alex.id}`);
-    await expect(familyName).toBeVisible();
+    await expect(shown(familyName)).toBeVisible();
 
     await click(lines);
     await expect(
       page.getByText("Lines, bigs and littles are hidden from PNMs."),
     ).toBeVisible();
     await open(`/members/${alex.id}`);
-    await expect(familyName).toBeVisible();
+    await expect(shown(familyName)).toBeVisible();
     await expect(line).toHaveCount(0);
   } finally {
     await theirs.close();

@@ -35,10 +35,10 @@ import {
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
-import { DatePicker } from "@/components/ui/date-picker";
+import { DatePicker, showsYear } from "@/components/ui/date-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Field, FieldError, fieldClass, fieldTap } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Select } from "@/components/ui/select";
@@ -547,6 +547,23 @@ function fieldFor(key: string, message: string, typos: Set<string>) {
     : `event-${key}`;
 }
 
+/** "Chairs run check-in, add guests and close the event.", with only what's switched on. */
+function whatChairsDo({
+  chairsCanEdit,
+  checkIn,
+  guests,
+}: Pick<FormProps, "chairsCanEdit" | "checkIn" | "guests">): string {
+  const does = [
+    chairsCanEdit && "edit the event",
+    checkIn && "run check-in",
+    guests && "add guests",
+  ].filter((d) => d !== false);
+  const close = chairsCanEdit ? "close it" : "close the event";
+  return `Chairs ${chairsCanEdit ? "can " : ""}${
+    does.length ? `${does.join(", ")} and ` : ""
+  }${close}.`;
+}
+
 type FormProps = {
   /** The event being edited; none for a new one. */
   saved?: {
@@ -594,6 +611,8 @@ type FormProps = {
   checkIn: boolean;
   /** Whether the carpools switch is on for this member. */
   carpools: boolean;
+  /** Whether the guests switch is on for this member. */
+  guests: boolean;
   /** What the reminder's line is worked out from, in epoch milliseconds: now, and when the event was made. */
   reminderClock: { now: number; madeAt: number };
   /** The chapter lets an event's organiser and chairs edit it. */
@@ -710,6 +729,7 @@ function FormBody({
   uploadSettings,
   checkIn,
   carpools,
+  guests,
   reminderClock,
   chairsCanEdit,
   typedCodeAllowed,
@@ -1623,7 +1643,14 @@ function FormBody({
     timeError && wrong ? "event-time-error" : undefined;
   const wrongEndTime = typos.has("end") || errors.ends === END_BEFORE_START;
   const wrongEndDate = !!errors.ends && errors.ends !== END_BEFORE_START;
-  const line = allDay ? DAYS_LINE : TIMES_LINE;
+  const years = showsYear(start.date, today) || showsYear(end.date, today);
+  const line = allDay
+    ? years
+      ? YEARS_DAYS_LINE
+      : DAYS_LINE
+    : years
+      ? YEARS_LINE
+      : TIMES_LINE;
   const sentence =
     "dates" in built
       ? seriesSentence(built.repeat, built.dates, start.date)
@@ -2212,11 +2239,7 @@ function FormBody({
                 id="event-chairs"
                 label="Event chairs"
                 optional
-                hint={
-                  chairsCanEdit
-                    ? "Chairs can edit the event, run check-in, add guests and close it."
-                    : "Chairs run check-in, add guests and close the event."
-                }
+                hint={whatChairsDo({ chairsCanEdit, checkIn, guests })}
               >
                 {() => (
                   <div id="event-chairs-field">
@@ -2255,22 +2278,27 @@ function FormBody({
                 {volunteer && (
                   <div className="mt-2 flex items-center gap-2 pl-6">
                     <span id="event-volunteer-up-to">Up to</span>
-                    <input
-                      id="event-volunteerChairs"
-                      aria-labelledby="event-volunteer-up-to event-volunteerChairs event-volunteer-chairs"
-                      aria-invalid={errors.volunteerChairs ? true : undefined}
-                      aria-describedby={
-                        errors.volunteerChairs && "event-volunteerChairs-error"
-                      }
-                      value={volunteerChairs}
-                      onChange={(e) => edit(setVolunteerChairs)(e.target.value)}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      className={cn(
-                        fieldClass(errors.volunteerChairs),
-                        "w-16 px-2",
-                      )}
-                    />
+                    <label className={cn(fieldTap, "w-16")}>
+                      <input
+                        id="event-volunteerChairs"
+                        aria-labelledby="event-volunteer-up-to event-volunteerChairs event-volunteer-chairs"
+                        aria-invalid={errors.volunteerChairs ? true : undefined}
+                        aria-describedby={
+                          errors.volunteerChairs &&
+                          "event-volunteerChairs-error"
+                        }
+                        value={volunteerChairs}
+                        onChange={(e) =>
+                          edit(setVolunteerChairs)(e.target.value)
+                        }
+                        inputMode="numeric"
+                        autoComplete="off"
+                        className={cn(
+                          fieldClass(errors.volunteerChairs),
+                          "px-2",
+                        )}
+                      />
+                    </label>
                     <span id="event-volunteer-chairs">chairs.</span>
                   </div>
                 )}
@@ -2290,7 +2318,7 @@ function FormBody({
                 id="event-attendanceLimit"
                 label="Attendance limit"
                 optional
-                hint="Guests count toward it. When it's full, members join the waiting list."
+                hint={`${guests ? "Guests count toward it. " : ""}When it's full, members join the waiting list.`}
                 error={errors.attendanceLimit}
               >
                 {(props) => (
@@ -2557,6 +2585,15 @@ const TIMES_LINE: Line = {
   date: "md:@min-[34rem]:w-34",
 };
 
+/** The same, with the year beside a date that isn't this year's. */
+const YEARS_LINE: Line = {
+  row: "md:@min-[38rem]:flex-row md:@min-[38rem]:items-center",
+  to: "md:@min-[38rem]:block",
+  label: "md:@min-[38rem]:hidden",
+  fields: "md:@min-[38rem]:flex-row",
+  date: "md:@min-[38rem]:w-auto md:@min-[38rem]:min-w-34",
+};
+
 /** An all-day event's, which has only the dates to fit. */
 const DAYS_LINE: Line = {
   row: "md:@min-[19.5rem]:flex-row md:@min-[19.5rem]:items-center",
@@ -2564,6 +2601,14 @@ const DAYS_LINE: Line = {
   label: "md:@min-[19.5rem]:hidden",
   fields: "md:@min-[19.5rem]:flex-row",
   date: "md:@min-[19.5rem]:w-34",
+};
+
+const YEARS_DAYS_LINE: Line = {
+  row: "md:@min-[23rem]:flex-row md:@min-[23rem]:items-center",
+  to: "md:@min-[23rem]:block",
+  label: "md:@min-[23rem]:hidden",
+  fields: "md:@min-[23rem]:flex-row",
+  date: "md:@min-[23rem]:w-auto md:@min-[23rem]:min-w-34",
 };
 
 const TIME_WIDTH = "w-28 shrink-0 @max-[14.75rem]:w-full";
@@ -2851,21 +2896,23 @@ function CreditList({
                     />
                   </div>
                   <div className="relative w-[136px] shrink-0">
-                    <input
-                      id={`credit-${list.key}-${i}-credit`}
-                      aria-label="Credit"
-                      {...saysWhy(amount, `credit-${list.key}-${i}-error`)}
-                      value={row.credit}
-                      onChange={(e) => set({ credit: e.target.value })}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      maxLength={20}
-                      className={cn(
-                        fieldClass(amount),
-                        "px-2",
-                        unit && "pr-14",
-                      )}
-                    />
+                    <label className={fieldTap}>
+                      <input
+                        id={`credit-${list.key}-${i}-credit`}
+                        aria-label="Credit"
+                        {...saysWhy(amount, `credit-${list.key}-${i}-error`)}
+                        value={row.credit}
+                        onChange={(e) => set({ credit: e.target.value })}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        maxLength={20}
+                        className={cn(
+                          fieldClass(amount),
+                          "px-2",
+                          unit && "pr-14",
+                        )}
+                      />
+                    </label>
                     {unit && (
                       <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted">
                         {unit}
@@ -3047,21 +3094,26 @@ function ChairCreditList({
                         />
                       </div>
                       <div className="relative w-[136px] shrink-0">
-                        <input
-                          id={`credit-chairCredits-${i}-credit`}
-                          aria-label="Credit"
-                          {...saysWhy(amount, `credit-chairCredits-${i}-error`)}
-                          value={row.credit}
-                          onChange={(e) => set({ credit: e.target.value })}
-                          inputMode="decimal"
-                          autoComplete="off"
-                          maxLength={20}
-                          className={cn(
-                            fieldClass(amount),
-                            "px-2",
-                            unit && "pr-14",
-                          )}
-                        />
+                        <label className={fieldTap}>
+                          <input
+                            id={`credit-chairCredits-${i}-credit`}
+                            aria-label="Credit"
+                            {...saysWhy(
+                              amount,
+                              `credit-chairCredits-${i}-error`,
+                            )}
+                            value={row.credit}
+                            onChange={(e) => set({ credit: e.target.value })}
+                            inputMode="decimal"
+                            autoComplete="off"
+                            maxLength={20}
+                            className={cn(
+                              fieldClass(amount),
+                              "px-2",
+                              unit && "pr-14",
+                            )}
+                          />
+                        </label>
                         {unit && (
                           <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted">
                             {unit}

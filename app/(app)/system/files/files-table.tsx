@@ -9,7 +9,6 @@ import {
   FileText,
   Image as ImageIcon,
   ListFilter,
-  Search,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +24,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, fieldClass } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
 import {
   Popover,
@@ -36,6 +35,7 @@ import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { fileSize } from "@/lib/file-detail";
 import { cn, within15s } from "@/lib/utils";
 import type { StoredFileStatus } from "@/server/storage/listing";
@@ -329,24 +329,16 @@ export function FilesTable({
 
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap gap-2">
-          <div className="relative min-w-0 flex-1 md:max-w-[320px]">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-            />
-            <input
-              type="search"
-              // Placeholder copy, not yet worded by the designer.
-              aria-label="Search files"
-              placeholder="Search files"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                restart();
-              }}
-              className={cn(fieldClass(), "pl-9")}
-            />
-          </div>
+          <SearchField
+            label="Search files"
+            className="min-w-0 flex-1 md:max-w-[320px]"
+            // Placeholder copy, not yet worded by the designer.
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              restart();
+            }}
+          />
           <Popover>
             <PopoverTrigger asChild>
               <Button>

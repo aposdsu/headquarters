@@ -91,6 +91,26 @@ export async function signInAvailable(db: Database): Promise<boolean> {
   return (await switchState(db, "google-sign-in")) !== "off";
 }
 
+/**
+ * Deletes an account's Google sign-in connection and the tokens kept with it,
+ * and says whether there was one. A Google Calendar connection is separate.
+ */
+export async function endGoogleSignIn(
+  tx: Database,
+  accountId: string,
+): Promise<boolean> {
+  const ended = await tx
+    .delete(signInMethods)
+    .where(
+      and(
+        eq(signInMethods.userId, accountId),
+        eq(signInMethods.providerId, SIGN_IN_PROVIDER),
+      ),
+    )
+    .returning({ id: signInMethods.id });
+  return ended.length > 0;
+}
+
 export type GoogleSignIn = {
   /** The address Google signs in as, always the member's sign-in email. */
   email: string;

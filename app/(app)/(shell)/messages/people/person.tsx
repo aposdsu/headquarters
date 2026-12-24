@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquare, Shield, User, UserMinus } from "lucide-react";
+import { Ban, MessageSquare, Shield, User, UserMinus } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { DialogClose, DialogContent } from "@/components/ui/dialog";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { BlockQuestion } from "../blocking/question";
+import { useBlocking } from "../blocking/use-blocked";
 import { useMessages, useModel } from "../context";
 import { useStartChat } from "../use-start-chat";
 import { firstName, some } from "../words";
@@ -53,7 +55,10 @@ export function PersonSheet({
   const person = people.find((p) => p.memberId === memberId);
   const name = nameOf(memberId, chatId);
   const first = firstName(name);
+  const blocking = useBlocking(memberId, name);
+  const [asking, setAsking] = useState(false);
 
+  if (asking) return <BlockQuestion chatId={chatId} memberId={memberId} />;
   if (removing) {
     return (
       <DialogContent
@@ -105,6 +110,32 @@ export function PersonSheet({
           <Words label="View profile" />
         </Link>
       )}
+      {person?.gone !== "account-deleted" &&
+        (blocking.isBlocked ? (
+          <button
+            type="button"
+            className={line}
+            disabled={blocking.saving}
+            onClick={async () => {
+              if (await blocking.unblock()) nav.closeSheet();
+            }}
+          >
+            <Ban aria-hidden />
+            <Words label={`Unblock ${first}`} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={cn(line, "text-danger-fg")}
+            onClick={() => setAsking(true)}
+          >
+            <Ban aria-hidden />
+            <Words
+              label={`Block ${first}`}
+              note="Hides their messages here too."
+            />
+          </button>
+        ))}
       {runs && person && (
         <div className="mt-2 border-t border-border-muted pt-2">
           <button

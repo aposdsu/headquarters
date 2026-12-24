@@ -4,6 +4,7 @@ import { symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { accounts, rateLimits, twoFactors } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import {
@@ -255,6 +256,10 @@ test("Confirm a member who signs in with Google is still asked for the second st
   browser,
   baseURL,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-sign-in"),
+    "Google sign-in is switched off in this run.",
+  );
   const member = await makeMember({ password: true });
   await asSystemAdmin(page, async () => {
     const { page: m, context } = await memberBrowser(browser, page, baseURL!);
@@ -373,7 +378,7 @@ test("Confirm when two-step sign-in is Optional a member sets it up from Setting
       ).toBeVisible();
       await expect(
         dialog.getByText(
-          "You'll sign in with only your password or Google. Your authenticator app and backup codes stop working.",
+          `You'll sign in with only your password${switchOn("google-sign-in") ? " or Google" : ""}. Your authenticator app and backup codes stop working.`,
         ),
       ).toBeVisible();
       await dialog

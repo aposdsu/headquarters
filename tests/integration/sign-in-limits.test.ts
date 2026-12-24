@@ -7,6 +7,7 @@ import { createAccount } from "@/server/accounts.ts";
 import { requestEmailChange } from "@/server/actions/email-change.ts";
 import { forcePasswordReset } from "@/server/actions/members.ts";
 import { createAuth } from "@/server/auth.ts";
+import { tryOwnPassword } from "@/server/own-password.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
@@ -422,6 +423,40 @@ describe("Changing a password", () => {
   });
 });
 
+it("leaves a member's tries at their password as they were once the session asking has ended", async () => {
+  const [email] = await people(1);
+  const cookie = cookiesFrom(
+    await post("/sign-in/email", { email, password: PASSWORD }),
+  );
+  const change = async (currentPassword: string, newPassword: string) =>
+    (
+      await post(
+        "/change-password",
+        { currentPassword, newPassword },
+        ROOM,
+        cookie,
+      )
+    ).status;
+  const tries = async () =>
+    (await t.db.select().from(rateLimits))
+      .filter((r) => /^(own-password|password-change-today)\|/.test(r.key))
+      .map((r) => [r.key.split("|")[0], r.count])
+      .sort();
+  const changedOnce = [
+    ["own-password", 0],
+    ["password-change-today", 1],
+  ];
+  expect(await change(PASSWORD, "another-password")).toBe(200);
+  expect(await tries()).toEqual(changedOnce);
+
+  await t.db.delete(sessions);
+
+  for (let i = 0; i < 3; i++) {
+    expect(await change("guess", "a-third-password")).toBe(401);
+  }
+  expect(await tries()).toEqual(changedOnce);
+});
+
 describe("Asking for a reset link", () => {
   it("sends one account only so many a day, and says so", async () => {
     const [email] = await people(1);
@@ -468,6 +503,48 @@ describe("An officer's reset", () => {
     expect(await t.db.select().from(outbox)).toHaveLength(21);
     // The old password is told it was reset, not to wait.
     expect(await signIn(email!)).not.toBe(429);
+  });
+});
+
+describe("Asking for the password again before a change", () => {
+  it("counts wrong ones with every other screen that asks, and no right one", async () => {
+    const [email] = await people(1);
+    const [account] = await t.db.select().from(accounts);
+    const tried = (password: string) =>
+      tryOwnPassword(t.db, account!.id, password);
+    const cookie = cookiesFrom(
+      await post("/sign-in/email", { email, password: PASSWORD }),
+    );
+    for (let i = 0; i < 12; i++) expect(await tried(PASSWORD)).toBe("right");
+
+    for (let i = 0; i < 5; i++) expect(await tried("guess")).toBe("wrong");
+    for (let i = 0; i < 5; i++) {
+      const res = await post(
+        "/change-password",
+        { currentPassword: "guess", newPassword: "another-member-password" },
+        ROOM,
+        cookie,
+      );
+      expect(res.status).toBe(400);
+    }
+
+    expect(await tried(PASSWORD)).toBe("too-many");
+    const setUp = await post(
+      "/two-step/setup",
+      { password: PASSWORD },
+      ROOM,
+      cookie,
+    );
+    expect(setUp.status).toBe(429);
+    wait(10 * MINUTE);
+    expect(await tried(PASSWORD)).toBe("right");
+  });
+
+  it("is wrong for an account with no password", async () => {
+    await t.db
+      .insert(accounts)
+      .values({ id: "no-password", name: "Pat", email: "pat@example.test" });
+    expect(await tryOwnPassword(t.db, "no-password", PASSWORD)).toBe("wrong");
   });
 });
 

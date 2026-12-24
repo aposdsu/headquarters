@@ -24,6 +24,7 @@ import {
   type CheckInCloses,
   type CheckInOpens,
 } from "../../lib/check-in-times.ts";
+import type { CancelledBefore } from "../../lib/cancelled-before.ts";
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import { CHANGED_MEANWHILE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
@@ -116,7 +117,11 @@ import {
 } from "../event-edits.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { holdMembership } from "../members/lock.ts";
-import { loadMemberNames } from "../members/name.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  loadNamesOrFormer,
+} from "../members/name.ts";
 import {
   can,
   canEditCalendar,
@@ -2022,6 +2027,51 @@ const cancelSent = ({
   message: message || undefined,
 });
 
+/**
+ * Who had cancelled this event before this press, and which dates with it, when
+ * their people were told something else than what's written now: another officer,
+ * while the dialog was open, or this one's own first try, when this one reaches
+ * more dates. Null when there's nothing to say, or the first try did it all.
+ */
+async function cancelledBefore(
+  tx: Database,
+  actor: Actor,
+  input: z.output<typeof cancelFields>,
+  { cancelled }: EventDetail,
+  dates: { startsAt: Date; cancelledAt: Date | null }[],
+  justNow: number,
+): Promise<CancelledBefore | null> {
+  if (!cancelled) return null;
+  const isOwn = cancelled.byId === actor.memberId;
+  if (isOwn) {
+    const isChanged =
+      (cancelled.message || undefined) !== (input.message || undefined) &&
+      (await sentSomethingElse(
+        tx,
+        "events.cancel",
+        actor.memberId,
+        requestOf("events.cancel", cancelSent(input))!,
+      ));
+    if (justNow === 0 || !isChanged) return null;
+  }
+  // One press cancels all its dates at the same moment.
+  const theirs = dates.filter(
+    (d) => d.cancelledAt?.getTime() === cancelled.at.getTime(),
+  );
+  const { timeZone } = await getChapterSettings(tx);
+  const name =
+    !isOwn && cancelled.byId
+      ? (await loadNamesOrFormer(tx, [cancelled.byId])).get(cancelled.byId)
+          ?.name
+      : undefined;
+  return {
+    isOwn,
+    by: name && name !== FORMER_MEMBER ? name : null,
+    dates: theirs.length,
+    day: formatChapterTime(theirs[0]!.startsAt, timeZone, "EEE, MMM d"),
+  };
+}
+
 export const cancelEvent = defineAction({
   name: "events.cancel",
   input: cancelFields,
@@ -2080,23 +2130,11 @@ export const cancelEvent = defineAction({
       // Google's copies go too, the chapter's and members' own.
       for (const id of ids) await queueEventSync(tx, id);
     }
-    // An earlier try of theirs cancelled this date with other words, which its
-    // people were told, and this one cancels more dates with the new ones.
-    const keptMessage =
-      ids.length > 0 &&
-      event.cancelled !== null &&
-      (event.cancelled.message || undefined) !== (input.message || undefined) &&
-      (await sentSomethingElse(
-        tx,
-        "events.cancel",
-        actor.memberId,
-        requestOf("events.cancel", cancelSent(input))!,
-      ));
     return {
       id: event.id,
       title: event.title,
       cancelled: ids.length,
-      keptMessage,
+      before: await cancelledBefore(tx, actor, input, event, dates, ids.length),
     };
   },
   audit: (_input, event) =>

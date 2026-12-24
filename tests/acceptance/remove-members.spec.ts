@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { PoolClient } from "pg";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { and, eq } from "drizzle-orm";
@@ -369,7 +370,7 @@ test("Confirm an officer restores a removed member from the Removed tab after a 
   ).toBeVisible();
   await expect(
     r.getByText(
-      "They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don't come back.",
+      `They can sign in again. Their old positions, ${switchOn("calendar-sharing") ? "sign-ups, tasks and shared Google calendars" : "sign-ups and tasks"} don't come back.`,
     ),
   ).toBeVisible();
   await expect(r.getByRole("combobox", { name: /^Status/ })).toHaveCount(0);
