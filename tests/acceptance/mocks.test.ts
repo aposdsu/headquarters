@@ -1,7 +1,8 @@
 // Acceptance tests for the mocks of outside services (Gmail and QStash) that HQ
 // serves itself on the dev site and on a developer's computer. No screen, so
 // these are Vitest integration tests (PGlite). HQ's own code talks to the
-// mocks; nothing stands in for HQ. The screens are in
+// mocks the way it does on the dev site, through the one place its calls
+// outside go, and any call that gets past them fails. The screens are in
 // tests/dev-site/mocks.spec.ts.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -21,7 +22,11 @@ import {
   GoogleNeedsPermission,
 } from "../../server/google/client.ts";
 import { appUrl, getQStash } from "../../server/jobs/qstash.ts";
-import { createMocks } from "../../server/mocks/index.ts";
+import tokenOk from "../../server/mocks/answers/google-sign-in/token-ok.json";
+import permissionMissing from "../../server/mocks/answers/gmail/error-403-permission-missing.json";
+import qstashError from "../../server/mocks/answers/qstash/error.json";
+import { createMocks, type Mocks } from "../../server/mocks/index.ts";
+import { loadMocks } from "../../server/mocks/load.ts";
 import { mocksAreOn } from "../../server/mocks/on.ts";
 import { mockSettings } from "../../server/mocks/settings.ts";
 import { createTestDb } from "../support/db.ts";
@@ -29,6 +34,12 @@ import { createTestDb } from "../support/db.ts";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 /** HQ checks a signature against its own address, so the job has to be on it. */
 const jobUrl = () => appUrl("/api/jobs/made-up");
+
+// This server's mocks, on the test's database in place of the app's.
+const onHand = vi.hoisted(() => ({ mocks: null as unknown }));
+vi.mock("../../server/mocks/here.ts", () => ({
+  hqMocks: () => onHand.mocks,
+}));
 
 const open: { close: () => Promise<void> }[] = [];
 afterEach(async () => {
@@ -44,11 +55,14 @@ async function world(answer: () => number = () => 200) {
   const t = await createTestDb();
   open.push(t);
   const db: Database = t.db;
-  const env: Record<string, string> = { APP_MOCKS: "1" };
-  for (const [name, value] of Object.entries(mockSettings(env))) {
-    if (value !== undefined) env[name] = String(value);
+  // As HQ runs them: a build that has the mocks' code, with the mocks on.
+  vi.stubEnv("APP_STAND_IN", "1");
+  vi.stubEnv("APP_MOCKS", "1");
+  for (const [name, value] of Object.entries(
+    mockSettings({ APP_MOCKS: "1" }),
+  )) {
+    if (value !== undefined) vi.stubEnv(name, String(value));
   }
-  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
 
   /** Every call QStash made to HQ, and whether HQ takes it as QStash's. */
   const calls: { url: string; body: unknown; verified: boolean }[] = [];
@@ -57,18 +71,23 @@ async function world(answer: () => number = () => 200) {
     calls.push({ url: request.url, body: await request.json(), verified });
     return new Response(null, { status: answer() });
   };
-  const start = () =>
-    createMocks({ db: () => db, env, callHQ, pause: async () => {} });
+  /** A server starting: its own mocks, which HQ's calls then go to. */
+  const start = (): Mocks => {
+    const made = createMocks({ db: () => db, callHQ, pause: async () => {} });
+    open.push({ close: made.settled });
+    onHand.mocks = made;
+    return made;
+  };
   const mocks = start();
-  vi.stubGlobal("fetch", mocks.fetch);
-  const deps = (from = mocks) => ({
-    env,
-    fetch: from.fetch,
-    sleep: async () => {},
+  /** The network: nothing HQ does here may get this far. */
+  const network = vi.fn(async (): Promise<Response> => {
+    throw new Error("A call left HQ.");
   });
-  const send = (email: Email, job = email.subject, from = mocks) =>
-    sendEmails({ db, jobKey: job, emails: [email] }, deps(from));
-  return { db, mocks, start, deps, send, calls };
+  vi.stubGlobal("fetch", network);
+  const deps = { sleep: async () => {} };
+  const send = (email: Email) =>
+    sendEmails({ db, jobKey: email.subject, emails: [email] }, deps);
+  return { db, mocks, start, deps, send, calls, network };
 }
 
 const email = (address: string, subject = "A made-up notice"): Email => ({
@@ -93,7 +112,7 @@ async function publish(message: {
 describe("where the mocks are on", () => {
   const DEV = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "main" };
 
-  it("Confirm the mocks are on for the dev site and a developer's computer, and never on the live site", () => {
+  it("Confirm the mocks are on for the dev site and a developer's computer, and never on the live site", async () => {
     expect(mocksAreOn(DEV)).toBe(true);
     expect(mocksAreOn({ APP_MOCKS: "1" })).toBe(true);
     for (const env of [
@@ -117,6 +136,25 @@ describe("where the mocks are on", () => {
         expect(mocksAreOn(env), JSON.stringify(env)).toBe(false);
       }
     }
+
+    // Nor can HQ get hold of them there, even in a build that has their code.
+    onHand.mocks = {};
+    vi.stubEnv("APP_STAND_IN", "1");
+    vi.stubEnv("APP_MOCKS", "1");
+    vi.stubEnv("VERCEL_ENV", "");
+    expect(await loadMocks()).toBe(onHand.mocks);
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(await loadMocks()).toBeNull();
+  });
+
+  it("Confirm that with the mocks on and their code left out of the build, neither an email nor a job reaches the real service", async () => {
+    const { mocks, send, network } = await world();
+    await mocks.gmail.connect();
+    vi.stubEnv("APP_STAND_IN", "");
+
+    await expect(send(email("pat@example.test"))).rejects.toThrow();
+    await expect(publish({})).rejects.toThrow();
+    expect(network).not.toHaveBeenCalled();
   });
 
   it("Confirm the live site neither builds nor starts with APP_MOCKS set", () => {
@@ -159,6 +197,28 @@ describe("where the mocks are on", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+it("Confirm the mocks answer with the example answers word for word", async () => {
+  const { mocks } = await world();
+  await mocks.setFailure("gmail", "permission-missing");
+  const gmail = await mocks.fetch(
+    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${tokenOk.access_token}` },
+      body: "{}",
+    },
+  );
+  expect(gmail.status).toBe(403);
+  expect(await gmail.json()).toEqual(permissionMissing);
+
+  const qstash = await mocks.fetch(
+    `${process.env.QSTASH_URL}/v2/publish/${jobUrl()}`,
+    { method: "POST", headers: { authorization: "Bearer not-the-token" } },
+  );
+  expect(qstash.status).toBe(401);
+  expect(await qstash.json()).toEqual(qstashError);
 });
 
 describe("the mock Gmail", () => {
@@ -232,7 +292,7 @@ describe("the mock Gmail", () => {
     pinClock(addMinutes(now(), 1));
     await mocks.gmail.bounce(idOf("To the gone one"), "no-such-address");
     await mocks.gmail.bounce(idOf("To the full one"), "mailbox-full");
-    await readBounces(db, deps());
+    await readBounces(db, deps);
 
     expect(await isEmailBouncing(db, gone!.id)).toBe(true);
     expect(await isEmailBouncing(db, full!.id)).toBe(false);
@@ -243,6 +303,9 @@ describe("the mock QStash", () => {
   it("Confirm a published message is delivered to HQ once, signed so HQ accepts it, and one with the same deduplication id within 10 minutes isn't delivered again", async () => {
     const { mocks, calls } = await world();
     await publish({ deduplicationId: "same" });
+    await publish({ deduplicationId: "same" });
+    await mocks.settled();
+    pinClock(addMinutes(now(), 9));
     await publish({ deduplicationId: "same" });
     await mocks.settled();
 
@@ -257,7 +320,7 @@ describe("the mock QStash", () => {
       }),
     ]);
 
-    pinClock(addMinutes(now(), 11));
+    pinClock(addMinutes(now(), 2));
     await publish({ deduplicationId: "same" });
     await mocks.settled();
     expect(calls).toHaveLength(2);
@@ -295,7 +358,7 @@ describe("the mock QStash", () => {
     await expectTries(4, "failed", 3);
   });
 
-  it("Confirm a message delayed an hour stays waiting, and one set to arrive twice calls HQ twice", async () => {
+  it("Confirm a message delayed an hour waits for its time and is then delivered, and one set to arrive twice calls HQ twice", async () => {
     const { mocks, calls } = await world();
     const due = addMinutes(now(), 60);
     await publish({ delaySeconds: 60 * 60 });
@@ -305,10 +368,15 @@ describe("the mock QStash", () => {
     expect(waiting!.state).toBe("waiting");
     expect(Math.abs(waiting!.due.getTime() - due.getTime())).toBeLessThan(1000);
 
+    pinClock(addMinutes(due, 1));
+    await mocks.qstash.deliverDue();
+    await mocks.settled();
+    expect(calls).toHaveLength(1);
+
     await mocks.setFailure("qstash", "twice", { times: 1 });
     await publish({});
     await mocks.settled();
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
   });
 });
 
@@ -321,10 +389,9 @@ it("Confirm the mocks keep their inbox, messages and set failure when HQ starts 
   await mocks.settled();
 
   const again = start();
-  vi.stubGlobal("fetch", again.fetch);
   expect(await again.gmail.inbox()).toEqual(await mocks.gmail.inbox());
   expect(await again.qstash.messages()).toEqual(await mocks.qstash.messages());
   await expect(
-    send(email("pat@example.test", "After a restart"), "after", again),
+    send(email("pat@example.test", "After a restart")),
   ).rejects.toBeInstanceOf(GoogleConnectionBroken);
 });
