@@ -308,6 +308,8 @@ describe("A deleted account", () => {
       await say(bens, group, "Ben stays in the group"),
       await say(anas, leftByPat, "Ana stays where Pat left"),
       await say(anas, direct, "Ana stays with Pat"),
+      // Something Cal can still read, so the chat stays on their list.
+      await say(anas, leftByCal, "Ana stays where Cal was"),
     ];
 
     tick();
@@ -364,9 +366,9 @@ describe("A deleted account", () => {
       await listed(benAgain, onlyPat),
       "a one-to-one only they wrote in",
     ).toBeDefined();
-    expect(
-      JSON.stringify(await listed(await connect(cal), leftByCal)),
-    ).not.toContain(pat.name);
+    const after = await listed(await connect(cal), leftByCal);
+    expect(after, "Cal keeps the chat they were removed from").toBeDefined();
+    expect(JSON.stringify(after!.first)).not.toContain(pat.name);
   });
 
   it("Confirm erasing an account with a great many messages takes more than one call, finishes, and can be repeated", async () => {
