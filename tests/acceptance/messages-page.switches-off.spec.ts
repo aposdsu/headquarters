@@ -1,5 +1,5 @@
 // With every feature switch off (second server): the Messages pages answer not
-// found and nothing points to them.
+// found and nothing points to them, the privacy notice and Help included.
 import { randomUUID } from "node:crypto";
 import { offURL } from "../support/ports";
 import { signIn } from "../support/auth";
@@ -64,4 +64,33 @@ test("Confirm no menu entry, tab, profile button or privacy box leads to Message
     page.getByRole("switch", { name: /Show when I.m online/ }),
   ).toHaveCount(0);
   await noMessages();
+});
+
+test("Confirm the privacy notice and Help say nothing about private messages while the switch is off", async ({
+  context,
+  page,
+}) => {
+  const nothingAboutMessages = async (url: string) => {
+    await page.goto(url);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(
+      main.getByRole("heading", { name: /^(Private )?Messages$/i }),
+      url,
+    ).toHaveCount(0);
+    await expect(
+      main.getByRole("cell", { name: "Cloudflare", exact: true }),
+      url,
+    ).toHaveCount(0);
+    await expect(main, url).not.toContainText(/private messages?/i);
+    await expect(page.locator('a[href$="#messages"]'), url).toHaveCount(0);
+  };
+  await nothingAboutMessages("/privacy");
+  await nothingAboutMessages("/help");
+  // Signed in, Help opens inside the app.
+  await signIn(context, SEEDED.plain);
+  await nothingAboutMessages("/help");
+
+  for (const url of ["/privacy/with-messages", "/help/with-messages"])
+    expect((await context.request.get(url)).status(), url).toBe(404);
 });
