@@ -64,8 +64,7 @@ export function GroupAdmins({
     const [who, isnt] =
       id === me ? ["You're", "not"] : [firstName(name), "isn't"];
     const says = to
-      ? // Placeholder words for yourself, until the design has some.
-        `${id === me ? who : `${who} is`} a group admin now.`
+      ? `${id === me ? who : `${who} is`} a group admin now.`
       : `${who} ${isnt} a group admin any more.`;
     toast.success(
       says,

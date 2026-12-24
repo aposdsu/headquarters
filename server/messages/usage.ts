@@ -20,7 +20,7 @@ export const MESSAGE_LIMITS = {
   /** In GB-seconds: time awake, at the 128 MB every object is counted as. */
   runTime: { label: "Run time", limit: 13_000 },
   /** In bytes. The only one that doesn't start again each day. */
-  stored: { label: "Stored", limit: 5_000_000_000 },
+  stored: { label: "Storage", limit: 5_000_000_000 },
 } as const;
 export type MessageLimit = keyof typeof MESSAGE_LIMITS;
 const NAMES = Object.keys(MESSAGE_LIMITS) as MessageLimit[];
@@ -49,6 +49,9 @@ const FIELDS: Partial<
     field: "rowsRead",
   },
 };
+
+/** Whether this limit's number is asked for at all. */
+export const isAsked = (name: MessageLimit) => name in FIELDS;
 
 const NAME = "usage:messages";
 const ENDPOINT = "https://api.cloudflare.com/client/v4/graphql";

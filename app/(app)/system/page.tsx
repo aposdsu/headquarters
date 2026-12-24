@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { after, connection } from "next/server";
 import { Suspense, type ComponentProps, type ReactNode } from "react";
-import { Meter, MeterUnreadable } from "@/components/meter";
+import { Meter, MeterNotChecked, MeterUnreadable } from "@/components/meter";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -40,7 +40,7 @@ import {
   whatStops,
 } from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
-import { MESSAGE_LIMITS } from "@/server/messages/usage";
+import { isAsked, MESSAGE_LIMITS } from "@/server/messages/usage";
 import { gigabytes, messageFigures } from "@/server/meter-alerts";
 import {
   readFailedJobs,
@@ -521,11 +521,10 @@ async function NeedsLook({
         return { href: "#backups", danger: true, text: "Backup overdue" };
       case "backups-unreadable":
         return { href: "#backups", text: "Couldn't read the last backup" };
-      // Placeholder copy for both, not yet worded by the designer.
       case "messages-near-limit":
         return {
           href: "#messages",
-          text: "Messages is near a daily or storage limit",
+          text: "Messages is at or near a free limit",
         };
       case "messages-unreadable":
         return { href: "#messages", text: "Couldn't read what Messages used" };
@@ -1334,10 +1333,7 @@ async function Backups({ readings }: { readings: Readings }) {
   );
 }
 
-/**
- * What Messages used of Cloudflare's free plan, as the daily sweep read it.
- * Placeholder copy and layout, not yet worded by the designer.
- */
+/** What Messages used of Cloudflare's free plan, as the daily sweep read it. */
 async function MessagesBox({
   readings,
   viewer,
@@ -1354,6 +1350,9 @@ async function MessagesBox({
         usage.limits.map(({ name, used, limit, status }) => {
           const { label } = MESSAGE_LIMITS[name];
           if (used === null) {
+            if (!isAsked(name)) {
+              return <MeterNotChecked key={name} name={label} />;
+            }
             return (
               <MeterUnreadable
                 key={name}

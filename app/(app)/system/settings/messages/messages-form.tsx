@@ -75,7 +75,6 @@ function OpenMessagesForm({
       {limit === "number" && (
         <NumberField
           id="mostPeople"
-          // Placeholder copy, not yet worded by the designer.
           label="Number of people"
           suffix="people"
           hint="Counts everyone in the group, including the person who started it."
