@@ -104,6 +104,8 @@ function Tile({
         kind === "photo"
           ? "w-16"
           : "max-w-[min(15.625rem,100%)] gap-2 pr-10 pl-3",
+        // Its name goes above "Try again".
+        kind === "file" && state === "failed" && "pb-6",
       )}
     >
       {kind === "file" ? (
