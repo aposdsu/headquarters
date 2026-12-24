@@ -1,6 +1,6 @@
 # Web push: notifications on phones and computers
 
-What happens to a push from the moment we send it, from the standards and from Apple's, Google's and Mozilla's own pages. A mock and its tests should be built from this page.
+What happens to a push from the moment we send it, from the standards and from Apple's, Google's and Mozilla's own pages. There's no mock of push yet: a mock and its tests should be built from this page.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. No push was sent.
