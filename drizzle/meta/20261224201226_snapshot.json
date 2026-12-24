@@ -142,6 +142,13 @@
           "notNull": true,
           "default": false
         },
+        "is_system_admin": {
+          "name": "is_system_admin",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "record_visits": {
           "name": "record_visits",
           "type": "boolean",

@@ -92,5 +92,4 @@ INSERT INTO "system_admin_two_factors" ("id", "secret", "backup_codes", "user_id
   FROM "two_factor" "t"
   WHERE "t"."user_id" IN (SELECT "id" FROM "system_admins");--> statement-breakpoint
 DELETE FROM "user" WHERE "id" IN (SELECT "id" FROM "system_admins");--> statement-breakpoint
-ALTER TABLE "user" DROP COLUMN "is_system_admin";--> statement-breakpoint
 ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_actor_name" CHECK ("audit_log"."actor_name" is null or "audit_log"."actor_kind" = 'system-admin');

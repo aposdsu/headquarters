@@ -136,6 +136,9 @@ export const accounts = pgTable(
     image: text("image"),
     // Better Auth's two-step plugin field.
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+    // No longer read or written: system admins have their own accounts. Kept
+    // until no running version of HQ uses it.
+    isSystemAdmin: boolean("is_system_admin").notNull().default(false),
     // "Record my visits": whether PostHog records this member's visits. On
     // until the member turns it off.
     recordVisits: boolean("record_visits").notNull().default(true),
