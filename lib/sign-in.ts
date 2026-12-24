@@ -61,12 +61,14 @@ export function maskEmail(email: string): string {
 export const looksLikeEmail = (email: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
+/** Where members' Better Auth answers. */
+export const MEMBER_AUTH_PATH = "/api/auth";
 /**
- * Sent by the system admin's sign-in page, so Better Auth knows which login
- * it is: each login refuses the other kind of account.
+ * Where the system admins' own Better Auth answers, apart from members', with
+ * its own cookies, named with this prefix.
  */
-export const SYSTEM_LOGIN_HEADER = "x-app-login";
-export const SYSTEM_LOGIN = "system";
+export const SYSTEM_AUTH_PATH = "/api/system-auth";
+export const SYSTEM_COOKIE_PREFIX = "hq-system";
 
 export type AuthAnswer =
   | { ok: true; data: unknown }
@@ -82,9 +84,10 @@ export async function postAuth(
   path: string,
   body: unknown,
   headers: Record<string, string> = {},
+  base: string = MEMBER_AUTH_PATH,
 ): Promise<AuthAnswer> {
   try {
-    const res = await fetch(`/api/auth${path}`, {
+    const res = await fetch(`${base}${path}`, {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify(body),

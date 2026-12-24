@@ -101,7 +101,6 @@ export async function twoStepRule(
 ): Promise<TwoStepRule | null> {
   const [account] = await db
     .select({
-      systemAdmin: accounts.isSystemAdmin,
       setUp: accounts.twoFactorEnabled,
       email: accounts.email,
       memberId: members.id,
@@ -114,13 +113,9 @@ export async function twoStepRule(
   if (!account) return null;
   const base = {
     setUp: account.setUp,
-    systemAdmin: account.systemAdmin,
     memberId: account.memberId,
     address: account.email,
   };
-  if (account.systemAdmin) {
-    return { ...base, level: "required", app: true, email: false };
-  }
   const settings = await getTwoStepSettings(db);
   const level = account.admin ? settings.admins : settings.everyone;
   const off = { ...base, level: "off" as const, app: false, email: false };
@@ -143,7 +138,7 @@ export async function mustSetUpTwoStep(
   const { everyone, admins } = await getTwoStepSettings(db);
   if (everyone !== "required" && admins !== "required") return false;
   const rule = await twoStepRule(db, account.id);
-  return Boolean(rule && !rule.systemAdmin && rule.level === "required");
+  return Boolean(rule && rule.level === "required");
 }
 
 /** Whether an account has an authenticator app set up, not only email codes. */
@@ -232,10 +227,7 @@ export async function twoStepCounts(db: Database): Promise<TwoStepCounts> {
     .from(members)
     .innerJoin(
       accounts,
-      and(
-        eq(accounts.id, members.accountId),
-        eq(accounts.isSystemAdmin, false),
-      ),
+eq(accounts.id, members.accountId),
     )
     .leftJoin(admins, eq(admins.memberId, members.id))
     .where(isNull(members.removedAt))

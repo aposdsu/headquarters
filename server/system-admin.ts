@@ -1,62 +1,54 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, like, ne } from "drizzle-orm";
 import {
   APIError,
   createAuthMiddleware,
   getSessionFromCtx,
   isAPIError,
 } from "better-auth/api";
-import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "../lib/sign-in.ts";
-import type { getAuth } from "./auth.ts";
 import type { Database } from "./db/index.ts";
-import { accounts } from "./db/schema.ts";
-import { endOtherSessions } from "./sessions.ts";
+import {
+  systemAdmins,
+  systemAdminSessions,
+  systemAdminVerifications,
+} from "./db/schema.ts";
+import { getSystemAuth } from "./system-auth.ts";
 
-// The system admin login: one account outside the chapter, made by the
-// recovery command, signing in on its own page (/system/sign-in) and always
-// with two-step sign-in. It and chapter accounts never use each other's login.
+// The system admins' own login: accounts apart from members', made by
+// another system admin or the recovery command, signing in at /system/sign-in
+// and always with two-step sign-in.
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
-export async function isSystemAdminAccount(db: Database, accountId: string) {
-  const [account] = await db
-    .select({ isSystemAdmin: accounts.isSystemAdmin })
-    .from(accounts)
-    .where(eq(accounts.id, accountId));
-  return account?.isSystemAdmin ?? false;
-}
+/** What a browser may ask the system admins' Better Auth for: what their sign-in page uses. */
+const OPEN_PATHS = new Set([
+  "/sign-in/email",
+  "/sign-out",
+  "/get-session",
+  "/two-factor/enable",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/ok",
+  "/error",
+]);
 
-/** Better Auth's before hook for the system admin login's rules. */
-export async function systemAdminRules(db: Database, ctx: HookContext) {
+/** Better Auth's before hook for the system admins' login. */
+export async function systemAdminRules(ctx: HookContext) {
+  // HQ's own calls on the server may use the rest.
+  if (ctx.request && !OPEN_PATHS.has(ctx.path)) {
+    throw new APIError("NOT_FOUND");
+  }
   const body = (ctx.body ?? {}) as Record<string, unknown>;
 
-  if (ctx.path === "/sign-in/email") {
-    const { email, password } = body;
-    if (typeof email !== "string" || typeof password !== "string") return;
-    const systemLogin = ctx.headers?.get(SYSTEM_LOGIN_HEADER) === SYSTEM_LOGIN;
-    const [account] = await db
-      .select({ isSystemAdmin: accounts.isSystemAdmin })
-      .from(accounts)
-      .where(sql`lower(${accounts.email}) = ${email.trim().toLowerCase()}`);
-    if (!account || account.isSystemAdmin === systemLogin) return;
-    // The same answer as a wrong password, after the same work, so neither
-    // login says which kind of account an address has.
-    await ctx.context.password.hash(password);
-    throw new APIError("UNAUTHORIZED", {
-      message: "Invalid email or password",
-      code: "INVALID_EMAIL_OR_PASSWORD",
-    });
-  }
-
-  // Better Auth's own setup is the system admin's. Members set up through
-  // HQ's, which follows the system admin's rules (server/two-step-auth.ts).
   if (ctx.path === "/two-factor/enable") {
     // Only an authenticator app: Better Auth would turn emailed codes on at
     // once, with no code checked, so a password alone would finish setup.
     if (body.method !== undefined && body.method !== "totp") {
       throw new APIError("BAD_REQUEST");
     }
+    // Set up once, at the first sign-in (and after a reset). Starting it
+    // again with only the password would replace the authenticator app.
     const session = await getSessionFromCtx(ctx);
-    if (!session || !(await isSystemAdminAccount(db, session.user.id))) {
+    if (!session || session.user.twoFactorEnabled) {
       throw new APIError("NOT_FOUND");
     }
   }
@@ -67,59 +59,87 @@ export async function systemAdminRules(db: Database, ctx: HookContext) {
   }
 }
 
+export type SystemAdminVisit = {
+  /**
+   * A system admin with two-step sign-in done ("ready"), one still to set it
+   * up ("setup"), or no system admin signed in on this browser.
+   */
+  status: "ready" | "setup" | "signed-out";
+  /** The signed-in system admin's id and email. */
+  id?: string;
+  email?: string;
+};
+
 /**
- * Who is opening the system admin's pages: the system admin with two-step
- * sign-in done ("ready"), the system admin still to set it up ("setup"), a
- * chapter account ("member"), or nobody.
+ * Which system admin is signed in on this browser, if any. Only the system
+ * admins' own session counts: a member's session, an admin's included, is
+ * nobody here.
  */
 export async function systemAdminVisit(
   headers: Headers,
   db: Database,
-  auth: Pick<ReturnType<typeof getAuth>, "api">,
-): Promise<{
-  status: "ready" | "setup" | "member" | "signed-out";
-  /** The system admin login's email, once it's signed in. */
-  email?: string;
-}> {
-  // Past the 5-minute cookie cache: these are HQ's most powerful pages, so a
-  // session the recovery command ended stops working at once.
-  const session = await auth.api.getSession({
-    headers,
-    query: { disableCookieCache: true },
-  });
+  auth: Pick<ReturnType<typeof getSystemAuth>, "api"> = getSystemAuth(),
+): Promise<SystemAdminVisit> {
+  const session = await auth.api.getSession({ headers });
   if (!session) return { status: "signed-out" };
-  const [account] = await db
+  // Read again from its row: these are HQ's most powerful pages, and a reset
+  // or a removal must stop them at once.
+  const [admin] = await db
     .select({
-      isSystemAdmin: accounts.isSystemAdmin,
-      twoFactorEnabled: accounts.twoFactorEnabled,
+      email: systemAdmins.email,
+      twoFactorEnabled: systemAdmins.twoFactorEnabled,
     })
-    .from(accounts)
-    .where(eq(accounts.id, session.user.id));
-  if (!account?.isSystemAdmin) return { status: "member" };
+    .from(systemAdmins)
+    .where(eq(systemAdmins.id, session.user.id));
+  if (!admin) return { status: "signed-out" };
   return {
-    status: account.twoFactorEnabled ? "ready" : "setup",
-    email: session.user.email,
+    status: admin.twoFactorEnabled ? "ready" : "setup",
+    id: session.user.id,
+    email: admin.email,
   };
 }
 
 /**
+ * Signs a system admin out everywhere, or everywhere but the browser holding
+ * `keepToken`. A sign-in waiting for its code ends too, so it can't finish
+ * afterwards.
+ */
+export async function endSystemAdminSessions(
+  tx: Database,
+  systemAdminId: string,
+  keepToken?: string,
+): Promise<void> {
+  await tx
+    .delete(systemAdminSessions)
+    .where(
+      and(
+        eq(systemAdminSessions.userId, systemAdminId),
+        keepToken ? ne(systemAdminSessions.token, keepToken) : undefined,
+      ),
+    );
+  await tx
+    .delete(systemAdminVerifications)
+    .where(
+      and(
+        eq(systemAdminVerifications.value, systemAdminId),
+        like(systemAdminVerifications.identifier, "2fa-%"),
+      ),
+    );
+}
+
+/**
  * Better Auth's after hook: once two-step sign-in is set up, every other
- * session the account has ends. They were started with only the password (on
- * another device, say, before setup finished), so they mustn't become full
+ * session the system admin has ends. They were started with only the password
+ * (on another device, say, before setup finished), so they mustn't become full
  * sessions now that it's on. Setup is the one code check made while signed
  * in: Better Auth has looked the request's session up by now, and a sign-in's
  * check has none, whatever cookies the browser still holds.
  */
 export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
-  // With only emailed codes, setup checks one of those instead.
-  if (
-    ctx.path !== "/two-factor/verify-totp" &&
-    ctx.path !== "/two-factor/verify-otp"
-  )
-    return;
+  if (ctx.path !== "/two-factor/verify-totp") return;
   const made = ctx.context.newSession;
   if (!made || !ctx.context.session) return;
   // A wrong code can still renew the session, which looks like a new one.
   if (isAPIError(ctx.context.returned)) return;
-  await endOtherSessions(db, ctx, made);
+  await endSystemAdminSessions(db, made.user.id, made.session.token);
 }

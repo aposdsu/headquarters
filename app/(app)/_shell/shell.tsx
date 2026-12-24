@@ -825,7 +825,12 @@ function AccountGroup({
           Report a bug
         </button>
       )}
-      <SignOutForm to={signInPage} onFail={onClose} className={item}>
+      <SignOutForm
+        to={signInPage}
+        onFail={onClose}
+        system={systemAdmin}
+        className={item}
+      >
         <LogOut aria-hidden className={icon} />
         Sign out
       </SignOutForm>

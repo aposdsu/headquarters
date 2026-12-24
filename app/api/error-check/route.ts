@@ -1,6 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
-import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { systemAdminVisit } from "@/server/system-admin";
 
@@ -12,7 +11,7 @@ const Body = z.object({ kind: z.enum(["route", "background"]) });
  * else gets not found.
  */
 export async function POST(request: Request) {
-  const visit = await systemAdminVisit(request.headers, getDb(), getAuth());
+  const visit = await systemAdminVisit(request.headers, getDb());
   if (visit.status !== "ready") return new Response(null, { status: 404 });
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return new Response(null, { status: 400 });

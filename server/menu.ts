@@ -55,8 +55,8 @@ export type MenuGroup = {
 };
 
 /**
- * The system admin login's own short navigation: it isn't a chapter member,
- * so it has no chapter pages.
+ * The system admins' own short navigation: they aren't chapter members, so
+ * they have no chapter pages.
  */
 export const SYSTEM_MENU: MenuGroup[] = [
   {
@@ -64,6 +64,12 @@ export const SYSTEM_MENU: MenuGroup[] = [
     items: [
       { label: "System", href: "/system", icon: "gauge" },
       { label: "Admins", href: "/system/admins", icon: "shield" },
+      // Placeholder name and icon.
+      {
+        label: "System admins",
+        href: "/system/system-admins",
+        icon: "key-round",
+      },
       {
         label: "Feature switches",
         href: "/system/feature-switches",

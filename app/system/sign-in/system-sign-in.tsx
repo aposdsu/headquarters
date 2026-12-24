@@ -6,6 +6,7 @@ import { AuthScreen, panelClass } from "@/components/auth-screen";
 import { EarlyForm } from "@/components/early-form";
 import {
   AuthenticatorSetup,
+  AuthPath,
   BackupCodesStep,
   codeLine,
   CodeStep,
@@ -24,17 +25,16 @@ import {
   localPath,
   looksLikeEmail,
   postAuth,
-  SYSTEM_LOGIN,
-  SYSTEM_LOGIN_HEADER,
+  SYSTEM_AUTH_PATH,
 } from "@/lib/sign-in";
 
 // The system admin's sign-in, all on one page: the password, then either the
 // two-step code or, at the first sign-in (and after a reset), setting up an
 // authenticator app and saving the backup codes. Every step posts to Better
-// Auth from the browser, so its limits on tries apply. Until setup is done the
+// Auth from the browser (the system admins' own, apart from members'), so its
+// limits on tries apply. Until setup is done the
 // session opens nothing: the system admin's pages send it back here.
 
-const SYSTEM = { [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN };
 const WRONG = "Incorrect email or password.";
 /** The system admin's only kind: an authenticator app, always. */
 const METHODS = { app: true, backup: true, email: false };
@@ -93,6 +93,7 @@ export function SystemSignIn({ heading }: { heading: string }) {
   }[step.name];
 
   return (
+    <AuthPath value={SYSTEM_AUTH_PATH}>
     <AuthScreen heading={screen.heading} line={screen.line}>
       {flash && (
         <Flash variant="danger" className="mt-4">
@@ -139,6 +140,7 @@ export function SystemSignIn({ heading }: { heading: string }) {
       )}
       <Toaster />
     </AuthScreen>
+    </AuthPath>
   );
 }
 
@@ -169,7 +171,8 @@ function PasswordStep({
     const answer = await postAuth(
       "/sign-in/email",
       { email: email.trim(), password },
-      SYSTEM,
+      {},
+      SYSTEM_AUTH_PATH,
     );
     if (answer.ok) {
       const data = answer.data as { twoFactorRedirect?: boolean } | null;
@@ -179,7 +182,12 @@ function PasswordStep({
       }
       // Not set up yet: start setup with the password just typed, so it
       // isn't asked for twice.
-      const setup = await postAuth("/two-factor/enable", { password });
+      const setup = await postAuth(
+        "/two-factor/enable",
+        { password },
+        {},
+        SYSTEM_AUTH_PATH,
+      );
       if (setup.ok) {
         const { totpURI, backupCodes } = setup.data as {
           totpURI: string;
