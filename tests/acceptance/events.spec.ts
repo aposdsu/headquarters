@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { parse } from "date-fns";
 import { eq, inArray } from "drizzle-orm";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
 import { expect as quick } from "../support/test";
@@ -4832,6 +4833,10 @@ test("Confirm choosing Only some people for an event on a calendar for everyone 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4866,6 +4871,10 @@ test("Confirm choosing Only some people for an event on a calendar for everyone 
 test("Confirm someone who can't choose a calendar only some people can see is told Only some people hides the event only in HQ, without being told to choose one", async ({
   browser,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   const t = tag();
   const editor = await asNewMember(browser, { lastName: `Editor${t}` });
   const c = await openAndLimitedCalendars(t);
@@ -4895,6 +4904,10 @@ test("Confirm an event moved from a calendar for some people to one for everyone
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4939,6 +4952,10 @@ test("Confirm choosing Everyone in the chapter for an event that came from a cal
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4986,6 +5003,10 @@ test("Confirm changing the calendar after choosing Everyone in the chapter takes
   context,
   page,
 }) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -5122,6 +5143,10 @@ test("Confirm a date of a series that came from a calendar for some people asks 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -5174,6 +5199,10 @@ test("Confirm the question about several dates counts only those people outside 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);

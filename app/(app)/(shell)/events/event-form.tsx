@@ -547,6 +547,23 @@ function fieldFor(key: string, message: string, typos: Set<string>) {
     : `event-${key}`;
 }
 
+/** "Chairs run check-in, add guests and close the event.", with only what's switched on. */
+function whatChairsDo({
+  chairsCanEdit,
+  checkIn,
+  guests,
+}: Pick<FormProps, "chairsCanEdit" | "checkIn" | "guests">): string {
+  const does = [
+    chairsCanEdit && "edit the event",
+    checkIn && "run check-in",
+    guests && "add guests",
+  ].filter((d) => d !== false);
+  const close = chairsCanEdit ? "close it" : "close the event";
+  return `Chairs ${chairsCanEdit ? "can " : ""}${
+    does.length ? `${does.join(", ")} and ` : ""
+  }${close}.`;
+}
+
 type FormProps = {
   /** The event being edited; none for a new one. */
   saved?: {
@@ -594,6 +611,8 @@ type FormProps = {
   checkIn: boolean;
   /** Whether the carpools switch is on for this member. */
   carpools: boolean;
+  /** Whether the guests switch is on for this member. */
+  guests: boolean;
   /** What the reminder's line is worked out from, in epoch milliseconds: now, and when the event was made. */
   reminderClock: { now: number; madeAt: number };
   /** The chapter lets an event's organiser and chairs edit it. */
@@ -710,6 +729,7 @@ function FormBody({
   uploadSettings,
   checkIn,
   carpools,
+  guests,
   reminderClock,
   chairsCanEdit,
   typedCodeAllowed,
@@ -2219,11 +2239,7 @@ function FormBody({
                 id="event-chairs"
                 label="Event chairs"
                 optional
-                hint={
-                  chairsCanEdit
-                    ? "Chairs can edit the event, run check-in, add guests and close it."
-                    : "Chairs run check-in, add guests and close the event."
-                }
+                hint={whatChairsDo({ chairsCanEdit, checkIn, guests })}
               >
                 {() => (
                   <div id="event-chairs-field">
@@ -2302,7 +2318,7 @@ function FormBody({
                 id="event-attendanceLimit"
                 label="Attendance limit"
                 optional
-                hint="Guests count toward it. When it's full, members join the waiting list."
+                hint={`${guests ? "Guests count toward it. " : ""}When it's full, members join the waiting list.`}
                 error={errors.attendanceLimit}
               >
                 {(props) => (

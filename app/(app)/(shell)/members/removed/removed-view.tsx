@@ -31,12 +31,15 @@ export function RemovedView({
   items,
   profilesOn,
   canRestore,
+  sharing,
   counts,
 }: {
   items: RemovedItem[];
   profilesOn: boolean;
   /** The officer may remove members, so may restore them. */
   canRestore: boolean;
+  /** Whether HQ shares the chapter's Google calendars. */
+  sharing: boolean;
   /** The other tabs' counts, or null where the officer doesn't see the tab. */
   counts: { members: number | null; invitations: number | null };
 }) {
@@ -57,6 +60,7 @@ export function RemovedView({
         memberId={item.id}
         name={item.name}
         lost={item.lost}
+        sharing={sharing}
         className={className}
       />
     );

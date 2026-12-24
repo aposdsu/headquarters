@@ -719,7 +719,7 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
     ...(gone.length ? gone : ["Nobody has credit for it yet."]),
     ...(changes?.calendar
       ? [
-          `The ${changes.calendar.name} calendar is removed from Google Calendar`,
+          `The ${changes.calendar.name} calendar is removed${changes.calendar.onlyInHq ? "" : " from Google Calendar"}`,
         ]
       : []),
   ];

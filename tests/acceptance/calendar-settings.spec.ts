@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { eq, inArray } from "drizzle-orm";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { changeAudience } from "../support/calendar-audience.ts";
@@ -349,6 +350,10 @@ async function eventsOn(
   }
 }
 
+// With Google calendars off, a calendar never made in Google opens to everyone
+// with nothing to ask.
+const NEVER_IN_GOOGLE = "Google calendars are switched off in this run.";
+
 /** Chooses Everyone in the chapter on a calendar's page and saves, up to the question. */
 async function openToEveryone(page: Page, id: string, name?: string) {
   await page.goto(`${CALENDARS}/${id}`);
@@ -392,6 +397,7 @@ for (const { what, onlySome, hidden, sentences } of [
     context,
     page,
   }, testInfo) => {
+    test.skip(!switchOn("google-calendars"), NEVER_IN_GOOGLE);
     const t = tag();
     const c = await calendarFor(t, [{ deleted: false }]);
     try {
@@ -439,6 +445,7 @@ test("Confirm opening a calendar whose events changed while the question was ope
   context,
   page,
 }, testInfo) => {
+  test.skip(!switchOn("google-calendars"), NEVER_IN_GOOGLE);
   const t = tag();
   const c = await calendarFor(t, [{ deleted: false }]);
   try {
@@ -644,6 +651,10 @@ test("Confirm the share screen of a calendar Google is still opening has no publ
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("calendar-sharing"),
+    "Calendar sharing is switched off in this run.",
+  );
   const c = await openingCalendar(tag());
   const waiting =
     "HQ is still opening this calendar in Google. Its links show here when it's ready.";

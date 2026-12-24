@@ -136,6 +136,7 @@ export async function showProfile(memberId: string | null) {
           on: formatChapterTime(profile.removed.at, timeZone, "MMM d"),
           by: profile.removed.by,
           canRestore: mayRemove,
+          sharing: await isOn(db, "calendar-sharing", access ?? null),
           lost: mayRemove
             ? ((await lostStatuses(db, access)).get(profile.id) ?? null)
             : null,
