@@ -337,11 +337,13 @@ export function createLive(me: string, browser: Browser) {
       if (again.list) put(again.list);
       if (again.open) put(again.open);
     }
+    if (browser.isVisible()) stopPing = browser.after(PING_EVERY_MS, ping);
+    setState(state);
+    // After whoever wrote them was told: they know which older ones weren't
+    // answered, and send those first.
     const held = waiting;
     waiting = [];
     for (const { command } of held) put(command);
-    if (browser.isVisible()) stopPing = browser.after(PING_EVERY_MS, ping);
-    setState(state);
   }
 
   const put = (command: Command) => socket?.send(JSON.stringify(command));
