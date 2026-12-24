@@ -33,7 +33,8 @@ function Edited({ message, mine }: At & { mine: boolean }) {
   return (
     <span
       className={cn(
-        "px-3 pt-0.5 text-fg-muted",
+        // Under the reactions, which reach over what's above them.
+        "order-1 px-3 pt-0.5 text-fg-muted",
         TYPE.small,
         mine && "self-end",
       )}
