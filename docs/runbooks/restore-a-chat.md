@@ -3,7 +3,7 @@
 Puts one damaged chat back as it was at a time in the last 30 days. Every other chat keeps working and loses nothing.
 
 - **Who:** anyone who can start a workflow in this repository. Kingsley approves each run on GitHub.
-- **How long:** a few minutes. The chat is closed to everyone meanwhile.
+- **How long:** a few minutes, or more than a day for a very big chat ("Look" says so). The chat is closed to everyone meanwhile.
 - **What runs:** `.github/workflows/messages-restore.yml`, which runs `scripts/messages/restore-chat.ts`.
 
 **Not tried on Cloudflare yet.** Nothing was online when this was written. Do "The first try" below before private messages are turned on, and write the result here.
@@ -44,6 +44,8 @@ gh workflow run messages-restore.yml -f do=look -f copy=live -f chat=<id> -f tim
 
 Or **Actions › messages-restore › Run workflow**. It says how many messages are in the copy, how many are there now, how many would come back, and how many would be mended. Nothing changes. If the numbers look wrong, try another time.
 
+It also says about how many rows a restore would write. The free plan has 100,000 a day for all of Messages, and restores may use 50,000 of them. A chat that needs more takes more than one day and stays closed until the last.
+
 ## 3. Restore
 
 The same, with `do=restore`:
@@ -58,6 +60,18 @@ The chat is open again when the run is green and ends with "It's open again." HQ
 
 **A preview that GitHub can't open** (Vercel asks for a sign-in): use `-f hq=none`. The run ends with the chat still closed. Then change the chat's name on that preview. HQ sends the chat's state with the change, and that opens it. Messages has to be on for someone there.
 
+**A chat that needs more than a day:** the run stops, red, and says when restores may go on: midnight UTC, which is 4:00 PM in San Diego in winter and 5:00 PM in summer. Nothing goes on by itself. After that, start the same run again with the same time.
+
+## Open a chat as it is
+
+If a restore stopped and you don't want to finish it, this opens the chat with whatever is there now, what earlier runs brought back included:
+
+```
+gh workflow run messages-restore.yml -f do=open -f copy=live -f chat=<id>
+```
+
+It needs no time. For previews, add the address as above. The audit log then has "Opened a chat again after a restore that stopped".
+
 ## If a run fails
 
 The run says what happened and whether anything changed.
@@ -66,25 +80,35 @@ The run says what happened and whether anything changed.
 |---|---|
 | The copy is incomplete, or can't be opened | Nothing was changed. Choose a time a few minutes earlier or later |
 | Cloudflare couldn't give the copy | Nothing was changed. Wait a few minutes and run it again |
-| HQ couldn't be reached | The messages are back and the chat is closed. Check that HQ works, then run it again |
-| The service has reached its limit for the day | Run it again after the time it gives. Putting back a message uses 2 or more of the 100,000 writes the free plan has in a day |
+| HQ couldn't be reached, and this run changed nothing | HQ is asked for the chat before it's closed. Check that HQ works, then run it again |
+| HQ has no such chat | Nothing was changed. Check the ID, and that it's the right copy |
+| HQ couldn't be reached, and the chat is still closed | The messages are back. Check that HQ works, then run it again |
+| Restores have written all they may today | The chat is closed. Run it again after the time it gives, with the same time |
+| The service has reached its limit for the day | All of Messages is paused. Run it again after the time it gives |
 | HQ deleted the chat | It can't be restored |
+| Something went wrong that this didn't expect | It's a mistake in the script or the service, and the lines under it say where, never what was being read. Run it once more with the same time. If it says the same, open the chat as it is (above), and have those lines looked at |
 
 Running it again with the same time is always safe: it carries on, and nothing is there twice.
 
 ## What comes back
 
+For everyone in the chat:
+
 - Missing and damaged messages, in order, with their reactions and what they said before each edit.
 - Messages sent since that time stay.
-- A message deleted or removed since stays gone, and one edited since keeps its newest words.
+- A message deleted or removed since stays gone, even if it was then lost, and one edited since keeps its newest words.
 - Nothing comes back from a deleted account, or from more than 12 months ago.
-- Each person's own settings for the chat stay as they are. Who's in the chat and what each person can read come from HQ.
+- Who's in the chat and what each person can read come from HQ. Someone who left since doesn't see its newer name or people.
+
+For each person:
+
+- Mute, pin and archive stay as they were just before the restore. They come from the copy only for someone whose place in the chat was lost.
+- What someone deleted for themselves stays deleted for them. If the copy and the chat don't agree on how far that went, the later one counts.
 
 **What it can't know:**
 
 - On a message that was missing, a reaction or vote that someone took back since can return.
 - A message that was edited since and then lost comes back with its earlier words.
-- A message that was deleted since and then lost stays deleted only for 14 days after it was deleted. After that nothing is left that says so, so restore soon after the damage.
 - Photos and files that were erased don't come back: Cloudflare keeps no history of those.
 
 ## After HQ's own database goes back to an earlier day
@@ -103,7 +127,11 @@ HQ numbers what it tells the messages service, and the service ignores lower num
 
 ## Take every chat back
 
-Only when everything is damaged, or Cloudflare refuses to give a copy. **Every chat loses all that was sent since,** and it needs a change to the service's code. Cloudflare's own recovery does it ([its page](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api)). It hasn't been tried here, so try it on the previews' copy first.
+Only when everything is damaged, or Cloudflare refuses to give a copy. **Every chat loses all that was sent since,** and it needs a change to the service's code.
+
+**What comes back for everyone:** every chat is as it was at that time. Messages deleted, removed or edited since are back with their old words, and so are reactions people took back. Each person's mutes, pins, archive, read marks and what they deleted for themselves are as they were too. Nothing is left that says what changed, so tell members. Only accounts and chats deleted since can be erased again (step 4), and who's in each chat comes from HQ.
+
+Cloudflare's own recovery does it ([its page](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api)). It hasn't been tried here, so try it on the previews' copy first.
 
 1. Turn the `messages` switch off for everyone.
 2. In a pull request, add a call to `ChapterMessages` that only the restore key opens, and that runs this once:
@@ -121,8 +149,10 @@ Only when everything is damaged, or Cloudflare refuses to give a copy. **Every c
    ```sql
    update outbox set done_at = null, attempts = 0, claimed_until = null
    where kind in ('messages-account-deleted', 'messages-chat-deleted')
-     and created_at > '2027-03-14T09:00:00-07:00';
+     and done_at > '2027-03-14T09:00:00-07:00';
    ```
+
+   It goes by when the service erased them (`done_at`), not when HQ asked (`created_at`): one asked for before that time and erased after it is back too.
 
 5. Turn the switch on again. HQ sends every chat and member.
 6. Take the call out of the code and deploy again.

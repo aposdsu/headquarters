@@ -22,6 +22,7 @@ import { now as clockNow } from "@/server/clock";
 import { hasTwoPanes } from "../../_shell/side-column-room";
 import { useHiddenInLines } from "./blocking/use-blocked";
 import { ChatPhoto } from "./chat-photo";
+import { RESTORING } from "./closed";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
 import { MessageBox } from "./message-box";
@@ -103,10 +104,7 @@ export function Chat({
           }}
         />
       ) : load === "closed" ? (
-        // Placeholder words, until the design has some for this.
-        <Nothing title="This chat is being restored.">
-          Try again in a little while.
-        </Nothing>
+        <Nothing title={RESTORING.title}>{RESTORING.next}</Nothing>
       ) : load !== "ready" || !chat || !room ? (
         <div className="flex-1">
           <SkeletonBubbles />
