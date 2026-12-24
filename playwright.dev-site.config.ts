@@ -13,6 +13,16 @@ if (!devSite) requireLocalDatabase();
 const PORT = 3109;
 const baseURL = devSite ?? `http://localhost:${PORT}`;
 const ci = Boolean(process.env.CI);
+const SITE = {
+  // What Vercel sets for a build of main that isn't the live site.
+  VERCEL_ENV: "preview",
+  VERCEL_GIT_COMMIT_REF: "main",
+  BETTER_AUTH_SECRET: "check-only-secret-not-used-anywhere-else-01234",
+  BETTER_AUTH_URL: baseURL,
+};
+// A test signs the system admin in itself, which takes the server's own
+// database and secret.
+if (!devSite) Object.assign(process.env, SITE);
 
 export default defineConfig({
   testDir: "tests/dev-site",
@@ -44,12 +54,8 @@ export default defineConfig({
         command: `pnpm db:migrate && pnpm start --port ${PORT}`,
         url: `${baseURL}/health`,
         env: {
-          // What Vercel sets for a build of main that isn't the live site.
-          VERCEL_ENV: "preview",
-          VERCEL_GIT_COMMIT_REF: "main",
+          ...SITE,
           VERCEL_URL: `localhost:${PORT}`,
-          BETTER_AUTH_SECRET: "check-only-secret-not-used-anywhere-else-01234",
-          BETTER_AUTH_URL: baseURL,
           // Empty when they aren't set, or Next would take the shared
           // development database's from .env.local.
           DATABASE_URL: process.env.DATABASE_URL ?? "",

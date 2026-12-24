@@ -1,27 +1,25 @@
 import { createECDH, createPublicKey, randomBytes, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { readFileSync } from "node:fs";
 import https from "node:https";
-import path from "node:path";
 import { vi } from "vitest";
+import badToken from "@/server/mocks/answers/web-push/apple-bad-jwt-token.json";
+import badTtl from "@/server/mocks/answers/web-push/apple-bad-ttl.json";
+import tooLarge from "@/server/mocks/answers/web-push/apple-payload-too-large.json";
+import tooMany from "@/server/mocks/answers/web-push/apple-too-many-requests.json";
+import otherKey from "@/server/mocks/answers/web-push/apple-vapid-pk-hash-mismatch.json";
+import mozillaRanOut from "@/server/mocks/answers/web-push/mozilla-error.json";
 
 // Stand-ins for the push services browsers use, answering as their makers and
 // the standards (RFC 8030 and 8292) say they do. A device is an address at one
 // of them and a pair of keys, and it remembers which public key it subscribed
-// with. The answers are in service-answers/web-push: Mozilla's is its own
-// published example. Apple publishes its reasons but no example, nor which
+// with. The answers are the push mock's: Mozilla's is its own published
+// example. Apple publishes its reasons but no example, nor which
 // status comes with each, so those files and statuses are built from its list
 // and the standard, to be replaced by a real answer once there is one.
 
 export const APPLE = "web.push.apple.com";
 export const GOOGLE = "fcm.googleapis.com";
 export const MOZILLA = "updates.push.services.mozilla.com";
-
-const file = (name: string): string =>
-  readFileSync(
-    path.join(import.meta.dirname, "service-answers/web-push", `${name}.json`),
-    "utf8",
-  );
 
 export type Answer = {
   status: number;
@@ -30,12 +28,12 @@ export type Answer = {
   headers?: Record<string, string>;
 };
 export const ANSWERS = {
-  badTtl: { status: 400, body: file("apple-bad-ttl") },
-  badToken: { status: 403, body: file("apple-bad-jwt-token") },
-  otherKey: { status: 403, body: file("apple-vapid-pk-hash-mismatch") },
-  tooLarge: { status: 413, body: file("apple-payload-too-large") },
-  tooMany: { status: 429, body: file("apple-too-many-requests") },
-  mozillaRanOut: { status: 404, body: file("mozilla-error") },
+  badTtl: { status: 400, body: JSON.stringify(badTtl) },
+  badToken: { status: 403, body: JSON.stringify(badToken) },
+  otherKey: { status: 403, body: JSON.stringify(otherKey) },
+  tooLarge: { status: 413, body: JSON.stringify(tooLarge) },
+  tooMany: { status: 429, body: JSON.stringify(tooMany) },
+  mozillaRanOut: { status: 404, body: JSON.stringify(mozillaRanOut) },
 } satisfies Record<string, Answer>;
 
 export type Push = {

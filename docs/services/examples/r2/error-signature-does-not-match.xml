@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<Error>
-  <Code>SignatureDoesNotMatch</Code>
-  <Message>Request signature does not match calculated signature.</Message>
-</Error>

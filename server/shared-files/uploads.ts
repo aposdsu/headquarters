@@ -16,8 +16,9 @@ import {
   GoogleUnavailable,
 } from "../google/client.ts";
 import { getGoogleConnection, googleKeyWorks } from "../google/tokens.ts";
-import { googleUrl } from "../google/urls.ts";
+import { googleUrl, mocksPlayGoogle } from "../google/urls.ts";
 import { appUrl } from "../jobs/qstash.ts";
+import { forBrowser, outsideAddress } from "../mocks/browser.ts";
 import { outsideFetch } from "../mocks/outside.ts";
 
 // Uploading to the chapter's Google Drive as HQ's own files account. HQ's
@@ -236,7 +237,8 @@ export async function startUpload(
     return headers.get("location");
   });
   if ("ok" in asked) {
-    return asked.ok ? { sessionUrl: asked.ok } : "google-unavailable";
+    if (!asked.ok) return "google-unavailable";
+    return { sessionUrl: mocksPlayGoogle() ? forBrowser(asked.ok) : asked.ok };
   }
   // For a new file it's the folder HQ can't see or add to.
   if (asked.failed === "not-found")
@@ -356,7 +358,9 @@ export async function shareUpload(
  * back from the browser, and HQ must not be sent anywhere else by it.
  */
 export function uploadSession(address: string): URL | null {
-  const url = URL.parse(address);
+  const url = URL.parse(
+    mocksPlayGoogle() ? (outsideAddress(address) ?? "") : address,
+  );
   const google = new URL(googleUrl(UPLOAD));
   return url &&
     url.origin === google.origin &&
@@ -385,13 +389,18 @@ async function endSession(session: URL): Promise<string | null> {
   const finished = async () => {
     // Asks how far it got, sending nothing.
     const asked = await send("PUT", { "Content-Range": "bytes */*" });
-    return asked.ok ? Finished.parse(await asked.json()).id : null;
+    // Google's own trouble doesn't say whether the file is there.
+    if (asked.status >= 500) return "unknown";
+    return asked.ok ? Finished.parse(await asked.json()) : null;
   };
   const before = await finished();
-  if (before) return before;
+  if (before && before !== "unknown") return before.id;
   await send("DELETE");
-  // The last of it can arrive just before the upload is given up.
-  return finished();
+  // The last of it can arrive just before the upload is given up, and trouble
+  // on Google's side is often over by the second question.
+  const after = await finished();
+  if (after === "unknown") throw new Error("Google didn't answer.");
+  return after?.id ?? null;
 }
 
 /**

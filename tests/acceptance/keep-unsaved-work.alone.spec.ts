@@ -54,6 +54,10 @@ import { solidPng } from "./test-files";
 import { whileChangingPermissions } from "./two-step-reset-helpers";
 import { makeAdminMember } from "./two-step-sign-in-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // What someone typed or chose stays when their save is refused or asks first,
 // even when the reply brings back a newer page: on a profile field, a term,
 // Treasurer and President, the graduation order and the chapter's settings.

@@ -1,6 +1,6 @@
 # Example answers
 
-One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in, Google Calendar and QStash). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
+One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in, Google Calendar, Google Drive, QStash, web push and R2). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
 
 - **published:** the service's own example, word for word, with only stray commas removed so it's valid JSON. A field can stand in another order.
 - **built:** no example is published. Made from the fields or the standard named here. **Replace it with a real answer** the first time we have one, addresses changed.
@@ -27,20 +27,21 @@ One file for each case, used by the tests and mocks as well as by these pages. A
 | `server/mocks/answers/calendar/event-left-behind-by-a-move.json` | built | C1: only the id is certain to be there |
 | `server/mocks/answers/calendar/list-empty-page-with-more.json` | built | C1 says a page can be empty and still not be the last |
 | `server/mocks/answers/calendar/who-can-read-it.json` | built | Fields from C1. The form of the rule ids has no source |
-| `drive/error-400-bad-request.json` | published | D1 |
-| `drive/error-401-invalid-token.json` | published | D1 |
-| `drive/error-403-drive-apps-turned-off.json` | published | D1 |
-| `drive/error-403-drive-full.json` | published | D1 |
-| `drive/error-403-file-not-given-to-app.json` | published | D1 |
-| `drive/error-403-may-not-change-file.json` | published | D1 |
-| `drive/error-403-shared-drive-full.json` | published | D1 |
-| `drive/error-403-sharing-too-fast.json` | published | D1 |
-| `drive/error-403-too-fast-for-user.json` | published | D1 |
-| `drive/error-403-too-fast.json` | published | D1 |
-| `drive/error-404-not-found.json` | published | D1 |
-| `drive/error-429-too-fast.json` | published | D1 |
-| `drive/file-in-a-shared-drive.json` | built | Fields from D5: no owners in a shared drive |
-| `drive/file-in-someones-drive.json` | built | Fields from D5 |
+| `server/mocks/answers/drive/error-400-bad-request.json` | published | D1 |
+| `server/mocks/answers/drive/error-401-invalid-token.json` | published | D1 |
+| `server/mocks/answers/drive/error-403-drive-api-off.json` | built | The reason HQ reads. No source on the page shows it, and the words are a guess |
+| `server/mocks/answers/drive/error-403-drive-apps-turned-off.json` | published | D1 |
+| `server/mocks/answers/drive/error-403-drive-full.json` | published | D1 |
+| `server/mocks/answers/drive/error-403-file-not-given-to-app.json` | published | D1 |
+| `server/mocks/answers/drive/error-403-may-not-change-file.json` | published | D1 |
+| `server/mocks/answers/drive/error-403-shared-drive-full.json` | published | D1 |
+| `server/mocks/answers/drive/error-403-sharing-too-fast.json` | published | D1 |
+| `server/mocks/answers/drive/error-403-too-fast-for-user.json` | published | D1 |
+| `server/mocks/answers/drive/error-403-too-fast.json` | published | D1 |
+| `server/mocks/answers/drive/error-404-not-found.json` | published | D1 |
+| `server/mocks/answers/drive/error-429-too-fast.json` | published | D1 |
+| `server/mocks/answers/drive/file-in-a-shared-drive.json` | built | Fields from D5: no owners in a shared drive |
+| `server/mocks/answers/drive/file-in-someones-drive.json` | built | Fields from D5 |
 | `github/error.json` | built | H4 shows `message` and a link. The other fields are a guess |
 | `github/installation.json` | published | H2, shortened |
 | `github/issue-filed-without-its-label.json` | built | H1: labels are dropped without saying so |
@@ -73,17 +74,13 @@ One file for each case, used by the tests and mocks as well as by these pages. A
 | `server/mocks/answers/qstash/error.json` | built | Q7: the shape of 400 and 401. The words are unknown |
 | `server/mocks/answers/qstash/publish-accepted.json` | built | Q7 |
 | `server/mocks/answers/qstash/publish-repeat.json` | built | Q3 and Q7. Comes with 202 |
-| `r2/error-expired-request.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
-| `r2/error-no-such-bucket.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
-| `r2/error-no-such-key.xml` | published | R7 |
-| `r2/error-signature-does-not-match.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
-| `r2/error-too-many-requests.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
-| `web-push/apple-bad-jwt-token.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/apple-bad-ttl.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/apple-payload-too-large.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/apple-too-many-requests.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/apple-vapid-pk-hash-mismatch.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
-| `web-push/mozilla-error.json` | published | P6 |
+| `server/mocks/answers/r2/errors.json` | built | Codes and statuses from R7. `NoSuchKey` has its published words and the others Cloudflare's descriptions, maybe not the real words. The mock puts them in the shape of the published XML |
+| `server/mocks/answers/web-push/apple-bad-jwt-token.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/apple-bad-ttl.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/apple-payload-too-large.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/apple-too-many-requests.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/apple-vapid-pk-hash-mismatch.json` | built | P5 names the key and the reason. Which status goes with it is unknown |
+| `server/mocks/answers/web-push/mozilla-error.json` | published | P6 |
 
 **Missing on purpose,** because no source shows it: a refused permission from Calendar. The letter and number is the source, listed at the end of its page: C `chapter-calendars.md`, Q `qstash.md`, P `web-push.md`, G `google-sign-in.md`, D `drive.md`, R `r2.md`, H `github.md`, N `neon.md`, T `posthog.md`, M `gmail.md`.
 

@@ -14,6 +14,10 @@ import { makeMember, tag } from "./roster-helpers";
 import { click, needsDatabase } from "./shell-helpers";
 import { expectCameUpOver, places, settle } from "./toast-still-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 needsDatabase();
 
 test.beforeEach(({}, testInfo) => {

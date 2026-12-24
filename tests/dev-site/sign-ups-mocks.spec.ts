@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { allow, calendarAccount, connected, signIn } from "./google";
+import { allow, connectAccount, signIn } from "./google";
 
 // An event's whole way through Google with no outside account: HQ puts it on
 // the chapter's calendar and invites a guest there, a member who signs up gets a
@@ -42,16 +42,7 @@ test("Confirm an officer's event is on the chapter's calendar, a guest's No ther
   try {
     const admin = await admins.newPage();
     await signIn(admin, ADMIN);
-    const row = await calendarAccount(admin, HQ_CALENDAR);
-    const connect = row.getByRole("button", {
-      name: /^(Continue with Google|Reconnect)$/,
-    });
-    await expect(connected(row).or(connect).first()).toBeVisible();
-    if (!(await connected(row).isVisible())) {
-      await connect.click();
-      await allow(admin, HQ_CALENDAR);
-      await expect(connected(row)).toBeVisible();
-    }
+    await connectAccount(admin, "Calendar account", HQ_CALENDAR);
 
     // The officer makes the event. Its calendar is its requirement's.
     await signIn(officer, OFFICER);
@@ -119,6 +110,15 @@ test("Confirm an officer's event is on the chapter's calendar, a guest's No ther
       }),
     );
 
+    // The member's phone has push on.
+    const pushes = admin.getByRole("region", { name: "Push", exact: true });
+    await admin.goto("/test/mocks");
+    await pushes.getByLabel("Member's email").fill(MEMBER);
+    await pushes.getByRole("button", { name: "Turn push on for them" }).click();
+    await expect(
+      pushes.getByRole("list", { name: "Devices" }).getByRole("listitem"),
+    ).not.toHaveCount(0);
+
     // The member signs up, and a copy goes to their own calendar.
     const member = await members.newPage();
     await signIn(member, MEMBER);
@@ -184,6 +184,17 @@ test("Confirm an officer's event is on the chapter's calendar, a guest's No ther
         emails.filter({ hasText: `told of a change to ${title}` }),
       ).toHaveCount(1, { timeout: 2_000 });
     });
+    // Their phone shows the change, with the way to the event.
+    const push = pushes
+      .getByRole("list", { name: "Pushes HQ sent" })
+      .getByRole("listitem")
+      .filter({ hasText: title });
+    await seeOnMocks(admin, () =>
+      expect(push.first()).toContainText("shown", { timeout: 2_000 }),
+    );
+    const address = await push.first().getByRole("link").getAttribute("href");
+    await member.goto(address!);
+    await expect(member).toHaveURL(eventPage);
     // Their answer is still theirs.
     await expect(answer).toContainText(`${guest}: No`);
   } finally {

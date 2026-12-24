@@ -8,7 +8,7 @@ import {
   onChapterColor,
 } from "./chapter-settings.ts";
 import { getDb } from "./db/index.ts";
-import { signDownload, getStorage } from "./storage/client.ts";
+import { getFile, getStorage } from "./storage/client.ts";
 
 // The installed app's name, colors and icons, all made from chapter settings.
 
@@ -166,11 +166,8 @@ export function drawIcon(
 
 /** The chapter's uploaded logo as a data URL, for drawIcon. */
 export async function logoData(key: string): Promise<string> {
-  const response = await fetch(await signDownload(getStorage().bucket, key), {
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`The logo answered ${response.status}.`);
-  const type = response.headers.get("content-type") ?? "image/png";
-  const bytes = Buffer.from(await response.arrayBuffer()).toString("base64");
-  return `data:${type};base64,${bytes}`;
+  const logo = await getFile(getStorage().bucket, key);
+  if (!logo) throw new Error("The logo's file is missing.");
+  const bytes = Buffer.from(logo.bytes).toString("base64");
+  return `data:${logo.type ?? "image/png"};base64,${bytes}`;
 }

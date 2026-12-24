@@ -46,7 +46,7 @@ There's no bill on the free plan. **What a member notices at a daily limit:** by
 
 ## Deploying and going back
 
-**HQ:** `.github/workflows/messages.yml` runs `scripts/messages-live.ts`. How to use it is in `docs/environment-variables.md`, "Private messages".
+**HQ:** `.github/workflows/messages.yml` runs `scripts/messages-live.ts`. It starts when a merge to `main` changes the service, and by hand. How to use it is in `docs/runbooks/messages-service.md`.
 
 - **New code reaches an object that's awake within 5 minutes.** It moves over when it next sleeps, and its connections stay open. If it hasn't slept by then, it restarts and they close [W12]. **HQ:** the live copy keeps that. The previews' copy, and going back, ask for the new code at once.
 - **For a moment, the Worker can be newer than the object it calls** [W13]. So a change to what they say to each other is added first and removed in a later deploy.

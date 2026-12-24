@@ -276,16 +276,13 @@ export function createGoogleSignIn(store: Store, env: Env) {
       );
 
     const project = projectWith(query.get("client_id"))!;
-    const before = await consentOf(project, email);
-    const all = [...new Set([...(before?.scopes ?? []), ...scopes])];
+    const { consent: id, scopes: all } = await give(project, email, scopes);
     const given: Given = {
-      // One that's about to end stays so.
-      consent: before && !before.endsAt ? before.id : random(),
+      consent: id,
       project,
       email,
       scopes: query.get("include_granted_scopes") === "true" ? all : scopes,
     };
-    await keepConsent({ id: given.consent, project, email, scopes: all });
     const code = `made-up-code-${random()}`;
     const data: Code = {
       ...given,
@@ -298,6 +295,46 @@ export function createGoogleSignIn(store: Store, env: Env) {
     back.searchParams.set("code", code);
     back.searchParams.set("scope", given.scopes.join(" "));
     return back.href;
+  }
+
+  /** Adds to what the person has given the project, and answers all of it. */
+  async function give(
+    project: Project,
+    email: string,
+    scopes: string[],
+  ): Promise<Given> {
+    const before = await consentOf(project, email);
+    const all = [...new Set([...(before?.scopes ?? []), ...scopes])];
+    // One that's about to end stays so.
+    const id = before && !before.endsAt ? before.id : random();
+    await keepConsent({ id, project, email, scopes: all });
+    return { consent: id, project, email, scopes: all };
+  }
+
+  /**
+   * The short permission a page gets for someone, which Google's own window
+   * gives it without HQ's server.
+   */
+  async function giveToPage(asked: {
+    clientId: string;
+    scope: string;
+    email: string;
+  }) {
+    const email = asked.email.trim().toLowerCase();
+    if (!isMadeUpAddress(email))
+      throw new Error(
+        "Choose a made-up address, one that ends in @example.test.",
+      );
+    const project = projectWith(asked.clientId);
+    if (!project) throw new Error(STOPS["client-unknown"].why);
+    const scopes = words(asked.scope).map((s) => LONG[s] ?? s);
+    const { consent } = await give(project, email, scopes);
+    return {
+      access_token: await newAccessToken({ consent, project, email, scopes }),
+      expires_in: tokenOk.expires_in,
+      scope: scopes.join(" "),
+      token_type: tokenOk.token_type,
+    };
   }
 
   const keepConsent = (consent: Consent) =>
@@ -357,8 +394,9 @@ export function createGoogleSignIn(store: Store, env: Env) {
   }
 
   /** Whose account a call is made as and what it may do, or null for a token that doesn't work. */
-  async function accessOf(request: Request): Promise<Given | null> {
-    const token = bearer(request);
+  const accessOf = (request: Request) => accessWith(bearer(request));
+
+  async function accessWith(token: string): Promise<Given | null> {
     if (token === tokenOk.access_token) return sendingAccount();
     const row = await given(ACCESS, token);
     const lastsUntil = (row?.at.getTime() ?? 0) + tokenOk.expires_in * 1000;
@@ -498,6 +536,11 @@ export function createGoogleSignIn(store: Store, env: Env) {
       if (failure) return json(400, accessEnded);
     }
     if (
+      scopes.includes(`${SCOPE}drive.file`) &&
+      (await store.takeFailure("drive", ["access-ended"]))
+    )
+      return json(400, accessEnded);
+    if (
       project === "members" &&
       scopes.some((s) => s.startsWith(`${SCOPE}calendar`)) &&
       (await store.takeFailure("members-calendars", ["access-ended"]))
@@ -605,6 +648,8 @@ export function createGoogleSignIn(store: Store, env: Env) {
     /** Whether an address may be typed on the consent page: a made-up one. */
     takes: isMadeUpAddress,
     accessOf,
+    accessWith,
+    giveToPage,
 
     answer: (request: Request) =>
       request.url === TOKEN_URL
