@@ -37,6 +37,7 @@ import { createAuth } from "@/server/auth.ts";
 import { appName, getChapterSettings } from "@/server/chapter-settings.ts";
 import { chapterToday } from "@/server/chapter-time.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
+import { sendPasswordResetEmail } from "@/server/email/password-reset.ts";
 import type { Database } from "@/server/db/index.ts";
 import {
   accounts,
@@ -1330,7 +1331,17 @@ describe("A chat's people", () => {
     expect(
       await forcePasswordReset(w.db, officer.actor, { memberId: pat.id }),
     ).toMatchObject({ ok: true });
-    const token = await resetToken(w.db);
+    // An officer's link is made as its email goes, so that's run here.
+    const forced = (await w.db.select().from(outbox)).find(
+      (row) => (row.payload as { byMemberId?: string }).byMemberId,
+    );
+    expect(forced, "a queued email after the reset").toBeDefined();
+    const links: string[] = [];
+    await sendPasswordResetEmail(async ({ emails }) => {
+      links.push(...emails.map((e) => /https?:\/\/\S+/.exec(e.text)![0]));
+    })({ db: w.db, payload: forced!.payload, step: (_, run) => run() });
+    expect(links).toHaveLength(1);
+    const token = linkToken(links[0]!);
     await w.deliver();
 
     expect(await places()).toEqual(before);

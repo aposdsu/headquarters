@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Acceptance tests for forcing a member's password reset, server side: the
-// action, what it does to the member's sessions and old password, the emailed
-// link, the audit entry, who may do it and the feature switch. Vitest + PGlite.
-// The screens are in force-password-reset.spec.ts and
+// action, what it does to the member's sessions and old password, the email
+// with its link, the audit entry, who may do it and the feature switch. Vitest +
+// PGlite. The screens are in force-password-reset.spec.ts,
+// force-password-reset.alone.spec.ts and
 // force-password-reset.switches-off.spec.ts (Playwright).
 //
 // The interface these tests build to:
@@ -13,10 +14,14 @@
 //                       transaction it deletes the member's sessions, marks the
 //                       account so its old password stops working, queues the
 //                       reset link email in the outbox (the row's payload holds
-//                       the account id and Better Auth's link, as Forgot
-//                       password's does) and writes one audit entry recording
-//                       the actor and the member's name.
+//                       the account id and the officer, and no link or token)
+//                       and writes one audit entry recording the actor and the
+//                       member's name.
 //   server/jobs/handlers.ts  a handler for the queued row's kind.
+//   server/email/password-reset.ts  sendPasswordResetEmail(send) is that
+//                       handler: it makes the link as the email goes and hands
+//                       send({ emails }) the email. The link opens
+//                       /reset-password?reset=officer&token=...
 //   Better Auth's POST /api/auth/sign-in/email answers 403 with the code
 //     PASSWORD_RESET_REQUIRED for the OLD password of a marked account; a wrong
 //     password still gets the same answer as for an unknown email; the new
@@ -178,6 +183,29 @@ async function world() {
       JSON.stringify(r.payload).includes(accountId),
     );
   const auditRows = async () => (await db.select().from(s.auditLog)) as any[];
+  /** Runs the queued row's handler, and returns the emails it would send. */
+  const sendReset = async (row: { payload: unknown }) => {
+    const { sendPasswordResetEmail } = await load(
+      "@root/server/email/password-reset.ts",
+    );
+    // A link's end is checked against the real time, so it's made at it too.
+    (await load("@root/server/clock.ts")).unpinClock();
+    const sent: any[] = [];
+    await sendPasswordResetEmail(async ({ emails }: { emails: any[] }) => {
+      sent.push(...emails);
+    })({
+      db,
+      payload: row.payload,
+      step: (_: string, run: () => unknown) => run(),
+    });
+    return sent;
+  };
+  const linkIn = (email: { text: string }) =>
+    /https?:\/\/\S+/.exec(email.text)?.[0] ?? "";
+  const open = (url: string) =>
+    auth.handler(
+      new Request(url, { headers: { origin: ORIGIN } }),
+    ) as Promise<Response>;
   const force = (actorId: string | null, memberId: string) =>
     forcePasswordReset(db, actorId ? { memberId: actorId } : null, {
       memberId,
@@ -198,6 +226,9 @@ async function world() {
     outboxFor,
     auditRows,
     force,
+    sendReset,
+    linkIn,
+    open,
   };
 }
 
@@ -237,9 +268,43 @@ describe("Forcing a password reset", () => {
     expect(rows).toHaveLength(1);
     const { handlers } = await load("@root/server/jobs/handlers.ts");
     expect(Object.keys(handlers)).toContain(rows[0]!.kind);
-    // The link is Better Auth's own one-time link, as Forgot password's is.
-    const text = JSON.stringify(rows[0]!.payload).replace(/\\\//g, "/");
-    expect(text).toMatch(/https?:\/\/[^"\s\\]+(reset-password|token=)/);
+    // The link is made when the email goes, so none waits in the queue.
+    const text = JSON.stringify(rows[0]!.payload);
+    expect(text).not.toMatch(/https?:|reset-password:|token|"url"/i);
+  });
+
+  it("Confirm the email after a forced reset has its own subject, names the officer in full, says the old password no longer works and that the link works for 24 hours, and never says to ignore it", async () => {
+    const w = await world();
+    const officer = await w.grantOnly(PERMISSION);
+    await w.insert(w.s.chapterSettings, { name: "name", value: "APO" });
+    const target = await w.member("Okafor");
+    expect((await w.force(officer.id, target.id)).ok).toBe(true);
+
+    const [row] = await w.outboxFor(target.accountId);
+    const emails = await w.sendReset(row!);
+    expect(emails).toHaveLength(1);
+    const [email] = emails;
+    expect(email.to.address).toBe(target.email);
+    expect(email.subject).toBe("Your APO App password was reset");
+    const link = w.linkIn(email);
+    expect(link).toContain("reset-password/");
+    expect(email.text).toContain("Hi Pat,");
+    expect(email.text).toContain(
+      `Pat ${officer.lastName} reset your APO App password, so your old one no longer works. Set a new one here:`,
+    );
+    expect(email.text).toContain("It works for 24 hours.");
+    expect(email.html).toContain("Set a new password");
+    expect(email.html).toContain("so your old one no longer works");
+    for (const body of [email.text, email.html]) {
+      expect(body).not.toMatch(/ignore this email|stays the same|for 1 hour/);
+    }
+
+    // The link lands on the page that says an officer reset it.
+    const res = await w.open(link);
+    const landed = new URL(res.headers.get("location")!, ORIGIN);
+    expect(landed.pathname).toBe("/reset-password");
+    expect(landed.searchParams.get("reset")).toBe("officer");
+    expect(landed.searchParams.get("token")).toBeTruthy();
   });
 
   it("Confirm the member's old password stops working with a 403 PASSWORD_RESET_REQUIRED, a wrong password still gets the ordinary refusal, and nothing signs in", async () => {
@@ -275,9 +340,9 @@ describe("Forcing a password reset", () => {
     expect((await w.force(officer.id, target.id)).ok).toBe(true);
 
     const [row] = await w.outboxFor(target.accountId);
-    const text = JSON.stringify(row!.payload).replace(/\\\//g, "/");
-    const url = /https?:\/\/[^"\s\\]+/.exec(text)![0].replace(/&amp;/g, "&");
-    // Better Auth's link is /api/auth/reset-password/<token>?callbackURL=...
+    const [email] = await w.sendReset(row!);
+    const url = w.linkIn(email);
+    // The link is in Better Auth's form, /api/auth/reset-password/<token>?callbackURL=...
     const token = new URL(url).pathname.split("/").pop()!;
     expect(token.length).toBeGreaterThan(8);
 
