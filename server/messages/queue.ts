@@ -49,7 +49,8 @@ type Queued = {
   key?: string;
   /**
    * Queued although Messages is off for everyone: for people who had it, whose
-   * access has to end, and for a deleted member's name.
+   * access has to end, for a deleted member's name, and for what was kept for a
+   * report that's gone.
    */
   whileOff?: boolean;
 };
@@ -224,7 +225,7 @@ export const queueReportGone = (tx: Database, reportId: string) =>
     tx,
     MESSAGES_REPORT_GONE,
     { reportId } satisfies z.input<typeof reportGonePayload>,
-    reportId,
+    { key: reportId, whileOff: true },
   );
 
 /** Only the live app says its name and address, so a preview's copy sends no push. */
