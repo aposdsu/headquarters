@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
-import { loadReach } from "./audience.ts";
+import { heldToday, loadReach } from "./audience.ts";
 import type { Database } from "./db/index.ts";
 import {
   auditLog,
@@ -12,7 +12,6 @@ import {
 import { loadMemberNames } from "./members/name.ts";
 import type { Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
-import { termIncludingToday } from "./terms.ts";
 
 export type EditorKind = "position" | "group" | "role" | "member";
 
@@ -49,8 +48,8 @@ export async function listCalendarEditors(
     .where(eq(calendarEditors.calendarId, calendar.id));
   const ids = (k: "positionId" | "groupId" | "roleId" | "memberId") =>
     rows.flatMap((r) => (r[k] ? [r[k]] : []));
-  const term = await termIncludingToday(db);
-  const reach = await loadReach(db, term?.id ?? null);
+  const [termId, on] = await heldToday(db);
+  const reach = await loadReach(db, termId, on);
   const reached = (key: string) => reach.members.get(key) ?? new Set<string>();
 
   const positionRows = ids("positionId").length
@@ -80,7 +79,7 @@ export async function listCalendarEditors(
     : [];
   // Who each role reaches this term, through any grant of it.
   const roleGrants =
-    roleRows.length && term
+    roleRows.length && termId
       ? await db
           .select()
           .from(grants)
@@ -90,7 +89,7 @@ export async function listCalendarEditors(
                 grants.roleId,
                 roleRows.map((r) => r.id),
               ),
-              eq(grants.termId, term.id),
+              eq(grants.termId, termId),
               eq(grants.needsApproval, false),
             ),
           )

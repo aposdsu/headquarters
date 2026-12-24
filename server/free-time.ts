@@ -7,7 +7,7 @@ import { FIRST_HOUR, heatStep, SLOTS } from "../lib/heat.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
-import { reachedMembers } from "./audience.ts";
+import { heldToday, reachedMembers } from "./audience.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -35,7 +35,6 @@ import {
   type Access,
 } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
-import { termIncludingToday } from "./terms.ts";
 
 // The free-time heat map: for each half hour of
 // a week, how many of the chosen people are free, from those who connected a
@@ -91,16 +90,12 @@ export async function loadChoices(db: Database): Promise<Choices> {
   };
 }
 
-/** The members the choices reach in the term that includes today, each once. */
+/** The members the choices reach today, each once: nobody by position between terms. */
 export async function resolveAudience(
   db: Database,
   audience: Audience,
 ): Promise<string[]> {
-  return reachedMembers(
-    db,
-    audience,
-    (await termIncludingToday(db))?.id ?? null,
-  );
+  return reachedMembers(db, audience, ...(await heldToday(db)));
 }
 
 /** One half hour of the map: when it starts, and how many people are free (null once it has passed). */

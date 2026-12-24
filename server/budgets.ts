@@ -6,7 +6,9 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import {
@@ -21,10 +23,10 @@ import {
   terms,
 } from "./db/schema.ts";
 import { loadMemberNames } from "./members/name.ts";
-import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { can, holdsOn, loadAccess, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { chairRoleId, PRESIDENT_ROW, TREASURER_ROW } from "./setup.ts";
-import { termForToday } from "./terms.ts";
+import { dayThatCounts } from "./terms.ts";
 
 // Budgets: what a group or a position may spend in a term, and who sees each
 // one. What's spent is the ledger's "out" entries against it. Changes go
@@ -49,21 +51,22 @@ async function chosenPositions(db: Database): Promise<EveryBudgetPositions> {
   };
 }
 
-/** Who holds any of these positions in the current term. */
-async function holdersToday(
+/** Who holds any of these positions now: between terms nobody does. */
+async function holdersNow(
   db: Database,
   positionIds: (string | null)[],
 ): Promise<Set<string>> {
   const ids = positionIds.filter((id): id is string => id !== null);
-  const term = ids.length ? await termForToday(db) : null;
-  if (!term) return new Set();
+  const now = ids.length ? await dayThatCounts(db) : null;
+  if (!now || now.day !== now.today) return new Set();
   const held = await db
     .select({ memberId: positionHolders.memberId })
     .from(positionHolders)
     .innerJoin(positions, eq(positions.id, positionHolders.positionId))
+    .innerJoin(terms, eq(terms.id, positionHolders.termId))
     .where(
       and(
-        eq(positionHolders.termId, term.id),
+        holdsOn(db, now.day),
         inArray(positionHolders.positionId, ids),
         isNull(positions.deletedAt),
       ),
@@ -71,19 +74,19 @@ async function holdersToday(
   return new Set(held.map((h) => h.memberId));
 }
 
-/** Whether this member holds the chapter's President position this term. */
+/** Whether this member holds the chapter's President position now. */
 export async function isPresident(
   db: Database,
   memberId: string,
 ): Promise<boolean> {
   const { presidentPositionId } = await chosenPositions(db);
-  return (await holdersToday(db, [presidentPositionId])).has(memberId);
+  return (await holdersNow(db, [presidentPositionId])).has(memberId);
 }
 
 /**
  * Whether this member sees every budget, whatever each one's "Who can see
  * this" says: anyone with "Manage the ledger", and whoever holds the position
- * the chapter picked as Treasurer or President in the current term.
+ * the chapter picked as Treasurer or President, while they hold it.
  */
 export async function seesEveryBudget(
   db: Database,
@@ -91,7 +94,7 @@ export async function seesEveryBudget(
 ): Promise<boolean> {
   if (can(access, "manage-the-ledger")) return true;
   const chosen = await chosenPositions(db);
-  const holders = await holdersToday(db, [
+  const holders = await holdersNow(db, [
     chosen.treasurerPositionId,
     chosen.presidentPositionId,
   ]);
@@ -112,7 +115,7 @@ export async function budgetAccessChanges(
   const current = await chosenPositions(db);
   const [before, after] = await Promise.all(
     [current, next].map((p) =>
-      holdersToday(db, [p.treasurerPositionId, p.presidentPositionId]),
+      holdersNow(db, [p.treasurerPositionId, p.presidentPositionId]),
     ),
   );
   const changed = async (from: Set<string>, to: Set<string>) => {
@@ -201,7 +204,8 @@ async function reached(
 ): Promise<Row[]> {
   if (list.length === 0) return list;
   const chairRole = await chairRoleId(db);
-  const [held, chairs, people] = await Promise.all([
+  const now = await dayThatCounts(db);
+  const holding = (when?: SQL) =>
     db
       .select({
         termId: positionHolders.termId,
@@ -212,7 +216,11 @@ async function reached(
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
       .innerJoin(groups, eq(groups.id, positions.groupId))
-      .where(eq(positionHolders.memberId, memberId)),
+      .innerJoin(terms, eq(terms.id, positionHolders.termId))
+      .where(and(eq(positionHolders.memberId, memberId), when));
+  const [inTerms, holdingNow, chairs, people] = await Promise.all([
+    holding(now ? ne(positionHolders.termId, now.termId) : undefined),
+    now ? holding(holdsOn(db, now.day)) : [],
     chairRole
       ? db
           .select({ termId: grants.termId, positionId: grants.positionId })
@@ -224,8 +232,13 @@ async function reached(
     db.select().from(budgetAudiences),
   ]);
   const chairKeys = new Set(chairs.map((c) => `${c.termId}:${c.positionId}`));
+  const held = [
+    ...inTerms,
+    ...holdingNow.map((h) => ({ ...h, termId: now!.termId })),
+  ];
   return list.filter((b) => {
-    // Who counts is whoever holds positions in the budget's own term.
+    // Who counts is whoever holds positions in the budget's own term: for the
+    // current one, whoever has them now, so one handed over early has moved.
     const mine = held.filter((h) => h.termId === b.termId);
     const holder =
       b.holdersCanSee &&

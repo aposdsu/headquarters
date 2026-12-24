@@ -18,7 +18,6 @@ import {
 } from "@/server/db/schema";
 import { listAccountTypes } from "@/server/account-types";
 import { sameAudience } from "@/server/actions/events";
-import { loadReach } from "@/server/audience";
 import {
   descriptionForReading,
   requirementsById,
@@ -39,7 +38,11 @@ import {
   whoCanSeeCalendar,
 } from "@/server/calendars";
 import { can, editsACalendar, type Access } from "@/server/permissions/check";
-import { canSeeCalendar } from "@/server/audience";
+import {
+  canSeeCalendar,
+  heldThroughBreaks,
+  loadReach,
+} from "@/server/audience";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
@@ -112,7 +115,7 @@ export async function loadFormData(
     getUploadSettings(db),
     listAccountTypes(db),
     listGroups(db, null),
-    loadReach(db, thisTerm?.id ?? null),
+    heldThroughBreaks(db).then((now) => loadReach(db, ...now)),
     loadMemberNames(db, [...datesOf.keys()]),
     thisTerm ? getTerm(db, thisTerm.id) : undefined,
     isOn(db, "check-in", access),

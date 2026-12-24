@@ -25,10 +25,10 @@ import {
   memberNameSql,
   shownFirstName,
 } from "./members/name.ts";
-import { can, type Access } from "./permissions/check.ts";
+import { can, holdsOn, type Access } from "./permissions/check.ts";
 import { TREASURER_ROW } from "./setup.ts";
 import { unpaidOrderTotals } from "./store.ts";
-import { termForToday } from "./terms.ts";
+import { dayThatCounts, termForToday } from "./terms.ts";
 import { chargeLabel, dueDay } from "../lib/due-label.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 import { dayDate } from "../lib/term-dates.ts";
@@ -1119,15 +1119,18 @@ function mostCommon(list: number[]): number {
   return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
 }
 
-/** Who holds the chapter's Treasurer position this term, for "Pay to"; null when nobody does. */
-export async function treasurerName(
-  db: Database,
-  termId: string,
-): Promise<string | null> {
+/**
+ * Who holds the chapter's Treasurer position now, or between terms whoever
+ * held it last in the current one, for "Pay to"; null when nobody does.
+ */
+export async function treasurerName(db: Database): Promise<string | null> {
+  const now = await dayThatCounts(db);
+  if (!now) return null;
   const [holder] = await db
     .select({ name: memberNameSql })
     .from(positionHolders)
     .innerJoin(members, eq(members.id, positionHolders.memberId))
+    .innerJoin(terms, eq(terms.id, positionHolders.termId))
     .innerJoin(
       chapterSettings,
       and(
@@ -1135,7 +1138,7 @@ export async function treasurerName(
         sql`${chapterSettings.value} = ${positionHolders.positionId}::text`,
       ),
     )
-    .where(eq(positionHolders.termId, termId))
+    .where(holdsOn(db, now.day))
     .limit(1);
   return holder?.name ?? null;
 }

@@ -1,8 +1,7 @@
 import type { PickableMember } from "@/components/member-picker";
 import { audienceMembers } from "@/server/announcements";
-import { loadReach, typesInOrder } from "@/server/audience";
+import { heldToday, loadReach, typesInOrder } from "@/server/audience";
 import { getChapterSettings } from "@/server/chapter-settings";
-import { chapterToday } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import type { Database } from "@/server/db";
 import { loadChoices } from "@/server/free-time";
@@ -12,17 +11,13 @@ import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getUploadSettings } from "@/server/storage/files";
-import { termForToday } from "@/server/terms";
 import { plural } from "../../groups/parts";
 
 // What the announcement form offers: who it can be for, with how many each
 // choice reaches, and the chapter's day and time zone for scheduling.
 
 export async function loadFormData(db: Database, access: Access) {
-  const [term, settings] = await Promise.all([
-    termForToday(db),
-    getChapterSettings(db),
-  ]);
+  const settings = await getChapterSettings(db);
   const [
     types,
     choices,
@@ -37,7 +32,7 @@ export async function loadFormData(db: Database, access: Access) {
     typesInOrder(db),
     loadChoices(db),
     profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
-    loadReach(db, term?.id ?? null, { day: chapterToday(settings.timeZone) }),
+    heldToday(db).then((today) => loadReach(db, ...today)),
     audienceMembers(db, { kind: "everyone" }),
     audienceMembers(db, { kind: "executive-board" }),
     getUploadSettings(db),

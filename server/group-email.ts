@@ -11,7 +11,7 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 import { reachedLine } from "../lib/included-types.ts";
-import { audienceReader, typesInOrder } from "./audience.ts";
+import { audienceReader, heldThroughBreaks, typesInOrder } from "./audience.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -34,7 +34,6 @@ import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
 import { can, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
-import { termForToday } from "./terms.ts";
 
 // The email an officer sends to a chosen group: who an audience covers, what
 // was sent and to whom it couldn't go. Sending is in actions/group-email.ts,
@@ -96,7 +95,7 @@ export async function coveredMembers(
   audience: GroupAudience,
 ): Promise<Covered[]> {
   const a = groupAudience.parse(audience);
-  const reach = await audienceReader(db, (await termForToday(db))?.id ?? null);
+  const reach = await audienceReader(db, ...(await heldThroughBreaks(db)));
   const found = new Set(reach(a));
   if (a.savedFilterId) {
     const saved = (await listSavedFilters(db, access)).find(
@@ -221,7 +220,7 @@ export async function groupEmailChoices(
   db: Database,
   access: Access,
 ): Promise<GroupChoice[]> {
-  const reach = await audienceReader(db, (await termForToday(db))?.id ?? null);
+  const reach = await audienceReader(db, ...(await heldThroughBreaks(db)));
   const none = { accountTypeIds: [], groupIds: [], positionIds: [] };
   const saved = await Promise.all(
     (await listSavedFilters(db, access)).map(async (f) => ({

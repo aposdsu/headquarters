@@ -79,3 +79,28 @@ export async function termForToday(db: Database): Promise<Term | null> {
     .where(eq(terms.isCurrent, true));
   return current ?? null;
 }
+
+/**
+ * The day to read positions and account types on: today, or between terms the
+ * nearest day of the one still marked current, so nobody drops out of what
+ * they're in over a break. Null when the chapter has no term to go by.
+ */
+export async function dayThatCounts(
+  db: Database,
+): Promise<{ day: string; termId: string; today: string } | null> {
+  const term = await termForToday(db);
+  if (!term) return null;
+  const [dates] = await db
+    .select({ startsOn: terms.startsOn, endsOn: terms.endsOn })
+    .from(terms)
+    .where(eq(terms.id, term.id));
+  if (!dates) return null;
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const day =
+    today < dates.startsOn
+      ? dates.startsOn
+      : today > dates.endsOn
+        ? dates.endsOn
+        : today;
+  return { day, termId: term.id, today };
+}

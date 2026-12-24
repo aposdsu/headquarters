@@ -35,7 +35,7 @@ export default async function WhatIOwePage() {
     getVenmoAccount(db),
   ]);
   const [treasurer, from] = await Promise.all([
-    term ? treasurerName(db, term.id) : null,
+    treasurerName(db),
     historyStart(db, term?.id ?? null),
   ]);
   const today = chapterToday(settings.timeZone);

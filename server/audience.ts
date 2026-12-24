@@ -15,6 +15,7 @@ import {
   terms,
 } from "./db/schema.ts";
 import { can, holdsOn, type Access } from "./permissions/check.ts";
+import { dayThatCounts } from "./terms.ts";
 
 // Who an audience reaches: the one place HQ works it out, for every shape an
 // audience is stored in. In a term, a group reaches the holders of its live
@@ -180,12 +181,36 @@ export async function stillInHq(
   return live;
 }
 
+/** The term and day to read an audience on, as `loadReach` and those below take them. */
+export type HeldOn = [termId: string | null, on: { day?: string }];
+
+/**
+ * Whoever holds things today, as the permission check has it: between terms
+ * nobody does. For what decides or shows who may see or do something.
+ */
+export async function heldToday(db: Database): Promise<HeldOn> {
+  const counts = await dayThatCounts(db);
+  return counts && counts.day === counts.today
+    ? [counts.termId, { day: counts.day }]
+    : [null, {}];
+}
+
+/**
+ * The same, but between terms whoever held them on the nearest day of the term
+ * marked current. For reaching people, who are still there over a break.
+ */
+export async function heldThroughBreaks(db: Database): Promise<HeldOn> {
+  const counts = await dayThatCounts(db);
+  return counts ? [counts.termId, { day: counts.day }] : [null, {}];
+}
+
 /**
  * Who each account type, group and position reaches in a term, as reach keys,
  * with each live position's group and the type each type builds on, for
  * counting and checking audiences on a form. Removed members are left out.
  * With `day`, a day in that term, a position handed over early counts for its
- * next holders, as it does for what they may do.
+ * next holders, as it does for what they may do: `heldToday` and
+ * `heldThroughBreaks` give both. Without it, it's the term's own holders.
  */
 export async function loadReach(
   db: Database,
