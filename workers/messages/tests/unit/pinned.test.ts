@@ -38,7 +38,7 @@ async function pin(
   tab: Tab,
   chatId: string,
   messageId: string | null,
-  undo?: true,
+  takes: { undo?: true; again?: true } = {},
 ) {
   tick();
   const requestId = uuid();
@@ -48,7 +48,7 @@ async function pin(
       requestId,
       chatId,
       messageId,
-      ...(undo && { undo }),
+      ...takes,
     }),
   ).toEqual({ type: "done", requestId });
 }
@@ -88,16 +88,16 @@ it("pins again what it took the place of, once", async () => {
   const { chatId, a, b, first, second } = await scene();
   await pin(a, chatId, first.id);
   await pin(b, chatId, second.id);
-  await pin(b, chatId, second.id, true);
+  await pin(b, chatId, second.id, { undo: true });
   const back = {
     pinned: first.id,
     lines: ["pinned", "pinned", "unpinned"],
   };
   expect(await seen(a, chatId)).toEqual(back);
-  await pin(b, chatId, second.id, true);
+  await pin(b, chatId, second.id, { undo: true });
   expect(await seen(a, chatId)).toEqual(back);
   // That was the first one of all, so nothing is under it.
-  await pin(a, chatId, first.id, true);
+  await pin(a, chatId, first.id, { undo: true });
   expect((await seen(a, chatId)).pinned).toBeNull();
 });
 
@@ -106,10 +106,25 @@ it("leaves one that someone else pinned meanwhile", async () => {
   await pin(a, chatId, first.id);
   await pin(b, chatId, second.id);
   await pin(a, chatId, third.id);
-  await pin(b, chatId, second.id, true);
+  await pin(b, chatId, second.id, { undo: true });
   expect(await seen(b, chatId)).toEqual({
     pinned: third.id,
     lines: ["pinned", "pinned", "pinned"],
+  });
+});
+
+it("pins again what was unpinned, unless someone pinned another since", async () => {
+  const { chatId, a, b, first, second } = await scene();
+  await pin(a, chatId, first.id);
+  await pin(a, chatId, null);
+  await pin(a, chatId, first.id, { again: true });
+  expect((await seen(a, chatId)).pinned).toBe(first.id);
+  await pin(a, chatId, null);
+  await pin(b, chatId, second.id);
+  await pin(a, chatId, first.id, { again: true });
+  expect(await seen(b, chatId)).toEqual({
+    pinned: second.id,
+    lines: ["pinned", "unpinned", "pinned", "unpinned", "pinned"],
   });
 });
 
@@ -118,7 +133,7 @@ it("never pins again what was unpinned before", async () => {
   await pin(a, chatId, first.id);
   await pin(a, chatId, null);
   await pin(a, chatId, second.id);
-  await pin(a, chatId, second.id, true);
+  await pin(a, chatId, second.id, { undo: true });
   expect((await seen(a, chatId)).pinned).toBeNull();
 });
 
@@ -131,7 +146,7 @@ it("pins nothing when the earlier one was deleted since", async () => {
     pinned_message: second.id,
     replaced_pin: null,
   });
-  await pin(b, chatId, second.id, true);
+  await pin(b, chatId, second.id, { undo: true });
   expect(await seen(b, chatId)).toEqual({
     pinned: null,
     lines: ["pinned", "pinned", "unpinned"],
@@ -153,7 +168,7 @@ it("tells someone who can't read the earlier one nothing of it", async () => {
   tick();
   const theirs = await say(a, chatId, "After Cam came");
   await pin(c, chatId, theirs.id);
-  await pin(c, chatId, theirs.id, true);
+  await pin(c, chatId, theirs.id, { undo: true });
   expect(await seen(c, chatId)).toEqual({
     pinned: null,
     lines: ["pinned", "unpinned"],

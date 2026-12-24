@@ -16,15 +16,16 @@ import { goTo, useQuoted } from "../quoted";
 // The one message pinned in a chat, for everyone in it.
 
 /**
- * Pins this message, or none. With `undo` it takes back pinning it: only the
- * service knows what that took the place of. Says why when it can't, and answers
- * whether it did.
+ * Pins this message, or none. With "undo" it takes back pinning it: only the
+ * service knows what that took the place of. With "again" it takes back
+ * unpinning it, unless someone has pinned another since. Says why when it can't,
+ * and answers whether it did.
  */
 async function set(
   model: MessagesModel,
   chatId: string,
   messageId: string | null,
-  undo = false,
+  back?: "undo" | "again",
 ): Promise<boolean> {
   if (model.state.connection.is !== "open") {
     toast.error(OFFLINE);
@@ -34,10 +35,10 @@ async function set(
     type: "pin",
     chatId,
     messageId,
-    ...(undo && { undo }),
+    ...(back && { [back]: true }),
   });
   if (answer?.type === "done") return true;
-  const what = messageId && !undo ? "pin" : "unpin";
+  const what = messageId && back !== "undo" ? "pin" : "unpin";
   toast.error(`Couldn't ${what} the message. Try again.`);
   return false;
 }
@@ -58,8 +59,8 @@ async function pin(
     withUndo(
       () =>
         void (messageId
-          ? set(model, chatId, messageId, true)
-          : set(model, chatId, before)),
+          ? set(model, chatId, messageId, "undo")
+          : set(model, chatId, before, "again")),
     ),
   );
 }
