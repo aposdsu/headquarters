@@ -244,7 +244,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 - The page is read once, **when the link is pasted**, so the sender sees the card before sending. The browser sends only the address, and never the title or picture. The card is kept for a few minutes so sending doesn't read the page twice.
 - `LinkReader` follows the rules HQ's own reader does (`server/links/`): `http` and `https` on their usual ports, no addresses given as numbers, none of HQ's or the Worker's own, 3 redirects with each one checked, 5 seconds, the first 1 MB of the page, and a picture of up to 2 MB that is really a JPEG, PNG or WebP. YouTube puts its title about 830 KB in, so it must read the whole 1 MB. What both readers need moves to `lib/links/`.
-- **A private Google file:** HQ asks Google on the sender's behalf, and only the sender sees the name. Everyone else gets a plain link, because a card would give the file's name to people who can't open it.
+- **A private Google file:** HQ opens it as a stranger would. When Google asks the stranger to sign in, only the sender is told, above the box, that only people given access can open it, so they can share it first. HQ never knows its name: our API key reads public files only, and we don't ask members for access to their Drive for this. Everyone gets a plain link.
 - **Privacy:** the site sees one visit from Cloudflare, with nothing that names the member or the chat, even if the link is never sent. Cloudflare adds a `CF-Worker` header naming the Worker's domain, which can't be taken off. HQ keeps no count of which sites are shared.
 
 ### Event cards and polls

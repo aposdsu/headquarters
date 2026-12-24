@@ -2,15 +2,15 @@ import { z } from "zod";
 import { ADDRESS_MAX, readableUrl } from "@/lib/links/address";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
-import { checkLinkedFile } from "@/server/links/check";
+import { checkLinkOpens } from "@/server/links/check";
 import { takeRead } from "@/server/links/previews";
 import { getRequestAccess } from "@/server/request";
 import { isSameOrigin } from "@/server/same-origin";
 import { driveFileId } from "@/server/shared-files/drive";
 
-// The name of a Google file someone is about to send a link to, when not
-// everyone can open it and HQ can read what it's called. Only whoever asks is
-// told: what's sent to the chat never has it.
+// Whether a Google file someone is about to send a link to asks a stranger to
+// sign in, so they can share it first. It's opened as a stranger would, and its
+// name is never read: HQ can't, without access to the member's own Drive.
 
 const Asked = z.object({ address: z.string().max(ADDRESS_MAX) });
 
@@ -24,19 +24,14 @@ export async function POST(request: Request) {
   const asked = Asked.safeParse(await request.json().catch(() => null));
   if (!asked.success) return new Response("Bad request", { status: 400 });
 
-  const answer = (name: string | null) =>
+  const answer = (isPrivate: boolean) =>
     Response.json(
-      { name },
+      { private: isPrivate },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   const url = readableUrl(asked.data.address);
-  if (!url || !driveFileId(url)) return answer(null);
+  if (!url || !driveFileId(url)) return answer(false);
   // Counted with every other link HQ reads for them.
-  if (!(await takeRead(db, access.memberId))) return answer(null);
-  const checked = await checkLinkedFile(db, url.href);
-  return answer(
-    checked.opens === "no" && checked.why === "sign-in"
-      ? (checked.file?.title ?? null)
-      : null,
-  );
+  if (!(await takeRead(db, access.memberId))) return answer(false);
+  return answer((await checkLinkOpens(url.href)) === "sign-in");
 }
