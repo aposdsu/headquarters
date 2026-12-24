@@ -222,10 +222,11 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 ### Seen, typing and who's online
 
 - All three are worked out from the open connections and never stored, except how far each person has read.
-- **Seen** shows under your own last message, in chats of up to 20 people. A tab reports reading at most every 3 seconds.
-- **Typing** is sent at most every 8 seconds, only to people with the chat on screen.
+- Chats of more than 20 people have none of the three. Two people are told of each other only when they share a smaller chat or a one-to-one.
+- **Seen** shows under your own last message. A tab reports reading at most every 3 seconds.
+- **Typing** is sent at most every 8 seconds, only to tabs that show Messages: the list says it too.
 - **Online** means HQ is open in a tab on their screen. It's sent only to tabs that show Messages, never between two people when either blocked the other. There's no history, and none of it is in logs.
-- One setting turns Seen and typing off both ways, and another does the same for the dot. The Worker leaves them out, not the browser.
+- One setting turns Seen and typing off both ways, and another does the same for the dot. The Worker leaves them out, not the browser. Nor is anything sent that would say, by when it came, that someone hidden had just read.
 
 ### Photos and files
 
@@ -362,8 +363,9 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 | Everything else | 500 |
 | **Total** | **about 18,000 (18%)** |
 
-- **Rows read:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
-- **At three times a busy day:** 15% of requests, 55% of rows written, 54% of rows read.
+- **Seen, typing and who's online** (counted 2026-12-23) add 160 requests and no rows written. They read 1.4 million rows (28%) if every member were as busy as the busiest: in 12 small chats, with 10 tabs showing Messages. Most aren't, so expect less. `workers/messages/src/presence.ts` has the count for each.
+- **Rows read by the rest:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
+- **At three times a busy day:** 15% of requests, 55% of rows written, 54% of rows read. Seen, typing and who's online are on top of that: 0.5% of requests, and 84% of rows read if everyone were that busy, which would go past what's free.
 - **If the daily cut-off turns out to count every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't.
 - **Stored:** 240,000 short messages took 40 MB in a local test, so a year is well under the 1 GB to plan for. Photos and files: about 4 GB in R2 once a year's worth is kept.
 - **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page. The alert starts on, at 60% and 80%.

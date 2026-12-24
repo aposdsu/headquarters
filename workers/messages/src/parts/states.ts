@@ -11,6 +11,7 @@ import { outSince } from "../../../../lib/messages/may.ts";
 import { isErased } from "../erased.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
+import { mattersFor, mattersIn, tellDifference } from "../presence.ts";
 import { knowsOf, showChat, unseenChat } from "../unseen.ts";
 import { copiedOf, lookInCopy, restoreOf } from "../restoring.ts";
 import { lookOf, peopleIn, youOf } from "../view.ts";
@@ -245,8 +246,18 @@ function chat(
   let were = new Set<string>();
   if (newer) {
     const keep = keeper(sql, chatId);
-    were = savePeople(sql, chatId, state.people, keep);
-    saveChat(sql, chatId, state);
+    const save = () => {
+      were = savePeople(sql, chatId, state.people, keep);
+      saveChat(sql, chatId, state);
+    };
+    if (mattersIn(sql, chatId, state))
+      // HQ sends everyone who is or was in it.
+      tellDifference(
+        chapter,
+        save,
+        new Set(state.people.map((one) => one.memberId)),
+      );
+    else save();
   }
   // Whatever its version: a line that came late still happened.
   for (const line of lines) saveLine(chapter, chatId, line);
@@ -281,10 +292,11 @@ const goneDevices = (sql: SqlStorage, memberId: string) =>
   );
 
 function member(
-  { sql, tell, end }: Chapter,
+  chapter: Chapter,
   memberId: string,
   state: MemberState,
 ): { version: number; gone?: string[] } {
+  const { sql, tell, end } = chapter;
   if (isErased(sql, memberId)) return { version: state.version };
   const before = held(sql, "members", memberId);
   if (before !== null && state.version <= before) return { version: before };
@@ -292,8 +304,9 @@ function member(
   // them again until it has.
   const dead = goneDevices(sql, memberId);
   const gone = state.devices.map((d) => d.endpoint).filter((e) => dead.has(e));
-  sql.exec(
-    `INSERT INTO members (id, version, name, may_use, may_send, show_seen,
+  const save = () =>
+    void sql.exec(
+      `INSERT INTO members (id, version, name, may_use, may_send, show_seen,
        show_online, blocked, devices, push, gone_devices)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT DO UPDATE SET version = excluded.version, name = excluded.name,
@@ -301,18 +314,20 @@ function member(
        show_seen = excluded.show_seen, show_online = excluded.show_online,
        blocked = excluded.blocked, devices = excluded.devices,
        push = excluded.push, gone_devices = excluded.gone_devices`,
-    memberId,
-    state.version,
-    state.name,
-    flag(state.mayUse),
-    flag(state.maySend),
-    flag(state.showSeen),
-    flag(state.showOnline),
-    JSON.stringify(state.blocked),
-    JSON.stringify(state.devices.filter((d) => !dead.has(d.endpoint))),
-    flag(state.push),
-    JSON.stringify(gone),
-  );
+      memberId,
+      state.version,
+      state.name,
+      flag(state.mayUse),
+      flag(state.maySend),
+      flag(state.showSeen),
+      flag(state.showOnline),
+      JSON.stringify(state.blocked),
+      JSON.stringify(state.devices.filter((d) => !dead.has(d.endpoint))),
+      flag(state.push),
+      JSON.stringify(gone),
+    );
+  if (mattersFor(sql, memberId, state)) tellDifference(chapter, save);
+  else save();
   tell(memberId, { type: "you", you: youOf(sql, memberId) });
   if (!state.mayUse) end(memberId, Date.now());
   return { version: state.version, ...(gone.length > 0 && { gone }) };

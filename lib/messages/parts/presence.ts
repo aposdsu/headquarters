@@ -6,7 +6,10 @@ import { id, messageId } from "../shapes.ts";
 export default part({
   commands: [z.object({ type: z.literal("typing"), ...askedInChat })],
   events: [
-    /** How far people have read, for those who show it. */
+    /**
+     * How far people have read, for those who show it: always all of them, so
+     * each takes the place of the last.
+     */
     z.object({
       type: z.literal("seen"),
       chatId: id,
