@@ -316,7 +316,9 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
   );
   await expect(saved).toBeVisible();
   // Focus is back on the button that opened the dialog, the one most likely to
-  // be pressed next, and below desktop width the message isn't over it.
+  // be pressed next, and below desktop width the message isn't over it. This
+  // first adjustment also makes the list above it taller after the message
+  // shows, so the button has to stay clear through that.
   const opener = page
     .getByRole("button", { name: "Adjust a member" })
     .filter({ visible: true });
@@ -475,7 +477,9 @@ test('Confirm that on a phone, a saved adjustment\'s message that would cover "A
     ["3h", "reduce"],
   ] as const) {
     await page.emulateMedia({ reducedMotion });
-    // The button goes just above the tab bar, where the message comes up.
+    // The button goes just above the tab bar, where the message comes up: 8px
+    // above it, since at the end of this page it sits 12px above and the page
+    // can scroll no further, so anything lower is always within reach.
     const barTop = (await tabBar.boundingBox())!.y;
     const bottom = async () => {
       const at = (await opener.boundingBox())!;
@@ -487,10 +491,10 @@ test('Confirm that on a phone, a saved adjustment\'s message that would cover "A
           top: el.getBoundingClientRect().bottom - to,
           behavior: "instant",
         }),
-      barTop - 16,
+      barTop - 8,
     );
     await expect
-      .poll(async () => Math.abs((await bottom()) - (barTop - 16)))
+      .poll(async () => Math.abs((await bottom()) - (barTop - 8)))
       .toBeLessThanOrEqual(1);
     const start = (await opener.boundingBox())!;
 
