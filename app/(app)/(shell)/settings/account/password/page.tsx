@@ -1,5 +1,6 @@
 import { getAccountSettings } from "@/server/account-settings";
 import { getDb } from "@/server/db";
+import { getGoogleSignIn } from "@/server/google/sign-in";
 import { getRequestActor } from "@/server/request";
 import { ChangePasswordForm } from "./change-password-form";
 
@@ -15,6 +16,7 @@ export default async function ChangePasswordPage() {
     <ChangePasswordForm
       email={account.email}
       hasPassword={account.hasPassword}
+      hasGoogle={Boolean(await getGoogleSignIn(getDb(), actor.memberId))}
     />
   );
 }

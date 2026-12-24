@@ -26,7 +26,7 @@ import {
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { EmailState } from "@/server/email/state";
-import type { ResetBlock } from "@/server/forced-reset";
+import type { ResetBlock, ResetOffer } from "@/server/forced-reset";
 import type { TwoStepResetOffer } from "@/server/two-step";
 import { forceReset as resetPassword, resetTwoStepSignIn } from "./actions";
 import {
@@ -41,22 +41,19 @@ import { ResetTwoStepDialog } from "./reset-two-step";
 
 // The "…" menu on a member's profile, with the items the officer may use.
 // Forcing a password reset: the reset and its confirmation, resetting two-step
-// sign-in for someone who set it up, and changing the sign-in email. Without a
-// password there's nothing to reset, so that item is disabled and says why.
+// sign-in for someone who set it up, and changing the sign-in email. With
+// neither a password nor Google there's nothing to reset, so that item is
+// disabled and says why.
 // Someone who doesn't sign in yet has no sign-in email to change. A bouncing
 // email can be marked as working, at once. Then Remove from chapter and Delete
 // account, each with its confirmation.
 
 const BLOCKED: Record<ResetBlock, string> = {
-  "google-only": "Signs in with Google only",
   "never-signed-in": "Hasn't signed in yet",
-  // Placeholder copy, not yet worded by the designer.
-  "no-password": "Hasn't set a password yet",
+  "nothing-set": "Hasn't set a password yet",
 };
 
-export type ForceResetOffer = {
-  /** Why there's no password to reset; null when there is one. */
-  blocked: ResetBlock | null;
+export type ForceResetOffer = ResetOffer & {
   signIn: SignInEmail | null;
   /** Null for someone who hasn't set two-step sign-in up. */
   twoStep: TwoStepResetOffer | null;
@@ -64,12 +61,11 @@ export type ForceResetOffer = {
   email: EmailState;
 };
 
-/** What the officer is told once it's done. */
+/** What the officer is told once it's done, after what was reset. */
 const DONE: Record<EmailState, (name: string) => string> = {
-  works: (name) => `Password reset. ${name} was emailed a link.`,
-  paused: (name) => `Password reset. HQ will try to send ${name} a link.`,
-  stopped: (name) =>
-    `Password reset. ${name} can't sign in until HQ can send email again.`,
+  works: (name) => `${name} was emailed a link.`,
+  paused: (name) => `HQ will try to send ${name} a link.`,
+  stopped: (name) => `${name} can't sign in until HQ can send email again.`,
 };
 
 export function MemberMenu({
@@ -91,6 +87,7 @@ export function MemberMenu({
   deleteAccount?: DeleteOffer;
 }) {
   const blocked = forceReset?.blocked;
+  const googleOnly = forceReset?.google === "only";
   const signIn = forceReset?.signIn ?? null;
   const twoStep = forceReset?.twoStep ?? null;
   const cantSend =
@@ -123,7 +120,9 @@ export function MemberMenu({
         return;
       }
       if (!result.ok) throw new Error(result.error);
-      toast.success(DONE[result.email](name));
+      toast.success(
+        `${googleOnly ? "Sign-in" : "Password"} reset. ${DONE[result.email](name)}`,
+      );
       setOpen(false);
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -256,8 +255,16 @@ export function MemberMenu({
       )}
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent
-          title={`Reset ${name}'s password?`}
-          description="They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working."
+          title={
+            googleOnly
+              ? `Reset how ${name} signs in?`
+              : `Reset ${name}'s password?`
+          }
+          description={
+            googleOnly
+              ? "They're signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings."
+              : `They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.${forceReset?.google ? " Google sign-in is disconnected too. They can connect it again afterwards, in Settings." : ""}`
+          }
           onInteractOutside={(e) => busy && e.preventDefault()}
           onEscapeKeyDown={(e) => busy && e.preventDefault()}
           footer={
@@ -271,7 +278,11 @@ export function MemberMenu({
                 disabled={dayLimit !== null}
                 onClick={reset}
               >
-                {busy ? "Resetting…" : "Reset password"}
+                {busy
+                  ? "Resetting…"
+                  : googleOnly
+                    ? "Reset sign-in"
+                    : "Reset password"}
               </Button>
             </>
           }

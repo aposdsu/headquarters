@@ -6,6 +6,7 @@ import { createAccount } from "@/server/accounts.ts";
 import { requestEmailChange } from "@/server/actions/email-change.ts";
 import { forcePasswordReset } from "@/server/actions/members.ts";
 import { createAuth } from "@/server/auth.ts";
+import { tryOwnPassword } from "@/server/own-password.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
@@ -466,6 +467,48 @@ describe("An officer's reset", () => {
     expect(await t.db.select().from(outbox)).toHaveLength(21);
     // The old password is told it was reset, not to wait.
     expect(await signIn(email!)).not.toBe(429);
+  });
+});
+
+describe("Asking for the password again before a change", () => {
+  it("counts wrong ones with every other screen that asks, and no right one", async () => {
+    const [email] = await people(1);
+    const [account] = await t.db.select().from(accounts);
+    const tried = (password: string) =>
+      tryOwnPassword(t.db, account!.id, password);
+    const cookie = cookiesFrom(
+      await post("/sign-in/email", { email, password: PASSWORD }),
+    );
+    for (let i = 0; i < 12; i++) expect(await tried(PASSWORD)).toBe("right");
+
+    for (let i = 0; i < 5; i++) expect(await tried("guess")).toBe("wrong");
+    for (let i = 0; i < 5; i++) {
+      const res = await post(
+        "/change-password",
+        { currentPassword: "guess", newPassword: "another-member-password" },
+        ROOM,
+        cookie,
+      );
+      expect(res.status).toBe(400);
+    }
+
+    expect(await tried(PASSWORD)).toBe("too-many");
+    const setUp = await post(
+      "/two-step/setup",
+      { password: PASSWORD },
+      ROOM,
+      cookie,
+    );
+    expect(setUp.status).toBe(429);
+    wait(10 * MINUTE);
+    expect(await tried(PASSWORD)).toBe("right");
+  });
+
+  it("is wrong for an account with no password", async () => {
+    await t.db
+      .insert(accounts)
+      .values({ id: "no-password", name: "Pat", email: "pat@example.test" });
+    expect(await tryOwnPassword(t.db, "no-password", PASSWORD)).toBe("wrong");
   });
 });
 

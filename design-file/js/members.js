@@ -810,7 +810,7 @@
     if (o.removed) return [{ t: 'Delete account…', icon: 'trash-2', danger: true, act: 'rs:profile:overlay:delete' }]; // someone already removed
     if (withProfile) items.push({ t: 'View profile', icon: 'user', go: 'profile:' + id }, '-');
     var r0 = OT.filter(function (x) { return x[0] === id; })[0], never = OT_EMAIL[id] === '' || (r0 && /^(Never|Not joined yet|No email)$/.test(r0[3])); // no password to reset yet
-    items.push(o.google || never ? { t: 'Force password reset…', icon: 'key-round', disabled: true, note: never ? 'Hasn’t signed in yet' : 'Signs in with Google only' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' });
+    items.push(o.google || never ? { t: 'Force password reset…', icon: 'key-round', disabled: !!never, note: never ? 'Hasn’t signed in yet' : undefined, act: never ? undefined : 'rs:profile:overlay:reset-google' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' });
     // Two-step sign-in, for a member who has set it up; an admin's is the system admin's to reset.
     if (o.admin) items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', disabled: true, note: 'Only the system admin can reset theirs' });
     else if (id === 'jl') items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', act: 'rs:profile:overlay:reset2' });
@@ -1015,10 +1015,18 @@
       return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name only in the chapter’s own records.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
         foot: foot(ctx, dangerBtn('Delete account', 'rsx:members:tab:removed:Account deleted.', { disabled: !typed })) });
     }
-    if (ov === 'reset' || ov === 'reset-bounce') {
+    // st.mail, on any of the resets: 'stopped' (HQ can't send email) | 'paused' (Gmail takes no more for now). The reset still works.
+    var ANYWAY = ' If someone else may be using the account, reset it anyway: it signs them out at once.';
+    var noMail = st.mail === 'stopped' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ can’t send email right now.', mm.first + ' can’t sign in until it’s working again. If no link comes then, Forgot password sends one.' + ANYWAY) + '</div>'
+      : st.mail === 'paused' ? '<div style="margin-top:16px">' + U.flash('attention', 'Gmail isn’t taking more email from HQ for now.', 'The link may not get through, and ' + mm.first + ' can’t sign in until one does. If none comes, Forgot password sends another.' + ANYWAY) + '</div>' : '';
+    var after = st.mail === 'stopped' ? name + ' can’t sign in until HQ can send email again.' : st.mail === 'paused' ? 'HQ will try to send ' + name + ' a link.' : name + ' was emailed a link.';
+    // They sign in with Google only: a reset disconnects it and emails a link to set a password.
+    if (ov === 'reset-google') return modal(ctx, { title: 'Reset how ' + name + ' signs in?', body: '<p>They’re signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.</p>' + noMail,
+      foot: foot(ctx, dangerBtn('Reset sign-in', 'rsx:profile:overlay::Sign-in reset. ' + after)) });
+    if (ov === 'reset' || ov === 'reset-bounce' || ov === 'reset-both') {
       var bounce = ov === 'reset-bounce' ? '<div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' bounce, so the link may not arrive. Fix their email first. <a href="#" data-act="rs:profile:overlay:email-bounce">Fix email</a>') + '</div>' : '';
-      return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.</p>' + bounce,
-        foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + name + ' was emailed a link.')) });
+      return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.' + (ov === 'reset-both' ? ' Google sign-in is disconnected too. They can connect it again afterwards, in Settings.' : '') + '</p>' + bounce + noMail,
+        foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + after)) });
     }
     // Someone who can change permissions: only they can change their email, so there's no "Fix email".
     if (ov === 'reset-bounce-admin') return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.</p><div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' bounce, so the link may not arrive, and ' + mm.first + ' can’t sign in without it.', 'Only ' + mm.first + ' can change the email, in Settings, so ask them to do that first. If someone else may be using the account, reset it anyway: it signs them out at once.') + '</div>',

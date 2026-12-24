@@ -2,16 +2,14 @@
 
 import { KeyRound, Mail, Smartphone } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { postAuth } from "@/lib/sign-in";
 import { BACKUP_CODE_COUNT, newCodesText } from "@/lib/two-step";
 import { cn } from "@/lib/utils";
+import { PasswordDialog } from "./password-dialog";
 import { handOver } from "./two-step/flow";
 
 // Settings › Account › "Two-step sign-in": On, with a row per way in, or Off
@@ -230,118 +228,5 @@ function Row({
       </span>
       {action}
     </li>
-  );
-}
-
-type Answer = Awaited<ReturnType<typeof postAuth>>;
-
-/** A dialog that asks for the password before a change to two-step sign-in. */
-function PasswordDialog({
-  trigger,
-  triggerVariant = "default",
-  triggerClassName,
-  title,
-  description,
-  confirm,
-  busy: busyLabel,
-  danger = false,
-  run,
-}: {
-  trigger: string;
-  triggerVariant?: "default" | "danger-outline";
-  triggerClassName?: string;
-  title: string;
-  description?: string;
-  confirm: string;
-  busy: string;
-  danger?: boolean;
-  /** The change, with the typed password; Better Auth's answer. */
-  run: (password: string) => Promise<Answer>;
-}) {
-  const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-
-  const reset = (next: boolean) => {
-    if (busy) return;
-    setOpen(next);
-    setPassword("");
-    setError(undefined);
-  };
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    const answer = await run(password);
-    setBusy(false);
-    if (answer.ok) {
-      setOpen(false);
-      setPassword("");
-      return;
-    }
-    setPassword("");
-    setError(
-      answer.status === 429
-        ? "Too many tries. Try again in a few minutes."
-        : answer.code === "INVALID_PASSWORD"
-          ? "That's not your password."
-          : // Placeholder copy, not yet worded by the designer.
-            "Couldn't save. Try again.",
-    );
-    input.current?.focus();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={reset}>
-      <Button
-        variant={triggerVariant}
-        className={triggerClassName}
-        onClick={() => setOpen(true)}
-      >
-        {trigger}
-      </Button>
-      <DialogContent
-        title={title}
-        description={description}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          input.current?.focus();
-        }}
-        footer={
-          <>
-            <DialogClose asChild>
-              <Button disabled={busy}>Cancel</Button>
-            </DialogClose>
-            <Button
-              type="submit"
-              form="two-step-password"
-              variant={danger ? "danger" : "primary"}
-              busy={busy}
-            >
-              {busy ? busyLabel : confirm}
-            </Button>
-          </>
-        }
-      >
-        <form id="two-step-password" onSubmit={submit} noValidate>
-          <Field id="two-step-password-field" label="Password" error={error}>
-            {(props) => (
-              <input
-                {...props}
-                ref={input}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={fieldClass(error)}
-              />
-            )}
-          </Field>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
