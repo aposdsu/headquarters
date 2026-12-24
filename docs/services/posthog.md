@@ -3,7 +3,7 @@
 What the app sends to PostHog, and what it answers. The app never reads anything back.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
-- **Last checked:** 2026-12-23, by reading each source below. Nothing was sent.
+- **Last checked:** 2026-12-24 for the limits, 2026-12-23 for the rest, by reading each source below. Nothing was sent.
 - **Compared with:** PostHog's own pages. It doesn't seem to publish a machine-readable description of the address events go to.
 - **How to read it:** a fact ends with its source, such as [T1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
 - **Where HQ does this:** `lib/posthog.ts`, `app/(app)/posthog-loader.tsx` and `server/errors.ts`. The packages `posthog-js` and `posthog-node` make the requests. The messages service has no package: `workers/messages/src/measure.ts` sends its errors to `/i/v0/e/` [T1].
@@ -51,6 +51,21 @@ Errors in members' browsers and on HQ's server come out of the same 100,000. The
 
 **Never sent:** what someone typed, cookies, addresses with their questions, database values, or who was signed in.
 
+## Limits
+
+On the free plan, PostHog stops collecting a product's data when its month's allowance is used up, until the allowance starts again the next month, and never charges [T6, T7]. Nothing in HQ breaks.
+
+| Limit | Where it applies | How close HQ comes |
+|---|---|---|
+| 1,000,000 events a month [T6] | Page views, taps and Messages' events, browser and server together | About 0.5% from Messages on a busy day (above). Page views and taps aren't counted yet. **Unknown:** the month's real total. *Find out:* PostHog's billing page after a month of use |
+| 100,000 errors a month [T6] | Errors from the browser, the server and the messages service | Under 1% from the messages service on its worst day (above). The rest, unknown until it's in use |
+| 5,000 web recordings a month [T6, T7] | One for each visit by a member who didn't turn recording off | About 2,100 in a typical month and up to about 5,000 in January, the busiest (decision record 0015). **This is the one HQ can reach.** If it comes close, the client sets recording to a share of visits in PostHog's settings, with no code change. Nothing in HQ notices when it's used up |
+| Recordings kept up to 30 days [T8] | Each recording | HQ needs them only for errors found in that time |
+| Events kept 1 year, 1 project [T6] | The whole account | HQ uses one project |
+| Heat maps for 3 chosen pages [T6] | The free plan | The client chooses the 3 |
+| 20 MB in one request [T1] | Each request to the address events go to | A batch of events is far smaller |
+| How many requests a second it takes | The address events go to | **Unknown:** PostHog's pages give no number for sending events. *Find out:* ask PostHog's support, or watch for 429 answers in the browser |
+
 ## The settings answer
 
 When the browser's package starts, it asks PostHog for the project's settings: `GET https://us-assets.i.posthog.com/array/<token>/config`. **It sends no taps until that answer says whether they're wanted** [T4].
@@ -91,7 +106,7 @@ Keep what was sent, so a test can prove that no name, address or typed text is i
 
 ## Sources
 
-Read on 2026-12-23. These pages don't show when they were updated.
+T1 to T5 read on 2026-12-23. These pages don't show when they were updated.
 
 | | Page |
 |---|---|
@@ -100,3 +115,6 @@ Read on 2026-12-23. These pages don't show when they were updated.
 | T3 | [Capture v1](https://posthog.com/docs/api/capture-v1), the newer address |
 | T4 | The package itself, as installed: `posthog-js` 1.458.2 and `@posthog/browser-common` 0.16.1 (`onRemoteConfig` and `isEnabled` in `autocapture.js`) |
 | T5 | PostHog's server code: [remote_config.py](https://github.com/PostHog/posthog/blob/master/posthog/models/remote_config.py), last changed 2026-12-04, and [ingestion.py](https://github.com/PostHog/posthog/blob/master/posthog/settings/ingestion.py) for the address |
+| T6 | [Pricing](https://posthog.com/pricing), read 2026-12-24 |
+| T7 | [Session replay pricing](https://posthog.com/session-replay/pricing), read 2026-12-24 |
+| T8 | [Recording retention](https://posthog.com/docs/session-replay/data-retention), as read for `docs/services.md` on 2026-12-03 |
