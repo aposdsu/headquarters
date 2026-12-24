@@ -890,6 +890,12 @@ describe("System page: each reading fails on its own", () => {
   ] as const) {
     it(`Confirm that when the ${part} reading fails, it says couldn't read and the other readings still show`, async () => {
       const w = await quiet();
+      // Nothing noted about an account is read until one is set up.
+      if (part === "google")
+        Object.assign(
+          ENV,
+          accountSetting("sending", "sending@example.test", "refresh-sending"),
+        );
       await w.client.query(`alter table ${table} rename to ${table}_gone`);
       const page = await readAll(w);
       expect(page[part]).toEqual({ read: false });
