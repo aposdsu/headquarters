@@ -181,18 +181,34 @@ async function world() {
   }
 
   let term: string | undefined;
+  let boardId: string | undefined;
+  /** The one executive board a world can have, made when first needed. */
+  async function executiveBoard() {
+    boardId ??= (
+      await db
+        .insert(groups)
+        .values({ name: "Made-up executive board", isExecutiveBoard: true })
+        .returning()
+    )[0]!.id;
+    return boardId;
+  }
+
   /** A member holding a position this term, on the executive board or not. */
   async function officeHolder(firstName: string, onBoard = true) {
     const m = await person(firstName);
     term ??= (await db.insert(terms).values(currentTestTerm()).returning())[0]!
       .id;
-    const [group] = await db
-      .insert(groups)
-      .values({ name: `Made-up group ${++n}`, isExecutiveBoard: onBoard })
-      .returning();
+    const groupId = onBoard
+      ? await executiveBoard()
+      : (
+          await db
+            .insert(groups)
+            .values({ name: `Made-up group ${++n}` })
+            .returning()
+        )[0]!.id;
     const [position] = await db
       .insert(positions)
-      .values({ groupId: group!.id, name: `Made-up position ${n}` })
+      .values({ groupId, name: `Made-up position ${++n}` })
       .returning();
     await db
       .insert(positionHolders)
@@ -379,6 +395,7 @@ async function world() {
     person,
     admin,
     officeHolder,
+    executiveBoard,
     deliver,
     start,
     change,
@@ -1491,13 +1508,12 @@ async function pastOfficer(w: World) {
       endsOn: day(-300),
     })
     .returning();
-  const [group] = await w.db
-    .insert(groups)
-    .values({ name: "Made-up past board", isExecutiveBoard: true })
-    .returning();
   const [position] = await w.db
     .insert(positions)
-    .values({ groupId: group!.id, name: "Made-up past position" })
+    .values({
+      groupId: await w.executiveBoard(),
+      name: "Made-up past position",
+    })
     .returning();
   await w.db
     .insert(positionHolders)

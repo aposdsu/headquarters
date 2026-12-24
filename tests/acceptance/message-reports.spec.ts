@@ -434,9 +434,18 @@ test("Confirm removing a message asks first, and says so and changes nothing whe
   await checkAccessibility(page);
   await shot(page, testInfo, "message-report-remove-dialog");
 
+  // HQ is out of reach for this one attempt, whatever services are running.
+  await page.route("**/*", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
   await click(button(box, "Remove message"));
-  await expect(page.getByText(/Couldn.t|could not/i).first()).toBeVisible();
+  await expect(
+    page
+      .getByText("Couldn't remove the message. Try again.", { exact: true })
+      .first(),
+  ).toBeVisible();
   await shot(page, testInfo, "message-report-remove-failed");
+  await page.unroute("**/*");
   await page.reload();
   await expect(button(main(page), "Remove the message")).toBeVisible();
   await expect(main(page).getByText(/You removed this message/)).toHaveCount(0);
