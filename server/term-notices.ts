@@ -153,7 +153,9 @@ export const remindAboutTerms: DailyTask = async ({ db }) => {
     const days = daysBetween(chapterToday(timeZone), term.startsOn);
     // Before the first day, the two reminders; from it, one a week.
     const due =
-      stepAt(days, BEFORE_START) ?? `week-${Math.floor(-days / 7) + 1}`;
+      days > 0
+        ? stepAt(days, BEFORE_START)
+        : `week-${Math.floor(-days / 7) + 1}`;
     const key = `requirements-start-due:${term.id}:${term.startsOn}:${due}`;
     await once(key, (tx) => askForStartDay(tx, key, term));
   }
