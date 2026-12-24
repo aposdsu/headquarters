@@ -8,6 +8,7 @@ import { sentBefore } from "../first-try.ts";
 import type { Database } from "../db/index.ts";
 import {
   FORCE_RESET_ACTION,
+  forgetResetLinks,
   queueOfficerResetEmail,
 } from "../email/password-reset.ts";
 import {
@@ -634,6 +635,8 @@ export const forcePasswordReset = defineAction({
     const googleEnded = await endGoogleSignIn(tx, member.accountId);
     await endSessions(tx, member.accountId);
     await forgetWrongPasswords(tx, account.email);
+    // Only the link in this reset's own email sets the new password.
+    await forgetResetLinks(tx, member.accountId);
     await queueOfficerResetEmail(tx, {
       accountId: member.accountId,
       byMemberId: actor.memberId,

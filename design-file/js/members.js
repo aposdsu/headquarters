@@ -1028,6 +1028,9 @@
       return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.' + (ov === 'reset-both' ? ' Google sign-in is disconnected too. They can connect it again afterwards, in Settings.' : '') + '</p>' + bounce + noMail,
         foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + after)) });
     }
+    // Someone who can change permissions: only they can change their email, so there's no "Fix email".
+    if (ov === 'reset-bounce-admin') return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.</p><div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' bounce, so the link may not arrive, and ' + mm.first + ' can’t sign in without it.', 'Only ' + mm.first + ' can change the email, in Settings, so ask them to do that first. If someone else may be using the account, reset it anyway: it signs them out at once.') + '</div>',
+      foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + name + ' was emailed a link.')) });
     if (ov === 'reset2-held') return modal(ctx, { title: 'Reset ' + name + '’s two-step sign-in?', body: U.flash('danger', mm.first + '’s two-step sign-in can’t be reset until Tue, Mar 16 at 4:12 PM, a day after an officer changed ' + mm.first + '’s sign-in email.', 'The wait stops someone pretending to be ' + mm.first + ' from changing both at once.'), foot: foot(ctx, function (s) { return U.btn('Reset two-step sign-in', { v: 'danger', size: s, disabled: true }); }) });
     if (/^reset2/.test(ov)) return modal(ctx, reset2(ctx, mm, ov === 'reset2-bounce', 'rsx:profile:overlay::', ov === 'reset2-bounce'));
     if (ov === 'lastadmin') return lastAdmin(ctx, name, 'removed');

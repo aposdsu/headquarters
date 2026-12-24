@@ -18,7 +18,7 @@ import {
 } from "../members/name.ts";
 import { hasGoogleSignIn } from "../email-change.ts";
 import type { HookContext } from "../sessions.ts";
-import { NO_LINK_EMAIL } from "./password-reset.ts";
+import { forgetResetLinks, NO_LINK_EMAIL } from "./password-reset.ts";
 import { escapeHtml, link, sendEmails } from "./send.ts";
 
 // The email telling someone their password was changed, or that one was set for
@@ -90,8 +90,10 @@ export async function rememberWhoResets(ctx: HookContext) {
 
 /**
  * For Better Auth's hook that runs just before it saves a way of signing in:
- * queues the email when that's a password. If this fails, the password isn't
- * saved either, so nobody's is changed without their being told.
+ * queues the email when that's a password, and ends every link sent to set
+ * another one. If this fails, the password isn't saved either, so nobody's is
+ * changed without their being told. The save comes after, on its own: if that
+ * fails, the links have ended all the same, and Forgot password sends another.
  */
 export async function tellOfNewPassword(
   db: Database,
@@ -113,6 +115,7 @@ export async function tellOfNewPassword(
       first: had === 0,
       googleEnded: fromLink && (await hasGoogleSignIn(tx, user.id)),
     });
+    await forgetResetLinks(tx, user.id);
   });
 }
 

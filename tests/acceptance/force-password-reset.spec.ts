@@ -12,15 +12,17 @@ import {
   signInMethods,
   accounts,
 } from "../../server/db/schema.ts";
-import { grantOnly } from "./invitations-helpers";
+import { grantOnly, markBounced } from "./invitations-helpers";
 import { grantRoster, makeMember, tag } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Forcing a member's password reset, screens: the "…" menu on a member's
 // profile, the confirmation dialog and its toast (with a password, with Google
-// too, and with Google only), and what the member sees when they sign in with the old
-// password. The action's rules (who may, the audit entry, the email, the
-// sessions) are in force-password-reset.test.ts; the switched-off server is in
+// too, and with Google only), what the member sees when they sign in with the
+// old password, and the page the link opens. The action's rules (who may, the
+// audit entry, the email, the sessions) are in force-password-reset.test.ts;
+// what's said while HQ can or can't send email is in
+// force-password-reset.alone.spec.ts; the switched-off server is in
 // force-password-reset.switches-off.spec.ts.
 //
 // SHARED STATE: every spec runs in parallel against one seeded database, so
@@ -139,6 +141,15 @@ const resetRows = async (accountId: string) =>
       .orderBy(sql`${outbox.createdAt} desc`)
   ).map((r) => r.payload.replace(/\\\//g, "/"));
 
+/**
+ * The toast once it's done. Which of the three it is depends on whether HQ can
+ * send email, which other specs change as they run.
+ */
+const done = (name: string, what: "Password" | "Sign-in" = "Password") =>
+  new RegExp(
+    `^${what} reset\\. (${name} was emailed a link|HQ will try to send ${name} a link|${name} can't sign in until HQ can send email again)\\.$`,
+  );
+
 /** Better Auth's link in the newest queued reset email for this account. */
 async function resetLinkFor(accountId: string): Promise<string> {
   let link = "";
@@ -168,7 +179,7 @@ async function signInWithForm(page: Page, email: string, password: string) {
   await click(page.getByRole("button", { name: "Sign in", exact: true }));
 }
 
-test("Confirm an officer with the permission forces a reset from the More actions menu on a member's profile: the dialog names the member, Reset password shows the toast, and the member is signed out and emailed a link", async ({
+test("Confirm an officer with the permission forces a reset from the More actions menu on a member's profile: the dialog names the member, Reset password shows a toast with their full name, and the member is signed out with an email queued that holds no link yet", async ({
   context,
   page,
 }, testInfo) => {
@@ -196,15 +207,16 @@ test("Confirm an officer with the permission forces a reset from the More action
   await shot(page, testInfo, "force-reset-dialog");
 
   await click(dialog.getByRole("button", { name: "Reset password" }));
-  await expect(
-    page.getByText(`Password reset. ${target.name} was emailed a link.`),
-  ).toBeVisible();
+  await expect(page.getByText(done(target.name))).toBeVisible();
   await expect(dialog).toBeHidden();
   await shot(page, testInfo, "force-reset-done");
 
-  // The member's sessions are gone and a reset link is waiting for them.
+  // The member's sessions are gone and an email is waiting for them. Its link
+  // is made when it goes, so none is queued.
   expect(await sessionCount(target.accountId)).toBe(0);
-  expect(await resetLinkFor(target.accountId)).toMatch(/reset-password|token=/);
+  const rows = await resetRows(target.accountId);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).not.toMatch(/https?:|token/i);
 });
 
 test("Confirm Cancel in the force reset dialog closes it and changes nothing", async ({
@@ -263,7 +275,8 @@ test("Confirm the member forced to reset sees Set a new password with where the 
     page.getByRole("heading", { name: "Sign in to APO App" }),
   ).toBeVisible();
 
-  // The emailed link sets a new password, and it signs in.
+  // Asking again queued an ordinary link: it sets a new password, and that
+  // signs in.
   const link = await resetLinkFor(target.accountId);
   const url = new URL(link);
   await page.goto(url.pathname + url.search);
@@ -358,7 +371,7 @@ const RESETS = [
     words:
       "They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working. Google sign-in is disconnected too. They can connect it again afterwards, in Settings.",
     press: "Reset password",
-    done: "Password reset.",
+    what: "Password" as const,
   },
   {
     who: "who signs in with Google only",
@@ -367,11 +380,11 @@ const RESETS = [
     words:
       "They're signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.",
     press: "Reset sign-in",
-    done: "Sign-in reset.",
+    what: "Sign-in" as const,
   },
 ];
 
-for (const { who, make, title, words, press, done } of RESETS) {
+for (const { who, make, title, words, press, what } of RESETS) {
   test(`Confirm resetting someone ${who} says Google is disconnected, and disconnects it`, async ({
     context,
     page,
@@ -386,12 +399,10 @@ for (const { who, make, title, words, press, done } of RESETS) {
       dialog.getByRole("heading", { name: title(target.name) }),
     ).toBeVisible();
     await expect(dialog).toContainText(words);
-    await shot(page, testInfo, `force-reset-google-${done.split(" ")[0]}`);
+    await shot(page, testInfo, `force-reset-google-${what}`);
 
     await click(dialog.getByRole("button", { name: press }));
-    await expect(
-      page.getByText(`${done} ${target.name} was emailed a link.`),
-    ).toBeVisible();
+    await expect(page.getByText(done(target.name, what))).toBeVisible();
     await expect(dialog).toBeHidden();
     expect(await googleCount(target.accountId)).toBe(0);
   });
@@ -467,4 +478,97 @@ test("Confirm a member who has never signed in has Force password reset disabled
   await expect(item).toContainText("Hasn't signed in yet");
   await expect(item).not.toContainText("Hasn't set a password yet");
   await shot(page, testInfo, "force-reset-never-signed-in");
+});
+
+test("Confirm the reset dialog for a member whose email bounces says the link may not arrive, and Fix email opens Change sign-in email", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeForcer(t, true);
+  const target = await makeWithPassword(`Bounce${t}`);
+  await markBounced(target.id);
+  await signIn(context, officer.email);
+  await page.goto(profile(target.id));
+  const dialog = await openForceDialog(page);
+  await expect(
+    dialog.getByText(
+      `Emails to ${target.email} bounce, so the link may not arrive. Fix their email first.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Reset password" }),
+  ).toBeEnabled();
+  await shot(page, testInfo, "force-reset-bouncing");
+
+  const fix = { name: "Fix email" };
+  await click(
+    dialog.getByRole("button", fix).or(dialog.getByRole("link", fix)),
+  );
+  await expect(
+    page.getByRole("heading", {
+      name: `Change ${target.name}'s sign-in email`,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: `Reset ${target.name}'s password?` }),
+  ).toHaveCount(0);
+  // Nothing was reset on the way.
+  expect(await resetRows(target.accountId)).toHaveLength(0);
+});
+
+test("Confirm the reset dialog for a member whose email works says nothing about bouncing", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeForcer(t, true);
+  const target = await makeWithPassword(`Fine${t}`);
+  await signIn(context, officer.email);
+  await page.goto(profile(target.id));
+  const dialog = await openForceDialog(page);
+  await expect(dialog.getByText(/bounce/)).toHaveCount(0);
+  await expect(dialog.getByText("Fix email")).toHaveCount(0);
+});
+
+const OFFICER_LINE =
+  "An officer reset your password, so set a new one to sign in.";
+const newPasswordHeading = (page: Page) =>
+  page.getByRole("heading", { name: "Set a new password" });
+const expiredHeading = (page: Page) =>
+  page.getByRole("heading", { name: "This link has expired" });
+const linksWork = (howLong: string) =>
+  `Links to set a new password work for ${howLong}, and only once.`;
+
+test("Confirm the link from an officer's reset opens Set a new password with why, under the heading, and an ordinary link says nothing about an officer", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/reset-password?reset=officer&token=x");
+  await expect(newPasswordHeading(page)).toBeVisible();
+  await expect(page.getByText(OFFICER_LINE, { exact: true })).toBeVisible();
+  await expect(page.getByLabel("New password", { exact: true })).toBeVisible();
+  await shot(page, testInfo, "set-a-new-password-after-officer-reset");
+
+  await page.goto("/reset-password?token=x");
+  await expect(newPasswordHeading(page)).toBeVisible();
+  await expect(page.getByLabel("New password", { exact: true })).toBeVisible();
+  await expect(page.getByText(OFFICER_LINE)).toHaveCount(0);
+});
+
+test("Confirm an expired link from an officer's reset says links work for 24 hours, and an ordinary expired link says 1 hour", async ({
+  page,
+}) => {
+  await page.goto("/reset-password?reset=officer&error=INVALID_TOKEN");
+  await expect(expiredHeading(page)).toBeVisible();
+  await expect(
+    page.getByText(linksWork("24 hours"), { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("1 hour")).toHaveCount(0);
+
+  await page.goto("/reset-password?error=INVALID_TOKEN");
+  await expect(expiredHeading(page)).toBeVisible();
+  await expect(
+    page.getByText(linksWork("1 hour"), { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("24 hours")).toHaveCount(0);
 });

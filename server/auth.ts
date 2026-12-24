@@ -154,6 +154,8 @@ export function authOptions(db: Database) {
           await endSessions(tx, user.id);
           await forgetWrongPasswords(tx, user.email);
           await forgetCodesForNewPassword(tx, user.id);
+          // Until here the account counted as reset, so an officer's email
+          // going out meanwhile made a link of its own.
           await forgetResetLinks(tx, user.id);
         });
       },
