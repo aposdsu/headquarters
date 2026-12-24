@@ -63,7 +63,11 @@ test("Confirm the system admin sets the most people a group can have, a number o
       await page.goto("/system/settings");
       await summary("Groups up to everyone");
       await click(
-        page.getByRole("main").getByRole("link", { name: /^Messages/ }),
+        // A computer has this link in the settings menu too.
+        page
+          .getByRole("main")
+          .getByRole("link", { name: /^Messages/ })
+          .first(),
       );
       await expect(everyone(page)).toBeChecked();
       await expect(number(page)).toBeHidden();
