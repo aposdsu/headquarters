@@ -39,22 +39,17 @@ export async function getUnrecordedFiles(db: Database): Promise<string[]> {
   return rows.map((r) => r.key);
 }
 
-/** Bytes of the files HQ has a record of. */
-export async function getRecordedBytes(db: Database): Promise<number> {
+/**
+ * Bytes HQ keeps in R2, for the System page's storage meter. Those of messages
+ * have no record here: the messages service counts them itself.
+ */
+export async function getStorageUsed(db: Database): Promise<number> {
   const [row] = await db
     .select({ bytes: sum(storedFiles.size) })
     .from(storedFiles)
     .where(
       and(isNotNull(storedFiles.confirmedAt), isNull(storedFiles.deletedAt)),
     );
-  return Number(row?.bytes ?? 0);
-}
-
-/**
- * Bytes HQ keeps in R2, for the warning when it's nearly full. Those of
- * messages have no record here: the messages service counts them itself.
- */
-export async function getStorageUsed(db: Database): Promise<number> {
   const { usedBytes } = await messagesSpace(db);
-  return (await getRecordedBytes(db)) + (usedBytes ?? 0);
+  return Number(row?.bytes ?? 0) + (usedBytes ?? 0);
 }
