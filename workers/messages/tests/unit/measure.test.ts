@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  CONNECT_PATH,
+  offerProtocols,
+} from "../../../../lib/messages/contract.ts";
+import {
+  HQ,
+  person,
+  SECRET,
+  SERVICE,
+  tokenFor,
+} from "../acceptance/service.ts";
 
 // The Worker in front keeps no settings, so it asks the chapter's object where
-// to send once something in it broke.
+// to send.
 
 const TO = { token: "made-up", address: "https://measure.made-up.test" };
 let posted: string[] = [];
@@ -18,7 +29,7 @@ beforeEach(async () => {
 });
 afterEach(() => void vi.restoreAllMocks());
 
-it("asks where to send once something broke, and only then", async () => {
+it("asks where to send when something breaks before anything worked", async () => {
   const ask = vi.fn(async () => TO);
   measure.askWhereToMeasure(ask);
   expect(ask).not.toHaveBeenCalled();
@@ -60,4 +71,47 @@ it("leaves out whatever doesn't look like the code's own words", async () => {
   ]);
   await vi.waitFor(() => expect(posted).toHaveLength(1));
   expect(posted[0]).not.toMatch(/hannah|owls|budget|site\.test|555/i);
+});
+
+it("learns where to send from the first request that works, and tells when the object breaks after", async () => {
+  const { default: worker } = await import("../../src/index.ts");
+  let isBroken = false;
+  const measuresTo = vi.fn(async () => {
+    if (isBroken) throw new Error("made up");
+    return TO;
+  });
+  const object = {
+    measuresTo,
+    fetch: async () => {
+      if (isBroken) throw new TypeError("made up");
+      return new Response(null, { status: 503 });
+    },
+  };
+  const env = {
+    MESSAGES_SECRET: SECRET,
+    CHAPTER: { getByName: () => object },
+  } as unknown as Env;
+  const ana = person();
+  const token = await tokenFor(ana);
+  const connect = () =>
+    worker.fetch(
+      new Request(SERVICE + CONNECT_PATH, {
+        headers: {
+          Upgrade: "websocket",
+          Origin: HQ,
+          "Sec-WebSocket-Protocol": offerProtocols(token).join(", "),
+        },
+      }) as Parameters<typeof worker.fetch>[0],
+      env,
+      {} as ExecutionContext,
+    );
+
+  await connect();
+  await connect();
+  expect(measuresTo).toHaveBeenCalledOnce();
+  isBroken = true;
+  vi.spyOn(console, "error").mockReturnValue();
+  expect((await connect()).status).toBe(503);
+  await vi.waitFor(() => expect(posted).toHaveLength(1));
+  expect(posted[0]).toContain("messages service: request: TypeError");
 });

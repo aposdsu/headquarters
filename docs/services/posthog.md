@@ -23,7 +23,7 @@ What the app sends to PostHog, and what it answers. The app never reads anything
 | The browser, unless they turned it off | A recording with every text and field hidden | The same |
 | The server | An error, and where: the page's pattern (`/members/[id]`), the kind, `GET` or `POST`, and the visit's random number | At once |
 | The browser, from Messages | A message that wasn't sent, or a lost connection, with its reason. Unless they turned visits off, also one summary when a visit to Messages ends | The same |
-| The messages service on Cloudflare | An error: its kind, and where in the service's code | At once, the same one at most every 10 minutes |
+| The messages service on Cloudflare | An error: its kind, and where in the service's code | At once, the same one at most once an hour |
 | The build | The files that make error lines readable | Each release |
 
 Events go to `https://us.i.posthog.com`, with the project's public token [T1].
@@ -37,8 +37,17 @@ Events go to `https://us.i.posthog.com`, with the project's public token [T1].
 | Visits: every time a tab is hidden, as if Messages were open in all of them | 3,750 |
 | Lost connections: every connection, once | 1,500 |
 | Messages not sent: 1 in 20 | 80 |
-| The service's errors: 10 different ones, all day, every 10 minutes | 1,440 |
-| **Total** | **6,770, or 0.68% of the month's 1,000,000** |
+| **Total** | **5,330, or 0.53% of the month's 1,000,000 events** |
+
+**Errors have an allowance of their own,** 100,000 a month, so they're counted apart. This is a day when everything in the service breaks all day:
+
+| | At most |
+|---|---|
+| From the chapter's object: 10 different errors, every hour. It keeps when it last told of each, so sleep doesn't start the hour again | 240 |
+| From the Worker in front: 2 different errors, every hour, from 10 copies of it at once. It has no storage, so each copy counts for itself. The 10 is an estimate | 480 |
+| **Total** | **720, or 0.72% of the month's 100,000 errors** |
+
+Errors in members' browsers and on HQ's server come out of the same 100,000. They aren't in this sum.
 
 **Never sent:** what someone typed, cookies, addresses with their questions, database values, or who was signed in.
 

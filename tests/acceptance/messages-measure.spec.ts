@@ -11,6 +11,7 @@ import {
   CHAT_IDS,
   EVERYONE,
   madeUpChats,
+  PEOPLE,
 } from "../../app/test/components/messages/chats";
 import { expect, test } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -93,6 +94,18 @@ function parsed(body: Buffer): unknown {
   return JSON.parse(form ? Buffer.from(form, "base64").toString() : text);
 }
 
+/**
+ * What the stand-in was sent and couldn't read, so nothing searched it: where
+ * it went and why, never the body. Every test fails if there's any.
+ */
+let unread: string[] = [];
+test.beforeEach(() => {
+  unread = [];
+});
+test.afterEach(() => {
+  expect(unread, "PostHog was sent bodies the test couldn't read").toEqual([]);
+});
+
 /** Answers in PostHog's place, and keeps what it was sent. */
 async function standInForPostHog(page: Page) {
   const sent: string[] = [];
@@ -105,11 +118,19 @@ async function standInForPostHog(page: Page) {
     const script = join("node_modules/posthog-js/dist", basename(url.pathname));
     if (url.pathname.endsWith(".js") && existsSync(script))
       return route.fulfill({ path: script, headers });
-    const body = request.postDataBuffer();
-    if (body) {
-      const value = parsed(body);
-      sent.push(...strings(value));
-      events.push(...eventsIn(value));
+    // A throw here would be lost, or leave the request hanging.
+    const missed = (why: string) =>
+      unread.push(`${url.origin}${url.pathname}: ${why}`);
+    try {
+      const body = request.postDataBuffer();
+      if (body) {
+        const value = parsed(body);
+        sent.push(...strings(value));
+        events.push(...eventsIn(value));
+      } else if (request.method() === "POST") missed("no body to read");
+    } catch (error) {
+      // Only its name: a parser's message quotes the body.
+      missed((error as Error).name);
     }
     return route.fulfill({
       headers,
@@ -261,6 +282,8 @@ test("Confirm a visit to Messages sends one summary of what was done, and nothin
   await toList(page);
   await click(row(page, "Jordan Lee"));
   await expect(box(page, "Jordan Lee")).toBeVisible();
+  // The address holds the chat's id, so the search for ids covers addresses.
+  await expect(page).toHaveURL(new RegExp(`[?&]chat=${CHAT_IDS.jl}(&|$)`));
 
   await send(
     page,
@@ -377,6 +400,9 @@ test("Confirm a visit to Messages sends one summary of what was done, and nothin
     "velvet pangolin",
     "marmot failed",
     ...EVERYONE.map((person) => person.name),
+    ...new Set(
+      Object.values(PEOPLE).map((person) => person.name.split(" ")[0]!),
+    ),
     ...chatNames,
     ...messageIds,
     CHAT_IDS.jl,

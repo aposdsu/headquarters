@@ -100,7 +100,7 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | `gone_messages` | A message deleted or removed: its id, when and which of the two, kept 60 days so a restore doesn't bring it back even when its own row was lost | chat and message |
 | `restores` | A chat that's closed for a restore: which run, the highest message number in its copy, which state from HQ opens it, and what whoever left since the copy may see of it: how the chat looked then, the ids of its first few people, and whose places came back. The row goes when the chat opens. Its own table, because the chat's own row can be what was lost | chat |
 | `restored_rows` | How many rows restores wrote today, so they stop at half of the plan's day | day |
-| `settings` | What HQ sends for the whole service: its address, the app's name, the space for files, where to send measurements | one row |
+| `settings` | What HQ sends for the whole service: its address, the app's name, the space for files, where to send measurements. Also when each kind of failure was last reported there (JSON), so the hour's wait outlasts the object's sleep | one row |
 | `steps` | A table change that has run, by its part and name | name |
 
 Who's online and who's typing are in no table.

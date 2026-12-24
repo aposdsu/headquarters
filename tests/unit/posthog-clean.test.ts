@@ -22,6 +22,7 @@ it.each([
   ["/events", "/events"],
   ["/events/", "/events"],
   [`/members/${ID}/edit`, "/members/[id]/edit"],
+  [`/messages/${ID}`, "/messages/[chat]"],
   // A page of its own comes before one with an id in its place.
   ["/members/manage", "/members/manage"],
   ["/blog/new", "/blog/new"],

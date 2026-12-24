@@ -158,5 +158,8 @@ export const tables: StepsOf = {
     ALTER TABLE seats ADD COLUMN emailed_n INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE chats ADD COLUMN push_after INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE members ADD COLUMN gone_devices TEXT NOT NULL DEFAULT '[]'`,
+    // When each kind of failure was last told of, so sleep doesn't start its
+    // wait again.
+    "told-failures": `ALTER TABLE settings ADD COLUMN told TEXT NOT NULL DEFAULT '{}'`,
   },
 };

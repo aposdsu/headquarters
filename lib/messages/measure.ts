@@ -46,6 +46,7 @@ const FEATURES = [
   "replies",
   "mentions",
   "event cards",
+  "polls",
   "silent messages",
   "reactions",
   "editing",
@@ -68,7 +69,7 @@ export type Feature = (typeof FEATURES)[number];
 
 /**
  * Which feature each command is part of. Null for those that are no feature of
- * their own, and for what has no screen yet: photos, files, links, polls and
+ * their own, and for what has no screen yet: photos, files, links and
  * searching in a chat. Give those a word in FEATURES when they do.
  */
 export const FEATURE_OF = {
@@ -96,9 +97,9 @@ export const FEATURE_OF = {
   "read-link": null,
   "remove-card": null,
   media: null,
-  vote: null,
-  "end-poll": null,
-  voters: null,
+  vote: "polls",
+  "end-poll": "polls",
+  voters: "polls",
   search: null,
 } satisfies Record<CommandType, Feature | null>;
 

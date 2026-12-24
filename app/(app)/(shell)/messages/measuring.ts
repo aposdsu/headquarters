@@ -151,6 +151,7 @@ function noteCommand(command: Command) {
   if (command.replyTo) used("replies");
   if (command.mentions?.length) used("mentions");
   if (command.event) used("event cards");
+  if (command.poll) used("polls");
   if (command.silent) used("silent messages");
 }
 

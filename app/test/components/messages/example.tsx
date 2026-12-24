@@ -52,10 +52,10 @@ type Happening =
   | { kind: "throw"; text: string };
 type Change = { chat: ChatKey; from: keyof typeof PEOPLE; message: string };
 
-const nameOf = (chatId: string) =>
-  Object.entries(CHAT_IDS).find(([, id]) => id === chatId)?.[0] ?? chatId;
-
-/** The page keeps its own address, with the chat in the query. */
+/**
+ * The page keeps its own address, with the chat in the query: its id, as the
+ * real page has. A test can open one by its short name.
+ */
 const ADDRESSES: Addresses = {
   read(_, search) {
     const chat = search.get("chat");
@@ -67,7 +67,7 @@ const ADDRESSES: Addresses = {
   write({ chatId, about }, search) {
     search.delete("chat");
     search.delete("about");
-    if (chatId) search.set("chat", nameOf(chatId));
+    if (chatId) search.set("chat", chatId);
     if (about) search.set("about", "1");
     const query = search.toString();
     return `/test/components/messages${query ? `?${query}` : ""}`;

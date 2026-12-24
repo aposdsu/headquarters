@@ -349,8 +349,11 @@ function settings(
   if (before && sent.version <= before.version)
     return { version: before.version };
   sql.exec(
-    `INSERT OR REPLACE INTO settings (one, version, app_url, app_name, space_bytes, posthog)
-     VALUES (1, ?, ?, ?, ?, ?)`,
+    `INSERT INTO settings (one, version, app_url, app_name, space_bytes, posthog)
+     VALUES (1, ?, ?, ?, ?, ?)
+     ON CONFLICT DO UPDATE SET version = excluded.version,
+       app_url = excluded.app_url, app_name = excluded.app_name,
+       space_bytes = excluded.space_bytes, posthog = excluded.posthog`,
     sent.version,
     sent.appUrl ?? null,
     sent.appName ?? null,

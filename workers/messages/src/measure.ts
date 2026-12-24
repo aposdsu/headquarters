@@ -27,25 +27,58 @@ export type Where =
 
 type Target = NonNullable<ServiceSettings["posthog"]>;
 
-/** The same failure is told once in this long: a fault can repeat many times a second. */
-const AGAIN_AFTER = 10 * 60_000;
+/**
+ * The same failure is told once in this long: a fault can repeat many times a
+ * second, and PostHog takes a set number of errors a month.
+ */
+const AGAIN_AFTER = 60 * 60_000;
 /** The object can't sleep while it waits for an answer. */
 const LONGEST = 3_000;
 
+type Ask = () => Promise<Target | null>;
+
 /** Undefined until this copy of the Worker knows. */
 let target: Target | null | undefined;
-let ask: (() => Promise<Target | null>) | undefined;
-let askedAt = -Infinity;
-const toldAt = new Map<string, number>();
+let ask: Ask | undefined;
+/** When it last asked, after something worked and after something broke. */
+const askedAt = { worked: -Infinity, broke: -Infinity };
+/** When each failure was last told of. */
+type ToldAt = Record<string, number>;
+let toldAt: ToldAt = {};
+/** The object's own storage, which outlasts its sleep. The Worker in front has none. */
+let storage: SqlStorage | undefined;
 
 /** Where to send from now on; null for nowhere. */
 export function measureTo(next: Target | null): void {
   target = next;
 }
 
-/** How the Worker in front finds out, which it does only once something broke. */
-export function askWhereToMeasure(how: () => Promise<Target | null>): void {
+/** The object goes by what it has kept. */
+export function measureFrom(sql: SqlStorage): void {
+  storage = sql;
+  measureTo(targetIn(sql));
+}
+
+/** How the Worker in front finds out where to send. */
+export function askWhereToMeasure(how: Ask): void {
   ask = how;
+}
+
+/**
+ * Has the Worker in front find out while the object answers, so it can still
+ * tell when the object itself breaks. Nothing waits for it.
+ */
+export function learnWhereToMeasure(): void {
+  if (target === undefined) waitUntil(findOut("worked"));
+}
+
+/** Not each time: it's a request, and there may be nowhere to send to. */
+async function findOut(after: keyof typeof askedAt): Promise<Target | null> {
+  if (!ask || Date.now() - askedAt[after] < AGAIN_AFTER) return null;
+  askedAt[after] = Date.now();
+  const found = await ask().catch(() => null);
+  if (found) target = found;
+  return found;
 }
 
 /** What HQ last said, from the object's own storage. */
@@ -65,18 +98,12 @@ export function crashed(
   try {
     const report = reportOf(where, name, at);
     if (target) return tell(target, report);
-    if (target === null || !ask || Date.now() - askedAt < AGAIN_AFTER) return;
-    askedAt = Date.now();
-    waitUntil(
-      ask().then(
-        (found) => {
-          if (!found) return;
-          target = found;
-          tell(found, report);
-        },
-        () => {},
-      ),
-    );
+    if (target === undefined)
+      waitUntil(
+        findOut("broke").then((found) => {
+          if (found) tell(found, report);
+        }),
+      );
   } catch {
     // It's in the log.
   }
@@ -117,10 +144,37 @@ function reportOf(where: Where, name: string, at: readonly string[]) {
   };
 }
 
-function tell(to: Target, { fingerprint, error }: Report): void {
+/** The failures told of lately, with this one added, or null when it's among them. */
+function withThis(told: ToldAt, fingerprint: string): ToldAt | null {
   const now = Date.now();
-  if (now - (toldAt.get(fingerprint) ?? -Infinity) < AGAIN_AFTER) return;
-  toldAt.set(fingerprint, now);
+  const lately = Object.fromEntries(
+    Object.entries(told).filter(([, at]) => now - at < AGAIN_AFTER),
+  );
+  return fingerprint in lately ? null : { ...lately, [fingerprint]: now };
+}
+
+/** Whether to tell of this failure now, which it then notes. */
+function mayTell(fingerprint: string): boolean {
+  try {
+    const [row] =
+      storage?.exec<{ told: string }>("SELECT told FROM settings") ?? [];
+    if (row) {
+      const next = withThis(JSON.parse(row.told) as ToldAt, fingerprint);
+      if (next)
+        storage!.exec("UPDATE settings SET told = ?", JSON.stringify(next));
+      return next !== null;
+    }
+  } catch {
+    // Storage takes no more today, or it's the object's and this is the Worker
+    // in front: what this copy remembers has to do.
+  }
+  const next = withThis(toldAt, fingerprint);
+  toldAt = next ?? toldAt;
+  return next !== null;
+}
+
+function tell(to: Target, { fingerprint, error }: Report): void {
+  if (!mayTell(fingerprint)) return;
   waitUntil(
     post(to, {
       api_key: to.token,

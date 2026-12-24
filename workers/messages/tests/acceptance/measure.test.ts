@@ -51,15 +51,10 @@ let posted: string[] = [];
 let postedTo = new Set<string>();
 let lines: unknown[][] = [];
 let answer: () => Response | Promise<Response>;
-/** Each test starts hours after the last, so none counts another's reports. */
-let tests = 0;
-let start = 0;
 
 beforeEach(async () => {
   await begin();
   startClock();
-  start = ++tests * HOUR;
-  clock(start);
   posted = [];
   postedTo = new Set();
   lines = [];
@@ -192,22 +187,22 @@ describe("The service's own errors", () => {
     for (const secret of secrets()) expect(everything).not.toContain(secret);
   });
 
-  it("Confirm the same failure isn't reported twice within 10 minutes, and is the same one later whatever its message", async () => {
+  it("Confirm the same failure isn't reported twice within an hour, and is the same one later whatever its message", async () => {
     await settings(1, true);
     const { failedSend, failedCall } = await world();
     await failedSend("first made-up failure");
     await until(() => posted.length === 1, "the first report");
 
-    clock(start + 9 * MINUTE);
+    clock(59 * MINUTE);
     await failedSend("second made-up failure");
     // A different failure is reported, so a repeat would have been by now.
     await failedCall();
     await until(() => posted.length >= 2, "the other report");
     expect(where().filter((at) => at === "command send")).toHaveLength(1);
 
-    clock(start + 11 * MINUTE);
+    clock(HOUR + MINUTE);
     await failedSend("third made-up failure");
-    await until(() => posted.length === 3, "the report after 10 minutes");
+    await until(() => posted.length === 3, "the report after an hour");
     expect(where()[2]).toBe("command send");
     expect(reports()[2]!.properties.$exception_fingerprint).toEqual(
       reports()[0]!.properties.$exception_fingerprint,

@@ -63,6 +63,9 @@ it("sums up one visit when Messages closes, and moving to the small window isn't
   await settle();
   first.model.setDraft(CHATS.jordan, "Hi");
   first.model.send(CHATS.jordan, "Hi");
+  first.model.send(CHATS.jordan, "Pizza?", {
+    poll: { options: ["Yes", "No"], many: false },
+  });
   await settle();
   first.model.show({ search: "beach" });
   await first.service.block(MEMBERS.noah);
@@ -81,7 +84,7 @@ it("sums up one visit when Messages closes, and moving to the small window isn't
         opened_chat: true,
         started_writing: true,
         sent: true,
-        features: ["search", "blocking"],
+        features: ["polls", "search", "blocking"],
         chat_sizes: ["2"],
         usual_delivery: "under 1 s",
         slowest_delivery: "under 1 s",

@@ -22,7 +22,7 @@ import { Due } from "./due.ts";
 import { askHq } from "./hq.ts";
 import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
-import { measureTo, targetIn } from "./measure.ts";
+import { measureFrom, targetIn } from "./measure.ts";
 import { readOnce, Refused, type Chapter } from "./part.ts";
 import { letIn } from "./parts/access.ts";
 import { gone } from "./presence.ts";
@@ -77,7 +77,7 @@ export class ChapterMessages extends DurableObject<Env> {
     );
     void ctx.blockConcurrencyWhile(async () => {
       runSteps(ctx.storage, [tables, ...registry.parts]);
-      measureTo(targetIn(ctx.storage.sql));
+      measureFrom(ctx.storage.sql);
       await this.due.recover();
     });
   }
