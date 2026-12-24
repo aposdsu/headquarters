@@ -57,6 +57,9 @@ import {
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { dailyTasks, handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
+import { sharedEvents } from "@/server/messages/event-cards.ts";
+import { sendMembers } from "@/server/messages/jobs.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 
 // What HQ does after it has answered, such as trying a call to the service at
@@ -280,8 +283,9 @@ async function world() {
       }),
     );
 
-  /** A tab of someone HQ has already told the service about. */
+  /** A tab of this member's, once HQ has told the service about them. */
   async function tab(who: Person) {
+    await sendMembers(db, [who.id]);
     const connection = service.connect(who.id);
     open.push(connection);
     const seen: MessagesEvent[] = [];
@@ -331,8 +335,17 @@ async function world() {
     await deliver();
   }
 
+  /** What a card in a message tells this member about the event's chat. */
+  const cardChat = async (who: Person, eventId: string) => {
+    const access = await loadAccess(db, who.id);
+    const { events: cards } = await sharedEvents(db, access, [eventId]);
+    expect(cards).toHaveLength(1);
+    return cards[0]!.chat;
+  };
+
   return {
     db,
+    cardChat,
     service,
     archived,
     boss,
@@ -459,9 +472,12 @@ describe("Joining and leaving", () => {
     expect(await joinEventChat(w.db, sam.actor, { eventId: id })).toMatchObject(
       { ok: false, error: "forbidden" },
     );
+    expect(await w.cardChat(pat, id)).toEqual({ id: chat.id, isIn: false });
+    expect(await w.cardChat(sam, id)).toBeUndefined();
     const audit = await w.db.select().from(auditLog);
     const joined = await w.join(pat, id);
     expect(joined.data).toEqual({ chatId: chat.id });
+    expect(await w.cardChat(pat, id)).toEqual({ id: chat.id, isIn: true });
     const rows = await w.rowsOf(chat.id);
     await w.join(pat, id);
     expect(await w.rowsOf(chat.id)).toEqual(rows);
@@ -574,7 +590,10 @@ describe("Following sign-ups", () => {
     for (const who of [pat, ana, ben]) await w.joinBySigningUp(who);
     const id = await w.event({ chat: "one", attendanceLimit: 1 });
     const chat = await w.chatFor(id);
-    await w.signUp(pat, id);
+    const signedUp = await w.signUp(pat, id);
+    expect(signedUp.data).toMatchObject({
+      chat: { id: chat.id, isIn: true },
+    });
     expect(await w.inIt(chat.id)).toEqual(ids(w.boss, pat));
 
     await w.done(

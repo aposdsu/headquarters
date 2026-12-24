@@ -15,26 +15,34 @@ import { useChange } from "../people/use-change";
 // An event's chat, on its own page: the event it's for, and leaving. Nobody
 // edits it or adds people, because it goes by the event.
 
+/** At the top of its page, whichever tab is open. */
+export function ViewEvent({
+  event,
+}: {
+  event: NonNullable<ChatView["event"]>;
+}) {
+  return (
+    <Link
+      href={
+        event.kind === "event"
+          ? `/events/${event.id}`
+          : `/events/series/${event.id}`
+      }
+      // A repeating event's address only leads to one of its dates.
+      prefetch={false}
+      className={row}
+    >
+      <CalendarDays aria-hidden className="size-5 shrink-0" />
+      View event
+    </Link>
+  );
+}
+
 export function EventChatSettings({ chat }: { chat: ChatView }) {
   const { showSheet } = useMessages();
   const { chatId, event } = chat;
   return (
     <div className="pt-2 [&_svg]:size-5 [&_svg]:shrink-0">
-      {event && (
-        <Link
-          href={
-            event.kind === "event"
-              ? `/events/${event.id}`
-              : `/events/series/${event.id}`
-          }
-          // A repeating event's address only leads to one of its dates.
-          prefetch={false}
-          className={row}
-        >
-          <CalendarDays aria-hidden />
-          View event
-        </Link>
-      )}
       <button
         type="button"
         className={cn(row, "text-danger-fg")}
