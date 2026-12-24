@@ -16,10 +16,13 @@ const LISTED = 10;
 export function ChooseWho({
   choices,
   chosen,
+  isMain,
   onChange,
 }: {
   choices: AudienceChoices;
   chosen: readonly string[];
+  /** They come to every current member. */
+  isMain: boolean;
   onChange: (chosen: string[]) => void;
 }) {
   const offered = pickedTypes(
@@ -27,6 +30,7 @@ export function ChooseWho({
     choices.types,
     chosen,
   );
+  const former = choices.offered.find((one) => one.id === choices.former);
   return (
     <>
       {offered.length > LISTED ? (
@@ -61,6 +65,11 @@ export function ChooseWho({
         It follows HQ. Someone who gets the position or joins the group is
         added, and someone who leaves it is taken out.
       </p>
+      {isMain && former && (
+        <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+          {`That's all current members. Someone who moves to ${former.name} leaves this chat.`}
+        </p>
+      )}
     </>
   );
 }

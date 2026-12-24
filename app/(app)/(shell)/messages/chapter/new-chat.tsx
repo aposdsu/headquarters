@@ -10,11 +10,12 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { LIMITS } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
+import { NOBODY_CAN } from "@/lib/messages/chapter-chats";
 import type { AudienceChoices } from "@/server/messages/chapter-chats";
 import { firstName } from "../words";
 import { audienceOf, countSays, problemWithWho, whoIsIn } from "./audience";
 import { ChooseWho, WhoFooter } from "./choose-who";
-import type { ChapterChats } from "./hq";
+import { failedSays, type ChapterChats } from "./hq";
 import { Loading } from "./loading";
 import { useAnswer } from "./use-answer";
 
@@ -57,7 +58,8 @@ export function NewChapterChat({
     setNameProblem(undefined);
     if (!name.trim()) return setNameProblem("Enter a name.");
     const wrong =
-      problemWithWho(chosen, who.isFor) ??
+      problemWithWho(chosen, who) ??
+      (who.memberIds.size === 0 ? NOBODY_CAN : null) ??
       (outside && !adminId ? "Choose a group admin." : null);
     if (wrong) return setProblem(wrong);
     setSaving(true);
@@ -68,9 +70,8 @@ export function NewChapterChat({
       adminMemberId: adminId || undefined,
     });
     setSaving(false);
-    // Placeholder copy, not yet worded by the designer: when it fails.
     if (!made.ok)
-      return setProblem(made.words ?? "Couldn't make the chat. Try again.");
+      return setProblem(failedSays(made, "Couldn't create the chat."));
     const runs = choices.people.find((p) => p.id === adminId);
     toast.success(
       runs
@@ -102,7 +103,7 @@ export function NewChapterChat({
       }
     >
       {!choices ? (
-        <Loading failed={failed} onRetry={again} />
+        <Loading what="who can be in it" failed={failed} onRetry={again} />
       ) : (
         <form
           id={FORM}
@@ -132,6 +133,7 @@ export function NewChapterChat({
             <ChooseWho
               choices={choices}
               chosen={chosen}
+              isMain={who!.isMain}
               onChange={(next) => {
                 setChosen(next);
                 setProblem(null);

@@ -11,6 +11,7 @@ import type { Tools } from "../part";
 import { row } from "../people/list";
 import { EditGroup } from "../people/settings";
 import { some } from "../words";
+import { ALL_CURRENT } from "./audience";
 import { EveryChapterChat } from "./every-chat";
 import { NewChapterChat } from "./new-chat";
 import { WhoCanDoWhat } from "./who-can-do";
@@ -86,7 +87,7 @@ export function WhatItIsFor({ chat }: { chat: ChatView }) {
       stale = true;
     };
   }, [hq, chatId, everyone, size]);
-  const what = everyone ? "Everyone in the chapter" : some(names);
+  const what = everyone ? ALL_CURRENT : some(names);
   return (
     <p className={cn("px-4 pt-4 text-fg-muted", TYPE.small)}>
       {what && `${what}. `}

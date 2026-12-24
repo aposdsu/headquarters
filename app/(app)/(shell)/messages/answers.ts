@@ -24,5 +24,6 @@ export async function changed(
   action: Promise<ActionResult<unknown>>,
 ): Promise<Changed> {
   const result = await answered(action);
-  return result?.ok ? { ok: true } : { ok: false, words: wordsOf(result) };
+  if (result?.ok) return { ok: true };
+  return { ok: false, words: wordsOf(result), unanswered: result === null };
 }

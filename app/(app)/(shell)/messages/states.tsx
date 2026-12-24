@@ -168,9 +168,12 @@ export function Nothing({
 export function CouldNotLoad({
   what,
   onRetry,
+  answered = false,
 }: {
   what: string;
   onRetry: () => void;
+  /** An answer came, and it was no, so it isn't the connection. */
+  answered?: boolean;
 }) {
   return (
     <Nothing
@@ -178,7 +181,7 @@ export function CouldNotLoad({
       title={`Couldn't load ${what}.`}
       action={<Button onClick={onRetry}>Try again</Button>}
     >
-      Check your connection.
+      {!answered && "Check your connection."}
     </Nothing>
   );
 }

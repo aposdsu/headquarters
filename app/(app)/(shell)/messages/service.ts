@@ -21,7 +21,14 @@ export type Started =
   | { ok: false; words: string | null };
 
 /** What a change to a group answers. `words` say why not, when it's something the member can act on. */
-export type Changed = { ok: true } | { ok: false; words: string | null };
+export type Changed =
+  | { ok: true }
+  | {
+      ok: false;
+      words: string | null;
+      /** No answer came, so it may be the connection. */
+      unanswered?: boolean;
+    };
 
 export type MessagesService = {
   /** The member looking. */

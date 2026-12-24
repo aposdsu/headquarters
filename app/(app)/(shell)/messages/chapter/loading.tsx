@@ -3,14 +3,24 @@ import { CouldNotLoad } from "../states";
 
 /** In a sheet, until HQ answers or when it didn't. */
 export function Loading({
+  what,
   failed,
   onRetry,
 }: {
-  failed: boolean;
+  /** What's missing if it fails: "this chat's settings". */
+  what: string;
+  failed: "refused" | "unanswered" | null;
   onRetry: () => void;
 }) {
-  // Placeholder copy, not yet worded by the designer.
-  if (failed) return <CouldNotLoad what="this" onRetry={onRetry} />;
+  if (failed) {
+    return (
+      <CouldNotLoad
+        what={what}
+        onRetry={onRetry}
+        answered={failed === "refused"}
+      />
+    );
+  }
   return (
     <div role="status" aria-label="Loading…">
       <SkeletonRows />

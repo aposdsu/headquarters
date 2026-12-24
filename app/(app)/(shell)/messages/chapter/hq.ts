@@ -44,11 +44,23 @@ export type ChapterChats = {
   ) => Promise<Changed>;
 };
 
+/** HQ answered a read, with a no. */
+export class Refused extends Error {}
+
 async function read<T>(action: Promise<ActionResult<T>>): Promise<T> {
   const result = await answered(action);
-  if (!result?.ok) throw new Error("HQ didn't answer about a chapter chat.");
+  if (!result) throw new Error("HQ didn't answer about a chapter chat.");
+  if (!result.ok) throw new Refused(result.error);
   return result.data;
 }
+
+/** Why a change didn't save: HQ's own words, or what couldn't be done and what to try. */
+export const failedSays = (
+  { words, unanswered }: Extract<Changed, { ok: false }>,
+  couldnt: string,
+) =>
+  words ??
+  `${couldnt} ${unanswered ? "Check your connection and try again." : "Try again."}`;
 
 export const chapterChats = (manages: boolean): ChapterChats => ({
   manages,

@@ -14,22 +14,20 @@ import type { ChapterChatSettings } from "@/server/messages/chapter-chats";
 import { useChange } from "../people/use-change";
 import { people, shortDate, some } from "../words";
 import {
+  ALL_CURRENT,
   audienceOf,
   countSays,
   problemWithWho,
-  waitingSays,
   whoIsIn,
 } from "./audience";
 import { ChooseWho, WhoFooter } from "./choose-who";
-import type { ChapterChats } from "./hq";
+import { failedSays, type ChapterChats } from "./hq";
 import { Loading } from "./loading";
 import { useAnswer } from "./use-answer";
 
 const line =
   "-mx-4 box-content flex min-h-13 w-full items-center gap-3.5 px-4 py-1.5 text-left [&>svg]:size-5 [&>svg]:shrink-0";
 const pressed = "focus-inside hover:bg-control-hover disabled:opacity-50";
-
-const WHOLE_CHAPTER = "Everyone in the chapter";
 
 function Words({ label, note }: { label: string; note?: ReactNode }) {
   return (
@@ -72,7 +70,7 @@ export function WhoCanDoWhat({
   if (!chat) {
     return (
       <DialogContent title={title} footer={null} changed={false}>
-        <Loading failed={failed} onRetry={again} />
+        <Loading what="this chat's settings" failed={failed} onRetry={again} />
       </DialogContent>
     );
   }
@@ -102,10 +100,10 @@ export function WhoCanDoWhat({
           label="Who's in this chat"
           note={
             <>
-              {chat.everyone ? WHOLE_CHAPTER : some(chat.audienceNames)}
+              {chat.everyone ? ALL_CURRENT : some(chat.audienceNames)}
               {` · ${people(chat.size)}`}
               {chat.waiting > 0 && (
-                <span className="block">{`${waitingSays(chat.waiting)}.`}</span>
+                <span className="block">{`${people(chat.waiting)} ${chat.waiting === 1 ? "is" : "are"} waiting for room. HQ adds them as others leave.`}</span>
               )}
             </>
           }
@@ -118,8 +116,7 @@ export function WhoCanDoWhat({
           note={
             chat.admins.length > 0
               ? `${some(chat.admins.map((a) => (a.id === shown.me ? "You" : a.name)))}. They can do all of this.`
-              : // Placeholder copy, not yet worded by the designer.
-                "Nobody."
+              : "Nobody right now."
           }
         />
       </div>
@@ -203,21 +200,20 @@ function WhoIsInIt({
   async function save() {
     if (!choices || !who || saving) return;
     if (!changed) return onBack();
-    const wrong = problemWithWho(chosen, who.isFor);
+    const wrong = problemWithWho(chosen, who);
     if (wrong) return setProblem(wrong);
     setSaving(true);
     const saved = await hq.setPeople(chat.id, audienceOf(choices, chosen));
     if (saved.ok) await again();
     setSaving(false);
     if (!saved.ok)
-      return setProblem(saved.words ?? "Couldn't save your change. Try again.");
+      return setProblem(failedSays(saved, "Couldn't save your change."));
     toast.success(
       "Saved.",
       withUndo(async () => {
         const undone = await hq.setPeople(chat.id, audience);
         if (undone.ok) await again();
-        else
-          toast.error(undone.words ?? "Couldn't save your change. Try again.");
+        else toast.error(failedSays(undone, "Couldn't save your change."));
       }),
     );
     onBack();
@@ -245,13 +241,14 @@ function WhoIsInIt({
         <ChooseWho
           choices={choices}
           chosen={chosen}
+          isMain={who!.isMain}
           onChange={(next) => {
             setChosen(next);
             setProblem(null);
           }}
         />
       ) : (
-        <Loading failed={failed} onRetry={askAgain} />
+        <Loading what="who can be in it" failed={failed} onRetry={askAgain} />
       )}
     </DialogContent>
   );
@@ -277,7 +274,6 @@ function DeleteChat({ hq, timeZone, chat, onClose }: OfChat) {
             variant="danger"
             busy={saving}
             onClick={async () => {
-              // Placeholder copy, not yet worded by the designer: when it fails.
               const done = await save(
                 () => hq.remove(chat.id),
                 "Couldn't delete the chat. Try again.",
@@ -291,8 +287,7 @@ function DeleteChat({ hq, timeZone, chat, onClose }: OfChat) {
                   const back = await hq.bringBack(chat.id);
                   if (!back.ok)
                     toast.error(
-                      // Placeholder copy, not yet worded by the designer.
-                      back.words ?? "Couldn't bring the chat back.",
+                      back.words ?? "Couldn't bring the chat back. Try again.",
                     );
                 }),
               );

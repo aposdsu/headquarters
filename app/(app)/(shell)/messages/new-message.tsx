@@ -17,6 +17,7 @@ import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
 import { unblockPerson, useBlocked } from "./blocking/use-blocked";
+import { ALL_CURRENT } from "./chapter/audience";
 import { useMessages, useModel, useTools } from "./context";
 import { inOrder } from "./part";
 import type { Person } from "./service";
@@ -128,7 +129,12 @@ export function NewMessage() {
               onClick={() => openChat(everyone)}
             >
               <ChatPhoto chat={everyone} size="header" />
-              Everyone in the chapter
+              <span className="min-w-0">
+                <span className="block truncate">{chatName(everyone)}</span>
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  {ALL_CURRENT}
+                </span>
+              </span>
             </button>
           )}
           <button type="button" className={line} onClick={() => setGroup(true)}>

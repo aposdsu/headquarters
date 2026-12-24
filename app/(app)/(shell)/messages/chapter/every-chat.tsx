@@ -6,7 +6,6 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import type { ChapterChatRow } from "@/server/messages/chapter-chats";
 import { people, shortDate } from "../words";
-import { waitingSays } from "./audience";
 import type { ChapterChats } from "./hq";
 import { Loading } from "./loading";
 import { useAnswer } from "./use-answer";
@@ -26,10 +25,11 @@ const WRITE = {
 /** "9 people · Everyone can write · You aren't in it". */
 export const rowSays = (chat: ChapterChatRow, { inIt = true } = {}) =>
   [
-    people(chat.size),
+    chat.waiting > 0
+      ? `${people(chat.size)}, ${chat.waiting} more waiting for room`
+      : people(chat.size),
     WRITE[chat.write],
     ...(inIt && !chat.inChat ? ["You aren't in it"] : []),
-    ...(chat.waiting > 0 ? [waitingSays(chat.waiting)] : []),
   ].join(" · ");
 
 function Words({ label, note }: { label: string; note?: string }) {
@@ -69,7 +69,7 @@ export function EveryChapterChat({
         <Words label="New chapter chat" />
       </button>
       {!all ? (
-        <Loading failed={failed} onRetry={again} />
+        <Loading what="the chapter's chats" failed={failed} onRetry={again} />
       ) : (
         <ul>
           {all.map((chat) => (

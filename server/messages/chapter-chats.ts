@@ -59,6 +59,8 @@ const goingOn = and(eq(chats.kind, "chapter"), isNull(chats.readOnlyUntil));
 
 /** Whom each group, position and account type reaches now, and who can be put in a chat. */
 type Reaching = {
+  /** Whether Messages is on for anyone. */
+  isOn: boolean;
   /** Null when the chapter has no term at all, so nobody holds anything. */
   reach: Reach | null;
   /**
@@ -115,6 +117,7 @@ async function readReaching(db: Database): Promise<Reaching> {
     : null;
   const canJoin = rows.flatMap((m) => (m.accountId && has?.(m.id) ? m.id : []));
   return {
+    isOn: has !== null,
     reach,
     everyone,
     canJoin: [
@@ -193,17 +196,18 @@ type Change = { add: string[]; remove: string[] };
  * Whom to add and take out of a chat. Adding needs an account and Messages, and
  * room: whoever doesn't fit is added once there is some. Taking out needs the
  * chat to no longer reach them, and nothing else, so losing Messages for a
- * while costs nobody their place.
+ * while costs nobody their place. `waiting` is how many don't fit, or null when
+ * that can't be told, such as while Messages is off for everyone.
  */
 function changeTo(
   reaching: Reaching,
   audience: Audience | "everyone",
   inIt: ReadonlySet<string>,
-): Change & { waiting: number } {
+): Change & { waiting: number | null } {
   // With no term, or for the whole chapter no graduation order, there's nothing
   // to go by, so everyone stays.
   if (!reaching.reach || (audience === "everyone" && !reaching.everyone))
-    return { add: [], remove: [], waiting: 0 };
+    return { add: [], remove: [], waiting: null };
   const theirs = reachedBy(reaching, audience);
   const remove = [...inIt].filter((id) => !theirs.has(id));
   const wanted = reaching.canJoin.filter(
@@ -213,7 +217,7 @@ function changeTo(
   return {
     add: wanted.slice(0, room),
     remove,
-    waiting: Math.max(0, wanted.length - room),
+    waiting: reaching.isOn ? Math.max(0, wanted.length - room) : null,
   };
 }
 
@@ -279,7 +283,9 @@ async function planChanges(
     const left = targets.filter((t) => live.has(idOf(t)));
     const audience = chat.everyone ? "everyone" : audienceOf(left);
     const inIt = new Set((inside.get(chat.id) ?? []).map((r) => r.memberId));
-    const { add, remove, waiting } = changeTo(reaching, audience, inIt);
+    const change = changeTo(reaching, audience, inIt);
+    const { add, remove } = change;
+    const waiting = change.waiting ?? chat.waiting;
     const nobodyLeft =
       deleted.length > 0 && inIt.size - remove.length + add.length === 0;
     if (
@@ -355,11 +361,12 @@ export async function followChapterChats(
  */
 async function noteWaiting(tx: Database, chat: Chat, waiting: number) {
   await tx.update(chats).set({ waiting }).where(eq(chats.id, chat.id));
-  if (waiting <= chat.waiting) return;
+  // Only those who didn't fit this time.
+  const more = waiting - chat.waiting;
+  if (more <= 0) return;
   await recordAudit(tx, "hq", {
     action: "chapter-chats.full",
-    // Placeholder copy, not yet worded by the designer.
-    summary: `Couldn't add ${waiting} ${waiting === 1 ? "person" : "people"} to a full chapter chat`,
+    summary: `Couldn't add ${more} ${more === 1 ? "person" : "people"} to a full chapter chat`,
     recordType: "chat",
     recordId: chat.id,
     recordName: chat.name ?? "",
@@ -427,13 +434,13 @@ export async function allThere(
   return targetsOf(audience).every((t) => live.has(idOf(t)));
 }
 
-/** Whether the whole chapter already has a chat, besides this one. */
-export async function wholeChapterHasOne(
+/** The name of the chat all current members have already, besides this one, or null. */
+export async function mainChatName(
   db: Database,
   besides?: string,
-): Promise<boolean> {
-  const rows = await db
-    .select({ id: chats.id })
+): Promise<string | null> {
+  const [main] = await db
+    .select({ name: chats.name })
     .from(chats)
     .where(
       and(
@@ -442,7 +449,7 @@ export async function wholeChapterHasOne(
         besides ? ne(chats.id, besides) : undefined,
       ),
     );
-  return rows.length > 0;
+  return main ? (main.name ?? "") : null;
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { Audience } from "@/lib/audience";
 import { everyCurrentType } from "@/lib/included-types";
-import { LIMITS } from "@/lib/messages/shapes";
+import { NOBODY_CAN, tooManySays } from "@/lib/messages/chapter-chats";
 import type { AudienceChoices } from "@/server/messages/chapter-chats";
 import { people } from "../words";
 
@@ -22,16 +22,30 @@ export const audienceOf = (
   };
 };
 
+/** What a chat for every current member is for, wherever it's said. */
+export const ALL_CURRENT = "All current members";
+
+export type Who = {
+  memberIds: ReadonlySet<string>;
+  /** Of those in it now, how many leave. */
+  leaving: number;
+  /** How many more join once they can use Messages. */
+  later: number;
+  /** Every current member, and nobody else. */
+  isMain: boolean;
+};
+
 /** Whom these choices put in a chat, and whom of `inIt` they leave out. */
 export function whoIsIn(
   choices: AudienceChoices,
   chosen: readonly string[],
   inIt: readonly string[] = [],
-): { memberIds: ReadonlySet<string>; leaving: number; isFor: number } {
+): Who {
   const could = [...new Set([...choices.people.map((p) => p.id), ...inIt])];
-  // Every account type of current members is all of them, someone with none included.
+  // Someone with no account type is a current member too.
+  const isMain = everyCurrentType(choices.types, chosen, choices.former);
   const reached = new Set(
-    everyCurrentType(choices.types, chosen, choices.former)
+    isMain
       ? choices.everyone
       : choices.offered
           .filter((one) => chosen.includes(one.id))
@@ -40,34 +54,35 @@ export function whoIsIn(
   const memberIds = new Set(could.filter((id) => reached.has(id)));
   return {
     memberIds,
-    // With or without an account, as HQ counts them against the limit.
-    isFor: reached.size,
     leaving: inIt.filter((id) => !memberIds.has(id)).length,
+    later: reached.size - memberIds.size,
+    isMain,
   };
 }
 
 /** Why these can't be saved, or null. */
 export function problemWithWho(
   chosen: readonly string[],
-  count: number,
+  { memberIds, later }: Who,
 ): string | null {
   if (chosen.length === 0) return "Choose at least one.";
-  return count > LIMITS.people
-    ? `A chat can have ${LIMITS.people} people. This is ${count}.`
-    : null;
+  return tooManySays(memberIds.size + later, later);
 }
 
 /** "109 people. 41 people leave this chat." */
 export function countSays(
   chosen: readonly string[],
-  { memberIds, leaving }: ReturnType<typeof whoIsIn>,
+  { memberIds, leaving, later }: Who,
 ): string {
   if (chosen.length === 0) return "Nobody yet";
   const all = people(memberIds.size);
-  if (leaving === 0) return all;
-  return `${all}. ${people(leaving)} ${leaving === 1 ? "leaves" : "leave"} this chat.`;
+  const says =
+    later === 0
+      ? all
+      : memberIds.size === 0
+        ? NOBODY_CAN
+        : `${all} now, and ${later} more once they can use Messages.`;
+  if (leaving === 0) return says;
+  const first = says.endsWith(".") ? says : `${says}.`;
+  return `${first} ${people(leaving)} ${leaving === 1 ? "leaves" : "leave"} this chat.`;
 }
-
-/** "3 people are waiting for room" */
-export const waitingSays = (waiting: number) =>
-  `${people(waiting)} ${waiting === 1 ? "is" : "are"} waiting for room`;

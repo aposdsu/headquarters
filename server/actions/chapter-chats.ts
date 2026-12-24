@@ -2,7 +2,10 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Audience } from "../../lib/audience.ts";
 import { letsFrom, may } from "../../lib/messages/may.ts";
+import { NOBODY_CAN, tooManySays } from "../../lib/messages/chapter-chats.ts";
 import { LIMITS } from "../../lib/messages/shapes.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chatMembers, chats } from "../db/schema.ts";
@@ -14,13 +17,13 @@ import {
   chatSettings,
   followChapterChats,
   listChapterChats,
+  mainChatName,
   makeChapterChat,
   mayManage,
   READABLE_MS,
   targetsOf,
   UNDO_MS,
   whatChatIsFor,
-  wholeChapterHasOne,
   wholeChapterOr,
   whoWouldJoin,
 } from "../messages/chapter-chats.ts";
@@ -71,29 +74,29 @@ async function audienceFrom(
   if (targetsOf(audience).length === 0)
     throw new InvalidInput("audience", "Choose at least one.");
   if (!(await allThere(tx, audience)))
-    throw new NotFound("Something chosen for this chat");
+    throw new InvalidInput(
+      "audience",
+      "Something you chose was deleted. Check who's in it, then try again.",
+    );
   return wholeChapterOr(tx, audience);
 }
 
 /** Counts everyone it's for, with an account or not, so it can't outgrow the limit as they join. */
-function refuseTooMany(size: number) {
-  if (size > LIMITS.people) {
-    throw new InvalidInput(
-      "audience",
-      `A chat can have ${LIMITS.people} people. This is ${size}.`,
-    );
-  }
+function refuseTooMany({
+  memberIds,
+  isFor,
+}: Awaited<ReturnType<typeof whoWouldJoin>>) {
+  const words = tooManySays(isFor, isFor - memberIds.length);
+  if (words) throw new InvalidInput("audience", words);
 }
 
-async function refuseSecondWholeChapter(
-  tx: Database,
-  everyone: boolean,
-  besides?: string,
-) {
-  if (everyone && (await wholeChapterHasOne(tx, besides))) {
-    // Placeholder copy, not yet worded by the designer.
-    throw new InvalidInput("audience", "The whole chapter already has a chat.");
-  }
+async function refuseSecondMain(tx: Database, main: boolean, besides?: string) {
+  const name = main ? await mainChatName(tx, besides) : null;
+  if (name !== null)
+    throw new InvalidInput(
+      "audience",
+      `There's already a chat for all current members: ${name}.`,
+    );
 }
 
 /**
@@ -120,9 +123,11 @@ const create = defineAction({
       if (already.by !== actor.memberId) throw new NotFound("That chat");
       return { ...already, job: null };
     }
-    await refuseSecondWholeChapter(tx, audience === "everyone");
-    const { memberIds, isFor } = await whoWouldJoin(tx, audience);
-    refuseTooMany(isFor);
+    await refuseSecondMain(tx, audience === "everyone");
+    const joining = await whoWouldJoin(tx, audience);
+    refuseTooMany(joining);
+    const { memberIds } = joining;
+    if (memberIds.length === 0) throw new InvalidInput("audience", NOBODY_CAN);
     const adminId = memberIds.includes(actor.memberId)
       ? actor.memberId
       : input.adminMemberId;
@@ -197,13 +202,13 @@ export const setChapterChatPeople = defineAction({
     await holdMembership(tx, (await whoWouldJoin(tx, wanted)).memberIds);
     const chat = await theirChat(tx, actor.memberId, input.chatId);
     const audience = await audienceFrom(tx, input);
-    await refuseSecondWholeChapter(tx, audience === "everyone", chat.id);
-    refuseTooMany((await whoWouldJoin(tx, audience)).isFor);
+    await refuseSecondMain(tx, audience === "everyone", chat.id);
+    refuseTooMany(await whoWouldJoin(tx, audience));
     const changed = await changeAudience(tx, chat, audience, actor.memberId);
     return { id: chat.id, name: chat.name, changed };
   },
   audit: (_input, chat) =>
-    chat.changed ? record("Changed who a chapter chat is for", chat) : null,
+    chat.changed ? record("Changed who's in a chapter chat", chat) : null,
 });
 
 /** Lets people who join from now on see what was said since this was turned on, or stops that. */
@@ -235,7 +240,7 @@ export const setChapterChatEarlier = defineAction({
       ? record(
           on
             ? "Let new people see earlier messages in a chapter chat"
-            : "Stopped new people seeing earlier messages in a chapter chat",
+            : "Stopped new people from seeing earlier messages in a chapter chat",
           chat,
         )
       : null,
@@ -276,11 +281,25 @@ export const undoDeleteChapterChat = defineAction({
     if (
       !chat ||
       chat.readOnlyWhy !== "deleted" ||
-      chat.deletedByMemberId !== actor.memberId ||
-      now().getTime() > deletedAt + UNDO_MS
+      chat.deletedByMemberId !== actor.memberId
     )
       throw new NotFound("That chat");
-    await refuseSecondWholeChapter(tx, chat.everyone);
+    if (now().getTime() > deletedAt + UNDO_MS) {
+      const until = formatChapterTime(
+        chat.readOnlyUntil!,
+        (await getChapterSettings(tx)).timeZone,
+        "MMM d",
+      );
+      throw new InvalidInput(
+        "chatId",
+        `It's too late to undo. People can read the chat until ${until}, then it's deleted.`,
+      );
+    }
+    if (chat.everyone && (await mainChatName(tx)) !== null)
+      throw new InvalidInput(
+        "chatId",
+        "There's a new chat for all current members, so this one stays deleted.",
+      );
     await saveChat(tx, chat.id, {
       readOnlyUntil: null,
       readOnlyWhy: null,
@@ -290,7 +309,7 @@ export const undoDeleteChapterChat = defineAction({
     await followChapterChats(tx, chat.id);
     return { id: chat.id, name: chat.name };
   },
-  audit: (_input, chat) => record("Brought back a chapter chat", chat),
+  audit: (_input, chat) => record("Brought back a deleted chapter chat", chat),
 });
 
 /** Saves a chat's name and description, for whoever its own setting lets. */
@@ -355,14 +374,17 @@ export const saveChapterChatDetails = defineAction({
       lines.push({ what: "described", byMemberId: actor.memberId });
     }
     const result = { id: chat.id, name: input.name };
-    if (lines.length === 0) return { ...result, changed: false };
+    const what = lines.map((l) =>
+      l.what === "named" ? "name" : "description",
+    );
+    if (lines.length === 0) return { ...result, what };
     const { name, description } = input;
     await saveChat(tx, chat.id, { name, description, detailsSet }, lines);
-    return { ...result, changed: true };
+    return { ...result, what };
   },
   audit: (_input, chat) =>
-    chat.changed
-      ? record("Changed a chapter chat's name or description", chat)
+    chat.what.length > 0
+      ? record(`Changed a chapter chat's ${chat.what.join(" and ")}`, chat)
       : null,
 });
 
