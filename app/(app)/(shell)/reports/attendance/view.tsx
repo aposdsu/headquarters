@@ -129,7 +129,7 @@ export function AttendanceView({
             // Choosing the chosen day again empties the picker: back to the term.
             onChange={(day) => change({ [key]: day || start[key] })}
             className={cn(
-              "md:w-35 lg:w-40",
+              "md:w-auto md:min-w-35 lg:min-w-40",
               key === "to" && backwards && "border-danger-fg",
             )}
           />

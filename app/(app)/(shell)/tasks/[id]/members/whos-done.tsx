@@ -1,12 +1,11 @@
 "use client";
 
-import { Search } from "lucide-react";
 import Link from "next/link";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TableScroll } from "@/components/ui/table-scroll";
 import { TextCell } from "@/components/ui/text-cell";
-import { fieldClass } from "@/components/ui/field";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { SearchField } from "@/components/ui/search-field";
 import { cn } from "@/lib/utils";
 import {
   inTab,
@@ -94,20 +93,12 @@ export function WhosDone({
         onChange={(value) => set({ tab: value })}
         className="mb-4 border-b border-border-default max-md:-mx-4 max-md:px-4"
       />
-      <div className="relative mb-4 md:w-[320px]">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          type="search"
-          aria-label="Search members"
-          placeholder="Search members"
-          value={search}
-          onChange={(e) => set({ search: e.target.value })}
-          className={cn(fieldClass(), "pl-9")}
-        />
-      </div>
+      <SearchField
+        label="Search members"
+        className="mb-4 md:w-[320px]"
+        value={search}
+        onChange={(e) => set({ search: e.target.value })}
+      />
       {/* It scrolls sideways on phones, so it takes focus for the keyboard. */}
       <div className="overflow-hidden rounded-md border border-border-default bg-canvas">
         <TableScroll label="Who's done">

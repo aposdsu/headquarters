@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Plus, Search, X } from "lucide-react";
+import { CircleAlert, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useRef, useState, type ReactNode } from "react";
@@ -12,9 +12,10 @@ import { useRefusedSave } from "@/components/refused-save";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
-import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Field, FieldError, fieldClass, fieldTap } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
+import { SearchField } from "@/components/ui/search-field";
 import { focusField } from "@/lib/focus-field";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { keySaved } from "@/lib/kept-rows";
@@ -436,22 +437,24 @@ function Options({
       <ul className="mt-2 flex flex-col gap-2">
         {options.map((option, i) => (
           <li key={option.key} className="flex items-center gap-2">
-            <input
-              id={`option-${i}`}
-              aria-label={`Option ${i + 1}`}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error && "options-error"}
-              value={option.text}
-              onChange={(e) =>
-                onChange(
-                  options.map((o) =>
-                    o.key === option.key ? { ...o, text: e.target.value } : o,
-                  ),
-                )
-              }
-              autoComplete="off"
-              className={cn(fieldClass(error), "md:w-80")}
-            />
+            <label className={cn(fieldTap, "flex-1 md:max-w-80")}>
+              <input
+                id={`option-${i}`}
+                aria-label={`Option ${i + 1}`}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error && "options-error"}
+                value={option.text}
+                onChange={(e) =>
+                  onChange(
+                    options.map((o) =>
+                      o.key === option.key ? { ...o, text: e.target.value } : o,
+                    ),
+                  )
+                }
+                autoComplete="off"
+                className={fieldClass(error)}
+              />
+            </label>
             <Button
               variant="invisible"
               size="icon"
@@ -604,23 +607,14 @@ function AudiencePicker({
           ))}
         </ul>
       )}
-      <div className="relative">
-        <Search
-          aria-hidden
-          className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          id="audience"
-          type="search"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error && "audience-error"}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Search account types, groups and positions"
-          placeholder="Search account types, groups and positions"
-          className="h-9 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 md:h-10 lg:h-8"
-        />
-      </div>
+      <SearchField
+        label="Search account types, groups and positions"
+        id="audience"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error && "audience-error"}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
       <div
         className="max-h-64 overflow-y-auto"
         tabIndex={0}

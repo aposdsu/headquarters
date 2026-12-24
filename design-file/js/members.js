@@ -550,7 +550,7 @@
         value = '<div class="inp ot-fv"><input type="text" value="' + esc(f.v) + '" aria-label="Value" placeholder="' + (c.k === 'date' ? 'Mar 1' : c.k === 'number' ? '0' : 'Type a value') + '"></div>';
       }
       var x = U.btn('', { v: 'icon', icon: 'x', aria: 'Remove filter ' + (i + 1), size: isD(ctx) ? 'md' : 'lg', act: set(rows.filter(function (y, j) { return j !== i; })) });
-      return '<div class="ot-frow">' + colSel + condSel + x + (value ? '<div class="ot-fval">' + value + '</div>' : '') + '</div>';
+      return '<div class="ot-frow">' + colSel + x + '<div class="ot-fval">' + condSel + value + '</div></div>';
     }).join('');
     // "Add a filter" adds the next column nobody's filtering on yet, its first condition and value.
     var used = rows.map(function (f) { return f.c; }), nextC = ['major', 'family', 'hometown', 'bday'].filter(function (k) { return used.indexOf(k) < 0; })[0] || 'major', nc = COLS[nextC];

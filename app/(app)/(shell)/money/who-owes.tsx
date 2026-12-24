@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ListFilter, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ListFilter, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CopyContactButtons } from "@/components/copy-contact-buttons";
@@ -8,7 +8,7 @@ import { DownloadCsvButton } from "@/components/download-csv-button";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
-import { Field, fieldClass } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Counter } from "@/components/ui/label";
 import {
   Popover,
@@ -19,6 +19,7 @@ import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TableScroll } from "@/components/ui/table-scroll";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import { dueLabel } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import {
@@ -232,20 +233,12 @@ export function WhoOwes({
     >
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap gap-2">
-          <div className="relative min-w-32 flex-1 md:max-w-[320px]">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-            />
-            <input
-              type="search"
-              aria-label="Search members"
-              placeholder="Search members"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={cn(fieldClass(), "pl-9")}
-            />
-          </div>
+          <SearchField
+            label="Search members"
+            className="min-w-32 flex-1 md:max-w-[320px]"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <Popover>
             <PopoverTrigger asChild>
               <Button>

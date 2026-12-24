@@ -11,9 +11,8 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Field, fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { saidKeptFirst } from "@/lib/kept-first";
@@ -328,18 +327,18 @@ function AddNoteDialog({
           noValidate
           className="flex flex-col gap-4"
         >
-          <div>
-            <div className="mb-2 font-semibold">Date</div>
-            <DatePicker
-              label="Date"
-              value={date}
-              today={today}
-              onChange={setDate}
-            />
-            {errors.date && (
-              <FieldError id="date-error">{errors.date}</FieldError>
+          {/* The browser's own, so a date from years ago can be typed. */}
+          <Field id="date" label="Date" error={errors.date}>
+            {(props) => (
+              <input
+                {...props}
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className={fieldClass(errors.date)}
+              />
             )}
-          </div>
+          </Field>
           <Field id="note" label="Note" error={errors.note}>
             {(props) => (
               <textarea

@@ -45,6 +45,7 @@ import {
   makeMember,
 } from "./roster-helpers";
 import { officer } from "./closing-helpers";
+import { pickDate as chooseDay } from "./announcements-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { pickAudience } from "./audience-picker-helpers";
@@ -265,7 +266,7 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   expect(detailsY).toBeGreaterThan(0);
 });
 
-test("Confirm the time line keeps the event's length, takes typed times, hides times for All day and refuses an end before the start", async ({
+test("Confirm the time line keeps the event's length, takes typed times, hides times for All day, refuses an end before the start and writes a date's year only when it isn't this year", async ({
   context,
   page,
 }, testInfo) => {
@@ -328,6 +329,27 @@ test("Confirm the time line keeps the event's length, takes typed times, hides t
   await expect(page.getByLabel("End time")).toBeHidden();
   await expect(page.getByLabel("Start date")).toBeVisible();
   await expect(page.getByLabel("End date")).toBeVisible();
+
+  // "This year" is the chapter's, whatever the computer running this says.
+  const { timeZone } = await getChapterSettings(getDb());
+  const [year, month, day] = chapterToday(timeZone).split("-").map(Number);
+  const startDate = page.getByLabel("Start date");
+  /** A day picked, and how it reads. Noon UTC, so no zone moves it. */
+  const choose = async (y: number, m: number, d: number) => {
+    const date = new Date(Date.UTC(y, m, d, 12));
+    await chooseDay(page, startDate, date);
+    return formatChapterTime(date, "UTC", "EEE, MMM d");
+  };
+
+  const later = await choose(year! + 1, 0, 15);
+  await expect(startDate).toContainText(`${later}, ${year! + 1}`);
+  await expect(startDate).toHaveAccessibleName(
+    `Start date, ${later}, ${year! + 1}`,
+  );
+
+  const thisYear = await choose(year!, month! - 1, day!);
+  await expect(startDate).toHaveAccessibleName(`Start date, ${thisYear}`);
+  await expect(startDate).not.toContainText(String(year));
 });
 
 test("Confirm credit rows are added and removed, a main requirement is needed, and empty rows say what to fix", async ({
