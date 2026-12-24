@@ -18,7 +18,7 @@ import {
 import { isDailyLimit, nextReset } from "./daily-limit.ts";
 import { logFailure } from "./log.ts";
 import { PAUSED_HEADER, WHO_HEADER } from "./object.ts";
-import { learned, pausedStatus, statusNow } from "./status.ts";
+import { answered, learned, pausedStatus, statusNow } from "./status.ts";
 
 export { ChapterMessages } from "./object.ts";
 export { LinkReader } from "./link-reader.ts";
@@ -102,7 +102,7 @@ async function connect(request: Request, env: Settings): Promise<Response> {
   if ("pausedUntil" in opened) return sayPaused(opened.pausedUntil);
   const until = opened.headers.get(PAUSED_HEADER);
   if (until !== null) return sayPaused(Number(until));
-  if (opened.webSocket) learned(pausedStatus(null));
+  if (opened.webSocket) answered();
   return opened.webSocket ? accepted(opened.webSocket) : refuse(opened.status);
 }
 
@@ -141,7 +141,7 @@ async function answerCall(
     learned(paused);
     return Response.json(paused, { status: 503 });
   }
-  learned(pausedStatus(null));
+  answered();
   return Response.json(done.answer);
 }
 

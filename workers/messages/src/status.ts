@@ -18,9 +18,14 @@ export const pausedStatus = (pausedUntil: number | null): Status => ({
   pausedUntil,
 });
 
-/** Notes what a connection or a call has just shown. A pause holds to its end. */
+/** Notes what a refused connection or call has just shown. A pause holds to its end. */
 export function learned(status: Status): void {
   known = { status, until: status.pausedUntil ?? Date.now() + GOOD_FOR };
+}
+
+/** Something was answered, so whatever was wrong is over: the next to ask finds out. */
+export function answered(): void {
+  if (!known.status.ok) known = { status: pausedStatus(null), until: 0 };
 }
 
 /**
