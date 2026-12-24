@@ -477,7 +477,7 @@ window.CATALOG = (function () {
         sr('A photo, full size', 'messages', { s: 'open:beach~view:3,0' }, { viewport: true }),
         sr('Made bigger', 'messages', { s: 'open:beach~view:3,0~zoom' }, { viewport: true, only: ['phone'] }),
         sr('Links from different sites', 'messages', { s: 'st:links' }, { viewport: true, only: ['phone'] }),
-        sr('A private Google file: only the sender sees its name', 'messages', { s: 'open:jl~type:docs.google.com/spreadsheets/d/1private' }, { viewport: true, only: ['phone'] }),
+        sr('A private Google file: the sender is told, with no name', 'messages', { s: 'open:jl~type:docs.google.com/spreadsheets/d/1private' }, { viewport: true, only: ['phone'] }),
         sr('A link, before it’s sent', 'messages', { s: 'open:jl~type:Here’s the checklist: docs.google.com/document/d/1cleanup' }, { viewport: true, only: ['phone'] }),
         sr('Preview removed', 'messages', { s: 'open:jl~say:The menu: sunsetcoffee.example/menu~nocard:8' }, { viewport: true, only: ['phone'] })]),
       g('Messages: event cards and polls', 'Layout › Messages › Event cards; Polls', [sr('Choosing an event', 'messages', { s: 'open:jl~evs' }, { viewport: true, only: ['phone'] }),

@@ -27,7 +27,10 @@ export function useWindowNav(
       if (back) show(back);
     },
     sheet,
-    openSheet: setSheet,
+    openSheet(name, over) {
+      if (over) show(over);
+      setSheet(name);
+    },
     closeSheet: (name) =>
       setSheet((now) => (name && now !== name ? now : null)),
   };

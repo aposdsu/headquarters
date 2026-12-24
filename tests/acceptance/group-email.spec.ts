@@ -22,6 +22,10 @@ import {
 } from "./failed-tries-helpers";
 import { escapeRegExp } from "./shared-files-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // The Group email screens: the list of sent emails, writing a new one, the
 // preview, the confirmation, and the email's own page. What is sent, to whom,
 // and the retries are in group-email.test.ts, and the switched-off server is in

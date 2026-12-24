@@ -15,6 +15,10 @@ import {
   useOwnClientAddress,
 } from "./signed-out-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // The graduation order and the Venmo account as the member left them when their
 // session ended. The chapter has one of each, so these run one at a time after
 // the other specs and put back what they found.

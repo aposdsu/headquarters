@@ -568,6 +568,8 @@ export type ConnectionState =
  */
 export interface Connection {
   readonly state: ConnectionState;
+  /** The service's own address, which every file's path is on. Empty until HQ has said. */
+  readonly address: string;
   /**
    * While it isn't open, a message waits and goes in order once it is, and
    * anything else isn't sent. The first "list" and "open" wait too, while it's

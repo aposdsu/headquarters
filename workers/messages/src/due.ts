@@ -13,6 +13,9 @@ const LONGEST_WAIT = 6 * 60 * MINUTE;
  * and the alarm is always set for the first of it.
  */
 export class Due {
+  /** The last of each kind that's being done. */
+  private readonly doing = new Map<string, Promise<void>>();
+
   constructor(
     private readonly storage: DurableObjectStorage,
     private readonly handlers: ReadonlyMap<string, WhenDue>,
@@ -31,22 +34,25 @@ export class Due {
     if (first === null || at < first) this.setAlarm(at);
   }
 
-  /** Does everything that has come up, then sets the alarm for what's next. */
-  async run(): Promise<void> {
+  /**
+   * Does everything that has come up, or all of one kind, then sets the alarm
+   * for what's next.
+   */
+  async run(kind: string | null = null): Promise<void> {
     const now = Date.now();
     const rows = this.storage.sql
       .exec<{ at: number; kind: string; what: string; tries: number }>(
-        "SELECT at, kind, what, tries FROM due WHERE at <= ? ORDER BY at LIMIT ?",
+        `SELECT at, kind, what, tries FROM due
+         WHERE at <= ?1 AND (?2 IS NULL OR kind = ?2) ORDER BY at LIMIT ?3`,
         now,
+        kind,
         AT_ONCE,
       )
       .toArray();
     for (const row of rows) {
       let retryAt: number | null = null;
       try {
-        const handler = this.handlers.get(row.kind);
-        if (!handler) throw new Error("Nothing handles this kind");
-        await handler(row.what);
+        await this.do(row.kind, row.what);
       } catch (error) {
         // Nothing works until tomorrow, so all of it stays as it is.
         if (isDailyLimit(error)) throw error;
@@ -77,6 +83,23 @@ export class Due {
       });
     }
     this.setAlarmForFirst();
+  }
+
+  /** One of a kind at a time: the alarm can go off while one is being done. */
+  private async do(kind: string, what: string): Promise<void> {
+    const handler = this.handlers.get(kind);
+    if (!handler) throw new Error("Nothing handles this kind");
+    const before = this.doing.get(kind);
+    const mine = (async () => {
+      if (before) await before.catch(() => {});
+      await handler(what);
+    })();
+    this.doing.set(kind, mine);
+    try {
+      await mine;
+    } finally {
+      if (this.doing.get(kind) === mine) this.doing.delete(kind);
+    }
   }
 
   /**

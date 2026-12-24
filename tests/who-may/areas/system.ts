@@ -185,6 +185,7 @@ export default {
   })),
   "/system/settings/actions.saveMessages": systemAdmin(() => ({
     mostPeople: 40,
+    spaceGb: 5,
   })),
   "/system/settings/actions.saveUploadFolder": systemAdmin(
     () => ({ folderId: "made-up-folder" }),

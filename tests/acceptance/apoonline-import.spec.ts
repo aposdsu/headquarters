@@ -28,6 +28,10 @@ import {
 import { makeMember as makeRosterMember } from "./roster-helpers";
 import { loseAnswer } from "./lost-answer-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Importing APOonline's member export through the same import screens: the
 // export's columns are recognised without matching by hand, each Account Type
 // value in the file is matched to one of HQ's account types, the preview shows

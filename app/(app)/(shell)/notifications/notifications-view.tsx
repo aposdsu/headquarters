@@ -39,6 +39,8 @@ import { NotificationRow } from "./notification-row";
 
 /** How often the page looks for new ones while it's visible. */
 const CHECK_EVERY_MS = 30_000;
+/** Coming back fires a visibility and a focus event this close together. */
+const SAME_RETURN_MS = 100;
 /** A request that hasn't answered by then has failed, so nothing loads forever. */
 const TIMEOUT_MS = 15_000;
 /** Scrolled less than this far, the top of the list counts as in view. */
@@ -139,8 +141,9 @@ export function NotificationsView({
   // The count the page loaded with still has to be cleared by one visit.
   const unseen = useRef(true);
   const requestId = useRef(0);
-  // Coming back fires a visibility and a focus event together: one check, not two.
-  const checking = useRef(false);
+  // When the check now on its way began, and whether another was asked for since.
+  const checkingSince = useRef<number | null>(null);
+  const checkAgain = useRef(false);
   const sentinel = useRef<HTMLDivElement>(null);
 
   // ---- Is the member really looking? ----
@@ -189,9 +192,7 @@ export function NotificationsView({
   }, [looking, items, bellCount, nowIso, setCount]);
 
   // ---- New ones arrive live ----
-  const checkForNew = useCallback(async () => {
-    if (document.visibilityState !== "visible" || checking.current) return;
-    checking.current = true;
+  const checkOnce = useCallback(async () => {
     const { items, held, filters } = state.current;
     const newest = held[0] ?? items[0];
     try {
@@ -218,10 +219,25 @@ export function NotificationsView({
     } catch {
       // Nothing to show for a missed check: the next one, or coming back to
       // the page, catches up.
-    } finally {
-      checking.current = false;
     }
   }, [setCount]);
+
+  const checkForNew = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    const now = performance.now();
+    if (checkingSince.current !== null) {
+      // The one on its way may have read the list before the newest arrived.
+      if (now - checkingSince.current > SAME_RETURN_MS)
+        checkAgain.current = true;
+      return;
+    }
+    checkingSince.current = now;
+    do {
+      checkAgain.current = false;
+      await checkOnce();
+    } while (checkAgain.current);
+    checkingSince.current = null;
+  }, [checkOnce]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;

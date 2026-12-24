@@ -58,7 +58,7 @@ On a computer with `APP_MOCKS=1` the same key stops the start, unless a test add
 - The dev site has every feature on, unless its switch says otherwise. Unfinished ones are tried there first.
 - CI runs the same check on each change, so a change that breaks the check is stopped before it lands.
 - CI tries a database change with the code members have (its job "live version on the changed database"). From the switch on, that's `live`, which can be several landings behind `main`.
-- The messages service is put online by its own workflow, by hand and from `main`, so it can be ahead of the live app. Until that changes, run it only when `live` is at the same commit as `main`. Its previews' copy belongs with `main` and its live copy with `live`, so it needs both versions in one run. That's a change of its own.
+- The messages service is put online by its own workflow, from `main`, when a merge changes it (since 2026-12-24, #616): the previews' copy first, and the live one if that works. It doesn't wait for the dev site's check, so the live copy can be ahead of the live app. That's safe as long as the service accepts what the live app sends, which is the rule in [0001](0001-private-messages-on-durable-objects.md#running-it): a change to what they say to each other is added first and removed in a later release. The live app can be ahead too, because its release doesn't wait for this workflow, and the same section says what new app code has to cope with. While `DEV_SITE` is `hold`, a merge changes only the previews' copy.
 - The system admin's own pages aren't in the check: that login is made by a command, not by the made-up chapter.
 
 ## Not proven yet

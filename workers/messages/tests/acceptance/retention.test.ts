@@ -2,7 +2,8 @@
 // account wrote, and a deleted chat. The clock is moved by hand and the alarm
 // run when a test wants it, and what's left is read from every table there is.
 import { runDurableObjectAlarm } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   callPath,
   readAnswer,
@@ -50,11 +51,23 @@ import {
 } from "./helpers.ts";
 import { by, done, editTo, reactWith, shownIn } from "./changing.ts";
 import { ask, vote } from "./polling.ts";
+import { fakeWeb, readLink } from "./linking.ts";
+import { due, file, keys, photo, share, upload } from "./uploading.ts";
 
 beforeEach(begin);
-afterEach(end);
+afterEach(() => {
+  end();
+  vi.restoreAllMocks();
+});
 
 const DAY = 24 * HOUR;
+
+const ONE_DOT_PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  ),
+  (c) => c.charCodeAt(0),
+);
 
 // ---- The alarm ----
 
@@ -611,6 +624,33 @@ describe("Every table", () => {
       expect(await answer.json()).toEqual({ removed: true });
     }
 
+    // Files: one of theirs in a report's copy, one in the chat that's deleted,
+    // one of Ana's that stays, one asked for and never sent, and the deleted
+    // chat's own photo.
+    const reported = file();
+    const staying = file();
+    const reportedIn = await share(pats, group, [reported]);
+    await share(pats, doomed, [photo()]);
+    await share(anas, direct, [staying]);
+    await upload(pats, group, [file()]);
+    const chatPhoto = photo();
+    await upload(pats, doomed, [chatPhoto], { chatPhoto: true });
+    await putChat(
+      doomed,
+      chatOf([seat(pat), seat(ana)], {
+        version: 2,
+        name: "Made Up Doomed",
+        photo: chatPhoto.id,
+      }),
+    );
+    const reportId = uuid();
+    const report = await signed("POST", callPath("report", group), {
+      reportId,
+      messageId: reportedIn,
+      reporterId: ben.memberId,
+    });
+    expect(report.status).toBe(200);
+
     tick();
     const line: Line = {
       key: "made-up-line",
@@ -641,6 +681,29 @@ describe("Every table", () => {
         { version: 2, name: "Made Up Left" },
       ),
     );
+    // A page they read and never sent a message with. It waits only 10 minutes,
+    // so it's read here, where the clock moves no further before they're erased.
+    const web = fakeWeb();
+    const picture = web.at(
+      "https://images.example.org/unsent",
+      () =>
+        new Response(ONE_DOT_PNG, { headers: { "content-type": "image/png" } }),
+    );
+    const unsent = web.titled(
+      "https://news.example.org/vanishing-unsent",
+      "Vanishing words on a page",
+      `<meta property="og:image" content="${picture}">`,
+    );
+    const stored = await keys();
+    await readLink(pats, unsent);
+    const unsentPictures = (await keys()).filter(
+      (key) => !stored.includes(key),
+    );
+    expect(unsentPictures, "the unsent page's picture is stored").toHaveLength(
+      1,
+    );
+    vi.restoreAllMocks();
+
     await endAccess([pat], Date.now());
 
     // A chat closed for a restore has a row of its own until it opens or goes.
@@ -695,16 +758,34 @@ describe("Every table", () => {
     });
     expect(await put.json()).toEqual({ added: 1, repaired: 0 });
 
+    // A key is held only while the bucket is being cleared, so it's put there
+    // by hand, with something under it.
+    const leftover = `c/${doomed}/${uuid()}`;
+    await env.FILES.put(leftover, "made up");
+    await inObject((state) => {
+      state.storage.sql.exec("INSERT INTO erasing (key) VALUES (?)", leftover);
+    });
+
     // A table added later is empty here until this test fills it.
     for (const [table, rows] of Object.entries(await everything())) {
       expect(rows.length, `the table "${table}" is filled`).toBeGreaterThan(0);
     }
 
     await eraseMember(pat);
+    // Looked at before days go by, which would drop an unsent page anyway.
+    expect((await everything()).read_links).toEqual([]);
+    await due();
+    expect(await keys()).not.toContain(unsentPictures[0]);
     await eraseChat(doomed);
     await nightsUntil(
       async () => !(await whole()).includes(doomed),
       "no row about the deleted chat is left",
+    );
+    await due();
+    // Nothing of theirs or of the deleted chat is stored, but for the report's
+    // own copy.
+    expect(await keys()).toEqual(
+      [`c/${direct}/${staying.id}`, `r/${reportId}/${reported.id}`].sort(),
     );
 
     expect(await rowsAbout(pat)).toEqual([]);

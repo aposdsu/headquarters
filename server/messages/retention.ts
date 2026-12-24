@@ -26,6 +26,7 @@ import {
   type Step,
 } from "../jobs/outbox.ts";
 import { lockPeople } from "./chats.ts";
+import { checkFiles } from "./files.ts";
 import { sendChat, serviceNow } from "./jobs.ts";
 import {
   chatDeletedPayload,
@@ -251,6 +252,7 @@ export async function checkChats(
     step,
     deleted.map((id) => ({ name: `erase:${id}`, run: () => eraseChat(id) })),
   );
+  await checkFiles(db, step);
 }
 
 /**

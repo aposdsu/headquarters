@@ -87,6 +87,34 @@ describe("choosing what a card says", () => {
     );
     expect(title("x".repeat(400))).toBe(`${"x".repeat(299)}…`);
   });
+
+  it("takes out what turns text around or can't be seen, and gives no card when nothing is left", () => {
+    const title = (content: string) =>
+      choosePreview(page([og("title", content)]), at)?.title;
+    expect(title("Invoice \u202Efdp.exe\u202C")).toBe("Invoice fdp.exe");
+    expect(title("\u2067Pay\u2069\u200Bments&#x200E; to&#x202E; us")).toBe(
+      "Payments to us",
+    );
+    for (const hidden of [
+      "\u202E\u200B",
+      "&#x3164;",
+      "\u2800 \u2800",
+      "\u200D\uFE0F",
+      "\uFEFF",
+    ])
+      expect(title(hidden), JSON.stringify(hidden)).toBeUndefined();
+  });
+
+  it.each([
+    "Família 👨‍👩‍👧 e ❤️",
+    "Go England 🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+    "می‌خواهم",
+    "שלום עולם",
+    "क्‍ष",
+    "Cafe\u0301",
+  ])("leaves the words and emoji of any language as they are: %s", (words) => {
+    expect(choosePreview(page([og("title", words)]), at)?.title).toBe(words);
+  });
 });
 
 describe("choosing a card's picture", () => {

@@ -1,7 +1,8 @@
 // Puts the messages service online at Cloudflare, or takes it back to the
 // version before. The `messages` workflow runs this, one command to a step:
 //
-//   node scripts/messages-live.ts check           is everything there? changes nothing
+//   node scripts/messages-live.ts check           is everything there? changes nothing,
+//                                                 and tells the workflow in `ready`
 //   node scripts/messages-live.ts deploy dev      the previews' copy
 //   node scripts/messages-live.ts deploy live     the live copy
 //   node scripts/messages-live.ts back live [version]
@@ -33,6 +34,8 @@ import {
 const SERVICE = fileURLToPath(new URL("../workers/messages/", import.meta.url));
 const SHORTEST_SECRET = 32;
 const LOAD_TEST = "messages-load-test";
+/** The workflow's step that deploys the live copy, by its name there. */
+export const LIVE_STEP = "Deploy the live copy";
 
 export type Env = Record<string, string | undefined>;
 
@@ -48,6 +51,9 @@ export type Copy = {
 
 /** Something is missing or went wrong, in words for whoever started the job. */
 export class Stop extends Error {}
+
+/** The accounts aren't set up yet, so there's nothing to deploy to. Not a failure. */
+export class NotSetUp extends Stop {}
 
 /** Both copies, the previews' first. */
 export function copiesIn(config: Config): { dev: Copy; live: Copy } {
@@ -166,22 +172,27 @@ async function onlineVersion(env: Env, { worker }: Copy) {
   return deployments[0]?.versions[0]?.version_id ?? null;
 }
 
-export async function addressOf(env: Env, { worker }: Copy): Promise<string> {
+const NO_NAME =
+  "The Cloudflare account has no workers.dev name yet. Open Workers & Pages in Cloudflare and pick one.";
+
+/** The account's workers.dev name, or null when it has none. */
+async function workersName(env: Env): Promise<string | null> {
   const { status, code, result } = await cloudflare(env, "workers/subdomain");
-  const name = (result as { subdomain?: string } | null)?.subdomain;
-  if (NO_WORKER.includes(code ?? 0) || (status === 200 && !name)) {
-    throw new Stop(
-      "The Cloudflare account has no workers.dev name yet. Open Workers & Pages in Cloudflare and pick one.",
-    );
-  }
+  if (NO_WORKER.includes(code ?? 0)) return null;
   if (status !== 200) throw unclear(status);
+  return (result as { subdomain?: string } | null)?.subdomain || null;
+}
+
+export async function addressOf(env: Env, { worker }: Copy): Promise<string> {
+  const name = await workersName(env);
+  if (!name) throw new Stop(NO_NAME);
   return `https://${worker}.${name}.workers.dev`;
 }
 
-/** Whether the load test has passed on Cloudflare, from GitHub's list of runs. */
-async function loadTestPassed(env: Env): Promise<boolean> {
+/** What GitHub knows about this repository's runs. */
+async function askGitHub<T>(env: Env, what: string): Promise<T> {
   const response = await fetch(
-    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/${LOAD_TEST}.yml/runs?branch=main&status=success&per_page=100`,
+    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/${what}`,
     {
       headers: { Authorization: `Bearer ${env.GH_TOKEN}` },
       signal: AbortSignal.timeout(30_000),
@@ -189,28 +200,70 @@ async function loadTestPassed(env: Env): Promise<boolean> {
   ).catch(() => null);
   if (!response?.ok) {
     throw new Stop(
-      "GitHub didn't say whether the load test has passed. Nothing was changed. Try again.",
+      "GitHub didn't say how earlier runs ended. Nothing was changed. Try again.",
     );
   }
-  const { workflow_runs: runs } = (await response.json()) as {
+  return (await response.json()) as T;
+}
+
+/** Whether the load test has passed on Cloudflare, from GitHub's list of runs. */
+async function loadTestPassed(env: Env): Promise<boolean> {
+  const { workflow_runs: runs } = await askGitHub<{
     workflow_runs: { display_title: string }[];
-  };
+  }>(
+    env,
+    `workflows/${LOAD_TEST}.yml/runs?branch=main&status=success&per_page=100`,
+  );
   // The same workflow also has a run that only uses up a day's allowance.
   return runs.some(
     ({ display_title }) => display_title === `${LOAD_TEST} (load)`,
   );
 }
 
-/** Stops when something a deploy needs isn't there. Changes nothing. */
+/**
+ * Whether an earlier run put the live copy online, from GitHub's list of runs.
+ * Only for when Cloudflare can't be asked, because the key for that is gone.
+ */
+async function deployedBefore(env: Env): Promise<boolean> {
+  const { workflow_runs: runs } = await askGitHub<{
+    workflow_runs: { id: number }[];
+  }>(env, "workflows/messages.yml/runs?branch=main&per_page=100");
+  for (const { id } of runs) {
+    // Every attempt: running a job again replaces what the newest one says.
+    const { jobs } = await askGitHub<{
+      jobs: { steps?: { name: string; conclusion: string | null }[] }[];
+    }>(env, `runs/${id}/jobs?filter=all&per_page=100`);
+    if (
+      jobs.some(({ steps = [] }) =>
+        steps.some(
+          ({ name, conclusion }) =>
+            name === LIVE_STEP && conclusion === "success",
+        ),
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
+/**
+ * Stops when something a deploy needs isn't there. Changes nothing. Until the
+ * live copy has been online once, that only means the setup isn't finished.
+ */
 export async function check(
   env: Env,
   copies: Record<"dev" | "live", Copy>,
 ): Promise<string[]> {
   const problems = secretProblems(env, copies);
-  if (problems.length > 0) throw new Stop(problems.join("\n"));
+  // Without these two, Cloudflare can't be asked what's online.
+  if (!env.CLOUDFLARE_DEPLOY_TOKEN || !env.R2_ACCOUNT_ID)
+    throw new ((await deployedBefore(env)) ? Stop : NotSetUp)(
+      problems.join("\n"),
+    );
 
   const notes: string[] = [];
-  await addressOf(env, copies.live);
+  const wasOnline = (await onlineVersion(env, copies.live)) !== null;
+  if (!(await workersName(env))) problems.push(NO_NAME);
   for (const { bucket } of [copies.dev, copies.live]) {
     const { status, code } = await cloudflare(env, `r2/buckets/${bucket}`);
     if (code === NO_BUCKET) {
@@ -223,15 +276,13 @@ export async function check(
       );
     }
   }
-  if (
-    (await onlineVersion(env, copies.live)) === null &&
-    !(await loadTestPassed(env))
-  ) {
+  if (!wasOnline && !(await loadTestPassed(env))) {
     problems.push(
       `The live copy has never been online, and the load test hasn't passed on Cloudflare. Run Actions > ${LOAD_TEST} with "load" first.`,
     );
   }
-  if (problems.length > 0) throw new Stop(problems.join("\n"));
+  if (problems.length > 0)
+    throw new (wasOnline ? Stop : NotSetUp)(problems.join("\n"));
   return notes;
 }
 
@@ -391,6 +442,11 @@ export async function goBack(
     throw new Stop(
       "That isn't a version's ID. Copy it from the list of versions.",
     );
+  // From the version it went back to, the one before is the bad one.
+  if (!version && Number(env.GITHUB_RUN_ATTEMPT) > 1)
+    throw new Stop(
+      "Nothing was changed. Running a go-back again could bring the bad version back. Look at which version is online, and start a new run if it still has to go back.",
+    );
   const before = await onlineVersion(env, copy);
   if (before === null)
     throw new Stop(
@@ -420,17 +476,44 @@ export async function goBack(
   return `${worker} went back from version ${before} to ${after}. Stored messages weren't touched. Another go-back would return to ${before}: to go back further, give a version's ID.`;
 }
 
+/** Adds to one of the files GitHub reads after a step, when there is one. */
+function tellGitHub(
+  file: "GITHUB_OUTPUT" | "GITHUB_STEP_SUMMARY",
+  text: string,
+) {
+  const at = process.env[file];
+  if (at) appendFileSync(at, text);
+}
+
+/** Says whether there's something to deploy to. Not being set up is no failure. */
+async function runCheck(copies: Record<"dev" | "live", Copy>) {
+  try {
+    for (const note of await check(process.env, copies))
+      console.log(`::notice::${note}`);
+  } catch (error) {
+    if (!(error instanceof NotSetUp)) throw error;
+    const missing = error.message.split("\n");
+    for (const line of missing)
+      console.log(
+        `::warning title=Nothing was deployed: messages aren't set up yet::${line}`,
+      );
+    tellGitHub(
+      "GITHUB_STEP_SUMMARY",
+      `### Nothing was deployed\n\nThe messages service isn't set up yet. Still missing:\n\n${missing.map((line) => `- ${line}`).join("\n")}\n\nWhen that's done, run this workflow again with **deploy**.\n`,
+    );
+    tellGitHub("GITHUB_OUTPUT", "ready=false\n");
+    return;
+  }
+  console.log("Everything this can look up is there.");
+  tellGitHub("GITHUB_OUTPUT", "ready=true\n");
+}
+
 async function main([command, which, version]: string[]) {
   const copies = copiesIn(
     parseConfig(readFileSync(path.join(SERVICE, "wrangler.jsonc"), "utf8")),
   );
   const copy = which === "live" || which === "dev" ? copies[which] : undefined;
-  if (command === "check") {
-    for (const note of await check(process.env, copies))
-      console.log(`::notice::${note}`);
-    console.log("Everything this can look up is there.");
-    return;
-  }
+  if (command === "check") return runCheck(copies);
   if (!copy || (command !== "deploy" && command !== "back"))
     throw new Stop(
       "Say check, deploy dev, deploy live, back dev or back live.",
@@ -440,8 +523,7 @@ async function main([command, which, version]: string[]) {
       ? await deploy(process.env, copy)
       : await goBack(process.env, copy, version || undefined);
   console.log(done);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${done}\n\n`);
+  tellGitHub("GITHUB_STEP_SUMMARY", `${done}\n\n`);
 }
 
 if (import.meta.main) {

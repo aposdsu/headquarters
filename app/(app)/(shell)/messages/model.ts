@@ -19,6 +19,7 @@ import type {
   MessageView,
   PersonView,
 } from "@/lib/messages/shapes";
+import { knownFile, outlineOf } from "./files/known";
 
 /** An answer this late gets a "Still loading…", then counts as failed. */
 const SLOW_MS = 10_000;
@@ -942,6 +943,9 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
      */
     keep: (name: string, value: unknown) =>
       set({ kept: { ...state.kept, [name]: value } }),
+    /** Where a photo or file is, from the path the service gave for it. */
+    fileUrl: (path: string) =>
+      path.startsWith("/") ? (connection?.address ?? "") + path : path,
 
     retryList() {
       if (state.connection.is === "stopped") connection?.retry();
@@ -990,6 +994,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         chatId,
         text,
         extras,
+        ...(extras.files?.length && { files: extras.files.flatMap(outlineOf) }),
         at: now(),
         state: "sending",
       };
@@ -1034,7 +1039,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
  * and once the service has it.
  */
 export function asSent(
-  { id, chatId, text, extras, at: writtenAt }: Unsent,
+  { id, chatId, text, extras, files = [], at: writtenAt }: Unsent,
   from: string,
   items: readonly ChatItem[] = [],
   // After everything else, until the service gives it its place.
@@ -1058,7 +1063,7 @@ export function asSent(
     hidden: false,
     silent,
     mentions,
-    files: [],
+    files: files.map((file) => knownFile(file.id) ?? file),
     reactions: [],
     card: event ? { kind: "event", eventId: event } : null,
     poll: poll

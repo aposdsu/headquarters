@@ -694,8 +694,8 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 | Events | `calendar-days` | Notifications | `bell` |
 | Search | `search` | Collapse the sidebar | `panel-left-close` |
 | Blog (built in milestone 4) | `newspaper` | Manage shared files | `folder-cog` |
-| Manage announcements | `square-pen` | Messages (off at launch) | `message-square` |
-| Message reports (off at launch) | `flag` | | |
+| Manage announcements | `square-pen` | Messages | `message-square` |
+| Message reports | `flag` | | |
 | Expand the sidebar | `panel-left-open` | Free time | `calendar-clock` |
 
   Settings is one page for the member's own settings and the chapter's (see Settings), so it has one name and one icon, `settings`.
@@ -4674,7 +4674,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Don't make a category label do anything but filter by its category.
 - Don't paginate the feed or add "Show more": it's one endless list.
 
-### Messages (private messages, off at launch)
+### Messages (private messages)
 
 **Designed 2026-12-21, redrawn 2026-12-22** behind its own feature switch, `messages` (Feature switches). Kingsley: "similar to linkedin or facebook messanger, something simple as those", then "go through the apps and see what are common between all of them. and use these as a template, and then if you see useful things in individual apps, let's implement them as well". So Messages follows what Messenger, WhatsApp, Instagram and iMessage share, in HQ's colors and type. No chat backgrounds. Until the switch is on, nothing here shows: no menu item, no tab, no small window, no Message button on profiles, no Privacy box, no notification kinds.
 
@@ -4763,22 +4763,22 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Photos and files**
 - **Adding:** `plus` opens "Add to your message": Photos, File, Event and Poll. Photos and File open the device's own picker, which on a phone offers the camera. On desktop, dropping onto the chat ("Drop to add to your message") or pasting works too.
-- **Before sending,** they sit in a row above the box, 64px high, each with an x. A 4px bar fills while each uploads, and Send waits for all of them. Failed: "Try again" on the tile, and "1 photo didn't upload."
+- **Before sending,** they sit in a row above the box, 64px high, each with an x. A 4px bar fills while each uploads, and Send waits for all of them. Failed: "Try again" on the tile, and "1 photo didn't upload." ("2 photos", "1 file"; photos and files together, "3 files"). For screen readers the row is "Waiting to be sent" and each bar "Uploading {name}".
 - **Up to 10 in one message, 30 a day.** Photos of any size, made smaller before they're sent, which also removes where they were taken. Files up to 10 MB: PDF, Word, Excel and PowerPoint. No video.
 - **One that can't be sent never loses the others.** "You can send up to 10 at a time, so 4 were left out.", "Report.pdf is 14 MB. Files can be up to 10 MB.", "HQ can't send clip.mov. You can send photos, PDFs, and Word, Excel and PowerPoint files." Also "You've reached today's limit for photos and files. You can send more after 5:00 PM." and "Photos and files are off for now because HQ's space for them is full. You can still send text."
 - **Photos show** 280px wide: one at 4:3, two or four as squares, three as a wide one over two squares. More than four: the fourth says "+3". Before they load, the same space in `avatar-bg`.
-- **A photo opens full size** on black, growing from where it was: who sent it, "1 of 3 · 2:41 PM", "Make the photo bigger" (also two taps or two fingers), Download, and Previous and Next on desktop. Swiping down closes it. HQ's own full-size view gets the zoom, not a copy of it. From the small window it opens over the page.
+- **A photo opens full size** on black, growing from where it was: who sent it, "1 of 3 · 2:41 PM", "Make the photo bigger" (also two taps or two fingers; then "Make the photo smaller", and the enlarged area is "The photo, bigger"; the photos are a group named "Photos"), Download, and Previous and Next on desktop. Swiping down closes it. HQ's own full-size view gets the zoom, not a copy of it. From the small window it opens over the page.
 - **A file** is a tile: `file-text` in a 40px square, its name cut to one line, and "PDF · 240 KB". A PDF opens in the device's own viewer; others download. The first download on each device says "Downloading. HQ doesn't check files for viruses. Only open ones from people you trust." Failed: "Couldn't download it. Try again."
-- **Gone or not loading:** in the photo's own space, `image-off` with "Couldn't load this photo. Try again", or "This photo is no longer available." once HQ has deleted it.
+- **Gone or not loading:** in the photo's own space, `image-off` with "Couldn't load this photo. Try again", or "This photo is no longer available." once HQ has deleted it. A deleted file's tile says "This file is no longer available." in place of its kind and size.
 - **A photo's name for screen readers** is "Photo 1 of 3 from Jordan Lee". Nobody is asked to describe it. They're deleted with their message.
 
 **Links**
-- **The page's own card,** for the first link in a message (Kingsley, 2026-12-22: "We should implement the actual card for any link when available"): its picture on top, wide (1.91 to 1) or square, whichever is nearer, then its title on up to two lines and the site's real address. A video's picture has a play mark. All cards are 300px wide at most.
+- **The page's own card,** for the first link in a message (Kingsley, 2026-12-22: "We should implement the actual card for any link when available"): its picture on top, wide (1.91 to 1) or square, whichever is nearer, then its title on up to two lines and the site's real address, always whole, wrapping: cutting its end can hide a fake one. A video's picture has a play mark. All cards are 300px wide at most.
 - **A small card** (56px picture or `globe`, title, address) when the page has a title but no picture, or one under 200px wide.
 - **A plain link** when the page gives nothing. HQ never makes up a title, and never shows what a sign-in page calls itself.
-- **A private Google file:** only the sender sees its name, above the box, when HQ can read it for them, with "Only people given access can open this. Share it so anyone with the link can view." Once it's sent, everyone gets a plain link: a card would give the file's name to people who can't open it.
+- **A private Google file:** the sender is told above the box, "Only people given access can open this. Share it so anyone with the link can view.", with no name, since Google doesn't give it to HQ. Once it's sent, everyone gets a plain link.
 - This is larger than the Link preview card elsewhere in HQ (Components › Link preview card), because that's how members see links in their other chat apps. It reads pages by the same rules.
-- **Before sending,** the card shows above the box. Its x keeps the plain link. **After,** the sender's options have "Remove preview", for everyone, with Undo.
+- **Before sending,** the card shows above the box. Its x keeps the plain link. **After,** the sender's options have "Remove preview", for everyone, with Undo ("Preview removed for everyone."). Failed: "Couldn't remove the preview. Try again.", or for Undo, "Couldn't bring back the preview. Try again."
 - **A link sent alone** shows only its card. Copy gives the full link. HQ's own pages have no card, except events.
 - HQ reads the page once, when the link is pasted, and everyone sees that copy, so the other site never learns who looked. HQ keeps no count of which sites are shared.
 
@@ -4818,6 +4818,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Emoji**
 - **In a message,** any emoji. Phones use their own keyboard. On desktop, `smile` opens a search field over every emoji, with what you're writing above them. Choosing one puts it at the cursor and leaves the picker open. A skin tone is remembered on that device.
+- **The picker** (352px of emoji, less on a short screen): the search, with a 44px round hand button at its right that steps to the next tone, "Skin tone: default" (then "light", "medium-light", "medium", "medium-dark", "dark"). What you're writing shows as three lines, the cursor's in the middle. Each kind has the list's own name as its heading, in label type `fg-muted`. The active emoji is on `control-hover`. Loading: skeleton rows, "Loading emoji…" for screen readers.
 - No match: "No emoji match "{search}"." Failed: "Couldn't load the emoji." with "Try again".
 
 **Replies:** swiping a message right, or Reply in its options, puts "Replying to Priya Raman" above the box with the start of the message and an x. The sent reply has it in a small `canvas-subtle` bubble above; tapping that goes to the message. When it can't be shown it says only "Message deleted", "Message removed", "Message from someone you blocked" or, for someone added after it, "An earlier message", and goes nowhere.
@@ -4828,9 +4829,11 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **It notifies the person at once,** in a muted group too unless they turned that off. Blocking the sender stops it. There's no way to mention everyone. Adding one while editing doesn't notify.
 
 **Search in a chat**
-- Search on the chat's page puts a field and "Cancel" in the header's place: "Finds words in messages, and file names." From two letters on, the newest 50 results, each with the photo, name, date and the line with the words marked in 600 on `attention-muted`.
+- Search on the chat's page puts a field and "Cancel" in the header's place: "Finds words in messages, and file names." From two letters on, the newest 50 results, each with the photo, name, date and the line with the words marked in 600 on `attention-muted`. The line is one line: when the words are far in, it starts with "…" at a word up to 24 characters before them. A match in a poll's option or a file's name shows that option or name as the line.
+- **While it searches** with nothing to show: 3 skeleton rows, "Searching…" for screen readers. Results already there stay until the new ones come, and each answer is announced: "1 result", "12 results".
+- **On a phone,** a swipe from the left edge does what "Cancel" does.
 - Choosing one goes to it, with a bar, "Back to results for "gloves"".
-- Only this chat, and only what you can already see in it. Nothing: "Nothing here matches "{search}"." with "Search finds words in this chat only." Also "You've reached today's limit for searching. You can search again after 5:00 PM." and "Couldn't search. Try again."
+- Only this chat, and only what you can already see in it. Nothing: "No matches for "{search}"." with "Search looks through the newest 20,000 messages in this chat." Also "You've reached today's limit for searching. You can search again after 5:00 PM." and "Couldn't search. Try again."
 
 **Going to a message** (from a quote, a result, Media or the pinned message) puts it in the middle with a 2px `accent-emphasis` outline. When it can't: the toast "Couldn't go to that message. Try again." A reply's quote starts, for screen readers only, with "In reply to".
 
@@ -4860,11 +4863,11 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **A chat's page** (from its header)
 - The photo at 104px, the name, "6 people" or the person's position, the group's description, and "Muted until 4:20 PM". Then Search, Mute ("Muted" while it is), and Profile for one person.
 - **People:** Add people, you, group admins, then everyone else from A to Z. Groups of more than 20 have a search, and load 30 at a time. A row opens that person.
-- **Media:** Photos (with who sent each), Links and Files. Each has its date and "Show in chat".
+- **Media:** Photos (with who sent each), Links and Files. Each has its date and "Show in chat". A link's row is its title, or with none its address without "https://", on one line; under it the site, whole and wrapping, then who and when. Loading: 6 skeleton squares for photos, 3 skeleton rows for links and files ("Loading photos…" for screen readers, or "links", "files"). Failed: "Couldn't load the photos." ("the links", "the files") with "Try again". Empty: "No photos yet." ("links", "files").
 - **Settings:** Pin, "Edit name, photo and description", Archive, then in `danger-fg` Report (a group's name, photo or description), Block, Leave and Delete chat. The chapter's chats have no Leave: "HQ keeps this chat's people up to date, so nobody leaves it by hand. If it's too much, mute it or archive it."
-- **Edit group:** a photo, a name (up to 60 characters) and a description (up to 140). Anyone in a group of up to 20 can; in a larger one, group admins. Leaving with changes asks "Discard changes?".
+- **Edit group:** a photo, a name (up to 60 characters) and a description (up to 140). Anyone in a group of up to 20 can; in a larger one, group admins. Leaving with changes asks "Discard changes?". A chapter chat's dialog has the same photo field, words included. When a new photo can't be taken for lack of space: "Photos and files are off for now because HQ's space for them is full."
 - **Add people:** "They see messages from now on, not earlier ones." The button counts: "Add 1 person". People already in it are listed, off, with "Already in the group". Anyone in the group can.
-- **Group admins** can remove people and make others admins. Whoever starts a group is one. They can stop if there's another. If the last one leaves, whoever has been in longest becomes one, and the question before leaving names them.
+- **Group admins** can remove people and make others admins. Whoever starts a group is one. They can stop if there's another. If the last one leaves, whoever has been in longest becomes one, and the question before leaving names them. When HQ can't say who: "You're the only group admin, so whoever has been in the group longest becomes one. To choose someone, make them a group admin first."
 - **Remove:** "Remove Grace Liu from the group?", "Grace stops getting this group's messages. The group sees that you removed Grace."
 - **Leave:** "You stop getting this group's messages, and it goes from your list. The others see that you left. Anyone in the group can add you back."
 - **Someone removed** can still read what they had, copy, report and delete it: "You're no longer in this group. You can still read it."
@@ -4933,7 +4936,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Message reports** (`/message-reports`, `flag`, last in the Officer group, for the executive board and admins)
 - **The list:** tabs Open (with a counter), Closed and Sending is off (with a counter). A row: the reported member, then what's wrong, who reported it and when. Closed rows add who closed it and what was done. Empty: "No open reports." "When a member reports a message, it shows here and you're notified."
-- **A report:** the title "Report about Ryan Cooper". "The message and the 10 before it" lists them plainly, not as bubbles, each with its name and time. The reported one has a `danger-muted` background and a danger "Reported" label. An edited one adds "Before the edit: …". Photos stay hidden, "1 photo, hidden until you choose to see it." with "Show photo", because a reported one may be upsetting. Files are tiles, as in the chat. A side column (on top on phones and tablets) holds "About this report" and "What you can do".
+- **A report:** the title "Report about Ryan Cooper". "The message and the 10 before it" lists them plainly, not as bubbles, each with its name and time. The reported one has a `danger-muted` background and a danger "Reported" label. An edited one adds "Before the edit: …". Photos stay hidden, "1 photo, hidden until you choose to see it." with "Show photo" ("2 photos, hidden until you choose to see them.", "Show photos"), because a reported one may be upsetting. When they don't load: "Couldn't load this photo. Try again." ("these photos"), with the same button. Files are tiles, as in the chat. A side column (on top on phones and tablets) holds "About this report" and "What you can do".
 - **A report about a group** has the title "Report about the group Spring formal". In place of messages it lists the name, photo and description as they were when it was reported, each with who set it and when. The photo is hidden until "Show photo". "Turn off sending" is there for the person who set what was reported, and names them.
 - **Under it:** "Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on Mar 15, 2028."
 - **Close report** (green): "What was done" (optional, seen only by people who can open reports), and "Zoe is told that someone looked at the report, not what was done." A closed report can be reopened.
@@ -5920,8 +5923,8 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog post (built in milestone 4) | Submitted, for people with "Publish blog posts" | `newspaper` | **Jordan Lee** submitted **Beach cleanup recap** for approval. | Beach cleanup recap is waiting for approval | The post, with Approve and publish |
 | Blog post (built in milestone 4) | Published, for its author | `circle-check` | Your post **Beach cleanup recap** was published. | Your post was published: Beach cleanup recap | The post |
 | Blog post (built in milestone 4) | Sent back, for its author | `circle-alert` | **Diego Flores** sent back **Beach cleanup recap**: "Add who drove and the total hours." | Your post was sent back: Beach cleanup recap | The post's editor, with the note |
-| Someone messages you (Messages, off at launch) | One chat; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. A group with no name: New messages in a group chat. A mention: **Hannah Park** mentioned you in **Spring formal**, at once. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people"). Its body is in Layout › Messages › Settings | The chat; the email, Messages |
-| A member reports a message (Messages, off at launch) | To the executive board and admins, never to the person reported | `flag` | A member reported a message. | A member reported a message | The report |
+| Someone messages you (Messages) | One chat; several messages within 5 minutes make one push | `message-square` | No row: Messages has its own count. Push: **Jordan Lee** sent you a message. A group: New messages in **Spring formal**. A group with no name: New messages in a group chat. A mention: **Hannah Park** mentioned you in **Spring formal**, at once. | The daily email: Jordan Lee sent you a message (or "You have messages from 3 people"). Its body is in Layout › Messages › Settings | The chat; the email, Messages |
+| A member reports a message (Messages) | To the executive board and admins, never to the person reported | `flag` | A member reported a message. | A member reported a message | The report |
 | Your report (always in HQ only, no setting) | The report is closed, for the person who sent it | `flag` | Someone looked at the message you reported. Thank you for telling us. | None | Nothing: the row isn't a link |
 | Sending messages (always in HQ only, no setting) | Turned off or on for a member | `ban` / `circle-check` | Sending messages is turned off for you. Talk to the executive board if you have questions. (On: You can send messages again.) | None | Messages |
 | Meeting minutes, shared files | | | As Shared files and Meeting minutes say. | | |
@@ -6041,7 +6044,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 | Blog search | No posts match "{search}". | Clear search |
 | Blog, Your drafts | No drafts. | none |
 | Blog, Waiting for approval | Nothing is waiting for approval. | none |
-| Messages (off at launch) | No messages yet. Message anyone in the chapter, or start a group. | none (the header's New message) |
+| Messages | No messages yet. Message anyone in the chapter, or start a group. | none (the header's New message) |
 | Messages search | No chats or people match "{search}". | none |
 | Message reports | No open reports. When a member reports a message, it shows here and you're notified. | none |
 | Message reports, Sending is off | No one here. When someone's sending is turned off from a report, they show here until it's turned back on. | none |

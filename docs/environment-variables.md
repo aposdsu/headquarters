@@ -22,7 +22,7 @@ The names, accounts and dates here are APOSDSU's. Another chapter follows the sa
 |---|---|---|---|
 | **Vercel** | The app, on the live site (**Production**) and on test copies (**Preview**) | vercel.com › project `headquarters` › **Settings › Environment Variables** | Kingsley's Vercel login, which owns the project |
 | **GitHub repository secrets** | The nightly backup, and the job that builds previews | github.com/aposdsu/headquarters › **Settings › Secrets and variables › Actions** | An admin of the repository |
-| **GitHub environment `dev-site`** | The job that checks each version on the dev site and then has it built for the live site. Only code on `main` can use it | The same repository › **Settings › Environments › dev-site** | An admin of the repository |
+| **GitHub environment `dev`** | The job that checks each version on the dev site and then has it built for the live site. Only code on `main` can use it | The same repository › **Settings › Environments › dev** | An admin of the repository |
 | **GitHub environment `messages-live`** | The job that puts the private messages service online. Only code on `main` can use it | The same repository › **Settings › Environments › messages-live** | An admin of the repository |
 | **Cloudflare Workers** `app-messages` and `app-messages-dev` | The private messages service | Nobody types these in. The job above copies them from GitHub | The job |
 | **`.env.local`** on your own computer | The app when you run it yourself | A file in the main checkout, which git ignores | You |
@@ -71,7 +71,7 @@ Some services need the same value in two places. The table below says where, and
 | [`DESIGN_PASSWORD`](#the-design-file) | Opens the design file at `/design` | Vercel: Production, Preview, Development | Yes | No |
 | [`MESSAGES_URL`](#private-messages-cloudflare-workers) | The messages service's address | Vercel: Production, Preview | No | No, but messages stop |
 | [`MESSAGES_SECRET`](#private-messages-cloudflare-workers) | Password shared by the app and the messages service | Vercel: Production, Preview. GitHub `messages-live` | Yes | No, but messages stop |
-| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | The new value of `MESSAGES_SECRET`, only while it's being changed | Vercel: Production. GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
+| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | A second value both sides accept, only while `MESSAGES_SECRET` is being changed: first the new one, then the old one | Vercel: Production. GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`MESSAGES_SECRET_DEV`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET` | GitHub `messages-live` | Yes | No |
 | [`MESSAGES_SECRET_DEV_NEXT`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET_NEXT` | GitHub `messages-live`. Nowhere, the rest of the time | Yes | No |
 | [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online, and the load test's throwaway copy | GitHub `messages-live` | Yes | No |
@@ -81,8 +81,8 @@ Some services need the same value in two places. The table below says where, and
 | [`BACKUP_R2_BUCKET`](#the-nightly-backup) | Where backups are kept | GitHub repository secret | No | No, but backups stop |
 | [`BACKUP_R2_ACCESS_KEY_ID`](#the-nightly-backup) | Opens the backup bucket, with the next one | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_R2_SECRET_ACCESS_KEY`](#the-nightly-backup) | The password half of the pair | GitHub repository secret | Yes | No, but backups stop |
-| [`VERCEL_BYPASS_SECRET`](#the-dev-site) | Lets GitHub's check open the dev site | Not made yet. GitHub `dev-site` | Yes | No, but new versions stop going live |
-| [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from the branch `live` | Not made yet. GitHub `dev-site` | Yes | No, but new versions stop going live |
+| [`VERCEL_BYPASS_SECRET`](#the-dev-site) | Lets GitHub's check open the dev site | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
+| [`DEPLOY_HOOK_URL`](#the-dev-site) | Has Vercel build the live site from the branch `live` | GitHub `dev`, made in Vercel | Yes | No, but new versions stop going live |
 | [`DEV_SITE`](#the-dev-site) | `on` puts each version on the live site after the dev site's check | Not made yet. GitHub repository variable | No | No |
 | [`VERCEL_TOKEN`](#building-previews) | Lets GitHub build previews on Vercel | GitHub repository secret | Yes | No |
 
@@ -421,38 +421,21 @@ GitHub needs two names because both values sit in one environment there. Vercel 
 
 **How we got them:** the two shared passwords are random values we made. The addresses use the account's `workers.dev` name, `aposdsu`. The deploy token was made in Cloudflare.
 
-**To put the service online:** GitHub › **Actions › messages › Run workflow**, with **deploy**. It first checks that the keys are there and that the two copies have different secrets. Then it deploys the previews' copy, calls it to see that it works, and only then deploys the live copy. For now it starts only by hand. When a deploy fails, the job is red and says which version is running.
-
-**To go back to the version before,** with nothing to install and no key on your computer:
+**To put the service online, go back a version, or see which copy a site uses:** [the runbook](runbooks/messages-service.md). In short, a merge that changes the service deploys it, and this takes the live copy back to the version before:
 
 ```
 gh workflow run messages.yml -f do=go-back
 ```
 
-Or on a phone: **Actions › messages › Run workflow**, with **go-back**. If members are affected, turn the `messages` switch off first: that takes a minute, and going back takes a few.
-
-- Only the code goes back. Stored messages and files stay as they are.
-- Running it twice brings the bad version back. To go back further, add `-f version=<ID>`. The run's own log lists the versions, and so does Cloudflare, under **Workers & Pages › app-messages › Deployments**.
-- It can't go back past a change that adds, renames or deletes an object class, so such a change always lands on its own. After one, undo the code on `main` and deploy.
-- A version comes back with the secret it was deployed with. The job calls the service afterwards and is red if that secret no longer works. Then undo the code on `main` and deploy instead.
-- `go-back-previews` does the same for the previews' copy.
-
 **The load test:** the workflow `messages-load-test`, started by hand, uses `CLOUDFLARE_DEPLOY_TOKEN` and `R2_ACCOUNT_ID` to put a throwaway copy online and remove it again. It makes a `MESSAGES_SECRET` of its own for each run and never uses the real one.
 
-**To replace a shared password:** it must be the same in Vercel and GitHub, and different for live and previews.
-
-- **For previews, or before private messages are turned on:** make a new random value, save it in both places, run the workflow `messages` with **deploy**, then redeploy the app or build a new preview.
-- **Once members are using messages:** use `MESSAGES_SECRET_NEXT`, a second value both sides accept, so messages work throughout. You need the old value from the password manager. Finish each step on both sides before the next:
-  1. Save the new value as `MESSAGES_SECRET_NEXT`, in GitHub `messages-live` and in Vercel for Production. Run the workflow `messages` with **deploy**, and redeploy the app.
-  2. Swap them in both places: `MESSAGES_SECRET` is now the new value, and `MESSAGES_SECRET_NEXT` the old one. Deploy and redeploy again.
-  3. A day later, delete `MESSAGES_SECRET_NEXT` in both places, then deploy and redeploy. The deploy also takes it off the Worker. If the old value leaked, don't wait the day: it still works until this step is done.
+**To replace a shared password:** it must be the same in Vercel and GitHub, and different for live and previews. The order that keeps messages working, with `MESSAGES_SECRET_NEXT`, is in [the runbook](runbooks/messages-service.md#replace-the-shared-password).
 
 **To replace `CLOUDFLARE_DEPLOY_TOKEN`:** whoever has this token could read everyone's messages, so it's kept where only code on `main` can use it.
 
-1. In Cloudflare, open account **APOSDSU › Manage account › Account API tokens** and press **Create token**.
-2. Name it `app-messages-deploy`, for this account only, with one permission: **Workers: Admin** (older screens say **Workers Scripts: Edit**). No expiry.
-3. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**.
-4. Run the workflow `messages` with **deploy** to check, then delete the old token.
+1. Make a new one, as in `docs/setup-accounts.md`, section 12, step 3.
+2. It's shown once. Save it in GitHub › **Settings › Environments › messages-live**, and in **messages-restore** if that's there with the same key.
+3. Run the workflow `messages` with **deploy** to check, then delete the old token.
 
 **Still to come, `CLOUDFLARE_ANALYTICS_TOKEN`:** a token that can only read how much of Cloudflare's free plan is used, with one permission, **Account Analytics: Read**, for account **APOSDSU**. It goes in Vercel's Production. The daily check uses it with `R2_ACCOUNT_ID`. Without it messages work the same, and the System page says it can't read Cloudflare's numbers yet.
 
@@ -486,7 +469,18 @@ Each version runs on the dev site before it goes live. [Turn on the dev site](ru
 - **`DEPLOY_HOOK_URL`** is an address that builds the branch `live` when it's called. Anyone who has it can build again what's already live, and use up the day's 100 versions.
 - **`DEV_SITE`** isn't secret. `on` moves `live` after each check, `hold` keeps it where it is, and `off` is for when `main` goes live by itself.
 
-**To replace one:** make the new one in Vercel, under **Deployment Protection** or **Git › Deploy Hooks**, save it in the GitHub environment `dev-site`, and delete the old one in Vercel after the next landing has gone live.
+Both secrets were made on 2026-12-24. Each is in two places:
+
+| Secret | Made in Vercel, project `headquarters` | Used from |
+|---|---|---|
+| `VERCEL_BYPASS_SECRET` | **Settings › Deployment Protection › Protection Bypass for Automation** | GitHub environment `dev` |
+| `DEPLOY_HOOK_URL` | **Settings › Git › Deploy Hooks**, the hook named `live` | GitHub environment `dev` |
+
+**If one is lost, or someone else may have seen it,** replace it. GitHub never shows a saved secret again, but Vercel makes a new one in a minute, so neither needs to be in the password manager. The live site stays up meanwhile, and only new versions wait.
+
+1. In Vercel, open the place in the table and make a new one. The hook's name and branch are both `live`.
+2. In GitHub, open **Settings › Environments › dev**, and change the secret of the same name to the new value.
+3. After the next landing has gone live, delete the old one in Vercel. If someone may have seen it, delete it at once instead.
 
 The dev site uses Vercel's **Preview** values, like every preview. It won't start with a key or an account that reaches a real person: Google's, QStash's, the push key or the GitHub App's.
 

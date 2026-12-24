@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { cutShort, enlarge } from "./large-text-helpers";
 import { sidewaysScroll } from "./layout-helpers";
@@ -31,7 +32,12 @@ import {
   shot,
 } from "./shell-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 needsDatabase();
+test.skip(!switchOn("messages"), "Messages is off.");
 test.afterEach(removeReports);
 
 const LIST = "/message-reports";

@@ -53,6 +53,10 @@ import { loseAnswer } from "./lost-answer-helpers";
 import { pickAudience } from "./audience-picker-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Events, screens: /events/new (the form), /events/{id} (the event page) and
 // /events/{id}/edit (the same form, filled in). The server rules (permission,
 // switch, sanitising, credit amounts) are in events.test.ts (Vitest). With the

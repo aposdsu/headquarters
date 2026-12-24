@@ -10,6 +10,10 @@ import { makeMember } from "./roster-helpers";
 import { click, isPhone, openMenu, shot } from "./shell-helpers";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // The Error check page at /system/error-check: the system admin causes an error
 // of each kind on purpose, to see that errors reach PostHog. Nothing reaches
 // PostHog from a test, so these prove that each button really causes its error

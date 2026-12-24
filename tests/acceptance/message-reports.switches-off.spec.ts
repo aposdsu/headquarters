@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { baseURL, offURL } from "../support/ports";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { makeReport, removeReports } from "./message-reports-helpers";
 import { SEEDED, needsDatabase, openMenu } from "./shell-helpers";
@@ -24,10 +25,14 @@ test("Confirm the Message reports pages answer not found and no menu entry leads
     `/message-reports/${randomUUID()}`,
   ];
   // The same report opens where the switch is on, so these are the right addresses.
-  await page.goto(`${baseURL}/message-reports/${report.id}`);
-  await expect(
-    page.getByRole("heading", { name: `Report about ${report.reported.name}` }),
-  ).toBeVisible();
+  if (switchOn("messages")) {
+    await page.goto(`${baseURL}/message-reports/${report.id}`);
+    await expect(
+      page.getByRole("heading", {
+        name: `Report about ${report.reported.name}`,
+      }),
+    ).toBeVisible();
+  }
 
   for (const path of paths) {
     const response = await context.request.get(path);
