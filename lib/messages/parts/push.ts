@@ -27,8 +27,12 @@ export default part({
           .min(1)
           .max(1_000),
       }),
-      /** The endpoints of devices that no longer take pushes. */
-      answer: z.object({ gone: z.array(z.string()) }),
+      answer: z.object({
+        /** The endpoints of devices that no longer take pushes. */
+        gone: z.array(z.string()),
+        /** Those of devices HQ had no time left for. */
+        untried: z.array(z.string()).optional(),
+      }),
     },
     {
       name: "unread",

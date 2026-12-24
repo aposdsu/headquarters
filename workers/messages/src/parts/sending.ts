@@ -184,7 +184,7 @@ function send(
     );
   chapter.tellChat(
     chatId,
-    at,
+    { n, sentAt: at },
     (theirs) => ({
       type: "message",
       item: itemsFor(chapter, theirs, [row])[0],

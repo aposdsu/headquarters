@@ -297,11 +297,11 @@ export class ChapterMessages extends DurableObject<Env> {
       },
       // Asked of each member with a tab open, not of everyone in the chat: that
       // reads one row for each, however big the chat is.
-      tellChat: (chatId, sentAt, eventFor, besides) => {
+      tellChat: (chatId, { n, sentAt }, eventFor, besides) => {
         const unseen = unseenChat(sql, chatId);
         for (const memberId of this.connections.memberIds()) {
           const place = visible(sql, memberId, chatId);
-          if (!place?.seat.inChat || !place.at(sentAt)) continue;
+          if (!place?.seat.inChat || !place.mayRead(n, sentAt)) continue;
           if (unseen && unseen.startedBy !== memberId) continue;
           const event = eventFor(place);
           for (const to of this.connections.of(memberId))

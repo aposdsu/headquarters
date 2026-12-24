@@ -21,6 +21,8 @@ function toEmail(
          AND deleted_at IS NULL AND removed_at IS NULL
          AND sender_id <> ? AND sent_at > ?
          AND sender_id NOT IN (SELECT value FROM json_each(?))
+         AND NOT EXISTS (
+           SELECT 1 FROM members WHERE id = sender_id AND may_send = 0)
        ORDER BY n DESC LIMIT ?`,
       ...place.values({ after: Math.max(readTo, emailedTo) }),
       memberId,

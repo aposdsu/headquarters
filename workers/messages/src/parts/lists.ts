@@ -73,7 +73,8 @@ function list(
   { requestId, after, only, search }: CommandOf<"list">,
 ): MessagesEvent {
   const { sql } = chapter;
-  const all = placesOf(sql, memberId)
+  const places = placesOf(sql, memberId);
+  const all = places
     // Leaving takes it off the list. Being removed doesn't.
     .filter((place) => place.leftHow !== "left")
     .map((place) => ({ place, chat: chatFor(chapter, place) }))
@@ -108,6 +109,12 @@ function list(
     you: youOf(sql, memberId),
     chats: shown.slice(from, to),
     more: to < shown.length,
+    // For a tab that was asleep when they deleted one. Read already, above.
+    ...(!after && {
+      cleared: places.flatMap(({ chatId, arranged: { clearedN } }) =>
+        clearedN ? [{ chatId, upTo: clearedN }] : [],
+      ),
+    }),
     ...countsOf(all, Date.now()),
   };
 }

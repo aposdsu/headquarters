@@ -196,7 +196,7 @@ function saveLine(chapter: Chapter, chatId: string, line: Line): void {
   );
   if (!saved) return;
   const { n } = saved;
-  chapter.tellChat(chatId, line.at, () => ({
+  chapter.tellChat(chatId, { n, sentAt: line.at }, () => ({
     type: "message",
     item: { kind: "line", id: line.key, chatId, n, at: line.at, line },
   }));

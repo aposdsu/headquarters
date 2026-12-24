@@ -1,4 +1,8 @@
-import type { ChatState, CallBody } from "../../../lib/messages/contract.ts";
+import type {
+  CallAnswer,
+  CallBody,
+  ChatState,
+} from "../../../lib/messages/contract.ts";
 import { appOf } from "./hq.ts";
 import { logFailure } from "./log.ts";
 import type { Chapter } from "./part.ts";
@@ -133,8 +137,13 @@ type Seat = {
   push_step: number;
 };
 
-/** Who a push is for, with their devices. */
-type Owed = { memberId: string; readTo: number; devices: Device[] };
+/** Who a push is for, with their devices, and who wrote the newest message it's about. */
+type Owed = {
+  memberId: string;
+  readTo: number;
+  devices: Device[];
+  from: string;
+};
 
 /**
  * Who's owed a push for these messages now, and when the first of those who had
@@ -186,37 +195,45 @@ function whoIsOwed(
   const owed = reachable.flatMap(({ id: memberId, devices }) => {
     const { readTo, messages: theirs } = news.get(memberId)!;
     const place = visible(sql, memberId, chatId)!;
-    const [after, upTo] = place.values().slice(1) as [number, number];
-    const mayRead = theirs.some(
+    // Newest first, so it's the one the push is worded from.
+    const newest = theirs.find(
       (one) =>
-        !place.blocked.has(one.sender_id) &&
-        place.at(one.sent_at) &&
-        one.n > after &&
-        one.n <= upTo,
+        !place.blocked.has(one.sender_id) && place.mayRead(one.n, one.sent_at),
     );
-    return mayRead
-      ? [{ memberId, readTo, devices: JSON.parse(devices) as Device[] }]
+    return newest
+      ? [
+          {
+            memberId,
+            readTo,
+            devices: JSON.parse(devices) as Device[],
+            from: newest.sender_id,
+          },
+        ]
       : [];
   });
   return { owed, next };
 }
 
-/** "Jordan Lee sent you a message.", which says who or where and never what. */
-function wordsFor(sql: SqlStorage, chatId: string, from: string): string {
+/**
+ * "Jordan Lee sent you a message.", which says who or where and never what.
+ * Answers with the sentence for whoever's newest message is from this person.
+ */
+function wordsFor(sql: SqlStorage, chatId: string): (from: string) => string {
   const { kind, name } = sql
     .exec<{ kind: string; name: string | null }>(
       "SELECT kind, name FROM chats WHERE id = ?",
       chatId,
     )
     .one();
-  if ((kind as ChatState["kind"]) === "direct") {
-    const sender = sql
-      .exec<{ name: string }>("SELECT name FROM members WHERE id = ?", from)
-      .one();
-    return `${sender.name} sent you a message.`;
-  }
-  // Placeholder copy for a group nobody named, not yet worded by the designer.
-  return `New messages in ${name ?? "a group chat"}.`;
+  if ((kind as ChatState["kind"]) === "direct")
+    return (from) => {
+      const sender = sql
+        .exec<{ name: string }>("SELECT name FROM members WHERE id = ?", from)
+        .one();
+      return `${sender.name} sent you a message.`;
+    };
+  // Never who's in a group nobody named: a push shows on a locked phone.
+  return () => `New messages in ${name ?? "a group chat"}.`;
 }
 
 /** Takes these devices off whoever has them. HQ hears of them with their next state. */
@@ -273,21 +290,22 @@ export async function push(chapter: Chapter, what: string): Promise<void> {
   if (next !== null) later(Math.max(next, now + space), PUSH, noted(chatId));
   if (owed.length === 0) return;
 
-  const body = wordsFor(sql, chatId, settled[0]!.sender_id);
-  const devices = owed.flatMap((one) => one.devices);
+  const words = wordsFor(sql, chatId);
+  const byWords = new Map<string, Device[]>();
+  for (const { from, devices } of owed) {
+    const body = words(from);
+    byWords.set(body, [...(byWords.get(body) ?? []), ...devices]);
+  }
   const pushes = [];
-  for (let i = 0; i < devices.length; i += AT_ONCE)
-    pushes.push({
-      devices: devices.slice(i, i + AT_ONCE),
-      title: app.name,
-      body,
-      chatId,
-    });
-  let gone: ReadonlySet<string>;
-  try {
-    gone = new Set((await askHq(PUSH, { pushes })).gone);
-  } catch (error) {
-    logFailure("push", error);
+  for (const [body, devices] of byWords)
+    for (let i = 0; i < devices.length; i += AT_ONCE)
+      pushes.push({
+        devices: devices.slice(i, i + AT_ONCE),
+        title: app.name,
+        body,
+        chatId,
+      });
+  const tryAgain = () => {
     const tries = Number(tried);
     const after = Date.now() + tries * MINUTE;
     // Messages written until then wait for it too, so HQ being down doesn't
@@ -295,9 +313,24 @@ export async function push(chapter: Chapter, what: string): Promise<void> {
     again(after);
     // Dropped after the last: the message still shows as unread.
     if (tries < MOST_TRIES) later(after, PUSH, noted(chatId, tries + 1));
+  };
+  let answer: CallAnswer<"push">;
+  try {
+    answer = await askHq(PUSH, { pushes });
+  } catch (error) {
+    logFailure("push", error);
+    tryAgain();
     return;
   }
-  for (const { memberId, readTo } of owed)
+  const gone = new Set(answer.gone);
+  // HQ ran out of time before these. Someone it reached on one device isn't
+  // pushed again for the others, which would buzz the first one twice.
+  const untried = new Set(answer.untried);
+  const reached = owed.filter(({ devices }) =>
+    devices.some((one) => !untried.has(one.endpoint)),
+  );
+  if (reached.length < owed.length) tryAgain();
+  for (const { memberId, readTo } of reached)
     sql.exec(
       // Not for someone who has read it meanwhile, whose waits start over.
       `UPDATE seats SET pushed_at = ?, push_step = push_step + 1

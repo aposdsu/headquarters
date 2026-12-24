@@ -830,6 +830,12 @@ export function createStandIn({
       you: youOf(memberId, member),
       chats: shown.slice(from, to),
       more: to < shown.length,
+      ...(!command.after && {
+        cleared: [...chats.entries()].flatMap(([chatId, chat]) => {
+          const { clearedN } = arrangedBy(chat, memberId);
+          return clearedN ? [{ chatId, upTo: clearedN }] : [];
+        }),
+      }),
       unread: all.filter(
         ({ view }) =>
           isNew(view) && view.you.mutedUntil === null && !view.you.archived,

@@ -62,8 +62,8 @@ export interface Visible {
   arranged: Arranged;
   /** Whose messages are kept out of their sight, and count for nothing. */
   blocked: ReadonlySet<string>;
-  /** Whether they may read something from then. */
-  at(sentAt: number): boolean;
+  /** Whether they may read a message with this number, sent then. */
+  mayRead(n: number, sentAt: number): boolean;
   /**
    * The same as a condition on `messages`. It names the chat too, so a query
    * that uses it can't reach another one.
@@ -113,6 +113,9 @@ const WHERE = `(chat_id = ? AND n > ? AND n <= ? AND EXISTS (
 function placeFrom(memberId: string, row: SeatRow): Visible {
   const chatId = row.chat_id;
   const periods = JSON.parse(row.periods) as z.infer<typeof period>[];
+  // A chat they deleted for themselves starts after what was there then.
+  const after = Math.max(row.after_n, row.cleared_n ?? 0);
+  const upTo = row.up_to_n ?? Number.MAX_SAFE_INTEGER;
   return {
     memberId,
     chatId,
@@ -138,12 +141,12 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     blocked: new Set(
       row.blocked === null ? [] : (JSON.parse(row.blocked) as string[]),
     ),
-    at: (sentAt) => mayRead(periods, sentAt),
+    mayRead: (n, sentAt) => n > after && n <= upTo && mayRead(periods, sentAt),
     where: WHERE,
-    values: ({ after = 0, before = Infinity } = {}) => [
+    values: (range = {}) => [
       chatId,
-      Math.max(row.after_n, row.cleared_n ?? 0, after),
-      Math.min(row.up_to_n ?? Number.MAX_SAFE_INTEGER, before - 1),
+      Math.max(after, range.after ?? 0),
+      Math.min(upTo, (range.before ?? Infinity) - 1),
       row.periods,
     ],
   };

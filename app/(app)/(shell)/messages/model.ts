@@ -264,15 +264,55 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     askForList(true);
   }
 
+  /**
+   * What this tab knows, without what its member deleted for themselves on
+   * another device while this one was asleep and heard nothing of it.
+   */
+  function withoutCleared(cleared: NonNullable<EventOf<"list">["cleared"]>) {
+    const chats = { ...state.chats };
+    const rooms = { ...state.rooms };
+    for (const { chatId, upTo } of cleared) {
+      const chat = chats[chatId];
+      if (chat?.last && chat.last.n <= upTo)
+        chats[chatId] = {
+          ...chat,
+          last: null,
+          you: {
+            ...chat.you,
+            unread: 0,
+            markedUnread: false,
+            mentionedBy: null,
+            pinnedAt: null,
+            archived: false,
+            deleted: true,
+          },
+        };
+      const room = rooms[chatId];
+      if (!room?.items.some((item) => item.n <= upTo)) continue;
+      const items = room.items.filter((item) => item.n > upTo);
+      if (opened?.chatId === chatId)
+        rooms[chatId] = { ...room, items, older: "none" };
+      else delete rooms[chatId];
+    }
+    return { chats, rooms };
+  }
+
   function onList(event: EventOf<"list">) {
     if (event.requestId !== listing.id) return;
     clearTimers("list");
-    const chats = { ...state.chats };
+    const { chats, rooms } = withoutCleared(event.cleared ?? []);
     for (const chat of event.chats) chats[chat.chatId] = chat;
     const ids = new Set(event.chats.map((chat) => chat.chatId));
     const last = event.chats.at(-1);
-    // The first page again, after a reconnection: what came after it stays.
-    const again = listing.first && state.list.load === "ready" && event.more;
+    // The first page again, after a reconnection: what came after it stays,
+    // unless one of those was deleted meanwhile. It may have news and be
+    // anywhere on the list since, so the rest is asked for again when it's
+    // scrolled to.
+    const again =
+      listing.first &&
+      state.list.load === "ready" &&
+      event.more &&
+      ![...state.list.ids].some((id) => chats[id]!.you.deleted);
     for (const id of state.list.ids) {
       if (!listing.first) ids.add(id);
       else if (again && last && chats[id]!.movedAt < last.movedAt) ids.add(id);
@@ -282,6 +322,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     muteEnds = event.muteEnds ?? null;
     set({
       chats,
+      rooms,
       you: event.you,
       unread: event.unread,
       list: {

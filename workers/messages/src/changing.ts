@@ -90,7 +90,7 @@ export function tellChanged(
   chatId: string,
   row: MessageRow,
 ): void {
-  chapter.tellChat(chatId, row.sent_at, (place) =>
+  chapter.tellChat(chatId, { n: row.n, sentAt: row.sent_at }, (place) =>
     changedFor(chapter, place, row, null),
   );
 }
@@ -108,14 +108,7 @@ function tellGone(chapter: Chapter, chatId: string, row: MessageRow): void {
   for (const memberId of online) {
     const place = visible(sql, memberId, chatId);
     if (!place) continue;
-    const could = sql
-      .exec(
-        `SELECT 1 FROM messages WHERE id = ? AND ${place.where}`,
-        row.id,
-        ...place.values(),
-      )
-      .toArray();
-    if (could.length === 0) continue;
+    if (!place.mayRead(row.n, row.sent_at)) continue;
     const unread = unreadIn(sql, place);
     const chat = chatFor(chapter, place, unread);
     tell(memberId, changedFor(chapter, place, row, chat));

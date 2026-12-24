@@ -183,6 +183,14 @@ const core = part({
       archivedUnread: z.int().nonnegative(),
       /** When the first of their mutes ends, which nothing is sent about. */
       muteEnds: at.nullable().optional(),
+      /**
+       * The chats they ever deleted for themselves, with the number of the last
+       * message each had: a tab drops what it kept up to there. Not with a later
+       * part of the list.
+       */
+      cleared: z
+        .array(z.object({ chatId: id, upTo: z.int().positive() }))
+        .optional(),
     }),
     /** Answers "open". */
     z.object({

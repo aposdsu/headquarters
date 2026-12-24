@@ -4,7 +4,11 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { CallBody } from "../../../../lib/messages/contract.ts";
+import {
+  callPath,
+  type CallAnswer,
+  type CallBody,
+} from "../../../../lib/messages/contract.ts";
 import {
   begin,
   end,
@@ -25,13 +29,14 @@ import {
   person,
   putMember,
   putSettings,
+  signed,
   uuid,
   type Person,
 } from "../acceptance/service.ts";
 
 const HQ_APP = "https://hq.made-up.test";
 let sent: CallBody<"push">["pushes"][] = [];
-let answer = () => Response.json({ gone: [] });
+let answer = (): Response => Response.json({ gone: [] });
 
 beforeEach(async () => {
   await begin();
@@ -199,4 +204,58 @@ it("doesn't push someone whose access ended, and does once it's back", async () 
   await say(tab, chatId, "Hello again");
   await wait(MINUTE);
   expect(sent).toHaveLength(1);
+});
+
+it("words a push from the newest message of someone else's", async () => {
+  const [ana, ben] = [person("Ana Diaz"), person("Ben Cole")];
+  const chatId = await newChat(
+    [ana, ben],
+    { kind: "direct", name: null, settings: null },
+    phones([ana, ben]),
+  );
+  await say(await connect(ana), chatId, "Hello");
+  // Ben's own is the newest in the chat, and he has read nothing.
+  await say(await connect(ben), chatId, "Are you there?");
+  await wait(MINUTE);
+  const said = sent
+    .flat()
+    .map(({ body, devices }) => [body, devices.length])
+    .sort();
+  expect(said).toEqual([
+    ["Ana Diaz sent you a message.", 1],
+    ["Ben Cole sent you a message.", 1],
+  ]);
+});
+
+it("tries again only the people HQ had no time for", async () => {
+  const [ana, ben, cal] = [person(), person(), person()];
+  const states = phones([ben, cal]);
+  const chatId = await newChat([ana, ben, cal], {}, states);
+  const late = states[cal.memberId]!.devices[0]!.endpoint;
+  answer = () => Response.json({ gone: [], untried: [late] });
+  await say(await connect(ana), chatId, "Hello");
+  await wait(11 * SECOND);
+  answer = () => Response.json({ gone: [] });
+  await wait(2 * MINUTE);
+  expect(
+    sent.map((pushes) =>
+      pushes.flatMap(({ devices }) => devices.map((one) => one.endpoint)),
+    ),
+  ).toEqual([
+    expect.arrayContaining([states[ben.memberId]!.devices[0]!.endpoint, late]),
+    [late],
+  ]);
+});
+
+it("leaves someone whose sending is off out of the morning email", async () => {
+  const [ana, ben, cal] = [person(), person(), person()];
+  const chatId = await newChat([ana, ben, cal]);
+  await say(await connect(ana), chatId, "From Ana");
+  await say(await connect(ben), chatId, "From Ben");
+  await putMember(ana, { version: 2, maySend: false });
+  const response = await signed("POST", callPath("unread"), {
+    memberIds: [cal.memberId],
+  });
+  const { members } = (await response.json()) as CallAnswer<"unread">;
+  expect(members.map((one) => one.from)).toEqual([[ben.memberId]]);
 });
