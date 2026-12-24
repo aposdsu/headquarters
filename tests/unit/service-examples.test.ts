@@ -110,8 +110,8 @@ describe("Neon's examples", () => {
   });
 
   it("throws with the status when Neon refuses", async () => {
-    await expect(
-      readUsage(neon(json(neonError, 401)), env),
-    ).rejects.toThrow("Neon answered 401.");
+    await expect(readUsage(neon(json(neonError, 401)), env)).rejects.toThrow(
+      "Neon answered 401.",
+    );
   });
 });
