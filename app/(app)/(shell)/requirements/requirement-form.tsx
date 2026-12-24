@@ -656,8 +656,8 @@ type Changes = {
   members: number;
   events: number;
   upcomingMainEvents: number;
-  /** Its calendar, which goes with it. */
-  calendar: { name: string } | null;
+  /** Its calendar, which goes with it, and whether it was never in Google. */
+  calendar: { name: string; onlyInHq?: boolean } | null;
 };
 
 /** Delete, behind a confirmation that lists what the deletion changes. */
