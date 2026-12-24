@@ -29,6 +29,10 @@ import {
   startSession,
 } from "./signed-out-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // An event's minutes, screens: "Link minutes", the dialog's check, the Minutes
 // box on the event page, changing and unlinking. The server rules, the
 // notifications' words and the daily check are in event-minutes.test.ts

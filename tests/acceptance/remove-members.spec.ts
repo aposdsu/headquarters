@@ -43,6 +43,10 @@ import {
 } from "./roster-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Removing a member from the chapter and restoring them, screens: the "..."
 // menu on a member's profile, the "What changes" confirmation, the refusal for
 // the chapter's only admin, a removed member's profile and the Removed tab.

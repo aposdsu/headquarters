@@ -25,6 +25,7 @@ import {
   roles,
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { main, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { click, needsDatabase, SEEDED, shot } from "./shell-helpers";
@@ -137,6 +138,14 @@ test("Confirm someone with Manage chapter chats makes a chat from a group's page
   await signIn(context, SEEDED.admin);
   await page.goto(`/groups/${group.id}`);
   const box = chatBox(page);
+  if (!switchOn("messages")) {
+    await expect(
+      page.getByRole("heading", { name: group.name }).first(),
+    ).toBeVisible();
+    await expect(box).toHaveCount(0);
+    await expect(button(page, "Make a chat")).toHaveCount(0);
+    return;
+  }
   await expect(box).toContainText(
     "Make a chat for whoever is in this group. It keeps up as people join and leave.",
   );
@@ -200,7 +209,15 @@ test("Confirm a group's page offers Make a chat with Manage chapter chats and ne
   const group = await committee();
   await memberWith(page, "manage-groups-and-positions", "manage-chapter-chats");
   await page.goto(`/groups/${group.id}`);
-  await expect(button(chatBox(page), "Make a chat")).toBeVisible();
+  if (switchOn("messages")) {
+    await expect(button(chatBox(page), "Make a chat")).toBeVisible();
+  } else {
+    await expect(
+      page.getByRole("heading", { name: group.name }).first(),
+    ).toBeVisible();
+    await expect(chatBox(page)).toHaveCount(0);
+    await expect(button(page, "Make a chat")).toHaveCount(0);
+  }
 
   const other = await browser.newContext({ ...testInfo.project.use });
   const theirs = await other.newPage();
@@ -210,5 +227,6 @@ test("Confirm a group's page offers Make a chat with Manage chapter chats and ne
     theirs.getByRole("heading", { name: group.name }).first(),
   ).toBeVisible();
   await expect(button(theirs, "Make a chat")).toHaveCount(0);
+  if (!switchOn("messages")) await expect(chatBox(theirs)).toHaveCount(0);
   await other.close();
 });

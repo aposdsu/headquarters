@@ -2,6 +2,7 @@
 // of their own, against the messages service running beside HQ.
 import type { Page } from "@playwright/test";
 import { expect, test } from "../support/test";
+import { switchOn } from "../support/switches";
 import {
   anyBox,
   box,
@@ -17,6 +18,7 @@ import {
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
+test.skip(!switchOn("messages"), "Messages is off.");
 test.beforeEach(() => test.setTimeout(120_000));
 test.afterEach(closeBrowsers);
 

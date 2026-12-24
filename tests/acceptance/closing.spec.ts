@@ -739,40 +739,52 @@ async function overlappingSaves(browser: Browser, first: "saves" | "fails") {
   await expect(choice(ev.reject, "Rejected")).toBeChecked();
   release();
   await expect.poll(() => sent).toBe(2);
+  // No worker on this page, so none of its saves went unseen.
+  expect(
+    await page.evaluate(
+      async () => (await navigator.serviceWorker.getRegistrations()).length,
+    ),
+  ).toBe(0);
   const failures = page.getByText(
     "Couldn't save that. Check your connection and try again.",
   );
   return { ev, page, choice, failures };
 }
 
-test("Confirm when two overlapping saves on Close event both fail, every row goes back to what HQ last saved", async ({
-  browser,
-}, testInfo) => {
-  const { ev, page, choice, failures } = await overlappingSaves(
-    browser,
-    "fails",
-  );
-  await expect(failures).toHaveCount(2);
-  for (const who of [ev.approve, ev.reject, ev.excuse]) {
-    for (const name of ["Approved", "Rejected", "Excused"]) {
-      await expect(choice(who, name)).not.toBeChecked();
-    }
-  }
-  expect(await savedDecisions(ev.id)).toEqual({});
-  await shot(page, testInfo, "overlapping-saves-failed");
-});
+test.describe("two overlapping saves, held back", () => {
+  // A save can get past page.route while the service worker has the page, and
+  // the test then waits for a request it never hears of.
+  test.use({ serviceWorkers: "block" });
 
-test("Confirm when the first of two overlapping saves succeeds and the second fails, the person shows the first one's Approved", async ({
-  browser,
-}) => {
-  const { ev, choice, failures } = await overlappingSaves(browser, "saves");
-  await expect(failures).toHaveCount(1);
-  await expect(choice(ev.reject, "Approved")).toBeChecked();
-  await expect(choice(ev.reject, "Rejected")).not.toBeChecked();
-  await expect(choice(ev.approve, "Approved")).toBeChecked();
-  expect(await savedDecisions(ev.id)).toEqual({
-    [ev.approve.id]: "approved",
-    [ev.reject.id]: "approved",
+  test("Confirm when two overlapping saves on Close event both fail, every row goes back to what HQ last saved", async ({
+    browser,
+  }, testInfo) => {
+    const { ev, page, choice, failures } = await overlappingSaves(
+      browser,
+      "fails",
+    );
+    await expect(failures).toHaveCount(2);
+    for (const who of [ev.approve, ev.reject, ev.excuse]) {
+      for (const name of ["Approved", "Rejected", "Excused"]) {
+        await expect(choice(who, name)).not.toBeChecked();
+      }
+    }
+    expect(await savedDecisions(ev.id)).toEqual({});
+    await shot(page, testInfo, "overlapping-saves-failed");
+  });
+
+  test("Confirm when the first of two overlapping saves succeeds and the second fails, the person shows the first one's Approved", async ({
+    browser,
+  }) => {
+    const { ev, choice, failures } = await overlappingSaves(browser, "saves");
+    await expect(failures).toHaveCount(1);
+    await expect(choice(ev.reject, "Approved")).toBeChecked();
+    await expect(choice(ev.reject, "Rejected")).not.toBeChecked();
+    await expect(choice(ev.approve, "Approved")).toBeChecked();
+    expect(await savedDecisions(ev.id)).toEqual({
+      [ev.approve.id]: "approved",
+      [ev.reject.id]: "approved",
+    });
   });
 });
 

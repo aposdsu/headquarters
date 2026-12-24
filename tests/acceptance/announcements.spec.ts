@@ -65,6 +65,10 @@ import {
   holdAndFail,
 } from "./failed-tries-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Announcements, screens: reading them (Announcements, home, notifications,
 // search) and writing them (Manage announcements and its form). What the actions
 // do (permissions, audiences, scheduling through one scheduled job, editing) is

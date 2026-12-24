@@ -36,6 +36,10 @@ import {
   removeDatedAhead,
 } from "./shared-files-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 needsDatabase();
 
 test.afterEach(removeDatedAhead);

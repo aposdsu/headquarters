@@ -97,6 +97,10 @@ import {
 } from "./announcements-banners-helpers";
 import { execMemberId } from "./events-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // The Events page's calendar views, screens (Playwright, phone and desktop).
 // The server rules (what each view and Show returns, the remembered view,
 // hidden calendars, the color action and who may use it) are in

@@ -30,6 +30,10 @@ import {
   useOwnClientAddress,
 } from "./signed-out-helpers";
 
+// A save can get past page.route while the service worker has the page, so
+// the worker is blocked for the tests here that intercept saves.
+test.use({ serviceWorkers: "block" });
+
 // Guests, screens: the "Add guests" dialog on the event page, and the guests
 // on the event's sign-up list. Server rules are in guests.test.ts; with every
 // switch off, guests.switches-off.spec.ts.
