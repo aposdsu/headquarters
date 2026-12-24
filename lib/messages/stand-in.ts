@@ -1,7 +1,7 @@
 // A messages service that answers from memory, for building and testing screens
 // and HQ's side without the real one. It keeps to the same contract, asks the
 // same `may` and checks the same signatures. It does what every chat needs:
-// lists, opening, older messages, sending and reading, reacting to a message,
+// lists, opening, older messages, sending and reading, reacting to a message, polls,
 // editing or deleting your own, replying, pinning a message, arranging your own list, and HQ's calls about
 // reports. Any other command is refused.
 //
@@ -41,6 +41,7 @@ import {
   type MayChat,
   type MayPerson,
 } from "./may.ts";
+import { mentionsKept, wordsOf } from "./mentions.ts";
 import { accessEnded, checkCall, signInAgainAt, type Secrets } from "./sign.ts";
 import type { ReportedMessage } from "./parts/reports.ts";
 import { madeUp, type MadeUp } from "./stand-in-chats.ts";
@@ -76,10 +77,17 @@ type Message = {
   sent: Omit<CommandOf<"send">, "type" | "requestId" | "chatId" | "messageId">;
   editedAt: number | null;
   /** What it said before each edit, oldest first: only for a report. */
-  earlier: ReportedMessage["earlier"];
+  earlier: (ReportedMessage["earlier"][number] & {
+    mentions: MessageView["mentions"];
+  })[];
+  /** Whom an edit added a mention of, who aren't told. */
+  quiet?: ReadonlySet<string>;
   deleted: boolean;
   /** Each person's, in the order they were made. */
   reactions: Map<string, { emoji: string; at: number }>;
+  /** What each person chooses in its poll. */
+  votes: Map<string, { options: number[]; at: number }>;
+  pollEndedAt: number | null;
   /** Removed for everyone, its words kept only for a report. */
   removed?: true;
   /** The report it was removed for. */
@@ -87,16 +95,22 @@ type Message = {
 };
 const isChanged = (item: Item) =>
   item.kind === "message" &&
-  (item.deleted || item.editedAt !== null || item.reactions.size > 0);
+  (item.deleted ||
+    item.editedAt !== null ||
+    item.reactions.size > 0 ||
+    item.votes.size > 0 ||
+    item.pollEndedAt !== null);
 /** What a new message has none of yet. */
 const unchanged = (): Pick<
   Message,
-  "editedAt" | "earlier" | "deleted" | "reactions"
+  "editedAt" | "earlier" | "deleted" | "reactions" | "votes" | "pollEndedAt"
 > => ({
   editedAt: null,
   earlier: [],
   deleted: false,
   reactions: new Map(),
+  votes: new Map(),
+  pollEndedAt: null,
 });
 const isGone = (message: Message) =>
   message.deleted || message.removed === true;
@@ -158,10 +172,9 @@ type Tab = {
   set(state: ConnectionState): void;
 };
 
-type ChangeOf<T extends "react" | "edit" | "delete" | "remove"> = Omit<
-  CommandOf<T>,
-  "requestId"
->;
+type ChangeOf<
+  T extends "react" | "vote" | "end-poll" | "edit" | "delete" | "remove",
+> = Omit<CommandOf<T>, "requestId">;
 
 export type StandIn = {
   /** A tab's connection for this member, already signed in. */
@@ -181,13 +194,15 @@ export type StandIn = {
     replyTo?: string;
   }): void;
   /**
-   * Someone reacts, edits, deletes or removes, as if from a tab of theirs. Answers why
-   * not when it's refused.
+   * Someone reacts, votes, ends a poll, edits, deletes or removes, as if from a
+   * tab of theirs. Answers why not when it's refused.
    */
   change(
     memberId: string,
     command:
       | ChangeOf<"react">
+      | ChangeOf<"vote">
+      | ChangeOf<"end-poll">
       | ChangeOf<"edit">
       | ChangeOf<"delete">
       | ChangeOf<"remove">,
@@ -337,7 +352,7 @@ export function createStandIn({
     if (!next) return message;
     return {
       ...message,
-      sent: { ...message.sent, text: next.text },
+      sent: { ...message.sent, text: next.text, mentions: next.mentions },
       earlier: seen,
       editedAt: seen.at(-1)?.until ?? null,
     };
@@ -354,7 +369,10 @@ export function createStandIn({
     if (quoted?.kind !== "message") return { state: "earlier", messageId };
     if (quoted.removed) return { state: "removed", messageId };
     if (quoted.deleted) return { state: "deleted", messageId };
-    if (hasBlocked(person.memberId, quoted.from))
+    if (
+      chat.state.kind !== "direct" &&
+      hasBlocked(person.memberId, quoted.from)
+    )
       return { state: "blocked", messageId };
     return {
       state: "shown",
@@ -416,15 +434,7 @@ export function createStandIn({
       mentions: sent.mentions ?? [],
       files: [],
       card: sent.event ? { kind: "event", eventId: sent.event } : null,
-      poll: sent.poll
-        ? {
-            options: sent.poll.options.map((text) => ({ text, votes: 0 })),
-            many: sent.poll.many,
-            voters: 0,
-            yours: [],
-            endedAt: null,
-          }
-        : null,
+      poll: pollFor(person, item),
       reactions: reactionsFor(person, item),
     };
   }
@@ -444,6 +454,32 @@ export function createStandIn({
       .sort((a, b) => b.memberIds.length - a.memberIds.length);
   }
 
+  /**
+   * The votes someone may be shown: up to when they went if they're out of the
+   * chat. Someone they blocked counts too, because the list is the group's.
+   */
+  function votesFor(person: ChatPerson, { votes }: Message) {
+    const out = outSince(person.periods) ?? Infinity;
+    return [...votes].filter(([, { at }]) => at < out);
+  }
+  function pollFor(person: ChatPerson, message: Message): MessageView["poll"] {
+    const { poll } = message.sent;
+    if (!poll) return null;
+    const votes = votesFor(person, message);
+    const out = outSince(person.periods) ?? Infinity;
+    const { pollEndedAt } = message;
+    return {
+      options: poll.options.map((text, i) => ({
+        text,
+        votes: votes.filter(([, { options }]) => options.includes(i)).length,
+      })),
+      many: poll.many,
+      voters: votes.length,
+      yours: message.votes.get(person.memberId)?.options ?? [],
+      endedAt: pollEndedAt !== null && pollEndedAt < out ? pollEndedAt : null,
+    };
+  }
+
   function unreadOf(chat: Chat, person: ChatPerson): Message[] {
     const read = chat.read.get(person.memberId) ?? 0;
     return visible(chat, person).filter(
@@ -456,12 +492,38 @@ export function createStandIn({
     );
   }
 
+  /** The mentions a message keeps: in a one-to-one, none. */
+  const mentionsIn = (
+    chat: Chat,
+    text: string,
+    asked: MessageView["mentions"] = [],
+    /** What the message had until this edit. */
+    before?: Pick<Message["sent"], "text" | "mentions">,
+  ) => {
+    if (chat.state.kind === "direct") return [];
+    const had = before?.mentions ?? [];
+    return mentionsKept(text, asked, (id, words) => {
+      const person = personIn(chat, id);
+      return (
+        (person?.inChat === true && person.name === words) ||
+        had.some(
+          (one) => one.memberId === id && wordsOf(before!.text, one) === words,
+        )
+      );
+    });
+  };
+
   function chatView(chat: Chat, person: ChatPerson): ChatView {
     const state = known(chat, person);
     const items = visible(chat, person);
     const messages = items.filter((item) => item.kind === "message");
     const last = messages.at(-1) ?? items.at(-1);
     const unread = unreadOf(chat, person);
+    const mention = unread.find(
+      ({ sent, quiet }) =>
+        !quiet?.has(person.memberId) &&
+        sent.mentions?.some((one) => one.memberId === person.memberId),
+    );
     const arranged = arrangedBy(chat, person.memberId);
     return {
       chatId: chat.id,
@@ -482,10 +544,8 @@ export function createStandIn({
         leftHow: person.leftHow,
         unread: unread.length,
         markedUnread: arranged.marked,
-        mentionedBy:
-          unread.find((m) =>
-            m.sent.mentions?.some((one) => one.memberId === person.memberId),
-          )?.from ?? null,
+        mentionedBy: mention?.from ?? null,
+        mentionedIn: mention?.id ?? null,
         mutedUntil: mutedUntil(chat, person.memberId),
         mentionsThrough: arranged.mentions,
         pinnedAt: arranged.pinnedAt,
@@ -630,10 +690,32 @@ export function createStandIn({
       case "send":
         return send(tab, chat, person, command);
       case "pin": {
-        const why = pin(chat, person, command.messageId, command.undo);
+        const why = pin(chat, person, command);
         return why ? refuse(why) : { type: "done", requestId };
       }
+      case "voters": {
+        const message = items.find((item) => item.id === command.messageId);
+        if (message?.kind !== "message" || isGone(message))
+          return refuse("gone");
+        const { poll } = message.sent;
+        if (!poll) return refuse("bad-request");
+        const why = whyNot(mayPerson(person), mayChat(chat), "react");
+        if (why) return refuse(why);
+        const votes = votesFor(person, message);
+        return {
+          type: "voters",
+          requestId,
+          messageId: message.id,
+          options: poll.options.map((_, i) =>
+            votes.flatMap(([id, { options }]) =>
+              options.includes(i) ? [id] : [],
+            ),
+          ),
+        };
+      }
       case "react":
+      case "vote":
+      case "end-poll":
       case "edit":
       case "remove":
       case "delete": {
@@ -656,15 +738,19 @@ export function createStandIn({
   function pin(
     chat: Chat,
     person: ChatPerson,
-    messageId: string | null,
-    undo = false,
+    {
+      messageId,
+      undo = false,
+      again = false,
+    }: Pick<CommandOf<"pin">, "messageId" | "undo" | "again">,
   ): Refusal | null {
     if (messageId !== null && !undo) {
       const message = visible(chat, person).find((one) => one.id === messageId);
       if (message?.kind !== "message" || isGone(message)) return "gone";
     }
     const why = whyNot(mayPerson(person), mayChat(chat), "pin");
-    if (why || (chat.pinned === messageId) !== undo) return why;
+    if (why || (again && chat.pinned !== null)) return why;
+    if ((chat.pinned === messageId) !== undo) return null;
     if (undo && messageId === null) return null;
     [chat.pinned, chat.replaced] = undo
       ? [chat.replaced, null]
@@ -718,20 +804,66 @@ export function createStandIn({
       tellChanged(chat, message);
       return null;
     }
+    if (command.type === "vote") return vote(chat, person, message, command);
+    if (command.type === "end-poll" && !message.sent.poll) return "bad-request";
     if (message.from !== memberId) return "not-allowed";
     const why = whyNot(mayPerson(person), mayChat(chat), "write");
     if (why) return why;
+    if (command.type === "end-poll") {
+      const { pollEndedAt } = message;
+      if ((pollEndedAt !== null) === command.ended) return null;
+      if (pollEndedAt !== null && now() > pollEndedAt + LIMITS.reopenPollMs)
+        return "poll-ended";
+      message.pollEndedAt = command.ended ? now() : null;
+      tellChanged(chat, message);
+      return null;
+    }
+    if (message.sent.poll) return "not-allowed";
     const { text } = command;
     // Before the time, for an edit sent again because its answer was lost.
     if (text === message.sent.text) return null;
     if (now() > message.at + LIMITS.editMs) return "edit-too-late";
     if (text.trim() === "" && !message.sent.event) return "empty";
-    const mentions = command.mentions?.filter(
-      (one) => personIn(chat, one.memberId)?.inChat,
+    const before = message.sent.mentions ?? [];
+    const had = new Set(before.map((one) => one.memberId));
+    const mentions = mentionsIn(chat, text, command.mentions, message.sent);
+    message.quiet = new Set(
+      mentions
+        .map((one) => one.memberId)
+        .filter((id) => !had.has(id) || message.quiet?.has(id)),
     );
-    message.earlier.push({ text: message.sent.text, until: now() });
+    message.earlier.push({
+      text: message.sent.text,
+      mentions: before,
+      until: now(),
+    });
     message.sent = { ...message.sent, text, mentions };
     message.editedAt = now();
+    tellChanged(chat, message);
+    return null;
+  }
+
+  function vote(
+    chat: Chat,
+    person: ChatPerson,
+    message: Message,
+    { options }: Pick<CommandOf<"vote">, "options">,
+  ): Refusal | null {
+    const { poll } = message.sent;
+    if (!poll) return "bad-request";
+    const why = whyNot(mayPerson(person), mayChat(chat), "react");
+    if (why) return why;
+    if (message.pollEndedAt !== null) return "poll-ended";
+    const chosen = [...new Set(options)].sort((a, b) => a - b);
+    if (
+      chosen.some((one) => one >= poll.options.length) ||
+      (!poll.many && chosen.length > 1)
+    )
+      return "bad-request";
+    const before = message.votes.get(person.memberId)?.options ?? [];
+    if (before.join() === chosen.join()) return null;
+    if (chosen.length === 0) message.votes.delete(person.memberId);
+    else message.votes.set(person.memberId, { options: chosen, at: now() });
     tellChanged(chat, message);
     return null;
   }
@@ -936,7 +1068,7 @@ export function createStandIn({
       messageId,
       n: message.n,
       at: message.at,
-      ...(isChanged(message) &&
+      ...((sent.mentions?.length || isChanged(message)) &&
         canSee(person, message) && {
           message: itemView(chat, person, message) as MessageView,
         }),
@@ -964,9 +1096,7 @@ export function createStandIn({
       return refuse("gone");
     // Files are never here to send: nothing gave them an address.
     if (sent.files?.length) return refuse("bad-request");
-    const mentions = sent.mentions?.filter(
-      (one) => personIn(chat, one.memberId)?.inChat,
-    );
+    const mentions = mentionsIn(chat, sent.text, sent.mentions);
     const message = save(
       chat,
       {
@@ -1145,7 +1275,7 @@ export function createStandIn({
     from,
     at,
     text: sent.text,
-    earlier,
+    earlier: earlier.map(({ text, until }) => ({ text, until })),
     gone: removed ? "removed" : deleted ? "deleted" : null,
     eventId: sent.event ?? null,
     poll: sent.poll ? { options: sent.poll.options } : null,
@@ -1396,7 +1526,7 @@ export function createStandIn({
     pin(memberId, { chatId, messageId }) {
       const chat = chats.get(chatId);
       const person = chat && personIn(chat, memberId);
-      return person ? pin(chat, person, messageId) : "not-found";
+      return person ? pin(chat, person, { messageId }) : "not-found";
     },
     tell(memberId, event) {
       for (const tab of tabsOf(memberId)) tab.tell(event);

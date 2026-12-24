@@ -729,8 +729,8 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
   const name = `Gap ${tag()}`;
   await $client.query("update terms set is_current = false where is_current");
   const added = await $client.query(
-    `insert into terms (name, starts_on, ends_on, is_current)
-       values ($1, '2031-01-10', '2031-05-10', true) returning id`,
+    `insert into terms (name, starts_on, requirements_start_on, ends_on, is_current)
+       values ($1, '2031-01-10', '2031-01-10', '2031-05-10', true) returning id`,
     [name],
   );
   const term = (added.rows as { id: string }[])[0]!.id;

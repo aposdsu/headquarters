@@ -49,6 +49,7 @@ import {
   tick,
 } from "./helpers.ts";
 import { by, done, editTo, reactWith, shownIn } from "./changing.ts";
+import { ask, vote } from "./polling.ts";
 
 beforeEach(begin);
 afterEach(end);
@@ -579,6 +580,16 @@ describe("Every table", () => {
     await done(anas, reactWith(doomed, patsDoomed.id, "😮"));
     await done(pats, reactWith(doomed, anasDoomed.id, "😢"));
 
+    // Votes: theirs in someone else's poll, someone's in theirs, and both of
+    // those in the chat that's deleted.
+    const options = ["Yes", "No"];
+    const patsPoll = await ask(pats, group, "Vanishing words asked?", options);
+    const anasPoll = await ask(anas, group, "Ana asks the group?", options);
+    const doomedPoll = await ask(anas, doomed, "Doomed poll?", options);
+    await done(anas, vote(group, patsPoll.id, [0]));
+    await done(pats, vote(group, anasPoll.id, [1]));
+    await done(pats, vote(doomed, doomedPoll.id, [0]));
+
     // Changed, reacted to and removed for a report, by the one who's erased
     // and in the chat that's deleted.
     const patsOwn = await say(pats, group, "Vanishing words to change");
@@ -707,8 +718,18 @@ describe("Every table", () => {
 
     // Nothing hanging on a message that went is left behind.
     const tables = await everything();
-    const changes = JSON.stringify([tables.earlier_wording, tables.reactions]);
-    for (const message of [patsInGroup, patsDoomed, anasDoomed]) {
+    const changes = JSON.stringify([
+      tables.earlier_wording,
+      tables.reactions,
+      tables.votes,
+    ]);
+    for (const message of [
+      patsInGroup,
+      patsDoomed,
+      anasDoomed,
+      patsPoll,
+      doomedPoll,
+    ]) {
       expect(changes, message.text).not.toContain(message.id);
     }
     // Ana's own earlier wording and reaction stay.

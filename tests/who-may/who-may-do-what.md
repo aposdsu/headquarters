@@ -7,6 +7,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /_shell/sign-out-action.signOutAction | No sign-in |
 | /_shell/try-now-action.tryServiceNow | Manage HQ's Google connection, and the system admin |
 | /announcements/actions.linkPreview | Everyone signed in |
+| /announcements/actions.reachOf | Post announcements; an executive-board one only for its poster, the executive board and admins |
 | /blog/actions.linkPreview | Everyone signed in |
 | /blog/actions.savedImages | The post's author, except while it waits for approval, and Publish blog posts once it's published |
 | /blog/actions.versions | The post's author, except while it waits for approval, and Publish blog posts once it's published |
@@ -48,6 +49,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/notifications | Everyone signed in |
 | GET /api/search | Everyone signed in |
 | GET /api/shared-files/picture | Everyone signed in |
+| GET /api/version | No sign-in |
 | GET /blog-public/feed.xml | No sign-in |
 | GET /blog-public/media/[name] | No sign-in |
 | GET /blog-public/posts.json | No sign-in |

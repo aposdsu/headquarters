@@ -6,7 +6,7 @@ What the app sends to PostHog, and what it answers. The app never reads anything
 - **Last checked:** 2026-12-23, by reading each source below. Nothing was sent.
 - **Compared with:** PostHog's own pages. It doesn't seem to publish a machine-readable description of the address events go to.
 - **How to read it:** a fact ends with its source, such as [T1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
-- **Where HQ does this:** `lib/posthog.ts`, `app/(app)/posthog-loader.tsx` and `server/errors.ts`. The packages `posthog-js` and `posthog-node` make the requests.
+- **Where HQ does this:** `lib/posthog.ts`, `app/(app)/posthog-loader.tsx` and `server/errors.ts`. The packages `posthog-js` and `posthog-node` make the requests. The messages service has no package: `workers/messages/src/measure.ts` sends its errors to `/i/v0/e/` [T1].
 
 ## The short version
 
@@ -22,9 +22,32 @@ What the app sends to PostHog, and what it answers. The app never reads anything
 | The browser, signed-in members only | Page views, clicks without their text, errors | While they use it |
 | The browser, unless they turned it off | A recording with every text and field hidden | The same |
 | The server | An error, and where: the page's pattern (`/members/[id]`), the kind, `GET` or `POST`, and the visit's random number | At once |
+| The browser, from Messages | A message that wasn't sent, or a lost connection, with its reason. Unless they turned visits off, also one summary when a visit to Messages ends | The same |
+| The messages service on Cloudflare | An error: its kind, and where in the service's code | At once, the same one at most once an hour |
 | The build | The files that make error lines readable | Each release |
 
 Events go to `https://us.i.posthog.com`, with the project's public token [T1].
+
+**From Messages, only words on a list** (`lib/messages/measure.ts`) can go: reasons, bands, features and yes or no. Each of those events has a random ID of its own, so no ID joins two of them, or joins one to a member, a page or a recording. Once Messages has been open in a tab, that tab's errors go without their messages, and taps on links people shared aren't sent.
+
+**How much that is on a busy day,** from the estimate in decision record 0001 (100 members, 1,600 messages, 1,500 connections, a tab shown, hidden or opened 7,500 times):
+
+| | At most |
+|---|---|
+| Visits: every time a tab is hidden, as if Messages were open in all of them | 3,750 |
+| Lost connections: every connection, once | 1,500 |
+| Messages not sent: 1 in 20 | 80 |
+| **Total** | **5,330, or 0.53% of the month's 1,000,000 events** |
+
+**Errors have an allowance of their own,** 100,000 a month, so they're counted apart. This is a day when everything in the service breaks all day:
+
+| | At most |
+|---|---|
+| From the chapter's object: 10 different errors, every hour. It keeps when it last told of each, so sleep doesn't start the hour again | 240 |
+| From the Worker in front: 2 different errors, every hour, from 10 copies of it at once. It has no storage, so each copy counts for itself. The 10 is an estimate | 480 |
+| **Total** | **720, or 0.72% of the month's 100,000 errors** |
+
+Errors in members' browsers and on HQ's server come out of the same 100,000. They aren't in this sum.
 
 **Never sent:** what someone typed, cookies, addresses with their questions, database values, or who was signed in.
 

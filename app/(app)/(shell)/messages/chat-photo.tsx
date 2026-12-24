@@ -90,11 +90,7 @@ export function ChatPhoto({ chat, size }: { chat: ChatView; size: PhotoSize }) {
   const { me } = useMessages();
   if (chat.kind === "direct" && chat.first[0])
     return (
-      <PersonPhoto
-        memberId={chat.first[0].memberId}
-        size={size}
-        withDot={size !== "page"}
-      />
+      <PersonPhoto memberId={chat.first[0].memberId} size={size} withDot />
     );
   if (chat.photo) {
     return (

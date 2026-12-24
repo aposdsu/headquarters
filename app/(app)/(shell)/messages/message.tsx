@@ -5,11 +5,12 @@ import { Fragment, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { TYPE } from "@/components/ui/type";
 import { withUndo } from "@/components/ui/undo";
-import type { ChatView } from "@/lib/messages/shapes";
+import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { useHidden } from "./blocking/use-blocked";
 import { PersonPhoto } from "./chat-photo";
 import { useMessages, useParts, useTools } from "./context";
+import { MentionedName } from "./mentioning/name";
 import { useMessageOptions } from "./message-options";
 import { inOrder } from "./part";
 import type { Row, Said } from "./rows";
@@ -331,7 +332,14 @@ function Content({
             {text.trim()}
           </p>
         ) : (
-          <Bubble text={text} mine={mine} first={first} last={last} />
+          <Bubble
+            text={text}
+            mentions={view.mentions}
+            chatId={chat.chatId}
+            mine={mine}
+            first={first}
+            last={last}
+          />
         ))}
       {draw("under")}
     </>
@@ -341,12 +349,16 @@ function Content({
 /** Words in a bubble, for a part that draws a message in its own way too. */
 export function Bubble({
   text,
+  mentions,
+  chatId,
   href,
   mine,
   first,
   last,
 }: {
   text: string;
+  mentions?: MessageView["mentions"];
+  chatId: string;
   /** Where all of it leads, when it's one link. */
   href?: string;
   mine: boolean;
@@ -357,7 +369,18 @@ export function Bubble({
   const start = open ? null : folded(text);
   const shown: Piece[] = href
     ? [{ text, href, newTab: true }]
-    : pieces(start ?? text);
+    : pieces(
+        start ?? text,
+        start === null
+          ? mentions
+          : // Whole, or its start would be marked as a name.
+            mentions?.filter((one) =>
+              start.startsWith(
+                text.slice(one.start, one.start + one.length),
+                one.start,
+              ),
+            ),
+      );
   return (
     <div
       className={cn(
@@ -371,7 +394,16 @@ export function Bubble({
       )}
     >
       {shown.map((piece, i) =>
-        piece.href ? (
+        piece.memberId ? (
+          <MentionedName
+            key={i}
+            chatId={chatId}
+            memberId={piece.memberId}
+            mine={mine}
+          >
+            {piece.text}
+          </MentionedName>
+        ) : piece.href ? (
           <a
             key={i}
             href={piece.href}
@@ -379,7 +411,8 @@ export function Bubble({
               target: "_blank",
               rel: "noopener noreferrer",
             })}
-            className="underline underline-offset-3 focus-visible:outline-current"
+            // PostHog is never told that a shared link was tapped.
+            className="ph-no-capture underline underline-offset-3 focus-visible:outline-current"
           >
             {/* Always left to right, whatever the words around it are. */}
             <bdi dir="ltr">{piece.text}</bdi>

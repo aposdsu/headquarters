@@ -328,7 +328,7 @@ async function addTerm({
   const starts = startsOn ?? addDays(await fallEnds(), 30);
   const name = `Term ${tag()}`;
   const { id } = await one(
-    "insert into terms (name, starts_on, ends_on) values ($1, $2, $3) returning id",
+    "insert into terms (name, starts_on, requirements_start_on, ends_on) values ($1, $2, $2, $3) returning id",
     [name, starts, addDays(starts, 60)],
   );
   made.terms.push(id);

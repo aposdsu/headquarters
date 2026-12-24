@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { askedInChat, part } from "../part.ts";
-import { LIMITS, mentions, messageId } from "../shapes.ts";
+import { askedMentions, LIMITS, messageId } from "../shapes.ts";
 
 /** Changing a message's words, and deleting your own. */
 export default part({
@@ -10,7 +10,7 @@ export default part({
       ...askedInChat,
       messageId,
       text: z.string().max(LIMITS.text),
-      mentions: mentions.optional(),
+      mentions: askedMentions.optional(),
     }),
     z.object({ type: z.literal("delete"), ...askedInChat, messageId }),
   ],

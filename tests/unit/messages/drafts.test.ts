@@ -44,6 +44,12 @@ describe("what was typed", () => {
     expect(drafts.readTyped(store, "alex", 200 * KEPT_FOR_MS)).toEqual(typed);
   });
 
+  it("comes back with whom was picked for a name in a draft", () => {
+    const picked = { "chat-1": { "Alex Kim": "two" } };
+    drafts.keepTyped(store, "alex", { ...typed, picked });
+    expect(drafts.readTyped(store, "alex")).toEqual({ ...typed, picked });
+  });
+
   it("is dropped, not given, when someone else signs in", () => {
     drafts.keepTyped(store, "alex", typed);
     expect(drafts.readTyped(store, "sam")).toEqual(NOTHING);

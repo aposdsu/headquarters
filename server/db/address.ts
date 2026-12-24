@@ -1,3 +1,5 @@
+import { DEV_DATABASE, siteOf } from "../site.ts";
+
 type Env = Record<string, string | undefined>;
 
 /** The name of a preview's own database: its pull request's number. */
@@ -19,12 +21,17 @@ export function previewDatabase(env: Env = process.env): string | null {
   return name;
 }
 
-/** The database to use: `address`, or in a preview the preview's own beside it. */
+/** This deployment's own database beside the shared one: a preview's, or the dev site's. */
+export function ownDatabase(env: Env = process.env): string | null {
+  return previewDatabase(env) ?? (siteOf(env) === "dev" ? DEV_DATABASE : null);
+}
+
+/** The database to use: `address`, or this deployment's own beside it. */
 export function databaseAddress(
   address: string,
   env: Env = process.env,
 ): string {
-  const name = previewDatabase(env);
+  const name = ownDatabase(env);
   if (!name) return address;
   const url = new URL(address);
   url.pathname = `/${name}`;

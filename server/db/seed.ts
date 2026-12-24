@@ -94,6 +94,7 @@ export const seedTerms = {
     name: "Spring 2026",
     startsOn: "2026-01-20",
     endsOn: "2026-05-15",
+    requirementsStartOn: "2026-01-20",
     isCurrent: false,
   },
   fall2026: {
@@ -101,6 +102,7 @@ export const seedTerms = {
     name: "Fall 2026",
     startsOn: "2026-08-24",
     endsOn: "2026-12-18",
+    requirementsStartOn: "2026-08-24",
     isCurrent: true,
   },
   spring2027: {
@@ -108,6 +110,7 @@ export const seedTerms = {
     name: "Spring 2027",
     startsOn: "2027-01-19",
     endsOn: "2027-05-14",
+    requirementsStartOn: "2027-01-19",
     isCurrent: false,
   },
 };
@@ -138,6 +141,7 @@ export function seedTermsOn(today: string): typeof seedTerms {
             ...spring2027,
             startsOn: addDays(endsOn, 32),
             endsOn: addDays(endsOn, 147),
+            requirementsStartOn: addDays(endsOn, 32),
           },
   };
 }

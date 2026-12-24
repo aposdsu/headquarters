@@ -35,7 +35,8 @@ export async function SetupBox() {
     !(
       can(access, "change-permissions") ||
       can(access, "manage-groups-and-positions") ||
-      can(access, "change-chapter-settings")
+      can(access, "change-chapter-settings") ||
+      can(access, "change-term-dates")
     )
   ) {
     return null;
@@ -106,8 +107,9 @@ async function GetTermsReady({ db, access }: { db: Database; access: Access }) {
       can(access, "manage-groups-and-positions") &&
       (await isOn(db, "groups-and-positions", access)),
     settings: can(access, "change-chapter-settings"),
+    dates: can(access, "change-term-dates"),
   };
-  if (!may.roles && !may.positions && !may.settings) return null;
+  if (!Object.values(may).some(Boolean)) return null;
   const { last } = may.settings ? await termsComingUp(db) : { last: null };
   const boxes = (await termsToReady(db)).map((term) => {
     const rows = readyRows(term, may);

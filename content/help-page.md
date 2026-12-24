@@ -39,7 +39,7 @@ The app works in your phone's browser, and you can add it to your home screen so
 
 Your home page starts with **My progress**: one row for each requirement you have this term. Each row shows what you've done, what you need, and a label:
 
-- **On pace:** you're where you'd be if you spread this term's required amount evenly over the term.
+- **On pace:** you're where you'd be if you spread this term's required amount evenly from the day requirements start to the term's last day.
 - **Behind:** you need to catch up. The row says how much.
 - **Met:** you're done for this term.
 

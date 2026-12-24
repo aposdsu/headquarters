@@ -58,9 +58,9 @@ describe("its job in ci.yml", () => {
     expect(job).not.toContain("matrix:");
   });
 
-  it("sets up and builds main before it puts the change's migrations in place", () => {
+  it("sets up and builds the live version before it puts the change's migrations in place", () => {
     const order = [
-      "ref: ${{ needs.changes.outputs.base }}",
+      "ref: ${{ needs.changes.outputs.live }}",
       "uses: ./.github/actions/setup",
       "for key in install build;",
       'git restore --source="$GITHUB_SHA" -- drizzle scripts/live-on-changed.ts',

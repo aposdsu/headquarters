@@ -319,6 +319,7 @@ async function world() {
     const term = await insert(s.terms, {
       name: "Spring 2027",
       startsOn: "2027-01-19",
+      requirementsStartOn: "2027-01-19",
       endsOn: "2027-05-14",
       isCurrent: true,
     });
@@ -410,6 +411,7 @@ describe("what a term's officers lack once setup is finished", () => {
     const summer = await w.insert(w.s.terms, {
       name: "Summer 2027",
       startsOn: "2027-06-01",
+      requirementsStartOn: "2027-06-01",
       endsOn: "2027-07-30",
       isCurrent: false,
     });
@@ -710,6 +712,7 @@ describe("what a term's officers lack once setup is finished", () => {
     const fall = await w.insert(w.s.terms, {
       name: "Fall 2027",
       startsOn: "2027-08-23",
+      requirementsStartOn: "2027-08-23",
       endsOn: "2027-12-17",
       isCurrent: true,
     });
@@ -820,6 +823,7 @@ describe("the steps", () => {
       terms.createTerm(w.db, w.actor, {
         name: "Spring 2027",
         startsOn: "2027-01-19",
+        requirementsStartOn: "2027-01-19",
         endsOn: "2027-05-14",
         isCurrent: true,
       }),
@@ -902,7 +906,13 @@ describe("the steps", () => {
     const w = await world();
     const { eq } = await load("drizzle-orm");
     const add = (name: string, startsOn: string, endsOn: string) =>
-      w.insert(w.s.terms, { name, startsOn, endsOn, isCurrent: false });
+      w.insert(w.s.terms, {
+        name,
+        startsOn,
+        requirementsStartOn: startsOn,
+        endsOn,
+        isCurrent: false,
+      });
     const offered = async (term: { id: string }, name: string) => {
       expect(await w.step("terms")).toMatchObject({
         done: false,
@@ -940,6 +950,7 @@ describe("the steps", () => {
     await w.insert(w.s.terms, {
       name: "Spring 2027",
       startsOn: "2027-01-19",
+      requirementsStartOn: "2027-01-19",
       endsOn: "2027-05-14",
       isCurrent: true,
     });
@@ -963,6 +974,7 @@ describe("the steps", () => {
     const fall = await w.insert(w.s.terms, {
       name: "Fall 2026",
       startsOn: "2026-08-24",
+      requirementsStartOn: "2026-08-24",
       endsOn: "2027-01-10",
       isCurrent: false,
     });
@@ -1297,6 +1309,7 @@ describe("finishing", () => {
     const next = await w.insert(w.s.terms, {
       name: "Fall 2027",
       startsOn: "2027-08-23",
+      requirementsStartOn: "2027-08-23",
       endsOn: "2027-12-17",
       isCurrent: true,
     });
@@ -1320,6 +1333,7 @@ describe("finishing", () => {
     const over = await w.insert(w.s.terms, {
       name: "Fall 2026",
       startsOn: "2026-08-24",
+      requirementsStartOn: "2026-08-24",
       endsOn: "2026-12-18",
       isCurrent: true,
     });
@@ -1359,6 +1373,7 @@ describe("finishing", () => {
     const fall = await w.insert(w.s.terms, {
       name: "Fall 2026",
       startsOn: "2026-08-24",
+      requirementsStartOn: "2026-08-24",
       endsOn: "2026-12-18",
       isCurrent: true,
     });
@@ -1429,6 +1444,7 @@ describe("finishing", () => {
     await w.insert(w.s.terms, {
       name: "Fall 2026",
       startsOn: "2026-08-24",
+      requirementsStartOn: "2026-08-24",
       endsOn: "2026-12-18",
       isCurrent: true,
     });
@@ -1449,6 +1465,7 @@ describe("finishing", () => {
     const sooner = await w.insert(w.s.terms, {
       name: "Winter 2027",
       startsOn: "2027-01-10",
+      requirementsStartOn: "2027-01-10",
       endsOn: "2027-01-17",
       isCurrent: false,
     });

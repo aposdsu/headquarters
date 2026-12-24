@@ -10,7 +10,7 @@ import { saveLine } from "./states.ts";
 function pin(
   chapter: Chapter,
   { memberId, place }: From<"pin">,
-  { chatId, messageId, undo = false }: CommandOf<"pin">,
+  { chatId, messageId, undo = false, again = false }: CommandOf<"pin">,
 ): void {
   const { sql } = chapter;
   if (messageId !== null && !undo && isGone(messageFor(sql, place, messageId)))
@@ -18,7 +18,9 @@ function pin(
   const { person, chat } = asked(sql, place);
   const why = whyNot(person, chat, "pin");
   if (why) throw new Refused(why);
-  const isPinned = lookOf(sql, chatId)!.pinnedId === messageId;
+  const { pinnedId } = lookOf(sql, chatId)!;
+  if (again && pinnedId !== null) return;
+  const isPinned = pinnedId === messageId;
   if (isPinned !== undo || (undo && messageId === null)) return;
 
   if (undo)

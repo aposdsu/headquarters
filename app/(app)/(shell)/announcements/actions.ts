@@ -1,16 +1,24 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { z } from "zod";
 import {
+  audienceChoice,
   deleteAnnouncement,
   postAnnouncement,
   postScheduledAnnouncementNow,
   updateAnnouncement,
 } from "@/server/actions/announcements";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
+import {
+  announcementReach,
+  type AnnouncementReach,
+} from "@/server/announcements";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { previewLink } from "@/server/links/previews";
-import { getRequestActor } from "@/server/request";
+import { can } from "@/server/permissions/check";
+import { getRequestAccess, getRequestActor } from "@/server/request";
 
 /** Posts or schedules an announcement from the form. */
 export async function post(input: unknown) {
@@ -22,7 +30,39 @@ export async function update(input: unknown) {
   return updateAnnouncement(getDb(), await getRequestActor(), input);
 }
 
-/** Posts a scheduled announcement at once. */
+const reachInput = z.object({
+  id: z.uuid().nullable(),
+  written: audienceChoice.nullable(),
+});
+
+/**
+ * Who an announcement goes to and is told of it, before it posts or saves:
+ * for `written`, as the form has it, or, without that, the one with `id` as
+ * it's saved now.
+ */
+export async function reachOf(
+  input: z.input<typeof reachInput>,
+): Promise<
+  | { ok: true; data: AnnouncementReach }
+  | { ok: false; error: "not-signed-in" | "invalid-input" | "not-found" }
+> {
+  const access = await getRequestAccess();
+  if (!access) return { ok: false, error: "not-signed-in" };
+  const parsed = reachInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid-input" };
+  const db = getDb();
+  if (
+    !can(access, "post-announcements") ||
+    !(await isOn(db, "announcements", access))
+  ) {
+    return { ok: false, error: "not-found" };
+  }
+  const { id, written } = parsed.data;
+  const data = await announcementReach(db, access, id, written);
+  return data ? { ok: true, data } : { ok: false, error: "not-found" };
+}
+
+/** Posts a scheduled announcement at once, if it's still as it was shown. */
 export async function postNow(input: unknown) {
   const result = await postScheduledAnnouncementNow(
     getDb(),

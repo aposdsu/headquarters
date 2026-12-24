@@ -80,6 +80,7 @@ async function world(percent = 75) {
   const term = await insert(s.terms, {
     name: "Fall 2027",
     startsOn: "2027-09-01",
+    requirementsStartOn: "2027-09-01",
     endsOn: "2027-12-15",
     isCurrent: true,
   });
@@ -820,6 +821,7 @@ describe("Percentage progress reads the database a fixed number of times", () =>
       const term = await w.insert(w.s.terms, {
         name: `Earlier ${year}`,
         startsOn: `${year}-09-01`,
+        requirementsStartOn: `${year}-09-01`,
         endsOn: `${year}-12-15`,
         isCurrent: false,
       });

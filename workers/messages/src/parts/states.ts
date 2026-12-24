@@ -9,6 +9,7 @@ import type {
 } from "../../../../lib/messages/contract.ts";
 import { outSince } from "../../../../lib/messages/may.ts";
 import { isErased } from "../erased.ts";
+import { measureTo } from "../measure.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
 import { mattersFor, mattersIn, tellDifference } from "../presence.ts";
@@ -348,14 +349,18 @@ function settings(
   if (before && sent.version <= before.version)
     return { version: before.version };
   sql.exec(
-    `INSERT OR REPLACE INTO settings (one, version, app_url, app_name, space_bytes, posthog)
-     VALUES (1, ?, ?, ?, ?, ?)`,
+    `INSERT INTO settings (one, version, app_url, app_name, space_bytes, posthog)
+     VALUES (1, ?, ?, ?, ?, ?)
+     ON CONFLICT DO UPDATE SET version = excluded.version,
+       app_url = excluded.app_url, app_name = excluded.app_name,
+       space_bytes = excluded.space_bytes, posthog = excluded.posthog`,
     sent.version,
     sent.appUrl ?? null,
     sent.appName ?? null,
     sent.spaceBytes ?? null,
     json(sent.posthog),
   );
+  measureTo(sent.posthog ?? null);
   return { version: sent.version };
 }
 

@@ -91,8 +91,18 @@ const outline = (target: Locator) =>
     (el as HTMLElement).style.outline = "3px solid #e5484d";
   });
 
+/**
+ * A raw touch doesn't wait for what's on top, and an Undo toast stays for 8
+ * seconds over the last message on a phone, so the touch would land on it.
+ */
+const toastsGone = (page: Page) =>
+  expect(page.locator("[data-sonner-toast]")).toHaveCount(0, {
+    timeout: 15_000,
+  });
+
 /** A real finger held on a message until its options are there. */
 async function hold(page: Page, target: Locator) {
+  await toastsGone(page);
   await outline(target);
   await target.scrollIntoViewIfNeeded();
   const at = (await target.boundingBox())!;
@@ -112,10 +122,13 @@ async function hold(page: Page, target: Locator) {
 
 /** A real finger drawn to the right across a message. */
 async function swipeRight(page: Page, target: Locator) {
+  await toastsGone(page);
   await outline(target);
   await target.scrollIntoViewIfNeeded();
   const at = (await target.boundingBox())!;
-  const [x, y] = [at.x + 12, at.y + at.height / 2];
+  // From the middle: a swipe that starts near the screen's left edge goes back
+  // to the list instead.
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
   const touches = await page.context().newCDPSession(page);
   await touches.send("Input.dispatchTouchEvent", {
     type: "touchStart",
@@ -371,6 +384,8 @@ test("Confirm a quote of something said while you were out of the group says it'
 test("Confirm pinning puts the message in the bar with who wrote it, replaces the last one and unpins, each with Undo", async ({
   page,
 }, testInfo) => {
+  // A phone waits out an Undo toast before the next press.
+  test.slow(isPhone(page));
   const pinned = "Pinned for everyone in the chat.";
   const replaced = "Pinned for everyone, in place of the last one.";
   const unpinned = "Unpinned for everyone.";
@@ -455,6 +470,8 @@ test("Confirm tapping the pinned message goes to it, however old", async ({
 test("Confirm deleting the pinned message takes it out of the bar", async ({
   page,
 }) => {
+  // A phone waits out an Undo toast before the next press.
+  test.slow(isPhone(page));
   await open(page, { chat: "jl" });
   await send(page, "Jordan Lee", "Meet by the pier");
   await choose(page, "Meet by the pier", "Pin for everyone");
@@ -477,6 +494,8 @@ test("Confirm deleting the pinned message takes it out of the bar", async ({
 test("Confirm a quote, the pinned bar and the reply above the box have no accessibility problems in light and dark", async ({
   page,
 }, testInfo) => {
+  // A phone waits out an Undo toast before the next press.
+  test.slow(isPhone(page));
   await open(page, { chat: "jl" });
   await receive(page, "jl", "jl", "Bring sunscreen");
   await choose(page, "Bring sunscreen", "Reply");

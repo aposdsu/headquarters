@@ -168,6 +168,8 @@ const STATUS_WORDS = {
   "cant-meet": "Can't meet",
   "on-pace": "On pace",
   met: "Met",
+  // Placeholder copy, not yet worded by the designer.
+  "not-started": "Not started",
 };
 
 /**

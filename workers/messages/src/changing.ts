@@ -3,7 +3,7 @@ import type {
   MessagesEvent,
   MessageView,
 } from "../../../lib/messages/contract.ts";
-import { Refused, type Chapter } from "./part.ts";
+import { readOnce, Refused, type Chapter, type Once } from "./part.ts";
 import {
   chatFor,
   goneOf,
@@ -124,10 +124,11 @@ const changedFor = (
   place: Visible,
   row: MessageRow,
   chat: ChatView | null,
+  once?: Once,
 ): MessagesEvent => ({
   type: "changed",
   chatId: place.chatId,
-  messages: itemsFor(chapter, place, [row]) as MessageView[],
+  messages: itemsFor(chapter, place, [row], once) as MessageView[],
   chat,
   people: null,
 });
@@ -141,8 +142,9 @@ export function tellChanged(
   chatId: string,
   row: MessageRow,
 ): void {
+  const once = readOnce();
   chapter.tellChat(chatId, { n: row.n, sentAt: row.sent_at }, (place) =>
-    changedFor(chapter, place, row, null),
+    changedFor(chapter, place, row, null, once),
   );
 }
 

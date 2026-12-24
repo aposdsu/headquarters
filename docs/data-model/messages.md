@@ -89,9 +89,10 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | `ended` | When a member's access last ended, so nothing from before then opens a connection. Its own table, because access can end for someone HQ has said nothing else about. A row goes after 13 hours, when no pass from before it still works | member |
 | `chats` | A chat's state from HQ: version, kind, name, description, photo, whether it's the whole chapter's, its event, until when it can only be read and why, how many people are in it now, the number of its newest message if that one was erased (so it's never used again), who started it, and whether a message there was ever erased; the rows written there today, for its limit; the people in it now, saved as one list the first time it's needed and cleared by any change to one of them; the pinned message; before when it isn't looked at for pushes; whether it's closed for a restore | chat |
 | `seats` | A person's place in a chat, now or in the past: whether they're in it, how they left, group admin, what HQ's permissions let them do, the periods they can read (all from HQ), the message numbers around those, how the chat looked when they went (all they're told of it after that), read up to, marked unread, muted until, mentions through a mute, pinned, archived at, cleared up to, last pushed and how many times since they read it, emailed up to. Also indexed by chat | member and chat |
-| `messages` | A message or a gray line: its id (unique), sender, text, sent, edited, deleted and removed times, the id it replies to, mentions, card, poll, silent | chat and number |
-| `reactions`, `votes` | One reaction; one option chosen | chat, message and member (and option) |
-| `earlier_wording` | An edit's earlier text | chat, message and time |
+| `messages` | A message or a gray line: its id (unique), sender, text, sent, edited, deleted and removed times, the id it replies to, mentions (JSON: member id, start, length, and `quiet` for one an edit added, which tells nobody), card, poll, silent. Those with mentions also have an index by chat and number | chat and number |
+| `reactions` | One reaction. Also indexed by member | chat, message and member |
+| `votes` | All that one person chooses in a poll: the options by position (JSON) and when. One row for each person and not for each option, so a vote that moves is one write and nobody is counted twice after a restore. Also indexed by member | chat, message and member |
+| `earlier_wording` | An edit's earlier text and mentions | chat, message and time |
 | `files` | A photo, file or link, for messages and the Media page | chat, message and position |
 | `due` | Something for the alarm, and how often it was tried | time, kind and what |
 | `erased_members` | An account erased: its id and when, kept 60 days so neither a restore nor a late state from HQ brings anything back. The service keeps no row in `members` or `seats` for a deleted account | member |
@@ -99,7 +100,7 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | `gone_messages` | A message deleted or removed: its id, when and which of the two, kept 60 days so a restore doesn't bring it back even when its own row was lost | chat and message |
 | `restores` | A chat that's closed for a restore: which run, the highest message number in its copy, which state from HQ opens it, and what whoever left since the copy may see of it: how the chat looked then, the ids of its first few people, and whose places came back. The row goes when the chat opens. Its own table, because the chat's own row can be what was lost | chat |
 | `restored_rows` | How many rows restores wrote today, so they stop at half of the plan's day | day |
-| `settings` | What HQ sends for the whole service: its address, the app's name, the space for files, where to send measurements | one row |
+| `settings` | What HQ sends for the whole service: its address, the app's name, the space for files, where to send measurements. Also when each kind of failure was last reported there (JSON), so the hour's wait outlasts the object's sleep | one row |
 | `steps` | A table change that has run, by its part and name | name |
 
 Who's online and who's typing are in no table.

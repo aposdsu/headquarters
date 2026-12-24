@@ -152,6 +152,8 @@
     "messages-changes",
     "messages-live",
     "messages-live-changes",
+    "messages-live-permissions",
+    "messages-measure",
     "messages-page"
   ],
   "app/(app)/(shell)/money": [
@@ -403,6 +405,7 @@
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
+  "app/api/version": [],
   "app/blog-public": ["blog"],
   "app/check-in": ["check-in", "signed-out-forms"],
   "app/confirm-email": ["sign-in-email-change"],
@@ -438,6 +441,7 @@
     "message-event-cards",
     "message-groups",
     "messages-changes",
+    "messages-measure",
     "messages-page"
   ],
   "app/test/components/signed-out": ["signed-out-late-list"],

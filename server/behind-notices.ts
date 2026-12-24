@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { daysBetween } from "../lib/repeat.ts";
+import { requirementsStarted } from "../lib/requirements-start.ts";
 import { addDays, dayDate } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart, chapterToday } from "./chapter-time.ts";
@@ -25,7 +26,7 @@ import { getTerm, termIncludingToday } from "./terms.ts";
 // per member and week (or term) makes a second run of the sweep send nothing.
 
 const SUBJECT_MAX = 200;
-/** No summary until the term is this many days old: nobody is behind yet. */
+/** No summary until requirements started this many days ago. */
 const QUIET_DAYS = 21;
 /**
  * With more of the term left than this and nothing else scheduled, more
@@ -92,7 +93,8 @@ export function createBehindNoticesTask(): DailyTask {
     if (!term) return;
     const { timeZone, behindEmailDays } = await getChapterSettings(db);
     const day = chapterToday(timeZone);
-    const weekly = day >= addDays(term.startsOn, QUIET_DAYS);
+    if (!requirementsStarted(term, day)) return;
+    const weekly = day >= addDays(term.requirementsStartOn, QUIET_DAYS);
     const emailDay = day === addDays(term.endsOn, -behindEmailDays);
     if (!weekly && !emailDay) return;
     const settled = day >= addDays(term.endsOn, -SETTLED_DAYS);

@@ -207,7 +207,7 @@ const messageNow = (sql: SqlStorage, id: string): Message | null =>
     .at(0) ?? null;
 
 /**
- * What belongs to messages: reactions, earlier wording. It comes back only with
+ * What belongs to messages: reactions, votes, earlier wording. It comes back only with
  * a message that's missing. One that's still there keeps what it has, so what
  * someone took back since isn't put back.
  */
@@ -463,6 +463,7 @@ function finder(sql: SqlStorage, table: string): (row: Row) => boolean {
 /**
  * What putting these rows back would do. The rows it would write are about
  * right: each new row of a table is one, and one more for each of its indexes.
+ * An index of only some rows isn't counted: few are in it.
  */
 function compare(
   { sql }: Chapter,
@@ -475,7 +476,7 @@ function compare(
   // Its key is one of the indexes, because the tables have no row id.
   const each = sql
     .exec<{ count: number }>(
-      "SELECT COUNT(*) AS count FROM pragma_index_list(?)",
+      "SELECT COUNT(*) AS count FROM pragma_index_list(?) WHERE partial = 0",
       table,
     )
     .one().count;

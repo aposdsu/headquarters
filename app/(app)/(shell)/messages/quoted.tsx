@@ -8,7 +8,7 @@ import { useBlocked } from "./blocking/use-blocked";
 import { useMessages, useModel } from "./context";
 import { addressOf, useKnown } from "./event-cards/card";
 import type { MessagesModel } from "./model";
-import { BLOCKED, goneSays, oneLine, shortName } from "./words";
+import { BLOCKED, goneSays, oneLine, pollSays, shortName } from "./words";
 
 // Another message, as one that answers it or the bar of the pinned one shows
 // it: who wrote it and how it starts, or why it can't be shown.
@@ -19,7 +19,6 @@ export async function goTo(
   chatId: string,
   messageId: string,
 ) {
-  // Placeholder words, until the design has some for this.
   if (!(await model.goTo(chatId, messageId)))
     toast.error("Couldn't go to that message. Try again.");
 }
@@ -32,6 +31,7 @@ export function useQuoted(
   const { me, nameOf } = useMessages();
   const people = useModel((state) => state.rooms[chatId]?.people);
   const blocked = useBlocked();
+  const isDirect = useModel((state) => state.chats[chatId]?.kind === "direct");
   const known = useKnown(quote.state === "shown" ? quote.holds.eventId : null);
   switch (quote.state) {
     case "deleted":
@@ -43,14 +43,16 @@ export function useQuoted(
       return { why: BLOCKED };
   }
   const { from, text, holds } = quote;
-  // Blocked since the service sent it.
-  if (blocked.includes(from)) return { why: BLOCKED };
+  // Blocked since the service sent it. A one-to-one still shows what was said.
+  if (!isDirect && blocked.includes(from)) return { why: BLOCKED };
   const names = (people ?? []).map((person) => person.name);
   return {
     from: from === me ? "You" : shortName(nameOf(from, chatId), names),
-    words:
-      oneLine(text) ||
-      (known?.event?.title ?? (holds.eventId ? addressOf(holds.eventId) : "")),
+    words: holds.poll
+      ? pollSays(text)
+      : oneLine(text) ||
+        (known?.event?.title ??
+          (holds.eventId ? addressOf(holds.eventId) : "")),
   };
 }
 

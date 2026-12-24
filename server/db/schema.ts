@@ -287,6 +287,9 @@ export const terms = pgTable(
     startsOn: date("starts_on", { mode: "string" }).notNull(),
     // The term's last day, inclusive. Admins can change it.
     endsOn: date("ends_on", { mode: "string" }).notNull(),
+    // The day members start being measured against requirements. Null until
+    // officers choose it, and until then nobody is behind.
+    requirementsStartOn: date("requirements_start_on", { mode: "string" }),
     // The term screens show and edit by default. Permissions don't read
     // it: a term's dates decide whether its positions and grants count today.
     isCurrent: boolean("is_current").notNull().default(false),
@@ -2511,6 +2514,10 @@ export const sharedFiles = pgTable(
       .notNull()
       .defaultNow()
       .$defaultFn(now),
+    // When the adder's group of files that are told of together began, and
+    // when this one was; null for a file added before grouping.
+    noticeGroupAt: timestamp("notice_group_at", { withTimezone: true }),
+    announcedAt: timestamp("announced_at", { withTimezone: true }),
     // HQ's picture of a PDF's first page.
     thumbnailFileId: uuid("thumbnail_file_id").references(() => storedFiles.id),
     // Set while the daily check finds it no longer opens for anyone.
@@ -3299,6 +3306,24 @@ export const announcementDismissals = pgTable(
       .references(() => members.id, { onDelete: "cascade" }),
     bannerClosedAt: timestamp("banner_closed_at", { withTimezone: true }),
     popupSeenAt: timestamp("popup_seen_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.announcementId, t.memberId] })],
+);
+
+/**
+ * Everyone a posted announcement has ever been for, so adding people to it
+ * tells only the ones it hasn't reached. Someone taken off it stays here, and
+ * so does someone whose notification is gone.
+ */
+export const announcementReached = pgTable(
+  "announcement_reached",
+  {
+    announcementId: uuid("announcement_id")
+      .notNull()
+      .references(() => announcements.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.announcementId, t.memberId] })],
 );

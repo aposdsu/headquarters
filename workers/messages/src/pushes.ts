@@ -5,14 +5,16 @@ import type {
 } from "../../../lib/messages/contract.ts";
 import { appOf } from "./hq.ts";
 import { logFailure } from "./log.ts";
+import { toldBy } from "./mentions.ts";
 import type { Chapter } from "./part.ts";
 import { isClosed } from "./restoring.ts";
-import { peopleIn } from "./view.ts";
+import { peopleIn, type MessageRow } from "./view.ts";
 import { FOR_GOOD, visible, type Visible } from "./visible.ts";
 
 // Who's told on their devices that a chat has something new. A chat is looked at
 // 10 seconds after a message, once for everything written meanwhile, and whoever
-// is owed a push then gets one, all of them in one call to HQ.
+// is owed a push then gets one, all of them in one call to HQ. Whoever a message
+// mentions is told of that one by itself, with no waits.
 
 type Device = CallBody<"push">["pushes"][number]["devices"][number];
 
@@ -103,13 +105,19 @@ export function pushLater(
   if (!soon) later(at, PUSH, noted(chatId));
 }
 
-type Loud = { n: number; sender_id: string; sent_at: number };
+type Loud = {
+  n: number;
+  sender_id: string;
+  sent_at: number;
+  /** Whom it mentions, who have a push of their own for it. */
+  told: ReadonlySet<string>;
+};
 
 /** The chat's newest messages that notify people, but for those of anyone who may no longer send. */
 function loudOnes(sql: SqlStorage, chatId: string): Loud[] {
   const newest = sql
-    .exec<Loud>(
-      `SELECT n, sender_id, sent_at FROM (
+    .exec<Omit<Loud, "told"> & { mentions: string | null }>(
+      `SELECT n, sender_id, sent_at, mentions FROM (
          SELECT * FROM messages WHERE chat_id = ? ORDER BY n DESC LIMIT ?)
        WHERE kind = 'message' AND silent = 0
          AND deleted_at IS NULL AND removed_at IS NULL`,
@@ -127,7 +135,9 @@ function loudOnes(sql: SqlStorage, chatId: string): Loud[] {
       .toArray()
       .map(({ id }) => id),
   );
-  return newest.filter((one) => !off.has(one.sender_id));
+  return newest
+    .filter((one) => !off.has(one.sender_id))
+    .map(({ mentions, ...one }) => ({ ...one, told: toldBy(mentions) }));
 }
 
 /** What nobody is pushed about: what they've read or deleted for themselves. */
@@ -141,13 +151,14 @@ type Seat = {
   push_step: number;
 };
 
-/** Who a push is for, with their devices, and who wrote the newest message it's about. */
+/** Who a push is for, with their devices. */
 type Owed = {
   memberId: string;
   doneTo: number;
   devices: Device[];
-  from: string;
 };
+/** The same, with who wrote the newest message it's about. */
+type OwedNews = Owed & { from: string };
 
 /**
  * Who's owed a push for these messages now, and when the first of those who had
@@ -158,7 +169,7 @@ function whoIsOwed(
   chatId: string,
   messages: readonly Loud[],
   now: number,
-): { owed: Owed[]; next: number | null } {
+): { owed: OwedNews[]; next: number | null } {
   const { sql } = chapter;
   const news = new Map<string, { doneTo: number; messages: Loud[] }>();
   let next: number | null = null;
@@ -174,7 +185,10 @@ function whoIsOwed(
     const since = Math.max(seat.pushed_at ?? 0, muted ?? 0);
     const theirs = messages.filter(
       (one) =>
-        one.n > doneTo && one.sent_at > since && one.sender_id !== memberId,
+        one.n > doneTo &&
+        one.sent_at > since &&
+        one.sender_id !== memberId &&
+        !one.told.has(memberId),
     );
     if (theirs.length === 0) continue;
     if (seat.pushed_at !== null && seat.push_step > 0) {
@@ -270,7 +284,7 @@ function forget(
 
 /** Looks at a chat and sends whatever pushes are owed there now. */
 export async function push(chapter: Chapter, what: string): Promise<void> {
-  const { sql, later, askHq } = chapter;
+  const { sql, later } = chapter;
   const [chatId, tried = "1"] = what.split(" ") as [string, string?];
   const app = appOf(sql);
   const [chat] = sql.exec<{ size: number }>(
@@ -297,36 +311,50 @@ export async function push(chapter: Chapter, what: string): Promise<void> {
   if (owed.length === 0) return;
 
   const words = wordsFor(sql, chatId);
+  const untried = await sendAll(
+    chapter,
+    chatId,
+    owed.map((one) => ({ ...one, body: words(one.from) })),
+    now,
+  );
+  if (untried.length === 0) return;
+  const tries = Number(tried);
+  const after = Date.now() + tries * MINUTE;
+  // Messages written until then wait for it too, so HQ being down doesn't
+  // cost a try for each of them.
+  again(after);
+  // Dropped after the last: the message still shows as unread.
+  if (tries < MOST_TRIES) later(after, PUSH, noted(chatId, tries + 1));
+}
+
+/**
+ * Sends these in one call to HQ, and keeps that they were. Answers with those
+ * it couldn't try.
+ */
+async function sendAll(
+  { sql, askHq }: Chapter,
+  chatId: string,
+  owed: readonly (Owed & { body: string })[],
+  now: number,
+): Promise<readonly Owed[]> {
   const byWords = new Map<string, Device[]>();
-  for (const { from, devices } of owed) {
-    const body = words(from);
+  for (const { body, devices } of owed)
     byWords.set(body, [...(byWords.get(body) ?? []), ...devices]);
-  }
   const pushes = [];
   for (const [body, devices] of byWords)
     for (let i = 0; i < devices.length; i += AT_ONCE)
       pushes.push({
         devices: devices.slice(i, i + AT_ONCE),
-        title: app.name,
+        title: appOf(sql)!.name,
         body,
         chatId,
       });
-  const tryAgain = () => {
-    const tries = Number(tried);
-    const after = Date.now() + tries * MINUTE;
-    // Messages written until then wait for it too, so HQ being down doesn't
-    // cost a try for each of them.
-    again(after);
-    // Dropped after the last: the message still shows as unread.
-    if (tries < MOST_TRIES) later(after, PUSH, noted(chatId, tries + 1));
-  };
   let answer: CallAnswer<"push">;
   try {
     answer = await askHq(PUSH, { pushes });
   } catch (error) {
     logFailure("push", error);
-    tryAgain();
-    return;
+    return owed;
   }
   const gone = new Set(answer.gone);
   // HQ ran out of time before these. Someone it reached on one device isn't
@@ -335,7 +363,6 @@ export async function push(chapter: Chapter, what: string): Promise<void> {
   const reached = owed.filter(({ devices }) =>
     devices.some((one) => !untried.has(one.endpoint)),
   );
-  if (reached.length < owed.length) tryAgain();
   for (const { memberId, doneTo } of reached)
     sql.exec(
       // Not for someone who has read it meanwhile, whose waits start over.
@@ -347,4 +374,89 @@ export async function push(chapter: Chapter, what: string): Promise<void> {
       doneTo,
     );
   if (gone.size > 0) forget(sql, owed, gone);
+  return owed.filter((one) => !reached.includes(one));
+}
+
+export const MENTION = "mention";
+
+/**
+ * Notes that a message has someone to tell that it mentions them. Not with the
+ * chat's own look: that one waits longer in a big chat, and reads everyone.
+ */
+export function mentionLater(
+  { sql, later }: Chapter,
+  { id, sender_id, sent_at, mentions }: MessageRow,
+): void {
+  if (appOf(sql) && [...toldBy(mentions)].some((one) => one !== sender_id))
+    later(sent_at + AFTER, MENTION, id);
+}
+
+/**
+ * Tells those a message mentions who haven't seen it, once and past any mute
+ * that lets mentions through. `what` is the message, then for another try which
+ * it is and who is left.
+ */
+export async function tellMentioned(
+  chapter: Chapter,
+  what: string,
+): Promise<void> {
+  const { sql, later } = chapter;
+  const [messageId, tried = "1", left] = what.split(" ") as [
+    string,
+    string?,
+    string?,
+  ];
+  // As it is now: it may have been edited or deleted since.
+  const [row] = sql.exec<{
+    chat_id: string;
+    n: number;
+    sender_id: string;
+    sent_at: number;
+    mentions: string | null;
+    from_name: string;
+    chat_name: string | null;
+  }>(
+    `SELECT chat_id, n, sender_id, sent_at, mentions,
+       members.name AS from_name, chats.name AS chat_name
+     FROM messages JOIN members ON members.id = sender_id
+       JOIN chats ON chats.id = chat_id
+     WHERE messages.id = ? AND silent = 0 AND may_send = 1
+       AND deleted_at IS NULL AND removed_at IS NULL`,
+    messageId,
+  );
+  if (!row || !appOf(sql) || isClosed(sql, row.chat_id)) return;
+  const { chat_id: chatId, n, sender_id: from, sent_at: sentAt } = row;
+  const body = `${row.from_name} mentioned you in ${row.chat_name ?? "a group chat"}.`;
+  const owed = [...toldBy(row.mentions)].flatMap((memberId) => {
+    if (memberId === from || (left && !left.split(",").includes(memberId)))
+      return [];
+    const place = visible(sql, memberId, chatId);
+    if (!place?.seat.inChat || place.readTo >= n) return [];
+    const { mutedUntil, mentionsThrough } = place.arranged;
+    if (
+      place.blocked.has(from) ||
+      !place.mayRead(n, sentAt) ||
+      (!mentionsThrough && (mutedUntil ?? 0) >= sentAt) ||
+      isLooking(chapter, memberId)
+    )
+      return [];
+    const [member] = sql.exec<{ devices: string }>(
+      `SELECT devices FROM members
+       WHERE id = ? AND push = 1 AND may_use = 1 AND devices <> '[]'`,
+      memberId,
+    );
+    if (!member) return [];
+    const devices = JSON.parse(member.devices) as Device[];
+    const doneTo = Math.max(place.readTo, place.arranged.clearedN ?? 0);
+    return [{ memberId, doneTo, devices, body }];
+  });
+  if (owed.length === 0) return;
+  const untried = await sendAll(chapter, chatId, owed, Date.now());
+  const tries = Number(tried);
+  if (untried.length > 0 && tries < MOST_TRIES)
+    later(
+      Date.now() + tries * MINUTE,
+      MENTION,
+      `${messageId} ${tries + 1} ${untried.map((one) => one.memberId).join()}`,
+    );
 }

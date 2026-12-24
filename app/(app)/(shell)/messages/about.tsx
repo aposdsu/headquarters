@@ -9,6 +9,7 @@ import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
+import { SaysOnline } from "./presence/online";
 import { ViewEvent } from "./event-cards/settings";
 import { inOrder, type ScreenPart, type Tools } from "./part";
 import { chatName, people, untilTime } from "./words";
@@ -68,6 +69,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
           <h2 className="mt-2.5 text-2xl leading-8 font-semibold wrap-anywhere">
             {chatName(chat)}
           </h2>
+          <SaysOnline memberId={other?.memberId} />
           <p className="text-fg-muted">
             {other ? everyone?.get(other.memberId)?.detail : people(chat.size)}
           </p>

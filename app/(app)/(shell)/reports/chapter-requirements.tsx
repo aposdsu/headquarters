@@ -129,7 +129,7 @@ function Row({ r }: { r: ChapterRequirement }) {
       </span>
       <span
         role="img"
-        aria-label={`${r.name}: of ${r.owing} ${r.owing === 1 ? "member" : "members"}, ${r.met} met, ${r.onPace} on pace, ${r.behind} behind${cant}`}
+        aria-label={`${r.name}: of ${r.owing} ${r.owing === 1 ? "member" : "members"}, ${r.met} met, ${r.onPace} on pace, ${r.behind} behind${cant}${r.notStarted > 0 ? `, ${r.notStarted} not started` : ""}`}
         className="mt-2.5 mb-2 flex h-2 gap-0.5 overflow-hidden rounded-full"
       >
         {fine > 0 && (
@@ -140,6 +140,9 @@ function Row({ r }: { r: ChapterRequirement }) {
             className="bg-progress-fill-danger"
             style={{ flex: r.behind }}
           />
+        )}
+        {r.notStarted > 0 && (
+          <span className="bg-progress-track" style={{ flex: r.notStarted }} />
         )}
       </span>
       <span
@@ -157,7 +160,13 @@ function Row({ r }: { r: ChapterRequirement }) {
             r.behind > 0 ? "font-semibold text-danger-fg" : "text-fg-muted",
           )}
         >
-          {r.behind > 0 ? `${r.behind} behind${cant}` : "No one behind"}
+          {/* "Not started" is placeholder copy, not yet worded by the
+              designer. */}
+          {r.behind > 0
+            ? `${r.behind} behind${cant}`
+            : r.notStarted > 0
+              ? `${r.notStarted} not started`
+              : "No one behind"}
         </span>
       </span>
     </span>

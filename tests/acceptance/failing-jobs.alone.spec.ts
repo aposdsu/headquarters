@@ -57,7 +57,7 @@ test("Confirm the system admin sees each job that keeps failing with its kind, w
   // Other specs' failed jobs are set aside, and put back afterwards.
   const { rows: others } = await query(
     `update outbox set done_at = now()
-     where done_at is null and attempts >= 5 returning id`,
+     where done_at is null and (attempts >= 5 or failures >= 5) returning id`,
   );
   try {
     await addFailedJob("pledge-packet");

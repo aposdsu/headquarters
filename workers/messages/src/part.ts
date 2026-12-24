@@ -12,6 +12,18 @@ import type { Attached, Connections } from "./connections.ts";
 import type { StepsOf } from "./steps.ts";
 import type { Visible } from "./visible.ts";
 
+/** Reads something the first time it's asked for by this name, and gives it again after. */
+export type Once = <T>(name: string, read: () => T) => T;
+
+/** One for each change, and never kept longer: what it read would be old. */
+export function readOnce(): Once {
+  const known = new Map<string, unknown>();
+  return <T>(name: string, read: () => T) => {
+    if (!known.has(name)) known.set(name, read());
+    return known.get(name) as T;
+  };
+}
+
 /** What a part has to work with. */
 export interface Chapter {
   readonly sql: SqlStorage;
@@ -56,8 +68,11 @@ export interface Chapter {
     eventFor: (place: Visible) => MessagesEvent,
     besides?: WebSocket,
   ): void;
-  /** Lets every part add what it holds of these messages, for one person. */
-  fill(place: Visible, messages: MessageView[]): void;
+  /**
+   * Lets every part add what it holds of these messages, for one person.
+   * `once` is the same for all who are told of one change.
+   */
+  fill(place: Visible, messages: MessageView[], once?: Once): void;
   /** Has every part erase what it keeps of a message, by its `erased.message`. */
   eraseKept(chatId: string, messageId: string): void;
   /** The same for a member, by `erased.member`. */
@@ -115,9 +130,15 @@ export interface Part extends StepsOf {
   >;
   /**
    * Adds what this part holds to messages about to be shown to one person: its
-   * reactions, its files. They're all of one chat.
+   * reactions, its files. They're all of one chat. What's the same for everyone
+   * is read with `once`, so a change isn't read again for each person told.
    */
-  fill?: (chapter: Chapter, place: Visible, messages: MessageView[]) => void;
+  fill?: (
+    chapter: Chapter,
+    place: Visible,
+    messages: MessageView[],
+    once: Once,
+  ) => void;
   /**
    * Erases what this part keeps when a message, a member or a chat is erased.
    * Whatever erases one runs every part's.

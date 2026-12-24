@@ -1,3 +1,4 @@
+import { startDayHref } from "@/lib/requirements-start";
 import { monthDay } from "@/lib/term-changes";
 import type {
   SetupProgress,
@@ -166,9 +167,15 @@ export function readyRows(
     empty,
     started,
     unreviewed,
+    noStartDay,
     nothingToCopy,
   }: Omit<TermToReady, "name" | "startsOn">,
-  can: { roles: boolean; positions: boolean; settings: boolean },
+  can: {
+    roles: boolean;
+    positions: boolean;
+    settings: boolean;
+    dates: boolean;
+  },
 ): ReadyRow[] {
   const assign = `/groups/assign?term=${id}`;
   const rows: ReadyRow[] = [];
@@ -219,6 +226,14 @@ export function readyRows(
       href: review,
       title: "Nobody has reviewed what carries over",
       detail: "It starts by itself, with last term's officers",
+    });
+  }
+  if (can.dates && noStartDay) {
+    // Placeholder copy, not yet worded by the designer.
+    rows.push({
+      href: startDayHref(id),
+      title: "Nobody has chosen when requirements start",
+      detail: "Until someone does, nobody is behind or reminded",
     });
   }
   return rows;

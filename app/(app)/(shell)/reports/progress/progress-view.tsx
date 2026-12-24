@@ -79,6 +79,7 @@ export function ProgressView({
   copyable,
   canDownload,
   tabs,
+  note,
   onBehind,
   sortBy,
 }: {
@@ -88,6 +89,8 @@ export function ProgressView({
   onBehind: boolean;
   /** Reports' tabs, under the header. */
   tabs: ReactNode;
+  /** Why nobody is behind yet, until the term's requirements start. */
+  note: ReactNode;
   report: ProgressReport;
   terms: MoneyTerm[];
   term: MoneyTerm;
@@ -241,7 +244,8 @@ export function ProgressView({
                 TYPE.small,
                 (s.status === "behind" || s.status === "cant-meet") &&
                   "font-semibold text-danger-fg",
-                s.status === "on-pace" && "text-fg-muted",
+                (s.status === "on-pace" || s.status === "not-started") &&
+                  "text-fg-muted",
                 s.status === "met" && "text-done-fg",
               )}
             >
@@ -252,7 +256,9 @@ export function ProgressView({
                   ? "Can't meet"
                   : s.status === "on-pace"
                     ? "On pace"
-                    : "Met"}
+                    : s.status === "not-started"
+                      ? "Not started"
+                      : "Met"}
             </span>
           </>
         )}
@@ -290,6 +296,7 @@ export function ProgressView({
       }
     >
       {tabs}
+      {note}
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
           label="Search members"

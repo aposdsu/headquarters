@@ -7,6 +7,7 @@ import {
   googleConnections,
   pushSubscriptions,
 } from "../../server/db/schema.ts";
+import { isUsable } from "../../server/notifications/push-refusals.ts";
 import { checkAccessibility, expect } from "../support/test";
 import {
   BROKEN_TEXT,
@@ -197,20 +198,36 @@ test("Confirm a device that turned push on with another key is counted in what n
   const publicKey = Buffer.concat([Buffer.from([4]), randomBytes(64)]).toString(
     "base64url",
   );
+  await signInMember(context, { admin: true, grant: true });
+  // Other tests may have left devices with another key, which the page counts
+  // too, so count those first. The app's key is read from what Notification
+  // settings hands the browser.
+  const settings = await page.request.get("/settings/notifications", {
+    headers: { RSC: "1" },
+  });
+  const appKey = /"publicKey":"([\w-]+)"/.exec(await settings.text())?.[1];
+  expect(appKey).toBeTruthy();
+  // A device not reached for 90 days isn't counted.
+  const counted = Date.now() - 90 * 24 * 60 * 60 * 1000;
+  const already = (await getDb().select().from(pushSubscriptions)).filter(
+    (d) =>
+      !isUsable(d, appKey!) &&
+      (d.lastUsedAt ?? d.createdAt).getTime() > counted,
+  ).length;
+  const devices = `${(already + 1).toLocaleString("en-US")} ${already ? "devices" : "device"}`;
   await getDb()
     .insert(pushSubscriptions)
     .values({ memberId: owner.id, ...device, publicKey });
   try {
-    await signInMember(context, { admin: true, grant: true });
     await page.goto("/system");
 
     await expect(
       page.getByRole("link", {
-        name: /Push is off on 1 device since its key changed/,
+        name: new RegExp(`Push is off on ${devices} since its key changed`),
       }),
     ).toBeVisible();
     const push = box(page, "Push notifications");
-    await expect(push.getByText("1 device", { exact: true })).toBeVisible();
+    await expect(push.getByText(devices, { exact: true })).toBeVisible();
     await expect(
       push.getByText(
         "They turned push on with another key, so push is off there.",

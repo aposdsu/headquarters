@@ -198,6 +198,24 @@ export const priority = (page: Page) =>
 export const postButton = (page: Page) =>
   page.getByRole("button", { name: /^Post( announcement)?$/ });
 
+/**
+ * The dialog that shows an announcement before it posts, is scheduled, or
+ * tells the people an edit added.
+ */
+export const confirmDialog = (page: Page) =>
+  page.getByRole("dialog", {
+    name: /^(Post this to|Schedule this for|Save and notify) .+\?$/,
+  });
+
+/** Presses that dialog's green button. */
+export async function confirmPost(page: Page) {
+  await click(
+    confirmDialog(page).getByRole("button", {
+      name: /^(Post|Schedule|Save and notify)$/,
+    }),
+  );
+}
+
 /** The toast or flash with this text. */
 export const said = (page: Page, text: string | RegExp) =>
   page.getByText(text).filter({ visible: true }).first();
@@ -219,6 +237,7 @@ export async function pickAudience(page: Page, name: string | RegExp) {
 export async function fillAndPost(page: Page, text: string) {
   await textBox(page).fill(text);
   await click(postButton(page));
+  await confirmPost(page);
   await expect(said(page, "Posted.")).toBeVisible();
 }
 

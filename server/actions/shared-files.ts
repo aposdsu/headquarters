@@ -3,19 +3,17 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
-  members,
   sharedFileFolders,
   sharedFiles,
   sharedFileStars,
   storedFiles,
 } from "../db/schema.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
-import { loadMemberNames } from "../members/name.ts";
-import { sendNotificationToMembers } from "../notifications/send.ts";
 import { checkLink, type LinkCheck } from "../shared-files/check.ts";
 import { shareWithAnyone } from "../shared-files/drive.ts";
 import { loadFolderTree, withFoldersInside } from "../shared-files/folders.ts";
 import { kindOfMimeType } from "../shared-files/kinds.ts";
+import { noticeGroup, scheduleFileNotice } from "../shared-files/notices.ts";
 import { freeSlug, SLUG_LOCK } from "../shared-files/slug.ts";
 import { FILE_THUMBNAIL_KIND } from "../shared-files/thumbnail.ts";
 import {
@@ -131,52 +129,31 @@ const REFUSALS: Record<Exclude<LinkCheck["status"], "passed">, string> = {
   "wrong-account": "Choose the file with a position account you hold.",
 };
 
-/** Puts a file in the list and tells every member, or answers null when it's there already. */
+/** Puts a file in the list and books telling members, or answers null when it's there already. */
 async function putInList(
   tx: Database,
   file: Omit<typeof sharedFiles.$inferInsert, "slug">,
 ): Promise<{ id: string; name: string } | null> {
   // One adder at a time picks a slug, so two files added together can't
-  // choose the same one.
+  // choose the same one, nor start two groups for one person.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SLUG_LOCK}))`);
   const slug = await freeSlug(tx, file.name);
+  const addedAt = now();
+  const adderId = file.addedByMemberId;
+  const groupAt = await noticeGroup(tx, adderId, addedAt);
   const [added] = await tx
     .insert(sharedFiles)
-    .values({ ...file, slug })
+    .values({ ...file, slug, addedAt, noticeGroupAt: groupAt })
     .onConflictDoNothing()
     .returning({ id: sharedFiles.id, name: sharedFiles.name });
   if (!added) return null;
-  const adder = (await loadMemberNames(tx, [file.addedByMemberId])).get(
-    file.addedByMemberId,
-  );
-  const everyone = await tx
-    .select({ id: members.id })
-    .from(members)
-    .where(isNull(members.removedAt));
-  await sendNotificationToMembers(
-    tx,
-    everyone.map((m) => m.id),
-    {
-      key: `file-added:${added.id}`,
-      category: "announcements",
-      kind: "file-added",
-      icon: "folder",
-      text: [
-        { text: adder?.name ?? "Someone", bold: true },
-        { text: " added " },
-        { text: added.name, bold: true },
-        { text: " to shared files" },
-      ],
-      href: `/files?file=${slug}`,
-      email: { subject: `${added.name} was added to shared files` },
-    },
-  );
+  await scheduleFileNotice(tx, { adderId, groupAt, addedAt });
   return added;
 }
 
 /**
- * Adds the file at a link that anyone can open, checking it again first and
- * telling every member. `id` makes a double-submitted form one file.
+ * Adds the file at a link that anyone can open, checking it again first;
+ * members are told soon after. `id` makes a double-submitted form one file.
  */
 export const addSharedFile = defineAction({
   name: "shared-files.add",
@@ -302,7 +279,7 @@ export const startSharedFileUpload = defineRead({
 
 /**
  * Adds an uploaded file: lets anyone with the link view it, puts it in the
- * list and tells every member. The id comes from the browser, so only a file
+ * list, and members are told soon after. The id comes from the browser, so only a file
  * HQ's files account put in the upload folder is taken.
  */
 export const finishSharedFileUpload = defineAction({

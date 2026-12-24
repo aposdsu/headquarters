@@ -309,7 +309,7 @@ function More({ onSeen }: { onSeen: () => void }) {
 
 /** What a row says besides its last message: an unsent one, or what's typed. */
 function useOwnWords(chat: ChatView): RowSays | null {
-  const { nav, me, says } = useMessages();
+  const { nav, me, says, nameOf } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const draft = useModel((state) => state.drafts[chat.chatId]);
@@ -345,7 +345,7 @@ function useOwnWords(chat: ChatView): RowSays | null {
     (a, b) => a.order - b.order,
   );
   for (const one of all) {
-    const words = one.says({ chat, ...tools });
+    const words = one.says({ chat, nameOf, ...tools });
     if (words) return words;
   }
   return null;

@@ -8,7 +8,8 @@ import type {
   Quote,
 } from "../../../lib/messages/contract.ts";
 import { quoteOf } from "../../../lib/messages/quote.ts";
-import type { Chapter } from "./part.ts";
+import { mentionedIn, mentionsOf } from "./mentions.ts";
+import type { Chapter, Once } from "./part.ts";
 import { isClosed } from "./restoring.ts";
 import {
   FOR_GOOD,
@@ -31,11 +32,13 @@ export type MessageRow = {
   removed_at: number | null;
   line: string | null;
   reply_to: string | null;
+  mentions: string | null;
   card: string | null;
+  poll: string | null;
   silent: number;
 };
 export const MESSAGE_COLUMNS =
-  "id, n, kind, sender_id, text, sent_at, edited_at, deleted_at, removed_at, line, reply_to, card, silent";
+  "id, n, kind, sender_id, text, sent_at, edited_at, deleted_at, removed_at, line, reply_to, mentions, card, poll, silent";
 
 const parsed = <T>(value: string | null): T | null =>
   value === null ? null : (JSON.parse(value) as T);
@@ -51,6 +54,31 @@ export const goneOf = (
 
 export const cardOf = (row: MessageRow) =>
   parsed<NonNullable<MessageView["card"]>>(row.card);
+
+/** A poll as it's kept with its message. */
+export type KeptPoll = {
+  options: string[];
+  many: boolean;
+  endedAt: number | null;
+};
+export const pollOf = (row: Pick<MessageRow, "poll">) =>
+  parsed<KeptPoll>(row.poll);
+
+/** The same as this person sees it, before anyone's votes are counted. */
+function pollView(row: MessageRow, { outSince }: Visible): MessageView["poll"] {
+  const poll = pollOf(row);
+  if (!poll) return null;
+  const { options, many, endedAt } = poll;
+  return {
+    options: options.map((text) => ({ text, votes: 0 })),
+    many,
+    voters: 0,
+    yours: [],
+    // Someone who went before it ended isn't told that it did.
+    endedAt:
+      endedAt !== null && endedAt < (outSince ?? Infinity) ? endedAt : null,
+  };
+}
 
 /**
  * These messages with the words this person may read: for someone who's out of
@@ -68,8 +96,13 @@ export function asWordedFor(
   // Each row is what a message said until then, so the first one to end after
   // they went is what they last saw.
   const wordings = sql
-    .exec<{ message_id: string; at: number; text: string | null }>(
-      `SELECT message_id, at, text FROM earlier_wording
+    .exec<{
+      message_id: string;
+      at: number;
+      text: string | null;
+      mentions: string | null;
+    }>(
+      `SELECT message_id, at, text, mentions FROM earlier_wording
        WHERE chat_id = ? AND message_id IN (SELECT value FROM json_each(?))
        ORDER BY at`,
       chatId,
@@ -84,6 +117,7 @@ export function asWordedFor(
       ...row,
       // Without its old words, none are better than ones they may not read.
       text: theirs[seen.length]?.text ?? null,
+      mentions: theirs[seen.length]?.mentions ?? null,
       edited_at: seen.at(-1)?.at ?? null,
     };
   });
@@ -94,12 +128,13 @@ export function itemsFor(
   { sql, fill }: Chapter,
   place: Visible,
   rows: readonly MessageRow[],
+  once?: Once,
 ): ChatItem[] {
   const items = unfilled(sql, place, rows);
   const messages = items.filter(
     (item): item is MessageView => item.kind === "message",
   );
-  if (messages.length > 0) fill(place, messages);
+  if (messages.length > 0) fill(place, messages, once);
   return items;
 }
 
@@ -133,10 +168,10 @@ function unfilled(
         gone || row.reply_to === null
           ? null
           : { state: "earlier", messageId: row.reply_to },
-      mentions: [],
+      mentions: gone ? [] : mentionsOf(row.mentions),
       files: [],
       card: gone ? null : cardOf(row),
-      poll: null,
+      poll: gone ? null : pollView(row, place),
       reactions: [],
     };
   });
@@ -164,9 +199,18 @@ export function quotesFor(
       ...place.values(),
     )
     .toArray();
+  // A one-to-one shows what was said before a block, so its quotes do too.
+  const direct =
+    sql
+      .exec(
+        "SELECT 1 FROM chats WHERE id = ? AND kind = 'direct'",
+        place.chatId,
+      )
+      .toArray().length > 0;
   // A quote shows nothing that a part adds: no reactions, no quote of its own.
   for (const item of unfilled(sql, place, rows))
-    if (item.kind === "message") quotes.set(item.id, quoteOf(item));
+    if (item.kind === "message")
+      quotes.set(item.id, quoteOf(direct ? { ...item, hidden: false } : item));
   if (quotes.size === ids.length) return quotes;
   const there = new Set(
     sql
@@ -424,6 +468,8 @@ export function chatFor(
     const message = newest("AND kind = 'message'");
     if (message.length > 0) last = message;
   }
+  // Only a chat with something unread can have a mention that is.
+  const mention = closed || unread.count === 0 ? null : mentionedIn(sql, place);
   const shown = seat.inChat
     ? { ...look, first: firstPeople(sql, place, kind) }
     : (place.kept ?? UNKNOWN);
@@ -439,7 +485,8 @@ export function chatFor(
       maySend: may_send === 1,
       unread: closed ? 0 : unread.count,
       markedUnread: arranged.markedUnread,
-      mentionedBy: null,
+      mentionedBy: mention?.by ?? null,
+      mentionedIn: mention?.messageId ?? null,
       mutedUntil: !isMuted(arranged)
         ? null
         : arranged.mutedUntil === FOR_GOOD

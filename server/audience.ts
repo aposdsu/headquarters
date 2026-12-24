@@ -254,12 +254,16 @@ export async function loadReach(
   return reach;
 }
 
-/** Who audiences reach in a term, read once for any number of them. */
+/**
+ * Who audiences reach in a term, read once for any number of them. With `day`,
+ * a position handed over early reaches its next holders, as in `loadReach`.
+ */
 export async function audienceReader(
   db: Database,
   termId: string | null,
+  on: { day?: string } = {},
 ): Promise<(audience: Audience) => string[]> {
-  const reach = await loadReach(db, termId);
+  const reach = await loadReach(db, termId, on);
   const live = await db
     .select({ id: members.id })
     .from(members)
@@ -293,8 +297,9 @@ export async function reachedMembers(
   db: Database,
   audience: Audience,
   termId: string | null,
+  on: { day?: string } = {},
 ): Promise<string[]> {
-  return (await audienceReader(db, termId))(audience);
+  return (await audienceReader(db, termId, on))(audience);
 }
 
 /**
