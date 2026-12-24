@@ -253,8 +253,7 @@ export function MembersDirectory({
               action="/members"
               role="search"
               onSubmit={(e) => e.preventDefault()}
-              // Wide enough for its whole hint, or it takes a line of its own.
-              className="min-w-44 flex-1"
+              className="min-w-32 flex-1"
             >
               {tab !== tabs[0].value && (
                 <input type="hidden" name="tab" value={tab} />
