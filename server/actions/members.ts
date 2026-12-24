@@ -619,6 +619,10 @@ export const forcePasswordReset = defineAction({
       .from(members)
       .where(eq(members.id, input.memberId));
     if (!member?.accountId) throw new NotFound("That member");
+    if ((await resetOffer(tx, member.id)).blocked) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("memberId", "They haven't set a password yet.");
+    }
     await countOfficerWork(tx, "password-resets", actor.memberId);
     // The account before its sessions, as every other change locks them. The
     // email can have changed while this waited for the account.
@@ -628,10 +632,6 @@ export const forcePasswordReset = defineAction({
       .where(eq(accounts.id, member.accountId))
       .returning({ email: accounts.email });
     if (!account) throw new NotFound("That member");
-    if ((await resetOffer(tx, member.id)).blocked) {
-      // Placeholder copy, not yet worded by the designer.
-      throw new InvalidInput("memberId", "They haven't set a password yet.");
-    }
     const googleEnded = await endGoogleSignIn(tx, member.accountId);
     await endSessions(tx, member.accountId);
     await forgetWrongPasswords(tx, account.email);

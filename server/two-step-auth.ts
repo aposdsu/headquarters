@@ -66,7 +66,7 @@ export const backFromGoogle = (ctx: {
   (ctx.path === "/callback/:id" && ctx.params?.id === SIGN_IN_PROVIDER);
 
 /** Whoever is asking: the signed-in account, or one signing in. */
-async function askingAccount(ctx: HookContext): Promise<string | null> {
+export async function askingAccount(ctx: HookContext): Promise<string | null> {
   const session = await getSessionFromCtx(ctx);
   return session?.user.id ?? (await waitingAccount(ctx));
 }

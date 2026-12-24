@@ -8,7 +8,11 @@ import { accounts, members, sessions, signInMethods } from "./db/schema.ts";
 import { hasGoogleSignIn } from "./email-change.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
 import { checksCode } from "./sign-in-limits.ts";
-import { backFromGoogle, waitingAccount } from "./two-step-auth.ts";
+import {
+  askingAccount,
+  backFromGoogle,
+  waitingAccount,
+} from "./two-step-auth.ts";
 
 /** Why there's nothing an officer could reset. */
 export type ResetBlock = "never-signed-in" | "nothing-set";
@@ -16,7 +20,10 @@ export type ResetBlock = "never-signed-in" | "nothing-set";
 export type ResetOffer = {
   /** Null when there is something to reset. */
   blocked: ResetBlock | null;
-  /** Whether the member signs in with Google: as well as a password, or only. */
+  /**
+   * Whether the member signs in with Google: as well as a password, or only.
+   * Only, too, once a reset disconnected it, until they set a password.
+   */
   google: "too" | "only" | null;
 };
 
@@ -33,8 +40,10 @@ export async function resetOffer(
     .select({
       accountId: members.accountId,
       provider: signInMethods.providerId,
+      resetAt: accounts.passwordResetForcedAt,
     })
     .from(members)
+    .leftJoin(accounts, eq(accounts.id, members.accountId))
     .leftJoin(signInMethods, eq(signInMethods.userId, members.accountId))
     .where(eq(members.id, memberId));
   if (!rows[0]?.accountId) return { blocked: "never-signed-in", google: null };
@@ -43,7 +52,11 @@ export async function resetOffer(
   if (has(SIGN_IN_PROVIDER)) {
     return { blocked: null, google: password ? "too" : "only" };
   }
-  return { blocked: password ? null : "nothing-set", google: null };
+  if (password) return { blocked: null, google: null };
+  // Reset before they set a password: another reset sends another link.
+  return rows[0].resetAt
+    ? { blocked: null, google: "only" }
+    : { blocked: "nothing-set", google: null };
 }
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
@@ -53,7 +66,7 @@ type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
  * kept only here, until the request ends, and never written anywhere. Null for
  * an account with none.
  */
-const began = new WeakMap<Request, string | null>();
+const began = new WeakMap<Request, Map<string, string | null>>();
 
 async function storedPassword(db: Database, accountId: string) {
   const [method] = await db
@@ -69,13 +82,18 @@ async function storedPassword(db: Database, accountId: string) {
 }
 
 /**
- * Better Auth's before hook for the code that finishes a sign-in: remembers the
- * account's password, as `refuseForcedReset` does for the password itself.
+ * Better Auth's before hook for a code that finishes a sign-in, or setting up
+ * two-step sign-in: remembers the account's password, as `refuseForcedReset`
+ * does for the password itself. A browser can be signed in and still hold a
+ * code step someone else left open, so each account's is kept under its id.
  */
 export async function rememberPassword(db: Database, ctx: HookContext) {
   if (!ctx.request || !checksCode(ctx.path)) return;
-  const accountId = await waitingAccount(ctx);
-  if (accountId) began.set(ctx.request, await storedPassword(db, accountId));
+  const hashes = new Map<string, string | null>();
+  for (const id of [await askingAccount(ctx), await waitingAccount(ctx)]) {
+    if (id) hashes.set(id, await storedPassword(db, id));
+  }
+  began.set(ctx.request, hashes);
 }
 
 /**
@@ -90,6 +108,7 @@ export async function refuseForcedReset(db: Database, ctx: HookContext) {
   if (typeof email !== "string" || typeof password !== "string") return;
   const [account] = await db
     .select({
+      accountId: accounts.id,
       hash: signInMethods.password,
       forcedAt: accounts.passwordResetForcedAt,
     })
@@ -103,7 +122,9 @@ export async function refuseForcedReset(db: Database, ctx: HookContext) {
     )
     .where(sql`lower(${accounts.email}) = ${email.trim().toLowerCase()}`);
   if (!account?.hash) return;
-  if (ctx.request) began.set(ctx.request, account.hash);
+  if (ctx.request) {
+    began.set(ctx.request, new Map([[account.accountId, account.hash]]));
+  }
   if (!account.forcedAt) return;
   if (!(await ctx.context.password.verify({ hash: account.hash, password }))) {
     return;
@@ -146,11 +167,21 @@ export async function recordSignIn(
   session: { id: string; userId: string },
   ctx: HookContext | null,
 ) {
-  const end = () => db.delete(sessions).where(eq(sessions.id, session.id));
+  const end = async () => {
+    await db.delete(sessions).where(eq(sessions.id, session.id));
+    // Better Auth turns two-step sign-in on before it replaces the session, and
+    // checks the app off after, so stopping here would leave it half set up.
+    if (ctx?.context.session && checksCode(ctx.path)) {
+      await db
+        .update(accounts)
+        .set({ twoFactorEnabled: false })
+        .where(eq(accounts.id, session.userId));
+    }
+  };
   const password = ctx?.path === "/sign-in/email";
   const google = !!ctx && backFromGoogle(ctx);
 
-  const before = ctx?.request && began.get(ctx.request);
+  const before = ctx?.request && began.get(ctx.request)?.get(session.userId);
   const newPassword =
     before !== undefined &&
     before !== (await storedPassword(db, session.userId));
@@ -171,13 +202,5 @@ export async function recordSignIn(
     .returning({ id: accounts.id });
   if (signedIn) return;
   await end();
-  // Better Auth turns two-step sign-in on before it replaces the session, and
-  // checks the app off after, so stopping here would leave it half set up.
-  if (ctx?.context.session && checksCode(ctx.path)) {
-    await db
-      .update(accounts)
-      .set({ twoFactorEnabled: false })
-      .where(eq(accounts.id, session.userId));
-  }
   throw google ? googleRefused() : password ? resetRequired() : signInAgain();
 }
