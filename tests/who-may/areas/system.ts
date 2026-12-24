@@ -31,9 +31,9 @@ const scheduled: Line = {
   })),
 };
 
-/** What the mocks' page does: `sent` is its form. */
+/** What the mocks' pages do: `sent` is the form. */
 const mocksPage = (
-  name: keyof typeof import("@/app/test/mocks/actions.ts"),
+  name: keyof typeof import("@/app/test/mocks/actions.ts") | "decide",
   sent: Record<string, string> = {},
 ): Line => ({
   who: "anyone on the dev site or a computer with mocks, and nobody in the live app",
@@ -50,12 +50,23 @@ const mocksPage = (
     const form = new FormData();
     for (const [field, value] of Object.entries(sent)) form.set(field, value);
     try {
+      if (name === "decide") {
+        const { POST } =
+          await import("@/app/test/mocks/google/decide/route.ts");
+        const answer = await POST(
+          new Request("http://localhost/test/mocks/google/decide", {
+            method: "POST",
+            body: form,
+          }),
+        );
+        return answer.status !== 404;
+      }
       await actions[name](form);
       return true;
     } catch (error) {
       const { digest = "", message } = error as Error & { digest?: string };
-      // It looked for the email, so they were let in.
-      if (message === "There's no such email.") return true;
+      // It looked for the email or event, so they were let in.
+      if (/^There's no such (email|event)\.$/.test(message)) return true;
       if (digest === "NEXT_HTTP_ERROR_FALLBACK;404") return false;
       throw error;
     } finally {
@@ -241,6 +252,12 @@ export default {
   }),
   "/test/mocks/actions.deliverNow": mocksPage("deliverNow", { id: "made-up" }),
   "/test/mocks/actions.runDaily": mocksPage("runDaily"),
+  "/test/mocks/actions.endAccess": mocksPage("endAccess", {
+    project: "members",
+    email: "made-up@example.test",
+  }),
+  "/test/mocks/actions.deleteCopy": mocksPage("deleteCopy", { id: "made-up" }),
+  "POST /test/mocks/google/decide": mocksPage("decide", { decision: "cancel" }),
   "GET /test/whoami": {
     who: "anyone on a test server, and nobody in the live app",
     input: () => ({}),

@@ -35,7 +35,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/two-step/actions.saveTwoStep | System admin |
 | /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.connectSending | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.deleteCopy | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.deliverNow | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.endAccess | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.runDaily | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /test/mocks/actions.setAnswer | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /unsubscribe/[token]/actions.turnEmailsBackOn | Whoever has the link from the email; no sign-in |
@@ -82,6 +84,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/messages/restored | The workflow that restores a chat, by its signature; no sign-in |
 | POST /api/messages/token | Everyone signed in |
 | POST /api/shared-files/check | Manage shared files |
+| POST /test/mocks/google/decide | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |
 | account-types.createAccountType | Change chapter settings |
 | account-types.deleteAccountType | Change chapter settings |

@@ -459,7 +459,6 @@ describe("where they're on", () => {
   it("won't start on a computer with a real key that no mock takes the place of", async () => {
     const computer = { APP_MOCKS: "1", DATABASE_URL: LOCAL };
     for (const key of [
-      "GOOGLE_MEMBERS_CLIENT_SECRET",
       "GOOGLE_API_KEY",
       "GITHUB_APP_PRIVATE_KEY",
       "VAPID_PRIVATE_KEY",

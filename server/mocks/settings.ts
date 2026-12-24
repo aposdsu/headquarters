@@ -11,6 +11,10 @@ export const REFRESH_TOKEN = "made-up-refresh-token";
 /** The made-up account HQ sends email as. */
 export const SENDING_ADDRESS = "hq-sending@example.test";
 
+/** Whether an address is a made-up person's: `example.test` can't get mail. */
+export const isMadeUpAddress = (address: string) =>
+  /^[^\s@<>",]+@example\.test$/i.test(address);
+
 /** The keys and addresses that go with the mocks. */
 export function mockSettings(env: Env = process.env): Record<string, string> {
   const hosts = [env.VERCEL_BRANCH_URL, env.VERCEL_URL].flatMap((host) =>
@@ -19,6 +23,8 @@ export function mockSettings(env: Env = process.env): Record<string, string> {
   return {
     GOOGLE_INTERNAL_CLIENT_ID: "made-up-for-the-mocks-client",
     GOOGLE_INTERNAL_CLIENT_SECRET: "made-up-for-the-mocks-client-secret",
+    GOOGLE_MEMBERS_CLIENT_ID: "made-up-for-the-mocks-members-client",
+    GOOGLE_MEMBERS_CLIENT_SECRET: "made-up-for-the-mocks-members-secret",
     // 32 bytes, as the real one.
     GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.from(
       "made-up-key-for-the-mocks-only!!",

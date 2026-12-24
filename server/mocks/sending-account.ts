@@ -1,15 +1,18 @@
+import { and, eq } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { chapterSettings } from "../db/schema.ts";
 import { ADDRESS_SETTING, GOOGLE_ACCOUNTS } from "../google/connect.ts";
 import { getGoogleConnection, saveGoogleConnection } from "../google/tokens.ts";
+import { CONSENT, consentId } from "./consents.ts";
 import { REFRESH_TOKEN, SENDING_ADDRESS } from "./settings.ts";
+import { createStore, kept } from "./store.ts";
 
 type Env = Record<string, string | undefined>;
 
 /**
  * Connects the made-up sending account, as an admin does with a real one,
- * which also puts right one whose access ended. Google's own sign-in screen has
- * no mock yet.
+ * which also puts right one whose access ended. It skips the consent page, so
+ * the dev site can send email from its first start.
  */
 export async function connectSendingAccount(
   db: Database,
@@ -20,6 +23,17 @@ export async function connectSendingAccount(
     .insert(chapterSettings)
     .values({ name: ADDRESS_SETTING.sending, value })
     .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
+  // With nothing kept about it, its token works.
+  await (
+    await createStore(() => db).tables()
+  )
+    .delete(kept)
+    .where(
+      and(
+        eq(kept.kind, CONSENT),
+        eq(kept.id, consentId("internal", SENDING_ADDRESS)),
+      ),
+    );
   await saveGoogleConnection(
     db,
     {

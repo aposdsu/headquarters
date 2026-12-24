@@ -40,6 +40,22 @@ export async function connectSending() {
   revalidatePath(PAGE);
 }
 
+/** The person ends HQ's access in their Google account. */
+export async function endAccess(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  const project = String(form.get("project"));
+  if (project !== "internal" && project !== "members") notFound();
+  await mocks.googleSignIn.endAccess(project, String(form.get("email")));
+  revalidatePath(PAGE);
+}
+
+/** The person deletes an event HQ added, in their own calendar. */
+export async function deleteCopy(form: FormData) {
+  const mocks = await mocksOrNotFound();
+  await mocks.membersCalendars.deleteCopy(String(form.get("id")));
+  revalidatePath(PAGE);
+}
+
 export async function bounceEmail(form: FormData) {
   const mocks = await mocksOrNotFound();
   const why = String(form.get("why"));

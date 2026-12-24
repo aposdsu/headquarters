@@ -17,6 +17,42 @@ export const FAILURES = {
     "sign-in-refused": "Sign-in refused",
     "wrong-secret": "Wrong client secret",
   },
+  "google-sign-in": {
+    "code-refused": "Code refused",
+    "access-ended": "Access ended",
+    "wrong-secret": "Wrong client secret",
+    down: "Service down",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+    "ends-late": "Access given back ends a minute later",
+    "address-not-verified": "Address not verified",
+    "verified-as-text": "Verified, as text",
+    "verified-missing": "Doesn't say whether it's verified",
+    // The person is stopped on Google's own page and never comes back.
+    "in-app-browser": "Stopped: opened inside another app",
+    "return-address": "Stopped: return address not listed",
+    "outside-organization": "Stopped: not in the organization",
+    "admin-blocked": "Stopped: blocked by their Workspace admin",
+    "client-unknown": "Stopped: client unknown",
+    "client-deleted": "Stopped: client deleted",
+  },
+  "members-calendars": {
+    refused: "Refused",
+    "permission-missing": "Permission missing",
+    "access-ended": "Access ended",
+    "sign-in-refused": "Sign-in refused",
+    "too-many": "Too many requests",
+    "use-limit": "Use limit reached",
+    down: "Service down",
+    slow: "Too slow",
+    "answer-lost": "Answer lost",
+    "one-forbidden": "One calendar can't be read",
+    "one-gone": "One calendar isn't found",
+    "one-slow": "One calendar is too slow",
+    "calendar-deleted": "The person deleted their second calendar",
+    "more-calendars": "Calendars on two pages",
+    "empty-page": "Empty page with more after it",
+  },
   qstash: {
     refused: "Refused",
     "access-ended": "Access ended",
@@ -39,6 +75,8 @@ export type ServiceName = keyof typeof FAILURES;
  */
 export const MOCK_NAMES: Record<ServiceName, string> = {
   gmail: "Gmail",
+  "google-sign-in": "Google sign-in",
+  "members-calendars": "member calendar",
   qstash: "QStash",
 };
 export type FailureOf<S extends ServiceName> = keyof (typeof FAILURES)[S] &

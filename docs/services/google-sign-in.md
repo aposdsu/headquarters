@@ -1,12 +1,12 @@
 # Google: signing in, and connecting accounts
 
-What Google does when someone signs in with it, and when an account is connected to the app. A mock and its tests should be built from this page.
+What Google does when someone signs in with it, and when an account is connected to the app. The mock (`server/mocks/google-sign-in.ts`) is built from this page: change both together.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. Nobody signed in.
 - **Compared with:** Google's [description of its sign-in addresses](https://accounts.google.com/.well-known/openid-configuration), as it was on 2026-12-23. It has no revision number, and lists no errors.
 - **How to read it:** a fact ends with its source, such as [G1]. **HQ** marks what this app does. **Unknown** marks what no source says, with what would settle it. A line with none of these is a mistake.
-- **Where HQ does this:** `server/auth.ts` with the package `better-auth` (members), `server/google/sign-in.ts`, `connect.ts` and `client.ts` (HQ's own accounts), `member-calendar.ts` and `revoke.ts`.
+- **Where HQ does this:** `server/auth.ts` with the package `better-auth` and `server/google/members-code.ts` (members), `server/google/sign-in.ts`, `connect.ts` and `client.ts` (HQ's own accounts), `member-calendar.ts` and `revoke.ts`.
 
 ## The short version
 
@@ -146,7 +146,7 @@ An app the Workspace admin has marked as trusted skips the boxes, and gets every
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
-**How long HQ waits:** 5 seconds to ask Google who someone is, and 10 for connecting and disconnecting HQ's own accounts and calendars. For signing in, `better-auth` makes the requests and decides.
+**How long HQ waits:** 5 seconds to ask Google who someone is, and 10 for trading a code and for disconnecting.
 
 ## When an answer is lost
 
@@ -159,14 +159,16 @@ An app the Workspace admin has marked as trusted skips the boxes, and gets every
 - 100 refresh tokens for each person and client [G5].
 - Google also limits how fast new people can say yes, and doesn't give a number on these pages [G4].
 
-## What a mock has to be able to do
+## The mock
 
-- Say yes, say no, leave each box unticked, choose another account, and never come back
-- Give a code that works once, and refuse it the second time
-- Give `email_verified` as `false`, as text, and missing
-- Refuse a refresh token: ended by the person, by age, by the password (sending account only)
-- End everything of a project when one token is given back, and only after a while
-- Be slow, answer 500, and take the code but lose the answer
+`server/mocks/google-sign-in.ts`, on the dev site and on a computer with `APP_MOCKS=1`. HQ sends the browser to its own consent page, `/test/mocks/google`, in place of Google's. That page looks nothing like Google's, says it's a mock, and never asks for a password.
+
+- **On it a person** chooses a made-up account or types another address on `example.test`, unticks permissions one by one where Google shows boxes, and allows or cancels. It serves both projects, so flows A, B and C.
+- **It keeps to this page:** a code works once, for ten minutes and for the address and client that asked. An access token ends after its time. A refresh token ends when the person ends access, when the access is given back, after six months without use, and when it's the oldest of more than 100. Giving one token back ends everything of that project. The `id_token` is signed, with a key each server makes up for itself.
+- **It plays:** a refused code, access ended, a wrong client secret, service down, no answer, a lost answer (the code is used up), access that ends only a minute after it's given back, `email_verified` as `false`, as text and missing, and each error Google shows on its own page. Choose one on `/test/mocks`, which also lists who gave access, with a button to end it.
+- **It doesn't play by itself:** the 7 days of "Testing", and access ending with a new password: set "Access ended". It takes any made-up account for the internal project, so set "Stopped: not in the organization" to see that page. Flow D has no mock yet, because Drive has none.
+
+**Guesses in it,** until they're settled: the boxes start ticked, unticking every box counts as saying no, a wrong secret answers 401, and the error for a token that's already given back is `invalid_token`.
 
 
 ## Sources

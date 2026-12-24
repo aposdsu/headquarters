@@ -1,6 +1,6 @@
 # Google Calendar: members' own calendars
 
-What Google does with each request the app makes to show a member's own events, and to add chapter events to their calendar. **Both are off at launch** and wait for Google's approval.
+What Google does with each request the app makes to show a member's own events, and to add chapter events to their calendar. **Both are off at launch** and wait for Google's approval. The mock (`server/mocks/members-calendars.ts`) is built from this page: change both together.
 
 - **Kept true by:** whoever changes the code that makes these calls, in the same PR. The tech lead checks it.
 - **Last checked:** 2026-12-23, by reading each source below. No calendar was read.
@@ -60,7 +60,7 @@ All start with `https://www.googleapis.com/calendar/v3`. "Permission" is the one
 | 409 | That ID is taken, often by a copy they deleted | | Replaces it, which brings it back | The event is back in their calendar |
 | 5xx, or no answer | Google's own trouble | Failed | Tried again later | The same words, until they reload |
 
-**Example answers** are in `examples/calendar/`: the errors are the same as for the chapter's calendars.
+**Example answers** are in `server/mocks/answers/calendar/`: the errors are the same as for the chapter's calendars.
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
@@ -74,12 +74,17 @@ Reading: ask again. Adding, changing and removing: do it again, because we choos
 
 The same as in `chapter-calendars.md`: 600 requests a minute for each person, and 10,000 for the project [M3]. A page costs one request for the list and one for each calendar they show, and one more when the token is old.
 
-## What a mock has to be able to do
+## The mock
 
-- One bad calendar among good ones: 403, 404 and slow
-- `freeBusyReader`, a second page of calendars, an empty page of events that isn't the last
-- The chosen calendar deleted; a copy deleted by the member
-- Access ended by the person, by age, and a permission missing
+`server/mocks/members-calendars.ts`, on the dev site and on a computer with `APP_MOCKS=1`. People connect through [the mock of signing in](google-sign-in.md#the-mock).
+
+- **Everyone has the same four calendars:** their main one and "Classes", which they own, "Family", which they can only read, and "Room bookings", where they see only busy times. Things happen on them every week, one that doesn't make them busy and one they declined among them.
+- **It keeps what HQ adds,** and refuses what this page says Google refuses: a permission that wasn't given, a calendar they can only read or don't have, an ID that's taken or malformed, and more than 600 requests a minute for a person or 10,000 for everyone.
+- **It plays:** refused, permission missing, access ended, sign-in refused, too many requests, the use limit, service down, no answer, a lost answer (the change is kept), one calendar ("Family") that can't be read, isn't found or is too slow, the second calendar ("Classes") deleted, a second page of calendars, and an empty page of events with more after it.
+- **On `/test/mocks`** the events HQ added are listed, with a button that deletes one as the person would.
+- **It doesn't answer for the chapter's own calendars,** which have the same address: those calls are refused until their mock is built.
+
+**Guesses in it:** the answers for a missing permission, and for writing to a calendar they can only read.
 
 ## Sources
 

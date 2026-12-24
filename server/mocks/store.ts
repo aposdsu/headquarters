@@ -116,8 +116,14 @@ export function createStore(database: () => Database) {
       return (row?.failure as F | undefined) ?? null;
     },
 
-    /** Keeps something, and lets go of the old ones of its kind. */
-    async keep(kind: string, id: string, at: Date, data: unknown) {
+    /** Keeps something, and lets go of its kind's that are older than `days`. */
+    async keep(
+      kind: string,
+      id: string,
+      at: Date,
+      data: unknown,
+      days = KEPT_DAYS,
+    ) {
       const db = await tables();
       await db
         .insert(kept)
@@ -126,7 +132,7 @@ export function createStore(database: () => Database) {
           target: [kept.kind, kept.id],
           set: { at, data },
         });
-      const old = new Date(now().getTime() - KEPT_DAYS * 24 * 60 * 60 * 1000);
+      const old = new Date(now().getTime() - days * 24 * 60 * 60 * 1000);
       await db.delete(kept).where(and(eq(kept.kind, kind), lt(kept.at, old)));
     },
   };
