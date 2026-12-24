@@ -12,13 +12,17 @@
 //
 //   server/db/schema.ts   chatAudiences { chatId, accountTypeId, groupId,
 //     positionId }, one of the last three in each row. None for the whole
-//     chapter's chat, which has `chats.everyone`.
+//     chapter's chat, which has `chats.everyone`. `chats.waiting` holds how
+//     many who could be in a full chat don't fit.
 //   server/actions/chapter-chats.ts, each called as action(db, actor, input):
 //     createChapterChat      { id, name, accountTypeIds, groupIds,
 //                              positionIds, adminMemberId? }  data { id }
 //                            `adminMemberId` is for a maker who isn't one of
-//                            its people. Choosing every account type there is
-//                            makes it the whole chapter's.
+//                            its people. Choosing every account type but the
+//                            last in the graduation order, which is how former
+//                            members are told apart, makes it the whole
+//                            chapter's. An order of fewer than two tells
+//                            nobody apart, so then no choice does.
 //     setChapterChatPeople   { chatId, accountTypeIds, groupIds, positionIds }
 //     setChapterChatEarlier  { chatId, on }
 //     deleteChapterChat      { chatId }
@@ -30,9 +34,14 @@
 //   with those words among its field errors.
 //   server/messages/chapter-chats.ts
 //     chatSettings(db, access, chatId)  what "Who can do what" shows: at least
-//       { name, size, waiting }, where `waiting` is how many the chat reaches
-//       who have no room. Null, or a refusal, for someone who is neither a
-//       group admin of it nor holds "Manage chapter chats".
+//       { name, size, waiting }. Null, or a refusal, for someone who is
+//       neither a group admin of it nor holds "Manage chapter chats".
+//     listChapterChats(db, access)  every one, each with at least
+//       { id, waiting }.
+//   HQ logs "chapter-chats.full", with the chat's name, when `waiting` goes
+//   up.
+//   server/messages/chats.ts  `chatPeople` and `makeChat` throw rather than
+//     put more than 500 in any chat.
 //   The daily sweep's part for this is a daily task in a file of
 //   server/jobs/work/ named messages*.ts or chapter-chats*.ts.
 import { randomUUID } from "node:crypto";
@@ -64,7 +73,10 @@ import {
   undoDeleteChapterChat,
 } from "@/server/actions/chapter-chats.ts";
 import { saveSwitchAsSystemAdmin } from "@/server/actions/feature-switches.ts";
-import { graduateMembers } from "@/server/actions/graduation.ts";
+import {
+  graduateMembers,
+  setGraduationOrder,
+} from "@/server/actions/graduation.ts";
 import {
   addHolders,
   deleteGroup,
@@ -125,8 +137,11 @@ import { changeSwitch } from "@/server/features/command.ts";
 import { newInvitationToken } from "@/server/invitations.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
-import { chatSettings } from "@/server/messages/chapter-chats.ts";
-import { whoIsIn } from "@/server/messages/chats.ts";
+import {
+  chatSettings,
+  listChapterChats,
+} from "@/server/messages/chapter-chats.ts";
+import { chatPeople, makeChat, whoIsIn } from "@/server/messages/chats.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { startDueTerms } from "@/server/term-start.ts";
 import { createTestDb } from "../support/db.ts";
@@ -292,6 +307,8 @@ async function world() {
 
   const rookie = await accountType("Rookie", 1);
   const regular = await accountType("Regular", 2);
+  // The last in the graduation order, so its members are former ones.
+  const alum = await accountType("Alum", 3);
   const service_ = await group("Service Committee");
   const socials = await group("Socials Committee");
   const chair = await position(service_.id, "Service Chair");
@@ -347,7 +364,11 @@ async function world() {
   }
 
   /** Many members of one type, written straight in. */
-  async function crowd(size: number, type: string): Promise<Person[]> {
+  async function crowd(
+    size: number,
+    type: string,
+    { account = true }: { account?: boolean } = {},
+  ): Promise<Person[]> {
     const rows = Array.from({ length: size }, () => {
       const i = ++n;
       return {
@@ -356,13 +377,15 @@ async function world() {
         email: `member${i}@example.test`,
       };
     });
-    await db.insert(accounts).values(
-      rows.map((r) => ({
-        id: r.accountId,
-        name: `Crowd ${r.i}`,
-        email: r.email,
-      })),
-    );
+    if (account) {
+      await db.insert(accounts).values(
+        rows.map((r) => ({
+          id: r.accountId,
+          name: `Crowd ${r.i}`,
+          email: r.email,
+        })),
+      );
+    }
     const made = await db
       .insert(members)
       .values(
@@ -370,7 +393,7 @@ async function world() {
           firstName: "Crowd",
           lastName: `${r.i}`,
           email: r.email,
-          accountId: r.accountId,
+          accountId: account ? r.accountId : null,
         })),
       )
       .returning({ id: members.id });
@@ -584,6 +607,7 @@ async function world() {
     fall: fall.id,
     rookie: rookie.id,
     regular: regular.id,
+    alum: alum.id,
     serviceGroup: service_.id,
     socialsGroup: socials.id,
     chair: chair.id,
@@ -842,6 +866,123 @@ describe("Making a chapter chat", () => {
   });
 });
 
+describe("How many a chat is for", () => {
+  /** 600 Rookies, of whom only 100 have an account. */
+  async function mostlyWithout() {
+    const w = await world();
+    await w.crowd(100, w.rookie);
+    await w.crowd(500, w.rookie, { account: false });
+    return w;
+  }
+
+  it("Confirm making a chat counts everyone it's for, with an account or not", async () => {
+    const w = await mostlyWithout();
+    const ana = await w.person("Ana", { type: w.rookie });
+
+    refusedSaying(
+      await createChapterChat(w.db, w.officer.actor, {
+        id: randomUUID(),
+        name: "Too many",
+        ...chosen({ accountTypeIds: [w.rookie] }),
+        adminMemberId: ana.id,
+      }),
+      "A chat can have 500 people. This is 601",
+    );
+    expect(await w.db.$count(chats)).toBe(0);
+  });
+
+  it("Confirm changing who a chat is for counts everyone it would be for, with an account or not", async () => {
+    const w = await mostlyWithout();
+    const ana = await w.person("Ana", { holds: [w.host] });
+    const chatId = await w.make(
+      w.officer,
+      { positionIds: [w.host] },
+      { admin: ana },
+    );
+    const before = await w.kept(chatId);
+
+    refusedSaying(
+      await setChapterChatPeople(w.db, w.officer.actor, {
+        chatId,
+        ...chosen({ accountTypeIds: [w.rookie] }),
+      }),
+      "A chat can have 500 people. This is 600",
+    );
+    expect(await w.kept(chatId)).toEqual(before);
+  });
+});
+
+describe("No chat passes 500", () => {
+  const groupOf = (w: World, id: string, people: Person[]) =>
+    w.db.transaction((tx) =>
+      makeChat(tx, {
+        id,
+        kind: "group",
+        name: null,
+        startedBy: people[0]!.id,
+        memberIds: people.map((p) => p.id),
+      }),
+    );
+  const change = (
+    w: World,
+    chatId: string,
+    what: Parameters<typeof chatPeople>[2],
+  ) => w.db.transaction((tx) => chatPeople(tx, chatId, what));
+
+  it("Confirm no chat can be made with more than 500, or have someone added past it", async () => {
+    const w = await world();
+    const many = await w.crowd(501, w.rookie);
+    const last = many[500]!;
+
+    await expect(groupOf(w, randomUUID(), many)).rejects.toThrow();
+    expect(await w.db.$count(chats)).toBe(0);
+
+    const group = randomUUID();
+    await groupOf(w, group, many.slice(0, 500));
+    const chapter = randomUUID();
+    await w.db.insert(chats).values({
+      id: chapter,
+      kind: "chapter",
+      name: "Full",
+      permissions: CHAPTER_START,
+    });
+    await change(w, chapter, {
+      add: many.slice(0, 500).map((p) => p.id),
+      by: null,
+    });
+
+    for (const chatId of [group, chapter]) {
+      await expect(
+        change(w, chatId, { add: [last.id], by: null }),
+      ).rejects.toThrow();
+      expect(await w.inIt(chatId)).toHaveLength(500);
+    }
+  });
+
+  it("Confirm taking people out of a chat is never stopped by the limit", async () => {
+    const w = await world();
+    const many = await w.crowd(502, w.rookie);
+    const chatId = randomUUID();
+    await groupOf(w, chatId, many.slice(0, 500));
+    // Put past the limit by hand, as nothing else can.
+    await w.db.insert(chatMembers).values(
+      many.slice(500).map((p) => ({
+        chatId,
+        memberId: p.id,
+        joinedAt: now(),
+        seesFrom: now(),
+      })),
+    );
+
+    await change(w, chatId, {
+      remove: { memberIds: [many[1]!.id], how: "removed" },
+      by: null,
+    });
+
+    expect(await w.inIt(chatId)).toHaveLength(501);
+  });
+});
+
 describe("A full chat", () => {
   async function full() {
     const w = await world();
@@ -887,6 +1028,120 @@ describe("A full chat", () => {
       size: 500,
       waiting: 1,
     });
+  });
+
+  it("Confirm current members get the room in a full chat before alumni", async () => {
+    const w = await world();
+    const many = await w.crowd(499, w.rookie);
+    // The alum is in HQ the longer of the two.
+    const former = await w.person("Al", { type: w.alum });
+    const current = await w.person("Cur", { type: w.regular });
+    const chatId = await w.make(
+      w.officer,
+      { accountTypeIds: [w.rookie], positionIds: [w.host] },
+      { admin: many[0] },
+    );
+
+    await w.done(
+      addHolders(w.db, w.officer.actor, {
+        positionId: w.host,
+        termId: w.spring,
+        memberIds: [former.id, current.id],
+      }),
+    );
+    expect(await w.inIt(chatId)).toEqual(ids(...many, current));
+
+    await w.done(
+      setMemberStatus(w.db, w.officer.actor, {
+        memberId: many[1]!.id,
+        accountTypeId: w.regular,
+      }),
+    );
+    expect(await w.inIt(chatId)).toEqual(
+      ids(...many.filter((_, i) => i !== 1), current, former),
+    );
+  });
+
+  it("Confirm how many don't fit is kept, shown in the list and the settings, and logged each time it goes up and only then", async () => {
+    const { w, many, chatId, newcomer } = await full();
+    await w.deliver();
+    const logged = async () =>
+      (await w.entries()).filter((e) => e.action === "chapter-chats.full");
+    const waiting = async () => {
+      const list = await listChapterChats(
+        w.db,
+        await loadAccess(w.db, w.officer.id),
+      );
+      const kept = (await w.chatRow(chatId)).waiting;
+      expect(list!.find((c) => c.id === chatId)).toMatchObject({
+        waiting: kept,
+      });
+      expect(await settingsFor(w, w.officer, chatId)).toMatchObject({
+        waiting: kept,
+      });
+      return kept;
+    };
+    const entry = {
+      actorKind: "hq",
+      actorMemberId: null,
+      recordName: "Committee chat",
+    };
+
+    expect(await waiting()).toBe(1);
+    expect(await logged()).toMatchObject([entry]);
+
+    await w.sweep();
+    expect(await waiting()).toBe(1);
+    expect(await logged()).toHaveLength(1);
+
+    const another = await w.person("Two");
+    await w.done(
+      addHolders(w.db, w.officer.actor, {
+        positionId: w.host,
+        termId: w.spring,
+        memberIds: [another.id],
+      }),
+    );
+    expect(await waiting()).toBe(2);
+    expect(await logged()).toMatchObject([entry, entry]);
+
+    for (const leaver of [many[1]!, many[2]!]) {
+      await w.done(
+        setMemberStatus(w.db, w.officer.actor, {
+          memberId: leaver.id,
+          accountTypeId: w.regular,
+        }),
+      );
+    }
+    expect(await w.inIt(chatId)).toEqual(
+      expect.arrayContaining(ids(newcomer, another)),
+    );
+    expect(await waiting()).toBe(0);
+    expect(await logged()).toHaveLength(2);
+  });
+
+  it("Confirm someone with no account yet isn't counted as waiting for room", async () => {
+    const w = await world();
+    const many = await w.crowd(500, w.rookie);
+    const chatId = await w.make(
+      w.officer,
+      { accountTypeIds: [w.rookie], positionIds: [w.host] },
+      { admin: many[0] },
+    );
+    const without = await w.person("Nev", { account: false });
+
+    await w.done(
+      addHolders(w.db, w.officer.actor, {
+        positionId: w.host,
+        termId: w.spring,
+        memberIds: [without.id],
+      }),
+    );
+
+    expect((await w.chatRow(chatId)).waiting).toBe(0);
+    expect(
+      (await w.entries()).filter((e) => e.action === "chapter-chats.full"),
+    ).toEqual([]);
   });
 });
 
@@ -1368,31 +1623,44 @@ describe("The whole chapter's chat", () => {
         .where(isNull(accountTypes.deletedAt))
     ).map((t) => t.id);
   }
-  const create = async (w: World, admin: Person, name = "Whole chapter") =>
+  /** Every account type but the alumni one. */
+  const currentTypes = async (w: World) =>
+    (await everyType(w)).filter((id) => id !== w.alum);
+  const createFor = (
+    w: World,
+    admin: Person,
+    accountTypeIds: string[],
+    name = "Whole chapter",
+  ) =>
     createChapterChat(w.db, w.officer.actor, {
       id: randomUUID(),
       name,
-      ...chosen({ accountTypeIds: await everyType(w) }),
+      ...chosen({ accountTypeIds }),
       adminMemberId: admin.id,
     });
+  const create = async (w: World, admin: Person, name?: string) =>
+    createFor(w, admin, await currentTypes(w), name);
   const idOf = (answer: unknown) =>
     (answer as { data: { id: string } }).data.id;
+  const audienceRows = (w: World, chatId: string) =>
+    w.db.select().from(chatAudiences).where(eq(chatAudiences.chatId, chatId));
+  const order = (w: World, accountTypeIds: string[]) =>
+    w.done(setGraduationOrder(w.db, w.officer.actor, { accountTypeIds }));
 
-  it("Confirm choosing every account type makes the whole chapter's chat, which an account type added later is in", async () => {
+  it("Confirm choosing every account type but the last in the graduation order makes the whole chapter's chat, for current members and those of no type", async () => {
     const w = await world();
     const ana = await w.person("Ana", { type: w.rookie });
     const ben = await w.person("Ben", { type: w.regular });
+    const untyped = await w.person("Uma");
+    const former = await w.person("Al", { type: w.alum });
     const chatId = idOf(await w.done(create(w, ana)));
 
     expect((await w.chatRow(chatId)).everyone).toBe(true);
-    expect(
-      await w.db
-        .select()
-        .from(chatAudiences)
-        .where(eq(chatAudiences.chatId, chatId)),
-    ).toEqual([]);
+    expect(await audienceRows(w, chatId)).toEqual([]);
     expect(w.service.held.chat(chatId)!.everyone).toBe(true);
-    expect(await w.inIt(chatId)).toEqual(expect.arrayContaining(ids(ana, ben)));
+    const inIt = await w.inIt(chatId);
+    expect(inIt).toEqual(expect.arrayContaining(ids(ana, ben, untyped)));
+    expect(inIt).not.toContain(former.id);
 
     const added = await w.done(
       createAccountType(w.db, w.officer.actor, {
@@ -1408,6 +1676,87 @@ describe("The whole chapter's chat", () => {
       }),
     );
     expect(await w.inIt(chatId)).toContain(cal.id);
+  });
+
+  it("Confirm someone who graduates to the last status leaves the whole chapter's chat, in the same save", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { type: w.rookie });
+    const ben = await w.person("Ben", { type: w.regular });
+    const chatId = idOf(await w.done(create(w, ana)));
+    expect(await w.inIt(chatId)).toContain(ben.id);
+
+    expectOk(
+      await graduateMembers(w.db, w.officer.actor, {
+        termId: w.spring,
+        members: [{ id: ben.id, from: w.regular, to: w.alum }],
+      }),
+    );
+
+    expect(await w.inIt(chatId)).not.toContain(ben.id);
+    expect(
+      (await w.rowsOf(chatId)).find((r) => r.memberId === ben.id),
+    ).toMatchObject({ leftHow: "followed" });
+  });
+
+  it("Confirm choosing the last account type as well makes an ordinary mix, not the whole chapter's chat", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { type: w.rookie });
+    const untyped = await w.person("Uma");
+    const former = await w.person("Al", { type: w.alum });
+    const types = await everyType(w);
+
+    const chatId = idOf(await w.done(createFor(w, ana, types, "With alumni")));
+
+    expect((await w.chatRow(chatId)).everyone).toBe(false);
+    expect(await audienceRows(w, chatId)).toHaveLength(types.length);
+    expect(await w.inIt(chatId)).toEqual(ids(ana, former));
+    expect(await w.inIt(chatId)).not.toContain(untyped.id);
+    // So the whole chapter can still have its own.
+    await w.done(create(w, ana));
+  });
+
+  it("Confirm with no graduation order, choosing every account type makes an ordinary mix that's refused past 500", async () => {
+    const w = await world();
+    await order(w, []);
+    const ana = await w.person("Ana", { type: w.rookie });
+    const types = await everyType(w);
+
+    const chatId = idOf(await w.done(createFor(w, ana, types)));
+
+    expect((await w.chatRow(chatId)).everyone).toBe(false);
+    expect(await audienceRows(w, chatId)).toHaveLength(types.length);
+    expect(await w.inIt(chatId)).toEqual(ids(ana));
+    await w.crowd(500, w.rookie);
+    refusedSaying(
+      await createFor(w, ana, types, "Too many"),
+      "A chat can have 500 people. This is 501",
+    );
+    expect(await w.db.$count(chats)).toBe(1);
+  });
+
+  it("Confirm emptying the graduation order leaves the whole chapter's chat its people, through the sweep, until there's an order again", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { type: w.rookie });
+    const ben = await w.person("Ben", { type: w.regular });
+    await w.person("Al", { type: w.alum });
+    const chatId = idOf(await w.done(create(w, ana)));
+    const before = await w.rowsOf(chatId);
+
+    await order(w, []);
+    await w.done(
+      setMemberStatus(w.db, w.officer.actor, {
+        memberId: ben.id,
+        accountTypeId: w.alum,
+      }),
+    );
+    await w.sweep();
+    expect(await w.rowsOf(chatId)).toEqual(before);
+    expect((await w.chatRow(chatId)).everyone).toBe(true);
+
+    await order(w, [w.rookie, w.regular, w.alum]);
+    const inIt = await w.inIt(chatId);
+    expect(inIt).toContain(ana.id);
+    expect(inIt).not.toContain(ben.id);
   });
 
   it("Confirm a second chat for the whole chapter can't be made until the first is deleted, and then the old one can't be brought back", async () => {
