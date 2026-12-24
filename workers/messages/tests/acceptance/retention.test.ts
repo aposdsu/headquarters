@@ -2,6 +2,7 @@
 // account wrote, and a deleted chat. The clock is moved by hand and the alarm
 // run when a test wants it, and what's left is read from every table there is.
 import { runDurableObjectAlarm } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   callPath,
@@ -50,6 +51,7 @@ import {
 } from "./helpers.ts";
 import { by, done, editTo, reactWith, shownIn } from "./changing.ts";
 import { ask, vote } from "./polling.ts";
+import { due, file, keys, photo, share, upload } from "./uploading.ts";
 
 beforeEach(begin);
 afterEach(end);
@@ -611,6 +613,33 @@ describe("Every table", () => {
       expect(await answer.json()).toEqual({ removed: true });
     }
 
+    // Files: one of theirs in a report's copy, one in the chat that's deleted,
+    // one of Ana's that stays, one asked for and never sent, and the deleted
+    // chat's own photo.
+    const reported = file();
+    const staying = file();
+    const reportedIn = await share(pats, group, [reported]);
+    await share(pats, doomed, [photo()]);
+    await share(anas, direct, [staying]);
+    await upload(pats, group, [file()]);
+    const chatPhoto = photo();
+    await upload(pats, doomed, [chatPhoto], { chatPhoto: true });
+    await putChat(
+      doomed,
+      chatOf([seat(pat), seat(ana)], {
+        version: 2,
+        name: "Made Up Doomed",
+        photo: chatPhoto.id,
+      }),
+    );
+    const reportId = uuid();
+    const report = await signed("POST", callPath("report", group), {
+      reportId,
+      messageId: reportedIn,
+      reporterId: ben.memberId,
+    });
+    expect(report.status).toBe(200);
+
     tick();
     const line: Line = {
       key: "made-up-line",
@@ -695,6 +724,14 @@ describe("Every table", () => {
     });
     expect(await put.json()).toEqual({ added: 1, repaired: 0 });
 
+    // A key is held only while the bucket is being cleared, so it's put there
+    // by hand, with something under it.
+    const leftover = `c/${doomed}/${uuid()}`;
+    await env.FILES.put(leftover, "made up");
+    await inObject((state) => {
+      state.storage.sql.exec("INSERT INTO erasing (key) VALUES (?)", leftover);
+    });
+
     // A table added later is empty here until this test fills it.
     for (const [table, rows] of Object.entries(await everything())) {
       expect(rows.length, `the table "${table}" is filled`).toBeGreaterThan(0);
@@ -705,6 +742,12 @@ describe("Every table", () => {
     await nightsUntil(
       async () => !(await whole()).includes(doomed),
       "no row about the deleted chat is left",
+    );
+    await due();
+    // Nothing of theirs or of the deleted chat is stored, but for the report's
+    // own copy.
+    expect(await keys()).toEqual(
+      [`c/${direct}/${staying.id}`, `r/${reportId}/${reported.id}`].sort(),
     );
 
     expect(await rowsAbout(pat)).toEqual([]);

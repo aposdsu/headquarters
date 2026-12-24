@@ -65,6 +65,14 @@ function attach(
   if (chatPhoto && (files.length > 1 || files[0]!.kind !== "photo"))
     throw new Refused("bad-request");
 
+  // Only an upload of their own is ever tried again. One that's gone since is
+  // like none.
+  for (const { insteadOf: id } of files) {
+    if (id === undefined || !isTaken(sql, id)) continue;
+    const before = uploadOf(sql, id);
+    if (before?.sender_id !== memberId || before.chat_id !== chatId)
+      throw new Refused("bad-request");
+  }
   const failed = files.flatMap(
     ({ insteadOf: id }) => failedUpload(sql, { memberId, chatId, id }) ?? [],
   );
@@ -269,9 +277,12 @@ const eraseOf = (chapter: Chapter, chatId: string, rows: readonly FileRow[]) =>
 
 /**
  * How much is asked of the bucket in one go. Cloudflare stops a run that asks
- * for too much, so the rest gets a run of its own.
+ * for too much, so the rest gets a run of its own. It's enough for a message
+ * with as many photos as one can have.
  */
-const ASKS = 24;
+const ASKS = 5 * LIMITS.files;
+/** How many files at a time: each has one connection open to read, one to write. */
+const TOGETHER = 3;
 
 const COPIES: readonly Copy[] = ["full", "small"];
 
@@ -298,17 +309,19 @@ async function moveAway(
         Math.ceil(asks / 5),
       )
       .toArray();
-    for (const { chat_id, id, kind } of rows) {
+    const move = async ({ chat_id, id, kind }: (typeof rows)[number]) => {
       const home = homeOf(chat_id, { id, kind });
       const keys = COPIES.map((one) => fileKey(home, one));
       for (const key of keys) await copy(bucket, key, awayKey(key));
       await bucket.delete(keys);
-      asks -= 5;
       sql.exec(
         `UPDATE ${table} SET place = 'away' WHERE id = ? AND place = 'leaving'`,
         id,
       );
-    }
+    };
+    for (let i = 0; i < rows.length; i += TOGETHER)
+      await Promise.all(rows.slice(i, i + TOGETHER).map(move));
+    asks -= 5 * rows.length;
     if (asks <= 0) return 0;
   }
   return asks;
@@ -424,9 +437,10 @@ const isLeft = (sql: SqlStorage): boolean =>
 async function work(chapter: Chapter): Promise<void> {
   let asks = await moveAway(chapter, ASKS);
   if (asks > 0) asks = await copyForReports(chapter, asks);
-  if (asks > 0) await lookFor(chapter, asks);
-  await erase(chapter);
-  if (isLeft(chapter.sql)) workOnFiles(chapter);
+  if (asks > 0) asks = await lookFor(chapter, asks);
+  if (asks > 0) await erase(chapter);
+  // A moment later: the note this came from is only taken off once it's done.
+  if (isLeft(chapter.sql)) chapter.later(Date.now() + 1, FILE_WORK, "");
 }
 
 /** Lets go of files whose message was never sent. */
@@ -457,14 +471,17 @@ async function count(chapter: Chapter, what: string): Promise<void> {
   if (what === "") later((Math.floor(now / DAY) + 1) * DAY, COUNT, "");
   const sofar: Counted = what === "" ? { bytes: 0 } : JSON.parse(what);
   const known = new Set<string>();
-  for (const { key } of sql.exec<{ key: string }>(
-    `SELECT id AS key FROM uploads UNION ALL SELECT id FROM files
-     UNION ALL SELECT id FROM chat_photos
-     UNION ALL SELECT report_id || '/' || file_id FROM report_files
-     UNION ALL SELECT key FROM erasing
-     UNION ALL SELECT file_id FROM report_files WHERE copied = 0`,
-  ))
-    known.add(key);
+  // One at a time: Cloudflare takes no more than five in one question.
+  for (const kept of [
+    "id AS key FROM uploads",
+    "id AS key FROM files",
+    "id AS key FROM chat_photos",
+    "report_id || '/' || file_id AS key FROM report_files",
+    "file_id AS key FROM report_files WHERE copied = 0",
+    "key FROM erasing",
+  ])
+    for (const { key } of sql.exec<{ key: string }>(`SELECT ${kept}`))
+      known.add(key);
   const isKnown = (key: string) => {
     const [, part, about, id] =
       /^(?:k\/)?([crl])\/(?:([^/]+)\/)?([^/]+?)(?:\/s)?$/.exec(key) ?? [];

@@ -57,7 +57,7 @@ export interface Chapter {
   end(memberId: string, endedAt: number): void;
   /** Notes something for a part's `due` to do at a time. */
   later(at: number, kind: string, what: string): void;
-  /** Where photos and files are. Only what's `due` changes it: nothing else can wait. */
+  /** Where photos and files are. Only what's `due` changes it: nothing else can wait for it. */
   readonly bucket: R2Bucket;
   /** Signs an address that shows a file or takes one in. */
   signFile(grant: FileGrant): string;
