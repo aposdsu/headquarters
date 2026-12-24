@@ -3,6 +3,7 @@
 // quarantined tests, where Vitest runs, and how component pictures are updated. No YAML parser is installed as a direct dependency, so the workflow checks read text.
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -2729,11 +2730,89 @@ function skippedAll(
   );
 }
 
+/**
+ * Commands put first on PATH for the step that asks. `node` answers as
+ * ANSWER says, `git` does nothing, and `timeout` notes the limit it was given
+ * and runs the real one, with a short limit when SHORTEN is set.
+ */
+const STEP_STAND_INS = {
+  node: `case "$*" in *scripts/landing-group.ts*) ;; *) exit 64 ;; esac
+case "$ANSWER" in
+  true | false) echo "$ANSWER" ;;
+  fails) exit 1 ;;
+  fails-after-true) echo true; exit 1 ;;
+  hangs) echo true; exec sleep 30 ;;
+esac`,
+  git: `exit 0`,
+  timeout: `kill= options=
+while :; do
+  case "$1" in
+    -k | --kill-after) kill="$2"; shift 2 ;;
+    --kill-after=*) kill="\${1#*=}"; shift ;;
+    -k*) kill="\${1#-k}"; shift ;;
+    -s | --signal) options="$options $1 $2"; shift 2 ;;
+    -*) options="$options $1"; shift ;;
+    *) break ;;
+  esac
+done
+limit="$1"; shift
+echo "$limit \${kill:-0}" >> "$LIMITS"
+if [ -n "$SHORTEN" ]; then limit=3; kill="\${kill:+1}"; fi
+exec "$REAL_TIMEOUT" $options \${kill:+-k "$kill"} "$limit" "$@"`,
+};
+
+/** Runs the step's own commands, with the script behaving as `answer` says. */
+function ask(command: string, answer: string) {
+  const dir = tempDir();
+  const slashes = (p: string) => p.replaceAll("\\", "/");
+  for (const [name, body] of Object.entries(STEP_STAND_INS)) {
+    writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(path.join(dir, name), 0o755);
+  }
+  const output = path.join(dir, "output");
+  const limits = path.join(dir, "limits");
+  writeFileSync(output, "");
+  writeFileSync(limits, "");
+  const r = spawnSync(
+    bashPath(),
+    [
+      "-e",
+      "-c",
+      `export REAL_TIMEOUT="$(command -v timeout)"\nPATH="$(cd "$STAND_INS" && pwd):$PATH"\n${command}`,
+    ],
+    {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 25_000,
+      env: {
+        ...process.env,
+        STAND_INS: slashes(dir),
+        LIMITS: slashes(limits),
+        ANSWER: answer,
+        SHORTEN: answer === "hangs" ? "1" : "",
+        GITHUB_OUTPUT: slashes(output),
+        BASE: "a".repeat(40),
+      },
+    },
+  );
+  return {
+    status: r.status,
+    stderr: r.stderr,
+    output: readFileSync(output, "utf8").split("\n").filter(Boolean),
+    limits: readFileSync(limits, "utf8").split("\n").filter(Boolean),
+  };
+}
+
+/** A duration as `timeout` reads it, in seconds. */
+function seconds(duration: string) {
+  const unit = { s: 1, m: 60, h: 3600, d: 86400 }[duration.slice(-1)];
+  return unit ? Number(duration.slice(0, -1)) * unit : Number(duration);
+}
+
 describe("A landing pull request that was tested already", () => {
-  it("Confirm CI asks only on a pull request, hands on the answer, and carries on when asking fails", () => {
+  it("Confirm CI asks only on a pull request, hands on the answer, and runs everything when asking fails or takes too long", () => {
     const step = landingStep();
     expect(step).toContain("scripts/landing-group.ts");
-    expect(step).toMatch(/^(?: {6}- | {8})continue-on-error:\s*true\s*$/m);
     expect(step).toMatch(/^ {10}GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/m);
     expect(step).toMatch(
       /^ {10}PR_NUMBER:\s*\$\{\{\s*github\.event\.pull_request\.number\s*\}\}/m,
@@ -2748,27 +2827,38 @@ describe("A landing pull request that was tested already", () => {
     )?.[1];
     expect(key, "the changes job has an output landing").toBeDefined();
 
-    // The step's own commands, with the script answering yes.
+    // The step's own commands, whatever the script does.
     const body = step.split(/^(?: {6}- | {8})run:[ \t]*/m)[1] ?? "";
     const command = body.replace(/^[|>][+-]?\n/, "").replace(/^ {10}/gm, "");
-    const output = path.join(tempDir(), "output");
-    writeFileSync(output, "");
-    const r = spawnSync(
-      bashPath(),
-      ["-e", "-c", `node() { echo true; }\ngit() { :; }\n${command}`],
-      {
-        encoding: "utf8",
-        timeout: 30_000,
-        env: {
-          ...process.env,
-          GITHUB_OUTPUT: output.replaceAll("\\", "/"),
-          BASE: "a".repeat(40),
-        },
-      },
-    );
-    expect(r.status, r.stderr).toBe(0);
-    expect(readFileSync(output, "utf8").split("\n")).toContain(`${key}=true`);
-  }, 60_000);
+    let limits: string[] = [];
+    for (const [answer, expected] of [
+      ["true", "true"],
+      ["false", "false"],
+      ["fails", "false"],
+      ["fails-after-true", "false"],
+      ["hangs", "false"],
+    ]) {
+      const ran = ask(command, answer);
+      expect(ran.status, `${answer}: ${ran.stderr}`).toBe(0);
+      expect(ran.output, answer).toEqual([`${key}=${expected}`]);
+      limits = ran.limits;
+    }
+
+    // A step that fails or is stopped by GitHub would fail the job, so the
+    // script's own limit has to come first.
+    expect(step).not.toMatch(/continue-on-error/);
+    expect(limits, "the script runs under one time limit").toHaveLength(1);
+    const [limit, kill] = limits[0].split(" ").map(seconds);
+    expect(limit).toBeGreaterThan(0);
+    const minutes = (text: string, indent: RegExp) =>
+      Number(text.match(indent)?.[1] ?? Infinity);
+    const job = minutes(changes, /^ {4}timeout-minutes:\s*(\d+)\s*$/m);
+    expect(job, "the changes job has a time limit").toBeLessThan(Infinity);
+    expect(limit + kill).toBeLessThan(job * 60);
+    expect(
+      minutes(step, /^(?: {6}- | {8})timeout-minutes:\s*(\d+)\s*$/m) * 60,
+    ).toBeGreaterThan(limit + kill);
+  }, 150_000);
 
   it("Confirm a landing pull request that was tested already runs only the quick checks, and ci passes", async () => {
     const { LEFT_TO_QUEUE } = await landingScript();
