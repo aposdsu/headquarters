@@ -28,6 +28,7 @@ import {
   readExportRow,
 } from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
+import type { EmailState } from "@/server/email/state";
 import type { HeldUntil } from "@/server/invitations";
 import {
   InvitationsGoOut,
@@ -87,6 +88,10 @@ type Done = {
   imported: number;
   updated: number;
   invitationsOn: string | null;
+  /** How many of them have an email to be invited at. */
+  invited: number;
+  /** Whether what it sent goes now. */
+  email: EmailState;
 };
 type Tab = "all" | "check" | "ready" | "wont";
 
@@ -403,7 +408,7 @@ export function ImportFlow({
         return;
       }
       if (!result.ok) throw new Error(result.error);
-      const { madeBefore, updated = 0, invitationsOn } = result.data;
+      const { madeBefore, updated = 0, invitationsOn, email } = result.data;
       // An earlier try that timed out may have made them. Those the preview
       // already said are in HQ from it aren't counted again.
       const imported = result.data.imported + madeBefore - checked.fromFirstTry;
@@ -431,7 +436,8 @@ export function ImportFlow({
         return;
       }
       chosenFile.current++;
-      setDone({ imported, updated, invitationsOn });
+      const invited = imported - result.data.withoutEmail;
+      setDone({ imported, updated, invitationsOn, invited, email });
       // Going back to change a match had cleared it, and Done names the day.
       setChecked((c) => c ?? checked);
       // Nothing of the file stays once it's imported.
@@ -903,6 +909,8 @@ export function ImportFlow({
             <p className="text-fg-muted">
               {invitationsWentOut(
                 done.invitationsOn ? (checked?.invitationsFrom ?? null) : null,
+                undefined,
+                { count: done.invited, email: done.email },
               )}
             </p>
             <Link
