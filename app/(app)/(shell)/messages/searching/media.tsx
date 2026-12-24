@@ -279,7 +279,7 @@ function LinkRow({ chatId, item }: { chatId: string; item: LinkItem }) {
         href={card.address}
         target="_blank"
         rel="noopener noreferrer"
-        className={IN_ROW}
+        className={cn("ph-no-capture", IN_ROW)}
       >
         <Link2 aria-hidden className="size-5 shrink-0 text-fg-muted" />
         <span className="grid min-w-0">
