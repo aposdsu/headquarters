@@ -69,7 +69,9 @@ export default part({
       /**
        * Closes the chat to everyone until HQ's state arrives at the end. It
        * answers that it isn't closed, and nothing can be put back, when HQ
-       * deleted the chat.
+       * deleted the chat. Places that came back look as the chat did in their
+       * copy, so while there are any, a copy of another time is refused: the
+       * answer has the time to carry on with, and nothing changed.
        */
       name: "restore-start",
       to: "service",
@@ -78,10 +80,12 @@ export default part({
       path: "/v1/restore/{id}/start",
       body: z.object({
         run: id,
+        /** The copy's time, or null to open the chat as it is. */
+        restoredTo: at.nullable(),
         /** The highest number of a message in the copy. */
         newest: count,
       }),
-      answer: z.object({ closed: z.boolean() }),
+      answer: z.object({ closed: z.boolean(), onlyTo: at.optional() }),
     },
     {
       /**

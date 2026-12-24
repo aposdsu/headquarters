@@ -62,9 +62,18 @@ The chat is open again when the run is green and ends with "It's open again." HQ
 
 **A chat that needs more than a day:** the run stops, red, and says when restores may go on: midnight UTC, which is 4:00 PM in San Diego in winter and 5:00 PM in summer. Nothing goes on by itself. After that, start the same run again with the same time.
 
+**Another time, after a restore that stopped:** once a restore has put people's places back, only the same time carries on. To use another one, open the chat as it is first (`do=open`, below), then restore it.
+
 ## Open a chat as it is
 
-If a restore stopped and you don't want to finish it, this opens the chat with whatever is there now, what earlier runs brought back included:
+If a restore stopped and you don't want to finish it, this opens the chat with whatever is there now, the messages that earlier runs brought back included.
+
+**People's places in the chat come back last,** so a restore that stopped partway, at the day's limit for example, usually hasn't got to them. If you open the chat then:
+
+- Someone who deleted the chat for themselves can see the restored messages again, if the damage took their place in the chat or they deleted it after the damage. A whole restore later hides them again.
+- Someone whose place was lost has no mute, pin or archive there. A later restore can't bring those back.
+
+So finish the restore if you can. To open the chat anyway:
 
 ```
 gh workflow run messages-restore.yml -f do=open -f copy=live -f chat=<id>
@@ -85,6 +94,7 @@ The run says what happened and whether anything changed.
 | HQ couldn't be reached, and the chat is still closed | The messages are back. Check that HQ works, then run it again |
 | Restores have written all they may today | The chat is closed. Run it again after the time it gives, with the same time |
 | The service has reached its limit for the day | All of Messages is paused. Run it again after the time it gives |
+| An earlier restore, to another time, didn't finish | This run changed nothing, and the chat is still closed. Run it again with the time it gives, or open the chat as it is first (above) |
 | HQ deleted the chat | It can't be restored |
 | Something went wrong that this didn't expect | It's a mistake in the script or the service, and the lines under it say where, never what was being read. Run it once more with the same time. If it says the same, open the chat as it is (above), and have those lines looked at |
 

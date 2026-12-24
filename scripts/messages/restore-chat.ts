@@ -379,17 +379,28 @@ async function checkHq(callHq: Call, chatId: string): Promise<void> {
     );
 }
 
-/** Closes the chat for this run, or stops when HQ deleted it. */
+/**
+ * Closes the chat for this run. Stops when HQ deleted it, or when a restore to
+ * another time has to be finished or given up first.
+ */
 async function start(
   call: Call,
   chatId: string,
-  newest: number,
+  from: { restoredTo: Date | null; newest: number },
 ): Promise<string> {
   const run = randomUUID();
-  const { closed } = await call("restore-start", chatId, { run, newest });
+  const { closed, onlyTo } = await call("restore-start", chatId, {
+    run,
+    restoredTo: from.restoredTo?.getTime() ?? null,
+    newest: from.newest,
+  });
   if (!closed)
     throw new Stop(
       `HQ deleted chat ${chatId}, so it can't be restored. Nothing was changed.`,
+    );
+  if (onlyTo !== undefined)
+    throw new Stop(
+      `An earlier restore of chat ${chatId}, to ${new Date(onlyTo).toISOString()}, put people's places back and didn't finish. This run changed nothing, and the chat is still closed. Run it again with that time to finish it. To use another time, open the chat as it is first: run it with "open", then restore it.`,
     );
   return run;
 }
@@ -439,7 +450,7 @@ async function restore(
   const messages = copy.get("messages");
   const n = messages?.columns.indexOf("n") ?? -1;
   const newest = Number(messages?.rows.at(-1)?.[n] ?? 0);
-  const run = await start(call, chatId, newest);
+  const run = await start(call, chatId, { restoredTo: time, newest });
 
   const done = { added: 0, repaired: 0 };
   const did = () =>
@@ -476,7 +487,7 @@ async function openAsItIs(
   if (!closed) return `Chat ${chatId} isn't closed. Nothing was changed.`;
   if (callHq) await checkHq(callHq, chatId);
   return finish(call, callHq, chatId, {
-    run: await start(call, chatId, 0),
+    run: await start(call, chatId, { restoredTo: null, newest: 0 }),
     restoredTo: null,
     done: `Chat ${chatId} is left as it is, with what earlier runs brought back.`,
   });
