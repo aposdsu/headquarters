@@ -191,7 +191,7 @@ async function memberAccess(
 class Gone extends Error {}
 /** Google refused because a copy with that id is already there. */
 class Taken extends Error {}
-/** Google won't let the member write to that calendar (it isn't theirs). */
+/** Google won't let the member use that calendar so: it isn't theirs, or not shared with them. */
 class NotWritable extends Error {}
 
 const Refusal = z.object({
@@ -312,9 +312,15 @@ async function findInGoogle(
     maxResults: "2500",
   });
   for (const calendar of await memberCalendars(access)) {
-    const { items } = FoundEvents.parse(
-      await call(access, eventsUrl(calendar.id, `?${query}`)),
-    );
+    const answer = await call(
+      access,
+      eventsUrl(calendar.id, `?${query}`),
+    ).catch((error: unknown) => {
+      // One calendar that's gone or can't be read doesn't hide the others.
+      if (error instanceof Gone || error instanceof NotWritable) return {};
+      throw error;
+    });
+    const { items } = FoundEvents.parse(answer);
     for (const item of items) {
       if (item.status === "cancelled") continue;
       for (const { id } of rows) {

@@ -42,6 +42,7 @@ const REFRESH = "google-refresh";
 const ACCESS = "google-access";
 
 const MINUTE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 const CODE_MS = 10 * MINUTE_MS;
 const MOST_REFRESH_TOKENS = 100;
 /** A refresh token nobody uses for six months stops working. */
@@ -467,9 +468,12 @@ export function createGoogleSignIn(store: Store, env: Env) {
 
   async function refresh(project: Project, token: string): Promise<Response> {
     const isFixed = token === REFRESH_TOKEN;
-    const to = isFixed
-      ? await sendingAccount()
-      : (await given(REFRESH, token))?.data;
+    const row = isFixed ? null : await given(REFRESH, token);
+    // Using it counts as new, so this is how long nobody has.
+    const isUnused =
+      row !== null &&
+      row.at.getTime() + UNUSED_DAYS * DAY_MS <= now().getTime();
+    const to = isFixed ? await sendingAccount() : isUnused ? null : row?.data;
     if (!to || to.project !== project) return json(400, accessEnded);
     const { scopes } = to;
     // A service says how signing in to it fails.

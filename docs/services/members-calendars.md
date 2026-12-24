@@ -11,10 +11,9 @@ What Google does with each request the app makes to show a member's own events, 
 
 ## Before this is turned on
 
-Two things have to be right first, because nobody would be told about either:
+One thing has to be right first, because nobody would be told about it: **when a member deletes the calendar they chose for copies, HQ has to stop and say so.** Replacing and adding then both answer 404, and trying again never helps (`syncCopy`).
 
-1. **One calendar that can't be read must not hide the others.** People have old and shared calendars in their list, and one that answers 403 or 404 should be left out while the rest still show (`loadOwnEvents`).
-2. **When a member deletes the calendar they chose for copies, HQ has to stop and say so.** Replacing and adding then both answer 404, and trying again never helps (`syncCopy`).
+**One calendar that can't be read doesn't hide the others.** People have old and shared calendars in their list. **HQ** leaves out one that answers 404, 410, or 403 with the reason `forbidden` or `requiredAccessLevel`, and shows the rest (`loadOwnEvents`, `findInGoogle`). After any other error the whole read fails, because the times someone is busy are saved from it, and leaving a calendar out would show them as free.
 
 Google also has to approve the permissions first. Don't test this on the members' project before that. See `google-sign-in.md`.
 
@@ -54,9 +53,9 @@ All start with `https://www.googleapis.com/calendar/v3`. "Permission" is the one
 | 400 `invalid_grant`, when asking for a token | They took the access away, or it ran out | Access ended | Stops for this member | "Google Calendar stopped working. Reconnect it to see your own events." |
 | 401 | The token is wrong | Access ended | The same | The same |
 | 403, a permission is missing | They unticked it | HQ sees it in what they allowed, before asking Google: access ended | Stops for this member | "Google Calendar stopped working. Reconnect it to see your own events." |
-| 403 for a calendar they can only read | Can't write there | | Skips it, says nothing | Skips it |
+| 403 `forbidden` or `requiredAccessLevel`, for one calendar | They can't read it, or can't write there | Leaves that calendar out, shows the rest | Skips it, says nothing | Nothing says that a calendar is left out |
 | 403 or 429, too fast | Slow down | Failed. Not tried again | Tried again later | The same words, until they reload |
-| 404 or 410 | The event or the calendar is gone | Fails | Adds it again | The same words |
+| 404 or 410 | The event or the calendar is gone | Leaves that calendar out, shows the rest | Adds it again | Nothing says that a calendar is left out |
 | 409 | That ID is taken, often by a copy they deleted | | Replaces it, which brings it back | The event is back in their calendar |
 | 5xx, or no answer | Google's own trouble | Failed | Tried again later | The same words, until they reload |
 

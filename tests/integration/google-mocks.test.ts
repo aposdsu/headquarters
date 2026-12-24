@@ -14,6 +14,7 @@ import {
   loadOwnEvents,
 } from "@/server/google/member-calendar.ts";
 import { ADDING_SCOPE } from "@/server/google/member-copies.ts";
+import { tradeMembersCode } from "@/server/google/members-code.ts";
 import { SIGN_IN_PROVIDER } from "@/server/google/sign-in.ts";
 import { FAILURES, type FailureOf } from "@/server/mocks/failures.ts";
 import { signingKey } from "@/server/mocks/google-sign-in.ts";
@@ -268,6 +269,12 @@ describe("the way round through the sign-in library", () => {
     },
   );
 
+  it("says which refusal it was, with Google's code and nothing else it said", async () => {
+    await expect(
+      tradeMembersCode({ code: "used", redirectURI: RETURN }),
+    ).rejects.toThrow(/^Google answered 400 \(invalid_grant\)\.$/);
+  });
+
   it("takes only an address Google vouches for", async () => {
     const person = await browser();
     const connected = async (failure: FailureOf<"google-sign-in">) => {
@@ -360,7 +367,6 @@ describe("Google sign-in", () => {
     expect(await refresh(first.refresh_token)).toBe(400);
     expect(await refresh(second.refresh_token)).toBe(200);
     pinClock(addDays(now(), 184));
-    await tokens();
     expect(await refresh(second.refresh_token)).toBe(400);
   });
 
@@ -407,8 +413,8 @@ describe("a member's calendars", () => {
     ["use-limit", "failed"],
     ["down", "failed"],
     ["slow", "failed"],
-    ["one-forbidden", "failed"],
-    ["one-gone", "failed"],
+    ["one-forbidden", "ok"],
+    ["one-gone", "ok"],
     ["one-slow", "failed"],
     ["calendar-deleted", "ok"],
     ["more-calendars", "ok"],
@@ -422,6 +428,11 @@ describe("a member's calendars", () => {
     if (seen.status !== "ok") return;
     if (failure === "calendar-deleted")
       expect(seen.calendars.map((c) => c.name)).not.toContain("Classes");
+    if (failure.startsWith("one-")) {
+      const titles = seen.events.map((e) => e.title);
+      expect(titles).toContain("Shift at the library");
+      expect(titles).not.toContain("Family dinner");
+    }
     if (failure === "more-calendars") expect(seen.calendars).toHaveLength(1);
     if (failure === "empty-page") expect(seen.events).toEqual([]);
   });

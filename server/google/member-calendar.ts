@@ -114,6 +114,25 @@ export function decryptToken(stored: string, env: Env = process.env) {
 /** Google revoked HQ's access to the member's calendar, or it expired. */
 export class AccessEnded extends Error {}
 
+/** One calendar the member can't read: it's gone, or no longer shared with them. */
+class Unreadable extends Error {}
+
+const Refused = z.object({
+  error: z.object({ errors: z.array(z.object({ reason: z.string() })) }),
+});
+
+/** Whether Google's answer is about that calendar, not about HQ or its pace. */
+async function isUnreadable(response: Response): Promise<boolean> {
+  if (response.status === 404 || response.status === 410) return true;
+  if (response.status !== 403) return false;
+  const refused = Refused.safeParse(
+    await response.json().catch(() => undefined),
+  );
+  return ["forbidden", "requiredAccessLevel"].includes(
+    refused.data?.error.errors[0]?.reason ?? "",
+  );
+}
+
 /**
  * The member's Google calendars and, from the ones they show, their events
  * between `from` and `to`, read from Google now. Never throws for Google's
@@ -142,6 +161,7 @@ export async function loadOwnEvents(
       signal,
     });
     if (response.status === 401) throw new AccessEnded();
+    if (await isUnreadable(response)) throw new Unreadable();
     if (!response.ok) throw new Error(`Google answered ${response.status}.`);
     return schema.parse(await response.json());
   };
@@ -184,7 +204,12 @@ export async function loadOwnEvents(
             `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(c.id)}/events?${query}`,
             token,
             Events,
-          );
+          ).catch((error: unknown) => {
+            // Only this calendar is left out. After any other trouble the
+            // whole read fails, or the member would look free when they aren't.
+            if (error instanceof Unreadable) return { items: [] };
+            throw error;
+          });
           return answer.items.flatMap((e) => toEvent(e, c));
         }),
     );

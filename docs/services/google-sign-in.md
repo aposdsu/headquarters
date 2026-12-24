@@ -43,6 +43,7 @@ What Google does when someone signs in with it, and when an account is connected
 | `redirect_uri` | Where to come back. Has to match one in Google Cloud exactly, down to the last slash [G1] |
 | `scope` | What we ask for |
 | `state` | A value we check when they return, so nobody can fake it [G1] |
+| `code_challenge`, `code_challenge_method=S256` | A and C: a scrambled form of a secret we keep, so only we can use the code [G7] |
 | `access_type=offline` | B and C: also give a refresh token [G1] |
 | `prompt=consent` | B and C: show the screen every time, even if they said yes before [G1] |
 | `login_hint` | B: fills in the address we expect. A help, not a rule: they can choose another [G2] |
@@ -62,7 +63,7 @@ What Google does when someone signs in with it, and when an account is connected
 
 ## Request 2: trade the code for tokens
 
-`POST https://oauth2.googleapis.com/token` with `grant_type=authorization_code`, `code`, `client_id`, `client_secret` and `redirect_uri` [G1].
+`POST https://oauth2.googleapis.com/token` with `grant_type=authorization_code`, `code`, `client_id`, `client_secret` and `redirect_uri` [G1]. A and C also send `code_verifier`, the secret behind request 1's `code_challenge`.
 
 **What comes back** [G1]: `access_token`, `expires_in` in seconds, `id_token`, `scope`, `token_type`, and `refresh_token` only when we asked for offline access. **`scope` is what they allowed,** and the only place that says so [G3].
 
