@@ -962,14 +962,24 @@ describe("Words that are gone", () => {
         JSON.stringify(tab.events.slice(from)),
         `${word}, to ${tab.who.name}`,
       ).not.toContain(word);
+    // Whoever is out keeps the wording they left with, which was the first.
+    const theirs = [g, back[2]];
     for (const tab of [a, b, g]) {
-      never(tab, "zebrafinch", firstReplaced.get(tab));
+      if (tab !== g) never(tab, "zebrafinch", firstReplaced.get(tab));
       never(tab, "narwhal", secondReplaced.get(tab));
       never(tab, "quokka", beforeDeletion.get(tab));
     }
     never(g, "narwhal", firstReplaced.get(g));
     for (const tab of back) {
-      for (const word of ["zebrafinch", "narwhal", "quokka"]) never(tab, word);
+      for (const word of ["zebrafinch", "narwhal", "quokka"]) {
+        if (word !== "zebrafinch" || !theirs.includes(tab)) never(tab, word);
+      }
+    }
+    for (const tab of theirs) {
+      expect(await shownIn(tab, chatId, edited.id)).toMatchObject({
+        text: edited.text,
+        editedAt: null,
+      });
     }
   });
 
