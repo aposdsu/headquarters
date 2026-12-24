@@ -48,7 +48,10 @@ export function NewMessage() {
   const isBlocked = useBlocked();
   const search = useDeferredValue(typed.trim());
 
-  const everyone = Object.values(chats).find((chat) => chat.everyone);
+  // The main chat, for the people in it, and not one that was deleted.
+  const everyone = Object.values(chats).find(
+    (chat) => chat.everyone && chat.you.inChat && !chat.readOnly,
+  );
   const more = inOrder(parts.map((part) => part.newMessage?.(tools)));
   const twin = group ? samePeople(chats, chosen) : null;
   const picked = chosen.flatMap((id) => people?.get(id) ?? []);
