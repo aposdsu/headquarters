@@ -51,7 +51,8 @@ export function useQuoted(
     from: from === me ? "You" : shortName(nameOf(from, chatId), names),
     words: holds.poll
       ? pollSays(text)
-      : oneLine(text) ||
+      : holds.link ||
+        oneLine(text) ||
         filesSay(holds.photos, holds.file) ||
         (known?.event?.title ??
           (holds.eventId ? addressOf(holds.eventId) : "")),

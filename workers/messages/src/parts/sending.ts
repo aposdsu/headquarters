@@ -11,6 +11,7 @@ import type {
   MessageView,
 } from "../../../../lib/messages/contract.ts";
 import { messageFor } from "../changing.ts";
+import { cardFor } from "../link-cards.ts";
 import { mentionsToKeep } from "../mentions.ts";
 import { nextNumber } from "../numbers.ts";
 import { readOnce, Refused, type Chapter, type Part } from "../part.ts";
@@ -63,12 +64,12 @@ export function asked(
 
 /**
  * Their message as it is now, if it isn't what the tab that sent it has: it was
- * changed since, or it asked for mentions, which may not all have been kept.
+ * changed since, or it asked for mentions or a card, which it may not have got.
  */
 function changedSince(
   chapter: Chapter,
   place: Visible,
-  { messageId, mentions, files }: CommandOf<"send">,
+  { messageId, mentions, files, card }: CommandOf<"send">,
 ): MessageView | undefined {
   const [row] = chapter.sql.exec<MessageRow>(
     `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? AND ${place.where}`,
@@ -77,7 +78,7 @@ function changedSince(
   );
   const [now] = row ? itemsFor(chapter, place, [row]) : [];
   if (now?.kind !== "message") return undefined;
-  if (mentions?.length || files?.length) return now;
+  if (mentions?.length || files?.length || card) return now;
   const same =
     !now.gone &&
     now.editedAt === null &&
@@ -164,7 +165,9 @@ function send(
         kind: "event",
         eventId: message.event,
       } satisfies MessageView["card"])
-    : null;
+    : message.card && !message.poll
+      ? cardFor(chapter, place, messageId, text)
+      : null;
   const poll = message.poll
     ? JSON.stringify({ ...message.poll, endedAt: null } satisfies KeptPoll)
     : null;
@@ -234,9 +237,9 @@ function send(
     mentionLater(chapter, row);
   }
   // The tab that sent it draws it from this answer, with only the names that
-  // count and where its files are.
+  // count, where its files are and the card it got.
   const [saved] =
-    message.mentions?.length || files.length > 0
+    message.mentions?.length || files.length > 0 || message.card
       ? itemsFor(chapter, place, [row], once)
       : [];
   return sent(n, at, saved?.kind === "message" ? saved : undefined);

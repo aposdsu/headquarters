@@ -96,11 +96,12 @@ Where they are: `c/{chat}/{file}`, a photo's small copy at `…/s`, a report's c
 | `votes` | All that one person chooses in a poll: the options by position (JSON) and when. One row for each person and not for each option, so a vote that moves is one write and nobody is counted twice after a restore. Also indexed by member | chat, message and member |
 | `earlier_wording` | An edit's earlier text and mentions | chat, message and time |
 | `uploads` | A place asked for, until its message is sent: the file as it was described, who asked, how much of it is stored, and whether it's for a chat's own photo. Erased with its file after a day | file |
-| `files` | A photo, file or link, for messages and the Media page: its kind, name, type, sizes, and where it is ('here', 'leaving' while it's moved away, 'unknown' after a restore until it's been looked for). Its id is unique | chat, message and position |
+| `files` | A photo, file or link, for messages and the Media page: its kind, name, type, sizes, and where it is ('here', 'leaving' while it's moved away, 'unknown' after a restore until it's been looked for). Its id is unique. A link has one only when its card has a picture, after the files, erased once it's 90 days old | chat, message and position |
 | `chat_photos` | A chat's own photo, and an old one until it's erased | chat and file |
 | `report_files` | A copy a report keeps, and whether it's been made | report and file |
 | `erasing` | A file to erase from the bucket, once no report still waits for its copy | where it is in the bucket |
 | `space` | How many bytes all of it takes. Kept in a row because the object forgets what's in memory each time it sleeps; counted again once a day from the bucket's own list | one row |
+| `read_links` | What a page gave to whoever pasted its address, its picture's id included, until their message is sent or 10 minutes are over | member and address |
 | `due` | Something for the alarm, and how often it was tried | time, kind and what |
 | `erased_members` | An account erased: its id and when, kept 60 days so neither a restore nor a late state from HQ brings anything back. The service keeps no row in `members` or `seats` for a deleted account | member |
 | `erased_chats` | A chat HQ deleted: its id and when, kept 60 days so a restore can't bring it back | chat |

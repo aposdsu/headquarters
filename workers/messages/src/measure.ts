@@ -21,6 +21,8 @@ export type Where =
   | "work on files"
   | "set the alarm again"
   | "push"
+  | "read a link"
+  | "keep a link's picture"
   | "due"
   | `due ${string}`
   | `command ${CommandType}`

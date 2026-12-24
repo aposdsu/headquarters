@@ -6,6 +6,8 @@ import {
   readCommand,
   type CallAnswer,
   type CallName,
+  type CommandType,
+  type EventOf,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
 import type { Copy } from "../../../lib/messages/files.ts";
@@ -24,7 +26,7 @@ import { askHq } from "./hq.ts";
 import { Limits, MOST_A_MINUTE } from "./limits.ts";
 import { logFailure } from "./log.ts";
 import { measureFrom, targetIn } from "./measure.ts";
-import { readOnce, Refused, type Chapter } from "./part.ts";
+import { readOnce, Refused, type Chapter, type Later } from "./part.ts";
 import { letIn } from "./parts/access.ts";
 import { gone } from "./presence.ts";
 import * as registry from "./registry.ts";
@@ -43,6 +45,8 @@ import { mayUse, visible } from "./visible.ts";
 
 /** Who a connection the Worker let through is for. Never passed on from outside. */
 export const WHO_HEADER = "X-App-Who";
+/** With the address the service was reached at, which only the Worker knows. */
+export type Who = SignIn & { service: string };
 /** Until when messages are paused, on an answer that lets nobody in. */
 export const PAUSED_HEADER = "X-App-Paused";
 
@@ -57,6 +61,31 @@ const sayPaused = (until: number) =>
     status: 503,
     headers: { [PAUSED_HEADER]: String(until) },
   });
+
+type Asked = { requestId: string | null; type: CommandType };
+
+/** What the sender of a command is told when it isn't done. */
+function refusedFor(
+  error: unknown,
+  { requestId, type }: Asked,
+): EventOf<"refused"> {
+  if (error instanceof Refused)
+    return {
+      type: "refused",
+      requestId,
+      why: error.why,
+      ...(error.until !== undefined && { until: error.until }),
+    };
+  logFailure(`command ${type}`, error);
+  return isDailyLimit(error)
+    ? {
+        type: "refused",
+        requestId,
+        why: "paused",
+        until: pauseEnds(Date.now()),
+      }
+    : { type: "refused", requestId, why: "failed" };
+}
 
 /** Every chat in the chapter. There's one of these, named "chapter". */
 export class ChapterMessages extends DurableObject<Env> {
@@ -101,7 +130,7 @@ export class ChapterMessages extends DurableObject<Env> {
       if (paused !== null) return sayPaused(paused);
       const who = JSON.parse(
         decodeURIComponent(request.headers.get(WHO_HEADER)!),
-      ) as SignIn;
+      ) as Who;
       // Signed first: a call that ends their access could arrive meanwhile.
       const pass = await signPass(
         { current: this.env.MESSAGES_SECRET },
@@ -111,7 +140,10 @@ export class ChapterMessages extends DurableObject<Env> {
       if (!this.keep((chapter) => letIn(chapter, who)))
         return new Response(null, { status: 401 });
       const { 0: browser, 1: service } = new WebSocketPair();
-      this.connections.accept(service, who);
+      this.connections.accept(service, {
+        ...who,
+        own: [who.origin, who.service],
+      });
       this.connections.send(service, { type: "pass", pass, until: who.endsAt });
       return new Response(null, { status: 101, webSocket: browser });
     } catch (error) {
@@ -132,7 +164,20 @@ export class ChapterMessages extends DurableObject<Env> {
       this.connections.close(connection, CLOSED.tooFast);
       return;
     }
-    const event = this.answer(connection, typeof sent === "string" ? sent : "");
+    const answer = this.answer(
+      connection,
+      typeof sent === "string" ? sent : "",
+    );
+    // Not waited for here: this tab's next message may not wait for it either.
+    if ("later" in answer)
+      this.ctx.waitUntil(this.answerLater(connection, answer));
+    else await this.give(connection, answer);
+  }
+
+  private async give(
+    connection: WebSocket,
+    event: MessagesEvent,
+  ): Promise<void> {
     if (this.filesToDo) await this.doFiles();
     this.connections.send(connection, event);
     if (event.type === "refused" && event.why === "paused") this.pause();
@@ -274,7 +319,10 @@ export class ChapterMessages extends DurableObject<Env> {
   }
 
   /** Does one command. Whatever goes wrong in it is its sender's alone. */
-  private answer(connection: WebSocket, sent: string): MessagesEvent {
+  private answer(
+    connection: WebSocket,
+    sent: string,
+  ): MessagesEvent | (Later & Asked) {
     const read = readCommand(sent);
     const { requestId } = read;
     if (!read.ok) return { type: "refused", requestId, why: read.why };
@@ -315,25 +363,32 @@ export class ChapterMessages extends DurableObject<Env> {
         },
         watched(this.ctx.storage.sql, cursors),
       );
+      if (event && "later" in event)
+        return { ...event, requestId, type: command.type };
       return event ?? { type: "done", requestId: command.requestId };
     } catch (error) {
-      if (error instanceof Refused)
-        return {
-          type: "refused",
-          requestId,
-          why: error.why,
-          ...(error.until !== undefined && { until: error.until }),
-        };
-      logFailure(`command ${command.type}`, error);
-      return isDailyLimit(error)
-        ? {
-            type: "refused",
-            requestId,
-            why: "paused",
-            until: pauseEnds(Date.now()),
-          }
-        : { type: "refused", requestId, why: "failed" };
+      return refusedFor(error, { requestId, type: command.type });
     }
+  }
+
+  /** Answers a command that has to wait for something first. */
+  private async answerLater(
+    connection: WebSocket,
+    { later, ...asked }: Later & Asked,
+  ): Promise<void> {
+    let event: MessagesEvent;
+    try {
+      const { memberId } = this.connections.attached(connection);
+      const make = await later();
+      event = this.keep((chapter) => {
+        // Their access may have ended meanwhile.
+        if (!mayUse(chapter.sql, memberId)) throw new Refused("not-allowed");
+        return make(chapter);
+      });
+    } catch (error) {
+      event = refusedFor(error, asked);
+    }
+    await this.give(connection, event);
   }
 
   /** Keeps all that's written, or none of it when it throws, then sends. */

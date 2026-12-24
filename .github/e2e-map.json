@@ -169,9 +169,11 @@
     "message-groups",
     "messages-changes",
     "messages-emoji",
+    "messages-links",
     "messages-live",
     "messages-live-changes",
     "messages-live-files",
+    "messages-live-links",
     "messages-live-permissions",
     "messages-measure",
     "messages-page"
@@ -481,6 +483,7 @@
     "message-groups",
     "messages-changes",
     "messages-emoji",
+    "messages-links",
     "messages-measure",
     "messages-page"
   ],

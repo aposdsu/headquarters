@@ -257,7 +257,7 @@ export default defineConfig({
     ...(withMessages
       ? [
           {
-            command: `pnpm --dir workers/messages run dev --port ${MESSAGES_PORT} --inspector-port 0 --persist-to "${process.env.MESSAGES_STATE}"`,
+            command: `pnpm --dir workers/messages run dev --port ${MESSAGES_PORT} --inspector-port 0 --persist-to "${process.env.MESSAGES_STATE}" --var LINK_TEST_ADDRESS:127.0.0.1:${LINK_PORT}`,
             url: `${messagesURL}/v1/status`,
             reuseExistingServer: false,
           },

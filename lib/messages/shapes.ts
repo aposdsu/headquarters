@@ -372,6 +372,8 @@ export const quote = z.discriminatedUnion("state", [
       file: z.string().nullable(),
       poll: z.boolean(),
       eventId: id.nullable(),
+      /** The page's title, when its words are only a link that has a card. */
+      link: z.string().max(500).optional(),
     }),
   }),
   z.object({

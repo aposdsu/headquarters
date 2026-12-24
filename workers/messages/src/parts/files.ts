@@ -557,6 +557,9 @@ export default {
     CREATE UNIQUE INDEX files_by_id ON files (id);
     CREATE INDEX files_leaving ON files (id) WHERE place = 'leaving';
     CREATE INDEX files_unknown ON files (id) WHERE place = 'unknown'`,
+    // The pictures of links' cards, to find the old ones without the rest.
+    "link-pictures":
+      "CREATE INDEX files_links ON files (message_id) WHERE kind = 'link'",
     "chat-photos": `CREATE TABLE chat_photos (
       chat_id TEXT NOT NULL,
       ${FILE},

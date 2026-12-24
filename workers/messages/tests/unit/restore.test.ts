@@ -1,7 +1,7 @@
 // What a restore does when a chat lost its own row too, and which tables it
 // has to know about.
 import { runDurableObjectAlarm } from "cloudflare:test";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { callPath, type ChatState } from "../../../../lib/messages/contract.ts";
 import {
   RESTORED_TABLES,
@@ -24,6 +24,7 @@ import {
   tick,
   HOUR,
 } from "../acceptance/helpers.ts";
+import { cardIn, fakeWeb, readLink, sendLink } from "../acceptance/linking.ts";
 import {
   chapter,
   connect,
@@ -42,7 +43,10 @@ beforeEach(async () => {
   await begin();
   startClock();
 });
-afterEach(end);
+afterEach(() => {
+  end();
+  vi.restoreAllMocks();
+});
 
 /** The time of the copy, when it doesn't matter which. */
 const COPIED = 1_000;
@@ -505,4 +509,35 @@ it("puts back who a lost message mentions, still unread and still quiet if an ed
   };
   expect(await seenBy(sam)).toBe(messageId);
   expect(await seenBy(kim)).toBeNull();
+});
+
+it("leaves a link's card off when it was taken off after the copy", async () => {
+  const web = fakeWeb();
+  web.titled("https://news.example.org/a", "Made up title");
+  const me = person("Made Up Me");
+  const chatId = await newChat([me]);
+  const a = await connect(me);
+  const sent = [];
+  for (const words of ["kept", "taken off"]) {
+    await readLink(a, "https://news.example.org/a");
+    sent.push(await sendLink(a, chatId, `${words} https://news.example.org/a`));
+  }
+  const [kept, off] = sent as [string, string];
+  const copy = await take(chatId);
+  await a.ask({
+    type: "remove-card",
+    requestId: uuid(),
+    chatId,
+    messageId: off,
+    removed: true,
+  });
+
+  const state = chatOf([seat(me)], { version: 2 });
+  await open(chatId, await putBack(chatId, copy, 2), state);
+
+  const again = await connect(me);
+  expect(await cardIn(again, chatId, kept)).toMatchObject({
+    title: "Made up title",
+  });
+  expect(await cardIn(again, chatId, off)).toBeNull();
 });
