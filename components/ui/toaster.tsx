@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 import { appBarHeight } from "@/lib/app-bar";
+import { dismissError, raiseError } from "@/lib/dialog-errors";
 import { notePresses } from "./undo";
 
 /** The focus ring, 2px wide, and 2px to spare. */
@@ -369,7 +370,16 @@ export function Toaster() {
   );
 }
 
-// An error toast stays until it's dismissed, whoever raises it.
-const raiseError = toast.error;
+// An error toast stays until it's dismissed, whoever raises it. One raised while
+// a dialog is open shows in that instead.
+const { error: errorToast, dismiss: dismissToast } = toast;
 toast.error = (message, options) =>
-  raiseError(message, { duration: Infinity, closeButton: true, ...options });
+  raiseError(
+    message,
+    { duration: Infinity, closeButton: true, ...options },
+    errorToast,
+  );
+toast.dismiss = (id) => {
+  if (id !== undefined) dismissError(id);
+  return dismissToast(id);
+};

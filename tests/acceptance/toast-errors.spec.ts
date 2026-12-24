@@ -10,8 +10,18 @@ import {
   tag,
   toasts,
 } from "./shared-files-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { reachByKeyboard } from "./focus-ring-helpers";
-import { click, isPhone, needsDatabase, SEEDED, shot } from "./shell-helpers";
+import { makeMember } from "./roster-helpers";
+import {
+  click,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  SEEDED,
+  shot,
+} from "./shell-helpers";
+import { solidPng } from "./test-files";
 
 // Toasts are raised here by copying an email on the profile page: the
 // browser's clipboard is replaced with one that refuses or accepts. The tests
@@ -677,4 +687,89 @@ test("Confirm a toast shows Alt+T beside Undo after a key and not after a click,
   const clicked = toasts(page).filter({ hasText: other.name });
   await expect(clicked).toContainText(words);
   await expect(hint(other.name)).toHaveCount(0);
+});
+
+// --- An error from the page, with something open over it ----------------------
+// Only what was done in a dialog is answered in it. A save pressed on the page
+// is the page's, whatever has been opened while it was on its way.
+
+/** Holds every save until it's failed. */
+async function holdSaves(page: Page) {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const saves = { asked: 0, fail: () => release() };
+  await page.route("**/*", async (route) => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    saves.asked += 1;
+    await held;
+    await route.abort("failed");
+  });
+  return saves;
+}
+
+/** The toast with these words, wherever the focus is. */
+const raisedAsToast = (page: Page, words: string) =>
+  page.locator("[data-sonner-toast]").filter({ hasText: words });
+
+test("Confirm on a phone a page's save that fails while the menu is open says so in a toast, not in the menu, and the toast stays when the menu closes", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The menu opens over the page on phones.");
+  const mark = tag();
+  const officer = await makeOfficer(`Toastmenu${mark}`);
+  const file = await seedFile({ name: `Minutes ${mark}`, addedBy: officer.id });
+  const reader = await makeMember({ lastName: `Reader${mark}`, signIn: true });
+  await signIn(page.context(), reader.email);
+  await page.goto(`/files?q=${mark}`);
+  const saves = await holdSaves(page);
+
+  await click(
+    page.getByRole("button", { name: `Star ${file.name}`, exact: true }),
+  );
+  await expect.poll(() => saves.asked).toBe(1);
+  const menu = await openMenu(page);
+  saves.fail();
+
+  const words = "Couldn't save that. Try again.";
+  const shown = raisedAsToast(page, words);
+  await expect(shown).toBeVisible();
+  await expect(menu.getByText(words)).toHaveCount(0);
+  await shot(page, testInfo, "page-error-with-the-menu-open");
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+  await expect(shown).toBeVisible();
+});
+
+test("Confirm on a phone a page's save that fails while a dialog nothing has been pressed in is open says so in a toast, which stays when the dialog closes", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "A toast is over a sheet's buttons on phones.");
+  const me = await makeMember({ lastName: `Toast${tag()}`, signIn: true });
+  await signIn(page.context(), me.email);
+  await page.goto(`/members/${me.id}/edit`);
+  await page.getByLabel("Preferred first name").fill("Sam");
+  const saves = await holdSaves(page);
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect.poll(() => saves.asked).toBe(1);
+
+  // Choosing a photo opens its own dialog, with nothing in it pressed.
+  await page
+    .locator('input[type="file"][aria-label="Photo file"]')
+    .setInputFiles({
+      name: "me.png",
+      mimeType: "image/png",
+      buffer: solidPng(800, 800),
+    });
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  saves.fail();
+
+  const words = "Couldn't save your changes. Try again.";
+  const shown = raisedAsToast(page, words);
+  await expect(shown).toBeVisible();
+  await expect(dialog.getByText(words)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(shown).toBeVisible();
 });
