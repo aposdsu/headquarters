@@ -284,6 +284,10 @@ async function world({ switchState = "everyone", token = true } = {}) {
   };
 }
 
+// Cloudflare doesn't document the field names or units for run time and
+// storage, so HQ doesn't ask for them until its schema has been checked.
+const NOT_READ = { used: null, status: "within-limit" };
+
 /** What the page shows for these numbers, by each limit's name. */
 function limitsByName(messages: {
   limits: { name: string; [key: string]: unknown }[];
@@ -380,7 +384,7 @@ describe("With messages switched off", () => {
 });
 
 describe("The messages service's usage", () => {
-  it("Confirm the System page shows yesterday's five numbers against their limits, read with the token in the header only", async () => {
+  it("Confirm the System page shows yesterday's numbers against their limits, run time and storage as not read, asked with the token in the header only", async () => {
     const w = await world();
     await w.sweep();
 
@@ -396,8 +400,8 @@ describe("The messages service's usage", () => {
       requests: within(1_234, LIMITS.requests),
       rowsWritten: within(2_000, LIMITS.rowsWritten),
       rowsRead: within(30_000, LIMITS.rowsRead),
-      runTime: within(400, LIMITS.runTime),
-      stored: within(5_000_000, LIMITS.stored),
+      runTime: { ...NOT_READ, limit: LIMITS.runTime },
+      stored: { ...NOT_READ, limit: LIMITS.stored },
     });
     expect(needsLook).toEqual([]);
 
@@ -409,6 +413,8 @@ describe("The messages service's usage", () => {
       expect(request.body).toContain(ACCOUNT);
       expect(request.body).toContain(YESTERDAY);
       expect(request.body).not.toContain("2027-02-18");
+      expect(request.body).not.toContain("duration");
+      expect(request.body).not.toContain("storedBytes");
     }
   });
 
@@ -489,8 +495,8 @@ describe("The messages service's usage", () => {
     const limits = limitsByName(messages);
     expect(limits).toMatchObject({
       requests: { used: 1_234 },
-      runTime: { used: 400 },
-      stored: { used: 5_000_000 },
+      runTime: NOT_READ,
+      stored: NOT_READ,
       rowsWritten: { used: null, status: "within-limit" },
     });
     // Rows read may be asked for together with rows written, and be lost too.
@@ -539,6 +545,23 @@ describe("Messages usage alerts", () => {
     w.cloudflare.state.numbers = { ...QUIET, requests: 60_000 };
     await w.sweep("2027-02-21T03:00:00Z");
     expect(w.sentTo()).toEqual(sorted(3));
+  });
+
+  it("Confirm run time and storage never raise an alert, even where Cloudflare would report them over their limits", async () => {
+    const w = await world();
+    w.cloudflare.state.numbers = {
+      ...QUIET,
+      duration: LIMITS.runTime * 2,
+      storedBytes: LIMITS.stored * 2,
+    };
+    await w.sweep();
+    expect(w.sentTo()).toEqual([]);
+    const { messages, needsLook } = await w.page();
+    expect(limitsByName(messages)).toMatchObject({
+      runTime: NOT_READ,
+      stored: NOT_READ,
+    });
+    expect(needsLook).toEqual([]);
   });
 
   it("Confirm the messages alert emails nobody when off, and follows changed levels and people", async () => {
