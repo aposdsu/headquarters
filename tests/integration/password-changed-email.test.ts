@@ -22,7 +22,10 @@ import {
   queuePasswordChangedEmail,
   sendPasswordChangedEmail,
 } from "@/server/email/password-changed.ts";
-import { RESET_EMAIL_KIND } from "@/server/email/password-reset.ts";
+import {
+  RESET_EMAIL_KIND,
+  sendPasswordResetEmail,
+} from "@/server/email/password-reset.ts";
 import type { Email } from "@/server/email/send.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
@@ -133,7 +136,14 @@ const rows = async (kind = PASSWORD_CHANGED_KIND) =>
 /** Asks for a reset link, or takes the one an officer sent, and uses it. */
 async function useLink(newPassword = SECOND) {
   const [mail] = (await rows(RESET_EMAIL_KIND)).slice(-1);
-  const token = new URL(String(mail!.payload.url)).pathname.split("/").pop();
+  let url = String(mail!.payload.url);
+  if (mail!.payload.byMemberId) {
+    // An officer's link is made as its email goes.
+    await sendPasswordResetEmail(async ({ emails }) => {
+      url = /https?:\S+/.exec(emails[0]!.text)![0];
+    })({ db: t.db, payload: mail!.payload, step: (_, fn) => fn() });
+  }
+  const token = new URL(url).pathname.split("/").pop();
   return post("/reset-password", { token, newPassword });
 }
 const askForLink = (email: string) =>

@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { createAuth } from "../auth.ts";
 import { queueRebuild } from "../blog/rebuild.ts";
 import { forgetAuthor } from "../blog/remove.ts";
 import { now } from "../clock.ts";
 import { sentBefore } from "../first-try.ts";
 import type { Database } from "../db/index.ts";
+import {
+  FORCE_RESET_ACTION,
+  queueOfficerResetEmail,
+} from "../email/password-reset.ts";
 import {
   accountTypes,
   accounts,
@@ -599,12 +602,11 @@ export const markEmailWorking = defineAction({
 
 /**
  * Signs a member out everywhere and stops their old password working, then
- * emails them Better Auth's usual link to set a new one (the one Forgot
- * password sends), through the outbox. Their old password gets them the
- * "Set a new password" page until they use the link.
+ * emails them a link to set a new one, through the outbox. Their old password
+ * gets them the "Set a new password" page until they use the link.
  */
 export const forcePasswordReset = defineAction({
-  name: "members.force-password-reset",
+  name: FORCE_RESET_ACTION,
   input: z.object({ memberId: z.uuid() }),
   permission: "force-a-password-reset",
   feature: "force-password-reset",
@@ -639,9 +641,9 @@ export const forcePasswordReset = defineAction({
     if (!account) throw new NotFound("That member");
     await endSessions(tx, member.accountId);
     await forgetWrongPasswords(tx, account.email);
-    // Queues the email in this transaction (sendResetPassword in server/auth.ts).
-    await createAuth(tx).api.requestPasswordReset({
-      body: { email: account.email, redirectTo: "/reset-password" },
+    await queueOfficerResetEmail(tx, {
+      accountId: member.accountId,
+      byMemberId: actor.memberId,
     });
     return { id: member.id, name: memberName(member) };
   },
