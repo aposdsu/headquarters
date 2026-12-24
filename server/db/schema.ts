@@ -693,7 +693,13 @@ export const outbox = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'`),
+    // Decides who tries it next: a refusal raises it at once, waits can count,
+    // and a sweep that runs out of time sets it back to 0.
     attempts: integer("attempts").notNull().default(0),
+    // How often it really failed.
+    failures: integer("failures").notNull().default(0),
+    // Its last try only waited, such as for a daily limit to pass.
+    waiting: boolean("waiting").notNull().default(false),
     lastError: text("last_error"),
     // A delivery working on the row holds it until then, so two deliveries
     // at once don't both carry it out.

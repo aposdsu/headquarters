@@ -2,6 +2,7 @@ import {
   Archive,
   BellRing,
   Calendar,
+  CircleAlert,
   ExternalLink,
   Folder,
   Inbox,
@@ -41,6 +42,7 @@ import {
 import { getRequestAccess } from "@/server/request";
 import { gigabytes } from "@/server/meter-alerts";
 import {
+  readFailedJobs,
   startSystemPage,
   storageFigures,
   type SystemPage,
@@ -140,7 +142,7 @@ type Viewer = "system-admin" | "manages-google" | "reads";
 
 async function Boxes() {
   // Who may look is checked here, before anything is read.
-  await requireSystemPage("/system");
+  const visit = await requireSystemPage("/system");
   // Read when asked for, not when the app is built.
   await connection();
   const readings = startSystemPage({ db: getDb() });
@@ -248,6 +250,16 @@ async function Boxes() {
           <PushTrouble readings={readings} viewer={viewer} />
         </Suspense>
       </div>
+      {/* The title, place and wording of this box are placeholders. */}
+      {visit === "system-admin" && (
+        <ReadBox id="failed-jobs" title="Jobs that keep failing">
+          <FailedJobs
+            reading={readFailedJobs(getDb())}
+            timeZone={readings.timeZone}
+            readAt={readings.readAt}
+          />
+        </ReadBox>
+      )}
       <Box id="usage" title="Usage elsewhere">
         {[
           ["PostHog", "Errors and recordings", "https://us.posthog.com"],
@@ -1180,6 +1192,60 @@ async function PushTrouble({
         </>
       )}
     </Box>
+  );
+}
+
+/** Work that failed so often that only the daily sweep still tries it. */
+async function FailedJobs({
+  reading,
+  timeZone: zone,
+  readAt,
+}: {
+  reading: ReturnType<typeof readFailedJobs>;
+  timeZone: Readings["timeZone"];
+  readAt: Date;
+}) {
+  const [failed, timeZone] = await Promise.all([reading, zone]);
+  if (!failed) {
+    return <Unreadable name="Jobs that keep failing" service="HQ's database" />;
+  }
+  if (failed.total === 0) {
+    return (
+      <p className={cn("px-4 py-4 text-fg-muted", TYPE.small)}>
+        No jobs keep failing.
+      </p>
+    );
+  }
+  const year = (d: Date) => formatChapterTime(d, timeZone, "yyyy");
+  const queued = (d: Date) =>
+    formatChapterTime(
+      d,
+      timeZone,
+      year(d) === year(readAt)
+        ? "MMM d 'at' h:mm a"
+        : "MMM d, yyyy 'at' h:mm a",
+    );
+  const more = failed.total - failed.jobs.length;
+  return (
+    <>
+      <ul>
+        {failed.jobs.map(({ id, kind, queuedAt, failures, error }) => (
+          <li
+            key={id}
+            className="border-t border-border-muted first:border-t-0"
+          >
+            <Row id={`job-${id}`} Icon={CircleAlert} title={kind}>
+              <p>{`Queued ${queued(queuedAt)} · Failed ${plural(failures, "time")}`}</p>
+              <p className="wrap-anywhere">
+                {error ? `Last error: ${error}` : "No error was saved."}
+              </p>
+            </Row>
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <LastRow>{`And ${count(more)} more.`}</LastRow>}
+      <LastRow>HQ tries each one again every morning.</LastRow>
+    </>
   );
 }
 
