@@ -132,7 +132,7 @@ test("Confirm an officer opens Member details from Reports and downloads a CSV o
   const button = downloadButton(page);
   if (isPhone(page)) {
     const box = (await button.boundingBox())!;
-    expect([Math.round(box.width), Math.round(box.height)]).toEqual([40, 40]);
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([36, 36]);
   } else {
     await expect(button).toHaveText("Download CSV");
   }
@@ -374,7 +374,7 @@ test("Confirm Download CSV on Member progress downloads what the table shows wit
   const button = downloadButton(page);
   if (isPhone(page)) {
     const box = (await button.boundingBox())!;
-    expect([Math.round(box.width), Math.round(box.height)]).toEqual([40, 40]);
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([36, 36]);
   } else {
     await expect(button).toHaveText("Download CSV");
   }

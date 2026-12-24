@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/status-label";
+import { TableScroll } from "@/components/ui/table-scroll";
+import { TextCell } from "@/components/ui/text-cell";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import {
@@ -158,7 +160,7 @@ export function OrdersTable({
       </Button>
     );
 
-  // Phones put the figures the page exists for first; the button goes last.
+  // Whoever hands orders out needs the item and size first; the button goes last.
   const cells = (o: OrderRow) => {
     const member = (
       <td className="sticky left-0 z-10 max-w-32 bg-canvas py-2 pr-4 pl-2 md:static md:max-w-none md:bg-transparent md:pr-3 lg:pr-4">
@@ -185,12 +187,13 @@ export function OrdersTable({
       </td>
     );
     const item = (
-      <td className="px-4 py-2 md:px-3 lg:px-4">
-        {itemAndSize(o.itemName, o.size)}
-      </td>
+      <TextCell
+        text={itemAndSize(o.itemName, o.size)}
+        className="md:px-3 lg:px-4"
+      />
     );
     const total = (
-      <td className="px-4 py-2 text-right md:px-3 lg:px-4">
+      <td className="px-4 py-2 text-right whitespace-nowrap md:px-3 lg:px-4">
         {money(o.totalCents)}
       </td>
     );
@@ -199,13 +202,9 @@ export function OrdersTable({
         {o.ordered}
       </td>
     );
-    const status = (
-      <td
-        className={cn(
-          "px-4 py-2 md:px-3 lg:px-4",
-          show !== "all" && "md:hidden lg:table-cell",
-        )}
-      >
+    // Any other choice in Show fixes it to one status.
+    const status = show === "all" && (
+      <td className="px-4 py-2 md:px-3 lg:px-4">
         <StatusLabel variant={STATUS_VARIANT[o.status]}>
           {STATUS_LABEL[o.status]}
         </StatusLabel>
@@ -253,9 +252,9 @@ export function OrdersTable({
     ) : (
       <>
         {member}
+        {item}
         {total}
         {status}
-        {item}
         {order}
         {ordered}
         {button}
@@ -306,14 +305,8 @@ export function OrdersTable({
         Ordered
       </th>
     ),
-    status: (
-      <th
-        key="status"
-        className={cn(
-          "px-4 md:px-3 lg:px-4",
-          show !== "all" && "md:hidden lg:table-cell",
-        )}
-      >
+    status: show === "all" && (
+      <th key="status" className="px-4 md:px-3 lg:px-4">
         Status
       </th>
     ),
@@ -325,7 +318,7 @@ export function OrdersTable({
   };
   const order = wide
     ? ["member", "order", "item", "total", "ordered", "status", "button"]
-    : ["member", "total", "status", "item", "order", "ordered", "button"];
+    : ["member", "item", "total", "status", "order", "ordered", "button"];
 
   const canPay = picked.some((o) => o.status === "not-paid");
   const canPickUp = picked.some((o) => o.status === "paid");
@@ -394,7 +387,7 @@ export function OrdersTable({
             {EMPTY[show]}
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <TableScroll>
             <table className="w-full text-sm leading-5 tabular-nums">
               <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
                 <tr className="h-9 text-left">{order.map((k) => heads[k])}</tr>
@@ -407,7 +400,7 @@ export function OrdersTable({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </section>
       {wide && orders.length > per && (

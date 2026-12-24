@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { chapterSettings } from "../../server/db/schema.ts";
+import { chapterSettings, googleConnections } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { TZ, daysAhead } from "./announcements-helpers";
 import {
@@ -167,6 +168,61 @@ test("Confirm an admin reads that the sending account stopped, since when, what'
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await expect(page.getByText("HQ can't send email.")).toHaveCount(0);
   await expect(page.getByText(/Gmail turned off/)).toHaveCount(0);
+});
+
+test("Confirm a connected sending account without the permission to send shows Needs reconnecting as a danger, what's waiting and Reconnect, on the Google connection page, in the warning and on the System page", async ({
+  page,
+  context,
+}, testInfo) => {
+  await seedConnection("sending", false);
+  await seedConnection("calendar", false);
+  // One box left unticked on Google's page: it can read its mailbox only.
+  await getDb()
+    .update(googleConnections)
+    .set({ scopes: ["https://www.googleapis.com/auth/gmail.readonly"] })
+    .where(eq(googleConnections.account, "sending"));
+  await queueWaiting("sending", 2);
+  await signInMember(context, { admin: true, grant: true });
+  const line = "HQ doesn't have permission to send email from this account.";
+  const waiting = "2 emails are waiting to go out.";
+  const needs = (within: ReturnType<typeof row>) =>
+    within.getByText("Needs reconnecting", { exact: true });
+
+  await page.goto(SCREEN);
+  const sending = row(page, "Sending account");
+  await expect(needs(sending)).toBeVisible();
+  await expect(sending).toContainText(line);
+  await expect(sending).toContainText(waiting);
+  await expect(sending).not.toContainText("Connected");
+  await expect(
+    sending.getByRole("button", { name: "Reconnect" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "sending-without-permission");
+
+  await page.goto("/settings");
+  await expect(said(page, "HQ can't send email.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "It doesn't have permission to send from the sending account. 2 emails are waiting. Reconnect it, and tick every box on Google's page.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Reconnect" })).toHaveAttribute(
+    "href",
+    /\/settings\/chapter\/google$/,
+  );
+
+  await page.goto("/system");
+  // A link in the summary's danger flash.
+  await expect(
+    page
+      .getByRole("alert")
+      .getByRole("link", { name: "Sending account needs reconnecting" }),
+  ).toBeVisible();
+  const onSystem = page.locator("#google-sending");
+  await expect(needs(onSystem)).toBeVisible();
+  await expect(onSystem).toContainText(line);
+  await expect(onSystem).toContainText(waiting);
+  await expect(onSystem).not.toContainText("Connected");
 });
 
 test("Confirm while Gmail takes no more email admins read when HQ tries again, with no warning, and the new password page adds its line only after a link is asked for", async ({

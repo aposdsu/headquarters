@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { startsAfresh } from "@/components/starts-afresh";
+import { startsAfresh, useStartOver } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   MemberPicker,
@@ -16,6 +16,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { Affected, plural } from "../groups/parts";
 import { FormButtons } from "../members/form-buttons";
@@ -89,6 +90,7 @@ function OpenTaskForm({
   initial: Values;
 }) {
   const router = useRouter();
+  const startOver = useStartOver();
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
@@ -223,17 +225,23 @@ function OpenTaskForm({
           : create({ id: key, ...input() }),
       );
       if (result.ok) {
-        toast.success("Saved.");
+        const keptFirst = saidKeptFirst(result, {
+          label: "Edit",
+          onClick: () => router.push(`/tasks/${key}/edit`),
+        });
+        if (!keptFirst) toast.success("Saved.");
         leaving.saved();
         // A task done by a form goes on to build it; any other to the task,
         // where officers reach Who's done and Edit task.
         const id = task?.id ?? key;
         // The page is kept for when the officer comes back, ready to save again.
         startTransition(() => {
+          if (!task) startOver();
           setSaving(false);
           setAsking(null);
           router.push(
-            values.how === "form" && initial.how !== "form"
+            // What the first try saved may not be done by a form.
+            values.how === "form" && initial.how !== "form" && !keptFirst
               ? `/tasks/${id}/form`
               : `/tasks/${id}`,
           );

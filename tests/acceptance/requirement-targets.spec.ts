@@ -25,7 +25,15 @@ import {
 } from "./roster-helpers";
 import { seen, type Rect } from "./large-text-helpers";
 import { lineCount } from "./layout-helpers";
-import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
+import { settle } from "./toast-still-helpers";
 import { expectUnderlined } from "./link-underline-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
@@ -46,6 +54,37 @@ import { answerDiscard, expectNoDialog } from "./discard-helpers";
 // the member only has to be refused the officer's pages and the reason.
 
 needsDatabase();
+
+/** Picks someone in the open "Adjust a member" dialog. */
+async function pickMember(page: Page, dialog: Locator, lastName: string) {
+  // On phones the field opens a "Choose a member" sheet with its own search.
+  await click(dialog.getByRole("combobox"));
+  const option = page.getByRole("option", { name: new RegExp(lastName) });
+  // The sheet isn't up when the click returns, and text typed before then
+  // goes to the field underneath, so typing and looking for the result repeat
+  // together until the sheet's own search has it (the field underneath is
+  // hidden from the locator once the sheet is up).
+  await expect(async () => {
+    await page
+      .getByRole("combobox", { name: "Member", exact: true })
+      .last()
+      .fill(lastName);
+    await expect(option).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await click(option);
+}
+
+/**
+ * How far the message's top is below the control's bottom edge, once the
+ * message has stopped sliding in: while it's on its way it's lower than where
+ * it rests, and would seem to clear a control it's about to cover.
+ */
+async function roomAboveMessage(control: Locator, message: Locator) {
+  await settle(control.page(), message);
+  const box = await message.boundingBox();
+  const at = await control.boundingBox();
+  return box && at ? box.y - (at.y + at.height) : -1000;
+}
 
 test("Confirm someone with 'set requirements' sets a required amount for each account type, and a type that builds on another shows and takes its amount", async ({
   context,
@@ -250,23 +289,7 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
     await click(page.getByRole("button", { name: "Adjust a member" }).first());
     await expect(dialog).toBeVisible();
   };
-  const pick = async (lastName: string) => {
-    // On phones the field opens a "Choose a member" sheet with its own search.
-    await click(dialog.getByRole("combobox"));
-    const option = page.getByRole("option", { name: new RegExp(lastName) });
-    // The sheet isn't up when the click returns, and text typed before then
-    // goes to the field underneath, so typing and looking for the result repeat
-    // together until the sheet's own search has it (the field underneath is
-    // hidden from the locator once the sheet is up).
-    await expect(async () => {
-      await page
-        .getByRole("combobox", { name: "Member", exact: true })
-        .last()
-        .fill(lastName);
-      await expect(option).toBeVisible({ timeout: 1000 });
-    }).toPass({ timeout: 15_000 });
-    await click(option);
-  };
+  const pick = (lastName: string) => pickMember(page, dialog, lastName);
   // Until someone is chosen there's nothing to fill in or save.
   const fields = [
     dialog.getByLabel("Required this term"),
@@ -288,12 +311,34 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
   await dialog.getByLabel("Reason").fill(reason);
   await shot(page, testInfo, "adjust-a-member");
   await click(dialog.getByRole("button", { name: "Save adjustment" }));
+  const saved = page.getByText(
+    new RegExp(`Saved\\. .*${w.a.lastName} owes 1h 30m\\.`),
+  );
+  await expect(saved).toBeVisible();
+  // Their row is in the list, so the page has grown all it will.
   await expect(
-    page.getByText(new RegExp(`Saved\\. .*${w.a.lastName} owes 1h 30m\\.`)),
+    MAIN(page)
+      .getByRole("listitem")
+      .filter({ hasText: w.a.lastName })
+      .filter({ hasText: "1h 30m" }),
   ).toBeVisible();
-  // On phones the message lies over "Adjust a member", and it stays for as long
-  // as the pointer rests on it, which a finger doesn't. So the pointer is moved
-  // off, and the message goes by itself.
+  // Focus is back on the button that opened the dialog, the one most likely to
+  // be pressed next, and below desktop width the message isn't over it. This
+  // first adjustment also makes the list above it taller after the message
+  // shows, so the button has to stay clear through that.
+  const opener = page
+    .getByRole("button", { name: "Adjust a member" })
+    .filter({ visible: true });
+  await expect(opener).toBeFocused();
+  if (page.viewportSize()!.width < 1024) {
+    const message = page.locator("[data-sonner-toast]").filter({ has: saved });
+    await expect
+      .poll(() => roomAboveMessage(opener, message), { timeout: 3500 })
+      .toBeGreaterThanOrEqual(7);
+  }
+  // The message stays while the pointer rests on it, which a finger doesn't,
+  // and the pointer is still where "Save adjustment" was. Moved off, so the
+  // message goes by itself and is out of the way of what follows.
   await page.mouse.move(0, 0);
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, {
     timeout: 10_000,
@@ -391,6 +436,93 @@ test("Confirm one member can be adjusted with a reason, the Required amounts tab
   await expect(
     page.getByText("Adjusted to").filter({ visible: true }),
   ).toHaveCount(0);
+});
+
+test('Confirm that on a phone, a saved adjustment\'s message that would cover "Adjust a member" leaves the button just above it, with reduced motion too', async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The message comes up over the page on phones.");
+  // A short phone, so the page is long enough to scroll the button down to
+  // where the message comes up.
+  await page.setViewportSize({ width: 390, height: 667 });
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const w = await chapter();
+  await makeRequirement(page, `Service ${w.t}`, { [w.base]: "15" });
+  await requiredAmountsTab(page);
+  const dialog = page.getByRole("dialog", { name: "Adjust a member" });
+  const opener = page
+    .getByRole("button", { name: "Adjust a member" })
+    .filter({ visible: true });
+  const tabBar = page.getByRole("navigation", { name: "Main pages" });
+  const toasts = page.locator("[data-sonner-toast]");
+  const save = async (amount: string) => {
+    await click(opener);
+    await expect(dialog).toBeVisible();
+    await pickMember(page, dialog, w.a.lastName);
+    await dialog.getByLabel("Required this term").fill(amount);
+    await dialog.getByLabel("Reason").fill("Studying abroad");
+    await click(dialog.getByRole("button", { name: "Save adjustment" }));
+    const saved = page.getByText(
+      new RegExp(`Saved\\. .*${w.a.lastName} owes ${amount}\\.`),
+    );
+    await expect(saved).toBeVisible();
+    return toasts.filter({ has: saved });
+  };
+  const gone = async () => {
+    await page.mouse.move(0, 0);
+    await expect(toasts).toHaveCount(0, { timeout: 10_000 });
+  };
+  // The first save puts them in the list. Saving them again leaves the list,
+  // and so the button under it, where it was.
+  await save("1h");
+  await gone();
+
+  for (const [amount, reducedMotion] of [
+    ["2h", "no-preference"],
+    ["3h", "reduce"],
+  ] as const) {
+    await page.emulateMedia({ reducedMotion });
+    // The button goes just above the tab bar, where the message comes up: 8px
+    // above it, since at the end of this page it sits 12px above and the page
+    // can scroll no further, so anything lower is always within reach.
+    const barTop = (await tabBar.boundingBox())!.y;
+    const bottom = async () => {
+      const at = (await opener.boundingBox())!;
+      return at.y + at.height;
+    };
+    await opener.evaluate(
+      (el, to) =>
+        window.scrollBy({
+          top: el.getBoundingClientRect().bottom - to,
+          behavior: "instant",
+        }),
+      barTop - 8,
+    );
+    await expect
+      .poll(async () => Math.abs((await bottom()) - (barTop - 8)))
+      .toBeLessThanOrEqual(1);
+    const start = (await opener.boundingBox())!;
+
+    const message = await save(amount);
+    await expect(opener).toBeFocused();
+    await expect
+      .poll(
+        async () => {
+          const room = await roomAboveMessage(opener, message);
+          return room >= 7 && room <= 9 ? "8px above" : room;
+        },
+        { timeout: 3500 },
+      )
+      .toBe("8px above");
+    // Where the button started, the message would have been over it.
+    const box = (await message.boundingBox())!;
+    expect(start.y + start.height).toBeGreaterThan(box.y);
+    expect(start.y).toBeLessThan(box.y + box.height);
+    await shot(page, testInfo, `adjust-button-above-message-${reducedMotion}`);
+    await gone();
+  }
 });
 
 test("Confirm a reason is required to adjust a member, and Escape over a typed amount asks before discarding it", async ({

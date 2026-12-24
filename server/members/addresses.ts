@@ -20,6 +20,7 @@ import {
   pendingEmailOf,
   pendingEmailsBut,
 } from "../email-change.ts";
+import { PASSWORD_CHANGED_KIND } from "../email/password-changed.ts";
 import { TWO_STEP_RESET_KIND } from "../email/two-step-reset.ts";
 import { INVITE_EMAIL_KIND } from "../invitations.ts";
 import { ownerAddresses } from "../meter-alerts.ts";
@@ -90,6 +91,7 @@ async function everyAddressOf(
           CHANGED_KIND,
           INVITATION_MOVED_KIND,
           TWO_STEP_RESET_KIND,
+          PASSWORD_CHANGED_KIND,
         ].map((kind) => like(emailSends.jobKey, `${kind}:${member.id}:%`)),
       ),
     )) {

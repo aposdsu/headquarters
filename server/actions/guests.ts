@@ -85,6 +85,7 @@ export const addGuest = defineAction({
   // Whoever may edit the event; checked against it in `run`.
   permission: "any-member",
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const event = await editable(tx, actor, input.eventId);
     const id = input.id ?? randomUUID();

@@ -9,8 +9,10 @@ import {
   chatMembers,
   events as eventTable,
   eventSignUps,
+  eventWaitlist,
   sessions,
 } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeAudienceEvent } from "./events-helpers";
 import {
@@ -1397,6 +1399,56 @@ test("Confirm signing up from a card after the last spot has gone says the event
   await expect(card.getByText("1 of 1 spots")).toBeVisible();
   await expect(button(card, "Sign up")).toHaveCount(0);
   expect(await signedUp(id, alice.id)).toBe(0);
+});
+
+test("Confirm signing up from a card while in line takes them off the list, and Undo leaves them on neither", async ({
+  browser,
+}, testInfo) => {
+  test.skip(!switchOn("waiting-list"), "Waiting lists are off.");
+  const room = "There's room now, so you can sign up.";
+  const title = `Room again ${randomUUID().slice(0, 8)}`;
+  const id = await makeAudienceEvent({ title });
+  await getDb()
+    .update(eventTable)
+    .set({ attendanceLimit: 2 })
+    .where(eq(eventTable.id, id));
+  const { alice, bob, page } = await inAChat(browser, testInfo);
+  // No action leaves someone waiting while there is room.
+  await getDb()
+    .insert(eventWaitlist)
+    .values({ eventId: id, memberId: alice.id });
+  const waiting = async () =>
+    (
+      await getDb()
+        .select()
+        .from(eventWaitlist)
+        .where(
+          and(
+            eq(eventWaitlist.eventId, id),
+            eq(eventWaitlist.memberId, alice.id),
+          ),
+        )
+    ).length;
+  await box(page, bob.name).fill(`${new URL(page.url()).origin}/events/${id}`);
+  await expect(button(page, `Remove ${title}`)).toBeVisible();
+  await click(button(page, "Send"));
+
+  const card = page.getByRole("log");
+  await expect(card.getByText("You're 1st in line")).toBeVisible();
+  await expect(card.getByText(room)).toBeVisible();
+  await click(button(card, "Sign up"));
+  await expect(card.getByText("You're signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, alice.id)).toBe(1);
+  await expect.poll(waiting).toBe(0);
+  await expect(card.getByText(room)).toHaveCount(0);
+
+  await click(button(page, "Undo"));
+  await expect(button(card, "Sign up")).toBeVisible();
+  await expect(card.getByText("0 of 2 spots")).toBeVisible();
+  await expect(card.getByText(/in line/)).toHaveCount(0);
+  await expect(card.getByText(room)).toHaveCount(0);
+  expect(await signedUp(id, alice.id)).toBe(0);
+  expect(await waiting()).toBe(0);
 });
 
 /** Presses Block in whatever is open, and answers the question that follows. */
