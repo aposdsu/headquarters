@@ -6,6 +6,7 @@ import { getDb } from "@/server/db";
 import { countMembers } from "@/server/members/removal";
 import { pnmSightFor } from "@/server/family-sight";
 import { isOn } from "@/server/features/check";
+import { emailNow } from "@/server/email/now";
 import { requireFeature } from "@/server/features/page";
 import { listInvitations, type NotSentReason } from "@/server/invitations";
 import { loadStatuses } from "@/server/members/roster";
@@ -26,6 +27,7 @@ const NOT_SENT: Record<NotSentReason | "unknown", string> = {
   bouncing: "Their email was bouncing.",
   "no-email": "They had no email that day.",
   expired: "Their link had run out.",
+  "too-late": "HQ stopped trying after 30 days.",
   "email-changed": "Their email was changed, so the old invitation stopped.",
 };
 
@@ -64,7 +66,9 @@ export default async function InvitationsPage() {
   // sees the Removed tab may know.
   const why = (r: (typeof rows)[number]) =>
     r.notSentReason === "removed" && removed === null ? null : r.notSentReason;
-  const held = rows.find((r) => r.state === "waiting" && r.sentAt > now());
+  const goingOut = rows.filter((r) => r.state === "going-out");
+  const held = goingOut.find((r) => r.sentAt > now());
+  const due = goingOut.filter((r) => r.sentAt <= now()).length;
   const items: InvitationItem[] = rows.map((r) => ({
     id: r.id,
     memberId: r.memberId,
@@ -84,6 +88,12 @@ export default async function InvitationsPage() {
             ]
               .filter(Boolean)
               .join(" "),
+    goesOut:
+      r.state !== "going-out"
+        ? null
+        : r.sentAt > now()
+          ? `Goes out ${day(r.sentAt)}`
+          : `Due ${day(r.sentAt)}`,
     sent:
       r.state === "no-email"
         ? `Imported ${day(r.createdAt)}`
@@ -95,7 +105,7 @@ export default async function InvitationsPage() {
         ? `Accepted ${day(r.acceptedAt)}`
         : r.state === "expired"
           ? `Expired ${day(r.expiresAt)}`
-          : r.state === "no-email"
+          : r.state === "no-email" || r.state === "going-out"
             ? "—"
             : r.state === "not-sent"
               ? "–"
@@ -104,6 +114,9 @@ export default async function InvitationsPage() {
   return (
     <InvitationsView
       items={items}
+      due={due}
+      // Asked only while the page has something to say about it.
+      email={due > 0 ? await emailNow() : "works"}
       statuses={statuses}
       term={term?.name ?? null}
       profilesOn={profilesOn}
