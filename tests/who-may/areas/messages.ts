@@ -1,0 +1,312 @@
+import type { Area, Line } from "../line.ts";
+import type { World } from "../world.ts";
+
+// Messages: a chat is only for the people in it, and to anyone else it doesn't
+// exist, an admin included. A report is the executive board's and admins'.
+
+const group = "40000000-0000-4000-8000-000000000001";
+const otherGroup = "40000000-0000-4000-8000-000000000002";
+const chapter = "40000000-0000-4000-8000-000000000003";
+const otherChapter = "40000000-0000-4000-8000-000000000004";
+const report = "40000000-0000-4000-8000-000000000005";
+const message = "1772474400000-00000";
+
+const permissions = {
+  write: "everyone",
+  react: "everyone",
+  add: "admins",
+  pin: "admins",
+  remove: "admins",
+  edit: "admins",
+} as never;
+
+/** The chair runs the first of each chat, and the goer is in it. The second is others'. */
+const chats = async (w: World) => {
+  const { people: p } = w;
+  await w.db.insert(w.tables.chats).values([
+    { id: group, kind: "group", peopleKey: "a", startedByMemberId: p.chair },
+    { id: otherGroup, kind: "group", peopleKey: "b" },
+    { id: chapter, kind: "chapter", name: "First chat", permissions },
+    { id: otherChapter, kind: "chapter", name: "Second chat", permissions },
+  ]);
+  const seesFrom = w.hours(-2);
+  await w.db.insert(w.tables.chatMembers).values(
+    [
+      ...[group, chapter].flatMap((chatId) => [
+        { chatId, memberId: p.chair, isAdmin: true },
+        { chatId, memberId: p.goer, isAdmin: false },
+        { chatId, memberId: p.inGroup, isAdmin: false },
+      ]),
+      ...[otherGroup, otherChapter].flatMap((chatId) => [
+        { chatId, memberId: p.organiser, isAdmin: true },
+        { chatId, memberId: p.other, isAdmin: false },
+      ]),
+    ].map((m) => ({ ...m, seesFrom })),
+  );
+  // The first chapter chat is for the first group, and those two besides.
+  await w.db.insert(w.tables.chatAudiences).values({
+    chatId: chapter,
+    groupId: w.group,
+  });
+};
+
+const runsGroup = (more: (w: World) => object): Line => ({
+  who: "the group's admins",
+  given: chats,
+  input: (w) => ({ chatId: group, ...more(w) }),
+  allowed: ["chair"],
+  refused: [
+    "plain",
+    "admin",
+    "goer",
+    { as: "chair", input: (w) => ({ chatId: otherGroup, ...more(w) }) },
+  ],
+});
+const inGroup = (more: (w: World) => object): Line => ({
+  who: "whoever is in the group",
+  given: chats,
+  input: (w) => ({ chatId: group, ...more(w) }),
+  allowed: ["chair", "goer"],
+  refused: [
+    "plain",
+    "admin",
+    { as: "goer", input: (w) => ({ chatId: otherGroup, ...more(w) }) },
+  ],
+});
+const runsChapterChat = (more: (w: World) => object): Line => ({
+  who: "the chat's admins, and Manage chapter chats",
+  given: chats,
+  input: (w) => ({ chatId: chapter, ...more(w) }),
+  allowed: ["chair", "only:manage-chapter-chats", "admin"],
+  refused: [
+    "plain",
+    "goer",
+    "all-but:manage-chapter-chats",
+    { as: "chair", input: (w) => ({ chatId: otherChapter, ...more(w) }) },
+  ],
+});
+
+/** The other one reported something the goer wrote. */
+const reported =
+  (more: object = {}) =>
+  async (w: World) => {
+    await chats(w);
+    await w.db.insert(w.tables.messageReports).values({
+      id: report,
+      kind: "message",
+      chatId: group,
+      messages: [
+        {
+          id: message,
+          from: w.people.goer,
+          at: TODAY,
+          text: "Hello",
+        } as never,
+      ],
+      reporterMemberId: w.people.chair,
+      reportedMemberId: w.people.goer,
+      reason: "spam",
+      ...more,
+    });
+  };
+const TODAY = "2027-03-02T17:00:00.000Z";
+const handles = (
+  more: (w: World) => object = () => ({}),
+  rest: Partial<Line> = {},
+): Line => ({
+  who: "the executive board and admins, unless it's about them",
+  given: reported(),
+  input: (w) => ({ reportId: report, ...more(w) }),
+  allowed: ["onBoard", "admin"],
+  refused: [
+    "plain",
+    "chair",
+    "goer",
+    "only:manage-chapter-chats",
+    {
+      as: "onBoard",
+      given: (w) =>
+        w.db
+          .update(w.tables.messageReports)
+          .set({ reportedMemberId: w.people.onBoard })
+          .where(w.is(w.tables.messageReports.id, report)),
+    },
+  ],
+  ...rest,
+});
+
+const reports = async (
+  w: World,
+  asker: { memberId: string } | null,
+  input: unknown,
+) =>
+  (await import("@/server/actions/message-reports.ts")).reportMessage(
+    w.db,
+    asker,
+    input,
+  );
+const removes = async (
+  w: World,
+  asker: { memberId: string } | null,
+  input: unknown,
+) =>
+  (await import("@/server/actions/message-reports.ts")).removeReportedMessage(
+    w.db,
+    asker,
+    input,
+  );
+const reportsIt: Line = {
+  who: "whoever is or was in the chat, about someone else's message",
+  given: chats,
+  input: () => ({
+    id: report,
+    chatId: group,
+    messageId: message,
+    reason: "spam",
+  }),
+  call: reports,
+  allowed: ["chair"],
+  refused: ["plain", "admin", "other"],
+  stopsLater: true,
+};
+
+export default {
+  "messages.start": {
+    who: "everyone",
+    input: (w) => ({ id: group, memberIds: [w.people.other] }),
+    call: async (w, asker, input) =>
+      (await import("@/server/actions/messages.ts")).startChat(
+        w.db,
+        asker,
+        input,
+      ),
+  },
+  "message-blocks.block": { who: "everyone" },
+  "message-blocks.unblock": { who: "everyone" },
+  "message-groups.addPeople": inGroup((w) => ({
+    memberIds: [w.people.editor],
+    from: "all",
+    seesEarlier: false,
+  })),
+  "message-groups.removePerson": runsGroup((w) => ({
+    memberId: w.people.inGroup,
+  })),
+  "message-groups.setAdmin": runsGroup((w) => ({
+    memberId: w.people.goer,
+    isAdmin: true,
+  })),
+  "message-groups.leave": inGroup(() => ({})),
+  "message-groups.nextGroupAdmin": inGroup(() => ({})),
+  "message-groups.saveDetails": inGroup(() => ({ name: "A name" })),
+
+  "chapter-chats.setChapterChatPeople": runsChapterChat((w) => ({
+    accountTypeIds: [],
+    groupIds: [w.otherGroup],
+    positionIds: [],
+  })),
+  "chapter-chats.setChapterChatEarlier": runsChapterChat(() => ({ on: true })),
+  "chapter-chats.deleteChapterChat": runsChapterChat(() => ({})),
+  "chapter-chats.readChatSettings": runsChapterChat(() => ({})),
+  "chapter-chats.readChatChoices": runsChapterChat(() => ({})),
+  "chapter-chats.undoDeleteChapterChat": {
+    who: "whoever deleted the chat, for 10 minutes",
+    given: async (w) => {
+      await chats(w);
+      await w.db
+        .update(w.tables.chats)
+        .set({
+          readOnlyUntil: w.hours(30 * 24),
+          readOnlyWhy: "deleted",
+          deletedByMemberId: w.people.chair,
+        })
+        .where(w.is(w.tables.chats.id, chapter));
+    },
+    input: () => ({ chatId: chapter }),
+    allowed: ["chair"],
+    refused: ["plain", "goer", "admin", "only:manage-chapter-chats"],
+  },
+  "chapter-chats.saveChapterChatDetails": {
+    who: "the people in the chat its own setting lets, its admins at first",
+    given: chats,
+    input: () => ({ chatId: chapter, name: "New name" }),
+    allowed: ["chair"],
+    refused: [
+      "plain",
+      "goer",
+      "admin",
+      {
+        as: "chair",
+        input: () => ({ chatId: otherChapter, name: "New name" }),
+      },
+    ],
+  },
+  "chapter-chats.readWhatChatIsFor": {
+    who: "whoever is in the chat, and Manage chapter chats",
+    given: chats,
+    input: () => ({ chatId: chapter }),
+    allowed: ["chair", "goer"],
+    refused: ["plain", { as: "goer", input: () => ({ chatId: otherChapter }) }],
+  },
+
+  "message-reports.copyReported": reportsIt,
+  "message-reports.saveReport": reportsIt,
+  "message-reports.listReports": {
+    who: "the executive board and admins",
+    given: reported(),
+    allowed: ["onBoard", "admin"],
+    refused: ["plain", "chair", "inGroup", "only:manage-chapter-chats"],
+  },
+  "message-reports.reportedByMe": { who: "everyone" },
+  "message-reports.openReport": handles(),
+  "message-reports.reportAfter": handles(undefined, { stopsLater: true }),
+  "message-reports.closeReport": handles(() => ({ note: "Done" })),
+  "message-reports.reopenReport": handles(undefined, {
+    given: reported({ closedAt: new Date("2027-03-02T17:30:00Z") }),
+  }),
+  "message-reports.removeFromChat": handles(undefined, {
+    call: removes,
+    stopsLater: true,
+  }),
+  "message-reports.saveRemoval": handles(undefined, {
+    call: removes,
+    stopsLater: true,
+  }),
+  "message-reports.turnOffSending": handles(
+    (w) => ({
+      memberId: w.people.goer,
+      days: null,
+      until: null,
+    }),
+    { stopsLater: true },
+  ),
+  "message-reports.turnOnSending": handles((w) => ({
+    memberId: w.people.goer,
+  })),
+
+  "GET /api/messages/events": {
+    who: "everyone",
+    input: () => ({ query: { upcoming: "1" } }),
+    allowed: ["plain"],
+  },
+  "POST /api/messages/events": {
+    who: "whoever is in the chat",
+    given: chats,
+    input: (w) => ({ body: { event: w.events.coming, chat: group } }),
+    allowed: ["goer"],
+    refused: [
+      "plain",
+      "admin",
+      {
+        as: "goer",
+        input: (w) => ({ body: { event: w.events.coming, chat: otherGroup } }),
+      },
+    ],
+  },
+  "GET /api/messages/people": { who: "everyone", allowed: ["plain"] },
+  "POST /api/messages/token": {
+    who: "everyone",
+    allowed: ["plain"],
+    // The service isn't there in a test, and only someone let in hears so.
+    saysYes: (answer) => (answer as Response).status === 503,
+  },
+} satisfies Area;

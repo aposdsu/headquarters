@@ -1,0 +1,423 @@
+# Who may do what
+
+Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edit it. Everything here is refused for someone who isn't signed in, except where it says no sign-in or system admin. An admin has every permission.
+
+| What | Who may do it |
+| --- | --- |
+| /_shell/sign-out-action.signOutAction | No sign-in |
+| /_shell/try-now-action.tryServiceNow | Manage HQ's Google connection, and the system admin |
+| /announcements/actions.linkPreview | Everyone signed in |
+| /blog/actions.linkPreview | Everyone signed in |
+| /blog/actions.savedImages | The post's author, except while it waits for approval, and Publish blog posts once it's published |
+| /blog/actions.versions | The post's author, except while it waits for approval, and Publish blog posts once it's published |
+| /events/actions.freeTime | Whoever edits a calendar, and Edit all calendars |
+| /events/actions.linkPreview | Everyone signed in |
+| /events/file-actions.checkEventLink | Everyone signed in |
+| /group-email/actions.cover | Email a group |
+| /settings/account/actions.connectGoogleSignIn | The member themself, with their password |
+| /settings/account/password/actions.setFirstPassword | The member themself, while they have none |
+| /settings/chapter/google/actions.startGoogleConnect | Manage HQ's Google connection |
+| /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |
+| /system/admins/actions.allowSwitches | System admin |
+| /system/admins/actions.dropAdmin | System admin |
+| /system/admins/actions.makeAdmin | System admin |
+| /system/admins/actions.resetTwoStep | System admin |
+| /system/admins/actions.stopSwitches | System admin |
+| /system/error-check/actions.throwInAction | System admin |
+| /system/feature-switches/actions.save | The system admin, and an admin they let change feature switches |
+| /system/files/actions.deleteFiles | System admin |
+| /system/settings/actions.saveAdvisor | System admin |
+| /system/settings/actions.saveAlert | System admin |
+| /system/settings/actions.saveUploadFolder | System admin |
+| /system/settings/actions.saveUploads | System admin |
+| /system/settings/two-step/actions.saveTwoStep | System admin |
+| /unsubscribe/[token]/actions.turnEmailsBackOn | Whoever has the link from the email; no sign-in |
+| /unsubscribe/[token]/actions.turnOffEmails | Whoever has the link from the email; no sign-in |
+| GET /announcements/image/[id] | Whoever the announcement is for, and whoever posted or manages it |
+| GET /api/auth/[...all] | No sign-in |
+| GET /api/blog/posts | Everyone signed in |
+| GET /api/email-state | No sign-in |
+| GET /api/google-sign-in | No sign-in |
+| GET /api/google/callback | Manage HQ's Google connection |
+| GET /api/invitations-from | Everyone signed in |
+| GET /api/link-preview/image | Everyone signed in |
+| GET /api/messages/events | Everyone signed in |
+| GET /api/messages/people | Everyone signed in |
+| GET /api/notifications | Everyone signed in |
+| GET /api/search | Everyone signed in |
+| GET /api/shared-files/picture | Everyone signed in |
+| GET /blog-public/feed.xml | No sign-in |
+| GET /blog-public/media/[name] | No sign-in |
+| GET /blog-public/posts.json | No sign-in |
+| GET /design/[[...path]] | Whoever has the design file's password; no sign-in |
+| GET /events/[id]/calendar.ics | Whoever can see the event |
+| GET /events/[id]/files/[fileId] | Whoever can see the event |
+| GET /health | No sign-in |
+| GET /icons/[name] | No sign-in |
+| GET /notifications/open/[id] | The member it was sent to |
+| GET /session-ended | No sign-in |
+| GET /tasks/[id]/files/[fileId] | The member who sent the file, and whoever approves the form's answers |
+| GET /test/whoami | Anyone on a test server, and nobody in the live app |
+| GET /unsubscribe/[token]/one-click | No sign-in |
+| POST /api/auth/[...all] | No sign-in |
+| POST /api/blog/draft | The post's author, except while it waits for approval, and Publish blog posts once it's published |
+| POST /api/check-in | The member HQ gave the pass to, from a code on the organiser's screen |
+| POST /api/error-check | System admin |
+| POST /api/event-minutes/check | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
+| POST /api/jobs/deliver | HQ's own schedule, by its signature; no sign-in |
+| POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
+| POST /api/messages/events | Whoever is in the chat |
+| POST /api/messages/token | Everyone signed in |
+| POST /api/shared-files/check | Manage shared files |
+| POST /unsubscribe/[token]/one-click | Whoever has the link from the email; no sign-in |
+| account-types.createAccountType | Change chapter settings |
+| account-types.deleteAccountType | Change chapter settings |
+| account-types.editAccountType | Change chapter settings |
+| account-types.moveAccountType | Change chapter settings |
+| account-types.readBuildsOnChange | Change chapter settings |
+| admins.addAdmin | Change permissions |
+| admins.addAdminAsSystemAdmin | System admin |
+| admins.removeAdmin | Change permissions |
+| admins.removeAdminAsSystemAdmin | System admin |
+| alert-settings.saveAdvisorEmail | System admin |
+| alert-settings.saveAlertSettings | System admin |
+| announcements.closeBanner | Everyone signed in |
+| announcements.deleteAnnouncement | Post announcements |
+| announcements.markPopupsSeen | Everyone signed in |
+| announcements.postAnnouncement | Post announcements |
+| announcements.postScheduledAnnouncementNow | Post announcements |
+| announcements.updateAnnouncement | Post announcements |
+| blog.addBlogCategory | Publish blog posts |
+| blog.addBlogComment | Whoever is signed in, on a published post |
+| blog.approveBlogPost | Publish blog posts |
+| blog.deleteBlogCategory | Publish blog posts |
+| blog.deleteBlogComment | Whoever wrote the comment, the post's author, and Publish blog posts |
+| blog.deleteBlogPost | The post's author, and Publish blog posts once it's sent in |
+| blog.featureBlogPost | Publish blog posts |
+| blog.likeBlogComment | Whoever is signed in, on a published post |
+| blog.likeBlogPost | Whoever is signed in, on a published post |
+| blog.moveBlogCategory | Publish blog posts |
+| blog.publishBlogPost | Publish blog posts, on their own post or a published one |
+| blog.renameBlogCategory | Publish blog posts |
+| blog.restoreBlogVersion | The post's author, except while it waits for approval, and Publish blog posts once it's published |
+| blog.saveBlogDraft | The post's author, except while it waits for approval, and Publish blog posts once it's published |
+| blog.sendBackBlogPost | Publish blog posts |
+| blog.setBlogComments | The post's author, and Publish blog posts once it's sent in |
+| blog.submitBlogPost | The post's author |
+| blog.unpublishBlogPost | Publish blog posts, unless its author's account was deleted |
+| blog.viewBlogPost | Whoever is signed in, on a published post |
+| budgets.createBudget | Manage the ledger |
+| budgets.deleteBudget | Manage the ledger |
+| budgets.setBudgetAudience | Manage the ledger, and whoever holds the position chosen as President |
+| budgets.updateBudget | Manage the ledger |
+| bugs.bugReportStatus | Everyone signed in |
+| bugs.reportBug | Everyone signed in |
+| calendar-view.saveCalendarView | Everyone signed in |
+| calendar-view.setCalendarColor | Manage calendars; for a requirement's calendar, Set requirements |
+| calendar-view.setCalendarHidden | The member themself, in their own view |
+| calendars.createCalendar | Manage calendars |
+| calendars.deleteCalendar | Manage calendars |
+| calendars.describeCalendarAudienceChange | Manage calendars |
+| calendars.describeCalendarDelete | Manage calendars |
+| calendars.describeCalendarSharing | Whoever can see a calendar that's open to everyone, and Share calendars |
+| calendars.findSubscribedCalendar | Manage calendars |
+| calendars.readCalendarNow | Manage calendars |
+| calendars.setCalendarEditors | The calendar's editors, and Edit all calendars |
+| calendars.shareCalendar | Share calendars |
+| calendars.subscribeCalendar | Manage calendars |
+| calendars.unshareCalendar | Share calendars |
+| calendars.unsubscribeCalendar | Manage calendars |
+| calendars.updateCalendar | Manage calendars |
+| carpools.changeSeats | The car's driver, signed up for the event |
+| carpools.leaveCar | Whoever is signed up for the event, from their own seat |
+| carpools.offerToDrive | Whoever is signed up for the event |
+| carpools.stopDriving | The car's driver, signed up for the event |
+| carpools.takeSeat | Whoever is signed up for the event |
+| chapter-chats.create | Manage chapter chats |
+| chapter-chats.deleteChapterChat | The chat's admins, and Manage chapter chats |
+| chapter-chats.readChapterChats | Manage chapter chats |
+| chapter-chats.readChatChoices | The chat's admins, and Manage chapter chats |
+| chapter-chats.readChatSettings | The chat's admins, and Manage chapter chats |
+| chapter-chats.readWhatChatIsFor | Whoever is in the chat, and Manage chapter chats |
+| chapter-chats.saveChapterChatDetails | The people in the chat its own setting lets, its admins at first |
+| chapter-chats.setChapterChatEarlier | The chat's admins, and Manage chapter chats |
+| chapter-chats.setChapterChatPeople | The chat's admins, and Manage chapter chats |
+| chapter-chats.undoDeleteChapterChat | Whoever deleted the chat, for 10 minutes |
+| chapter-settings.changeChapterSettings | Change chapter settings, with Manage HQ's Google connection too for its accounts' addresses |
+| chapter-settings.describeTimeZoneChange | Change chapter settings |
+| chapter-settings.setChapterLogo | Change chapter settings |
+| chapter-settings.setReplyAddress | Change chapter settings |
+| check-in.checkInByCode | Anyone signed in who can read the code on the organiser's screen |
+| check-in.checkInByHand | The event's organiser and chairs, and Close events |
+| check-in.checkInByPhoto | The member who sent the photo, on the event's list or allowed to walk in |
+| check-in.checkInScreen | The event's organiser and chairs, and Close events |
+| check-in.openCheckIn | The event's organiser and chairs, and Close events |
+| check-in.saveCheckInSettings | Change chapter settings |
+| check-in.scanCheckIn | The member HQ gave the pass to, from a code on the organiser's screen |
+| closing.approveClose | The event's organiser and Close events, never whoever closed it |
+| closing.closeEvent | The event's organiser and chairs, and Close events |
+| closing.reopenEvent | The event's organiser and chairs, and Close events |
+| closing.saveDecisions | The event's organiser and chairs, and Close events |
+| credit.addCredit | Add credit by hand, but not for themself |
+| credit.deleteCredit | Add credit by hand, but not their own |
+| dues.addFee | Manage dues and fees |
+| dues.changeDues | Manage dues and fees |
+| dues.downloadWhoOwes | Download CSVs, with Manage dues and fees too |
+| dues.editFee | Manage dues and fees |
+| dues.editPayment | Manage dues and fees |
+| dues.putBackDues | Manage dues and fees |
+| dues.recordPayment | Manage dues and fees |
+| dues.removeFee | Manage dues and fees |
+| dues.removePayment | Manage dues and fees |
+| dues.setDues | Manage dues and fees |
+| dues.setLateFees | Manage dues and fees |
+| dues.viewWhoOwes | Manage dues and fees |
+| email-change.cancelEmailChange | The member themself, or Force a password reset |
+| email-change.confirm | Whoever opens the link in the email, for its member; no sign-in |
+| email-change.request | The member themself, with their password |
+| email-change.resendEmailChange | The member themself, or Force a password reset |
+| event-files.addEventFiles | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
+| event-files.discardEventUpload | The member who uploaded it |
+| event-files.removeEventFile | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
+| event-minutes.checkMinutesLink | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
+| event-minutes.linkMinutes | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
+| event-minutes.turnOnMinutesSharing | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see, when they hold a position with a Google account |
+| event-minutes.unlinkMinutes | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
+| event-suggestions.approveSuggestion | The calendar's editors, and Edit all calendars |
+| event-suggestions.declineSuggestion | The calendar's editors, and Edit all calendars |
+| events.cancelEvent | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| events.cancelEventSignUp | The member themself, from an event they can see |
+| events.changeEvent | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| events.createEvent | The calendar's editors and Edit all calendars; Suggest events too, on a calendar they can see, waiting for approval |
+| events.deleteEvent | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| events.describeEventCancel | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| events.describeEventDelete | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| events.linkEvents | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| events.saveSignUpNote | The member themself, once signed up |
+| events.signUpForEvent | Whoever the event lets sign up |
+| events.submitAttendance | The member themself, on the event's list |
+| events.unlinkEvent | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| events.volunteerToChair | Whoever the event lets sign up |
+| family-tree.createFamily | Manage families |
+| family-tree.deleteFamily | Manage families |
+| family-tree.setBigs | Edit the family tree, with Manage families too when it moves a line to another family |
+| family-tree.setLittles | Edit the family tree |
+| family-tree.setWhatPnmsSee | Manage families |
+| family-tree.updateFamily | Manage families |
+| feature-switches.allowSwitchChangesAsSystemAdmin | System admin |
+| feature-switches.removeSwitchChangesAsSystemAdmin | System admin |
+| feature-switches.saveSwitch | An admin the system admin lets change feature switches |
+| feature-switches.saveSwitchAsSystemAdmin | System admin |
+| files.confirmUpload | The member who uploaded it |
+| files.uploadLink | Everyone signed in |
+| google-calendar.addEventToGoogleCalendar | The member themself, for an event they're signed up for |
+| google-calendar.addSignedUpEvents | Everyone signed in |
+| google-calendar.disconnectGoogleCalendar | Everyone signed in |
+| google-calendar.setAddSignedUpEvents | Everyone signed in |
+| google-calendar.setGoogleCalendarShown | Everyone signed in |
+| google-connection.connectGoogleAccount | Manage HQ's Google connection |
+| google-connection.setGoogleAddresses | Change chapter settings, with Manage HQ's Google connection too |
+| google-sign-in.disconnectGoogleSignIn | Everyone signed in |
+| graduation.graduateMembers | Change a member's status |
+| graduation.setGraduationOrder | Change chapter settings |
+| group-email.sendGroupEmail | Email a group |
+| groups.addHolders | Manage groups and positions |
+| groups.addPositionOverride | Change permissions |
+| groups.createGroup | Manage groups and positions |
+| groups.createPosition | Manage groups and positions |
+| groups.deleteGroup | Manage groups and positions |
+| groups.deletePosition | Manage groups and positions |
+| groups.removeHolder | Manage groups and positions |
+| groups.removePositionAccount | Manage groups and positions |
+| groups.removePositionOverride | Change permissions |
+| groups.renameGroup | Manage groups and positions |
+| groups.renamePosition | Manage groups and positions |
+| groups.setPositionAccount | Manage groups and positions |
+| groups.setPositionHolders | Manage groups and positions |
+| groups.updateGroup | Manage groups and positions |
+| guest-answers.findEvent | Whoever can see the event |
+| guest-answers.save | Whoever can see the event |
+| guests.addGuest | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
+| guests.removeGuest | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
+| guests.setGuestAnswer | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
+| import-people.importPeople | Invite and import members |
+| import-people.previewPeopleImport | Invite and import members |
+| import-people.readInvitationsFrom | Everyone signed in |
+| invitations.changeInvitationEmail | Invite and import members |
+| invitations.inviteMember | Invite and import members |
+| invitations.resendInvitation | Invite and import members |
+| ledger.addEntry | Manage the ledger |
+| ledger.deleteEntry | Manage the ledger |
+| ledger.downloadLedger | Manage the ledger, with Download CSVs too |
+| ledger.editEntry | Manage the ledger |
+| member-download.downloadMembers | Download CSVs, with a permission for the Membership table too: Invite and import members, Manage the roster, Remove members, Delete an account or Change a member's status |
+| member-filters.deleteMemberFilter | Manage the roster, their own filters |
+| member-filters.saveMemberFilter | Manage the roster, their own filters |
+| member-update.previewMemberUpdate | Manage the roster |
+| member-update.updateMembers | Manage the roster |
+| members.addMember | Manage the roster |
+| members.changeMemberEmail | Force a password reset for someone else who signs in and can't change permissions; Edit member details for someone with no account |
+| members.deleteAccount | Delete an account, but not themself |
+| members.describeRemoval | Remove members, and Delete an account |
+| members.forcePasswordReset | Force a password reset |
+| members.markEmailWorking | Manage the roster |
+| members.removeMember | Remove members, but not themself |
+| members.removeMemberPhoto | The member themself, or Manage the roster |
+| members.restoreMember | Remove members, unless the account was deleted |
+| members.saveProfileAnswers | The member themself, or Manage the roster |
+| members.setMemberPhoto | The member themself, or Manage the roster |
+| members.updateProfile | The member themself, or Manage the roster |
+| menu.addMenuLink | Change the menu |
+| menu.editMenuLink | Change the menu |
+| menu.moveMenuLink | Change the menu |
+| menu.moveMenuPage | Change the menu |
+| menu.removeMenuLink | Change the menu |
+| menu.setMenuPageShown | Change the menu |
+| message-blocks.block | Everyone signed in |
+| message-blocks.unblock | Everyone signed in |
+| message-groups.addPeople | Whoever is in the group |
+| message-groups.leave | Whoever is in the group |
+| message-groups.nextGroupAdmin | Whoever is in the group |
+| message-groups.removePerson | The group's admins |
+| message-groups.saveDetails | Whoever is in the group |
+| message-groups.setAdmin | The group's admins |
+| message-reports.closeReport | The executive board and admins, unless it's about them |
+| message-reports.copyReported | Whoever is or was in the chat, about someone else's message |
+| message-reports.listReports | The executive board and admins |
+| message-reports.openReport | The executive board and admins, unless it's about them |
+| message-reports.removeFromChat | The executive board and admins, unless it's about them |
+| message-reports.reopenReport | The executive board and admins, unless it's about them |
+| message-reports.reportAfter | The executive board and admins, unless it's about them |
+| message-reports.reportedByMe | Everyone signed in |
+| message-reports.saveRemoval | The executive board and admins, unless it's about them |
+| message-reports.saveReport | Whoever is or was in the chat, about someone else's message |
+| message-reports.turnOffSending | The executive board and admins, unless it's about them |
+| message-reports.turnOnSending | The executive board and admins, unless it's about them |
+| messages.start | Everyone signed in |
+| notification-settings.setNotificationChoice | Everyone signed in |
+| notifications.actOnNotification | The member it was sent to |
+| notifications.markNotificationsRead | The member they were sent to |
+| notifications.openNotification | The member it was sent to |
+| officer-table.saveOfficerTableView | Everyone signed in |
+| officer-table.setMemberPositions | Manage groups and positions |
+| officer-table.setMemberStatus | Change a member's status |
+| onboarding.acceptInvitation | The member the invitation was sent to, through its link |
+| onboarding.saveAboutYou | Everyone signed in |
+| onboarding.saveContact | Everyone signed in |
+| onboarding.saveDetails | Everyone signed in |
+| preferences.savePreference | Everyone signed in |
+| privacy.setRecordMyVisits | Everyone signed in |
+| profile-fields.addProfileField | Change chapter settings |
+| profile-fields.deleteProfileField | Change chapter settings |
+| profile-fields.editProfileField | Change chapter settings |
+| profile-fields.moveProfileField | Change chapter settings |
+| progress.sortOwnProgress | Everyone signed in |
+| progress.viewMemberProgress | The member themself, Set requirements, and Add credit by hand |
+| progress.viewRequirementProgress | Set requirements, and Add credit by hand |
+| push.subscribePush | Everyone signed in |
+| push.unsubscribePush | Everyone signed in |
+| reports.copyOwesContacts | Manage dues and fees |
+| reports.copyProgressContacts | View reports |
+| reports.deleteReport | View reports, their own, and an admin any shared one |
+| reports.downloadAttendance | Download CSVs, with View reports too |
+| reports.downloadCustomReport | Download CSVs, with View reports too |
+| reports.downloadMemberDetails | Download CSVs, with View reports too |
+| reports.downloadProfilesToFix | Download CSVs, with View reports and Edit member details too |
+| reports.downloadProgress | Download CSVs, with View reports too |
+| reports.renameReport | View reports, their own, and an admin any shared one |
+| reports.saveReport | View reports, a new one, their own, and an admin any shared one |
+| reports.viewAttendance | View reports, within the dates asked for |
+| reports.viewMemberDetails | View reports |
+| reports.viewProfilesToFix | View reports, with Edit member details too |
+| reports.viewProgressReport | View reports |
+| reports.viewReportData | View reports, with money only for someone who sees it on its own pages |
+| requirements.createRequirement | Set requirements |
+| requirements.deleteRequirement | Set requirements |
+| requirements.describeRequirementDelete | Set requirements |
+| requirements.describeTargetChange | Set requirements |
+| requirements.removeOverride | Set requirements |
+| requirements.setOverride | Set requirements |
+| requirements.setRequirementTargets | Set requirements |
+| requirements.updateRequirement | Set requirements |
+| roles.createRole | Change permissions |
+| roles.deleteRole | Change permissions |
+| roles.grantRole | Change permissions |
+| roles.removeGrant | Change permissions |
+| roles.updateRole | Change permissions |
+| setup.addChairRoleAsSystemAdmin | System admin |
+| setup.chooseLeaders | Change permissions |
+| setup.choosePositions | Change permissions |
+| setup.finishSetup | Change permissions |
+| setup.previewPositions | Change permissions |
+| shared-files.addSharedFile | Manage shared files, with Google's file picker only when they hold a position with a Google account |
+| shared-files.cancelSharedFileUpload | Manage shared files |
+| shared-files.checkSharedLink | Manage shared files, with Google's file picker only when they hold a position with a Google account |
+| shared-files.createSharedFolder | Manage shared files |
+| shared-files.finishSharedFileUpload | Manage shared files |
+| shared-files.finishSharedFileVersion | Manage shared files |
+| shared-files.moveSharedItem | Manage shared files |
+| shared-files.newSharedFileVersion | Manage shared files |
+| shared-files.removeSharedFile | Manage shared files |
+| shared-files.removeSharedFolder | Manage shared files |
+| shared-files.renameSharedFile | Manage shared files |
+| shared-files.renameSharedFolder | Manage shared files |
+| shared-files.starSharedItem | Everyone signed in |
+| shared-files.starSharedItemForEveryone | Manage shared files |
+| shared-files.startSharedFileUpload | Manage shared files |
+| shared-files.turnOnLinkSharing | Manage shared files, with Google's file picker only when they hold a position with a Google account |
+| store.cancelOrder | Whoever placed the order, and Manage the store |
+| store.createStoreItem | Manage the store |
+| store.deleteStoreItem | Manage the store |
+| store.markOrderPaid | Manage the store |
+| store.markOrderPickedUp | Manage the store |
+| store.markOrdersNotPaid | Manage the store |
+| store.markOrdersNotPickedUp | Manage the store |
+| store.markOrdersPaid | Manage the store |
+| store.markOrdersPickedUp | Manage the store |
+| store.placeOrder | Everyone signed in |
+| store.setVenmoAccount | Change chapter settings |
+| store.updateStoreItem | Manage the store |
+| stored-files.deleteRecords | System admin |
+| tasks.approveSubmission | Approve form answers |
+| tasks.countAudience | Create tasks |
+| tasks.createTask | Create tasks |
+| tasks.deleteTask | Create tasks, but not a dues task, which HQ makes |
+| tasks.describeAudienceChange | Create tasks |
+| tasks.describeFormChange | Create tasks |
+| tasks.discardTaskUpload | The member who uploaded it |
+| tasks.downloadSubmissions | Approve form answers, with Download CSVs or as the form's own approver |
+| tasks.downloadWhosDone | Download CSVs, with Create tasks too |
+| tasks.markTaskDone | Whoever the task is for |
+| tasks.markTaskNotDone | Whoever the task is for |
+| tasks.reopenSubmission | Approve form answers |
+| tasks.saveForm | Create tasks |
+| tasks.sendBackSubmission | Approve form answers |
+| tasks.startTaskUpload | Whoever the task is for |
+| tasks.submitForm | Whoever the task is for |
+| tasks.updateTask | Create tasks, but not a dues task, which HQ makes |
+| tasks.viewManagedTasks | Create tasks, and Approve form answers |
+| tasks.viewOwnTasks | Everyone signed in |
+| term-start.reviewStart | Change chapter settings, with each choice's own permission to change it |
+| terms.changeTermDates | Change term dates |
+| terms.createTerm | Change chapter settings |
+| terms.deleteTerm | Change chapter settings |
+| terms.readDatesRefusal | Change term dates |
+| terms.updateTerm | Change chapter settings |
+| timeline.addTimelineNote | Manage the roster |
+| timeline.deleteTimelineNote | Manage the roster, their own notes |
+| timeline.memberTimeline | Everyone signed in, and its notes only Manage the roster |
+| transitions.completeTransition | The executive board and admins |
+| transitions.markTransitionStep | Whoever takes the position over |
+| transitions.tickOffTransition | Whoever hands the position over or takes it over |
+| two-step.resetAdminTwoStepAsSystemAdmin | System admin |
+| two-step.resetTwoStep | Force a password reset, but not for themself or someone who can change permissions |
+| two-step.saveTwoStepSettingsAsSystemAdmin | System admin |
+| upload-settings.chooseSharedFileUploadFolder | System admin |
+| upload-settings.saveUploadSettings | System admin |
+| waitlist.acceptSpot | The member the spot is held for |
+| waitlist.addToEventList | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| waitlist.declineSpot | The member the spot is held for |
+| waitlist.joinWaitlist | Whoever the event lets sign up |
+| waitlist.leaveWaitlist | The member themself, from a list they're on or an event they can see |
+| waitlist.removeFromEventList | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
+| waitlist.saveWaitlistSettings | Change chapter settings |
