@@ -80,9 +80,10 @@ describe("Removing a system admin", () => {
     const w = await world();
     const a = await w.admin("a@example.test");
     const b = await w.admin("b@example.test");
+    const c = await w.admin("c@example.test", false);
     const results = await Promise.all([
-      w.removeSystemAdmin(w.db, a, { id: b }),
-      w.removeSystemAdmin(w.db, b, { id: a }),
+      w.removeSystemAdmin(w.db, c, { id: a }),
+      w.removeSystemAdmin(w.db, c, { id: b }),
     ]);
     expect(results.filter((r: { ok: boolean }) => r.ok)).toHaveLength(1);
     const refused = results.find((r: { ok: boolean }) => !r.ok);
@@ -91,7 +92,7 @@ describe("Removing a system admin", () => {
       error: "invalid-input",
       fieldErrors: { "": [LAST_ADMIN_WORDS] },
     });
-    expect(await w.rows()).toHaveLength(1);
+    expect(await w.rows()).toHaveLength(2);
   });
 
   it("Confirm the last system admin can't be removed, nor the last one who has two-step sign-in set up", async () => {

@@ -57,36 +57,34 @@ const MEMBER_COOKIE = "better-auth.session_token";
 const SYSTEM_COOKIE = "hq-system.session_token";
 
 const test = base.extend<{ admin: Admin }>({
-  admin: [
-    async ({}, use) => {
-      if (!process.env.DATABASE_URL) {
-        if (process.env.CI) throw new Error("CI must set DATABASE_URL");
-        base.skip(true, "Needs DATABASE_URL (a seeded Postgres).");
-      }
-      const db = getDb();
-      const email = `system-${randomUUID().slice(0, 8)}@example.test`;
-      const { id } = await makeSystemAdmin(email);
-      const now = new Date();
-      await db
-        .update(systemAdmins)
-        .set({ twoFactorEnabled: false })
-        .where(eq(systemAdmins.id, id));
-      await db.insert(systemAdminSignInMethods).values({
-        id: randomUUID(),
-        accountId: id,
-        providerId: "credential",
-        userId: id,
-        password: await hashPassword(PASSWORD),
-        createdAt: now,
-        updatedAt: now,
-      });
-      try {
-        await use({ email, password: PASSWORD });
-      } finally {
-        await db.delete(systemAdmins).where(eq(systemAdmins.id, id));
-      }
-    },
-  ],
+  admin: async ({}, use) => {
+    if (!process.env.DATABASE_URL) {
+      if (process.env.CI) throw new Error("CI must set DATABASE_URL");
+      base.skip(true, "Needs DATABASE_URL (a seeded Postgres).");
+    }
+    const db = getDb();
+    const email = `system-${randomUUID().slice(0, 8)}@example.test`;
+    const { id } = await makeSystemAdmin(email);
+    const now = new Date();
+    await db
+      .update(systemAdmins)
+      .set({ twoFactorEnabled: false })
+      .where(eq(systemAdmins.id, id));
+    await db.insert(systemAdminSignInMethods).values({
+      id: randomUUID(),
+      accountId: id,
+      providerId: "credential",
+      userId: id,
+      password: await hashPassword(PASSWORD),
+      createdAt: now,
+      updatedAt: now,
+    });
+    try {
+      await use({ email, password: PASSWORD });
+    } finally {
+      await db.delete(systemAdmins).where(eq(systemAdmins.id, id));
+    }
+  },
 });
 
 const newAddress = (context: BrowserContext) =>

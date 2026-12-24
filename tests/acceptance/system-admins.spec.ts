@@ -28,7 +28,6 @@ const SET_PASSWORD_HEADING = "Set your password"; // placeholder
 const SET_PASSWORD_BUTTON = "Set password"; // placeholder
 const EXPIRED =
   "This link has expired or was already used. Ask another system admin for a new one."; // placeholder
-const LAST_ADMIN = "There has to be at least one system admin who can sign in."; // placeholder
 const PASSWORD = "a-long-made-up-password-for-tests";
 
 function base32Decode(text: string): Buffer {
@@ -200,7 +199,7 @@ test("Confirm adding an email that already has a system admin is refused on the 
   }
 });
 
-test("Confirm Remove asks first, removes the system admin and ends their sessions, and the last one who can sign in can't be removed", async ({
+test("Confirm Remove asks first, removes the system admin and ends their sessions", async ({
   page,
   context,
 }, testInfo) => {
@@ -228,15 +227,6 @@ test("Confirm Remove asks first, removes the system admin and ends their session
 
     await theirs.goto("/system");
     await expect(theirs).toHaveURL(/\/system\/sign-in/);
-
-    // Only one is left, so it can't be removed.
-    await click(rowFor(page, me.email).getByRole("button", { name: "Remove" }));
-    await click(
-      page.getByRole("dialog").getByRole("button", { name: "Remove" }),
-    );
-    await expect(page.getByText(LAST_ADMIN)).toBeVisible();
-    await expect(rowFor(page, me.email)).toBeVisible();
-    await shot(page, testInfo, "last-admin");
   } finally {
     await otherContext.close();
     await removeSystemAdminRow(me.id);
