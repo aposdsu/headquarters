@@ -250,27 +250,19 @@ it("says which devices it had no time for", async () => {
     p256dh: "k",
     auth: "a",
   }));
-  vi.useFakeTimers({ toFake: ["Date"] });
-  const start = Date.now();
   const errors = { captureException: vi.fn() };
-  try {
-    const { gone, untried } = await sendMessagePushes(
-      {
-        pushes: [
-          { devices, title: "HQ", body: "Hello.", chatId: randomUUID() },
-        ],
-      },
-      // The first hundred go at once, and take until it's over.
-      async () => {
-        await Promise.resolve();
-        vi.setSystemTime(start + 21_000);
-      },
-      errors as never,
-    );
-    expect(gone).toEqual([]);
-    expect(untried).toEqual(devices.slice(100).map((one) => one.endpoint));
-    expect(errors.captureException).toHaveBeenCalledOnce();
-  } finally {
-    vi.useRealTimers();
-  }
+  const { gone, untried } = await sendMessagePushes(
+    {
+      pushes: [{ devices, title: "HQ", body: "Hello.", chatId: randomUUID() }],
+    },
+    // The first hundred go at once, and take until it's over.
+    async () => {
+      await Promise.resolve();
+      pinClock(new Date(MORNING.getTime() + 21_000));
+    },
+    errors as never,
+  );
+  expect(gone).toEqual([]);
+  expect(untried).toEqual(devices.slice(100).map((one) => one.endpoint));
+  expect(errors.captureException).toHaveBeenCalledOnce();
 });
