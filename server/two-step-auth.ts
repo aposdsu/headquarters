@@ -103,9 +103,10 @@ async function mayUseTwoStep(db: Database, ctx: HookContext) {
     case "/two-factor/send-otp":
     case "/two-factor/verify-otp": {
       const id = await askingAccount(ctx);
-      const rule = id && (await twoStepRule(db, id));
-      if (!id || !rule || !(await mayEmailCodes(db, id, rule)))
-        throw notFound();
+      // Better Auth answers that the sign-in ran out.
+      if (!id) return;
+      const rule = await twoStepRule(db, id);
+      if (!rule || !(await mayEmailCodes(db, id, rule))) throw notFound();
       return;
     }
     case "/two-factor/generate-backup-codes": {

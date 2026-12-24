@@ -6,6 +6,7 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { accounts, members, sessions, signInMethods } from "./db/schema.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
+import { checksCode } from "./sign-in-limits.ts";
 import { finishesPasswordSignIn, waitingAccount } from "./two-step-auth.ts";
 
 /** Why a member has no password to reset. */
@@ -158,5 +159,13 @@ export async function recordSignIn(
     .returning({ id: accounts.id });
   if (signedIn) return;
   await end();
+  // Better Auth turns two-step sign-in on before it replaces the session, and
+  // checks the app off after, so stopping here would leave it half set up.
+  if (replaced && !password && checksCode(ctx.path)) {
+    await db
+      .update(accounts)
+      .set({ twoFactorEnabled: false })
+      .where(eq(accounts.id, session.userId));
+  }
   throw password ? resetRequired() : signInAgain();
 }

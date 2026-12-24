@@ -341,10 +341,7 @@ const confirm = defineAction({
       .where(
         and(
           eq(verifications.value, member.accountId),
-          or(
-            like(verifications.identifier, "reset-password:%"),
-            like(verifications.identifier, "2fa-%"),
-          ),
+          like(verifications.identifier, "reset-password:%"),
         ),
       );
     await endSessions(tx, member.accountId, {
