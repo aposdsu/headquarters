@@ -906,13 +906,17 @@ export function ImportFlow({
                 ? `${people(done.updated)} updated`
                 : `${people(done.imported)} imported`}
             </p>
-            <p className="text-fg-muted">
-              {invitationsWentOut(
-                done.invitationsOn ? (checked?.invitationsFrom ?? null) : null,
-                undefined,
-                { count: done.invited, email: done.email },
-              )}
-            </p>
+            {done.invited > 0 && (
+              <p className="text-fg-muted">
+                {invitationsWentOut(
+                  done.invitationsOn
+                    ? (checked?.invitationsFrom ?? null)
+                    : null,
+                  undefined,
+                  { count: done.invited, email: done.email },
+                )}
+              </p>
+            )}
             <Link
               href="/members/invitations"
               className={cn(buttonClass("default"), "mt-2")}
