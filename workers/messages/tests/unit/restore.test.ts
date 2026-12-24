@@ -228,10 +228,13 @@ it("knows of every table that holds something about a chat", async () => {
   );
   // A new table either goes in the list to put back, or here with why not.
   const notPutBack = {
+    chat_photos: "without its row a chat shows its people instead",
     erased_chats: "it only says what mustn't come back",
     gone_messages: "it only says what mustn't come back",
     removed_for_reports: "the report may be gone since",
+    report_files: "a report keeps its own copies, whatever happens to the chat",
     restores: "it's the restore itself",
+    uploads: "it's only for a message not sent yet",
   };
   expect(tables).toEqual(
     [

@@ -18,6 +18,7 @@ import { copiedOf, lookInCopy, restoreOf } from "../restoring.ts";
 import { lookOf, peopleIn, youOf } from "../view.ts";
 import type { Kept } from "../visible.ts";
 import { LOST } from "./access.ts";
+import { showChatPhoto } from "./files.ts";
 
 const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
 const flag = (value: boolean) => (value ? 1 : 0);
@@ -263,6 +264,7 @@ function chat(
         new Set(state.people.map((one) => one.memberId)),
       );
     else save();
+    showChatPhoto(chapter, chatId, state.photo);
   }
   // Whatever its version: a line that came late still happened.
   for (const line of lines) saveLine(chapter, chatId, line);

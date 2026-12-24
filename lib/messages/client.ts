@@ -538,6 +538,9 @@ export function createLive(me: string, browser: Browser) {
       get state() {
         return state;
       },
+      get address() {
+        return address && new URL(address).origin;
+      },
       send(command) {
         if (!uses.has(use)) return "not-sent";
         const { type } = command;

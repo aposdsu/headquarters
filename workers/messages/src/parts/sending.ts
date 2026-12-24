@@ -13,7 +13,7 @@ import type {
 import { messageFor } from "../changing.ts";
 import { mentionsToKeep } from "../mentions.ts";
 import { nextNumber } from "../numbers.ts";
-import { Refused, type Chapter, type Part } from "../part.ts";
+import { readOnce, Refused, type Chapter, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
 import { mentionLater, pushLater } from "../pushes.ts";
 import { showChat, unseenChat } from "../unseen.ts";
@@ -26,6 +26,7 @@ import {
   type MessageRow,
 } from "../view.ts";
 import type { Visible } from "../visible.ts";
+import { putInMessage } from "./files.ts";
 
 /** What `may` needs to know, from HQ's last states. */
 export function asked(
@@ -67,7 +68,7 @@ export function asked(
 function changedSince(
   chapter: Chapter,
   place: Visible,
-  { messageId, mentions }: CommandOf<"send">,
+  { messageId, mentions, files }: CommandOf<"send">,
 ): MessageView | undefined {
   const [row] = chapter.sql.exec<MessageRow>(
     `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? AND ${place.where}`,
@@ -76,7 +77,7 @@ function changedSince(
   );
   const [now] = row ? itemsFor(chapter, place, [row]) : [];
   if (now?.kind !== "message") return undefined;
-  if (mentions?.length) return now;
+  if (mentions?.length || files?.length) return now;
   const same =
     !now.gone &&
     now.editedAt === null &&
@@ -140,7 +141,8 @@ function send(
   if (!mayPost(person, chat, message))
     throw new Refused(whyNot(person, chat, "write") ?? "not-allowed");
   // Refused and not left out: whoever sent it would think it was all there.
-  if (message.files?.length) throw new Refused("bad-request");
+  const files = message.files ?? [];
+  putInMessage(chapter, place, messageId, files);
   // Only to one of this chat that they may read. One deleted while they wrote
   // is still answered, and the quote says it's gone.
   const replyTo = message.replyTo ?? null;
@@ -208,12 +210,13 @@ function send(
         seat.inChat && theirs !== unseen.startedBy,
       { withPeople: false },
     );
+  const once = readOnce();
   chapter.tellChat(
     chatId,
     { n, sentAt: at },
     (theirs) => ({
       type: "message",
-      item: itemsFor(chapter, theirs, [row])[0],
+      item: itemsFor(chapter, theirs, [row], once)[0],
     }),
     connection,
   );
@@ -230,10 +233,12 @@ function send(
     pushLater(chapter, place, at);
     mentionLater(chapter, row);
   }
-  // The tab that sent it draws it from this answer, with only the names that count.
-  const [saved] = message.mentions?.length
-    ? itemsFor(chapter, place, [row])
-    : [];
+  // The tab that sent it draws it from this answer, with only the names that
+  // count and where its files are.
+  const [saved] =
+    message.mentions?.length || files.length > 0
+      ? itemsFor(chapter, place, [row], once)
+      : [];
   return sent(n, at, saved?.kind === "message" ? saved : undefined);
 }
 

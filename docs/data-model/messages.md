@@ -77,7 +77,9 @@ All in feature `messages`.
 
 ### Photos and files
 
-They're in the private bucket `app-messages-files`, which only the Worker reaches, and have **no `stored_files` row**: like backups, they're an exception to "every object in R2 has a row". The Worker holds the record. Their total size is added to HQ's file storage meter once a day.
+They're in the private bucket `app-messages-files`, which only the Worker reaches, and have **no `stored_files` row**: like backups, they're an exception to "every object in R2 has a row". The Worker holds the record. Their total size is added to HQ's file storage meter once a day: the check saves what the Worker answers under `messages:files-used`, so nothing is asked while someone looks at the meter.
+
+Where they are: `c/{chat}/{file}`, a photo's small copy at `…/s`, a report's copies at `r/{report}/{file}`, and anything deleted at `k/…`, where no address leads. A browser is only ever given signed paths, each good for one thing with one file until a set time.
 
 ### In the Worker
 
@@ -93,7 +95,12 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | `reactions` | One reaction. Also indexed by member | chat, message and member |
 | `votes` | All that one person chooses in a poll: the options by position (JSON) and when. One row for each person and not for each option, so a vote that moves is one write and nobody is counted twice after a restore. Also indexed by member | chat, message and member |
 | `earlier_wording` | An edit's earlier text and mentions | chat, message and time |
-| `files` | A photo, file or link, for messages and the Media page | chat, message and position |
+| `uploads` | A place asked for, until its message is sent: the file as it was described, who asked, how much of it is stored, and whether it's for a chat's own photo. Erased with its file after a day | file |
+| `files` | A photo, file or link, for messages and the Media page: its kind, name, type, sizes, and where it is ('here', 'leaving' while it's moved away, 'unknown' after a restore until it's been looked for). Its id is unique | chat, message and position |
+| `chat_photos` | A chat's own photo, and an old one until it's erased | chat and file |
+| `report_files` | A copy a report keeps, and whether it's been made | report and file |
+| `erasing` | A file to erase from the bucket, once no report still waits for its copy | where it is in the bucket |
+| `space` | How many bytes all of it takes. Kept in a row because the object forgets what's in memory each time it sleeps; counted again once a day from the bucket's own list | one row |
 | `due` | Something for the alarm, and how often it was tried | time, kind and what |
 | `erased_members` | An account erased: its id and when, kept 60 days so neither a restore nor a late state from HQ brings anything back. The service keeps no row in `members` or `seats` for a deleted account | member |
 | `erased_chats` | A chat HQ deleted: its id and when, kept 60 days so a restore can't bring it back | chat |

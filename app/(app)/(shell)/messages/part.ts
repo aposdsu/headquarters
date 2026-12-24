@@ -191,6 +191,8 @@ export type ScreenPart = {
   completed?: (at: InChat & Tools) => Place[];
   /** Goes with whatever is sent next, whose words are `text`: a reply, photos, a silent message. */
   sendsWith?: (at: InChat & { text: string } & Tools) => SendExtras | null;
+  /** Send waits, such as while a photo is still uploading. */
+  holdsSend?: (at: InChat & Tools) => boolean;
   /** A message has just been sent from the box, so what went with it can go. */
   afterSend?: (at: InChat & Tools) => void;
   /** Send is pressed and held, with something to send in the box. */

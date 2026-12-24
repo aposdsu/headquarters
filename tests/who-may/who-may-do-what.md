@@ -320,6 +320,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | message-reports.removeFromChat | The executive board and admins, unless it's about them |
 | message-reports.reopenReport | The executive board and admins, unless it's about them |
 | message-reports.reportAfter | The executive board and admins, unless it's about them |
+| message-reports.reportFiles | The executive board and admins, unless it's about them |
 | message-reports.reportedByMe | Everyone signed in |
 | message-reports.saveRemoval | The executive board and admins, unless it's about them |
 | message-reports.saveReport | Whoever is or was in the chat, about someone else's message |

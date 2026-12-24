@@ -56,6 +56,7 @@ import {
   reactWith,
 } from "./changing.ts";
 import { ask, vote } from "./polling.ts";
+import { file, share } from "./uploading.ts";
 
 const DAY_MS = 24 * HOUR;
 
@@ -843,6 +844,7 @@ describe("Restoring one damaged chat", () => {
     await done(a, editTo(chatId, one.id, "one, reworded"));
     const poll = await ask(a, chatId, "Pizza?", ["Yes", "No"]);
     await done(b, vote(chatId, poll.id, [1]));
+    await share(a, chatId, [file()]);
     const copy = await take(chatId);
 
     expect(copy.map(({ table }) => table).sort()).toEqual([...TABLES].sort());

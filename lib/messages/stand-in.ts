@@ -1198,6 +1198,7 @@ export function createStandIn({
       get state() {
         return state;
       },
+      address: "",
       send(command) {
         if (command.type === "list") lastList = command;
         if (command.type === "open") lastOpen = command;
@@ -1386,6 +1387,8 @@ export function createStandIn({
       return { ok: true };
     },
     reports: () => ({ reportIds: [...reports] }),
+    // It keeps no photos or files.
+    "files-total": () => ({ bytes: 0 }),
     "delete-member"(_body, id) {
       members.delete(id);
       for (const tab of tabsOf(id)) end(tab, now());

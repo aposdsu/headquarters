@@ -215,13 +215,19 @@ const words = (max: number) =>
     .transform((typed) => typed || null)
     .nullable();
 
-/** Saves a group's name and description; an empty one takes it away. What's left out, or is the same, stays as it is. */
+/**
+ * Saves a group's name, description and photo; an empty one takes it away.
+ * What's left out, or is the same, stays as it is. The photo is one the browser
+ * sent to the messages service for this chat: the service has it, not HQ, and
+ * shows none when it's anything else.
+ */
 export const saveDetails = defineAction({
   name: "messages.save-details",
   input: z.object({
     chatId,
     name: words(LIMITS.chatName).optional(),
     description: words(LIMITS.chatDescription).optional(),
+    photoFileId: z.uuid().lowercase().nullable().optional(),
   }),
   permission: "any-member",
   feature: "messages",
@@ -244,7 +250,11 @@ export const saveDetails = defineAction({
     );
     if (!allowed) throw new Forbidden();
 
-    const { name = chat.name, description = chat.description } = input;
+    const {
+      name = chat.name,
+      description = chat.description,
+      photoFileId = chat.photoFileId,
+    } = input;
     const setBy = { memberId: actor.memberId, at: now().toISOString() };
     const detailsSet = { ...chat.detailsSet };
     const lines: NewLine[] = [];
@@ -256,8 +266,17 @@ export const saveDetails = defineAction({
       detailsSet.description = setBy;
       lines.push({ what: "described", byMemberId: actor.memberId });
     }
+    if (photoFileId !== chat.photoFileId) {
+      detailsSet.photo = setBy;
+      lines.push({ what: "photographed", byMemberId: actor.memberId });
+    }
     if (lines.length === 0) return;
-    await saveChat(tx, chat.id, { name, description, detailsSet }, lines);
+    await saveChat(
+      tx,
+      chat.id,
+      { name, description, photoFileId, detailsSet },
+      lines,
+    );
   },
   audit: () => null,
 });

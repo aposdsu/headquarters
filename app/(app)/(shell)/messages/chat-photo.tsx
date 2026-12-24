@@ -1,7 +1,7 @@
 "use client";
 
 import { Users } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { FormerMemberAvatar, MemberAvatar } from "@/components/ui/avatar";
 import type { ChatView, PersonView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,8 @@ const SIZE = {
   header: "min(2.5rem, 13vw)",
   /** On a chat's page, 104px. */
   page: "min(6.5rem, 40vw)",
+  /** Where it's changed, 64px. */
+  edit: "min(4rem, 20vw)",
   /** Beside a message, 30px. */
   message: "min(1.875rem, 9vw)",
   /** Under a message, for who has seen it, 18px. */
@@ -87,18 +89,22 @@ function Face({
 
 /** A chat's photo: the other person's, the one someone set, or its first two people. */
 export function ChatPhoto({ chat, size }: { chat: ChatView; size: PhotoSize }) {
-  const { me } = useMessages();
+  const { me, model } = useMessages();
+  /** One that doesn't load gives way to the first two people. */
+  const [failed, setFailed] = useState<string | null>(null);
   if (chat.kind === "direct" && chat.first[0])
     return (
       <PersonPhoto memberId={chat.first[0].memberId} size={size} withDot />
     );
-  if (chat.photo) {
+  if (chat.photo && failed !== chat.photo.address) {
+    const { address } = chat.photo;
     return (
       <span aria-hidden className="flex shrink-0" style={sized(SIZE[size])}>
         <MemberAvatar
           size={40}
           initials=""
-          photoUrl={chat.photo.address}
+          photoUrl={model.fileUrl(address)}
+          onPhotoFailed={() => setFailed(address)}
           className={CIRCLE}
         />
       </span>
