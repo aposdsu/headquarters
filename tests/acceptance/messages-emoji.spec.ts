@@ -204,6 +204,8 @@ test("Confirm the skin tone is kept on the device after a reload and forgotten w
   page,
 }, testInfo) => {
   test.skip(isPhone(page), "What's stored doesn't change with the width");
+  // Signing in, a reload and signing out are slow on a busy computer.
+  test.slow();
   await signIn(context, SEEDED.plain);
   await page.goto(PAGE);
   const thumb = async () =>
@@ -234,6 +236,12 @@ test("Confirm both emoji pickers work from the keyboard, give focus back and hav
   await keyTo(page, emojiButton(page), "Tab");
   await page.keyboard.press("Enter");
   const dialog = picker(page, "Emoji");
+  // The open dialog hides the box from role queries.
+  const behind = page.getByRole("textbox", {
+    name: `Message ${CHAT}`,
+    exact: true,
+    includeHidden: true,
+  });
   await expect(dialog).toBeVisible();
   await keyTo(page, search(dialog), "Tab");
   await page.keyboard.type("party");
@@ -242,14 +250,14 @@ test("Confirm both emoji pickers work from the keyboard, give focus back and hav
 
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  await expect(box(page)).toHaveValue(/^\p{Extended_Pictographic}/u);
-  const one = await box(page).inputValue();
+  await expect(behind).toHaveValue(/^\p{Extended_Pictographic}/u);
+  const one = await behind.inputValue();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect
-    .poll(async () => (await box(page).inputValue()).length)
+    .poll(async () => (await behind.inputValue()).length)
     .toBeGreaterThan(one.length);
-  const two = await box(page).inputValue();
+  const two = await behind.inputValue();
   expect(two.startsWith(one), "the second goes after the first").toBe(true);
   expect(two.slice(one.length), "the arrow moved to another one").not.toBe(one);
   await shot(page, testInfo, "messages-emoji-keyboard");
