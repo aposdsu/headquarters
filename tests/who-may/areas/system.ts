@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { now } from "@/server/clock.ts";
+import { now } from "../../../server/clock.ts";
 import type { Area, Line } from "../line.ts";
 import type { World } from "../world.ts";
 
@@ -287,6 +287,17 @@ export default {
     allowed: ["signed-out"],
   },
   "POST /api/auth/[...all]": {
+    who: "no sign-in",
+    input: () => ({ params: { all: "sign-out" }, body: {} }),
+    allowed: ["signed-out"],
+  },
+  // The system admins' own Better Auth, apart from members'.
+  "GET /api/system-auth/[...all]": {
+    who: "no sign-in",
+    input: () => ({ params: { all: "ok" } }),
+    allowed: ["signed-out"],
+  },
+  "POST /api/system-auth/[...all]": {
     who: "no sign-in",
     input: () => ({ params: { all: "sign-out" }, body: {} }),
     allowed: ["signed-out"],
