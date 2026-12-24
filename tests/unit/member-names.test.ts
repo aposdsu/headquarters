@@ -118,7 +118,7 @@ const HERE = [
 /** Who is doing it, or what an email, a notification or the audit log says as it happens. */
 const AS_IT_HAPPENS = [
   "server/actions/admins.ts › nameOf",
-  "server/actions/announcements.ts › publish",
+  "server/actions/announcements.ts › notify",
   "server/actions/blog.ts › sendBackBlogPost",
   "server/actions/blog.ts › tellPublishers",
   "server/actions/closing.ts › saveDecisions",
@@ -156,9 +156,9 @@ const AS_IT_HAPPENS = [
   "server/actions/officer-table.ts › named",
   "server/actions/onboarding.ts › acceptInvitation",
   "server/actions/onboarding.ts › advance",
+  "server/actions/pnm-class.ts › correctPnmClass",
   "server/actions/requirements.ts › adjusted",
   "server/actions/roles.ts › holderName",
-  "server/actions/shared-files.ts › putInList",
   "server/actions/tasks.ts › lockSubmission",
   "server/actions/tasks.ts › reopenSubmission",
   "server/actions/tasks.ts › sendBackSubmission",
@@ -189,6 +189,7 @@ const AS_IT_HAPPENS = [
   "server/recovery.ts › renewFirstMemberLink",
   "server/suggestions.ts › tellEditors",
   "server/term-start.ts › carryHolders",
+  "server/shared-files/notices.ts › sendFileNotice",
 ];
 
 /** Checks for a deleted account itself. */

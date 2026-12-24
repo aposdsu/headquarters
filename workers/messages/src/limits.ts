@@ -14,16 +14,18 @@ const DAY = 24 * 60 * MINUTE;
 /** Things sent over one connection in a minute, whatever they are. */
 export const MOST_A_MINUTE = 120;
 
-type Kind = "messages" | "changes" | "searches" | "links";
+type Kind = "messages" | "changes" | "searches" | "links" | "looks";
 const MOST: Record<Kind, { minute: number; day: number; why: Refusal }> = {
   messages: { minute: 30, day: 500, why: "day-limit" },
   changes: { minute: 30, day: 500, why: "day-limit" },
   searches: { minute: Infinity, day: 200, why: "search-day-limit" },
   links: { minute: Infinity, day: 100, why: "links-day-limit" },
+  // They write nothing, but each reads up to about 250 rows.
+  looks: { minute: Infinity, day: 2_000, why: "too-fast" },
 };
 const KINDS = Object.keys(MOST) as Kind[];
 
-/** What each command counts as. Null for what's only looking. */
+/** What each command counts as. Null for what costs little. */
 const COUNTED: Record<CommandType, Kind | null> = {
   send: "messages",
   edit: "changes",
@@ -43,14 +45,15 @@ const COUNTED: Record<CommandType, Kind | null> = {
   "read-link": "links",
   // Files have a limit of their own, by how many and how big they are.
   attach: null,
-  list: null,
-  open: null,
+  list: "looks",
+  open: "looks",
+  voters: "looks",
   leave: null,
   older: null,
   newer: null,
   read: null,
-  visible: null,
-  voters: null,
+  // Never refused: past the limit, nobody is told of it.
+  visible: "looks",
   links: null,
   media: null,
   typing: null,
@@ -83,6 +86,16 @@ export type Unsaved = { day: number; rows: Record<string, number> };
 
 const today = () => Math.floor(Date.now() / DAY);
 const none = (): Tally => ({ today: 0, from: 0, inMinute: 0 });
+const nothing = (day: number): Counts => ({
+  day,
+  all: 0,
+  saved: 0,
+  messages: none(),
+  changes: none(),
+  searches: none(),
+  links: none(),
+  looks: none(),
+});
 
 /** The same counts on a later day: a minute goes on over midnight. */
 function onDay(counts: Counts, day: number): Counts {
@@ -121,14 +134,14 @@ export class Limits {
   /** Refuses a command from someone, or in a chat, that's at a limit. */
   check(memberId: string, command: Command): void {
     const kind = COUNTED[command.type];
-    if (!kind) return;
+    if (!kind || command.type === "visible") return;
     const now = Date.now();
     const { today: soFar, from, inMinute } = this.countsOf(memberId)[kind];
     const { minute, day, why } = MOST[kind];
     const writes = kind === "messages" || kind === "changes";
     const refusal =
       soFar >= day
-        ? new Refused(why, nextReset(now))
+        ? new Refused(why, why === "too-fast" ? undefined : nextReset(now))
         : now - from < MINUTE && inMinute >= minute
           ? new Refused("too-fast")
           : writes &&
@@ -137,6 +150,11 @@ export class Limits {
             ? new Refused("chat-day-limit", nextReset(now))
             : null;
     if (refusal && !this.isSaved(command)) throw refusal;
+  }
+
+  /** Whether someone has any of the day's looks left. */
+  mayLook(memberId: string): boolean {
+    return this.countsOf(memberId).looks.today < MOST.looks.day;
   }
 
   /** Counts a command that was done, and the rows it wrote. */
@@ -148,6 +166,8 @@ export class Limits {
     const isWritten = kind === "messages" || kind === "changes";
     if (!kind || (isWritten && rows === 0)) return;
     const { memberId } = this.connections.attached(connection);
+    // Saying again that a tab is on screen would go on writing rows.
+    if (kind === "looks" && !this.mayLook(memberId)) return;
     const now = Date.now();
     const counts = this.countsOf(memberId);
     const tally = counts[kind];
@@ -156,9 +176,13 @@ export class Limits {
       ...counts,
       all: counts.all + 1,
       [kind]: {
+        ...tally,
         today: tally.today + 1,
-        from: sameMinute ? tally.from : now,
-        inMinute: sameMinute ? tally.inMinute + 1 : 1,
+        // Only with a limit for it, or this would keep when they last looked.
+        ...(MOST[kind].minute < Infinity && {
+          from: sameMinute ? tally.from : now,
+          inMinute: sameMinute ? tally.inMinute + 1 : 1,
+        }),
       },
     };
     if (next.all - next.saved >= SAVE_EVERY) this.save(memberId, next);
@@ -222,18 +246,8 @@ export class Limits {
       .filter((one) => one != null)
       .sort((a, b) => b.day - a.day || b.all - a.all)
       .at(0);
-    const counts = onDay(
-      newest ?? {
-        day,
-        all: 0,
-        saved: 0,
-        messages: none(),
-        changes: none(),
-        searches: none(),
-        links: none(),
-      },
-      day,
-    );
+    // What was saved before a kind was added doesn't have it.
+    const counts = onDay({ ...nothing(day), ...newest }, day);
     this.members.set(memberId, counts);
     return counts;
   }

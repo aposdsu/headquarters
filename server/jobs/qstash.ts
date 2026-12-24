@@ -1,5 +1,8 @@
 import { Client, Receiver } from "@upstash/qstash";
 import { createErrorClient } from "../errors.ts";
+import { loadMocks } from "../mocks/load.ts";
+import { mocksAreOn } from "../mocks/on.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 import type { QStashSchedules } from "./sweep-schedule.ts";
 
 // QStash calls HQ back to carry out background work. This is
@@ -74,7 +77,7 @@ export function getQStash(): QStashClient | null {
       // Whole seconds, rounded up so QStash never calls before the slot.
       // One try with a timeout: if QStash is slow or down, HQ delivers the
       // work itself (deliverSoon).
-      const response = await fetch(`${QSTASH_URL}/v2/publish/${url}`, {
+      const response = await outsideFetch(`${QSTASH_URL}/v2/publish/${url}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${QSTASH_TOKEN}`,
@@ -126,7 +129,7 @@ export function getQStash(): QStashClient | null {
  */
 export async function qstashTakesToken(): Promise<boolean> {
   const { QSTASH_URL, QSTASH_TOKEN } = process.env;
-  const response = await fetch(`${QSTASH_URL}/v2/schedules`, {
+  const response = await outsideFetch(`${QSTASH_URL}/v2/schedules`, {
     headers: { Authorization: `Bearer ${QSTASH_TOKEN}` },
     signal: AbortSignal.timeout(5_000),
   });
@@ -139,6 +142,8 @@ export async function qstashTakesToken(): Promise<boolean> {
 export function getQStashSchedules(): QStashSchedules | null {
   const { QSTASH_URL, QSTASH_TOKEN } = process.env;
   if (!QSTASH_URL || !QSTASH_TOKEN) return null;
+  // Upstash's library makes its calls itself, so the mock takes its place.
+  if (mocksAreOn()) return mockSchedules;
   const { schedules } = new Client({
     baseUrl: QSTASH_URL,
     token: QSTASH_TOKEN,
@@ -150,4 +155,16 @@ export function getQStashSchedules(): QStashSchedules | null {
     },
     delete: (scheduleId) => schedules.delete(scheduleId),
   };
+}
+
+const mockSchedules: QStashSchedules = {
+  list: async () => (await theMock()).list(),
+  create: async (schedule) => (await theMock()).create(schedule),
+  delete: async (scheduleId) => (await theMock()).delete(scheduleId),
+};
+
+async function theMock(): Promise<QStashSchedules> {
+  const mocks = await loadMocks();
+  if (!mocks) throw new Error("The mocks aren't in this build.");
+  return mocks.qstash.schedules;
 }

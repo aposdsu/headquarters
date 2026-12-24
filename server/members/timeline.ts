@@ -13,8 +13,10 @@ import {
   positions,
   terms,
 } from "../db/schema.ts";
+import { endedHoldingsOf } from "../position-holdings.ts";
 import { termForToday } from "../terms.ts";
 import { loadMemberNames } from "./name.ts";
+import { givenPnmClasses } from "./pnm-class.ts";
 import { buildTimeline, type TimelineTerm } from "./timeline-order.ts";
 
 /**
@@ -27,14 +29,11 @@ export async function loadTimeline(
   viewer: { memberId: string; managesRoster: boolean },
 ): Promise<TimelineTerm[] | null> {
   const [member] = await db
-    .select({
-      createdAt: members.createdAt,
-      importedPnmClass: members.importedPnmClass,
-    })
+    .select({ createdAt: members.createdAt })
     .from(members)
     .where(eq(members.id, memberId));
   if (!member) return null;
-  const [{ timeZone }, allTerms, current, types, held, notes] =
+  const [{ timeZone }, allTerms, current, types, held, ended, notes, given] =
     await Promise.all([
       getChapterSettings(db),
       db.select().from(terms).orderBy(asc(terms.startsOn)),
@@ -70,6 +69,7 @@ export async function loadTimeline(
         .innerJoin(groups, eq(groups.id, positions.groupId))
         .where(eq(positionHolders.memberId, memberId))
         .orderBy(asc(groups.name), asc(positions.name)),
+      endedHoldingsOf(db, memberId),
       viewer.managesRoster
         ? db
             .select()
@@ -77,6 +77,7 @@ export async function loadTimeline(
             .where(eq(memberNotes.memberId, memberId))
             .orderBy(desc(memberNotes.createdAt))
         : [],
+      givenPnmClasses(db, [memberId]),
     ]);
   const authors = await loadMemberNames(
     db,
@@ -88,8 +89,8 @@ export async function loadTimeline(
     terms: allTerms,
     currentTermId: current?.id ?? null,
     accountTypes: types,
-    positions: held,
-    importedPnmClass: member.importedPnmClass,
+    positions: [...held, ...ended],
+    givenPnmClass: given.get(memberId),
     notes: notes.map((n) => ({
       id: n.id,
       date: n.notedOn,

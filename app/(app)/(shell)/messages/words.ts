@@ -9,6 +9,25 @@ import type {
   ShownLine,
 } from "@/lib/messages/shapes";
 
+/** Some words, and where they are in a text. */
+export type Place = { from: number; words: string };
+
+/** Where those words are once the text has changed, without any the change was in. */
+export function moved(
+  places: readonly Place[],
+  before: string,
+  after: string,
+): Place[] {
+  let same = 0;
+  while (same < before.length && before[same] === after[same]) same += 1;
+  return places.flatMap(({ from, words }) => {
+    const now = from < same ? from : from + after.length - before.length;
+    return before.startsWith(words, from) && after.startsWith(words, now)
+      ? [{ from: now, words }]
+      : [];
+  });
+}
+
 export const firstName = (name: string) => name.split(" ")[0] ?? name;
 
 /** A first name, or the full one when someone else in the chat has the same. */
@@ -236,6 +255,16 @@ export function lineSays(
       case "unpinned":
         return did("unpinned a message", "A message was unpinned");
       case "event": {
+        if (line.day) {
+          // One date of several.
+          return {
+            time: `The time changed for ${line.day}`,
+            place: `The place changed for ${line.day}`,
+            "time-and-place": `The time and place changed for ${line.day}`,
+            cancelled: `${line.day} was cancelled`,
+            "back-on": `${line.day} is back on`,
+          }[line.value];
+        }
         const [what, alone] = {
           time: ["changed the event's time", "The event's time changed"],
           place: ["changed the event's place", "The event's place changed"],
@@ -265,6 +294,13 @@ export const goneSays = (gone: "deleted" | "removed", mine: boolean) =>
       ? "You deleted this message."
       : "Message deleted";
 
+export const BLOCKED = "Message from someone you blocked";
+
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** A poll on one line, wherever it isn't drawn whole. */
+export const pollSays = (question: string) => `Poll: ${oneLine(question)}`;
+
 /** A message on one line. `says` is what the parts call one without words. */
 export function messageSays(
   message: MessageView,
@@ -272,8 +308,8 @@ export function messageSays(
 ): string {
   if (message.gone === "removed") return "Message removed";
   if (message.gone === "deleted") return "Message deleted";
-  if (message.hidden) return "Message from someone you blocked";
-  return says(message) ?? message.text.replace(/\s+/g, " ").trim();
+  if (message.hidden) return BLOCKED;
+  return says(message) ?? oneLine(message.text);
 }
 
 /** The second line of a chat's row: "Maya: The deposit is paid." */
@@ -305,7 +341,13 @@ export const isOnlyEmoji = (text: string) =>
     text,
   );
 
-export type Piece = { text: string; href?: string; newTab?: true };
+export type Piece = {
+  text: string;
+  href?: string;
+  newTab?: true;
+  /** Whom it names. */
+  memberId?: string;
+};
 
 // A link is always a whole word: it starts at the beginning, or after an ordinary
 // space, an opening bracket or a quote, and ends before one that closes, or before
@@ -330,8 +372,24 @@ const WEB = String.raw`${STARTS}${SITE}(?:${PATH}|${ENDS})`;
 // No "i": with "u" it also takes letters that only look like a to z.
 const ADDRESSES = new RegExp(`(${EMAIL})|(${PHONE})|(${WEB})`, "gu");
 
-/** A message's words, with its web, email and phone addresses apart. */
-export function pieces(text: string): Piece[] {
+/** A message's words, with the names it mentions and its addresses apart. */
+export function pieces(
+  text: string,
+  mentions: MessageView["mentions"] = [],
+): Piece[] {
+  const found: Piece[] = [];
+  let from = 0;
+  for (const { memberId, start, length } of mentions) {
+    // In the part of a long message that's folded away.
+    if (start + length > text.length) break;
+    found.push(...withAddresses(text.slice(from, start)));
+    from = start + length;
+    found.push({ text: text.slice(start, from), memberId });
+  }
+  return [...found, ...withAddresses(text.slice(from))];
+}
+
+function withAddresses(text: string): Piece[] {
   const found: Piece[] = [];
   let from = 0;
   for (const match of text.matchAll(ADDRESSES)) {

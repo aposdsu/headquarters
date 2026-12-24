@@ -10,15 +10,19 @@ import type {
   MessagesEvent,
   MessageView,
 } from "../../../../lib/messages/contract.ts";
+import { messageFor } from "../changing.ts";
+import { mentionsToKeep } from "../mentions.ts";
 import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
-import { pushLater } from "../pushes.ts";
+import { mentionLater, pushLater } from "../pushes.ts";
 import { showChat, unseenChat } from "../unseen.ts";
 import {
   itemsFor,
   MESSAGE_COLUMNS,
+  peopleIn,
   unreadIn,
+  type KeptPoll,
   type MessageRow,
 } from "../view.ts";
 import type { Visible } from "../visible.ts";
@@ -56,11 +60,14 @@ export function asked(
   };
 }
 
-/** Their message as it is now, if it has changed since it was sent. */
+/**
+ * Their message as it is now, if it isn't what the tab that sent it has: it was
+ * changed since, or it asked for mentions, which may not all have been kept.
+ */
 function changedSince(
   chapter: Chapter,
   place: Visible,
-  messageId: string,
+  { messageId, mentions }: CommandOf<"send">,
 ): MessageView | undefined {
   const [row] = chapter.sql.exec<MessageRow>(
     `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? AND ${place.where}`,
@@ -69,7 +76,13 @@ function changedSince(
   );
   const [now] = row ? itemsFor(chapter, place, [row]) : [];
   if (now?.kind !== "message") return undefined;
-  const same = !now.gone && now.editedAt === null && !now.reactions.length;
+  if (mentions?.length) return now;
+  const same =
+    !now.gone &&
+    now.editedAt === null &&
+    !now.reactions.length &&
+    !now.poll?.voters &&
+    !now.poll?.endedAt;
   return same ? undefined : now;
 }
 
@@ -119,7 +132,7 @@ function send(
     return sent(
       before.n,
       before.sent_at,
-      changedSince(chapter, place, messageId),
+      changedSince(chapter, place, message),
     );
   }
 
@@ -127,13 +140,17 @@ function send(
   if (!mayPost(person, chat, message))
     throw new Refused(whyNot(person, chat, "write") ?? "not-allowed");
   // Refused and not left out: whoever sent it would think it was all there.
-  if (
-    message.files?.length ||
-    message.poll ||
-    message.replyTo ||
-    message.mentions?.length
-  )
-    throw new Refused("bad-request");
+  if (message.files?.length) throw new Refused("bad-request");
+  // Only to one of this chat that they may read. One deleted while they wrote
+  // is still answered, and the quote says it's gone.
+  const replyTo = message.replyTo ?? null;
+  if (replyTo !== null) messageFor(sql, place, replyTo);
+
+  const mentions = mentionsToKeep(
+    { kind: chat.kind, here: () => peopleIn(sql, chatId) },
+    text,
+    message.mentions,
+  );
 
   const unseen = unseenChat(sql, chatId);
   const at = Date.now();
@@ -146,16 +163,22 @@ function send(
         eventId: message.event,
       } satisfies MessageView["card"])
     : null;
+  const poll = message.poll
+    ? JSON.stringify({ ...message.poll, endedAt: null } satisfies KeptPoll)
+    : null;
   sql.exec(
-    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, card, silent)
-     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?)`,
+    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, reply_to, mentions, card, poll, silent)
+     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?, ?, ?, ?)`,
     chatId,
     n,
     messageId,
     memberId,
     text,
     at,
+    replyTo,
+    mentions,
     card,
+    poll,
     silent ? 1 : 0,
   );
   const row: MessageRow = {
@@ -169,7 +192,10 @@ function send(
     deleted_at: null,
     removed_at: null,
     line: null,
+    reply_to: replyTo,
+    mentions,
     card,
+    poll,
     silent: silent ? 1 : 0,
   };
   // The first message anyone has written there. Whoever didn't know of the chat
@@ -200,8 +226,15 @@ function send(
     (place.arranged.markedUnread || unreadIn(sql, place, 1).count > 0)
   )
     markRead(chapter, place, n);
-  if (!silent) pushLater(chapter, place, at);
-  return sent(n, at);
+  if (!silent) {
+    pushLater(chapter, place, at);
+    mentionLater(chapter, row);
+  }
+  // The tab that sent it draws it from this answer, with only the names that count.
+  const [saved] = message.mentions?.length
+    ? itemsFor(chapter, place, [row])
+    : [];
+  return sent(n, at, saved?.kind === "message" ? saved : undefined);
 }
 
 /** Sending a message, and passing it on. */

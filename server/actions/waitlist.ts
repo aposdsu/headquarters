@@ -24,6 +24,11 @@ import {
 } from "../events.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { holdMembership, lockMembers } from "../members/lock.ts";
+import {
+  followEventChat,
+  followEventChats,
+  type ListChange,
+} from "../messages/event-chats.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -92,7 +97,7 @@ async function forChangingList(tx: Database, actor: Actor, eventId: string) {
  * Takes the member off the event's sign-up list: their sign-up is marked
  * cancelled, and they're out of the carpools, their riders told. Changes
  * nothing for someone not on it. The caller holds the event's row lock and
- * gives the spot on (fillSpot).
+ * gives the spot on (fillSpot), which takes them out of its chat too.
  */
 export async function takeOffSignUpList(
   tx: Database,
@@ -130,19 +135,26 @@ export async function takeOffSignUpList(
  * change is saved.
  */
 export async function leaveUpcomingEvents(tx: Database, memberId: string) {
+  const changes: ListChange[] = [];
   // Events are locked before the member, as signing up does, so the two never
   // wait on each other.
-  await leaveEach(tx, memberId);
+  await leaveEach(tx, memberId, changes);
   await lockMembers(tx, [memberId]);
   // A sign-up that was being saved until the member was held.
-  await leaveEach(tx, memberId);
+  await leaveEach(tx, memberId, changes);
+  await followEventChats(tx, changes);
 }
 
-async function leaveEach(tx: Database, memberId: string) {
+async function leaveEach(
+  tx: Database,
+  memberId: string,
+  changes: ListChange[],
+) {
   for (const { id } of await upcomingPlaces(tx, memberId)) {
     const event = await lockedEvent(tx, id);
-    await giveUpPlace(tx, id, memberId, "event-page");
-    if (await takeOffSignUpList(tx, event, memberId)) await fillSpot(tx, id);
+    await giveUpPlace(tx, id, memberId, "event-page", changes);
+    if (await takeOffSignUpList(tx, event, memberId))
+      await fillSpot(tx, id, changes);
   }
 }
 
@@ -377,6 +389,7 @@ export const addToEventList = defineAction({
         email: { subject: `You're signed up for ${event.title}, ${day}` },
       });
     }
+    await followEventChat(tx, event.id, adding);
     // Spots held for anyone added are theirs now, so nothing opens.
     return { id: event.id, title: event.title, added: adding.length };
   },

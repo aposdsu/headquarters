@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { LIMITS } from "../../lib/messages/shapes.ts";
+import { posthogForService } from "../../lib/posthog.ts";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -193,10 +194,12 @@ export async function sendSettings(
     .select({ value: chapterSettings.value })
     .from(chapterSettings)
     .where(eq(chapterSettings.name, "messages:space"));
+  const posthog = posthogForService(process.env);
   await callMessages(service, "settings", {
     timeoutMs,
     body: {
       version,
+      ...(posthog && { posthog }),
       appUrl: new URL(appUrl("/")).origin,
       appName: appName(await getChapterSettings(db)),
       spaceBytes: Math.round((Number(space?.value) || SPACE_GB) * 1e9),

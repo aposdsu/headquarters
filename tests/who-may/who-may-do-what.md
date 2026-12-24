@@ -7,6 +7,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /_shell/sign-out-action.signOutAction | No sign-in |
 | /_shell/try-now-action.tryServiceNow | Manage HQ's Google connection, and the system admin |
 | /announcements/actions.linkPreview | Everyone signed in |
+| /announcements/actions.reachOf | Post announcements; an executive-board one only for its poster, the executive board and admins |
 | /blog/actions.linkPreview | Everyone signed in |
 | /blog/actions.savedImages | The post's author, except while it waits for approval, and Publish blog posts once it's published |
 | /blog/actions.versions | The post's author, except while it waits for approval, and Publish blog posts once it's published |
@@ -32,6 +33,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
+| /test/mocks/actions.bounceEmail | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.connectSending | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.deliverNow | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.runDaily | Anyone on the dev site or a computer with mocks, and nobody in the live app |
+| /test/mocks/actions.setAnswer | Anyone on the dev site or a computer with mocks, and nobody in the live app |
 | /unsubscribe/[token]/actions.turnEmailsBackOn | Whoever has the link from the email; no sign-in |
 | /unsubscribe/[token]/actions.turnOffEmails | Whoever has the link from the email; no sign-in |
 | GET /announcements/image/[id] | Whoever the announcement is for, and whoever posted or manages it |
@@ -48,12 +54,14 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/notifications | Everyone signed in |
 | GET /api/search | Everyone signed in |
 | GET /api/shared-files/picture | Everyone signed in |
+| GET /api/version | No sign-in |
 | GET /blog-public/feed.xml | No sign-in |
 | GET /blog-public/media/[name] | No sign-in |
 | GET /blog-public/posts.json | No sign-in |
 | GET /design/[[...path]] | Whoever has the design file's password; no sign-in |
 | GET /events/[id]/calendar.ics | Whoever can see the event |
 | GET /events/[id]/files/[fileId] | Whoever can see the event |
+| GET /events/series/[id] | Whoever has Messages and can see one of its dates |
 | GET /health | No sign-in |
 | GET /icons/[name] | No sign-in |
 | GET /notifications/open/[id] | The member it was sent to |
@@ -183,6 +191,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | email-change.confirm | Whoever opens the link in the email, for its member; no sign-in |
 | email-change.request | The member themself, with their password |
 | email-change.resendEmailChange | The member themself, or Force a password reset, for someone else, but not a change an officer asked for if that member can change permissions |
+| event-chats.join | Whoever is signed up for the event, and its organiser and chairs |
 | event-files.addEventFiles | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | event-files.discardEventUpload | The member who uploaded it |
 | event-files.removeEventFile | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
@@ -234,6 +243,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | groups.createPosition | Manage groups and positions |
 | groups.deleteGroup | Manage groups and positions |
 | groups.deletePosition | Manage groups and positions |
+| groups.removeEndedHolding | Manage groups and positions |
 | groups.removeHolder | Manage groups and positions |
 | groups.removePositionAccount | Manage groups and positions |
 | groups.removePositionOverride | Change permissions |
@@ -313,6 +323,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | onboarding.saveAboutYou | Everyone signed in |
 | onboarding.saveContact | Everyone signed in |
 | onboarding.saveDetails | Everyone signed in |
+| pnm-class.correctPnmClass | Manage the roster |
 | preferences.savePreference | Everyone signed in |
 | privacy.setRecordMyVisits | Everyone signed in |
 | profile-fields.addProfileField | Change chapter settings |

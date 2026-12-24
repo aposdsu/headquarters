@@ -9,6 +9,8 @@ import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
+import { SaysOnline } from "./presence/online";
+import { ViewEvent } from "./event-cards/settings";
 import { inOrder, type ScreenPart, type Tools } from "./part";
 import { chatName, people, untilTime } from "./words";
 
@@ -20,15 +22,21 @@ const round =
   "flex size-13 items-center justify-center rounded-full bg-control-hover group-hover:bg-avatar-bg";
 
 export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
-  const { nav, people: everyone, timeZone } = useMessages();
+  const {
+    nav,
+    people: everyone,
+    timeZone,
+    corner,
+    mayTakeFocus,
+  } = useMessages();
   const parts = useParts();
   const tools = useTools();
   const chat = useModel((state) => state.chats[chatId]);
   const [tab, setTab] = useState<string | null>(null);
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (open) back.current?.focus({ preventScroll: true });
-  }, [open]);
+    if (open && mayTakeFocus()) back.current?.focus({ preventScroll: true });
+  }, [open, mayTakeFocus]);
   const now = useNow();
   if (!chat) return null;
 
@@ -53,6 +61,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
           <span className="sr-only two-panes:hidden">Back</span>
           <span className="sr-only one-pane:hidden">Close</span>
         </button>
+        {corner}
       </div>
       <div className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain pb-6">
         <div className="flex flex-col items-center px-5 pb-1.5 text-center">
@@ -60,6 +69,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
           <h2 className="mt-2.5 text-2xl leading-8 font-semibold wrap-anywhere">
             {chatName(chat)}
           </h2>
+          <SaysOnline memberId={other?.memberId} />
           <p className="text-fg-muted">
             {other ? everyone?.get(other.memberId)?.detail : people(chat.size)}
           </p>
@@ -74,6 +84,7 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
             </p>
           )}
         </div>
+        {chat.event && <ViewEvent event={chat.event} />}
         <div className="flex flex-wrap justify-center gap-3 px-4 py-3.5">
           {actions.map(({ label, icon: Icon, choose }) => (
             <button

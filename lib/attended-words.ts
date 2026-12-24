@@ -10,7 +10,9 @@ export function attendedWords(r: {
   attendance?: Attendance;
 }): string {
   const a = r.attendance!;
-  if (a.total === 0 && a.ended) return "No events this term";
+  // Requirements that never started count none, though the term had some.
+  if (a.total === 0 && a.ended && r.status !== "not-started")
+    return "No events this term";
   if (a.soFar) {
     return a.done === 0
       ? "None so far"

@@ -21,6 +21,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   announcementDismissals,
+  announcementReached,
   announcements,
   budgetAudiences,
   calendarAudiences,
@@ -52,6 +53,7 @@ import {
   notificationSeen,
   officerTableViews,
   outbox,
+  pnmClassCorrections,
   requirementOverrides,
   savedFilters,
   savedReports,
@@ -283,6 +285,7 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     hiddenChapterCalendars,
     sharedFileStars,
     announcementDismissals,
+    announcementReached,
     linkReads,
     // Seats they took in others' cars, and lines they waited in: neither says
     // what they went to.
@@ -321,6 +324,9 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     .where(
       and(eq(savedReports.memberId, member.id), eq(savedReports.shared, false)),
     );
+  await tx
+    .delete(pnmClassCorrections)
+    .where(eq(pnmClassCorrections.memberId, member.id));
   await tx
     .update(members)
     .set({

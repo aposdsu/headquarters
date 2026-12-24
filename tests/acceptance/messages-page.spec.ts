@@ -210,9 +210,16 @@ test("Confirm each row of the Messages box in Privacy settings is saved when it'
     await expect(toggle).toBeChecked({ checked: !before });
     await expect(toggle).toHaveAccessibleDescription(becomes);
   }
-  // There's no bar on every page yet, so no switch for one.
-  await expect(settings.getByRole("switch")).toHaveCount(changes.length);
-  await expect(page.getByText(/Show the Messages bar/)).toHaveCount(0);
+  // Computers have one more, for the Messages bar; phones don't have the bar.
+  const forTheBar = testInfo.project.name.startsWith("phone") ? 0 : 1;
+  await expect(settings.getByRole("switch")).toHaveCount(
+    changes.length + forTheBar,
+  );
+  await expect(
+    settings.getByRole("switch", {
+      name: "Show the Messages bar on every page",
+    }),
+  ).toHaveCount(forTheBar);
   await shot(page, testInfo, "messages-privacy-box");
 });
 
@@ -755,7 +762,8 @@ test("Confirm typing / lists the commands built features offer, and no others", 
   await expect(page.getByText("/event", { exact: true })).toBeVisible();
   await expect(page.getByText("/silent", { exact: true })).toBeVisible();
   await expect(page.getByText("Send without a notification")).toBeVisible();
-  await expect(page.getByText(/^\/(wave|poll)$/)).toHaveCount(0);
+  await expect(page.getByText("/poll", { exact: true })).toBeVisible();
+  await expect(page.getByText("/wave", { exact: true })).toHaveCount(0);
 });
 
 const memberSearch = (page: Page) =>

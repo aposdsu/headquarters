@@ -41,6 +41,10 @@ const FILES: Record<string, string> = {
   "server/jobs/deliver-here.ts": `import { work } from "./handlers.ts";`,
   "server/jobs/handlers.ts": `import list from "./work/index.generated.ts";`,
   "server/jobs/work/send.ts": "",
+  "app/(app)/_shell/connect.ts": `import { outsideFetch } from "@/server/mocks/outside.ts";`,
+  "server/mocks/outside.ts": `const { mocks } = await import("./here.ts");`,
+  "server/mocks/here.ts": `import { work } from "../jobs/handlers.ts"; import { gmail } from "./gmail.ts";`,
+  "server/mocks/gmail.ts": "",
   "tests/acceptance/sending.spec.ts": `import { work } from "../../server/jobs/handlers.ts";`,
   "server/tasks.ts": "",
   "server/unused.ts": "",
@@ -181,6 +185,12 @@ describe("which browser specs can notice a change", () => {
     expect(runs("server/jobs/work/gone.ts")).toEqual(["sending"]);
     for (const shared of ["deliver-here", "outbox"])
       expect(runs(`server/jobs/${shared}.ts`)).toBe("all");
+  });
+
+  it("runs no spec for a mock, which only the dev site's check turns on, but all for what loads them", () => {
+    for (const mock of ["here", "gmail"])
+      expect(runs(`server/mocks/${mock}.ts`)).toEqual([]);
+    expect(runs("server/mocks/outside.ts")).toBe("all");
   });
 
   it("runs no spec for a service's recorded answer, until something a spec uses reads it", () => {

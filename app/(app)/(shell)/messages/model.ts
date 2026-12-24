@@ -11,7 +11,8 @@ import type {
   MessagesEvent,
   Refusal,
 } from "@/lib/messages/contract";
-import type { Typed, UnsentMessage } from "@/lib/messages/drafts";
+import type { Picked, Typed, UnsentMessage } from "@/lib/messages/drafts";
+import { quoteOf } from "@/lib/messages/quote";
 import type {
   ChatItem,
   ChatView,
@@ -43,8 +44,16 @@ export type Room = {
   /** Oldest first. */
   items: ChatItem[];
   older: "none" | "more" | "loading" | "failed";
+  /** Anything but "none" while these are from further back than the newest. */
+  newer: "none" | "more" | "loading" | "failed";
   /** There are earlier ones this member isn't shown. */
   hidden: boolean;
+  /**
+   * Where the chat was last asked to go: the message that's outlined, or null
+   * for the newest. `turn` goes up each time, so the same one can be gone to
+   * again.
+   */
+  goesTo: { id: string | null; turn: number };
   /** The first message under the "New" line. */
   newFrom: string | null;
 };
@@ -76,6 +85,8 @@ export type State = {
   unsent: readonly Unsent[];
   /** What's typed and not sent, for each chat. */
   drafts: Readonly<Record<string, string>>;
+  /** Whom this member picked last for each name they mentioned, by chat. */
+  picked: Picked;
   /** Why the last message to a chat was refused, for the line above the box. */
   refused: Readonly<Record<string, { why: Refusal; until?: number }>>;
   /** What the parts keep for themselves, by the part's name (`model.keep`). */
@@ -87,7 +98,9 @@ const NOWHERE: Room = {
   people: [],
   items: [],
   older: "none",
+  newer: "none",
   hidden: false,
+  goesTo: { id: null, turn: 0 },
   newFrom: null,
 };
 
@@ -112,6 +125,7 @@ const START: State = {
   rooms: {},
   unsent: [],
   drafts: {},
+  picked: {},
   refused: {},
   kept: {},
 };
@@ -134,6 +148,29 @@ const belongs = (chat: ChatView, only: Only) =>
   (only !== "groups" || chat.kind !== "direct") &&
   (only !== "unread" || isNew(chat));
 
+/** The "open" that was asked for last. */
+type Opened = {
+  id: string;
+  chatId: string;
+  /** The message it goes to, when it isn't the newest. */
+  around?: string;
+  /** It was answered once, so another answer is for a new connection. */
+  answered?: true;
+  /** The connection was asked for another place since, which couldn't be gone to. */
+  replaced?: true;
+};
+
+/** Those whose name is in a draft: the rest needn't outlast the page. */
+function pickedInDrafts({ drafts, picked }: State): Picked | undefined {
+  const chats = Object.entries(picked).flatMap(([chatId, names]) => {
+    const there = Object.entries(names).filter(([name]) =>
+      drafts[chatId]?.includes(`@${name}`),
+    );
+    return there.length > 0 ? [[chatId, Object.fromEntries(there)]] : [];
+  });
+  return chats.length > 0 ? Object.fromEntries(chats) : undefined;
+}
+
 /** A command as the screens write it: the model numbers it. */
 type Unnumbered<C> = C extends unknown ? Omit<C, "requestId"> : never;
 export type Asked = Unnumbered<Command>;
@@ -152,7 +189,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
 
   /** The newest "list" and "open", which the connection may answer again. */
   let listing = { id: "", first: true };
-  let opened: { id: string; chatId: string } | null = null;
+  let opened: Opened | null = null;
   const asking = new Map<string, (answer: MessagesEvent | null) => void>();
   /** Which unsent message each "send" was for. */
   const sends = new Map<string, string>();
@@ -283,6 +320,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
             unread: 0,
             markedUnread: false,
             mentionedBy: null,
+            mentionedIn: null,
             pinnedAt: null,
             archived: false,
             deleted: true,
@@ -343,9 +381,9 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
 
   // ---- A chat ----
 
-  function openChat(chatId: string) {
+  function openChat(chatId: string, around?: string) {
     const id = newId();
-    opened = { id, chatId };
+    opened = { id, chatId, around };
     if (state.rooms[chatId]?.load !== "ready") {
       setRoom(chatId, { load: "loading" });
       after(`chat:${chatId}`, [
@@ -353,14 +391,74 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         [GIVE_UP_MS, () => setRoom(chatId, { load: "failed" })],
       ]);
     }
-    connection?.send({ type: "open", requestId: id, chatId });
+    connection?.send({
+      type: "open",
+      requestId: id,
+      chatId,
+      ...(around && { around }),
+    });
+  }
+
+  /** Whether what's loaded of a chat is from further back than its newest. */
+  const isBack = (chatId: string) =>
+    (state.rooms[chatId]?.newer ?? "none") !== "none";
+
+  /** Loads the open chat again, at the same place in it. */
+  function openAgain() {
+    if (!opened) return;
+    const { chatId, around } = opened;
+    openChat(chatId, isBack(chatId) ? around : undefined);
+  }
+
+  /**
+   * Goes to a message in the open chat and outlines it, loading what's around
+   * it when it isn't here. Answers whether it could.
+   */
+  async function goTo(chatId: string, messageId: string): Promise<boolean> {
+    const room = state.rooms[chatId];
+    if (!room || opened?.chatId !== chatId) return false;
+    if (room.items.some((item) => item.id === messageId)) {
+      goesTo(chatId, messageId);
+      return true;
+    }
+    if (state.connection.is !== "open") return false;
+    const before = opened;
+    openChat(chatId, messageId);
+    const { id } = opened;
+    const answer = await answerTo(id);
+    if (answer?.type === "chat") return true;
+    if (opened?.id !== id) return false;
+    // What was here is here still, wherever in it the reader is.
+    if (before.answered && state.rooms[chatId]?.load === "ready")
+      opened = { ...before, replaced: true };
+    else openChat(chatId, isBack(chatId) ? before.around : undefined);
+    return false;
+  }
+
+  /**
+   * Takes the outline away, and loads the newest messages when they aren't here,
+   * which then goes to them.
+   */
+  function goToNewest(chatId: string) {
+    const room = state.rooms[chatId];
+    if (isBack(chatId)) openChat(chatId);
+    else if (room?.goesTo.id)
+      setRoom(chatId, { goesTo: { ...room.goesTo, id: null } });
+  }
+
+  function goesTo(chatId: string, id: string | null) {
+    const { turn } = (state.rooms[chatId] ?? NOWHERE).goesTo;
+    setRoom(chatId, { goesTo: { id, turn: turn + 1 } });
   }
 
   function onChat(event: EventOf<"chat">) {
     const { chat } = event;
     if (event.requestId !== opened?.id) return;
     clearTimers(`chat:${chat.chatId}`);
-    const before = state.rooms[chat.chatId];
+    const before = state.rooms[chat.chatId] ?? NOWHERE;
+    const { around, answered } = opened;
+    opened.answered = true;
+    const moves = around ? !answered : before.newer !== "none";
     set({
       chats: { ...state.chats, [chat.chatId]: chat },
       unsent: withoutSent(event.items),
@@ -370,10 +468,18 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       people: event.people,
       items: event.items,
       older: event.older ? "more" : "none",
+      newer: event.newer ? "more" : "none",
+      ...(moves && {
+        goesTo: { id: around ?? null, turn: before.goesTo.turn + 1 },
+      }),
       hidden: event.hidden,
-      // Coming back after a break doesn't take the line away.
+      // Coming back after a break doesn't take the line away. Going to the newest
+      // from further back does, or it would stop at an old one.
       newFrom:
-        event.firstUnread ?? (before?.load === "ready" ? before.newFrom : null),
+        event.firstUnread ??
+        (before.load === "ready" && before.newer === "none"
+          ? before.newFrom
+          : null),
     });
   }
 
@@ -394,6 +500,22 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     });
   }
 
+  async function loadNewer(chatId: string) {
+    const room = state.rooms[chatId];
+    const after = room?.items.at(-1)?.id;
+    if (!after || room.newer === "loading" || room.newer === "none") return;
+    setRoom(chatId, { newer: "loading" });
+    const answer = await ask({ type: "newer", chatId, after });
+    const now = state.rooms[chatId];
+    if (now?.items.at(-1)?.id !== after) return;
+    if (answer?.type !== "page") return setRoom(chatId, { newer: "failed" });
+    set({ unsent: withoutSent(answer.items) });
+    setRoom(chatId, {
+      items: [...now.items, ...answer.items],
+      newer: answer.more ? "more" : "none",
+    });
+  }
+
   // ---- What arrives by itself ----
 
   /** The unsent messages, without those that are in the chat now. */
@@ -410,7 +532,8 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     const room = state.rooms[chatId];
     const chat = state.chats[chatId];
     const known = room?.items.some((one) => one.id === item.id);
-    if (room?.load === "ready") {
+    // What's further back than the newest has a gap before this one.
+    if (room?.load === "ready" && (known || room.newer === "none")) {
       const items = known
         ? room.items.map((one) => (one.id === item.id ? item : one))
         : [...room.items, item].sort((a, b) => a.n - b.n);
@@ -441,6 +564,13 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
           unread: chat.you.unread + (fromOther ? 1 : 0),
           archived: chat.you.archived && chat.you.mutedUntil !== null,
           deleted: undefined,
+          // The first one that isn't read stays the one it says.
+          ...(fromOther &&
+            chat.you.mentionedBy === null &&
+            item.mentions.some((one) => one.memberId === me) && {
+              mentionedBy: item.from,
+              mentionedIn: item.id,
+            }),
         };
     } else if (item.kind === "line" && chat.last?.kind !== "message") {
       next.last = item;
@@ -462,14 +592,22 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     const changed = new Map(messages.map((m) => [m.id, m]));
     if (room && (messages.length > 0 || people)) {
       setRoom(chatId, {
-        items: room.items.map((item) => changed.get(item.id) ?? item),
+        items: room.items.map((item) =>
+          withQuote(changed.get(item.id) ?? item, changed),
+        ),
         ...(people && { people }),
       });
     }
     const before = state.chats[chatId];
     if (!chat) {
       const last = before?.last && changed.get(before.last.id);
-      if (before && last) setChat({ ...before, last });
+      const pinned = before?.pinned && changed.get(before.pinned.messageId);
+      if (before && (last || pinned))
+        setChat({
+          ...before,
+          ...(last && { last }),
+          ...(pinned && { pinned: quoteOf(pinned) }),
+        });
       return;
     }
     setChat(chat);
@@ -507,7 +645,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     // What's kept out of sight changed, in the chats and in what the list says
     // of them, and only the service knows how.
     if (blocksChanged) {
-      if (opened) openChat(opened.chatId);
+      openAgain();
       loadList();
     }
   }
@@ -521,6 +659,16 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     // what it sent, unless it's there already and has changed since.
     const { items } = state.rooms[chatId] ?? NOWHERE;
     onMessage(message ?? asSent(one, me, items, { n, at }));
+    // It answers one that isn't loaded here, so only the service can quote it.
+    const { replyTo } = one.extras;
+    if (
+      replyTo &&
+      !message &&
+      opened?.chatId === chatId &&
+      opened.answered &&
+      !items.some((item) => item.id === replyTo)
+    )
+      openAgain();
     // Writing in the chat on screen reads it. Any other keeps what's new.
     const chat = state.chats[chatId];
     if (!chat || opened?.chatId !== chatId) return;
@@ -529,6 +677,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       unread: 0,
       markedUnread: false,
       mentionedBy: null,
+      mentionedIn: null,
     };
     setChat({ ...chat, you });
   }
@@ -618,6 +767,25 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     // The connection asks for the last list again by itself, which is no use
     // when that was a later part of it.
     if (!listing.first) askForList(true);
+    // It asks for the same place in a chat again too, which is no use once the
+    // reader is back at the newest.
+    if (
+      opened?.around &&
+      state.rooms[opened.chatId]?.load === "ready" &&
+      state.rooms[opened.chatId]?.newer === "none"
+    )
+      openChat(opened.chatId);
+    else if (opened?.replaced) {
+      // It asked for the place there was no going to.
+      const { id, chatId, around } = opened;
+      delete opened.replaced;
+      connection?.send({
+        type: "open",
+        requestId: id,
+        chatId,
+        ...(around && { around }),
+      });
+    }
   }
 
   // ---- Sending ----
@@ -674,9 +842,8 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     else setUnsent(id, "failed");
   }
 
-  /** Asks the service something. Null when it couldn't be asked, or didn't answer. */
-  function ask(command: Asked): Promise<MessagesEvent | null> {
-    const requestId = newId();
+  /** What a command is answered, or null when no answer comes. */
+  function answerTo(requestId: string): Promise<MessagesEvent | null> {
     return new Promise((resolve) => {
       const settle = (answer: MessagesEvent | null) => {
         clearTimeout(timer);
@@ -685,9 +852,16 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       };
       const timer = setTimeout(() => settle(null), GIVE_UP_MS);
       asking.set(requestId, settle);
-      const how = connection?.send({ ...command, requestId } as Command);
-      if (how !== "sent") settle(null);
     });
+  }
+
+  /** Asks the service something. Null when it couldn't be asked, or didn't answer. */
+  function ask(command: Asked): Promise<MessagesEvent | null> {
+    const requestId = newId();
+    const answer = answerTo(requestId);
+    const how = connection?.send({ ...command, requestId } as Command);
+    if (how !== "sent") asking.get(requestId)?.(null);
+    return answer;
   }
 
   return {
@@ -715,12 +889,18 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       read: () => Typed;
       keep: (typed: Typed) => void;
     }) {
-      let { drafts, unsent } = read();
-      set({ drafts, unsent });
+      let { drafts, unsent, picked = START.picked } = read();
+      set({ drafts, unsent, picked });
       stopKeeping = this.subscribe(() => {
-        if (state.drafts === drafts && state.unsent === unsent) return;
-        ({ drafts, unsent } = state);
-        keep({ drafts, unsent });
+        if (
+          state.drafts === drafts &&
+          state.unsent === unsent &&
+          state.picked === picked
+        )
+          return;
+        ({ drafts, unsent, picked } = state);
+        const named = pickedInDrafts(state);
+        keep({ drafts, unsent, ...(named && { picked: named }) });
       });
     },
     /** Starts with this member's connection, or with none when there's no service to reach. */
@@ -781,12 +961,19 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
 
     /** Puts a chat on screen, or none. */
     open(chatId: string | null) {
-      if (chatId) return openChat(chatId);
+      if (chatId) {
+        // A new visit starts at what's new, wherever the last one went.
+        if (state.rooms[chatId]?.goesTo.id) goesTo(chatId, null);
+        return openChat(chatId);
+      }
       if (!opened) return;
       opened = null;
       connection?.send({ type: "leave", requestId: newId() });
     },
     loadOlder,
+    loadNewer,
+    goTo,
+    goToNewest,
     /** Puts the "New" line above this message, unless it's there already. */
     markNew(chatId: string, messageId: string) {
       if (!state.rooms[chatId]?.newFrom)
@@ -811,6 +998,8 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         refused: without(state.refused, chatId),
       });
       deliver(id);
+      // Written from further back, it's seen among the newest.
+      if (opened?.chatId === chatId && isBack(chatId)) openChat(chatId);
     },
     sendAgain: deliver,
     /** Takes away one that was never sent. Answers how to put it back. */
@@ -821,6 +1010,11 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       clearTimers(`send:${id}`);
       set({ unsent: state.unsent.filter((other) => other.id !== id) });
       return () => set({ unsent: state.unsent.toSpliced(at, 0, one) });
+    },
+    /** Remembers whom they picked for a name, which may be someone else's too. */
+    pick(chatId: string, { memberId, name }: PersonView) {
+      const names = { ...state.picked[chatId], [name]: memberId };
+      set({ picked: { ...state.picked, [chatId]: names } });
     },
     setDraft(chatId: string, text: string) {
       const drafts = without(state.drafts, chatId);
@@ -878,23 +1072,20 @@ export function asSent(
       : null,
     replyTo: !replyTo
       ? null
-      : quoted?.kind === "message" && !quoted.gone && !quoted.hidden
-        ? {
-            state: "shown",
-            messageId: replyTo,
-            from: quoted.from,
-            at: quoted.at,
-            text: quoted.text,
-            holds: {
-              photos: quoted.files.filter((f) => f.kind === "photo").length,
-              file: quoted.files.find((f) => f.kind === "file")?.name ?? null,
-              poll: quoted.poll !== null,
-              eventId:
-                quoted.card?.kind === "event" ? quoted.card.eventId : null,
-            },
-          }
+      : quoted?.kind === "message"
+        ? quoteOf(quoted)
         : { state: "earlier", messageId: replyTo },
   };
+}
+
+/** A message with its quote as the message it answers is now, if that changed. */
+function withQuote(
+  item: ChatItem,
+  changed: ReadonlyMap<string, MessageView>,
+): ChatItem {
+  if (item.kind !== "message" || !item.replyTo) return item;
+  const original = changed.get(item.replyTo.messageId);
+  return original ? { ...item, replyTo: quoteOf(original) } : item;
 }
 
 /** Chats as they're listed: pinned ones first, then the latest message first. */

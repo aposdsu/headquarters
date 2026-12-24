@@ -1,0 +1,158 @@
+name: dev site
+
+# Every landing runs on the dev site before members get it. Vercel builds `main`
+# as the dev site, this checks it there, and only then moves the branch `live` to
+# the same commit and has Vercel build that as the live site, which is also when
+# the live database changes. When the check fails, `live` stays where it is.
+#
+# It does nothing unless the repository variable DEV_SITE is "on". Each job that
+# changes something asks that itself, so running an old run's jobs again can't
+# get past it. "hold" keeps the live site where it is, while `main` goes on
+# updating the dev site.
+#
+# While Vercel still builds the live site from `main`, it only moves `live`
+# along behind it, which builds nothing (vercel.json): the move is tried out
+# before anything depends on it.
+#
+# It starts only from a push to main, which only the merge queue makes, so its
+# code is always code that landed. Nothing here ever runs on a pull request.
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One at a time, so `live` moves in order. All of them wait: otherwise running an
+# old run again would take the place of the newest landing, without a word. One
+# that a newer commit has overtaken by its turn ends at once.
+concurrency:
+  group: dev-site
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  # The branch rule on `live` asks for this job by name.
+  dev-site-check:
+    if: vars.DEV_SITE == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Only main can use it. It holds the secret that opens the dev site.
+    environment: dev-site
+    permissions:
+      contents: read
+      # To see whether Vercel's build failed.
+      statuses: read
+    outputs:
+      state: ${{ steps.site.outputs.state }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Wait for the dev site to run this commit
+        id: site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEV_SITE_URL: https://headquarters-git-main-kingsley-ramos-projects.vercel.app
+          VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-site.ts wait
+
+      # Someone else's action is one exact commit here, which a tag isn't, and no
+      # packages come from a cache that other runs write to.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: steps.site.outputs.state == 'dev'
+      - name: Install the packages and the browser
+        if: steps.site.outputs.state == 'dev'
+        run: |
+          pnpm install --frozen-lockfile
+          # Nothing here installs from Microsoft's package source, and when it
+          # answers 403 it fails every `apt-get update`.
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
+          pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Its database is changed, and each kind of person can use it
+        if: steps.site.outputs.state == 'dev'
+        env:
+          DEV_SITE_URL: ${{ steps.site.outputs.url }}
+          VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
+        run: pnpm exec playwright test -c playwright.dev-site.config.ts
+
+  # The only job that can write to the repository. It has no secret, installs no
+  # packages, and runs one script of main's.
+  move-live:
+    needs: dev-site-check
+    if: >-
+      vars.DEV_SITE == 'on' &&
+      (needs.dev-site-check.outputs.state == 'dev' || needs.dev-site-check.outputs.state == 'live')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Move the branch live to this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-site.ts move
+
+  go-live:
+    needs: [dev-site-check, move-live]
+    if: vars.DEV_SITE == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # It holds the deploy hook, which can only build the branch `live`.
+    environment: dev-site
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build the live site from live, and wait until members get it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.dev-site-check.outputs.state }}
+          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-site.ts go-live
+
+  # GitHub emails a failed run only to whoever started it, which for a landing is
+  # the merge queue, so a failure is said in an issue.
+  report:
+    needs: [dev-site-check, move-live, go-live]
+    if: >-
+      ${{ !cancelled() && vars.DEV_SITE == 'on' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+      needs.go-live.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Say so in an issue, or close it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PASSED: ${{ needs.dev-site-check.result == 'success' }}
+          WENT_LIVE: ${{ needs.go-live.result == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-site.ts report

@@ -1,4 +1,5 @@
 import type { Chapter } from "./part.ts";
+import { tellSeen } from "./presence.ts";
 import { knowsOf } from "./unseen.ts";
 import { chatFor, isArchived } from "./view.ts";
 import type { Visible } from "./visible.ts";
@@ -33,4 +34,5 @@ export function markRead(chapter: Chapter, place: Visible, n: number): void {
     chat: chatFor(chapter, { ...place, readTo: n, arranged }),
     people: null,
   });
+  if (n > place.readTo) tellSeen(chapter, { ...place, readTo: n });
 }

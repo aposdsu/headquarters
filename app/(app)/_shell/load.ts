@@ -15,7 +15,12 @@ import {
 } from "@/server/chapter-settings";
 import { adminsWarning } from "@/server/admins-warning";
 import { getDb } from "@/server/db";
-import { accounts, members, storedFiles } from "@/server/db/schema";
+import {
+  accounts,
+  memberPreferences,
+  members,
+  storedFiles,
+} from "@/server/db/schema";
 import { isOn, testingFeatures } from "@/server/features/check";
 import { refreshBusyTimesIfStale } from "@/server/google/busy-times";
 import { FEATURES, type Feature } from "@/server/features/list";
@@ -33,6 +38,7 @@ import { messagesService } from "@/server/messages/service";
 import { invitationsOpen } from "@/server/onboarding";
 import { newCount } from "@/server/notifications/read";
 import { can, editsACalendar } from "@/server/permissions/check";
+import { preferenceFrom } from "@/server/preferences";
 import { setupFinished } from "@/server/setup";
 import {
   memberChangesSwitches,
@@ -40,6 +46,7 @@ import {
 } from "@/server/system-access";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
+import type { MessagesBarSetup } from "./messages-bar";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 export type Shell = {
@@ -76,6 +83,8 @@ export type Shell = {
   banners: BannerView[];
   /** Whose messages are counted, for a member who has Messages. */
   messagesFor?: string;
+  /** The Messages bar, for a member who has Messages and hasn't turned it off. */
+  messagesBar?: MessagesBarSetup;
   /** Whether Money has its dues tabs for the member, for its loading screen's shape. */
   seesDues?: boolean;
   /** Announcement pop-ups this member hasn't seen whose window includes now, latest first. */
@@ -101,9 +110,18 @@ export async function loadShell(): Promise<Shell | null> {
           ...memberNameColumns,
           email: accounts.email,
           onboardingStep: members.onboardingStep,
+          messages: memberPreferences.value,
         })
         .from(members)
         .innerJoin(accounts, eq(accounts.id, members.accountId))
+        // With the member, so the Messages bar costs no page a query.
+        .leftJoin(
+          memberPreferences,
+          and(
+            eq(memberPreferences.memberId, members.id),
+            eq(memberPreferences.name, "messages"),
+          ),
+        )
         .where(eq(members.id, actor.memberId)),
       cookies(),
     ]);
@@ -129,6 +147,16 @@ export async function loadShell(): Promise<Shell | null> {
     logoUrl: await chapterLogoUrl(settings.logoFileKey),
     messagesFor:
       on.has("messages") && messagesService() ? actor.memberId : undefined,
+    messagesBar:
+      on.has("messages") && preferenceFrom("messages", member.messages).showBar
+        ? {
+            me: actor.memberId,
+            live: messagesService() !== null,
+            managesChats: can(access, "manage-chapter-chats"),
+            events: on.has("events"),
+            timeZone: settings.timeZone,
+          }
+        : undefined,
     seesDues: on.has("dues") && can(access, "manage-dues-and-fees"),
     menu: buildMenu(
       {

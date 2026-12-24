@@ -293,12 +293,14 @@ async function world() {
   const term = await insert(s.terms, {
     name: "Spring 2027",
     startsOn: "2027-01-19",
+    requirementsStartOn: "2027-01-19",
     endsOn: "2027-05-14",
     isCurrent: true,
   });
   await insert(s.terms, {
     name: "Fall 2026",
     startsOn: "2026-08-24",
+    requirementsStartOn: "2026-08-24",
     endsOn: "2026-12-11",
   });
   for (const name of [
@@ -2722,8 +2724,9 @@ describe("Where the new work runs", () => {
 
     // QStash schedules are made in one place, for the one daily sweep.
     const root = new URL("../../server/", import.meta.url);
-    const files = (await readdir(root, { recursive: true })).filter((f) =>
-      f.endsWith(".ts"),
+    // server/mocks/ stands in for outside services, so it is not HQ's own code.
+    const files = (await readdir(root, { recursive: true })).filter(
+      (f) => f.endsWith(".ts") && !/^mocks[\\/]/.test(f),
     );
     const naming: string[] = [];
     for (const file of files) {

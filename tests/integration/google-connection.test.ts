@@ -28,7 +28,7 @@ import {
 import { googleWarning } from "@/server/google/warning.ts";
 import { readSystemPage } from "@/server/system-page.ts";
 import { createTestDb } from "../support/db.ts";
-import oneUnticked from "../support/service-answers/google-sign-in/token-one-permission-unticked.json";
+import oneUnticked from "../../server/mocks/answers/google-sign-in/token-one-permission-unticked.json";
 
 // The Google connection screen's server side: saving an account after
 // an admin signs in as it, who may, what's waiting, and what the warning says.

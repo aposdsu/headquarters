@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { formatChapterTime } from "../chapter-time.ts";
+import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -124,7 +124,7 @@ export async function loadOfficerTable(
       .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
       .orderBy(positions.name),
     loadPositionNames(db, { deleted: false }),
-    db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
+    db.select().from(terms),
     db
       .select()
       .from(officerTableViews)
@@ -184,6 +184,7 @@ export async function loadOfficerTable(
     return at < 0 ? order.accountTypeIds.length : at;
   };
 
+  const today = chapterToday(timeZone);
   // Every term, and any imported class that names none of them.
   const starts = new Map(termRows.map((t) => [t.name, t.startsOn]));
   const classes = [
@@ -225,6 +226,10 @@ export async function loadOfficerTable(
       })),
       editable:
         manages && positionsOn && can(access, "manage-groups-and-positions"),
+      keepsDates: termRows.some(
+        (t) =>
+          t.id === roster.term?.id && t.startsOn <= today && today <= t.endsOn,
+      ),
     },
     offered("pronouns") && {
       id: "pronouns",

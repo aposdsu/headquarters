@@ -2,8 +2,7 @@
 // own rows, taken before a test damages them with SQL; the restore calls then
 // carry it back, and what people can see is read the way a screen reads it.
 //
-// Polls and votes and files aren't in the service yet, so nothing here covers
-// them.
+// Files aren't in the service yet, so nothing here covers them.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   callPath,
@@ -56,6 +55,7 @@ import {
   reactionsOf,
   reactWith,
 } from "./changing.ts";
+import { ask, vote } from "./polling.ts";
 
 const DAY_MS = 24 * HOUR;
 
@@ -221,6 +221,7 @@ const sql = (query: string, ...values: (string | number)[]) =>
 async function lose(...messages: Said[]): Promise<void> {
   for (const { id } of messages) {
     await sql("DELETE FROM reactions WHERE message_id = ?", id);
+    await sql("DELETE FROM votes WHERE message_id = ?", id);
     await sql("DELETE FROM earlier_wording WHERE message_id = ?", id);
     await sql("DELETE FROM messages WHERE id = ?", id);
   }
@@ -372,6 +373,75 @@ describe("Restoring one damaged chat", () => {
       messages: 7,
       files: 0,
       closed: false,
+    });
+  });
+
+  it("Confirm a lost poll comes back with its votes, and never a vote of an account deleted since the copy", async () => {
+    const { me, sam, lee, chatId, a, b, c } = await three();
+    const poll = await ask(a, chatId, "Where to eat?", ["Tacos", "Pho"]);
+    await done(a, vote(chatId, poll.id, [0]));
+    await done(b, vote(chatId, poll.id, [1]));
+    await done(c, vote(chatId, poll.id, [1]));
+    const copy = await take(chatId);
+
+    for (let erased = false; !erased;) {
+      const response = await signed(
+        "DELETE",
+        callPath("delete-member", lee.memberId),
+        undefined,
+      );
+      erased = ((await response.json()) as { done: boolean }).done;
+    }
+    await lose(poll);
+    const state = chatOf(
+      [
+        seat(me),
+        seat(sam),
+        seat(lee, {
+          inChat: false,
+          leftHow: "removed",
+          gone: "account-deleted",
+          periods: [{ from: 1_000, until: Date.now() }],
+        }),
+      ],
+      { version: 2 },
+    );
+
+    await restore(chatId, copy, state);
+
+    const [back] = await seen(sam, chatId);
+    expect(back!.poll).toMatchObject({
+      options: [
+        { text: "Tacos", votes: 1 },
+        { text: "Pho", votes: 1 },
+      ],
+      voters: 2,
+      yours: [1],
+    });
+    expect(JSON.stringify((await keptOf(chatId)).votes)).not.toContain(
+      lee.memberId,
+    );
+  });
+
+  it("Confirm someone who changed their vote since the copy is counted once, with their newest choice", async () => {
+    const { me, chatId, state, a, b } = await three();
+    const poll = await ask(a, chatId, "Where to eat?", ["Tacos", "Pho"]);
+    await done(b, vote(chatId, poll.id, [0]));
+    const lost = await say(a, chatId, "lost in the damage");
+    const copy = await take(chatId);
+    tick();
+    await done(b, vote(chatId, poll.id, [1]));
+    await lose(lost);
+
+    await restore(chatId, copy, state);
+
+    const [back] = await seen(me, chatId);
+    expect(back!.poll).toMatchObject({
+      options: [
+        { text: "Tacos", votes: 0 },
+        { text: "Pho", votes: 1 },
+      ],
+      voters: 1,
     });
   });
 
@@ -771,6 +841,8 @@ describe("Restoring one damaged chat", () => {
     await done(b, reactWith(chatId, one.id, "👍"));
     tick();
     await done(a, editTo(chatId, one.id, "one, reworded"));
+    const poll = await ask(a, chatId, "Pizza?", ["Yes", "No"]);
+    await done(b, vote(chatId, poll.id, [1]));
     const copy = await take(chatId);
 
     expect(copy.map(({ table }) => table).sort()).toEqual([...TABLES].sort());

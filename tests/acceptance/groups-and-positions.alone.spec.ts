@@ -43,6 +43,12 @@ test.afterEach(async () => {
     "delete from position_holders where position_id = any($1)",
     [positions],
   );
+  // Saving a removal during the term keeps that they held it, and that record
+  // has to go before its position can.
+  await $client.query(
+    "delete from ended_position_holdings where position_id = any($1)",
+    [positions],
+  );
   await $client.query("delete from positions where id = any($1)", [positions]);
   await $client.query("delete from groups where id = any($1)", [groups]);
   positions = [];
@@ -144,11 +150,14 @@ async function moveDay(column: "starts_on" | "ends_on", fromToday: number) {
 }
 
 const GONE = "Their profile no longer shows they held it in Fall 2026.";
+// While the term runs HQ keeps that they held it.
+const STILL =
+  "Their profile still shows they held it in Fall 2026, with the dates, unless they were added by mistake.";
 const UNCHANGED = "What they can do now doesn't change.";
 const LOSES_NOW = "They lose what the position gives them now";
 const NOT_BACK = "This term's holders don't get it back.";
 
-test("Confirm taking someone off a position already handed over says only what their profile no longer shows, and each position not handed over says what is lost now", async ({
+test("Confirm taking someone off a position already handed over says only what their profile still shows, and each position not handed over says what is lost now", async ({
   context,
   page,
 }, testInfo) => {
@@ -166,7 +175,7 @@ test("Confirm taking someone off a position already handed over says only what t
   await page.goto("/groups/assign");
   await takeOff(page, officer.lastName);
   const confirm = await save(page);
-  await expect(confirm).toContainText(`${GONE} ${UNCHANGED}`);
+  await expect(confirm).toContainText(`${STILL} ${UNCHANGED}`);
   await expect(confirm).not.toContainText(LOSES_NOW);
   await expect(confirm).not.toContainText("Loses what");
   await expect(confirm).not.toContainText("Stops being an officer");
@@ -177,7 +186,7 @@ test("Confirm taking someone off a position already handed over says only what t
 
   await takeOff(page, plain.lastName);
   await save(page);
-  await expect(confirm).toContainText(GONE);
+  await expect(confirm).toContainText(STILL);
   await expect(confirm).not.toContainText(UNCHANGED);
   await expect(confirm).not.toContainText(LOSES_NOW);
   await expect(confirm).not.toContainText("Stops being an officer");
@@ -287,7 +296,7 @@ test("Confirm while this term runs, a position's page says what removing each ho
   );
   await asks(
     sitting.lastName,
-    "They've handed it over, so nothing changes now. Their profile no longer shows they held it in Fall 2026.",
+    `They've handed it over, so nothing changes now. ${STILL}`,
   );
   expect(await holders(envoy)).toBe(2);
 });

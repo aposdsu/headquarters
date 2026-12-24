@@ -8,6 +8,7 @@ import { googleConnections } from "../db/schema.ts";
 import { googleConsentOrigin, googleUrl } from "./urls.ts";
 import { googleKeyWorks, type GoogleAccount } from "./tokens.ts";
 export { GOOGLE_PAGE } from "./warning.ts";
+import { outsideFetch } from "../mocks/outside.ts";
 
 // Connecting one of HQ's own Google accounts: the internal project's sign-in.
 // An admin signs in as the account on Google's screen; HQ
@@ -182,7 +183,7 @@ export async function finishConnect(
   deps: ConnectDeps = {},
 ): Promise<ConnectResult> {
   const env = deps.env ?? process.env;
-  const doFetch = deps.fetch ?? fetch;
+  const doFetch = deps.fetch ?? outsideFetch;
   // Without the key, HQ couldn't save what Google gives it.
   if (!googleKeyWorks(env)) return { kind: "failed" };
   try {
@@ -278,7 +279,7 @@ export async function giveBackAccess(
       ...connections.map((c) => c.email),
     ];
     if (used.some((address) => address && sameAddress(address, email))) return;
-    await (deps.fetch ?? fetch)(
+    await (deps.fetch ?? outsideFetch)(
       googleUrl(REVOKE_URL, deps.env ?? process.env),
       {
         method: "POST",

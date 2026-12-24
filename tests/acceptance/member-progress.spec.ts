@@ -295,6 +295,7 @@ async function withEarlierYearTerm(
     .values({
       name: `Earlier ${tag()}`,
       startsOn: day,
+      requirementsStartOn: day,
       endsOn: day,
       isCurrent: false,
     })
@@ -441,7 +442,7 @@ test("Confirm an officer looking at a member's progress sees an info button afte
   await expectNextTo(main.getByText(/needed by now/), button);
   await expectInfoButton(page, testInfo, {
     button,
-    text: "Where you'd be if you spread this term's required amount evenly over the term.",
+    text: "Where you'd be if you spread this term's required amount evenly from the day requirements start to the term's last day.",
     shotName: "about-needed-by-now",
     outside: page.getByRole("heading", { level: 1 }),
   });

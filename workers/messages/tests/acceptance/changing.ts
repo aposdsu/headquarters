@@ -46,10 +46,8 @@ export const deletion = (chatId: string, messageId: string) =>
     messageId,
   }) satisfies Command;
 
-type Change = ReturnType<typeof reactWith | typeof editTo | typeof deletion>;
-
 /** Sends one, and expects it to be done. */
-export async function done(tab: Tab, command: Change): Promise<void> {
+export async function done(tab: Tab, command: Command): Promise<void> {
   expect(
     await tab.ask(command),
     `the answer to "${command.type}" from ${tab.who.name}`,
@@ -59,7 +57,7 @@ export async function done(tab: Tab, command: Change): Promise<void> {
 /** Sends one, and expects it to be refused for this reason. */
 export async function refused(
   tab: Tab,
-  command: Change,
+  command: Command,
   why: Refusal,
   what: string = command.type,
 ): Promise<void> {

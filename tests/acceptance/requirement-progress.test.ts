@@ -71,6 +71,7 @@ async function world(over: { switchState?: string } = {}) {
   const term = await insert(s.terms, {
     name: "Fall 2027",
     startsOn: "2027-09-01",
+    requirementsStartOn: "2027-09-01",
     endsOn: "2027-09-20",
     isCurrent: true,
   });

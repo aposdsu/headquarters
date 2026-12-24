@@ -26,6 +26,7 @@ import {
   searchBox,
   setPicker,
   tag,
+  tellAboutAddedFile,
 } from "./shared-files-helpers";
 
 // Adding a shared file by link: the Add file dialog's Link side, the check that
@@ -72,7 +73,7 @@ async function addArticle(
   await nameField.fill(name);
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added ${name}. Members were notified.`),
+    page.getByText(`Added ${name}. Members will be notified.`),
   ).toBeVisible();
   await expect(dialog).toBeHidden();
 }
@@ -393,6 +394,8 @@ test("Confirm any member opens the shared file list and sees each file as someth
     ).toHaveCount(0);
     await shot(mine, testInfo, "shared-files-for-a-member");
 
+    // Members are told a few minutes after the file is added.
+    await tellAboutAddedFile(name);
     await mine.goto("/notifications");
     await expect(
       MAIN(mine).getByText(new RegExp(`added\\s+${name}\\s+to shared files`)),
@@ -591,7 +594,7 @@ test("Confirm a saved Drive file keeps its id, resource key, name and dates, a s
   expect(tokens.length).toBeGreaterThan(0);
   await click(addButton(dialog));
   await expect(
-    page.getByText(`Added ${file.name}. Members were notified.`),
+    page.getByText(`Added ${file.name}. Members will be notified.`),
   ).toBeVisible();
 
   const row = rowFor(page, file.name);

@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
 import {
   FileUploadField,
   type ChosenFile,
@@ -41,7 +42,7 @@ import {
   type Priority,
 } from "@/lib/announcements";
 import { coversEveryone } from "@/lib/counted-words";
-import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
+import { chapterWhen, wall, whenIso, whenLabel } from "@/lib/chapter-when";
 import {
   bringsOthers,
   includedWith,
@@ -54,7 +55,10 @@ import { lastingError } from "@/lib/lasting-error";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
-import type { AnnouncementDraft } from "@/server/announcements";
+import type {
+  AnnouncementDraft,
+  AnnouncementView,
+} from "@/server/announcements";
 import type { LinkPreview } from "@/server/links/preview";
 import { Page } from "../../../_shell/page-frame";
 import { plural } from "../../groups/parts";
@@ -62,15 +66,18 @@ import {
   finishImageUpload,
   linkPreview,
   post,
+  reachOf,
   startImageUpload,
   update,
 } from "../actions";
+import { ConfirmPosting, type Posting } from "./confirm-posting";
 import type { FormData } from "./form-data";
 import {
   BannerSection,
   bannerTextOf,
   OptionalSection,
   PopupSection,
+  popupShows,
   popupTextOf,
   type BannerState,
   type PopupState,
@@ -106,6 +113,16 @@ const MANAGE = "/announcements/manage";
 // Placeholder copy, not yet worded by the designer.
 const notSaved = lastingError("Couldn't save the announcement. Try again.");
 
+const notCounted = lastingError("Couldn't count who it goes to. Try again.");
+
+/** One text for an audience, whatever order it was chosen in. */
+const audienceKey = (audience: AnnouncementAudience) =>
+  JSON.stringify(
+    Object.entries(audience)
+      .map(([k, v]) => [k, Array.isArray(v) ? v.toSorted() : v])
+      .toSorted(),
+  );
+
 type Props = { data: FormData; draft?: AnnouncementDraft };
 
 /** The new announcement form, or the edit form with `draft`. */
@@ -120,10 +137,20 @@ function Form({ data, draft }: Props) {
   >(draft?.cards ?? []);
   const [removed, setRemoved] = useState<string[]>([]);
   const [image, setImage] = useState<
-    (ChosenFile & { fileId: string | null }) | null
+    | (ChosenFile & {
+        fileId: string | null;
+        /** Where it's shown from: the saved one's address, or the file itself. */
+        shown?: string | Blob;
+      })
+    | null
   >(
     draft?.image
-      ? { fileId: draft.image.fileId, name: draft.image.name, detail: "" }
+      ? {
+          fileId: draft.image.fileId,
+          name: draft.image.name,
+          detail: "",
+          shown: draft.image.url,
+        }
       : null,
   );
   const [imageError, setImageError] = useState<string>();
@@ -162,6 +189,15 @@ function Form({ data, draft }: Props) {
   const [scheduling, setScheduling] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  /** Who it goes to is being counted, after the button and before the preview. */
+  const [counting, setCounting] = useState(false);
+  /** What was asked about before it goes out, and what saves if they say yes. */
+  const [asking, setAsking] = useState<(Posting & { input: unknown }) | null>(
+    null,
+  );
+  /** A save that would tell people got no answer, so it may have told them. */
+  const mayHaveTold = useRef(false);
+  const poster = draft?.poster ?? data.poster;
 
   // "Show from" starts as now, on the quarter hour just gone.
   const today = chapterWhen(data.nowIso, data.timeZone);
@@ -195,6 +231,7 @@ function Form({ data, draft }: Props) {
   useEffect(
     () => () => {
       setSaving(false);
+      setCounting(false);
     },
     [],
   );
@@ -348,17 +385,110 @@ function Form({ data, draft }: Props) {
         fileId: link.data.fileId,
         name: file.name,
         detail: `${Math.max(1, Math.round(prepared.blob.size / 1024))} KB`,
+        shown: prepared.blob,
       });
     } catch {
       refuse(failed);
     }
   };
 
-  async function save(e: FormEvent) {
+  // Who an edit to a posted one would tell, for the line at the top of the
+  // form: only people it adds, so nobody while it's for the same people.
+  const chosenAudience = audience();
+  const chosenKey = audienceKey(chosenAudience);
+  const samePeople =
+    !!draft?.posted && chosenKey === audienceKey(draft.audience);
+  const [counted, setCounted] = useState<{ of: string; notified: number }>();
+  const countFor = draft?.posted && !samePeople ? chosenKey : null;
+  useEffect(() => {
+    if (!countFor) return;
+    let live = true;
+    within15s(
+      reachOf({
+        id,
+        written: Object.fromEntries(
+          JSON.parse(countFor),
+        ) as AnnouncementAudience,
+      }),
+      { background: true },
+    ).then(
+      (r) =>
+        live && r.ok && setCounted({ of: countFor, notified: r.data.notified }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [countFor, id]);
+  const toTell = samePeople
+    ? 0
+    : counted?.of === chosenKey
+      ? counted.notified
+      : null;
+
+  /** The announcement as members will see it, for the preview. */
+  function asMembersSee(audienceLine: string): AnnouncementView {
+    const cardsIn = (words: string) =>
+      loneLinks(words).flatMap((url) => {
+        const card = shownCards.find((c) => c.url === url);
+        return card?.preview ? [{ url, preview: card.preview }] : [];
+      });
+    const live = (w: When) => wall(w) > wall(today);
+    const popupWords = popupShows(popup, text).trim();
+    return {
+      id,
+      text: text.trim(),
+      poster,
+      postedAt: draft?.postedAt ?? null,
+      postAt: postAt && whenIso(postAt, data.timeZone),
+      edited: !!draft?.posted,
+      priority,
+      execBoard: kind === "executive-board",
+      audienceLine,
+      image: image?.shown
+        ? {
+            url:
+              typeof image.shown === "string"
+                ? image.shown
+                : URL.createObjectURL(image.shown),
+            description,
+          }
+        : null,
+      cards: cardsIn(text),
+      banner: banner.on
+        ? {
+            tone: banner.tone,
+            text: bannerTextOf(banner, text).trim(),
+            from: wall(banner.window.from),
+            until: wall(banner.window.until!),
+            live: live(banner.window.until!),
+          }
+        : null,
+      popup: popup.on
+        ? {
+            title: popup.title.trim(),
+            text: popupWords,
+            from: wall(popup.window.from),
+            until: wall(popup.window.until!),
+            live: live(popup.window.until!),
+            cards: cardsIn(popupWords),
+          }
+        : null,
+    };
+  }
+
+  function stopAsking() {
+    const url = asking?.view.image?.url;
+    if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+    setAsking(null);
+  }
+
+  /** Checks the form, then shows what goes out and to whom before it does. */
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (saving || uploading) return;
+    if (saving || counting || uploading) return;
     notSaved.clear();
-    const chosenAudience = audience();
+    notCounted.clear();
     const found: Record<string, string> = {};
     if (!text.trim()) found.text = "Write the announcement before posting it.";
     if (kind === "account-types" && !typeIds.length) {
@@ -392,7 +522,6 @@ function Form({ data, draft }: Props) {
     }
     setErrors(found);
     if (Object.keys(found).length) return;
-    setSaving(true);
     const input = {
       id,
       text,
@@ -416,10 +545,56 @@ function Form({ data, draft }: Props) {
         popupUntil: wall(popup.window.until!),
       }),
     };
+    if (samePeople) return save(input);
+    setCounting(true);
+    const urgent =
+      banner.on &&
+      banner.tone === "urgent" &&
+      wall(banner.window.until!) > wall(today);
+    try {
+      const reach = await within15s(
+        reachOf({
+          id: draft?.id ?? null,
+          written: chosenAudience,
+        }),
+        { read: true },
+      );
+      if (!reach.ok) throw new Error(reach.error);
+      // Fewer people, or others who already had it: nobody to tell.
+      if (draft?.posted && !reach.data.notified) {
+        setCounting(false);
+        return save(input);
+      }
+      setAsking({
+        way: draft?.posted ? "save" : postAt ? "schedule" : "post",
+        input,
+        view: asMembersSee(reach.data.audienceLine),
+        reach: reach.data,
+        urgent,
+        when: postAt ? whenLabel(postAt) : undefined,
+      });
+    } catch {
+      notCounted.show();
+    }
+    setCounting(false);
+  }
+
+  async function save(input: unknown) {
+    notSaved.clear();
+    setSaving(true);
+    let answered = false;
     try {
       const result = await within15s<
-        ActionResult<{ id: string; changed?: boolean; posted?: boolean }>
+        ActionResult<{
+          id: string;
+          changed?: boolean;
+          posted?: boolean;
+          notified?: number;
+        }>
       >(draft ? update(input) : post(input));
+      answered = true;
+      // Closed first, so going back to this page doesn't show it again.
+      if (result.ok) stopAsking();
       if (result.ok && result.data.changed) {
         // An earlier try got through and only its answer was lost.
         const { posted } = result.data;
@@ -437,7 +612,7 @@ function Form({ data, draft }: Props) {
       if (result.ok) {
         toast.success(
           draft?.posted
-            ? "Saved. Nobody is notified again."
+            ? savedLine(result.data.notified ?? 0, mayHaveTold.current)
             : postAt
               ? `Scheduled for ${whenLabel(postAt)}.`
               : "Posted.",
@@ -447,12 +622,15 @@ function Form({ data, draft }: Props) {
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
+      // The form shows what to change.
+      stopAsking();
       setErrors(
         Object.fromEntries(
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
         ),
       );
     } catch {
+      if (!answered && asking) mayHaveTold.current = true;
       notSaved.show();
     }
     setSaving(false);
@@ -483,7 +661,8 @@ function Form({ data, draft }: Props) {
 
   return (
     <Page title={draft ? "Edit announcement" : "New announcement"} width="form">
-      <form onSubmit={save} noValidate className="flex flex-col gap-6">
+      <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+        {draft?.posted && <WhoIsTold count={toTell} />}
         <div>
           <Field id="announcement-text" label="Text" error={errors.text}>
             {(props) => (
@@ -677,7 +856,7 @@ function Form({ data, draft }: Props) {
               state={banner}
               onChange={setBanner}
               announcementText={text}
-              poster={data.poster.name}
+              poster={poster.name}
               execBoard={kind === "executive-board"}
               today={today.date}
               now={today}
@@ -694,10 +873,16 @@ function Form({ data, draft }: Props) {
               state={popup}
               onChange={setPopup}
               announcementText={text}
-              poster={data.poster}
+              poster={poster}
               execBoard={kind === "executive-board"}
               audienceLine={audienceLine}
               today={today.date}
+              postedOn={
+                (draft?.postedAt
+                  ? chapterWhen(draft.postedAt, data.timeZone)
+                  : (postAt ?? today)
+                ).date
+              }
               now={today}
               error={errors.popupUntil}
               titleError={errors.popupTitle}
@@ -710,7 +895,7 @@ function Form({ data, draft }: Props) {
             <Button
               type="submit"
               variant="primary"
-              busy={saving}
+              busy={saving || counting}
               disabled={uploading}
             >
               {saving ? "Saving…" : uploading ? "Uploading…" : "Save changes"}
@@ -720,7 +905,7 @@ function Form({ data, draft }: Props) {
               <Button
                 type="submit"
                 variant="primary"
-                busy={saving}
+                busy={saving || counting}
                 disabled={uploading}
                 className="rounded-r-none"
               >
@@ -766,6 +951,15 @@ function Form({ data, draft }: Props) {
         </div>
       </form>
       {question}
+      <ConfirmPosting
+        posting={asking}
+        nowIso={data.nowIso}
+        timeZone={data.timeZone}
+        busy={saving}
+        back="Back to editing"
+        onConfirm={() => void save(asking!.input)}
+        onClose={stopAsking}
+      />
       {scheduling && (
         <ScheduleDialog
           title="Schedule the announcement"
@@ -779,5 +973,40 @@ function Form({ data, draft }: Props) {
         />
       )}
     </Page>
+  );
+}
+
+const are = (count: number) => (count === 1 ? "is" : "are");
+
+const savedLine = (notified: number, mayHaveTold: boolean) =>
+  notified
+    ? `Saved. ${plural(notified, "member")} ${are(notified)} notified.`
+    : mayHaveTold
+      ? "Saved. Anyone your first try notified isn't notified again."
+      : "Saved. Nobody is notified again.";
+
+/** Who saving a posted announcement tells; null while they're being counted. */
+function WhoIsTold({ count }: { count: number | null }) {
+  if (count === 0) {
+    return (
+      <Flash variant="info">
+        <span className="font-semibold">Nobody is notified when you save.</span>
+        <span className="block">
+          For a change members have to see, post a new announcement.
+        </span>
+      </Flash>
+    );
+  }
+  return (
+    <Flash variant="info">
+      <span className="font-semibold">
+        {count === null
+          ? "Only people you add are notified when you save."
+          : `${plural(count, "member")} you added ${are(count)} notified when you save.`}
+      </span>
+      <span className="block">
+        Everyone else sees the change without a notification.
+      </span>
+    </Flash>
   );
 }

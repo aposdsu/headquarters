@@ -191,6 +191,25 @@ export default {
     saysYes: (answer) => answer !== null,
   },
 
+  "/announcements/actions.reachOf": {
+    who: "Post announcements; an executive-board one only for its poster, the executive board and admins",
+    input: () => ({ id: boardOnly, written: null }),
+    allowed: [
+      { as: "admin", given: forBoard((w) => w.people.onBoard, true) },
+      {
+        as: "only:post-announcements",
+        given: forBoard((w) => w.only["post-announcements"], true),
+      },
+    ],
+    refused: (
+      [
+        "plain",
+        "only:post-announcements",
+        "all-but:post-announcements",
+      ] as const
+    ).map((as) => ({ as, given: forBoard((w) => w.people.onBoard, true) })),
+    saysYes: (answer) => (answer as { ok: boolean }).ok,
+  },
   "/announcements/actions.linkPreview": {
     who: "everyone",
     given: keptLink,

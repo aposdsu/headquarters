@@ -9,6 +9,14 @@ export function now(): Date {
   return new Date(pinned ?? Date.now());
 }
 
+/**
+ * The computer's own time, which `pinClock` doesn't hold. Right only for a time
+ * that code outside HQ checks against its own clock, such as a signature's.
+ */
+export function realNow(): Date {
+  return new Date();
+}
+
 /** Waits `ms`, or not at all while a test holds the clock still. */
 export function pause(ms: number): Promise<void> {
   if (pinned !== null) return Promise.resolve();

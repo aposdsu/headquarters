@@ -13,6 +13,7 @@ import { Flash } from "@/components/ui/flash";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
+import { startDayError } from "@/lib/requirements-start";
 import {
   noPermissionsToday,
   outsideToday,
@@ -36,12 +37,15 @@ type Term = {
   name: string;
   startsOn: string;
   endsOn: string;
+  requirementsStartOn: string | null;
   isCurrent: boolean;
 };
 type Fields = {
   name: string;
   startsOn: string;
   endsOn: string;
+  /** Empty while nobody has chosen it. */
+  requirementsStartOn: string;
   isCurrent: boolean;
 };
 /** What they've said yes to so far: the server refuses each without it. */
@@ -53,18 +57,26 @@ type Agreed = {
   /** HQ starting the term as soon as it's saved. */
   starts?: boolean;
 };
-const FIELDS = ["name", "startsOn", "endsOn"] as const;
+const FIELDS = ["name", "startsOn", "endsOn", "requirementsStartOn"] as const;
 type Errors = Partial<Record<(typeof FIELDS)[number], string>>;
 
 const LIST = "/settings/chapter/terms";
 
-function check({ name, startsOn, endsOn }: Fields): Errors {
+function check({
+  name,
+  startsOn,
+  endsOn,
+  requirementsStartOn,
+}: Fields): Errors {
   const errors: Errors = {};
   if (!name.trim()) errors.name = "Enter the term's name.";
   if (!startsOn) errors.startsOn = "Enter the first day.";
   if (!endsOn) errors.endsOn = "Enter the last day.";
   else if (startsOn && endsOn < startsOn) {
     errors.endsOn = "Enter a last day after the first day.";
+  } else if (startsOn) {
+    const outside = startDayError(requirementsStartOn, { startsOn, endsOn });
+    if (outside) errors.requirementsStartOn = outside;
   }
   return errors;
 }
@@ -99,6 +111,7 @@ function OpenTermForm({
     name: term?.name ?? "",
     startsOn: term?.startsOn ?? "",
     endsOn: term?.endsOn ?? "",
+    requirementsStartOn: term?.requirementsStartOn ?? "",
     // A new term starts as the current one while the chapter has none.
     isCurrent: term ? term.isCurrent : !others.some((t) => t.isCurrent),
   };
@@ -164,6 +177,9 @@ function OpenTermForm({
             startsOn: fields.startsOn,
           }),
           ...(fields.endsOn !== term?.endsOn && { endsOn: fields.endsOn }),
+          ...(fields.requirementsStartOn !== saved.requirementsStartOn && {
+            requirementsStartOn: fields.requirementsStartOn || null,
+          }),
           // An existing term sends only a new tick, so a page left open while
           // another term was made current doesn't take that back.
           ...((!term || (fields.isCurrent && !term.isCurrent)) && {
@@ -216,6 +232,7 @@ function OpenTermForm({
             name: f.name?.[0],
             startsOn: f.startsOn?.[0],
             endsOn: f.endsOn?.[0],
+            requirementsStartOn: f.requirementsStartOn?.[0],
           });
           const first = FIELDS.find((k) => f[k]);
           if (first) focusRefused(`term-${first}`);
@@ -385,6 +402,26 @@ function OpenTermForm({
             admins have theirs.
           </p>
         </div>
+
+        <Field
+          id="term-requirementsStartOn"
+          label="Requirements start on"
+          hint="Such as the first day of classes. Events before it don't count toward a percentage, and nobody is behind before it or until you choose it."
+          error={errors.requirementsStartOn}
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="date"
+              value={fields.requirementsStartOn}
+              min={fields.startsOn || undefined}
+              max={fields.endsOn || undefined}
+              onChange={(e) => set("requirementsStartOn", e.target.value)}
+              disabled={datesLocked}
+              className={`${fieldClass(errors.requirementsStartOn)} md:max-w-50`}
+            />
+          )}
+        </Field>
 
         <div>
           <label className="flex min-h-11 items-center gap-2 font-semibold lg:min-h-8">

@@ -76,6 +76,7 @@ import {
 } from "@/server/google/member-copies";
 import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
+import { eventChatsFor } from "@/server/messages/event-chats";
 import {
   loadMemberNames,
   loadNamesOrFormer,
@@ -101,6 +102,7 @@ import {
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
 import { MoreActions } from "../event-lifecycle";
+import { ChatButton } from "./chat-button";
 import { CopyContacts } from "./copy-contacts";
 import { GuestAnswersRefresh } from "./guest-answers";
 import { GuestMenu } from "./guest-menu";
@@ -449,8 +451,11 @@ export default async function EventPage({
       credited={credited}
     />
   );
+  // Nothing is read for it while Messages is off.
+  const chat = (await eventChatsFor(db, access, [event.id])).get(event.id);
   // Under the facts on desktop, as the page's other actions.
-  const actions = (links ||
+  const actions = (chat ||
+    links ||
     canVolunteer ||
     editable ||
     addsGuests ||
@@ -459,6 +464,9 @@ export default async function EventPage({
     addMenu ||
     reopen) && (
     <div className={EVENT_ACTIONS}>
+      {chat && (
+        <ChatButton key={`${chat.id} ${chat.isIn}`} id={event.id} chat={chat} />
+      )}
       {calendarActions}
       {canVolunteer && <VolunteerButton id={event.id} title={event.title} />}
       {editable && <EditEventLink id={event.id} />}

@@ -1111,7 +1111,9 @@ describe("Every switch forced on except the named ones (test only)", () => {
     expect(await signInAvailable(w.db)).toBe(false);
     expect(await invitationsOpen(w.db)).toBe(false);
     expect(await withNotificationsOn(w.db, [m.id])).toEqual([]);
-    // Switched off, the waiting list moves nobody and reads nothing.
+    // Switched off, the waiting list moves nobody and reads nothing. The
+    // event's chat still follows its sign-up list, since someone may just have
+    // cancelled; given an array, that is noted there for the caller to do.
     const untouchable = new Proxy(
       {},
       {
@@ -1120,7 +1122,11 @@ describe("Every switch forced on except the named ones (test only)", () => {
         },
       },
     );
-    await expect(fillSpot(untouchable, "any-event")).resolves.toBeUndefined();
+    const later: unknown[] = [];
+    await expect(
+      fillSpot(untouchable, "any-event", later),
+    ).resolves.toBeUndefined();
+    expect(later).toEqual([{ eventId: "any-event", signedUp: [] }]);
 
     process.env.APP_SWITCHES = "on except events";
     expect(await signInAvailable(w.db)).toBe(true);

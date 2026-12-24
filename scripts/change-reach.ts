@@ -69,13 +69,22 @@ export const EVERY_REQUEST = new Set([
  */
 const AFTER_THE_ANSWER = "server/jobs/deliver-here.ts";
 
+/**
+ * The mocks of outside services, and every job, which the mock QStash runs.
+ * Whatever calls a service would seem to be made of them, but they're loaded
+ * only where mocks are on, and no browser spec picked here runs there. So nothing
+ * is followed out of this file. The dev site's check turns them on, and runs
+ * beside the component pictures for any change to the app.
+ */
+const ONLY_WITH_MOCKS = "server/mocks/here.ts";
+
 /** How the app and its browser tests are built, set up and run. */
 const SET_UP =
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.json|playwright\.config\.ts|agency\.json|\.github\/actions\/.*|\.github\/workflows\/ci\.yml|server\/db\/.*|drizzle\/[^/]+\.sql|drizzle\/meta\/_journal\.json)$/;
 
 /** What no page and no browser spec is made of. */
 const NOT_THE_APP =
-  /^(docs\/|design-file\/|\.impeccable\/|\.claude\/|\.github\/|workers\/|drizzle\/meta\/|scripts\/|tests\/(unit|integration|rules|screenshots|support\/service-answers)\/|tests\/.*\.test\.tsx?$|[^/]+\.md$|tests\/README\.md$|(vitest\.config\.mts|eslint\.config\.mjs|playwright\.screenshots\.config\.ts|drizzle\.config\.ts|vercel\.json|components\.json|\.prettierrc\.json|\.prettierignore|\.gitignore|\.worktreeinclude|\.gitattributes|\.env\.example|tests\/launch-switches\.json)$)/;
+  /^(docs\/|design-file\/|\.impeccable\/|\.claude\/|\.github\/|workers\/|drizzle\/meta\/|scripts\/|tests\/(unit|integration|rules|screenshots|dev-site|support\/service-answers)\/|tests\/.*\.test\.tsx?$|[^/]+\.md$|tests\/README\.md$|(vitest\.config\.mts|eslint\.config\.mjs|playwright\.(screenshots|dev-site)\.config\.ts|drizzle\.config\.ts|vercel\.json|components\.json|\.prettierrc\.json|\.prettierignore|\.gitignore|\.worktreeinclude|\.gitattributes|\.env\.example|tests\/launch-switches\.json)$)/;
 
 /** Files no page is made of, and the features whose specs read or run them. */
 const READ_BY_A_SPEC: [RegExp, string][] = [
@@ -219,7 +228,8 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
     for (const [folder] of text.matchAll(new RegExp(ANSWERS, "g")))
       link(file, folder);
     for (const name of imports(file, text)) {
-      for (const to of find(file, name)) link(file, to);
+      for (const to of find(file, name))
+        if (to !== ONLY_WITH_MOCKS) link(file, to);
       if (!/(^|\/)index\.generated(\.ts)?$/.test(name)) continue;
       const folder = posix.dirname(
         name.startsWith("@/")
@@ -380,6 +390,12 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
         file,
         specs: [],
         why: "it's gone, and what used it changed too",
+      };
+    if (file.startsWith("server/mocks/"))
+      return {
+        file,
+        specs: [],
+        why: "only the mocks use it, and the dev site's check tries those",
       };
     // Only a script, or a test without a browser, uses it.
     if (CODE.test(file) && /^(server|lib|components|tests)\//.test(file))

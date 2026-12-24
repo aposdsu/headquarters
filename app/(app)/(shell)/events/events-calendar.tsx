@@ -33,6 +33,7 @@ import { InfoButton } from "@/components/ui/info-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
+import { fillHeight } from "@/lib/calendar-height";
 import {
   loadedDays,
   monthDays,
@@ -177,10 +178,16 @@ function useIsPhone() {
 
 /**
  * Sizes an element to the height left on screen under it, inside the page's
- * bottom padding (the tab bar's room on phones), so the page itself never
- * scrolls and the views scroll inside.
+ * bottom padding (the tab bar's room on phones) and above the room the Messages
+ * bar takes on desktop, so the page itself never scrolls and the views scroll
+ * inside. Where large text leaves the view too little, `fillHeight` says how
+ * tall it stays, and the page scrolls to the rest.
  */
-function useFillHeight(on: boolean) {
+function useFillHeight(
+  on: boolean,
+  view: RefObject<HTMLElement | null>,
+  phone: boolean,
+) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = ref.current;
@@ -192,10 +199,20 @@ function useFillHeight(on: boolean) {
     const fit = () => {
       const main = element.closest("main");
       const bottom = main
-        ? parseFloat(getComputedStyle(main).paddingBottom) || 0
+        ? (parseFloat(getComputedStyle(main).paddingBottom) || 0) +
+          (main.querySelector<HTMLElement>("[data-messages-bar-room]")
+            ?.offsetHeight ?? 0)
         : 0;
-      const top = element.getBoundingClientRect().top + window.scrollY;
-      element.style.height = `${Math.max(240, window.innerHeight - top - bottom)}px`;
+      const { top } = element.getBoundingClientRect();
+      const root = getComputedStyle(document.documentElement);
+      element.style.height = `${fillHeight({
+        left: window.innerHeight - (top + window.scrollY) - bottom,
+        aboveView: view.current
+          ? view.current.getBoundingClientRect().top - top
+          : 0,
+        rem: parseFloat(root.fontSize) || 16,
+        phone,
+      })}px`;
     };
     fit();
     window.addEventListener("resize", fit);
@@ -203,11 +220,13 @@ function useFillHeight(on: boolean) {
     const above = new ResizeObserver(fit);
     for (const part of element.closest("main")?.children ?? [])
       above.observe(part);
+    // The toolbar too, when its buttons take another line.
+    if (view.current) above.observe(view.current);
     return () => {
       window.removeEventListener("resize", fit);
       above.disconnect();
     };
-  }, [on]);
+  }, [on, view, phone]);
   return ref;
 }
 
@@ -499,7 +518,7 @@ export function EventsCalendar(props: Props) {
       (e) => e.key === open.id,
     );
   const fill = !phone || view !== "list";
-  const bodyRef = useFillHeight(fill && !chooseView);
+  const bodyRef = useFillHeight(fill && !chooseView, area, phone);
   const column = months && !phone && !summaryHidden;
 
   const strip = (chosen: string) => (

@@ -1,0 +1,61 @@
+import { siteOf } from "../site.ts";
+
+// What a server with mocks runs with. Plain Node loads this file too, when the
+// dev site's database is made.
+
+type Env = Record<string, string | undefined>;
+
+/** The refresh token the mock Google takes. */
+export const REFRESH_TOKEN = "made-up-refresh-token";
+
+/** The made-up account HQ sends email as. */
+export const SENDING_ADDRESS = "hq-sending@example.test";
+
+/** The keys and addresses that go with the mocks. */
+export function mockSettings(env: Env = process.env): Record<string, string> {
+  const hosts = [env.VERCEL_BRANCH_URL, env.VERCEL_URL].flatMap((host) =>
+    host ? [`https://${host}`] : [],
+  );
+  return {
+    GOOGLE_INTERNAL_CLIENT_ID: "made-up-for-the-mocks-client",
+    GOOGLE_INTERNAL_CLIENT_SECRET: "made-up-for-the-mocks-client-secret",
+    // 32 bytes, as the real one.
+    GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.from(
+      "made-up-key-for-the-mocks-only!!",
+    ).toString("base64"),
+    QSTASH_URL: "https://qstash.mock.test",
+    QSTASH_TOKEN: "made-up-for-the-mocks-token",
+    QSTASH_CURRENT_SIGNING_KEY: "made-up-for-the-mocks-signing-key",
+    QSTASH_NEXT_SIGNING_KEY: "made-up-for-the-mocks-next-key",
+    // Links in email and QStash's calls need HQ's address. The dev site has
+    // two, the branch's and each build's own, and people sign in at both.
+    BETTER_AUTH_URL:
+      env.BETTER_AUTH_URL ||
+      (hosts[0] ?? `http://localhost:${env.PORT || "3000"}`),
+    ...(hosts.length > 0 && {
+      BETTER_AUTH_TRUSTED_ORIGINS: [env.BETTER_AUTH_TRUSTED_ORIGINS, ...hosts]
+        .filter(Boolean)
+        .join(","),
+    }),
+  };
+}
+
+const ON_THIS_COMPUTER = ["localhost", "127.0.0.1", "[::1]"];
+
+/**
+ * Off the dev site, mocks run only on a database on this computer. They connect
+ * a made-up sending account, which would take the place of the one in a
+ * database that others share.
+ */
+export function checkDatabase(env: Env): void {
+  if (siteOf(env) === "dev") return;
+  const address = env.DATABASE_URL ?? "";
+  if (
+    URL.canParse(address) &&
+    ON_THIS_COMPUTER.includes(new URL(address).hostname)
+  )
+    return;
+  throw new Error(
+    "APP_MOCKS=1 needs a database on this computer, because the mocks change its sending account. Point DATABASE_URL at one, or take APP_MOCKS out.",
+  );
+}

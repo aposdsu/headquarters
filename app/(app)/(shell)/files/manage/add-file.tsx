@@ -143,7 +143,7 @@ function AddFileDialog({
 
   function added(result: { keptFirst?: true }) {
     if (!saidKeptFirst(result)) {
-      toast.success(`Added ${name.trim()}. Members were notified.`);
+      toast.success(`Added ${name.trim()}. Members will be notified.`);
     }
     onClose();
   }

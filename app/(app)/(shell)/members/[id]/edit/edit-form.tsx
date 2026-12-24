@@ -67,6 +67,20 @@ export type EditField = {
   audienceName?: string;
 };
 
+/** The PNM class, for an officer who may correct it. */
+export type PnmClassChoice = {
+  /** Null when nobody has corrected it; `termId` null for no class. */
+  correction: { termId: string | null } | null;
+  /** The class HQ has without a correction. */
+  workedOut: string | null;
+  /** HQ's terms, newest first. */
+  terms: { id: string; name: string }[];
+};
+
+/** The select's value for a class HQ works out, and for none. */
+const BY_HQ = "by-hq";
+const NO_CLASS = "none";
+
 /** Their names, as the form has them: the first one refused gets focus. */
 const NAMES = [
   "firstName",
@@ -89,6 +103,7 @@ function OpenEditProfileForm({
   isSelf,
   signsIn,
   changer,
+  pnmClass,
   names: savedNames,
   fields,
 }: {
@@ -103,6 +118,7 @@ function OpenEditProfileForm({
   signsIn: boolean;
   /** For an officer who may change it: the sign-in email and any waiting change. */
   changer: SignInEmail | null;
+  pnmClass: PnmClassChoice | null;
   names: Record<(typeof NAMES)[number], string>;
   fields: EditField[];
 }) {
@@ -132,6 +148,9 @@ function OpenEditProfileForm({
   const [day, setDay] = useState(
     birthdayField?.value ? String(Number(birthdayField.value.slice(3))) : "",
   );
+  const correction = pnmClass?.correction;
+  const savedClass = correction ? (correction.termId ?? NO_CLASS) : BY_HQ;
+  const [chosenClass, setChosenClass] = useState(savedClass);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const focusWrong = useRefusedField();
   const [saving, setSaving] = useState(false);
@@ -143,6 +162,7 @@ function OpenEditProfileForm({
       pronounChoice,
       month,
       day,
+      chosenClass,
     ],
     showsSaved: true,
     saving,
@@ -217,6 +237,12 @@ function OpenEditProfileForm({
           ),
           answers,
           visibility,
+          ...(chosenClass !== savedClass && {
+            pnmClass:
+              chosenClass === BY_HQ
+                ? null
+                : { termId: chosenClass === NO_CLASS ? null : chosenClass },
+          }),
         }),
       );
       if (result.ok) {
@@ -608,9 +634,35 @@ function OpenEditProfileForm({
         {address && field(address, text(address), undefined, true)}
       </Section>
 
-      {details.length > 0 && (
+      {(details.length > 0 || pnmClass) && (
         <Section title="Chapter details">
           {details.map((f) => field(f, text(f)))}
+          {pnmClass && (
+            <Field
+              id="pnm-class"
+              label="PNM class"
+              hint="HQ works it out from the first term they had a status, or takes it from the import. Choose another one only to correct it."
+            >
+              {(props) => (
+                <select
+                  {...props}
+                  value={chosenClass}
+                  onChange={(e) => setChosenClass(e.target.value)}
+                  className={fieldClass()}
+                >
+                  <option value={BY_HQ}>
+                    Worked out by HQ ({pnmClass.workedOut ?? "none"})
+                  </option>
+                  <option value={NO_CLASS}>No PNM class</option>
+                  {pnmClass.terms.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
         </Section>
       )}
 

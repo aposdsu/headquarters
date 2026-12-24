@@ -275,10 +275,7 @@ describe("What a chapter chat's settings let each person do", () => {
                     poll: { options: ["Yes", "No"], many: false },
                   }),
                 };
-        const got = outcome(await tab.ask(command));
-        // Polls aren't built in the service, so one that gets past the
-        // permission check is answered as one it can't read.
-        answers[kind] = thing === "add" && got === "bad-request" ? "yes" : got;
+        answers[kind] = outcome(await tab.ask(command));
       }
       expect(answers).toEqual(EXPECTED[choice]);
     },

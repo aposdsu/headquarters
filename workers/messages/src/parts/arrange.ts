@@ -23,7 +23,7 @@ function show(chapter: Chapter, { memberId, chatId }: Visible): void {
 }
 
 /** Changes someone's own place in a chat. The columns are this file's, never sent. */
-function arrange(
+export function arrange(
   chapter: Chapter,
   place: Visible,
   columns: Record<string, number | null>,
@@ -110,9 +110,9 @@ function deleteChat(chapter: Chapter, { place }: From<"delete-chat">): void {
   const newest = newestNumber(chapter.sql, place.chatId);
   if (place.arranged.clearedN === newest) return;
   arrange(chapter, place, {
-    // Nothing is erased: the others still have it, and so has a report.
+    // Nothing is erased: the others still have it, and so has a report. How far
+    // they've read stays as it was, because the others are told of it.
     cleared_n: newest,
-    read_n: Math.max(place.readTo, newest),
     push_step: 0,
     marked_unread: 0,
     pinned_at: null,

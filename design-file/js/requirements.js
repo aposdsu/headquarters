@@ -524,7 +524,7 @@
   S.reqSettings = function (ctx, st) {
     st = st || {};
     var sofar = st.view === 'sofar';
-    var form = '<div class="field"><div class="f-label">How percentage requirements show</div><div class="radios">' + U.radio(!sofar, 'Over the whole term', 'Attended 3 of 12, needs 6 of the 8 left.', 'rs:req-settings:view:whole') + U.radio(sofar, 'So far', '3 of 4 so far (75%).', 'rs:req-settings:view:sofar') + '</div></div>';
+    var form = '<div class="field"><div class="f-label">How percentage requirements show</div><div class="radios">' + U.radio(!sofar, 'Including events to come', 'Attended 3 of 12, needs 6 of the 8 left.', 'rs:req-settings:view:whole') + U.radio(sofar, 'So far', '3 of 4 so far (75%).', 'rs:req-settings:view:sofar') + '</div></div>';
     // The "You're behind" email (Kingsley, 2026-12-17): days before the term ends; st.daysErr, st.soon (the term ends sooner than that).
     form += '<div style="height:24px"></div>' + U.field({ label: '“You’re behind” email', hint: 'Members behind on a requirement get one email this many days before the term ends.' +
       (st.soon ? '<div class="t-small muted" style="margin-top:4px">Spring 2027 ends in 9 days, so this term’s email goes out tomorrow.</div>' : ''),

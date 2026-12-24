@@ -42,6 +42,7 @@ import { Field, FieldError, fieldClass, fieldTap } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TimePicker, type TimeOption } from "@/components/ui/time-picker";
@@ -577,6 +578,11 @@ type FormProps = {
   /** The event's files and photos, when editing. */
   files?: EventFile[];
   initial: EventValues;
+  /**
+   * Whether it has a chat, and whether one for all its dates can still be made.
+   * Null while Messages is off for this member.
+   */
+  chat: { made: boolean; canShare: boolean } | null;
   requirements: Requirement[];
   /** The calendars it can go on, by name. */
   calendars: CalendarChoice[];
@@ -715,6 +721,7 @@ function FormBody({
   saved,
   files = [],
   initial,
+  chat,
   requirements,
   calendars,
   inGoogle,
@@ -805,6 +812,8 @@ function FormBody({
   const [checkInOpens, setCheckInOpens] = useState(initial.checkInOpens);
   const [chosenCloses, setChosenCloses] = useState(initial.checkInCloses);
   const [reminder, setReminder] = useState(initial.reminder);
+  const [makeChat, setMakeChat] = useState(false);
+  const [chatEach, setChatEach] = useState(false);
   const [chosenTyped, setChosenTyped] = useState(initial.offersTypedCode);
   const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
   // "Change which events?" asks first when a date of a series is saved.
@@ -950,6 +959,7 @@ function FormBody({
   const offersTyped =
     chosenTyped ?? onlineOnly(locations.filter((l) => l.text.trim() !== ""));
   const built = buildRepeat(repeatState, start.date);
+  const repeats = saved ? series !== null : repeatState.choice !== "none";
   const goesOut = start.date
     ? reminderLine(
         reminder,
@@ -1514,7 +1524,13 @@ function FormBody({
   async function send(scope: "this" | "following" | "all" | undefined) {
     if (saving) return;
     setSaving(true);
-    const fields = { ...asSent(valuesNow(), offers), files: newFiles };
+    const fields = {
+      ...asSent(valuesNow(), offers),
+      files: newFiles,
+      ...(makeChat && {
+        chat: chatEach || !chat?.canShare ? ("each" as const) : "one",
+      }),
+    };
     try {
       const request: Promise<
         ActionResult<{
@@ -2364,6 +2380,47 @@ function FormBody({
                 today={today}
               />
             </section>
+
+            {chat && (
+              <section className="flex flex-col gap-3">
+                <h2 className={TYPE.sectionTitle}>Event chat</h2>
+                {chat.made ? (
+                  <p>This event has a chat.</p>
+                ) : (
+                  <>
+                    <div>
+                      <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 lg:min-h-0">
+                        Make a chat for this event
+                        <Switch
+                          aria-describedby="event-chat-hint"
+                          checked={makeChat}
+                          onCheckedChange={edit(setMakeChat)}
+                        />
+                      </label>
+                      <p
+                        id="event-chat-hint"
+                        className={cn("mt-1 text-fg-muted", TYPE.small)}
+                      >
+                        People who sign up can join it, and leave it, whenever
+                        they like. Cancelling their sign-up takes them out.
+                      </p>
+                    </div>
+                    {makeChat && repeats && chat.canShare && (
+                      <RadioGroup
+                        label="Chats for a repeating event"
+                        hideLabel
+                        value={chatEach ? "each" : "one"}
+                        onChange={(v) => edit(setChatEach)(v === "each")}
+                        options={[
+                          { value: "one", label: "One chat for all the dates" },
+                          { value: "each", label: "A chat for each date" },
+                        ]}
+                      />
+                    )}
+                  </>
+                )}
+              </section>
+            )}
 
             <section className="flex flex-col gap-4">
               <h2 className={TYPE.sectionTitle}>Reminder</h2>

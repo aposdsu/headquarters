@@ -15,6 +15,8 @@ export interface Attached {
   visible: boolean;
   /** Whether it's showing Messages. */
   messages: boolean;
+  /** On screen, but its member had no looks left that day, so nobody was told. */
+  untold?: boolean;
   /** The chat on screen. */
   chatId: string | null;
   /** What its member has done today and this minute. */

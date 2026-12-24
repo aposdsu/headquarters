@@ -79,6 +79,9 @@ const COLUMNS: Record<string, string> = {
   "grants.approver_member_id": "Never set: approval of grants isn't built.",
   "position_overrides.set_by_member_id": did,
   "position_holders.member_id": "Positions they held in terms that have ended.",
+  "ended_position_holdings.member_id":
+    "Positions they were taken off while the term ran, with the ones they held in terms that have ended.",
+  "pnm_class_corrections.member_id": CLEARED,
   "position_transitions.completed_by_member_id": did,
   "position_transition_steps.done_by_member_id": did,
   "term_starts.reviewed_by_member_id": did,
@@ -127,6 +130,7 @@ const COLUMNS: Record<string, string> = {
   "member_busy_sync.member_id": CLEARED,
   "member_busy_times.member_id": CLEARED,
   "announcement_dismissals.member_id": CLEARED,
+  "announcement_reached.member_id": CLEARED,
   "shared_file_stars.member_id": CLEARED,
   "link_reads.member_id": CLEARED,
   // Settings that chose people by name.
@@ -524,6 +528,7 @@ async function fillEverything() {
     enabled: false,
   });
   await add(s.notificationSeen, { memberId, seenAt: AT });
+  await add(s.pnmClassCorrections, { memberId, termId: ids.term });
   await add(s.pushSubscriptions, {
     memberId,
     endpoint: secret("endpoint"),
@@ -624,6 +629,10 @@ async function fillEverything() {
     },
   });
   await add(s.announcementDismissals, {
+    announcementId: announcement.id,
+    memberId,
+  });
+  await add(s.announcementReached, {
     announcementId: announcement.id,
     memberId,
   });

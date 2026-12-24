@@ -1,8 +1,8 @@
 # Example answers
 
-One file for each case, meant for the tests and mocks as well as for these pages. Every person and address is made up (`example.test`, `example.org`).
+One file for each case, used by the tests and mocks as well as by these pages. A service with a mock has its files beside it, in `server/mocks/answers/` (Gmail, Google sign-in and QStash). The others are in this folder until theirs is built. Every person and address is made up (`example.test`, `example.org`).
 
-- **published:** the service's own example, word for word, with only stray commas removed so it's valid JSON.
+- **published:** the service's own example, word for word, with only stray commas removed so it's valid JSON. A field can stand in another order.
 - **built:** no example is published. Made from the fields or the standard named here. **Replace it with a real answer** the first time we have one, addresses changed.
 
 | File | Kind | Where it comes from |
@@ -44,22 +44,32 @@ One file for each case, meant for the tests and mocks as well as for these pages
 | `github/issue-filed-without-its-label.json` | built | H1: labels are dropped without saying so |
 | `github/issue-filed.json` | published | H1, shortened |
 | `github/token.json` | published | H2, shortened, with GitHub's sample token replaced |
-| `gmail/error-403-gmail-turned-off.json` | published | M1 |
-| `google-sign-in/error-access-ended.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
-| `google-sign-in/error-code-already-used.json` | built | G2 names the code, G6 gives the shape |
-| `google-sign-in/error-wrong-client-secret.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
-| `google-sign-in/id-token-claims.json` | published | G1. `email_verified` is text in Google's example |
-| `google-sign-in/token-ok.json` | published | G2, with Google's sample token replaced |
-| `google-sign-in/token-one-permission-unticked.json` | built | Fields from G1. `gmail.readonly` was asked for and left out |
-| `google-sign-in/userinfo.json` | built | Fields from G1. Whether `email_verified` is text or not is unknown |
+| `server/mocks/answers/gmail/error-400-bad-request.json` | published | M1 |
+| `server/mocks/answers/gmail/error-401-sign-in-refused.json` | published | M1 |
+| `server/mocks/answers/gmail/error-403-gmail-turned-off.json` | published | M1 |
+| `server/mocks/answers/gmail/error-403-permission-missing.json` | built | The reason seen from Calendar and Drive. Unknown for Gmail |
+| `server/mocks/answers/gmail/error-403-project-limit.json` | published | M1 |
+| `server/mocks/answers/gmail/error-403-too-fast.json` | published | M1 |
+| `server/mocks/answers/gmail/error-404-not-found.json` | built | M1 names the case. The words are a guess |
+| `server/mocks/answers/gmail/error-429-sending-limit.json` | built | M1 gives the message. The shape is the other errors' |
+| `server/mocks/answers/gmail/error-500.json` | published | M1 |
+| `server/mocks/answers/gmail/list-empty.json` | built | Fields from M10. Whether `messages` is left out is unknown |
+| `server/mocks/answers/gmail/send-accepted.json` | built | Fields from M10 |
+| `server/mocks/answers/google-sign-in/error-access-ended.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
+| `server/mocks/answers/google-sign-in/error-code-already-used.json` | built | G2 names the code, G6 gives the shape |
+| `server/mocks/answers/google-sign-in/error-wrong-client-secret.json` | built | G2 names the code, G6 gives the shape. Status and any description unknown |
+| `server/mocks/answers/google-sign-in/id-token-claims.json` | published | G1. `email_verified` is text in Google's example |
+| `server/mocks/answers/google-sign-in/token-ok.json` | published | G2, with Google's sample token replaced |
+| `server/mocks/answers/google-sign-in/token-one-permission-unticked.json` | built | Fields from G1. `gmail.readonly` was asked for and left out |
+| `server/mocks/answers/google-sign-in/userinfo.json` | built | Fields from G1. Whether `email_verified` is text or not is unknown |
 | `neon/error.json` | built | Fields from N1 |
 | `neon/project-transfer-nearly-used.json` | built | Fields from N1 |
 | `neon/project.json` | published | N1 |
 | `posthog/over-the-amount.json` | built | T2 names `quota_limited`. Its values and the other field are a guess |
-| `qstash/call-to-us.json` | built | Headers from Q5, claims from Q10 |
-| `qstash/error.json` | built | Q7: the shape of 400 and 401. The words are unknown |
-| `qstash/publish-accepted.json` | built | Q7 |
-| `qstash/publish-repeat.json` | built | Q3 and Q7. Comes with 202 |
+| `server/mocks/answers/qstash/call-to-us.json` | built | Headers from Q5, claims from Q10 |
+| `server/mocks/answers/qstash/error.json` | built | Q7: the shape of 400 and 401. The words are unknown |
+| `server/mocks/answers/qstash/publish-accepted.json` | built | Q7 |
+| `server/mocks/answers/qstash/publish-repeat.json` | built | Q3 and Q7. Comes with 202 |
 | `r2/error-expired-request.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
 | `r2/error-no-such-bucket.xml` | built | Code from R7, shape from its example. The message is Cloudflare's description, maybe not the real words |
 | `r2/error-no-such-key.xml` | published | R7 |

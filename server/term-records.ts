@@ -27,6 +27,14 @@ const WORDS: Record<string, Words | undefined> = {
   budgets: { one: "budget", many: "budgets" },
   position_transitions: { one: "hand-over", many: "hand-overs" },
   // Placeholder copy from here on, not yet worded by the designer.
+  ended_position_holdings: {
+    one: "position ended early",
+    many: "positions ended early",
+  },
+  pnm_class_corrections: {
+    one: "corrected PNM class",
+    many: "corrected PNM classes",
+  },
   member_dues: {
     one: "member's changed dues",
     many: "members' changed dues",

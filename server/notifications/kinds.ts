@@ -57,7 +57,8 @@ type Row = {
     | "manage-calendars"
     | "publish-blog-posts"
     | "manage-dues-and-fees"
-    | "change-chapter-settings";
+    | "change-chapter-settings"
+    | "change-term-dates";
   /** The row shows only to admins and the executive board: who they are, not a permission. */
   boardOnly?: true;
 };
@@ -394,6 +395,17 @@ const ROWS = [
     about: "new terms that need you",
     feature: "start-a-term",
     permission: "change-chapter-settings",
+  },
+  {
+    id: "requirements-start-due",
+    group: "officers",
+    label: "A term needs the day its requirements start",
+    push: true,
+    email: true,
+    happenings: ["requirements-start-due"],
+    about: "choosing the day requirements start",
+    feature: "requirements",
+    permission: "change-term-dates",
   },
   {
     id: "paid-more-than-owed",

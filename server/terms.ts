@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte } from "drizzle-orm";
+import { and, desc, eq, gte, lte, type SQL } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
@@ -78,4 +78,39 @@ export async function termForToday(db: Database): Promise<Term | null> {
     .from(terms)
     .where(eq(terms.isCurrent, true));
   return current ?? null;
+}
+
+/**
+ * The day to read positions and account types on: today, or between terms the
+ * nearest day of the one still marked current, so nobody drops out of what
+ * they're in over a break. Null when the chapter has no term to go by.
+ */
+export async function dayThatCounts(
+  db: Database,
+): Promise<{ day: string; termId: string; today: string } | null> {
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  // Only the dates: the shell asks this on every page.
+  const termWhere = async (which: SQL | undefined) => {
+    const [term] = await db
+      .select({
+        id: terms.id,
+        startsOn: terms.startsOn,
+        endsOn: terms.endsOn,
+      })
+      .from(terms)
+      .where(which);
+    return term;
+  };
+  const term =
+    (await termWhere(
+      and(lte(terms.startsOn, today), gte(terms.endsOn, today)),
+    )) ?? (await termWhere(eq(terms.isCurrent, true)));
+  if (!term) return null;
+  const day =
+    today < term.startsOn
+      ? term.startsOn
+      : today > term.endsOn
+        ? term.endsOn
+        : today;
+  return { day, termId: term.id, today };
 }

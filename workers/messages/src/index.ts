@@ -18,6 +18,7 @@ import {
 } from "../../../lib/messages/sign.ts";
 import { isDailyLimit } from "./daily-limit.ts";
 import { logFailure } from "./log.ts";
+import { askWhereToMeasure, learnWhereToMeasure } from "./measure.ts";
 import { PAUSED_HEADER, WHO_HEADER } from "./object.ts";
 import { answered, learned, pausedStatus, statusNow } from "./status.ts";
 
@@ -67,7 +68,9 @@ async function orPaused<T>(
   ask: () => Promise<T>,
 ): Promise<T | { pausedUntil: number }> {
   try {
-    return await ask();
+    const said = await ask();
+    learnWhereToMeasure();
+    return said;
   } catch (error) {
     if (!isDailyLimit(error)) {
       learned({ ok: false, pausedUntil: null });
@@ -149,6 +152,7 @@ async function answerCall(
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+    askWhereToMeasure(() => chapter(env).measuresTo());
     try {
       if (request.method === "GET" && url.pathname === STATUS_PATH) {
         return Response.json(

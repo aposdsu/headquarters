@@ -35,6 +35,8 @@ export const LIMITS = {
   pinnedChats: 5,
   /** A message can be edited for this long. */
   editMs: 5 * 60_000,
+  /** An ended poll can be opened again for this long, which is time for an undo. */
+  reopenPollMs: 5 * 60_000,
   /** The most people a group has before only its group admins pin and edit, and "Seen" stops. */
   smallGroup: 20,
   /** People in any chat. */
@@ -202,6 +204,8 @@ const hqLines = [
     ...lineBase,
     what: z.literal("event"),
     value: z.enum(["time", "place", "time-and-place", "cancelled", "back-on"]),
+    /** Which date, such as "Sat, Mar 20", in a chat for several when it's only one of them. */
+    day: words.optional(),
   }),
 ] as const;
 
@@ -264,6 +268,11 @@ export const mention = z.object({
   length: z.int().positive().max(LIMITS.text),
 });
 export const mentions = z.array(mention).max(LIMITS.mentions);
+/**
+ * The ones a message is sent or edited with. The service keeps those it allows,
+ * and the rest are only words, so having too many refuses nothing.
+ */
+export const askedMentions = z.array(mention).max(LIMITS.text);
 
 export const PHOTO_TYPES = ["image/webp", "image/jpeg"] as const;
 export const DOCUMENT_TYPES = [
@@ -423,6 +432,8 @@ export const place = z.object({
   markedUnread: z.boolean(),
   /** Who mentioned them in an unread message. */
   mentionedBy: id.nullable(),
+  /** Which message that is: the first unread one that told them. */
+  mentionedIn: messageId.nullable().optional(),
   mutedUntil,
   /** Whether a mention still notifies them while it's muted. */
   mentionsThrough: z.boolean(),

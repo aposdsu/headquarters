@@ -21,6 +21,7 @@ import {
   queueSideEffect,
   type Handler,
 } from "./jobs/outbox.ts";
+import { outsideFetch } from "./mocks/outside.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { holdersOf } from "./permissions/last-admin.ts";
 
@@ -128,7 +129,7 @@ export async function isPublicCalendar(
   deps: GoogleDeps = {},
 ): Promise<boolean | null> {
   try {
-    const response = await (deps.fetch ?? fetch)(
+    const response = await (deps.fetch ?? outsideFetch)(
       googleUrl(
         `https://calendar.google.com/calendar/ical/${encodeURIComponent(googleId)}/public/basic.ics`,
         deps.env,

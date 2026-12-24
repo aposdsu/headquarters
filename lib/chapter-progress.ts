@@ -2,7 +2,11 @@ import type { ProgressReport, ProgressReportRow } from "../server/progress.ts";
 import type { Kind } from "../server/requirements.ts";
 import { formatDuration } from "./duration.ts";
 import { isBehind } from "./progress-status.ts";
-import { filterProgress, type ProgressShow } from "./report-filters.ts";
+import {
+  filterProgress,
+  isNotStarted,
+  type ProgressShow,
+} from "./report-filters.ts";
 
 /** How the whole chapter stands on one requirement, counting members. */
 export type ChapterRequirement = {
@@ -11,13 +15,15 @@ export type ChapterRequirement = {
   kind: Kind;
   /** The credit that counts for everyone with any, in the requirement's unit. */
   total: number;
-  /** How many owe it; the next three add up to this. */
+  /** How many owe it: met, on pace, behind and not started add up to this. */
   owing: number;
   met: number;
   onPace: number;
   /** Behind on it, those who can't meet it any more among them. */
   behind: number;
   cantMeet: number;
+  /** Those who haven't met it, until the term's requirements start. */
+  notStarted: number;
   /** A percentage requirement's average attendance, or null before any event is done. */
   average: number | null;
 };
@@ -25,7 +31,13 @@ export type ChapterRequirement = {
 export type ChapterProgress = {
   requirements: ChapterRequirement[];
   /** Everyone who owes a requirement, each counted once, as Member progress's Show does. */
-  members: { owing: number; behind: number; onPace: number; met: number };
+  members: {
+    owing: number;
+    behind: number;
+    onPace: number;
+    met: number;
+    notStarted: number;
+  };
 };
 
 /**
@@ -64,6 +76,7 @@ export function chapterProgress(report: ProgressReport): ChapterProgress {
     behind: count("behind"),
     onPace: count("on-pace"),
     met: count("met"),
+    notStarted: report.members.filter(isNotStarted).length,
   };
   return {
     requirements: report.requirements.map((r) => {
@@ -83,6 +96,7 @@ export function chapterProgress(report: ProgressReport): ChapterProgress {
         onPace: are("on-pace"),
         behind: owe.filter((s) => isBehind(s.status)).length,
         cantMeet: are("cant-meet"),
+        notStarted: are("not-started"),
         average:
           r.kind === "percentage"
             ? averageAttendance(report.members, r.requirementId)
@@ -90,7 +104,7 @@ export function chapterProgress(report: ProgressReport): ChapterProgress {
       };
     }),
     members: {
-      owing: members.behind + members.onPace + members.met,
+      owing: members.behind + members.onPace + members.met + members.notStarted,
       ...members,
     },
   };

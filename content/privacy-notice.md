@@ -198,6 +198,10 @@ You can turn recording off in your settings. It's on until you turn it off. Turn
 
 When something breaks, the app also sends PostHog an error report saying what went wrong and where in the app's code. Error reports never include your name, email address or anything you typed. They're still sent if you turn recording off, so the chapter can fix problems.
 
+<!-- messages -->
+The app counts how Messages is used, such as how often people open it, and never what's in it. If you turn off recordings of your visits, yours isn't counted.
+<!-- /messages -->
+
 ### Reporting a bug
 
 The "Report a bug" button posts your report as a public issue on GitHub, where the app's code is kept. The report is posted by the app, not under your name. The app adds the page you were on, the kind of device you use and a link to the recording of your visit, which only people with a PostHog login can open. It never adds your name or other details. Everything you write in the report is public, so leave out anything personal.

@@ -98,9 +98,8 @@ test("Confirm the event form's Linked events section starts with only the hint a
   const add = MAIN(page).getByRole("button", { name: "Add an event" });
   await expect(add).toBeVisible();
   // A single part isn't a link yet: no box, and never a share field or total.
-  await expect(
-    MAIN(page).getByText("This event", { exact: false }),
-  ).toHaveCount(0);
+  // Case matters: the form's "Make a chat for this event" switch isn't this.
+  await expect(MAIN(page).getByText(/This event/)).toHaveCount(0);
   await expect(MAIN(page).getByLabel(/share|percent/i)).toHaveCount(0);
   await expect(MAIN(page).getByText(/^Total/)).toHaveCount(0);
 

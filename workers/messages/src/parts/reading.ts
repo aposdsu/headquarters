@@ -4,6 +4,7 @@ import {
   type MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
 import { Refused, type Chapter, type From, type Part } from "../part.ts";
+import { saySeenIn } from "../presence.ts";
 import { markRead } from "../read.ts";
 import {
   chatFor,
@@ -86,6 +87,7 @@ function open(
     ({ rows, more: older } = rowsFrom(sql, place, "before", AFTER_ALL, PAGE));
   }
   chapter.update(connection, { chatId });
+  saySeenIn(chapter, connection, chatId);
   const unread = unreadIn(sql, place);
   return {
     type: "chat",

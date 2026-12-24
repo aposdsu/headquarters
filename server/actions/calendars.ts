@@ -13,6 +13,7 @@ import {
 } from "../../lib/audience.ts";
 import {
   canSeeCalendar,
+  heldToday,
   loadReach,
   reachedMembers,
   stillInHq,
@@ -71,7 +72,6 @@ import { loadMemberNames } from "../members/name.ts";
 import { can, canEditCalendar, loadAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
 import { listRequirements } from "../requirements.ts";
-import { termIncludingToday } from "../terms.ts";
 import { audienceChoice } from "./announcements.ts";
 import {
   defineAction,
@@ -407,10 +407,10 @@ async function audienceChange(
   rows: AudienceRow[],
 ) {
   const before = (await getCalendar(db, calendar.id))!.audience;
-  const termId = (await termIncludingToday(db))?.id ?? null;
-  const after = new Set(await reachedMembers(db, asAudience(rows), termId));
+  const today = await heldToday(db);
+  const after = new Set(await reachedMembers(db, asAudience(rows), ...today));
   const managers = await holdersOf(db, PERMISSION);
-  const lose = (await reachedMembers(db, before, termId)).filter(
+  const lose = (await reachedMembers(db, before, ...today)).filter(
     (id) => !after.has(id) && !managers.has(id),
   );
   const upcoming = (
@@ -602,10 +602,8 @@ async function keepReach(tx: Database, calendarId: string, eventIds: string[]) {
     groupIds: ids("groupId"),
     positionIds: ids("positionId"),
   };
-  const reach = {
-    ...(await loadReach(tx, (await termIncludingToday(tx))?.id ?? null)),
-    members: new Map(),
-  };
+  // Compares the choices themselves, whoever they reach.
+  const reach = await loadReach(tx, null);
   const moving = await tx
     .select({ id: events.id, whoCanSee: events.whoCanSee })
     .from(events)
