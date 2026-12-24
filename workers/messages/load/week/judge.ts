@@ -267,6 +267,7 @@ function wrongPause({ pause }: Week): string[] {
   if (said !== devices) wrong.push(`${said} of ${devices} devices said so`);
   if (back !== devices) wrong.push(`${back} of ${devices} devices came back`);
   if (typed.length === 0) wrong.push("nothing was written");
+  for (const id of twice(typed)) wrong.push(`${id} counted twice as written`);
   for (const [what, ids] of [
     ["kept", kept],
     ["sent the day after", sentAfter],
