@@ -7,6 +7,7 @@ import { gunzipSync } from "node:zlib";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
+import { escapeRegExp } from "./shared-files-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 test.skip(!switchOn("messages"), "Messages is off.");
@@ -364,7 +365,7 @@ test("Confirm Media starts on Photos and lists a chat's links with the site, who
       text: `Look at https://${site}/formal`,
     });
     await expect(
-      log(page).getByRole("link", { name: new RegExp(site) }),
+      log(page).getByRole("link", { name: new RegExp(escapeRegExp(site)) }),
     ).toBeVisible();
   }
   await openMedia(page);
@@ -379,11 +380,15 @@ test("Confirm Media starts on Photos and lists a chat's links with the site, who
   ] as const) {
     const one = items.nth(i);
     await expect(
-      one.getByRole("link", { name: new RegExp(`${site}/formal`) }),
+      one.getByRole("link", {
+        name: new RegExp(escapeRegExp(`${site}/formal`)),
+      }),
     ).toBeVisible();
     // The site has a line of its own under the address, which drops "https://".
     await expect(one).toContainText(
-      new RegExp(`${site}/formal[\\s\\S]*${site}(?!/)`),
+      new RegExp(
+        `${escapeRegExp(site)}/formal[\\s\\S]*${escapeRegExp(site)}(?!/)`,
+      ),
     );
     await expect(one).not.toContainText("https://");
     await expect(one).toContainText(from);
