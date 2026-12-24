@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import type { Refusal } from "@/lib/messages/contract";
 import { may } from "@/lib/messages/may";
 import { LIMITS, type ChatView, type MessageView } from "@/lib/messages/shapes";
+import { mentionsFor } from "../mentioning/model";
 import type { Asked, MessagesModel } from "../model";
 
 // Reacting to a message, editing or deleting your own, and removing someone
@@ -175,7 +176,14 @@ function createChanging(model: MessagesModel) {
       const text = editing.text.trim();
       if (!text) return;
       setEditing(chatId, { ...editing, saving: true });
-      const why = await ask({ type: "edit", chatId, messageId, text });
+      const mentions = mentionsFor(model.state, chatId, text, messageId);
+      const why = await ask({
+        type: "edit",
+        chatId,
+        messageId,
+        text,
+        ...(mentions.length > 0 && { mentions }),
+      });
       const after = now().editing[chatId];
       // Deleted meanwhile, which the chat says in its place.
       if (why === "gone") {

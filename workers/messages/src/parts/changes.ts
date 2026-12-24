@@ -1,8 +1,10 @@
 import { LIMITS, type CommandOf } from "../../../../lib/messages/contract.ts";
 import { whyNot } from "../../../../lib/messages/may.ts";
 import { hideMessage, isGone, messageFor, tellChanged } from "../changing.ts";
+import { mentionsToKeep, toldBy } from "../mentions.ts";
 import { Refused, type Chapter, type From, type Part } from "../part.ts";
-import { itemsFor, type MessageRow } from "../view.ts";
+import { showChat } from "../unseen.ts";
+import { itemsFor, peopleIn, type MessageRow } from "../view.ts";
 import { asked } from "./sending.ts";
 
 function edit(
@@ -18,11 +20,9 @@ function edit(
   const why = whyNot(person, chat, "write");
   if (why) throw new Refused(why);
   // Before the time, for an edit sent again because its answer was lost.
-  if (text === row.text && !mentions?.length) return;
+  if (text === row.text) return;
   const now = Date.now();
   if (now > row.sent_at + LIMITS.editMs) throw new Refused("edit-too-late");
-  // Refused and not left out: whoever saved it would think it was all there.
-  if (mentions?.length) throw new Refused("bad-request");
   const [view] = itemsFor(chapter, place, [row]);
   if (view?.kind === "message") {
     // A poll's question is its text. A photo or a card can go without words.
@@ -32,25 +32,52 @@ function edit(
     if (text.trim() === "" && !holds) throw new Refused("empty");
   }
 
+  const kept = mentionsToKeep(
+    {
+      kind: chat.kind,
+      here: () => peopleIn(sql, chatId).map((one) => one.memberId),
+    },
+    text,
+    mentions,
+    row,
+  );
   // Two in one millisecond are still two.
   sql.exec(
-    `INSERT INTO earlier_wording (chat_id, message_id, at, member_id, text)
+    `INSERT INTO earlier_wording (chat_id, message_id, at, member_id, text, mentions)
      VALUES (?1, ?2, MAX(?3, COALESCE(
-       (SELECT MAX(at) + 1 FROM earlier_wording WHERE chat_id = ?1 AND message_id = ?2), 0)), ?4, ?5)`,
+       (SELECT MAX(at) + 1 FROM earlier_wording WHERE chat_id = ?1 AND message_id = ?2), 0)), ?4, ?5, ?6)`,
     chatId,
     messageId,
     now,
     memberId,
     row.text,
+    row.mentions,
   );
   sql.exec(
-    "UPDATE messages SET text = ?, edited_at = ? WHERE chat_id = ? AND n = ?",
+    "UPDATE messages SET text = ?, mentions = ?, edited_at = ? WHERE chat_id = ? AND n = ?",
     text,
+    kept,
     now,
     chatId,
     row.n,
   );
-  tellChanged(chapter, chatId, { ...row, text, edited_at: now });
+  tellChanged(chapter, chatId, {
+    ...row,
+    text,
+    mentions: kept,
+    edited_at: now,
+  });
+  // The list of whoever it no longer mentions may have said that it does.
+  const told = toldBy(row.mentions);
+  const still = toldBy(kept);
+  if ([...told].some((one) => !still.has(one)))
+    showChat(
+      chapter,
+      chatId,
+      ({ memberId: theirs, seat }) =>
+        seat.inChat && told.has(theirs) && !still.has(theirs),
+      { withPeople: false },
+    );
 }
 
 /** Your own, at any age, even where you can't write any more. */
@@ -99,6 +126,8 @@ export default {
     // For erasing one person's, among everyone's.
     "earlier-wording-by-member":
       "CREATE INDEX earlier_wording_by_member ON earlier_wording (member_id)",
+    // Where the mentions were in it, for whoever still sees it so.
+    "earlier-mentions": "ALTER TABLE earlier_wording ADD COLUMN mentions TEXT",
     // Which messages were deleted or removed, for longer than a copy to restore
     // from reaches back: a message's own row can be what was lost.
     "gone-messages": `CREATE TABLE gone_messages (

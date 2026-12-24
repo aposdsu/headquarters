@@ -41,6 +41,7 @@ import {
   type MayChat,
   type MayPerson,
 } from "./may.ts";
+import { mentionsKept } from "./mentions.ts";
 import { accessEnded, checkCall, signInAgainAt, type Secrets } from "./sign.ts";
 import type { ReportedMessage } from "./parts/reports.ts";
 import { madeUp, type MadeUp } from "./stand-in-chats.ts";
@@ -76,7 +77,11 @@ type Message = {
   sent: Omit<CommandOf<"send">, "type" | "requestId" | "chatId" | "messageId">;
   editedAt: number | null;
   /** What it said before each edit, oldest first: only for a report. */
-  earlier: ReportedMessage["earlier"];
+  earlier: (ReportedMessage["earlier"][number] & {
+    mentions: MessageView["mentions"];
+  })[];
+  /** Whom an edit added a mention of, who aren't told. */
+  quiet?: ReadonlySet<string>;
   deleted: boolean;
   /** Each person's, in the order they were made. */
   reactions: Map<string, { emoji: string; at: number }>;
@@ -337,7 +342,7 @@ export function createStandIn({
     if (!next) return message;
     return {
       ...message,
-      sent: { ...message.sent, text: next.text },
+      sent: { ...message.sent, text: next.text, mentions: next.mentions },
       earlier: seen,
       editedAt: seen.at(-1)?.until ?? null,
     };
@@ -456,12 +461,32 @@ export function createStandIn({
     );
   }
 
+  /** The mentions a message keeps: in a one-to-one, none. */
+  const mentionsIn = (
+    chat: Chat,
+    text: string,
+    asked: MessageView["mentions"] = [],
+    had: ReadonlySet<string> = new Set(),
+  ) =>
+    chat.state.kind === "direct"
+      ? []
+      : mentionsKept(
+          text,
+          asked,
+          (id) => had.has(id) || personIn(chat, id)?.inChat === true,
+        );
+
   function chatView(chat: Chat, person: ChatPerson): ChatView {
     const state = known(chat, person);
     const items = visible(chat, person);
     const messages = items.filter((item) => item.kind === "message");
     const last = messages.at(-1) ?? items.at(-1);
     const unread = unreadOf(chat, person);
+    const mention = unread.find(
+      ({ sent, quiet }) =>
+        !quiet?.has(person.memberId) &&
+        sent.mentions?.some((one) => one.memberId === person.memberId),
+    );
     const arranged = arrangedBy(chat, person.memberId);
     return {
       chatId: chat.id,
@@ -482,10 +507,8 @@ export function createStandIn({
         leftHow: person.leftHow,
         unread: unread.length,
         markedUnread: arranged.marked,
-        mentionedBy:
-          unread.find((m) =>
-            m.sent.mentions?.some((one) => one.memberId === person.memberId),
-          )?.from ?? null,
+        mentionedBy: mention?.from ?? null,
+        mentionedIn: mention?.id ?? null,
         mutedUntil: mutedUntil(chat, person.memberId),
         mentionsThrough: arranged.mentions,
         pinnedAt: arranged.pinnedAt,
@@ -726,10 +749,19 @@ export function createStandIn({
     if (text === message.sent.text) return null;
     if (now() > message.at + LIMITS.editMs) return "edit-too-late";
     if (text.trim() === "" && !message.sent.event) return "empty";
-    const mentions = command.mentions?.filter(
-      (one) => personIn(chat, one.memberId)?.inChat,
+    const before = message.sent.mentions ?? [];
+    const had = new Set(before.map((one) => one.memberId));
+    const mentions = mentionsIn(chat, text, command.mentions, had);
+    message.quiet = new Set(
+      mentions
+        .map((one) => one.memberId)
+        .filter((id) => !had.has(id) || message.quiet?.has(id)),
     );
-    message.earlier.push({ text: message.sent.text, until: now() });
+    message.earlier.push({
+      text: message.sent.text,
+      mentions: before,
+      until: now(),
+    });
     message.sent = { ...message.sent, text, mentions };
     message.editedAt = now();
     tellChanged(chat, message);
@@ -964,9 +996,7 @@ export function createStandIn({
       return refuse("gone");
     // Files are never here to send: nothing gave them an address.
     if (sent.files?.length) return refuse("bad-request");
-    const mentions = sent.mentions?.filter(
-      (one) => personIn(chat, one.memberId)?.inChat,
-    );
+    const mentions = mentionsIn(chat, sent.text, sent.mentions);
     const message = save(
       chat,
       {
@@ -1145,7 +1175,7 @@ export function createStandIn({
     from,
     at,
     text: sent.text,
-    earlier,
+    earlier: earlier.map(({ text, until }) => ({ text, until })),
     gone: removed ? "removed" : deleted ? "deleted" : null,
     eventId: sent.event ?? null,
     poll: sent.poll ? { options: sent.poll.options } : null,

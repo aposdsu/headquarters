@@ -83,6 +83,7 @@ export function EventInChat({
         <Bubble
           text={addressOf(id)}
           href={addressOf(id)}
+          chatId={message.chatId}
           mine={mine}
           first={!message.text.trim()}
           last

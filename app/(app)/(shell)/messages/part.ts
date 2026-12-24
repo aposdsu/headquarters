@@ -10,6 +10,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import type { ChatView, MessageView, Thing } from "@/lib/messages/shapes";
+import type { Messages } from "./context";
 import type { MessagesModel, SendExtras } from "./model";
 import type { MessagesService } from "./service";
 import type { Nav } from "./use-view";
@@ -63,6 +64,22 @@ export type TakenBox = {
   cancel: () => void;
   /** The line in red above the box. */
   problem: string | null;
+};
+
+/** What the words before the cursor can become, listed above the box: "@Jor". */
+export type Completing = {
+  /** The list's name for a screen reader, and what it hears as the list changes. */
+  label: string;
+  says: string;
+  /** Where in the text the words begin that a choice takes the place of. */
+  from: number;
+  choices: readonly {
+    key: string;
+    /** What's put there, with a space after it. */
+    words: string;
+    shows: ReactNode;
+    chosen?: () => void;
+  }[];
 };
 
 /** A sheet from the bottom on phones, a dialog on wider screens. Back closes it, and `nav.closeSheet()`. */
@@ -163,8 +180,12 @@ export type ScreenPart = {
     /** Runs with what was typed after the name; the box is empty by then. */
     run: (at: InBox & { rest: string } & Tools) => void;
   })[];
-  /** Goes with whatever is sent next: a reply, photos, a silent message. */
-  sendsWith?: (at: InChat & Tools) => SendExtras | null;
+  /** What's listed for the words at the cursor, while a message is edited too. */
+  completes?: (
+    at: InChat & { text: string; caret: number } & Tools,
+  ) => Completing | null;
+  /** Goes with whatever is sent next, whose words are `text`: a reply, photos, a silent message. */
+  sendsWith?: (at: InChat & { text: string } & Tools) => SendExtras | null;
   /** A message has just been sent from the box, so what went with it can go. */
   afterSend?: (at: InChat & Tools) => void;
   /** Send is pressed and held, with something to send in the box. */
@@ -186,6 +207,8 @@ export type ScreenPart = {
   besidePeople?: (at: InChat & Tools) => string | null;
   /** Between the header and the messages: the pinned message. */
   UnderHeader?: ComponentType<InChat>;
+  /** Over the messages, which it's a sibling of: "@ Hannah mentioned you". */
+  OverMessages?: ComponentType<InChat>;
   /** After the newest message, outside what's read out: "Seen", typing. */
   AfterMessages?: ComponentType<InChat>;
 
@@ -205,7 +228,9 @@ export type ScreenPart = {
   // ---- The list ----
 
   /** In place of a chat's last message; the lowest order that isn't null shows. */
-  rowSays?: Ordered & { says: (at: InList) => RowSays | null };
+  rowSays?: Ordered & {
+    says: (at: InList & Pick<Messages, "nameOf">) => RowSays | null;
+  };
   /** What a row's "…", a long press and its swipes offer. */
   rowActions?: (at: InList) => readonly (Ordered & RowChoice)[];
   /** On a person's photo, where it says whether they're there: the green dot. */

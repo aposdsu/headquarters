@@ -508,6 +508,10 @@ function Talk({
             {day}
           </span>
         )}
+        {parts.map(
+          ({ OverMessages }, i) =>
+            OverMessages && <OverMessages key={i} chat={chat} />,
+        )}
         {(far || arrived.length > 0 || room.newer !== "none") && (
           <button
             type="button"
