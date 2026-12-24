@@ -2,7 +2,13 @@
 // broken in it, one at a time, fails. Numbers are tried at their edge and just
 // past it.
 import { describe, expect, it } from "vitest";
-import { judge, type Typed, type Week } from "../../load/week/judge.ts";
+import {
+  judge,
+  type Happening,
+  type Limit,
+  type Typed,
+  type Week,
+} from "../../load/week/judge.ts";
 
 type Mutable<T> = T extends readonly (infer Item)[]
   ? Mutable<Item>[]
@@ -24,6 +30,43 @@ const ANA_PHONE = "device-ana-phone";
 const ANA_LAPTOP = "device-ana-laptop";
 const BEN_PHONE = "device-ben-phone";
 const CAL_PHONE = "device-cal-phone";
+
+// Written as records so that a name added or dropped is a type error here.
+const LIMITS = Object.keys({
+  "requests to the Worker": 0,
+  "requests to the object": 0,
+  "rows read": 0,
+  "rows written": 0,
+  "run time": 0,
+} satisfies Record<Limit, 0>) as Limit[];
+
+const HAPPENINGS = Object.keys({
+  "lost connection while sending": 0,
+  "more written while it was down": 0,
+  "phone asleep past 12 hours": 0,
+  "slow network": 0,
+  "sent twice": 0,
+  "two tabs": 0,
+  "signed out in one tab": 0,
+  "removed while writing": 0,
+  "came back to a chat": 0,
+  "blocked while writing": 0,
+  "account deleted while writing": 0,
+  "chat at 500 people": 0,
+  "501st person tried": 0,
+  "restart with people connected": 0,
+  "daily limit reached": 0,
+  "the day after the limit": 0,
+} satisfies Record<Happening, 0>) as Happening[];
+
+/** A day's use of every limit, all well under. */
+const uses = (): Mutable<Week>["days"][number]["uses"] => ({
+  "requests to the Worker": { used: 9_000, limit: 100_000 },
+  "requests to the object": { used: 9_000, limit: 100_000 },
+  "rows read": { used: 400_000, limit: 5_000_000 },
+  "rows written": { used: 20_000, limit: 100_000 },
+  "run time": { used: 2_000, limit: 13_000 },
+});
 
 /** A week with nothing wrong in it, made afresh so a test can break it. */
 function healthy(): Mutable<Week> {
@@ -91,38 +134,49 @@ function healthy(): Mutable<Week> {
         blocked: ["message", "read", "refused"],
         other: ["message", "read", "sent"],
         meant: [2],
+        wrote: [
+          { id: "twin-1", inForce: true },
+          { id: "twin-2", inForce: true },
+        ],
       },
-      { blocked: ["list", "message"], other: ["list", "message"], meant: [] },
+      {
+        blocked: ["list", "message"],
+        other: ["list", "message"],
+        meant: [],
+        wrote: [{ id: "twin-3", inForce: true }],
+      },
     ],
-    pause: { devices: 4, said: 4, typed: 3, kept: 3, sentAfter: 3, back: 4 },
+    pause: {
+      devices: 4,
+      said: 4,
+      typed: ["msg-3", "msg-4", "msg-5"],
+      kept: ["msg-3", "msg-4", "msg-5"],
+      sentAfter: ["msg-3", "msg-4", "msg-5"],
+      back: 4,
+    },
     days: [
       {
         name: "estimate",
         held: true,
         members: 100,
         messages: 1_600,
-        uses: [
-          { what: "rows written", used: 20_000, limit: 100_000 },
-          { what: "duration", used: 2_000, limit: 13_000 },
-        ],
+        uses: uses(),
       },
       {
         name: "everyone active",
         held: false,
         members: 600,
         messages: 9_600,
-        uses: [{ what: "rows written", used: 250_000, limit: 100_000 }],
+        uses: {
+          ...uses(),
+          "rows written": { used: 250_000, limit: 100_000 },
+        },
       },
     ],
-    happened: {
-      "lost connection": 3,
-      "slept phone": 2,
-      "removed halfway": 1,
-      "blocked halfway": 1,
-      "deleted account": 1,
-      restart: 1,
-      "daily limit": 1,
-    },
+    happened: Object.fromEntries(HAPPENINGS.map((name) => [name, 1])) as Record<
+      Happening,
+      number
+    >,
     problems: [],
   };
 }
@@ -242,6 +296,49 @@ describe("Every message, once, in order, to its readers only", () => {
       }),
       "shown after removal",
       "msg-3",
+      DRIVERS,
+      CAL_PHONE,
+    );
+  });
+
+  it("Confirm someone who blocked a message's writer still being shown it fails", () => {
+    // Ben has blocked whoever wrote the second message.
+    const hidden = (week: Mutable<Week>) => {
+      week.saved[1]!.readers = [ANA, CAL];
+    };
+    passes(
+      broken((week) => {
+        hidden(week);
+        chatOf(week, BEN_PHONE, DRIVERS).messages.splice(1, 1);
+      }),
+      "hidden from the one who blocked",
+    );
+    fails(
+      broken(hidden),
+      "still shown to the one who blocked",
+      "msg-2",
+      DRIVERS,
+      BEN_PHONE,
+    );
+  });
+
+  it("Confirm an erased message still being shown fails", () => {
+    const erase = (week: Mutable<Week>, stillOn: string[]) => {
+      week.saved.splice(1, 1);
+      week.typed.splice(1, 1);
+      for (const device of week.devices)
+        if (!stillOn.includes(device.id))
+          for (const chat of device.chats)
+            chat.messages = chat.messages.filter((id) => id !== "msg-2");
+    };
+    passes(
+      broken((week) => erase(week, [])),
+      "erased everywhere",
+    );
+    fails(
+      broken((week) => erase(week, [CAL_PHONE])),
+      "left on one device",
+      "msg-2",
       DRIVERS,
       CAL_PHONE,
     );
@@ -492,6 +589,25 @@ describe("A blocked member's twin", () => {
     );
   });
 
+  it.each([0, 1])(
+    "Confirm twins who wrote while the block wasn't in force fail, in pair %i",
+    (pair) => {
+      fails(
+        broken((week) => {
+          week.twins[pair]!.wrote.at(-1)!.inForce = false;
+        }),
+        "written before the block",
+      );
+    },
+  );
+
+  it("Confirm twins who wrote nothing fail", () => {
+    fails(
+      broken((week) => void (week.twins[1]!.wrote = [])),
+      "nothing written",
+    );
+  });
+
   it("Confirm no twins, or twins that were sent nothing, fail", () => {
     fails(
       broken((week) => void (week.twins = [])),
@@ -499,7 +615,14 @@ describe("A blocked member's twin", () => {
     );
     fails(
       broken((week) => {
-        week.twins = [{ blocked: [], other: [], meant: [] }];
+        week.twins = [
+          {
+            blocked: [],
+            other: [],
+            meant: [],
+            wrote: [{ id: "twin-1", inForce: true }],
+          },
+        ];
       }),
       "nothing sent",
     );
@@ -509,9 +632,7 @@ describe("A blocked member's twin", () => {
 describe("The day the limit was reached", () => {
   it.each([
     ["said", 3],
-    ["kept", 2],
-    ["sentAfter", 2],
-    ["sentAfter", 4],
+    ["said", 5],
     ["back", 3],
   ] as const)("Confirm the pause fails with %s at %i", (what, count) => {
     fails(
@@ -519,6 +640,47 @@ describe("The day the limit was reached", () => {
         week.pause[what] = count;
       }),
       `${what} ${count}`,
+    );
+  });
+
+  describe.each(["kept", "sentAfter"] as const)("what was %s", (list) => {
+    const cases: [string, string[], string][] = [
+      ["one missing", ["msg-3", "msg-4"], "msg-5"],
+      ["one too many", ["msg-3", "msg-4", "msg-5", "held-other"], "held-other"],
+      [
+        "the right number with a wrong one",
+        ["msg-3", "msg-4", "held-other"],
+        "held-other",
+      ],
+      ["one twice in place of another", ["msg-3", "msg-4", "msg-4"], "msg-4"],
+      ["one twice", ["msg-3", "msg-4", "msg-5", "msg-5"], "msg-5"],
+    ];
+    it.each(cases)(
+      "Confirm %s fails, naming the message",
+      (why, ids, named) => {
+        fails(
+          broken((week) => {
+            week.pause[list] = ids;
+          }),
+          why,
+          named,
+        );
+      },
+    );
+
+    it("Confirm the same messages in another order pass", () => {
+      passes(
+        broken((week) => void week.pause[list].reverse()),
+        "another order",
+      );
+    });
+  });
+
+  it("Confirm a message counted twice as typed fails", () => {
+    fails(
+      broken((week) => void week.pause.typed.push("msg-5")),
+      "typed twice",
+      "msg-5",
     );
   });
 
@@ -531,7 +693,7 @@ describe("The day the limit was reached", () => {
     );
     fails(
       broken((week) => {
-        week.pause = { ...week.pause, typed: 0, kept: 0, sentAfter: 0 };
+        week.pause = { ...week.pause, typed: [], kept: [], sentAfter: [] };
       }),
       "nothing typed",
     );
@@ -540,9 +702,9 @@ describe("The day the limit was reached", () => {
         week.pause = {
           devices: 1,
           said: 1,
-          typed: 1,
-          kept: 1,
-          sentAfter: 1,
+          typed: ["msg-5"],
+          kept: ["msg-5"],
+          sentAfter: ["msg-5"],
           back: 1,
         };
       }),
@@ -552,24 +714,24 @@ describe("The day the limit was reached", () => {
 });
 
 describe("Each day's use of the free plan", () => {
-  it.each([
-    [100_000, 59_999, true],
-    [100_000, 60_000, false],
-    [100_000, 60_001, false],
-    [13_000, 7_799, true],
-    [13_000, 7_800, false],
-  ])(
-    "Confirm a held day's limit of %i with %i used passes: %s",
-    (limit, used, passed) => {
-      for (const at of [0, 1]) {
+  describe.each(LIMITS)("a held day's %s", (name) => {
+    it.each([
+      [100_000, 59_999, true],
+      [100_000, 60_000, false],
+      [100_000, 60_001, false],
+      [13_000, 7_799, true],
+      [13_000, 7_800, false],
+    ])(
+      "Confirm a limit of %i with %i used passes: %s",
+      (limit, used, passed) => {
         const week = broken((made) => {
-          made.days[0]!.uses[at] = { what: "rows read", used, limit };
+          made.days[0]!.uses[name] = { used, limit };
         });
         if (passed) passes(week, `${used} of ${limit}`);
-        else fails(week, `${used} of ${limit}`, "rows read");
-      }
-    },
-  );
+        else fails(week, `${used} of ${limit}`, name);
+      },
+    );
+  });
 
   it("Confirm every held day is held to it, not only the first", () => {
     fails(
@@ -629,16 +791,13 @@ describe("Each day's use of the free plan", () => {
     );
   });
 
-  it("Confirm a held day with nothing counted, or a limit of nought, fails", () => {
-    fails(
-      broken((week) => void (week.days[0]!.uses = [])),
-      "no uses",
-    );
+  it("Confirm a held day with a limit of nought fails", () => {
     fails(
       broken((week) => {
-        week.days[0]!.uses[0] = { what: "rows read", used: 0, limit: 0 };
+        week.days[0]!.uses["rows read"] = { used: 0, limit: 0 };
       }),
       "no limit",
+      "rows read",
     );
   });
 });
@@ -652,19 +811,18 @@ describe("The week as a whole", () => {
     );
   });
 
-  it("Confirm something that had to happen and didn't fails, naming it", () => {
-    fails(
-      broken((week) => {
-        week.happened.restart = 0;
-      }),
-      "no restart",
-      "restart",
-    );
-    fails(
-      broken((week) => void (week.happened = {})),
-      "nothing happened",
-    );
-  });
+  it.each(HAPPENINGS)(
+    'Confirm a week without "%s" fails, naming it',
+    (name) => {
+      fails(
+        broken((week) => {
+          week.happened[name] = 0;
+        }),
+        `no ${name}`,
+        name,
+      );
+    },
+  );
 
   it("Confirm a week with nothing saved fails", () => {
     fails(
