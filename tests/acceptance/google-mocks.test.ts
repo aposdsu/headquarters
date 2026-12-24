@@ -501,6 +501,8 @@ describe("the mock Google sign-in", () => {
       setting: "GOOGLE_CALENDAR_ACCOUNT",
       value: expect.stringMatching(/^chapter@example\.test:.+/),
       accessToken: expect.any(String),
+      // Everything Google granted, for a caller to say what it ran with.
+      scopes: expect.arrayContaining(GOOGLE_ACCOUNTS.calendar.scopes),
     });
   });
 
