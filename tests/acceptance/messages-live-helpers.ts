@@ -343,10 +343,13 @@ export async function gate(page: Page) {
   const api = {
     /** When each attempt to connect was made. */
     attempts: [] as number[],
+    /** What the page sent, whether or not it reached the service. */
     sent: [] as Frame[],
     received: [] as Frame[],
     /** Keeps an event from the page, once per true answer. */
     lose: null as null | ((event: Frame) => boolean),
+    /** Keeps what the page sends from the service, once per true answer. */
+    loseSent: null as null | ((command: Frame) => boolean),
     open: () => live.filter((one) => !one.gone).length,
     /** How many times the page's own code has closed a connection. */
     closedByPage: () =>
@@ -397,7 +400,10 @@ export async function gate(page: Page) {
     route.onMessage((message) => {
       if (deaf && String(message) === PING) return route.send(PONG);
       const frame = frameOf(message);
-      if (frame) api.sent.push(frame);
+      if (frame) {
+        api.sent.push(frame);
+        if (api.loseSent?.(frame)) return;
+      }
       server.send(message);
     });
     server.onMessage((message) => {

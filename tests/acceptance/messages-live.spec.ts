@@ -333,6 +333,83 @@ test("Confirm with no connection the band shows, and messages wait and go in ord
   }
 });
 
+// Everyone in a chat sees messages in the order they reached the service, for
+// good, so one that was on its way when the connection broke has to get there
+// before those written while it was gone.
+for (const { what, arrived } of [
+  { what: "one that never arrived", arrived: false },
+  { what: "one that arrived with its answer lost", arrived: true },
+]) {
+  test(`Confirm ${what} and those written while the connection was gone are there once each, in the order written`, async ({
+    browser,
+  }, testInfo) => {
+    const [alice, bob] = [await liveMember(), await liveMember()];
+    const chat = await liveChat(alice, bob);
+    const b = await browserFor(browser, testInfo, bob);
+    await openChat(b.page, chat.id, alice.name);
+    const a = await browserFor(browser, testInfo, alice);
+    const line = await gate(a.page);
+    await openChat(a.page, chat.id, bob.name);
+    const texts = [
+      "Number one, on its way",
+      "Number two, written offline",
+      "Number three, written offline",
+    ] as const;
+    const [one, two, three] = texts;
+
+    // Lost on the way there, or lost on the way back.
+    let lost = false;
+    const once = (matches: boolean) => {
+      if (!matches || lost) return false;
+      return (lost = true);
+    };
+    if (arrived) line.lose = (event) => once(event.type === "sent");
+    else line.loseSent = (command) => once(command.type === "send");
+    await write(a.page, bob.name, one);
+    await expect.poll(() => lost, "it was lost").toBe(true);
+    await expect(said(b.page, one)).toHaveCount(arrived ? 1 : 0);
+
+    line.hold();
+    await a.context.setOffline(true);
+    await line.drop(1001);
+    await expect(
+      shown(a.page, "You're offline. Messages send when you reconnect."),
+    ).toBeVisible();
+    await write(a.page, bob.name, two);
+    await write(a.page, bob.name, three);
+    await expect(
+      a.page.getByRole("log").getByText("Waiting to send"),
+    ).toHaveCount(3);
+    await expect(said(b.page, two)).toHaveCount(0);
+
+    await line.allow();
+    await a.context.setOffline(false);
+    await expect(said(b.page, three)).toBeVisible({ timeout: 20_000 });
+    await expect(a.page.getByText("Waiting to send")).toHaveCount(0);
+    await expect(a.page.getByText("Sending…")).toHaveCount(0);
+
+    // The one not answered goes again, as itself, ahead of the others.
+    const sends = line.sent.filter((frame) => frame.type === "send");
+    expect(sends.map((frame) => frame.text)).toEqual([one, one, two, three]);
+    expect(sends[1]!.messageId).toBe(sends[0]!.messageId);
+
+    const inOrder = new RegExp(texts.join("[\\s\\S]*"));
+    const check = async () => {
+      for (const page of [a.page, b.page]) {
+        for (const text of texts) {
+          await expect(said(page, text)).toHaveCount(1);
+        }
+        await expect(page.getByRole("log")).toContainText(inOrder);
+      }
+    };
+    await check();
+    await shot(b.page, testInfo, "messages-live-order-after-a-break");
+    await a.page.reload();
+    await b.page.reload();
+    await check();
+  });
+}
+
 test("Confirm a message still waiting to be sent survives a reload and goes once", async ({
   browser,
 }, testInfo) => {
