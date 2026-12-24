@@ -5,8 +5,14 @@ import type {
 import { hideMessage, isGone, wordsErased } from "../changing.ts";
 import type { Chapter, Part } from "../part.ts";
 import { knowsOf } from "../unseen.ts";
-import { cardOf, goneOf, MESSAGE_COLUMNS, type MessageRow } from "../view.ts";
-import { visible } from "../visible.ts";
+import {
+  asWordedFor,
+  cardOf,
+  goneOf,
+  MESSAGE_COLUMNS,
+  type MessageRow,
+} from "../view.ts";
+import { visible, type Visible } from "../visible.ts";
 
 type Reported = CallAnswer<"report">["messages"][number];
 
@@ -16,10 +22,10 @@ const BEFORE = 10;
 /** The same whatever the reason, so it never says a message or a chat is there. */
 const notFound = (): CallAnswer<"report"> => ({ found: false, messages: [] });
 
-/** What each of these said before it was edited, oldest first. */
+/** What each of these said before each edit this person could see, oldest first. */
 function earlierWording(
   sql: SqlStorage,
-  chatId: string,
+  { chatId, outSince }: Visible,
   rows: readonly MessageRow[],
 ): Map<string, Reported["earlier"]> {
   const earlier = new Map(
@@ -32,9 +38,11 @@ function earlierWording(
   }>(
     `SELECT message_id, at, text FROM earlier_wording
      WHERE chat_id = ? AND message_id IN (SELECT value FROM json_each(?))
+       AND at < ?
      ORDER BY at`,
     chatId,
     JSON.stringify([...earlier.keys()]),
+    outSince ?? Number.MAX_SAFE_INTEGER,
   );
   for (const { message_id, at, text } of kept)
     earlier.get(message_id)!.push({ text: text ?? "", until: at });
@@ -71,10 +79,10 @@ function report(
       ...values({ before: reported.n }),
     )
     .toArray();
-  const rows = [...before.reverse(), reported];
+  const rows = asWordedFor(sql, place, [...before.reverse(), reported]);
   const earlier = earlierWording(
     sql,
-    chatId,
+    place,
     rows.filter((row) => !wordsErased(row, now)),
   );
   return {

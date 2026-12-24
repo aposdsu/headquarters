@@ -42,14 +42,51 @@ export const goneOf = (
 export const cardOf = (row: MessageRow) =>
   parsed<NonNullable<MessageView["card"]>>(row.card);
 
+/**
+ * These messages with the words this person may read: for someone who's out of
+ * the chat, what each said when they went, whatever it was edited to since.
+ */
+export function asWordedFor(
+  sql: SqlStorage,
+  { chatId, outSince }: Visible,
+  rows: readonly MessageRow[],
+): MessageRow[] {
+  const isLater = (row: MessageRow) =>
+    outSince !== null && row.edited_at !== null && row.edited_at >= outSince;
+  const later = rows.filter(isLater).map((row) => row.id);
+  if (later.length === 0) return [...rows];
+  // Each row is what a message said until then, so the first one to end after
+  // they went is what they last saw.
+  const wordings = sql
+    .exec<{ message_id: string; at: number; text: string | null }>(
+      `SELECT message_id, at, text FROM earlier_wording
+       WHERE chat_id = ? AND message_id IN (SELECT value FROM json_each(?))
+       ORDER BY at`,
+      chatId,
+      JSON.stringify(later),
+    )
+    .toArray();
+  return rows.map((row) => {
+    if (!isLater(row)) return row;
+    const theirs = wordings.filter((one) => one.message_id === row.id);
+    const seen = theirs.filter((one) => one.at < outSince!);
+    return {
+      ...row,
+      // Without its old words, none are better than ones they may not read.
+      text: theirs[seen.length]?.text ?? null,
+      edited_at: seen.at(-1)?.at ?? null,
+    };
+  });
+}
+
 /** What was said and what happened, as this person sees it. */
 export function itemsFor(
-  { fill }: Chapter,
+  { sql, fill }: Chapter,
   place: Visible,
   rows: readonly MessageRow[],
 ): ChatItem[] {
   const { chatId } = place;
-  const items = rows.map((row): ChatItem => {
+  const items = asWordedFor(sql, place, rows).map((row): ChatItem => {
     const { id, n, sent_at: at } = row;
     if (row.kind === "line")
       return { kind: "line", id, chatId, n, at, line: JSON.parse(row.line!) };

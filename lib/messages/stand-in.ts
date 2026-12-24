@@ -35,6 +35,7 @@ import {
 import {
   mayPost,
   mayRead,
+  outSince,
   whyNot,
   type MayChat,
   type MayPerson,
@@ -260,6 +261,20 @@ export function createStandIn({
       ? chat.state.people.filter((p) => p.inChat).map(personView)
       : [];
 
+  /** A message as it was worded when this person went, or as it is while they're in the chat. */
+  function asWordedFor(person: ChatPerson, message: Message): Message {
+    const out = outSince(person.periods) ?? Infinity;
+    const seen = message.earlier.filter((one) => one.until < out);
+    const next = message.earlier[seen.length];
+    if (!next) return message;
+    return {
+      ...message,
+      sent: { ...message.sent, text: next.text },
+      earlier: seen,
+      editedAt: seen.at(-1)?.until ?? null,
+    };
+  }
+
   function quoteOf(
     chat: Chat,
     person: ChatPerson,
@@ -277,7 +292,7 @@ export function createStandIn({
       messageId,
       from: quoted.from,
       at: quoted.at,
-      text: quoted.sent.text,
+      text: asWordedFor(person, quoted).sent.text,
       holds: {
         photos: 0,
         file: null,
@@ -291,7 +306,7 @@ export function createStandIn({
     const { id, n, at } = item;
     if (item.kind === "line")
       return { kind: "line", id, chatId: chat.id, n, at, line: item.line };
-    const { sent, from, removed, editedAt } = item;
+    const { sent, from, removed, editedAt } = asWordedFor(person, item);
     if (isGone(item))
       return {
         ...itemView(chat, person, {
@@ -967,7 +982,10 @@ export function createStandIn({
       reports.add(reportId);
       const copy =
         messageId === null ? [] : seen.slice(Math.max(0, last - 10), last + 1);
-      return { found: true, messages: copy.map(reported) };
+      return {
+        found: true,
+        messages: copy.map((one) => reported(asWordedFor(person, one))),
+      };
     },
     "remove-reported"({ messageId }, id) {
       const chat = chats.get(id);
