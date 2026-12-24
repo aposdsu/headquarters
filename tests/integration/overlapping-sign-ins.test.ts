@@ -18,20 +18,27 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import { totpCode } from "@/server/totp.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
+import {
+  comeBack,
+  cookiesFrom,
+  fakeGoogle,
+  startConnecting,
+} from "./google-sign-in-helpers.ts";
 
 // A password that's changed, or a reset an officer forces, while a member is
-// partway through signing in or having their session replaced, through Better
-// Auth's endpoints as the browser calls them, on a real Postgres so the two can
-// happen at once.
+// partway through signing in, having their session replaced or connecting
+// Google, through Better Auth's endpoints as the browser calls them, on a real
+// Postgres so the two can happen at once.
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "a-long-made-up-password";
 const NEW_PASSWORD = "another-long-made-up-password";
 const LONG_AGO = new Date("2020-01-01T00:00:00Z");
-/** The advisory lock a session waits on before it's saved, while a test holds it. */
+/** The advisory lock a row waits on before it's saved, while a test holds it. */
 const SAVING = 7_310_001;
 
-type Kind = "emailed code" | "authenticator code" | "backup code";
+type Kind =
+  "emailed code" | "authenticator code" | "backup code" | "code after Google";
 type Member = { email: string; memberId: string; accountId: string };
 
 /** The code an authenticator app shows for the key in an otpauth link. */
@@ -52,21 +59,6 @@ function appCode(uri: string, ahead: number) {
 
 /** The next code along: the one used to set the app up isn't used again. */
 const nextAppCode = (uri: string) => appCode(uri, 30_000);
-
-/** The cookies an answer leaves in the browser: the last one of each name. */
-function cookiesFrom(res: Response) {
-  const kept = new Map(
-    res.headers.getSetCookie().map((c) => {
-      const [pair] = c.split(";");
-      const at = pair!.indexOf("=");
-      return [pair!.slice(0, at), pair!.slice(at + 1)];
-    }),
-  );
-  return [...kept]
-    .filter(([name, value]) => value && !name.includes("session_data"))
-    .map(([name, value]) => `${name}=${value}`)
-    .join("; ");
-}
 
 const setsSessionCookie = (res: Response) =>
   res.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c));
@@ -178,10 +170,10 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
   }
 
   /**
-   * Sends a request that signs someone in, and does `meanwhile` once it has
-   * checked what was typed and is about to save the session.
+   * Sends a request that signs someone in or connects Google, and does
+   * `meanwhile` once it has made its checks and is about to save.
    */
-  async function beforeSessionIsSaved(
+  async function beforeItIsSaved(
     request: () => Promise<Response>,
     meanwhile: () => Promise<void>,
   ) {
@@ -306,9 +298,16 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     let code: string;
     let path: string;
     let cookie: string;
-    if (kind === "emailed code") {
+    if (kind === "emailed code" || kind === "code after Google") {
       await turnOnTwoStep(member);
-      cookie = await atCodeStep(member);
+      if (kind === "emailed code") {
+        cookie = await atCodeStep(member);
+      } else {
+        await hasGoogle(member);
+        const back = await signInWithGoogle(member);
+        expect(back.headers.get("location")).toBe("/two-step");
+        cookie = cookiesFrom(back);
+      }
       expect((await post("/two-factor/send-otp", {}, cookie)).status).toBe(200);
       const [sent] = await t.db
         .select()
@@ -330,61 +329,57 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     };
   }
 
-  /** Signs in as the Google account the member connected, with Google faked. */
-  async function signInWithGoogle(member: Member) {
-    const sub = `google-${member.accountId}`;
+  const googleAccount = ({ accountId, email }: Member) => ({
+    sub: `google-${accountId}`,
+    email,
+  });
+
+  /** A Google connection as Better Auth keeps one. */
+  async function hasGoogle(member: Member, providerId = "google") {
+    const { sub } = googleAccount(member);
     await t.db.insert(signInMethods).values({
-      id: sub,
+      id: `${providerId}-${sub}`,
       accountId: sub,
-      providerId: "google",
+      providerId,
       userId: member.accountId,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
-      const url = input instanceof Request ? input.url : String(input);
-      if (url === "https://oauth2.googleapis.com/token") {
-        return Response.json({
-          access_token: "made-up-access",
-          token_type: "Bearer",
-          expires_in: 3600,
-          scope: "openid email profile",
-        });
-      }
-      if (url === "https://openidconnect.googleapis.com/v1/userinfo") {
-        return Response.json({
-          sub,
-          email: member.email,
-          email_verified: true,
-        });
-      }
-      throw new Error(`Nothing answers ${url}`);
-    });
+  }
+
+  const connectionsOf = async ({ accountId }: Member, providerId = "google") =>
+    (
+      await t.db
+        .select()
+        .from(signInMethods)
+        .where(eq(signInMethods.userId, accountId))
+    ).filter((m) => m.providerId === providerId);
+
+  /** Signs in as the member's Google account, with Google faked. */
+  async function signInWithGoogle(member: Member) {
+    fakeGoogle(googleAccount(member));
     const started = await post("/sign-in/social", {
       provider: "google",
       callbackURL: "/",
+      errorCallbackURL: "/",
     });
     expect(started.status).toBe(200);
-    const { url } = (await started.json()) as { url: string };
-    const asked = new URL(url).searchParams;
-    const back = new URL(asked.get("redirect_uri")!);
-    back.searchParams.set("code", "made-up-code");
-    back.searchParams.set("state", asked.get("state")!);
-    return auth.handler(
-      new Request(back, {
-        headers: {
-          "x-forwarded-for": from(),
-          cookie: cookiesFrom(started),
-        },
-      }),
-    );
+    return comeBack(auth, started);
+  }
+
+  /** The sign-in page again, saying it didn't work. */
+  async function expectGoogleRefused(res: Response, member: Member) {
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toMatch(/^\/\?error=/);
+    expect(setsSessionCookie(res)).toBe(false);
+    expect(await sessionsOf(member)).toHaveLength(0);
   }
 
   it("refuses a sign-in whose password was checked just before an officer forced a reset", async () => {
     const sam = await person("sam");
     await lastSignedInLongAgo(sam);
 
-    const res = await beforeSessionIsSaved(
+    const res = await beforeItIsSaved(
       () => signIn(sam),
       () => forceReset(sam),
     );
@@ -393,29 +388,34 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     expect(await lastSignedInAt(sam)).toEqual(LONG_AGO);
   });
 
-  it.each<Kind>(["emailed code", "authenticator code", "backup code"])(
-    "a forced reset ends a sign-in waiting for its %s",
+  it.each<Kind>([
+    "emailed code",
+    "authenticator code",
+    "backup code",
+    "code after Google",
+  ])("a forced reset ends a sign-in waiting for its %s", async (kind) => {
+    const { member, finish } = await waitingForCode(kind);
+    await forceReset(member);
+    await lastSignedInLongAgo(member);
+
+    const res = await finish();
+
+    await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", member);
+    expect(await lastSignedInAt(member)).toEqual(LONG_AGO);
+  });
+
+  it.each<Kind>(["authenticator code", "code after Google"])(
+    "a forced reset ends a sign-in whose %s is being checked",
     async (kind) => {
       const { member, finish } = await waitingForCode(kind);
-      await forceReset(member);
       await lastSignedInLongAgo(member);
 
-      const res = await finish();
+      const res = await beforeItIsSaved(finish, () => forceReset(member));
 
       await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", member);
       expect(await lastSignedInAt(member)).toEqual(LONG_AGO);
     },
   );
-
-  it("a forced reset ends a sign-in whose code is being checked", async () => {
-    const { member, finish } = await waitingForCode("authenticator code");
-    await lastSignedInLongAgo(member);
-
-    const res = await beforeSessionIsSaved(finish, () => forceReset(member));
-
-    await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", member);
-    expect(await lastSignedInAt(member)).toEqual(LONG_AGO);
-  });
 
   async function expectSignedInByGoogle(res: Response, member: Member) {
     expect(res.status).toBe(302);
@@ -424,34 +424,144 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     expect(await sessionsOf(member)).toHaveLength(1);
   }
 
-  it("lets a member sign in with Google after a forced reset", async () => {
+  it("a forced reset disconnects Google, which then signs nobody in, and leaves the calendar connected", async () => {
     const sam = await person("sam");
+    await hasGoogle(sam);
+    await hasGoogle(sam, "google-calendar");
+
     await forceReset(sam);
 
+    expect(await connectionsOf(sam)).toHaveLength(0);
+    expect(await connectionsOf(sam, "google-calendar")).toHaveLength(1);
+    await expectGoogleRefused(await signInWithGoogle(sam), sam);
+  });
+
+  it.each([
+    ["alone", false],
+    ["and then a code", true],
+  ])(
+    "keeps no session for Google %s while a forced reset waits for a new password",
+    async (_, twoStep) => {
+      const sam = await person("sam");
+      if (twoStep) await turnOnTwoStep(sam);
+      await forceReset(sam);
+      // Even with a connection there, however it came to be.
+      await hasGoogle(sam);
+      await lastSignedInLongAgo(sam);
+
+      await expectGoogleRefused(await signInWithGoogle(sam), sam);
+      expect(await lastSignedInAt(sam)).toEqual(LONG_AGO);
+    },
+  );
+
+  it.each([
+    ["an officer forces a reset", forceReset],
+    ["a new password is set from a link", forgotPassword],
+  ])(
+    "refuses a sign-in with Google when %s before its session is saved",
+    async (_, meanwhile) => {
+      const sam = await person("sam");
+      await hasGoogle(sam);
+
+      const res = await beforeItIsSaved(
+        () => signInWithGoogle(sam),
+        () => meanwhile(sam),
+      );
+
+      await expectGoogleRefused(res, sam);
+      expect(await connectionsOf(sam)).toHaveLength(0);
+    },
+  );
+
+  it("after a forced reset and a new password, Google connected again signs the member in", async () => {
+    const sam = await person("sam");
+    await hasGoogle(sam);
+    await forceReset(sam);
+    await setNewPassword();
+    const signedIn = await signIn(sam, NEW_PASSWORD);
+    await expectSignedIn(signedIn, sam);
+    const cookie = cookiesFrom(signedIn);
+    fakeGoogle(googleAccount(sam));
+
+    const back = await comeBack(
+      auth,
+      await startConnecting(auth, cookie),
+      cookie,
+    );
+
+    expect(back.headers.get("location")).toBe("/settings/account?connected=1");
+    await t.db.delete(sessions).where(eq(sessions.userId, sam.accountId));
     await expectSignedInByGoogle(await signInWithGoogle(sam), sam);
   });
 
-  it("lets a member sign in with Google and then a code after a forced reset", async () => {
+  it("keeps Google connected through a password change in Settings", async () => {
     const sam = await person("sam");
-    await turnOnTwoStep(sam);
-    await forceReset(sam);
-
-    const back = await signInWithGoogle(sam);
-    expect(back.headers.get("location")).toBe("/two-step");
-    expect(await sessionsOf(sam)).toHaveLength(0);
-    const cookie = cookiesFrom(back);
-    expect((await post("/two-factor/send-otp", {}, cookie)).status).toBe(200);
-    const [sent] = await t.db
-      .select()
-      .from(outbox)
-      .where(eq(outbox.kind, TWO_STEP_CODE_KIND));
-    const { code } = sent!.payload as { code: string };
+    await hasGoogle(sam);
 
     await expectSignedIn(
-      await post("/two-factor/verify-otp", { code }, cookie),
+      await changePassword(cookiesFrom(await signIn(sam))),
       sam,
     );
+
+    expect(await connectionsOf(sam)).toHaveLength(1);
+    await t.db.delete(sessions).where(eq(sessions.userId, sam.accountId));
+    await expectSignedInByGoogle(await signInWithGoogle(sam), sam);
   });
+
+  /** A signed-in member sent to Google to connect it, and not back yet. */
+  async function leftForGoogle() {
+    const member = await person("sam");
+    const cookie = cookiesFrom(await signIn(member));
+    fakeGoogle(googleAccount(member));
+    const started = await startConnecting(auth, cookie);
+    return { member, back: () => comeBack(auth, started, cookie) };
+  }
+
+  async function expectNothingConnected(res: Response, member: Member) {
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(
+      "/settings/account?error=unable_to_link_account",
+    );
+    expect(await connectionsOf(member)).toHaveLength(0);
+    const audit = await t.db.select().from(auditLog);
+    expect(audit.map((a) => a.action)).not.toContain("google-sign-in.connect");
+    const queued = await t.db.select().from(outbox);
+    expect(queued.map((o) => o.kind)).not.toContain("google-sign-in-email");
+  }
+
+  const endings: [string, (member: Member) => Promise<void>][] = [
+    ["a new password is set", forgotPassword],
+    ["an officer forces a reset", forceReset],
+  ];
+
+  it.each(endings)(
+    "connects nothing when %s after the member left for Google",
+    async (_, meanwhile) => {
+      const { member, back } = await leftForGoogle();
+      await meanwhile(member);
+
+      await expectNothingConnected(await back(), member);
+    },
+  );
+
+  it.each(endings)(
+    "connects nothing when %s as the connection is being saved",
+    async (_, meanwhile) => {
+      // Only Google's row waits: setting a password writes to the table too.
+      await t.db.execute(
+        sql.raw(`
+          create trigger wait_to_connect before insert on "account"
+          for each row when (new.provider_id = 'google')
+          execute function wait_to_save()
+        `),
+      );
+      const { member, back } = await leftForGoogle();
+
+      const res = await beforeItIsSaved(back, () => meanwhile(member));
+
+      await expectNothingConnected(res, member);
+    },
+  );
 
   it("after a forced reset, the new password signs in and a code step left from the old one doesn't finish", async () => {
     const sam = await person("sam");
@@ -497,7 +607,7 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
       const sam = await person("sam");
       await lastSignedInLongAgo(sam);
 
-      const res = await beforeSessionIsSaved(
+      const res = await beforeItIsSaved(
         () => signIn(sam),
         () => setPassword(sam),
       );
@@ -508,22 +618,23 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     },
   );
 
-  it("a new password ends a sign-in whose code is being checked", async () => {
-    const { member, finish } = await waitingForCode("authenticator code");
+  it.each<Kind>(["authenticator code", "code after Google"])(
+    "a new password ends a sign-in whose %s is being checked",
+    async (kind) => {
+      const { member, finish } = await waitingForCode(kind);
 
-    const res = await beforeSessionIsSaved(finish, () =>
-      forgotPassword(member),
-    );
+      const res = await beforeItIsSaved(finish, () => forgotPassword(member));
 
-    await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", member);
-  });
+      await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", member);
+    },
+  );
 
   it("refuses a sign-in with the old password when it's changed in another browser before its session is saved", async () => {
     const sam = await person("sam");
     const other = cookiesFrom(await signIn(sam));
     let changing!: Promise<Response>;
 
-    const res = await beforeSessionIsSaved(
+    const res = await beforeItIsSaved(
       () => signIn(sam),
       async () => {
         changing = changePassword(other);
@@ -548,7 +659,7 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     const sam = await person("sam");
     const cookie = cookiesFrom(await signIn(sam));
 
-    const res = await beforeSessionIsSaved(
+    const res = await beforeItIsSaved(
       () => changePassword(cookie),
       () => forceReset(sam),
     );
@@ -560,7 +671,7 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     const sam = await person("sam");
     const { finish } = await startSetUp(cookiesFrom(await signIn(sam)));
 
-    const res = await beforeSessionIsSaved(finish, () => forceReset(sam));
+    const res = await beforeItIsSaved(finish, () => forceReset(sam));
 
     await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", sam);
     const [account] = await t.db
@@ -574,6 +685,19 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
       "twoFactorRedirect",
     );
     await expectSignedIn(signedIn, sam);
+  });
+
+  it("a forced reset ends the session replacing one that's turning two-step sign-in off", async () => {
+    const sam = await person("sam");
+    const app = await startSetUp(cookiesFrom(await signIn(sam)));
+    const cookie = cookiesFrom(await app.finish());
+
+    const res = await beforeItIsSaved(
+      () => post("/two-factor/disable", { password: PASSWORD }, cookie),
+      () => forceReset(sam),
+    );
+
+    await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", sam);
   });
 
   it("a password change in another browser ends a sign-in waiting for its code", async () => {
@@ -618,22 +742,14 @@ describeOnPostgres("A password change or forced reset during a sign-in", () => {
     await t.db
       .delete(signInMethods)
       .where(eq(signInMethods.userId, sam.accountId));
+    await hasGoogle(sam);
 
-    const res = await beforeSessionIsSaved(
+    const res = await beforeItIsSaved(
       () => signInWithGoogle(sam),
       async () => {},
     );
 
     await expectSignedInByGoogle(res, sam);
-  });
-
-  it("lets someone who signed in with Google after a forced reset finish two-step setup", async () => {
-    const sam = await person("sam");
-    await forceReset(sam);
-    const back = await signInWithGoogle(sam);
-    const { finish } = await startSetUp(cookiesFrom(back));
-
-    await expectSignedIn(await finish(), sam);
   });
 
   it("notes when a member signed in, with a password alone and with a code", async () => {

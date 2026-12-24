@@ -11,6 +11,8 @@ import {
   chapterSettings,
   members,
   outbox,
+  sessions,
+  signInMethods,
   verifications,
 } from "@/server/db/schema.ts";
 import {
@@ -82,6 +84,8 @@ const post = (path: string, body: unknown) =>
   );
 const setPassword = (token: string) =>
   post("/reset-password", { token, newPassword: SECOND });
+const signInFirst = () =>
+  post("/sign-in/email", { email: "jordan@example.test", password: FIRST });
 const askAgain = async () => {
   const asked = await post("/request-password-reset", {
     email: "jordan@example.test",
@@ -131,6 +135,7 @@ it("says who reset it, by the name they have when it goes, and its 24 hours star
       requestId: expect.any(String),
       accountId: member.accountId,
       byMemberId: officer.id,
+      googleEnded: false,
     },
   ]);
   expect(await t.db.select().from(verifications)).toEqual([]);
@@ -213,6 +218,86 @@ it("never makes a link work again that went to an address they've changed since"
   expect(email!.to.address).toBe("moved@example.test");
   expect((await setPassword(tokenOf(linkIn(lost)))).status).toBe(400);
   expect((await setPassword(tokenOf(linkIn(email)))).status).toBe(200);
+});
+
+const connect = (providerId: "google" | "google-calendar") =>
+  t.db.insert(signInMethods).values({
+    id: `${providerId}-jordan`,
+    accountId: `${providerId}-jordan`,
+    providerId,
+    userId: member.accountId,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+const methods = async () =>
+  (
+    await t.db
+      .select()
+      .from(signInMethods)
+      .where(eq(signInMethods.userId, member.accountId))
+  )
+    .map((m) => m.providerId)
+    .sort();
+const forgetPassword = () =>
+  t.db.delete(signInMethods).where(eq(signInMethods.userId, member.accountId));
+const signIn = () =>
+  post("/sign-in/email", { email: "jordan@example.test", password: SECOND });
+const sessionsOfMember = () =>
+  t.db.select().from(sessions).where(eq(sessions.userId, member.accountId));
+
+it("says Google sign-in was disconnected too, last, to someone who had it beside a password", async () => {
+  await connect("google");
+  await reset();
+  const [email] = await deliver();
+  expect(email).toMatchObject({
+    subject: "Your APO App password was reset",
+    text: `Hi Jordan,\n\nAlex Kim reset your APO App password, so your old one no longer works. Set a new one here:\n${linkIn(email)}\n\nIt works for 24 hours.\n\nGoogle sign-in was disconnected too. You can connect it again afterwards, in Settings, under Account.\n`,
+  });
+  expect(await methods()).toEqual(["credential"]);
+});
+
+it("resets someone with Google only: signed out, Google disconnected, and the link sets their first password", async () => {
+  expect((await signInFirst()).status).toBe(200);
+  await forgetPassword();
+  await connect("google");
+  await connect("google-calendar");
+
+  await reset();
+
+  expect(await methods()).toEqual(["google-calendar"]);
+  expect(await sessionsOfMember()).toEqual([]);
+  const [email, ...more] = await deliver();
+  expect(more).toEqual([]);
+  const link = linkIn(email);
+  expect(email).toMatchObject({
+    to: { address: "jordan@example.test" },
+    subject: "Set a password for APO App",
+    text: `Hi Jordan,\n\nAlex Kim reset how you sign in to APO App. Google sign-in was disconnected, so set a password to sign in with:\n${link}\n\nIt works for 24 hours. You can connect Google again afterwards, in Settings, under Account.\n`,
+  });
+  expect(email!.html).toContain(">Set a password</a>");
+  expect((await setPassword(tokenOf(link))).status).toBe(200);
+  expect((await signIn()).status).toBe(200);
+});
+
+it("refuses someone with neither a password nor Google, and changes nothing", async () => {
+  expect((await signInFirst()).status).toBe(200);
+  await forgetPassword();
+
+  expect(
+    await forcePasswordReset(
+      t.db,
+      { memberId: officer.id },
+      { memberId: member.id },
+    ),
+  ).toMatchObject({ ok: false, error: "invalid-input" });
+
+  expect(await queued()).toEqual([]);
+  expect(await sessionsOfMember()).toHaveLength(1);
+  const [account] = await t.db
+    .select({ forced: accounts.passwordResetForcedAt })
+    .from(accounts)
+    .where(eq(accounts.id, member.accountId));
+  expect(account!.forced).toBeNull();
 });
 
 it("says an officer did it once that officer's account is deleted", async () => {

@@ -69,6 +69,20 @@ test("Confirm the sign-in page has no Sign in with Google button or divider", as
   await expect(page.getByText("or", { exact: true })).toHaveCount(0);
 });
 
+test("Confirm the page to set a new password says nothing about Google", async ({
+  page,
+}) => {
+  const answered = page.waitForResponse((res) =>
+    res.url().includes("/api/google-sign-in"),
+  );
+  await page.goto("/reset-password?token=made-up");
+  await answered;
+  await expect(
+    page.getByRole("heading", { name: "Set a new password" }),
+  ).toBeVisible();
+  await expect(page.getByText(/google/i)).toHaveCount(0);
+});
+
 test("Confirm Better Auth's Google link and sign-in endpoints answer not found", async ({
   context,
   request,
