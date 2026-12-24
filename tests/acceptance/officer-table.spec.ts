@@ -506,15 +506,13 @@ test("Confirm an officer marks a bouncing email as working from the member's pro
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await bouncedAt()).toBeNull();
 
-  // Phones also have it under the email on the row's Edit details page.
+  // Phones also have it under the email on the row's Edit details page. The
+  // Email field, and so the hint, is for officers who may change that email.
+  // The table is opened again first, so the last step's message, in the same
+  // words, is gone.
   if (isPhone(page)) {
     await bounceAgain();
-    const editor = await officerWith(
-      "manage-the-roster",
-      "edit-member-details",
-    );
-    await context.clearCookies();
-    await signInAndOpen(page, editor, t);
+    await openTable(page, t);
     await click(rowMore);
     await click(page.getByRole("menuitem", { name: "Edit details" }));
     const hint = page.getByText(
@@ -528,8 +526,6 @@ test("Confirm an officer marks a bouncing email as working from the member's pro
     await expect(working).toBeVisible();
     await expect(hint).toHaveCount(0);
     expect(await bouncedAt()).toBeNull();
-    await context.clearCookies();
-    await signIn(context, officer.email);
   }
 
   // The same from the Change sign-in email dialog, once it bounces again.

@@ -37,7 +37,7 @@ import {
 const SYSTEM = { [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN };
 const WRONG = "Incorrect email or password.";
 /** The system admin's only kind: an authenticator app, always. */
-const METHODS = { app: true, email: false };
+const METHODS = { app: true, backup: true, email: false };
 
 type Step =
   | { name: "password" }
@@ -58,7 +58,7 @@ const open = () => window.location.replace(nextPage());
 
 export function SystemSignIn({ heading }: { heading: string }) {
   const [step, setStep] = useState<Step>({ name: "password" });
-  const [flash, setFlash] = useState<string>();
+  const [flash, setFlash] = useState<React.ReactNode>();
   const first = useRef(true);
 
   // What was typed before being signed out is only for the page signing in
@@ -226,12 +226,7 @@ function PasswordStep({
           />
         )}
       </Field>
-      <Button
-        type="submit"
-        variant="primary"
-        busy={busy}
-        className="h-10 w-full lg:h-10"
-      >
+      <Button type="submit" variant="primary" busy={busy} size="page">
         {/* "Signing in…" is placeholder copy. */}
         {busy ? "Signing in…" : "Sign in"}
       </Button>

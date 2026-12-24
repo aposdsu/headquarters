@@ -15,7 +15,7 @@ import {
   PopupFooter,
   PopupHeader,
 } from "@/components/announcement-popup";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
 import { cn } from "@/lib/utils";
 import { markAnnouncementPopupsSeen } from "./announcement-actions";
@@ -146,7 +146,11 @@ function PopupWindow({
             close={
               <Dialog.Close
                 aria-label="Close"
-                className="-m-1 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+                className={buttonClass(
+                  "invisible",
+                  "icon",
+                  "-m-0.5 text-fg-muted md:-m-1",
+                )}
               >
                 <X aria-hidden className="size-4" />
               </Dialog.Close>

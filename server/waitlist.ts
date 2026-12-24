@@ -24,7 +24,12 @@ import {
   outbox,
   scheduledJob,
 } from "./db/schema.ts";
-import { canSeeEvent, getEvent, type EventDetail } from "./events.ts";
+import {
+  canSeeEvent,
+  getEvent,
+  mayJoinEvent,
+  type EventDetail,
+} from "./events.ts";
 import { isOnForAnyone } from "./features/check.ts";
 import { queueMemberCopy } from "./google/member-copies.ts";
 import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
@@ -496,7 +501,9 @@ async function saySpotGone(
   const { timeZone } = await getChapterSettings(tx);
   const until = formatChapterTime(heldUntil, timeZone, "h:mm a EEE, MMM d");
   const canJoin =
-    now() < waitlistClosesAt(event) && (await waitlistSwitchedOn(tx));
+    now() < waitlistClosesAt(event) &&
+    (await waitlistSwitchedOn(tx)) &&
+    (await maySignUp(tx, event, memberId));
   await sendNotification(tx, {
     key: `spot-gone:${offer.key}`,
     memberId,
@@ -531,6 +538,10 @@ function waitlistSwitchedOn(tx: Database): Promise<boolean> {
 /** Whether a member waiting for the event can see it now. */
 const stillSees = async (tx: Database, event: EventDetail, memberId: string) =>
   canSeeEvent(await loadAccess(tx, memberId), event);
+
+/** Whether a member waiting for the event may sign up for it now. */
+const maySignUp = async (tx: Database, event: EventDetail, memberId: string) =>
+  mayJoinEvent(await loadAccess(tx, memberId), event);
 
 /**
  * Ends a hold nobody answered: its member is off the waiting list. One who
@@ -640,9 +651,9 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
       await removeFromWaitlist(tx, eventId, entry.memberId);
       continue;
     }
-    // Who can see the event may have changed since they joined. They keep
-    // their place, in case it changes back.
-    if (!(await stillSees(tx, event, entry.memberId))) continue;
+    // Who can see the event, or sign up for it, may have changed since they
+    // joined. They keep their place, in case it changes back.
+    if (!(await maySignUp(tx, event, entry.memberId))) continue;
     if (asking && entry.askFirst) {
       // Deadlines run to the slot after, so a hold never ends early, but
       // never past the slot the list closes in, so its job can still pass
@@ -673,8 +684,8 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
 /**
  * The member takes the spot held for them: off the waiting list, onto the
  * sign-up list. False when no spot is held for them now, or they can't see
- * the event anymore. The caller holds
- * the event's row lock.
+ * the event anymore. One already held stays theirs when who can sign up is
+ * narrowed. The caller holds the event's row lock.
  */
 export async function takeHeldSpot(
   tx: Database,

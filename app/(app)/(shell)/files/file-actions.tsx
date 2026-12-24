@@ -97,7 +97,7 @@ export type FileAction =
     }
   | { kind: "new-version"; item: ManagedFile };
 
-/** The "…" button and its menu: 32px on desktop, 40px elsewhere. */
+/** The "…" button and its menu. */
 export function FileMenu({
   item,
   onChoose,
@@ -114,9 +114,9 @@ export function FileMenu({
           type="button"
           aria-label={`More for ${item.name}`}
           className={cn(
-            "relative flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover data-[state=open]:bg-control-hover lg:size-8",
-            // A 44px tap area around the 40px button.
-            "before:absolute before:-inset-0.5 lg:before:hidden",
+            "relative flex size-9 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover data-[state=open]:bg-control-hover md:size-10 lg:size-8",
+            // The tap area is 44px whatever its size.
+            "before:absolute before:-inset-1 md:before:-inset-0.5 lg:before:hidden",
             className,
           )}
         >

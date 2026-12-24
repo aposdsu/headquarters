@@ -17,6 +17,13 @@ export const fieldClass = (error?: string) =>
     error ? "border-danger-fg" : "border-border-field",
   );
 
+/**
+ * The label around a search field: its tap area is 44px, with the part past
+ * the field's own edge putting the cursor in it. It stays under the field.
+ */
+export const searchLabel =
+  "relative isolate block before:absolute before:inset-x-0 before:top-1/2 before:-z-1 before:h-full before:min-h-11 before:-translate-y-1/2 lg:before:hidden pointer-coarse:before:block";
+
 /** For a field-shaped button: a chosen value too long for one line wraps, and the field gets taller. */
 export const wrapsValue =
   "h-auto min-h-9 py-1 md:h-auto md:min-h-10 lg:h-auto lg:min-h-8";

@@ -2,6 +2,7 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { canOpenOfficerTable } from "@/server/members/table";
 import { loadStatuses } from "@/server/members/roster";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -24,10 +25,11 @@ export default async function ImportPage() {
     );
   }
   const db = getDb();
-  const [types, apoonline, chapterSetup] = await Promise.all([
+  const [types, apoonline, chapterSetup, roster] = await Promise.all([
     loadStatuses(db),
     isOn(db, "apoonline-import", access),
     isOn(db, "chapter-setup", access),
+    isOn(db, "roster", access),
   ]);
   return (
     <ImportFlow
@@ -35,6 +37,7 @@ export default async function ImportPage() {
       accountTypes={types.map((t) => ({ id: t.id, name: t.name }))}
       apoonline={apoonline}
       canChangeZone={chapterSetup && can(access, "change-chapter-settings")}
+      canOpenMembers={roster && canOpenOfficerTable(access)}
     />
   );
 }

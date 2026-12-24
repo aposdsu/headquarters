@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useKeptPage } from "@/components/kept-page";
+import { dayLimitOf, RefusalFlash } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -60,6 +61,7 @@ export function ChangeSignInEmailDialog({
 }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string>();
+  const [dayLimit, setDayLimit] = useState<string | null>(null);
   const [saving, setBusy] = useState(false);
   const { marking, markEmailWorking } = useMarkEmailWorking();
   const busy = saving || marking;
@@ -71,6 +73,7 @@ export function ChangeSignInEmailDialog({
     if (!next) {
       setEmail("");
       setError(undefined);
+      setDayLimit(null);
     }
     onOpenChange(next);
   }
@@ -82,6 +85,12 @@ export function ChangeSignInEmailDialog({
       const result = await within15s(
         changeSignInEmail({ memberId, email: address }),
       );
+      const limit = dayLimitOf(result);
+      if (limit) {
+        setDayLimit(limit);
+        setBusy(false);
+        return;
+      }
       if (!result.ok && result.error === "invalid-input") {
         setError(Object.values(result.fieldErrors).flat()[0]);
         setBusy(false);
@@ -114,6 +123,12 @@ export function ChangeSignInEmailDialog({
     setBusy(true);
     try {
       const result = await within15s(action({ memberId }));
+      const limit = dayLimitOf(result);
+      if (limit) {
+        setDayLimit(limit);
+        setBusy(false);
+        return;
+      }
       const why = reasonFor(result);
       if (why) {
         toast.error(why);
@@ -138,6 +153,7 @@ export function ChangeSignInEmailDialog({
   const same =
     signIn.record !== null &&
     email.trim().toLowerCase() === signIn.current.toLowerCase();
+  const limited = dayLimit !== null && !same;
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
@@ -153,7 +169,7 @@ export function ChangeSignInEmailDialog({
             <Button
               variant="primary"
               busy={saving}
-              disabled={Boolean(waiting) && !email.trim()}
+              disabled={limited || (Boolean(waiting) && !email.trim())}
               onClick={() => void send()}
             >
               {same
@@ -174,10 +190,11 @@ export function ChangeSignInEmailDialog({
             // React passes events up through the portal: opened from Edit
             // profile, this would also submit that form.
             e.stopPropagation();
-            if (!waiting || email.trim()) void send();
+            if (!limited && (!waiting || email.trim())) void send();
           }}
           className="flex flex-col gap-4"
         >
+          <RefusalFlash>{dayLimit}</RefusalFlash>
           {waiting && (
             <Flash variant="info">
               <p>
@@ -189,7 +206,7 @@ export function ChangeSignInEmailDialog({
               <p className={cn("mt-2 flex gap-4", TYPE.small)}>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || dayLimit !== null}
                   onClick={() => act(resendSignInEmail, "Link sent.")}
                   className={LINK}
                 >

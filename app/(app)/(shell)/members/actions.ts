@@ -21,6 +21,7 @@ import {
 } from "@/server/actions/members";
 import { resetTwoStep } from "@/server/actions/two-step";
 import { getDb } from "@/server/db";
+import { emailNow } from "@/server/email/now";
 import {
   askAboutStatus,
   type CheckedAddress,
@@ -70,7 +71,15 @@ export async function removePhoto(input: unknown) {
 }
 
 export async function forceReset(input: unknown) {
-  return forcePasswordReset(getDb(), await getRequestActor(), input);
+  const result = await forcePasswordReset(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  return {
+    ...result,
+    email: result.ok ? await emailNow() : ("works" as const),
+  };
 }
 
 export async function markWorking(input: unknown) {

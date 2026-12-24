@@ -5,6 +5,7 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
   sensitiveSessionMiddleware,
+  isAPIError,
 } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
 import {
@@ -42,6 +43,8 @@ type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 const TWO_FACTOR_COOKIE = "two_factor";
 /** How long that step lasts, as Better Auth's own: 10 minutes. */
 const STEP_SECONDS = 10 * 60;
+/** How the name of a sign-in waiting for its code starts when Google began it. */
+const FROM_GOOGLE = "2fa-google-";
 
 const notFound = () => new APIError("NOT_FOUND");
 
@@ -54,6 +57,16 @@ async function waitingAccount(ctx: HookContext): Promise<string | null> {
     await ctx.context.internalAdapter.findVerificationValue(identifier);
   if (!waiting || waiting.expiresAt <= now()) return null;
   return waiting.value;
+}
+
+/** Whether this request is the code after a password, which finishes a sign-in. */
+export async function finishesPasswordSignIn(
+  ctx: HookContext,
+): Promise<boolean> {
+  if (!checksCode(ctx.path)) return false;
+  const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
+  const identifier = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+  return !!identifier && !identifier.startsWith(FROM_GOOGLE);
 }
 
 /** Whoever is asking: the signed-in account, or one signing in. */
@@ -154,7 +167,7 @@ export async function twoStepAfterPassword(db: Database, ctx: HookContext) {
 const isPlainAnswer = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
   value !== null &&
-  !(value instanceof APIError) &&
+  !isAPIError(value) &&
   !(value instanceof Response);
 
 /**
@@ -178,7 +191,7 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
   const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE, {
     maxAge: STEP_SECONDS,
   });
-  const identifier = `2fa-${generateRandomString(20)}`;
+  const identifier = `${FROM_GOOGLE}${generateRandomString(20)}`;
   const expiresAt = new Date(now().getTime() + STEP_SECONDS * 1000);
   await ctx.context.internalAdapter.createVerificationValue({
     value: made.user.id,
@@ -199,10 +212,9 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
   );
   // Where Google's sign-in was going, kept for after the code.
   const returned = ctx.context.returned;
-  const location =
-    returned instanceof APIError
-      ? new Headers(returned.headers).get("location")
-      : null;
+  const location = isAPIError(returned)
+    ? new Headers(returned.headers).get("location")
+    : null;
   const url = location ? new URL(location, ctx.context.baseURL) : null;
   const next = localPath(url ? url.pathname + url.search : null);
   throw ctx.redirect(
@@ -215,6 +227,28 @@ function newBackupCodes() {
     const code = generateRandomString(10, "a-z", "0-9", "A-Z");
     return `${code.slice(0, 5)}-${code.slice(5)}`;
   });
+}
+
+/** Whether an account has backup codes left. */
+async function hasBackupCodes(
+  db: Database,
+  accountId: string,
+  key: HookContext["context"]["secretConfig"],
+): Promise<boolean> {
+  const [row] = await db
+    .select({ sealed: twoFactors.backupCodes })
+    .from(twoFactors)
+    .where(eq(twoFactors.userId, accountId));
+  if (!row) return false;
+  try {
+    const codes: unknown = JSON.parse(
+      await symmetricDecrypt({ key, data: row.sealed }),
+    );
+    return Array.isArray(codes) && codes.length > 0;
+  } catch {
+    // None that can't be read would be taken, either.
+    return false;
+  }
 }
 
 /** A sign-in's session is fresh enough to set up without the password again. */
@@ -236,8 +270,8 @@ export function hqTwoStep(db: Database) {
     endpoints: {
       /**
        * What the code step offers a sign-in waiting for it: the
-       * authenticator app (when one is set up), emailed codes (when allowed)
-       * and where they go, masked.
+       * authenticator app (when one is set up), backup codes (while some are
+       * left), emailed codes (when allowed) and where they go, masked.
        */
       twoStepChallenge: createAuthEndpoint(
         "/two-step/challenge",
@@ -248,6 +282,7 @@ export function hqTwoStep(db: Database) {
           if (!id || !rule) throw new APIError("UNAUTHORIZED");
           return ctx.json({
             app: await hasAuthenticatorApp(db, id),
+            backup: await hasBackupCodes(db, id, secretKey(ctx)),
             email: await mayEmailCodes(db, id, rule),
             to: maskEmail(rule.address),
           });

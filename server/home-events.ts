@@ -21,37 +21,47 @@ export type HomeEvent = UpcomingEvent & {
   credit: string | null;
   /** Where the member stands; null on an event they could sign up for. */
   standing: OwnEvent["standing"] | null;
+  /** When the spot held for them runs out, while one is. */
+  heldUntil: Date | null;
 };
 
 export type HomeEventList = { rows: HomeEvent[]; more: boolean };
 
 /**
  * The events the member is signed up or waiting for, and the ones they can
- * sign up for.
+ * sign up for. A held spot runs out, so those come first, soonest to end at the
+ * top, and every one of them shows.
  */
 export async function homeEvents(
   db: Database,
   access: Access,
 ): Promise<{ signedUp: HomeEventList; open: HomeEventList }> {
-  const { signedUp, open } = await loadUpcomingEvents(
-    db,
-    access.memberId,
-    access,
-  );
-  const shown = [
-    ...signedUp.slice(0, HOME_EVENTS_SHOWN),
-    ...open.slice(0, HOME_EVENTS_SHOWN),
-  ];
-  const credits = await creditLabels(db, shown);
-  const list = (events: (UpcomingEvent | OwnEvent)[]): HomeEventList => ({
-    rows: events.slice(0, HOME_EVENTS_SHOWN).map((e) => ({
+  const upcoming = await loadUpcomingEvents(db, access.memberId, access);
+  const held = upcoming.signedUp
+    .filter((e) => e.heldUntil)
+    .sort((a, b) => a.heldUntil!.getTime() - b.heldUntil!.getTime());
+  const own = [...held, ...upcoming.signedUp.filter((e) => !e.heldUntil)];
+  const ownShown = Math.max(HOME_EVENTS_SHOWN, held.length);
+  const credits = await creditLabels(db, [
+    ...own.slice(0, ownShown),
+    ...upcoming.open.slice(0, HOME_EVENTS_SHOWN),
+  ]);
+  const list = (
+    events: (UpcomingEvent | OwnEvent)[],
+    shown: number,
+  ): HomeEventList => ({
+    rows: events.slice(0, shown).map((e) => ({
       ...e,
       credit: credits.get(e.id) ?? null,
       standing: "standing" in e ? e.standing : null,
+      heldUntil: "heldUntil" in e ? e.heldUntil : null,
     })),
-    more: events.length > HOME_EVENTS_SHOWN,
+    more: events.length > shown,
   });
-  return { signedUp: list(signedUp), open: list(open) };
+  return {
+    signedUp: list(own, ownShown),
+    open: list(upcoming.open, HOME_EVENTS_SHOWN),
+  };
 }
 
 /** Each event's main credit as a label: the requirement and its amount. */

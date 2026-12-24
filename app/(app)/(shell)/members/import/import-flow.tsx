@@ -2,6 +2,7 @@
 
 import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -77,6 +78,8 @@ type Previewed = {
   /** How many of the ready have no email, so nobody contacts them. */
   noEmail: number;
   existing: number;
+  /** How many of those an earlier try of this file made, whose answer never came. */
+  fromFirstTry: number;
   wontImport: number;
   invitationsFrom: HeldUntil;
 };
@@ -146,12 +149,16 @@ const LOOK_THROUGH: Record<"check" | "ready" | "wont" | "none", string> = {
   none: "Everyone in this file is already in HQ or can't be imported.",
 };
 
+/** How many people importing would add, or fill in details for. */
+const leftToDo = ({ ready, existing, fromFirstTry }: Previewed) =>
+  ready + existing - fromFirstTry;
+
 /** Where the officer should look, now that the preview reads differently. */
 function whatChanged(
   before: Previewed,
   after: Previewed,
 ): keyof typeof LOOK_THROUGH {
-  if (after.ready + after.existing === 0) return "none";
+  if (leftToDo(after) === 0) return "none";
   const some = (
     test: (now: Previewed["rows"][number], was: typeof now) => boolean,
   ) => after.rows.some((now, i) => test(now, before.rows[i]));
@@ -170,6 +177,9 @@ function whatChanged(
   return "ready";
 }
 
+/** The file's rows, each with an id that stays the same however often it's sent. */
+type SheetRows = Sheet & { ids: string[] };
+
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export function ImportFlow({
@@ -177,6 +187,7 @@ export function ImportFlow({
   accountTypes,
   apoonline,
   canChangeZone,
+  canOpenMembers,
 }: {
   accountTypeId: string | null;
   accountTypes: { id: string; name: string }[];
@@ -184,10 +195,13 @@ export function ImportFlow({
   apoonline: boolean;
   /** They can open the chapter setting for the time zone. */
   canChangeZone: boolean;
+  /** They can open Membership's Members tab. */
+  canOpenMembers: boolean;
 }) {
+  const router = useRouter();
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
-  const [sheet, setSheet] = useState<(Sheet & { ids: string[] }) | null>(null);
+  const [sheet, setSheet] = useState<SheetRows | null>(null);
   const [mapping, setMapping] = useState<Field[]>([]);
   const [isExport, setIsExport] = useState(false);
   // For an APOonline export: the HQ account type for each Account Type value.
@@ -268,8 +282,11 @@ export function ImportFlow({
   }
 
   // Its own steps aren't leaving: they share one address.
+  // An earlier try did all there is to do, so there's nothing to lose.
+  const allDone =
+    checked !== null && checked.fromFirstTry > 0 && leftToDo(checked) === 0;
   const leaving = useAskBeforeLeaving({
-    changed: sheet !== null,
+    changed: sheet !== null && !allDone,
     saving: importing,
     onLeave: remove,
   });
@@ -318,9 +335,15 @@ export function ImportFlow({
   }
 
   /** The rows as HQ sees them now, or null while another import is saving. */
-  async function loadPreview(from: Sheet): Promise<Previewed | null> {
+  async function loadPreview(from: SheetRows): Promise<Previewed | null> {
     const result = await within15s(
-      preview({ rows: mappedRows(from, mapping, isExport), ...kindsInput() }),
+      preview({
+        rows: mappedRows(from, mapping, isExport).map((r, i) => ({
+          id: from.ids[i],
+          ...r,
+        })),
+        ...kindsInput(),
+      }),
       { read: true },
     );
     if (refusedFor(result, "saving")) return null;
@@ -381,8 +404,24 @@ export function ImportFlow({
       }
       if (!result.ok) throw new Error(result.error);
       const { madeBefore, updated = 0, invitationsOn } = result.data;
-      // An earlier try that timed out may have made them.
-      const imported = result.data.imported + madeBefore;
+      // An earlier try that timed out may have made them. Those the preview
+      // already said are in HQ from it aren't counted again.
+      const imported = result.data.imported + madeBefore - checked.fromFirstTry;
+      const { keptAsMade = 0 } = result.data;
+      if (keptAsMade > 0) {
+        toast.error(
+          `Your first try did go through. What you changed after it for ${people(keptAsMade)} wasn't saved.`,
+          canOpenMembers
+            ? {
+                action: {
+                  label: "View",
+                  onClick: () => router.push("/members/manage"),
+                },
+              }
+            : undefined,
+        );
+        if (another) return;
+      }
       if (another) {
         toast.success(
           imported === 0
@@ -413,7 +452,11 @@ export function ImportFlow({
   }
 
   /** Loads the preview again and says why nothing was imported. */
-  async function showChanged(from: Sheet, before: Previewed, asked: number) {
+  async function showChanged(
+    from: SheetRows,
+    before: Previewed,
+    asked: number,
+  ) {
     const fresh = await loadPreview(from);
     if (chosenFile.current !== asked) throw new Error("Another file.");
     if (!fresh) {
@@ -634,10 +677,21 @@ export function ImportFlow({
                 </Flash>
               </div>
             ) : (
-              <p className="text-fg-muted">
-                Nothing is saved until you import, and HQ doesn&apos;t keep the
-                file.
-              </p>
+              <>
+                {checked.fromFirstTry > 0 && (
+                  <Flash variant="attention" className="mb-3 max-w-[640px]">
+                    <strong>Your first try did go through.</strong> It added{" "}
+                    {people(checked.fromFirstTry)}, and importing again
+                    won&apos;t change them.
+                  </Flash>
+                )}
+                {!allDone && (
+                  <p className="text-fg-muted">
+                    {checked.fromFirstTry > 0 ? "Nothing else" : "Nothing"} is
+                    saved until you import, and HQ doesn&apos;t keep the file.
+                  </p>
+                )}
+              </>
             )}
             <p className="mt-3">
               <strong>{checked.ready}</strong> ready
@@ -818,16 +872,18 @@ export function ImportFlow({
               }}
             >
               <FormButtons
+                // The first try's people count in neither.
                 submit={
-                  checked.ready === 0 && checked.existing > 0
-                    ? `Update ${people(checked.existing)}`
-                    : `Import ${people(checked.ready)}`
+                  allDone
+                    ? { label: "See invitations", href: "/members/invitations" }
+                    : checked.ready === 0 && leftToDo(checked) > 0
+                      ? `Update ${people(leftToDo(checked))}`
+                      : `Import ${people(checked.ready)}`
                 }
                 busy={importing}
                 busyLabel="Importing…"
                 disabled={
-                  checked.ready + checked.existing === 0 ||
-                  (!isExport && !accountTypeId)
+                  leftToDo(checked) === 0 || (!isExport && !accountTypeId)
                 }
                 cancelLabel="Back"
                 onCancel={() => window.history.back()}

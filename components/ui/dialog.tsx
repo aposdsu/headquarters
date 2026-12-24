@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
+import { buttonClass } from "@/components/ui/button";
 import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
@@ -192,7 +193,11 @@ export function DialogContent({
             <DialogPrimitive.Close
               aria-label="Close"
               onClick={onClosing}
-              className="-m-1 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+              className={buttonClass(
+                "invisible",
+                "icon",
+                "-m-0.5 text-fg-muted md:-m-1",
+              )}
             >
               <X aria-hidden className="size-4" />
             </DialogPrimitive.Close>

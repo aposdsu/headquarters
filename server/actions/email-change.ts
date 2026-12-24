@@ -33,17 +33,27 @@ import {
 import { can, loadAccess } from "../permissions/check.ts";
 import { giveTryBack, takeTry } from "../rate-limit.ts";
 import { endSessions } from "../sessions.ts";
+import { lockMembers } from "../members/lock.ts";
+import { countOfficerWork } from "../officer-limits.ts";
 import { ownPassword, takeNewEmailLink } from "../sign-in-limits.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // A member changing the email they sign in with, from Settings › Account.
 // Officers change it for a member with changeMemberEmail (actions/members.ts).
 
+/**
+ * The member and their account, holding the member's row. Everything that
+ * starts, sends again, confirms or drops a change of sign-in email takes what
+ * it needs in this order, so two at once take turns: the member's row, their
+ * account, the officer's count, the member's count of links, then the waiting
+ * change.
+ */
 async function memberWithAccount(
   tx: Database,
   memberId: string,
   { lock = false } = {},
 ) {
+  await lockMembers(tx, [memberId], "no key update");
   const query = tx
     .select({
       ...memberNameColumns,
@@ -212,6 +222,11 @@ export const resendEmailChange = defineAction({
   run: async ({ tx, actor, input }) => {
     await officerSwitchOn(tx, actor.memberId, input.memberId);
     const member = await memberWithAccount(tx, input.memberId);
+    if (actor.memberId !== input.memberId) {
+      await countOfficerWork(tx, "sign-in-emails", actor.memberId);
+    }
+    const tooMany = await takeNewEmailLink(tx, input.memberId);
+    if (tooMany) throw new InvalidInput("", tooMany);
     const waiting = await getPendingEmailChange(tx, input.memberId, {
       lock: true,
     });
@@ -224,8 +239,6 @@ export const resendEmailChange = defineAction({
     if (!own && !(await stillTheirs(tx, by, input.memberId))) {
       throw new NotFound("That change");
     }
-    const tooMany = await takeNewEmailLink(tx, input.memberId);
-    if (tooMany) throw new InvalidInput("", tooMany);
     await sendAgain(tx, input.memberId, waiting, by);
     return { id: member.id, name: memberName(member), email: waiting.email };
   },

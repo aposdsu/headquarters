@@ -25,7 +25,7 @@ import { checkInWindow } from "@/lib/check-in-times";
 import { ordinal } from "@/lib/leaderboard";
 import { richTextPreviewLinks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
-import { ROOM_NOW } from "@/lib/waiting-words";
+import { PASSED_OVER, ROOM_NOW } from "@/lib/waiting-words";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
 import { publicLinkOf } from "@/server/calendar-sharing";
 import { getCalendar, mayBeOnGoogle } from "@/server/calendars";
@@ -77,7 +77,6 @@ import {
 import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
 import {
-  FORMER_MEMBER,
   loadMemberNames,
   loadNamesOrFormer,
   organiserOf,
@@ -299,8 +298,7 @@ export default async function EventPage({
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
   const tell =
-    organiser &&
-    organiser.name !== FORMER_MEMBER &&
+    organiser?.inChapter &&
     event.organiserId !== access.memberId &&
     loadedAt < event.ends
       ? ` If you can't come, tell ${organiser.name}.`
@@ -323,11 +321,22 @@ export default async function EventPage({
               : null,
       }
     : !mayJoin && !signedUp
-      ? { window: "not-allowed" }
+      ? {
+          window: "not-allowed",
+          under:
+            standing.waiting?.kind === "waiting"
+              ? PASSED_OVER
+              : "It's for some members only.",
+        }
       : window.state === "not-open"
-        ? { window: "not-open", signedUp, opens, cantCancel }
+        ? { window: "not-open", signedUp, opens, under: cantCancel }
         : window.state === "locked"
-          ? { window: "locked", signedUp, full: standing.full, cantCancel }
+          ? {
+              window: "locked",
+              signedUp,
+              full: standing.full,
+              under: cantCancel,
+            }
           : { window: "open", signedUp, full: standing.full };
   const waiting =
     waitlist &&
@@ -621,11 +630,15 @@ export default async function EventPage({
             inGoogle={inGoogle?.calendarName ?? null}
             window={window}
             opens={opens}
-            cantCancel={
-              (state.window === "not-open" || state.window === "locked") &&
-              signedUp &&
-              !event.cancelled
-                ? cantCancel
+            under={
+              // The action box is gone from a cancelled event, and a held spot
+              // has a line of its own.
+              "under" in state &&
+              state.window !== "closed" &&
+              !event.cancelled &&
+              !waiting?.heldUntil &&
+              (signedUp || state.window === "not-allowed")
+                ? state.under
                 : null
             }
             locks={at}
@@ -861,7 +874,7 @@ function Facts({
   inGoogle,
   window,
   opens,
-  cantCancel,
+  under,
   locks,
   repeats,
   carpools,
@@ -891,8 +904,8 @@ function Facts({
   inGoogle: string | null;
   window: SignUpWindow;
   opens: string;
-  /** For someone signed up while they can't cancel, in place of the window. */
-  cantCancel: string | null;
+  /** The small line under where they stand, in place of the window. */
+  under: string | null;
   locks: (at: Date) => string;
 }) {
   const count = event.spotsTaken;
@@ -903,7 +916,7 @@ function Facts({
     (waiting > 0 ? ` · ${waiting} waiting` : "");
   const notOpen = window.state === "not-open";
   const when2 =
-    cantCancel ??
+    under ??
     (window.state === "locked"
       ? "Sign-ups are locked"
       : notOpen
@@ -959,7 +972,7 @@ function Facts({
               TYPE.small,
               inLine && "max-lg:hidden",
               // On desktop the action box says it.
-              cantCancel && "lg:hidden",
+              under && "lg:hidden",
             )}
           >
             {when2}

@@ -6,7 +6,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -326,7 +326,11 @@ export function AddGuestsDialog({
                     onClick={() =>
                       setChosen((rows) => rows.filter((r) => r.key !== row.key))
                     }
-                    className="flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+                    className={buttonClass(
+                      "invisible",
+                      "icon",
+                      "text-fg-muted",
+                    )}
                   >
                     <X aria-hidden className="size-4" />
                   </button>

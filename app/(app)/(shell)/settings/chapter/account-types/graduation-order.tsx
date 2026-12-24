@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import { useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -36,38 +36,11 @@ function OpenGraduationOrderSection(props: Props) {
   return <OrderForm key={useKeptPage().loads} {...props} />;
 }
 
-/** Keeps the order through signing in again; built again for another `base`. */
-function KeptOrder({
-  box,
-  order,
-  base,
-  onRestore,
-}: {
-  box: RefObject<HTMLElement | null>;
-  order: string[];
-  base: string[];
-  onRestore: (ids: string[]) => void;
-}) {
-  useKeptRows(box, {
-    label: "Graduation order",
-    rows: rowsOf(order),
-    saved: rowsOf(base),
-    nameOf: () => "",
-    onRestore: (rows) => onRestore(rows.map((r) => r.key)),
-  });
-  return null;
-}
-
 function OrderForm({ types, saved }: Props) {
   const [picked, setOrder] = useState(saved.accountTypeIds);
   // What it was picked from. When the saved order changes, it shows that one,
   // unless something is picked and not saved yet.
   const [from, setFrom] = useState(saved.accountTypeIds);
-  // The saved order that what's picked is kept against if the session ends:
-  // the one it opened with, then this form's own save or one it took on. Not
-  // someone else's under what's picked, or a type they added would look like
-  // one taken off here.
-  const [base, setBase] = useState(saved.accountTypeIds);
   /** What this form sent, until the page shows it saved. */
   const [sent, setSent] = useState<string[][]>([]);
   /** Someone else saved another order under what's picked. */
@@ -92,15 +65,23 @@ function OrderForm({ types, saved }: Props) {
     setOrder(next.picked);
     setSent(next.sent);
     if (next.behind !== undefined) setBehind(next.behind);
-    if (next.settled) setBase(saved.accountTypeIds);
   }
   const leaving = useAskBeforeLeaving({
     changed: !sameOrder(order, saved.accountTypeIds),
+    showsSaved: true,
     saving,
   });
   const rest = types.filter((t) => !order.includes(t.id));
 
   const box = useRef<HTMLElement>(null);
+  useKeptRows(box, {
+    label: "Graduation order",
+    rows: rowsOf(order),
+    saved: rowsOf(saved.accountTypeIds),
+    nameOf: () => "",
+    // An account type kept may be gone.
+    onRestore: (rows) => setOrder(listed(rows.map((r) => r.key))),
+  });
 
   function move(from: number, by: 1 | -1) {
     const next = [...order];
@@ -126,6 +107,7 @@ function OrderForm({ types, saved }: Props) {
         throw new Error(result.error);
       }
       toast.success("Saved.");
+      leaving.saved();
       setBehind(false);
       showLatest();
     } catch {
@@ -139,14 +121,6 @@ function OrderForm({ types, saved }: Props) {
   return (
     <form onSubmit={save} className="mt-8">
       {leaving.question}
-      <KeptOrder
-        key={base.join()}
-        box={box}
-        order={order}
-        base={base}
-        // An account type kept may be gone.
-        onRestore={(ids) => setOrder(listed(ids))}
-      />
       <h2 className={TYPE.sectionTitle}>Graduation order</h2>
       <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
         The order Graduate members moves people along, like Potential New Member

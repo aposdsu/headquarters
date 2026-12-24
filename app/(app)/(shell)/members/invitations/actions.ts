@@ -8,6 +8,7 @@ import {
 } from "@/server/actions/invitations";
 import type { Action, ActionResult } from "@/server/actions/define";
 import { getDb } from "@/server/db";
+import { emailNow } from "@/server/email/now";
 import { emailOwner } from "@/server/invitations";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
@@ -38,6 +39,8 @@ async function run<T>(action: Action<T>, input: unknown) {
   return {
     ...result,
     owner: refusedEmail ? await emailOwner(db, address.trim()) : null,
+    // Whether one just queued goes now, for what the officer is told.
+    email: result.ok ? await emailNow() : ("works" as const),
   };
 }
 

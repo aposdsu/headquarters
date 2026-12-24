@@ -1,4 +1,4 @@
-import { APIError, type createAuthMiddleware } from "better-auth/api";
+import { isAPIError, type createAuthMiddleware } from "better-auth/api";
 import { and, eq, ne } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import { sessions } from "./db/schema.ts";
@@ -76,6 +76,6 @@ export async function endSessionsAfterPasswordChange(
   const made = ctx.context.newSession;
   // A refused change can still renew the session, which looks like a new one.
   if (!revokeOtherSessions || !made) return;
-  if (ctx.context.returned instanceof APIError) return;
+  if (isAPIError(ctx.context.returned)) return;
   await endOtherSessions(db, ctx, made);
 }

@@ -137,6 +137,7 @@ function OpenFormEditor({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [items, deleteUploads],
+    showsSaved: true,
     saving,
   });
   const { keep, showLatest, refused } = useKeptPage();

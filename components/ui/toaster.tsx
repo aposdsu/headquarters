@@ -93,6 +93,12 @@ function useBottomBars() {
 const DIALOG = "[role=dialog], [role=alertdialog]";
 /** How soon a toast follows the dialog it's about. */
 const JUST_CLOSED_MS = 1000;
+/**
+ * How long the button is followed after that. What was saved comes in well
+ * before, and an error toast stays up: someone reading on with a screen reader
+ * presses and types nothing that says they've moved on.
+ */
+const FOLLOWED_MS = 5000;
 
 /** Whether scrolling the page moves it: not in a fixed box, or one that scrolls by itself. */
 function movesWithPage(control: Element) {
@@ -111,32 +117,40 @@ function movesWithPage(control: Element) {
 // be pressed next. So the page scrolls just enough to leave it above the toast.
 // Only then: a toast about something else never moves what's being read or
 // typed. Checked when a toast shows and when the focus comes back, since either
-// can be first.
+// can be first, and again when the page's height changes in the next seconds
+// while that toast is up: what was just saved often comes in after it, and moves
+// the button. Once they press, type or scroll, the page is theirs.
 function useOpenerAboveToast(area: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const el = area.current!;
     let frame = 0;
     let inDialog = false;
     let opener: { button: Element; at: number } | null = null;
+    // The toast that came with the dialog closing.
+    let itsToast: Element | null = null;
     const clear = () => {
       const toast = el.querySelector<HTMLElement>(FRONT_TOAST);
       const stack = toast?.closest("[data-sonner-toaster]");
       if (!toast || !stack || !opener || !isBelowDesktop()) return;
       const { button, at: cameBack } = opener;
-      if (performance.now() - cameBack > JUST_CLOSED_MS) return;
+      const since = performance.now() - cameBack;
+      if (since <= JUST_CLOSED_MS) itsToast = toast;
+      else if (itsToast !== toast || since > FOLLOWED_MS) return;
       // It would move from under a pointer pressing it.
       if (document.activeElement !== button || button.matches(":active"))
         return;
       if (!movesWithPage(button)) return;
       // Where the toast comes to rest: it's still sliding in.
-      const bottom =
-        window.innerHeight - parseFloat(getComputedStyle(stack).bottom);
-      const top = bottom - toast.offsetHeight;
+      const top =
+        window.innerHeight -
+        parseFloat(getComputedStyle(stack).bottom) -
+        toast.offsetHeight;
       const { left, right } = toast.getBoundingClientRect();
       const at = button.getBoundingClientRect();
+      // Or behind the bar under it, where a longer list can push it.
       const isCovered =
         at.bottom + RING_ROOM > top &&
-        at.top < bottom &&
+        at.top < window.innerHeight &&
         at.right > left &&
         at.left < right;
       const by = at.bottom + GAP - top;
@@ -161,8 +175,13 @@ function useOpenerAboveToast(area: RefObject<HTMLDivElement | null>) {
       const isOpener =
         wasInDialog && !inDialog && target.matches("button, a, [role=button]");
       opener = isOpener ? { button: target, at: performance.now() } : null;
+      itsToast = null;
       if (opener) soon();
     };
+    const tookOver = () => {
+      opener = null;
+    };
+    const TAKING_OVER = ["pointerdown", "keydown", "wheel", "touchmove"];
     const shown = new MutationObserver((changes) => {
       const isToast = (node: Node) =>
         node instanceof Element &&
@@ -171,11 +190,23 @@ function useOpenerAboveToast(area: RefObject<HTMLDivElement | null>) {
       if (changes.some((c) => [...c.addedNodes].some(isToast))) soon();
     });
     shown.observe(el, { childList: true, subtree: true });
+    const resized = new ResizeObserver(() => {
+      if (opener && itsToast) soon();
+    });
+    resized.observe(document.body);
     document.addEventListener("focusin", focused);
+    for (const type of TAKING_OVER)
+      document.addEventListener(type, tookOver, {
+        capture: true,
+        passive: true,
+      });
     return () => {
       cancelAnimationFrame(frame);
       shown.disconnect();
+      resized.disconnect();
       document.removeEventListener("focusin", focused);
+      for (const type of TAKING_OVER)
+        document.removeEventListener(type, tookOver, { capture: true });
     };
   }, [area]);
 }

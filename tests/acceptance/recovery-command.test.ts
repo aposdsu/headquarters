@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -233,5 +233,275 @@ describe("Recovery command", () => {
     expect(run.status).not.toBeNull();
     expect(run.stderr).toContain("DATABASE_URL");
     expect(run.stdout).not.toMatch(/password/i);
+  });
+});
+
+const APP_URL = "https://hq.example.test";
+const PASSWORD = "a chosen password 1";
+const PERSON = {
+  firstName: "Jordan",
+  lastName: "Lee",
+  email: "Jordan.Lee@Example.test",
+};
+
+async function firstMemberWorld() {
+  const w = await world();
+  const { addFirstMember, renewFirstMemberLink } = await load(
+    "@root/server/recovery.ts",
+  );
+  const { acceptInvitation } = await load("@root/server/actions/onboarding.ts");
+  const { loadAccess } = await load("@root/server/permissions/check.ts");
+  await w.db
+    .insert(w.s.featureSwitches)
+    .values({ name: "invitations", state: "everyone" });
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+
+  const add = async (person: Partial<typeof PERSON> = PERSON) =>
+    addFirstMember(w.db, person);
+  const renew = async () => renewFirstMemberLink(w.db);
+  const token = (link: string) => {
+    const start = `${APP_URL}/invite/`;
+    expect(link.startsWith(start), link).toBe(true);
+    return link.slice(start.length);
+  };
+  const accept = (memberId: string, link: string) =>
+    acceptInvitation(
+      w.db,
+      { memberId },
+      { token: token(link), password: PASSWORD },
+    );
+  const rows = async (table: unknown) => w.db.select().from(table);
+  const everything = async () => {
+    const tables = [
+      w.s.members,
+      w.s.admins,
+      w.s.invitations,
+      w.s.accounts,
+      w.s.signInMethods,
+      w.s.outbox,
+      w.s.auditLog,
+    ];
+    const all = [];
+    for (const table of tables) all.push(await rows(table));
+    return JSON.stringify(all);
+  };
+  /** That the call is refused and leaves every row as it was. */
+  const refused = async (call: () => Promise<unknown>, why?: string) => {
+    const before = await everything();
+    await expect(call(), why).rejects.toBeInstanceOf(w.RecoveryError);
+    expect(await everything(), why).toBe(before);
+  };
+  return { ...w, add, renew, token, accept, rows, refused, loadAccess };
+}
+
+/** One audit entry, by a developer, that names the member and holds no secret. */
+function expectDeveloperEntry(
+  entry: Record<string, unknown>,
+  made: { memberId: string; link: string },
+  token: string,
+) {
+  expect(entry).toMatchObject({
+    actorKind: "developer",
+    actorMemberId: null,
+    recordType: "member",
+    recordId: made.memberId,
+    recordName: "Jordan Lee",
+  });
+  const text = JSON.stringify(entry).toLowerCase();
+  for (const secret of [made.link, token, PERSON.email]) {
+    expect(text).not.toContain(secret.toLowerCase());
+  }
+}
+
+describe("Adding the first member", () => {
+  let savedUrl: string | undefined;
+  let savedSwitches: string | undefined;
+  beforeEach(() => {
+    savedUrl = process.env.BETTER_AUTH_URL;
+    savedSwitches = process.env.APP_SWITCHES;
+    process.env.BETTER_AUTH_URL = APP_URL;
+    delete process.env.APP_SWITCHES;
+  });
+  afterEach(() => {
+    if (savedUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = savedUrl;
+    if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
+    else process.env.APP_SWITCHES = savedSwitches;
+  });
+
+  it("adds one member as an admin, with a link that makes their account with the password they choose, once", async () => {
+    const w = await firstMemberWorld();
+    await w.recover({ email: "admin@example.test" });
+    const entriesBefore = (await w.audit()).length;
+
+    const made = await w.add();
+    expect(made.name).toBe("Jordan Lee");
+    expect(made.email.toLowerCase()).toBe("jordan.lee@example.test");
+    expect(made.expiresAt).toBeInstanceOf(Date);
+    expect(made.expiresAt.getTime()).toBeGreaterThan(PINNED.getTime());
+
+    const members = await w.rows(w.s.members);
+    expect(members).toHaveLength(1);
+    expect(members[0]).toMatchObject({
+      id: made.memberId,
+      firstName: "Jordan",
+      lastName: "Lee",
+      accountId: null,
+      removedAt: null,
+    });
+    expect(members[0].email.toLowerCase()).toBe("jordan.lee@example.test");
+    expect((await w.loadAccess(w.db, made.memberId)).isAdmin).toBe(true);
+    for (const table of [
+      w.s.terms,
+      w.s.memberAccountTypes,
+      w.s.positionHolders,
+      w.s.outbox,
+    ]) {
+      expect(await w.rows(table)).toHaveLength(0);
+    }
+    expect(await w.accountsRows()).toHaveLength(1);
+
+    const entries = await w.audit();
+    expect(entries).toHaveLength(entriesBefore + 1);
+    expectDeveloperEntry(
+      entries.find((e: { recordId: string }) => e.recordId === made.memberId) ??
+        {},
+      made,
+      w.token(made.link),
+    );
+
+    const accepted = await w.accept(made.memberId, made.link);
+    expect(accepted.ok, JSON.stringify(accepted)).toBe(true);
+    const [member] = await w.rows(w.s.members);
+    const method = await w.methodFor(member.accountId);
+    expect(
+      await w.verifyPassword({ hash: method.password, password: PASSWORD }),
+    ).toBe(true);
+    expect((await w.accept(made.memberId, made.link)).ok).toBe(false);
+    expect(await w.accountsRows()).toHaveLength(2);
+    await w.refused(w.renew, "they've joined");
+  });
+
+  it("refuses when there's any member, even one removed or one whose account was deleted", async () => {
+    const gone = new Date("2027-01-05T12:00:00Z");
+    const cases = {
+      "a member": { email: "sam@example.test" },
+      "a removed member": { email: "sam@example.test", removedAt: gone },
+      "a deleted account": { removedAt: gone, deletedAt: gone },
+    };
+    for (const [why, extra] of Object.entries(cases)) {
+      const w = await firstMemberWorld();
+      await w.db
+        .insert(w.s.members)
+        .values({ firstName: "Sam", lastName: "Park", ...extra });
+      await w.refused(() => w.add(), why);
+    }
+  });
+
+  it("adds only one member when run twice at the same moment", async () => {
+    const w = await firstMemberWorld();
+    const results = await Promise.allSettled([
+      w.add(),
+      w.add({ ...PERSON, email: "second@example.test" }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ]);
+    const lost = results.find((r) => r.status === "rejected");
+    expect((lost as PromiseRejectedResult).reason).toBeInstanceOf(
+      w.RecoveryError,
+    );
+    expect(await w.rows(w.s.members)).toHaveLength(1);
+    expect(await w.rows(w.s.admins)).toHaveLength(1);
+    expect(await w.audit()).toHaveLength(1);
+  });
+
+  it("refuses a missing or blank name, a missing or wrong email and the system admin login's email, changing nothing", async () => {
+    const w = await firstMemberWorld();
+    await w.recover({ email: "admin@example.test" });
+    const cases: [string, Partial<typeof PERSON>][] = [
+      ["no first name", { ...PERSON, firstName: undefined }],
+      ["blank first name", { ...PERSON, firstName: "  " }],
+      ["no last name", { ...PERSON, lastName: undefined }],
+      ["blank last name", { ...PERSON, lastName: "" }],
+      ["no email", { ...PERSON, email: undefined }],
+      ["not an email", { ...PERSON, email: "jordan.example.test" }],
+      ["system admin's email", { ...PERSON, email: "ADMIN@Example.test" }],
+    ];
+    for (const [why, person] of cases) {
+      await w.refused(() => w.add(person), why);
+    }
+  });
+
+  it("gives a new link, also for one that ran out, and the old one stops working", async () => {
+    const w = await firstMemberWorld();
+    const first = await w.add();
+    const later = new Date(first.expiresAt.getTime() + 60_000);
+    (await load("@root/server/clock.ts")).pinClock(later);
+
+    const next = await w.renew();
+    expect(next).toMatchObject({
+      memberId: first.memberId,
+      name: first.name,
+      email: first.email,
+    });
+    expect(next.link).not.toBe(first.link);
+    expect(next.expiresAt.getTime()).toBeGreaterThan(later.getTime());
+    expect(await w.rows(w.s.members)).toHaveLength(1);
+    expect(await w.rows(w.s.outbox)).toHaveLength(0);
+    const entries = await w.audit();
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) {
+      expectDeveloperEntry(entry, next, w.token(next.link));
+      expect(JSON.stringify(entry)).not.toContain(w.token(first.link));
+    }
+
+    // Back before the first link's end, so only its replacement stops it.
+    (await load("@root/server/clock.ts")).pinClock(PINNED);
+    expect((await w.accept(first.memberId, first.link)).ok).toBe(false);
+    const accepted = await w.accept(next.memberId, next.link);
+    expect(accepted.ok, JSON.stringify(accepted)).toBe(true);
+  });
+
+  it("refuses a new link when there's no member or more than one, changing nothing", async () => {
+    const w = await firstMemberWorld();
+    await w.refused(w.renew, "no member");
+    await w.add();
+    await w.db.insert(w.s.members).values({
+      firstName: "Sam",
+      lastName: "Park",
+      email: "sam@example.test",
+    });
+    await w.refused(w.renew, "two members");
+  });
+
+  it("stops with a message naming BETTER_AUTH_URL, before connecting and printing no link, when run without the app's address", () => {
+    const root = path.join(import.meta.dirname, "../..");
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      // Nothing listens here, so connecting would fail with another message.
+      DATABASE_URL: "postgres://nobody@127.0.0.1:9/none",
+    };
+    delete env.BETTER_AUTH_URL;
+    const person = [
+      "--first-name",
+      PERSON.firstName,
+      "--last-name",
+      PERSON.lastName,
+      "--email",
+      PERSON.email,
+    ];
+    for (const args of [person, ["--new-link"]]) {
+      const run = spawnSync(
+        process.execPath,
+        ["scripts/recover.ts", "--first-member", ...args],
+        { cwd: root, env, encoding: "utf8", timeout: 60_000 },
+      );
+      expect(run.status).not.toBe(0);
+      expect(run.status).not.toBeNull();
+      expect(run.stderr).toContain("BETTER_AUTH_URL");
+      expect(run.stdout).not.toContain("/invite/");
+    }
   });
 });

@@ -71,7 +71,7 @@ export function GoogleSignInButton({
           use your password.
         </p>
       )}
-      <Button busy={busy} onClick={go} className="h-10 w-full lg:h-10">
+      <Button busy={busy} onClick={go} size="page">
         {!busy && <GoogleMark />}
         {busy ? "Connecting…" : "Sign in with Google"}
       </Button>

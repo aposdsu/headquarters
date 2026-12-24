@@ -21,7 +21,6 @@ it("keeps a change made after the save when a type was deleted before the page s
   ).toEqual({
     picked: ["pledge", "active"],
     sent: [],
-    settled: true,
     behind: false,
   });
 });
@@ -38,7 +37,6 @@ it("keeps what's picked when the first of two saves shows before the second", ()
   expect(first).toEqual({
     picked: second,
     sent: [second],
-    settled: true,
     behind: false,
   });
   expect(
@@ -49,7 +47,7 @@ it("keeps what's picked when the first of two saves shows before the second", ()
       sent: first.sent,
       listed: all,
     }),
-  ).toEqual({ picked: ["active"], sent: [], settled: true, behind: false });
+  ).toEqual({ picked: ["active"], sent: [], behind: false });
 });
 
 it("says someone else saved the same order when none of this form's saves is waiting", () => {
@@ -61,7 +59,7 @@ it("says someone else saved the same order when none of this form's saves is wai
       sent: [],
       listed: all,
     }),
-  ).toEqual({ picked: ["active"], sent: [], settled: false, behind: true });
+  ).toEqual({ picked: ["active"], sent: [], behind: true });
 });
 
 it("says someone else saved the order this form sent twice, once the page has shown it", () => {

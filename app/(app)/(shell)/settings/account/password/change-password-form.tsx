@@ -12,12 +12,7 @@ import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
 import { pushDeviceHeader } from "@/lib/push-device";
-import {
-  FORGOT_EMAIL_KEY,
-  postAuth,
-  TOO_MANY_TODAY,
-  tooManyResets,
-} from "@/lib/sign-in";
+import { FORGOT_EMAIL_KEY, postAuth, TOO_MANY_TODAY } from "@/lib/sign-in";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, saved } from "@/lib/utils";
@@ -138,7 +133,7 @@ function OpenChangePasswordForm({
     setFailed(
       answer.status === 429
         ? answer.code === TOO_MANY_TODAY
-          ? tooManyResets(TOO_MANY_TODAY)
+          ? "You've reached today's limit for changing your password. Try again tomorrow."
           : "Too many tries. Try again in a few minutes."
         : // Placeholder copy, not yet worded by the designer.
           "Couldn't change your password. Try again.",

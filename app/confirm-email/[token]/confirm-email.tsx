@@ -7,7 +7,7 @@ import { AuthScreen, authLinkClass } from "@/components/auth-screen";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { PUSH_DEVICE_HEADER, pushDeviceHeader } from "@/lib/push-device";
-import { cn, within15s } from "@/lib/utils";
+import { within15s } from "@/lib/utils";
 import { confirmLink } from "./actions";
 
 type Shown =
@@ -66,10 +66,7 @@ export function ConfirmEmail() {
             : `You sign in with ${shown.email} now.`
         }
       >
-        <Link
-          href="/"
-          className={cn(buttonClass("primary"), "mt-4 h-10 w-full lg:h-10")}
-        >
+        <Link href="/" className={buttonClass("primary", "page", "mt-4")}>
           Continue to HQ
         </Link>
       </AuthScreen>
@@ -114,7 +111,8 @@ export function ConfirmEmail() {
           <Button
             type="button"
             onClick={() => void open()}
-            className="mt-4 h-10 w-full lg:h-10"
+            size="page"
+            className="mt-4"
           >
             Try again
           </Button>

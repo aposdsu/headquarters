@@ -126,12 +126,18 @@ it("offers no emailed codes for a day after an officer changed the email, to som
         headers: { cookie: waiting },
       }),
     );
-    const { app, email: byEmail } = (await offered.json()) as {
+    const {
+      app,
+      backup,
+      email: byEmail,
+    } = (await offered.json()) as {
       app: boolean;
+      backup: boolean;
       email: boolean;
     };
     return {
       app,
+      backup,
       byEmail,
       send: (await post("/two-factor/send-otp", {}, waiting)).status,
       verify: (
@@ -143,6 +149,8 @@ it("offers no emailed codes for a day after an officer changed the email, to som
   await changedAgo(1);
   expect(await codeStep()).toEqual({
     app: true,
+    // Theirs are made up here, so none of them would work.
+    backup: false,
     byEmail: false,
     send: 404,
     verify: 404,

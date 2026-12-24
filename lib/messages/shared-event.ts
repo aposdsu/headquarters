@@ -20,12 +20,13 @@ export type SharedEvent = {
         is:
           | "cancelled"
           | "over"
-          | "not-for-you"
           | "signed-up"
           | "locked"
           | "held"
           | "can-sign-up";
       }
+    /** `inLine` is there when they keep a place on the waiting list. */
+    | { is: "not-for-you"; inLine?: true }
     /** `opens` is "Tue, Mar 16 at 5:00 PM". */
     | { is: "not-open"; opens: string }
     /** `room` is there when they could sign up now, and `opens` before anyone can. */

@@ -1,4 +1,4 @@
-import { and, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -12,6 +12,7 @@ import {
 } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
+import { requestOf, sentSomethingElse } from "../first-try.ts";
 import {
   bookHeldInvitations,
   heldUntil,
@@ -134,12 +135,15 @@ function readRow(row: Row): Person {
  * an Account Type that isn't brought across, a member removed from the chapter,
  * a member already in HQ, missing name, bad email, duplicate. An address or
  * APOonline ID counts as taken by the first row that could be imported with
- * it, or by a member who already has it.
+ * it, or by a member who already has it. `madeBefore` are the members an earlier
+ * try of this file made, whose rows aren't among these: another row with the
+ * same ID is still a duplicate of theirs.
  */
 async function checkRows(
   db: Database,
   people: Person[],
   kinds: Kinds | undefined,
+  madeBefore: MadeBefore,
 ): Promise<ImportResult[]> {
   const addresses = [
     ...new Set(people.map((p) => p.email.toLowerCase()).filter(validEmail)),
@@ -153,7 +157,7 @@ async function checkRows(
     for (const f of found) taken.add(f.address);
   }
   const known = await apoonlineMembers(db, people);
-  const seen = new Set<string>();
+  const seen = new Set([...madeBefore.values()].flatMap((id) => id ?? []));
   return people.map((person) => {
     const id = person.apoonline?.apoonlineId;
     if (person.apoonline) {
@@ -323,6 +327,22 @@ async function checkApoonlineSwitch(db: Database, actor: Actor, rows: Row[]) {
 const importable = (result: ImportResult) =>
   result === "ready" || result === "no-email";
 
+/** Members an earlier try of the same file made, by row id, with their APOonline ID. */
+type MadeBefore = Map<string, string | null>;
+
+async function membersMade(
+  db: Database,
+  rows: { id?: string }[],
+): Promise<MadeBefore> {
+  const ids = rows.flatMap((r) => r.id ?? []);
+  if (ids.length === 0) return new Map();
+  const made = await db
+    .select({ id: members.id, apoonlineId: members.apoonlineId })
+    .from(members)
+    .where(inArray(members.id, ids));
+  return new Map(made.map((m) => [m.id, m.apoonlineId]));
+}
+
 /**
  * When invitations from an import or an update would go out, for a page to read
  * again after the chapter's time zone may have changed.
@@ -338,7 +358,10 @@ export const readInvitationsFrom = defineRead({
 /** What an import would do, for the preview: nothing is saved. */
 export const previewPeopleImport = defineRead({
   input: z.object({
-    rows: z.array(z.object(rowShape)).min(1).max(MAX_IMPORT_ROWS),
+    rows: z
+      .array(z.object({ id: z.uuid().optional(), ...rowShape }))
+      .min(1)
+      .max(MAX_IMPORT_ROWS),
     kinds: kindsShape.optional(),
   }),
   permission: "invite-and-import-members",
@@ -347,7 +370,19 @@ export const previewPeopleImport = defineRead({
     await checkApoonlineSwitch(db, actor, input.rows);
     await db.transaction((tx) => takeImportTurn(tx));
     const people = input.rows.map(readRow);
-    const results = await checkRows(db, people, input.kinds);
+    // Whoever an earlier try of this same file made is in HQ, whatever the
+    // officer has changed since. The answer to that try may never have come.
+    const madeBefore = await membersMade(db, input.rows);
+    const isMade = input.rows.map((r) => !!r.id && madeBefore.has(r.id));
+    const checked = await checkRows(
+      db,
+      people.filter((_, i) => !isMade[i]),
+      input.kinds,
+      madeBefore,
+    );
+    const results = isMade.map((made): ImportResult =>
+      made ? "existing" : checked.shift()!,
+    );
     const reader = people.some((p) => p.apoonline)
       ? await exportReader(db)
       : null;
@@ -360,7 +395,10 @@ export const previewPeopleImport = defineRead({
         const row = people[i].apoonline;
         // What of the row HQ can't keep, for a row it imports or updates.
         const dropped =
-          reader && row && (importable(result) || result === "existing")
+          reader &&
+          row &&
+          !isMade[i] &&
+          (importable(result) || result === "existing")
             ? reader.read(row).dropped
             : [];
         const sameName = shared[i];
@@ -374,12 +412,112 @@ export const previewPeopleImport = defineRead({
       }),
       ready,
       noEmail,
+      // Of these, the ones an earlier try of this file made: importing again
+      // does nothing to them.
       existing,
+      fromFirstTry: madeBefore.size,
       wontImport: results.length - ready - existing,
       invitationsFrom: await heldUntil(db),
     };
   },
 });
+
+const IMPORT = "invitations.import";
+
+type ImportInput = {
+  rows: (Row & { id: string })[];
+  accountTypeId?: string;
+  kinds?: Kinds;
+};
+
+/**
+ * What a try at a file sent, for telling whether a later one differs. A new
+ * preview gives the import a new id, so it goes by the first row's, which stays
+ * while the officer has the file. What the preview showed isn't part of it.
+ */
+const sentIn = ({ rows, accountTypeId, kinds }: ImportInput) => ({
+  id: rows[0].id,
+  accountTypeId,
+  kinds,
+  rows: rows.map(({ id, name, email, apoonline }) => ({
+    id,
+    name,
+    email,
+    apoonline,
+  })),
+});
+
+/**
+ * How many of the people an earlier try made this one asks something else for:
+ * another account type, not to import them, or other details. The first try is
+ * what's kept.
+ */
+async function askedDifferently(
+  tx: Database,
+  { rows, accountTypeId, kinds }: ImportInput,
+): Promise<number> {
+  const ids = rows.map((r) => r.id);
+  const term = await termForToday(tx);
+  const made = new Map(
+    (await tx.select().from(members).where(inArray(members.id, ids))).map(
+      (m) => [m.id, m],
+    ),
+  );
+  const types = new Map(
+    term
+      ? (
+          await tx
+            .select({
+              memberId: memberAccountTypes.memberId,
+              accountTypeId: memberAccountTypes.accountTypeId,
+            })
+            .from(memberAccountTypes)
+            .where(
+              and(
+                eq(memberAccountTypes.termId, term.id),
+                inArray(memberAccountTypes.memberId, ids),
+              ),
+            )
+        ).map((t) => [t.memberId, t.accountTypeId])
+      : [],
+  );
+  const answersOf = Map.groupBy(
+    await tx
+      .select({
+        memberId: profileAnswers.memberId,
+        fieldId: profileAnswers.fieldId,
+        value: profileAnswers.value,
+      })
+      .from(profileAnswers)
+      .where(inArray(profileAnswers.memberId, ids)),
+    (a) => a.memberId,
+  );
+  const reader = await exportReader(tx);
+  const inOrder = (answers: { fieldId: string; value: string | null }[]) =>
+    JSON.stringify(answers.map((a) => [a.fieldId, a.value]).toSorted());
+  return rows.filter((row) => {
+    const member = made.get(row.id);
+    if (!member) return false;
+    const person = readRow(row);
+    const type = person.apoonline
+      ? kinds?.[person.apoonline.kind]
+      : accountTypeId;
+    const read = person.apoonline && reader.read(person.apoonline);
+    const asked = {
+      firstName: person.name?.firstName,
+      lastName: person.name?.lastName,
+      email: person.email || null,
+      ...read?.columns,
+    };
+    return (
+      type !== types.get(row.id) ||
+      Object.entries(asked).some(
+        ([key, value]) => value !== member[key as keyof typeof member],
+      ) ||
+      (read && inOrder(read.answers) !== inOrder(answersOf.get(row.id) ?? []))
+    );
+  }).length;
+}
 
 /**
  * Makes a member and an invitation for every row that can be imported and
@@ -390,7 +528,7 @@ export const previewPeopleImport = defineRead({
  * saved when HQ changed in a way the preview didn't show the officer.
  */
 export const importPeople = defineAction({
-  name: "invitations.import",
+  name: IMPORT,
   input: z.object({
     // Made once per import by the page, so a double submit imports once.
     id: z.uuid(),
@@ -416,21 +554,23 @@ export const importPeople = defineAction({
   feature: "invitations",
   permissionGiversCheck: "import",
   takeTurn: (tx) => takeImportTurn(tx, true),
+  once: sentIn,
   run: async ({ tx, actor, input }) => {
     await checkApoonlineSwitch(tx, actor, input.rows);
-    const done = await tx
-      .select({ id: members.id })
-      .from(members)
-      .where(
-        inArray(
-          members.id,
-          input.rows.map((r) => r.id),
-        ),
-      );
-    const madeBefore = new Set(done.map((d) => d.id));
+    const madeBefore = await membersMade(tx, input.rows);
+    // Compared only when this try differs: a member can have changed their own
+    // details since.
+    const request = requestOf(IMPORT, sentIn(input))!;
+    const asked =
+      madeBefore.size > 0 &&
+      (await sentSomethingElse(tx, IMPORT, actor.memberId, request))
+        ? await askedDifferently(tx, input)
+        : 0;
+    const kept: { keptAsMade?: number } =
+      asked > 0 ? { keptAsMade: asked } : {};
     const sent = input.rows.filter((r) => !madeBefore.has(r.id));
     const rows = sent.map((r) => ({ id: r.id, ...readRow(r) }));
-    const results = await checkRows(tx, rows, input.kinds);
+    const results = await checkRows(tx, rows, input.kinds, madeBefore);
     // HQ may have changed since the preview: an earlier import finished late,
     // or another officer added someone or freed an email address. The officer
     // looks again before anyone is added or left out unnoticed.
@@ -469,6 +609,7 @@ export const importPeople = defineAction({
         withoutEmail: 0,
         skipped,
         madeBefore: madeBefore.size,
+        ...kept,
         ...updated(0),
         invitationsOn,
       };
@@ -652,6 +793,7 @@ export const importPeople = defineAction({
       withoutEmail: people.length - withEmail.length,
       skipped,
       madeBefore: madeBefore.size,
+      ...kept,
       ...updated(matched.length),
       invitationsOn,
     };
