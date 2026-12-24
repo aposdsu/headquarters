@@ -96,7 +96,8 @@
 
     // 2. Sign in with Google
     var gRow, gIc = '<span class="set-ic set-g">' + window.GOOGLE_G + '</span>';
-    if (g === 'none' || g === 'connecting') {
+    if (g === 'none-nopass') gRow = '<div class="row"><span class="set-ic set-ic-blank" aria-hidden="true"></span><div class="row-main"><div class="row-title">Not connected</div><div class="row-meta">Set a password first. Then you can connect Google. <a href="#" data-go="set-password:set">Set a password</a></div></div></div>';
+    else if (g === 'none' || g === 'connecting') {
       var gBtn = '<button type="button" class="btn ' + (d ? 'md' : 'lg full') + '" data-act="set-gconnect"' + (g === 'connecting' ? ' disabled aria-busy="true"' : '') + '>' + (g === 'connecting' ? I('loader-circle', 16, 'spin') : window.GOOGLE_G) + '<span class="lt">' + (g === 'connecting' ? 'Connecting…' : 'Continue with Google') + '</span></button>';
       // Not connected: the button carries Google's G, so the row keeps the icon's space empty (no second G) and its text lines up with the other rows.
       gRow = '<div class="row"><span class="set-ic set-ic-blank" aria-hidden="true"></span><div class="row-main"><div class="row-title">Not connected</div><div class="row-meta">Connect your Google account to sign in with it instead of your password.</div><div style="margin-top:8px">' + gBtn + '</div></div></div>';
@@ -118,6 +119,8 @@
       : tf === 'optional' ? '<div style="margin-top:16px">' + U.btn('Turn off two-step sign-in…', { v: 'danger-outline', size: bsz, act: 'set-tfoff' }) + '</div>' : '';
 
     var overlay = '';
+    // Connecting asks for the password first, as Change authenticator app does.
+    if (st.overlay === 'gconn') overlay = confirmIt(ctx, { title: 'Connect Google sign-in', text: 'Enter your password, then choose your Google account.', pw: st.pw || 'empty', danger: 'Continue', primary: true, act: 'set-gdoconnect', loading: st.busy, loadingText: 'Connecting…' });
     if (st.overlay === 'gdisc') overlay = confirmIt(ctx, { title: 'Disconnect Google sign-in?', text: 'You’ll sign in with your email and password. Google Calendar stays connected.', danger: 'Disconnect', act: 'set-gdodisc', loading: st.busy, loadingText: 'Disconnecting…' });
     if (st.overlay === 'tfcodes') overlay = confirmIt(ctx, { title: 'Make new backup codes?', text: 'Your ' + (tf === 'low' ? 2 : 8) + ' unused codes stop working.', pw: st.pw || 'empty', danger: 'Make new codes', act: 'set-tfdocodes', loading: st.busy, loadingText: 'Making codes…' });
     if (st.overlay === 'tfoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in?', text: 'You’ll sign in with only your password or Google. Your authenticator app and backup codes stop working.', pw: st.pw || 'empty', danger: 'Turn off', act: 'set-tfdooff', loading: st.busy, loadingText: 'Turning off…' });

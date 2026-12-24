@@ -2723,9 +2723,10 @@
 .app-ui .ot-grip.is-picked { color: var(--fg-default); background: var(--control-hover); }
 .app-ui .ot-pop-end { margin-top: 16px; }
 .app-ui .ot-quick { margin-top: 12px; }
-.app-ui .ot-frows { margin-top: 12px; display: grid; gap: 12px; }
-.app-ui .ot-frow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.app-ui .ot-fval { grid-column: 1 / -1; }
+.app-ui .ot-frows { margin-top: 12px; display: grid; gap: 16px; }
+/* The column and its x, then the condition and the value sharing the line under it. */
+.app-ui .ot-frow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.app-ui .ot-fval { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .app-ui .ot-frow .sel-anchor, .app-ui .ot-fval .inp { min-width: 0; }
 .app-ui .ot-frow .selbtn { width: 100%; }
 .app-ui .ot-list { z-index: 45; }

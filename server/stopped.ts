@@ -91,7 +91,7 @@ const wasKey = (service: Service) => `was-stopped|${service}`;
 type Noted = {
   /** Nothing like it was noted for the service before. */
   isNew: boolean;
-  /** It was stopped, worked, and refuses again. */
+  /** It was stopped, worked, and refuses again, or refuses only what it did before. */
   isBack: boolean;
 };
 
@@ -103,13 +103,14 @@ type Noted = {
  * stop, that change brings it back, and everything behind it would wait again.
  * So with `aboutWork`, for a change that was refused, the next piece of work
  * may try at once when the stop comes back. If that's refused too, it's the
- * account, and the wait is longer than the last.
+ * account, and the wait is longer than the last. A change that was
+ * `refusedBefore` is known to be one of those, however long ago that was.
  */
 export async function noteStopped(
   db: Database,
   service: Service,
   reason: StopReason,
-  { asked = false, aboutWork = false } = {},
+  { asked = false, aboutWork = false, refusedBefore = false } = {},
 ): Promise<Noted> {
   const at = now().getTime();
   const everything = stopsEverything(reason);
@@ -156,15 +157,16 @@ export async function noteStopped(
     .onConflictDoNothing()
     .returning({ id: rateLimits.id });
   const isFirst = noted.length > 0 && before.length === 0;
-  const isBack = isFirst && was !== undefined;
+  const isRightAfter = isFirst && was !== undefined;
+  const isBack = isRightAfter || (isFirst && aboutWork && refusedBefore);
   // QStash can't be asked to come back while it's what refuses. Each delivery
   // asks it instead (stopped-jobs.ts).
   if (everything && service !== "jobs") {
-    if (asked || isBack) await bookAsk(db, service, "longer");
+    if (asked || isRightAfter) await bookAsk(db, service, "longer");
     else if (isFirst) await bookAsk(db, service, "first");
     if (isBack && aboutWork) await setNextAsk(db, service, ANYONE);
   }
-  return { isNew: isFirst && !isBack, isBack };
+  return { isNew: isFirst && !isRightAfter, isBack };
 }
 
 /**

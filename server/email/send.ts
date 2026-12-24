@@ -242,7 +242,8 @@ export async function sendEmails(
           { properties: { limit: refused.kind, answer: refused.answer } },
         );
       }
-      if (reachedNobody) {
+      // One tried in an earlier delivery, without an answer, may have too.
+      if (reachedNobody && (!before || before.heldUntil)) {
         await db
           .update(emailSends)
           .set({ heldUntil: until })

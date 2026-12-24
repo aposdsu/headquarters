@@ -127,10 +127,13 @@ async function world() {
     };
     const cookie = cookiesFrom(await signIn());
     let uri = "";
+    let backupCodes: string[] = [];
     if (kind === "app") {
       const res = await post("two-step/setup", { password: PASSWORD }, cookie);
       expect(res.status).toBe(200);
-      uri = (await res.json()).totpURI;
+      const set = await res.json();
+      uri = set.totpURI;
+      backupCodes = set.backupCodes;
       const done = await post(
         "two-factor/verify-totp",
         { code: await appCode(uri) },
@@ -194,6 +197,7 @@ async function world() {
       accountId,
       email,
       uri,
+      backupCodes,
       atCodeStep,
       officerChangedEmail,
       changeEmail,
@@ -324,5 +328,55 @@ describe("The day's emailed codes", () => {
       waiting,
     );
     expect(verified.status).toBe(200);
+  });
+});
+
+describe("A new password after too many wrong codes", () => {
+  it("Confirm after ten wrong codes every kind of code is refused, and a new password from a link lets a backup code and the authenticator app work at once", async () => {
+    const NEXT = "another-long-made-up-password";
+    const w = await world();
+    const member = await w.setUp("app");
+    let password = PASSWORD;
+    /** Signs in with the password, then tries this code. */
+    const tryCode = async (way: string, code: string) => {
+      const res = await w.post("sign-in/email", {
+        email: member.email,
+        password,
+      });
+      expect(res.status).toBe(200);
+      return w.post(`two-factor/verify-${way}`, { code }, w.cookiesFrom(res));
+    };
+
+    for (let i = 0; i < 10; i++)
+      expect((await tryCode("totp", "000000")).status).not.toBe(429);
+    for (const [way, code] of [
+      ["totp", await appCode(member.uri, 30_000)],
+      ["backup-code", member.backupCodes[0]!],
+      ["otp", "000000"],
+    ])
+      expect((await tryCode(way!, code!)).status, way).toBe(429);
+
+    const asked = await w.post("request-password-reset", {
+      email: member.email,
+      redirectTo: "/reset-password",
+    });
+    expect(asked.status).toBe(200);
+    const { rows } = await w.client.query(
+      "select payload->>'url' as url from outbox where kind = 'password-reset-email'",
+    );
+    const url = new URL((rows[0] as { url: string }).url);
+    const set = await w.post("reset-password", {
+      token: url.pathname.split("/").pop(),
+      newPassword: NEXT,
+    });
+    expect(set.status).toBe(200);
+    password = NEXT;
+
+    expect((await tryCode("backup-code", member.backupCodes[0]!)).status).toBe(
+      200,
+    );
+    expect(
+      (await tryCode("totp", await appCode(member.uri, 30_000))).status,
+    ).toBe(200);
   });
 });

@@ -28,9 +28,6 @@ import { GoogleSignInButton } from "./google-button";
 // the same message.
 
 const WRONG = "Incorrect email or password.";
-// Placeholder copy, not yet worded by the designer.
-const GOOGLE_REFUSED =
-  "Couldn't sign in with Google. Use your email and password, or connect Google from Settings first.";
 
 export function SignInForm() {
   const router = useRouter();
@@ -45,6 +42,8 @@ export function SignInForm() {
 
   // Signing in starts a visit, so the news window may open on its first page.
   useEffect(() => sessionStorage.removeItem(POPUPS_SHOWN_KEY), []);
+  // The email kept for Forgot password is whoever's was here before.
+  useEffect(() => sessionStorage.removeItem(FORGOT_EMAIL_KEY), []);
   // What was typed before being signed out is only for the page signing in
   // goes back to.
   useEffect(() => {
@@ -122,7 +121,15 @@ export function SignInForm() {
     <>
       {(failed ?? googleRefused) ? (
         <Flash variant="danger" className="mt-4">
-          {failed ?? GOOGLE_REFUSED}
+          {failed ?? (
+            <>
+              <p>Couldn&apos;t sign in with Google.</p>
+              <p>
+                Use your email and password, then connect Google in Settings. If
+                you don&apos;t have a password, Forgot password sets one.
+              </p>
+            </>
+          )}
         </Flash>
       ) : (
         query?.get("password") === "set" && (

@@ -20,6 +20,7 @@ import {
   pendingEmailOf,
   pendingEmailsBut,
 } from "../email-change.ts";
+import { GOOGLE_SIGN_IN_KIND } from "../email/google-sign-in.ts";
 import { PASSWORD_CHANGED_KIND } from "../email/password-changed.ts";
 import { TWO_STEP_RESET_KIND } from "../email/two-step-reset.ts";
 import { INVITE_EMAIL_KIND } from "../invitations.ts";
@@ -92,6 +93,7 @@ async function everyAddressOf(
           INVITATION_MOVED_KIND,
           TWO_STEP_RESET_KIND,
           PASSWORD_CHANGED_KIND,
+          GOOGLE_SIGN_IN_KIND,
         ].map((kind) => like(emailSends.jobKey, `${kind}:${member.id}:%`)),
       ),
     )) {

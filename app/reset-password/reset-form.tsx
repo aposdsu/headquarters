@@ -9,7 +9,10 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { postAuth } from "@/lib/sign-in";
+import { TYPE } from "@/components/ui/type";
+import { useGoogleSignInOn } from "@/lib/use-google-sign-in-on";
 import { useQuery } from "@/lib/use-query";
+import { cn } from "@/lib/utils";
 import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
 
 // The emailed link goes to Better
@@ -18,6 +21,7 @@ import { checkNewPassword, type NewPasswordErrors } from "@/lib/new-password";
 
 export function ResetForm() {
   const query = useQuery();
+  const googleOn = useGoogleSignInOn();
   const [expired, setExpired] = useState(false);
   const [fields, setFields] = useState({ password: "", confirm: "" });
   const [errors, setErrors] = useState<NewPasswordErrors>({});
@@ -28,6 +32,8 @@ export function ResetForm() {
   const confirmInput = useRef<HTMLInputElement>(null);
 
   const token = query?.get("token");
+  // An officer's reset has a link that works for longer.
+  const byOfficer = query?.get("reset") === "officer";
   // Once the address is read: Better Auth's error, or no token at all.
   const linkGone =
     expired || (query !== null && (query.has("error") || !token));
@@ -36,7 +42,7 @@ export function ResetForm() {
     return (
       <AuthScreen
         heading="This link has expired"
-        line="Links to set a new password work for 1 hour, and only once."
+        line={`Links to set a new password work for ${byOfficer ? "24 hours" : "1 hour"}, and only once.`}
       >
         <Link
           href="/forgot-password"
@@ -93,7 +99,20 @@ export function ResetForm() {
 
   const problems = [errors.password, errors.confirm].filter(Boolean).length;
   return (
-    <AuthScreen heading="Set a new password">
+    <AuthScreen
+      heading="Set a new password"
+      line={
+        byOfficer
+          ? "An officer reset your password, so set a new one to sign in."
+          : undefined
+      }
+    >
+      {googleOn && (
+        <p className={cn("mt-1 text-center text-fg-muted", TYPE.small)}>
+          If you sign in with Google, a new password disconnects it. You can
+          connect it again afterwards, in Settings, under Account.
+        </p>
+      )}
       {(failed || problems > 1) && (
         <Flash variant="danger" className="mt-4">
           {failed ?? `Fix ${problems} problems before saving.`}

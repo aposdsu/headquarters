@@ -1328,6 +1328,7 @@ test("Confirm on a phone a toast over a button in the open chat, which a dialog 
   ]);
   const retry = button(page, "Try again").last();
   await retry.focus();
+  const covered = await retry.elementHandle();
   const start = (await retry.boundingBox())!;
   const scrollY = () => page.evaluate(() => window.scrollY);
   const before = await scrollY();
@@ -1346,7 +1347,10 @@ test("Confirm on a phone a toast over a button in the open chat, which a dialog 
   );
   const sheet = page.getByRole("dialog", { name: "Add to your message" });
   await expect(sheet).toBeVisible();
-  await expect(retry).not.toBeFocused();
+  // Asked of the button itself: the sheet hides what's behind it from roles.
+  await expect
+    .poll(() => covered!.evaluate((el) => el === document.activeElement))
+    .toBe(false);
   await page.keyboard.press("Escape");
   const shown = page.locator("[data-sonner-toast]");
   await expect(shown).toBeVisible();

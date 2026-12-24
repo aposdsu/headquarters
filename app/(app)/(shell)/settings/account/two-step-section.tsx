@@ -12,9 +12,12 @@ import { TwoStepBox } from "./two-step-box";
 export async function TwoStepSection({
   memberId,
   timeZone,
+  googleOn,
 }: {
   memberId: string;
   timeZone: string;
+  /** Whether they can sign in with Google. */
+  googleOn: boolean;
 }) {
   const db = getDb();
   const [member] = await db
@@ -49,6 +52,7 @@ export async function TwoStepSection({
           : null
       }
       codesLeft={codesLeft}
+      googleOn={googleOn}
     />
   );
 }

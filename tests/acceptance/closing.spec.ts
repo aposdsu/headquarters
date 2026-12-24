@@ -1164,14 +1164,17 @@ test("Confirm a Close event page opened before the event's credits changed saves
     await click(sheet.getByRole("button", { name: "Save credit" }));
     return sheet;
   };
+  const words =
+    "This has changed since you opened it. Reload the page to see it.";
   const reload = page
     .getByRole("region", { name: /^Notifications/ })
-    .getByText(
-      "This has changed since you opened it. Reload the page to see it.",
-    );
+    .getByText(words);
   /** The refusal shows, with nothing more saved than before it. */
-  const refused = async (stored: Record<string, string> = {}) => {
-    await expect(reload.first()).toBeVisible();
+  const refused = async (
+    stored: Record<string, string> = {},
+    shown = reload,
+  ) => {
+    await expect(shown.first()).toBeVisible();
     expect(await savedDecisions(ev.id)).toEqual(stored);
   };
   /** An error stays until it's dismissed, which also makes the next one new. */
@@ -1185,15 +1188,15 @@ test("Confirm a Close event page opened before the event's credits changed saves
   };
 
   const sheet = await changeCredit(ev.service.name, "2");
-  await refused();
-  // Cancel first: nothing outside the sheet can be pressed while it's open.
-  // Cancel rather than Escape, which may ask about what was typed, and by
-  // keyboard, since the toast can lie over it.
+  // With the sheet still open, it says so itself, and takes it along.
+  await refused({}, sheet.getByRole("alert").getByText(words));
+  await expect(reload).toHaveCount(0);
+  // Cancel rather than Escape, which may ask about what was typed.
   const cancel = sheet.getByRole("button", { name: "Cancel" });
   await expect(cancel).toBeEnabled();
   await cancel.press("Enter");
   await expect(sheet).toBeHidden();
-  await dismiss();
+  await expect(reload).toHaveCount(0);
   await expect(row()).not.toContainText("Credit changed");
 
   await click(rejected());

@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
+import { SearchField } from "@/components/ui/search-field";
 import {
   feedQuery,
   filtersOn,
@@ -126,22 +127,14 @@ export function FeedView({
           onSubmit={(e) => e.preventDefault()}
           className="min-w-32 flex-1"
         >
-          <label className="relative block">
-            <span className="sr-only">Search posts</span>
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-            />
-            <input
-              ref={search}
-              type="search"
-              defaultValue={q}
-              onChange={searchSoon}
-              maxLength={200}
-              placeholder="Search posts"
-              className="h-11 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5"
-            />
-          </label>
+          <SearchField
+            label="Search posts"
+            inputClassName="h-11"
+            ref={search}
+            defaultValue={q}
+            onChange={searchSoon}
+            maxLength={200}
+          />
         </form>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <FilterButton

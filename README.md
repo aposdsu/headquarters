@@ -53,8 +53,12 @@ When nobody can sign in as the system admin, someone with the production databas
 |---|---|
 | `pnpm recover --email <address>` | Creates the system admin login, when there isn't one. The email can't belong to a chapter account |
 | `pnpm recover --reset` | Resets the system admin login after a lost password or authenticator: new password, two-step sign-in removed, every session signed out |
+| `pnpm recover --first-member --first-name <name> --last-name <name> --email <address>` | Adds a new chapter's first member, as an admin, and prints a link where they set their password. Only while HQ has never had a member |
+| `pnpm recover --first-member --new-link` | Prints a new link when theirs was lost or ran out, until they've joined. The old one stops working |
 
 Set `DATABASE_URL` to the database's address in the same terminal first (PowerShell: `$env:DATABASE_URL = "<address>"`; macOS or Linux: `export DATABASE_URL="<address>"`). Without it the command stops and changes nothing. It prints a one-time password once; the system admin signs in with it and must set up an authenticator app before going any further. Each run adds an entry to the audit log saying the recovery command made the change.
+
+The first member's two commands also need `BETTER_AUTH_URL`, set to HQ's own address, so the link leads there. The link works once, for 7 days, and only while the Invitations feature switch is on. It isn't emailed: HQ can't send email until an admin has connected the sending account. The member starts with no status, and adds the chapter's terms and statuses from the setup checklist.
 
 ### Changing feature switches from a command
 

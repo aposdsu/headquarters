@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FilterLines } from "@/components/filter-lines";
 import { CheckboxRow } from "@/components/ui/checkbox";
-import { fieldClass } from "@/components/ui/field";
+import { fieldClass, fieldTap } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import {
@@ -105,52 +106,59 @@ export function FiltersPanel({
     columns.find((c) => c.key === key)?.type ?? "text";
   return (
     <div data-kept-with-page className="flex flex-col gap-3">
-      {rows.map((row, at) => (
-        <div key={at} className="flex flex-wrap items-center gap-2">
-          <Select
-            aria-label="Column"
-            placeholder="Column"
-            value={row.column}
-            onChange={(column) =>
-              setRow(at, {
-                column,
-                condition: conditionsOf(typeOf(column))[0]!,
-                value: "",
-              })
-            }
-            options={columns.map((c) => ({ value: c.key, label: c.label }))}
-            className="min-w-0 flex-1"
-          />
-          <Select
-            aria-label="Condition"
-            value={row.condition}
-            onChange={(condition) => setRow(at, { condition })}
-            options={conditionsOf(typeOf(row.column)).map((c) => ({
-              value: c,
-              label: CONDITIONS[c],
-            }))}
-            className="min-w-0 flex-1"
-          />
-          {!["empty", "not-empty", "last-30"].includes(row.condition) && (
-            <input
-              aria-label="Value"
-              type={typeOf(row.column) === "date" ? "date" : "text"}
-              value={row.value}
-              maxLength={200}
-              onChange={(e) => setRow(at, { value: e.target.value })}
-              className={cn(fieldClass(), "min-w-0 flex-1")}
+      {rows.length > 0 && (
+        <div className="flex flex-col gap-4">
+          {rows.map((row, at) => (
+            <FilterLines
+              key={at}
+              column={
+                <Select
+                  aria-label="Column"
+                  placeholder="Column"
+                  value={row.column}
+                  onChange={(column) =>
+                    setRow(at, {
+                      column,
+                      condition: conditionsOf(typeOf(column))[0]!,
+                      value: "",
+                    })
+                  }
+                  options={columns.map((c) => ({
+                    value: c.key,
+                    label: c.label,
+                  }))}
+                />
+              }
+              condition={
+                <Select
+                  aria-label="Condition"
+                  value={row.condition}
+                  onChange={(condition) => setRow(at, { condition })}
+                  options={conditionsOf(typeOf(row.column)).map((c) => ({
+                    value: c,
+                    label: CONDITIONS[c],
+                  }))}
+                />
+              }
+              value={
+                !["empty", "not-empty", "last-30"].includes(row.condition) && (
+                  <label className={fieldTap}>
+                    <input
+                      aria-label="Value"
+                      type={typeOf(row.column) === "date" ? "date" : "text"}
+                      value={row.value}
+                      maxLength={200}
+                      onChange={(e) => setRow(at, { value: e.target.value })}
+                      className={fieldClass()}
+                    />
+                  </label>
+                )
+              }
+              onRemove={() => onChange(rows.filter((_, i) => i !== at))}
             />
-          )}
-          <Button
-            variant="invisible"
-            size="icon"
-            aria-label="Remove this filter"
-            onClick={() => onChange(rows.filter((_, i) => i !== at))}
-          >
-            <X aria-hidden />
-          </Button>
+          ))}
         </div>
-      ))}
+      )}
       <Button
         variant="invisible"
         className="self-start"

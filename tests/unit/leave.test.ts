@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { draftKey } from "@/lib/drafts";
 import { forgetMember } from "@/lib/leave";
 import { startBrowserPostHog } from "@/lib/posthog";
+import { FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY } from "@/lib/sign-in";
 
 const DRAFT = draftKey("group-email-draft", "member-1");
 
@@ -46,6 +47,14 @@ test("drops the drafts and the push subscription", async () => {
   await forgetMember();
   expect(localStorage.length).toBe(0);
   expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+test("drops the email kept for a page about passwords", async () => {
+  for (const key of [FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY])
+    sessionStorage.setItem(key, "pat@example.test");
+  pushOn(async () => true);
+  await forgetMember();
+  expect(sessionStorage.length).toBe(0);
 });
 
 test("drops the drafts when the browser can't end push", async () => {

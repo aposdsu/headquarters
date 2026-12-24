@@ -407,10 +407,13 @@ describe("asking again", () => {
     expect(sends()).toBe(3);
   });
 
-  it("books another time when Google is down as it's asked", async () => {
+  it.each([
+    ["Google is down", () => new Response("{}", { status: 503 })],
+    ["the API is off", refuses(403, "accessNotConfigured")],
+  ])("stays stopped and books another time when %s", async (_, answer) => {
     api = refuses(403, "domainPolicy");
     await expect(ask("sending")).rejects.toThrow();
-    api = () => new Response("{}", { status: 503 });
+    api = answer;
     await nobodySaves(25);
     expect(await booked()).toEqual([40]);
     expect((await status()).sending.stopped!.since).toEqual(START);
@@ -418,10 +421,12 @@ describe("asking again", () => {
 });
 
 describe("one change Google always refuses", () => {
-  const change = (key: string) => ({
+  /** A second apart, so the oldest goes first however the database keeps them. */
+  const change = (key: string, i: number) => ({
     key,
     kind: "change",
     payload: { key },
+    createdAt: new Date(START.getTime() + i * 1000),
   });
   const work = {
     ...handlers,
@@ -465,12 +470,16 @@ describe("one change Google always refuses", () => {
       ["two", 0],
     ]);
     await itsTime(); // The small read works, so everything may go.
-    await deliver();
     expect(await left()).toEqual([["bad", 1]]);
     // What comes later isn't held up by it either.
-    await t.db.insert(outbox).values(change("three"));
+    await t.db.insert(outbox).values(change("three", 3));
     await deliver();
     expect(await left()).toEqual([["bad", 2]]);
+    // Nor by the stop its second refusal left.
+    expect(await stopsOf(t.db, ["calendar"])).toHaveLength(1);
+    await t.db.insert(outbox).values(change("four", 4));
+    await deliver();
+    expect(await left()).toEqual([["bad", 3]]);
     expect(reported).toHaveBeenCalledTimes(1);
   });
 
@@ -489,11 +498,23 @@ describe("one change Google always refuses", () => {
       // QStash calls again for what failed, with the others still waiting.
       await deliver();
     }
-    expect((await left()).map(([key]) => key)).toEqual([
-      "bad1",
-      "bad2",
-      "bad3",
-    ]);
+    const waiting = async () => (await left()).map(([key]) => key);
+    const bad = ["bad1", "bad2", "bad3"];
+    expect(await waiting()).toEqual(bad);
+
+    // What's saved after a round goes at once, however many bad ones there are.
+    await t.db.insert(outbox).values(change("soon", 5));
+    await deliver();
+    expect(await waiting()).toEqual(bad);
+    // And hours after it worked, when a bad one is the first to be refused.
+    await askAgain(t.db, "calendar", { ...deps, evenIfStopped: true });
+    expect(await stopsOf(t.db, ["calendar"])).toEqual([]);
+    pinClock(new Date(now().getTime() + 3 * HOUR));
+    await deliver();
+    expect(await stopsOf(t.db, ["calendar"])).toHaveLength(1);
+    await t.db.insert(outbox).values(change("later", 6));
+    await deliver();
+    expect(await waiting()).toEqual(bad);
   });
 
   it("isn't mistaken for an account that refuses every change: that waits longer each time", async () => {
@@ -502,11 +523,11 @@ describe("one change Google always refuses", () => {
     await t.db.insert(outbox).values(["a", "b", "c"].map(change));
     await deliver();
     const { count: first } = await asked();
-    await itsTime();
     calls = [];
+    await itsTime();
     await deliver();
-    // Two tried, and the third waits with the second.
-    expect(calls).toHaveLength(2);
+    // It's asked, then two tried, and the third waits with the second.
+    expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "POST"]);
     expect(await left()).toEqual([
       ["a", 1],
       ["b", 0],
@@ -515,6 +536,21 @@ describe("one change Google always refuses", () => {
     expect((await asked()).count).toBeGreaterThan(first);
     expect((await status()).calendar.stopped!.since).toEqual(START);
     expect(reported).toHaveBeenCalledTimes(1);
+
+    // Once every change was refused itself, one of them tries each time.
+    for (let round = 0; round < 2; round++) {
+      calls = [];
+      await itsTime();
+      await deliver();
+      await deliver();
+      expect(calls.map((c) => c.method)).toEqual(["GET", "POST"]);
+    }
+    // What's saved then finds out for the rest that it's the account.
+    await t.db.insert(outbox).values(["d", "e", "f"].map(change));
+    calls = [];
+    await deliver();
+    await deliver();
+    expect(calls).toHaveLength(1);
   });
   const asked = async () =>
     (await t.db.select().from(rateLimits)).find(
@@ -739,6 +775,19 @@ it("Try now says what the page does when Google's answer is about the read or a 
     state: "connected",
     missingAccess: false,
   });
+  // Refusing the account its own calendar or mailbox isn't about the read.
+  for (const [account, answer, why] of [
+    ["calendar", refuses(403, "forbidden"), "refused"],
+    ["calendar", refuses(403, "accessNotConfigured"), "refused"],
+    ["calendar", refuses(403, "rateLimitExceeded"), "no-answer"],
+    ["sending", refuses(400, "failedPrecondition"), "refused"],
+  ] as const) {
+    expect(await pressed(account, answer)).toEqual({
+      tried: { works: false, why },
+      state: "refused",
+      missingAccess: false,
+    });
+  }
   const noPermission = refuses(403, "insufficientPermissions");
   expect(await pressed("calendar", noPermission)).toEqual({
     tried: { works: false, why: "refused" },
@@ -749,6 +798,15 @@ it("Try now says what the page does when Google's answer is about the read or a 
   expect(await pressed("sending", noPermission)).toMatchObject({
     tried: works,
     missingAccess: true,
+  });
+  // Its mailbox can be read, but no email can go out.
+  api = noPermission;
+  await expect(ask("sending")).rejects.toThrow();
+  expect(
+    await pressed("sending", () => Response.json({ id: "x" })),
+  ).toMatchObject({
+    tried: { works: false, why: "refused" },
+    state: "connected",
   });
 });
 

@@ -14,6 +14,7 @@ import {
   storeItemSizes,
   taskQuestions,
 } from "../../server/db/schema.ts";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { back } from "./discard-helpers";
 import { execMemberId } from "./events-helpers";
@@ -337,6 +338,41 @@ test("Confirm a part added and saved, then removed on a second visit, is still r
   expect(await names()).toEqual(["Chapter"]);
 });
 
+test("Confirm a part added and saved, then removed after going Back, is still removed after signing in", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "the same at both widths");
+  const member = await makeMember("set-requirements");
+  const id = await makeRequirementWithParts("Chapter");
+  const names = async () => (await readParts(id)).map((p) => p.name);
+
+  await startSession(context, member);
+  // The requirement first, then on to its form, so that Back returns to it.
+  await page.goto(`/requirements/${id}`);
+  const edit = page.getByRole("link", { name: "Edit", exact: true });
+  await expectHydrated(edit);
+  await click(edit);
+  await expectPartFields(page, ["Chapter"]);
+  await click(button(page, "Add a part"));
+  await textbox(page, "Part 2").fill("Nation");
+  await click(button(page, "Save changes"));
+  await saved(page);
+  await expect(page).toHaveURL((url) => url.pathname === `/requirements/${id}`);
+  await back(page);
+  await expectPartFields(page, ["Chapter", "Nation"]);
+  await click(button(page, "Remove part Nation"));
+  await expectPartFields(page, ["Chapter"]);
+  await ENDED_ON_SERVER.end(context, member);
+
+  await saveRefusedThenSignIn(page, member, button(page, "Save changes"));
+  await expectPartFields(page, ["Chapter"]);
+  expect(await names()).toEqual(["Chapter", "Nation"]);
+  await click(button(page, "Save changes"));
+  await saved(page);
+  expect(await names()).toEqual(["Chapter"]);
+});
+
 // ---- An event's credit -------------------------------------------------------
 
 test("Confirm a changed credit row whose save had landed is listed once after signing in, and is saved once", async ({
@@ -531,56 +567,6 @@ test("Confirm options added to a choice field are still there after signing in, 
   expect(row!.options).toEqual(options);
 });
 
-test("Confirm a choice added and saved, then taken off after going Back, is still off after signing in, and Save field stores the list without it", async ({
-  context,
-  page,
-}) => {
-  test.skip(isPhone(page), "the same at both widths");
-  const member = await makeMember("change-chapter-settings");
-  const field = await makeField("Cut", {
-    kind: "choice",
-    options: ["Alpha", "Bravo"],
-  });
-  const list = "/settings/chapter/profile-fields";
-  const options = page.getByRole("textbox", { name: /^Option \d+$/ });
-  const stored = async () => {
-    const [row] = await getDb()
-      .select({ options: profileFields.options })
-      .from(profileFields)
-      .where(eq(profileFields.id, field.id));
-    return row!.options;
-  };
-
-  await startSession(context, member);
-  // The list first, then on to the field, so that Back returns to the form.
-  await page.goto(list);
-  const link = page.getByRole("link", { name: field.name });
-  await expectHydrated(link);
-  await click(link);
-  await expect(options).toHaveCount(2);
-  await click(button(page, "Add option"));
-  await textbox(page, "Option 3").fill("Charlie");
-  await click(button(page, "Save field"));
-  await saved(page);
-  await expect(page).toHaveURL((url) => url.pathname === list);
-  await expect.poll(stored).toEqual(["Alpha", "Bravo", "Charlie"]);
-
-  await back(page);
-  await expect(textbox(page, "Option 3")).toHaveValue("Charlie");
-  await click(button(page, "Remove option 3"));
-  await expect(options).toHaveCount(2);
-  await ENDED_ON_SERVER.end(context, member);
-
-  await saveRefusedThenSignIn(page, member, button(page, "Save field"));
-  await expect(options).toHaveCount(2);
-  await expect(options.nth(0)).toHaveValue("Alpha");
-  await expect(options.nth(1)).toHaveValue("Bravo");
-
-  await click(button(page, "Save field"));
-  await saved(page);
-  await expect.poll(stored).toEqual(["Alpha", "Bravo"]);
-});
-
 // ---- The Add guests dialog ---------------------------------------------------
 
 async function openAddGuests(page: Page) {
@@ -605,6 +591,7 @@ test("Confirm guests listed in Add guests are still listed after signing in, and
   context,
   page,
 }) => {
+  test.skip(!switchOn("guests"), "Guests are switched off in this run.");
   const member = await makeMember();
   const requirement = await makeRequirementWithParts();
   const made = await createEvent(

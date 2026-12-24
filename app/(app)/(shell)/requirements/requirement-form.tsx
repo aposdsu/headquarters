@@ -13,7 +13,7 @@ import { RequirementLabel } from "@/components/requirement-label";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, FieldError, fieldClass } from "@/components/ui/field";
+import { Field, FieldError, fieldClass, fieldTap } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
@@ -516,22 +516,24 @@ function Form({
           <ul className="mt-2 flex flex-col gap-2">
             {parts.map((p, i) => (
               <li key={p.key} className="flex items-center gap-2">
-                <input
-                  id={`part-${p.key}`}
-                  aria-label={`Part ${i + 1}`}
-                  aria-describedby="parts-hint"
-                  value={p.name}
-                  onChange={(e) =>
-                    setParts((all) =>
-                      all.map((x) =>
-                        x.key === p.key ? { ...x, name: e.target.value } : x,
-                      ),
-                    )
-                  }
-                  autoComplete="off"
-                  maxLength={40}
-                  className={fieldClass()}
-                />
+                <label className={cn(fieldTap, "flex-1")}>
+                  <input
+                    id={`part-${p.key}`}
+                    aria-label={`Part ${i + 1}`}
+                    aria-describedby="parts-hint"
+                    value={p.name}
+                    onChange={(e) =>
+                      setParts((all) =>
+                        all.map((x) =>
+                          x.key === p.key ? { ...x, name: e.target.value } : x,
+                        ),
+                      )
+                    }
+                    autoComplete="off"
+                    maxLength={40}
+                    className={fieldClass()}
+                  />
+                </label>
                 <Button
                   variant="invisible"
                   size="icon"
@@ -717,7 +719,7 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
     ...(gone.length ? gone : ["Nobody has credit for it yet."]),
     ...(changes?.calendar
       ? [
-          `The ${changes.calendar.name} calendar is removed from Google Calendar`,
+          `The ${changes.calendar.name} calendar is removed${changes.calendar.onlyInHq ? "" : " from Google Calendar"}`,
         ]
       : []),
   ];
@@ -897,32 +899,36 @@ function Targets({
                   }
                 >
                   <div className="flex items-center gap-2">
-                    <input
-                      id={id}
-                      value={value}
-                      onChange={(e) => onChange(t.id, e.target.value)}
-                      inputMode={kind === "hours" ? "decimal" : "numeric"}
-                      autoComplete="off"
-                      maxLength={40}
-                      placeholder={
-                        inherited !== null
-                          ? amountText(kind, inherited)
-                          : undefined
-                      }
-                      aria-invalid={error ? true : undefined}
-                      aria-describedby={
-                        [
-                          "targets-hint",
-                          error ? `${id}-error` : reading && `${id}-below`,
-                        ]
-                          .filter(Boolean)
-                          .join(" ") || undefined
-                      }
+                    <label
                       className={cn(
-                        fieldClass(error),
+                        fieldTap,
                         kind === "hours" ? "w-[120px]" : "w-[72px]",
                       )}
-                    />
+                    >
+                      <input
+                        id={id}
+                        value={value}
+                        onChange={(e) => onChange(t.id, e.target.value)}
+                        inputMode={kind === "hours" ? "decimal" : "numeric"}
+                        autoComplete="off"
+                        maxLength={40}
+                        placeholder={
+                          inherited !== null
+                            ? amountText(kind, inherited)
+                            : undefined
+                        }
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={
+                          [
+                            "targets-hint",
+                            error ? `${id}-error` : reading && `${id}-below`,
+                          ]
+                            .filter(Boolean)
+                            .join(" ") || undefined
+                        }
+                        className={fieldClass(error)}
+                      />
+                    </label>
                     {kind === "percentage" && <span aria-hidden>%</span>}
                   </div>
                   {reading && (

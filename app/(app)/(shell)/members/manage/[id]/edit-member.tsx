@@ -22,7 +22,7 @@ import {
   type TableMember,
 } from "@/server/members/table-view";
 import { LINK } from "../../change-sign-in-email";
-import { sentOrHeld } from "../../invitations-go-out";
+import { sentOrWaits } from "../../invitations-go-out";
 import { useMarkEmailWorking } from "../../mark-email-working";
 import { saveCheckedRows } from "../save-rows";
 import { CellEditor } from "../cell-editor";
@@ -83,7 +83,11 @@ function OpenEditMember({
       }
       for (const address of result.invited) {
         toast.success(
-          sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
+          sentOrWaits(
+            { name: member.name, heldUntil: result.held?.[address] },
+            result.email,
+            `Invitation sent to ${address}.`,
+          ),
         );
       }
       for (const address of result.linked) {

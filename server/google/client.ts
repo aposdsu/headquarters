@@ -3,7 +3,12 @@ import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import { believedWait, retryAfterTime } from "../retry-after.ts";
 import type { Database } from "../db/index.ts";
-import { deliverSoon, Waiting, WAS_REFUSED } from "../jobs/outbox.ts";
+import {
+  deliverSoon,
+  Waiting,
+  WAS_REFUSED,
+  wasRefusedBefore,
+} from "../jobs/outbox.ts";
 import {
   askLater,
   clearStopped,
@@ -263,13 +268,16 @@ export async function googleAnswer(
 
   const stops = await stopsOf(db, ["client", account]);
   const turn = { isRead: request.isAskingAgain ?? false };
+  const refusedBefore = wasRefusedBefore();
   // The stopped services that this call is the one to ask again.
   const asking = new Set<Service>();
   for (const { service, reason } of stops) {
     if (!stopsEverything(reason) || request.evenIfStopped) continue;
     // Put back since, so nobody has refused it yet.
     if (reason === "missing" && missingSettings(env).length === 0) continue;
-    if (await mayAsk(db, service, turn)) {
+    // Work that was refused itself says nothing about the rest, so it leaves
+    // the turn to them and waits until the service works.
+    if (!refusedBefore && (await mayAsk(db, service, turn))) {
       asking.add(service);
       continue;
     }
@@ -285,6 +293,7 @@ export async function googleAnswer(
     const { isNew, isBack } = await noteStopped(db, service, reason, {
       asked,
       aboutWork: failure !== undefined,
+      refusedBefore,
     });
     // Reported once, however much work is refused.
     if (isNew) {
@@ -451,6 +460,15 @@ async function ask(
           )
         : undefined,
     );
+  }
+  // The small read is the same each time and asks only for the account's own,
+  // so refusing it is about the account, such as when the API is turned off.
+  if (
+    request.isAskingAgain &&
+    [400, 403].includes(response.status) &&
+    !lacksPermission(response)
+  ) {
+    refuseFailed(response);
   }
   // Any other answer is about what was asked, so the account can be used.
   await clear(account, change ? "change" : "read", stopsEverything);

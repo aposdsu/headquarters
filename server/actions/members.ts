@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { createAuth } from "../auth.ts";
 import { queueRebuild } from "../blog/rebuild.ts";
 import { forgetAuthor } from "../blog/remove.ts";
 import { now } from "../clock.ts";
 import { sentBefore } from "../first-try.ts";
 import type { Database } from "../db/index.ts";
+import {
+  FORCE_RESET_ACTION,
+  forgetResetLinks,
+  queueOfficerResetEmail,
+} from "../email/password-reset.ts";
 import {
   accountTypes,
   accounts,
@@ -18,7 +22,6 @@ import {
   memberAccountTypes,
   members,
   profileAnswers,
-  signInMethods,
   storedFiles,
   systemGrants,
   terms,
@@ -59,8 +62,10 @@ import {
   listProfileFields,
   type ProfileField,
 } from "../profile-fields.ts";
+import { resetOffer } from "../forced-reset.ts";
+import { endGoogleSignIn } from "../google/sign-in.ts";
 import { endSessions } from "../sessions.ts";
-import { countOfficerWork } from "../officer-limits.ts";
+import { countOfficerWork, countResend } from "../officer-limits.ts";
 import { forgetWrongPasswords } from "../sign-in-limits.ts";
 import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
@@ -395,7 +400,8 @@ export const changeMemberEmail = defineAction({
       .from(members)
       .leftJoin(accounts, eq(accounts.id, members.accountId))
       .where(notDeleted(input.memberId))
-      .for("update", { of: members });
+      // As lockMembers does for a change made alongside another officer's.
+      .for("no key update", { of: members });
     if (target?.accountEmail) {
       // Your own goes through Settings › Account, which asks for your
       // password, checks Google sign-in and tells the old address.
@@ -519,6 +525,7 @@ export const changeMemberEmail = defineAction({
       });
       if (told) await countOfficerWork(tx, "sign-in-emails", actor.memberId);
       if (invited) {
+        if (!changed) await countResend(tx, pending.id);
         heldUntil = await sendAgain(tx, pending.id, actor.memberId);
       } else if (changed || target.bouncedAt) {
         await keepOrReplaceLink(tx, pending, {
@@ -597,12 +604,11 @@ export const markEmailWorking = defineAction({
 
 /**
  * Signs a member out everywhere and stops their old password working, then
- * emails them Better Auth's usual link to set a new one (the one Forgot
- * password sends), through the outbox. Their old password gets them the
- * "Set a new password" page until they use the link.
+ * emails them a link to set a new one, through the outbox. Their old password
+ * gets them the "Set a new password" page until they use the link.
  */
 export const forcePasswordReset = defineAction({
-  name: "members.force-password-reset",
+  name: FORCE_RESET_ACTION,
   input: z.object({ memberId: z.uuid() }),
   permission: "force-a-password-reset",
   feature: "force-password-reset",
@@ -613,34 +619,28 @@ export const forcePasswordReset = defineAction({
       .from(members)
       .where(eq(members.id, input.memberId));
     if (!member?.accountId) throw new NotFound("That member");
-    const [account] = await tx
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.id, member.accountId));
-    const [password] = await tx
-      .select({ id: signInMethods.id })
-      .from(signInMethods)
-      .where(
-        and(
-          eq(signInMethods.userId, member.accountId),
-          eq(signInMethods.providerId, "credential"),
-        ),
-      );
-    if (!account) throw new NotFound("That member");
-    // Placeholder copy, not yet worded by the designer.
-    if (!password) {
-      throw new InvalidInput("memberId", "They sign in with Google only.");
+    if ((await resetOffer(tx, member.id)).blocked) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput("memberId", "They haven't set a password yet.");
     }
     await countOfficerWork(tx, "password-resets", actor.memberId);
-    await endSessions(tx, member.accountId);
-    await tx
+    // The account before its sessions, as every other change locks them. The
+    // email can have changed while this waited for the account.
+    const [account] = await tx
       .update(accounts)
       .set({ passwordResetForcedAt: now() })
-      .where(eq(accounts.id, member.accountId));
+      .where(eq(accounts.id, member.accountId))
+      .returning({ email: accounts.email });
+    if (!account) throw new NotFound("That member");
+    const googleEnded = await endGoogleSignIn(tx, member.accountId);
+    await endSessions(tx, member.accountId);
     await forgetWrongPasswords(tx, account.email);
-    // Queues the email in this transaction (sendResetPassword in server/auth.ts).
-    await createAuth(tx).api.requestPasswordReset({
-      body: { email: account.email, redirectTo: "/reset-password" },
+    // Only the link in this reset's own email sets the new password.
+    await forgetResetLinks(tx, member.accountId);
+    await queueOfficerResetEmail(tx, {
+      accountId: member.accountId,
+      byMemberId: actor.memberId,
+      googleEnded,
     });
     return { id: member.id, name: memberName(member) };
   },

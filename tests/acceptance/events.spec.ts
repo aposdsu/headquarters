@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { parse } from "date-fns";
 import { eq, inArray } from "drizzle-orm";
+import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
 import { expect as quick } from "../support/test";
@@ -45,8 +46,10 @@ import {
   makeMember,
 } from "./roster-helpers";
 import { officer } from "./closing-helpers";
+import { pickDate as chooseDay } from "./announcements-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { makeAudienceEvent } from "./events-helpers";
+import { loseAnswer } from "./lost-answer-helpers";
 import { pickAudience } from "./audience-picker-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
@@ -274,7 +277,7 @@ test("Confirm New event opens with sensible defaults, the credit list starts wit
   expect(detailsY).toBeGreaterThan(0);
 });
 
-test("Confirm the time line keeps the event's length, takes typed times, hides times for All day and refuses an end before the start", async ({
+test("Confirm the time line keeps the event's length, takes typed times, hides times for All day, refuses an end before the start and writes a date's year only when it isn't this year", async ({
   context,
   page,
 }, testInfo) => {
@@ -337,6 +340,27 @@ test("Confirm the time line keeps the event's length, takes typed times, hides t
   await expect(page.getByLabel("End time")).toBeHidden();
   await expect(page.getByLabel("Start date")).toBeVisible();
   await expect(page.getByLabel("End date")).toBeVisible();
+
+  // "This year" is the chapter's, whatever the computer running this says.
+  const { timeZone } = await getChapterSettings(getDb());
+  const [year, month, day] = chapterToday(timeZone).split("-").map(Number);
+  const startDate = page.getByLabel("Start date");
+  /** A day picked, and how it reads. Noon UTC, so no zone moves it. */
+  const choose = async (y: number, m: number, d: number) => {
+    const date = new Date(Date.UTC(y, m, d, 12));
+    await chooseDay(page, startDate, date);
+    return formatChapterTime(date, "UTC", "EEE, MMM d");
+  };
+
+  const later = await choose(year! + 1, 0, 15);
+  await expect(startDate).toContainText(`${later}, ${year! + 1}`);
+  await expect(startDate).toHaveAccessibleName(
+    `Start date, ${later}, ${year! + 1}`,
+  );
+
+  const thisYear = await choose(year!, month! - 1, day!);
+  await expect(startDate).toHaveAccessibleName(`Start date, ${thisYear}`);
+  await expect(startDate).not.toContainText(String(year));
 });
 
 test("Confirm credit rows are added and removed, a main requirement is needed, and empty rows say what to fix", async ({
@@ -3096,6 +3120,83 @@ test.describe("Cancelling and deleting an event", () => {
     expect(await read(second.id)).toBeNull();
   });
 
+  test("Confirm on a phone a cancellation that fails says so in the dialog, above the message, with no toast, and the button keeps the focus and works again", async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(
+      !isPhone(page),
+      "Where a toast would cover the dialog's buttons.",
+    );
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 1 });
+    await openFromPage(page, ev.id, CANCEL);
+    const dialog = dialogNamed(page, "Cancel this event?");
+    const message = dialog.getByLabel("Message");
+    const confirm = dialog.getByRole("button", {
+      name: "Cancel event",
+      exact: true,
+    });
+    const words = `Rain moved us indoors ${tag()}`;
+    let failed = 0;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (
+        request.headers()["next-action"] &&
+        request.postData()?.includes(words)
+      ) {
+        failed += 1;
+        await route.abort("failed");
+      } else await route.fallback();
+    });
+    await message.fill(words);
+
+    const alert = dialog
+      .getByRole("alert")
+      .filter({ hasText: "Couldn't cancel the event. Try again." });
+    const toasts = page.locator("[data-sonner-toast]");
+    const expectInTheDialog = async () => {
+      await expect(alert).toBeVisible();
+      await expect(toasts).toHaveCount(0);
+      const said = (await alert.boundingBox())!;
+      expect(said.y + said.height).toBeLessThanOrEqual(
+        (await message.boundingBox())!.y,
+      );
+      await expect(confirm).toBeFocused();
+      // What's at the button's middle is the button, so it can be pressed.
+      expect(
+        await confirm.evaluate((el) => {
+          const at = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(
+              at.x + at.width / 2,
+              at.y + at.height / 2,
+            ),
+          );
+        }),
+      ).toBe(true);
+    };
+
+    await click(confirm);
+    await expectInTheDialog();
+    await shot(page, testInfo, "cancel-failed-in-the-dialog");
+
+    // Marked, to tell the second failure's alert from the first's.
+    await alert.evaluate((el) => el.setAttribute("data-first", ""));
+    await click(confirm);
+    await expect(dialog.locator("[data-first]")).toHaveCount(0);
+    await expectInTheDialog();
+    expect(failed).toBe(2);
+    expect((await read(ev.id)).cancelled).toBeNull();
+
+    await page.unroute("**/*");
+    await click(confirm);
+    await expect(
+      toast(page, "Cancelled. Everyone signed up is being told."),
+    ).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("Confirm cancelling a date of a series asks which events with This event chosen, and This and following events cancels that date and the later ones", async ({
     context,
     page,
@@ -3133,6 +3234,137 @@ test.describe("Cancelling and deleting an event", () => {
     expect((await read(ids[0]!)).cancelled).toBeNull();
     expect((await read(ids[1]!)).cancelled).not.toBeNull();
     expect((await read(ids[2]!)).cancelled).not.toBeNull();
+  });
+
+  for (const { again, title, said } of [
+    {
+      again: "Moved to the gym",
+      title: "another message",
+      said: "Your first try did go through for Tue, Mar 12, so people signed up for it didn't get your new message. The dates cancelled just now have it.",
+    },
+    {
+      again: null,
+      title: "the message taken out",
+      said: "Your first try did go through for Tue, Mar 12, with the message you had then. The dates cancelled just now have none.",
+    },
+  ]) {
+    test(`Confirm cancelling a whole series after one date's answer was lost, with ${title}, says what that date's people were told`, async ({
+      context,
+      page,
+    }, testInfo) => {
+      await signIn(context, SEEDED.exec);
+      const { ids } = await makeSeriesEvent();
+      const t = tag();
+      const first = `Rain ${t}`;
+      const second = again ? `${again} ${t}` : "";
+      await openFromPage(page, ids[1]!, CANCEL);
+      const dialog = dialogNamed(page, "Cancel this event?");
+      const message = dialog.getByLabel("Message");
+      const confirm = dialog.getByRole("button", {
+        name: "Cancel event",
+        exact: true,
+      });
+      const usual = page.getByText(
+        "Cancelled. Everyone signed up is being told.",
+      );
+
+      // The first try is saved, and the page never hears that it was.
+      const seen = await loseAnswer(page, first);
+      await message.fill(first);
+      await click(confirm);
+      await expect(
+        toast(page, "Couldn't cancel the event. Try again."),
+      ).toBeVisible();
+      expect(seen.lost, "the answer to the cancellation was lost").toBe(1);
+      expect((await read(ids[1]!)).cancelled).not.toBeNull();
+      expect((await read(ids[0]!)).cancelled).toBeNull();
+      await expect(dialog).toBeVisible();
+
+      await click(dialog.getByRole("radio", { name: /^All events/ }));
+      await message.fill(second);
+      await click(confirm);
+
+      const shown = page
+        .locator("[data-sonner-toast]")
+        .filter({ has: page.getByText(said, { exact: true }) });
+      await expect(shown).toBeVisible();
+      // An error's toast, with nothing to press but what dismisses it.
+      await expect(shown.getByRole("button")).toHaveCount(1);
+      await expect(
+        shown.getByRole("button", { name: "Dismiss" }),
+      ).toBeVisible();
+      await expect(usual).toHaveCount(0);
+      await expect(page.getByText(/Your first try did go through/)).toHaveCount(
+        1,
+      );
+      await expect(dialog).toHaveCount(0);
+      await shot(page, testInfo, `series-cancelled-twice-${again ? 1 : 2}`);
+
+      // The date cancelled first keeps what its people were told.
+      const flash = MAIN(page)
+        .getByText(/cancelled this event on/)
+        .filter({ visible: true })
+        .first();
+      await expect(flash).toBeVisible();
+      await expect(
+        MAIN(page).getByText(first).filter({ visible: true }).first(),
+      ).toBeVisible();
+      if (second) await expect(MAIN(page).getByText(second)).toHaveCount(0);
+
+      // A date cancelled just now has the second try's message, or none.
+      await page.goto(`/events/${ids[0]}`);
+      await expect(flash).toBeVisible();
+      await expect(MAIN(page).getByText(first)).toHaveCount(0);
+      if (second)
+        await expect(
+          MAIN(page).getByText(second).filter({ visible: true }).first(),
+        ).toBeVisible();
+    });
+  }
+
+  test("Confirm an event someone else cancelled while the cancel dialog was open keeps their message and says yours wasn't sent", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeEventWith({ going: 1 });
+    await openFromPage(page, ev.id, CANCEL);
+    const dialog = dialogNamed(page, "Cancel this event?");
+    await expect(dialog).toBeVisible();
+
+    const t = tag();
+    const theirs = `The field is flooded ${t}`;
+    const mine = `Rain moved us indoors ${t}`;
+    // Someone else who may cancel it, as an editor of every calendar.
+    const other = await officer(`Raman${t}`, "edit-all-calendars");
+    const done = await (
+      await lifecycle()
+    ).cancelEvent!(
+      getDb(),
+      { memberId: other.id },
+      { id: ev.id, message: theirs },
+    );
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+
+    await dialog.getByLabel("Message").fill(mine);
+    await click(
+      dialog.getByRole("button", { name: "Cancel event", exact: true }),
+    );
+    const said = `${other.name} had already cancelled this event, so your message wasn't sent.`;
+    const shown = page
+      .locator("[data-sonner-toast]")
+      .filter({ has: page.getByText(said, { exact: true }) });
+    await expect(shown).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Dismiss" })).toBeVisible();
+    await expect(
+      page.getByText("Cancelled. Everyone signed up is being told."),
+    ).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      MAIN(page).getByText(theirs).filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expect(MAIN(page).getByText(mine)).toHaveCount(0);
+    await shot(page, testInfo, "cancelled-by-someone-else");
   });
 
   test("Confirm deleting a date of a series asks which events, and All events deletes every date while This event, the default, deletes only that one", async ({
@@ -4821,6 +5053,10 @@ test("Confirm choosing Only some people for an event on a calendar for everyone 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   await signIn(context, SEEDED.exec);
   const t = tag();
@@ -4857,6 +5093,10 @@ test("Confirm someone who can't choose a calendar only some people can see is to
   browser,
   viewport,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   test.skip(isWide(viewport), SAME_AT_ANY_WIDTH);
   const t = tag();
   const editor = await asNewMember(browser, { lastName: `Editor${t}` });
@@ -4887,6 +5127,10 @@ test("Confirm an event moved from a calendar for some people to one for everyone
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   // Save changes is used at both widths by the organiser who creates and then
   // edits an event.
   test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
@@ -4934,6 +5178,10 @@ test("Confirm choosing Everyone in the chapter for an event that came from a cal
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   await signIn(context, SEEDED.exec);
   const t = tag();
   const c = await openAndLimitedCalendars(t);
@@ -4981,6 +5229,10 @@ test("Confirm changing the calendar after choosing Everyone in the chapter takes
   context,
   page,
 }) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   // Save changes is used at both widths by the organiser who creates and then
   // edits an event.
   test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
@@ -5123,6 +5375,10 @@ test("Confirm a date of a series that came from a calendar for some people asks 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   // The question is cancelled and confirmed at both widths by the single event
   // that came from a limited calendar. The which-events question is answered at
   // both widths by the case that changes only one date of a series.
@@ -5179,6 +5435,10 @@ test("Confirm the question about several dates counts only those people outside 
   context,
   page,
 }, testInfo) => {
+  test.skip(
+    !switchOn("google-calendars"),
+    "Google calendars are switched off in this run.",
+  );
   // The question is cancelled and confirmed at both widths by the single event
   // that came from a limited calendar. The which-events question is answered at
   // both widths by the case that changes only one date of a series.

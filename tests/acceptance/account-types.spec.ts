@@ -449,7 +449,10 @@ test("Confirm a new account type can be created, shows in the list with what it 
   await expect(dialog).toBeVisible();
   await click(dialog.getByRole("button", { name: "Delete account type" }));
   await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
-  await expect(main(page).getByText(name, { exact: true })).toHaveCount(0);
+  // Pages left a moment ago stay in the document, hidden.
+  await expect(
+    main(page).getByText(name, { exact: true }).filter({ visible: true }),
+  ).toHaveCount(0);
 });
 
 test("Confirm a type another type builds on can't be deleted until that is changed, and Move up and Move down reorder the list", async ({

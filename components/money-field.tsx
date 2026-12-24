@@ -2,6 +2,7 @@
 
 import { readMoney, moneyText } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { fieldTap } from "@/components/ui/field";
 import { fieldClass, type FieldControlProps } from "./ui/field";
 
 // The money field: "$" inside on the left, the amount typed after it, shown
@@ -31,7 +32,7 @@ export function MoneyInput({
   // An empty field with a placeholder hides the "$", so it never reads "$ No dues".
   const dollar = !(empty && placeholder);
   return (
-    <div className={cn("relative", inRow ? "w-30" : "w-40", className)}>
+    <label className={cn(fieldTap, inRow ? "w-30" : "w-40", className)}>
       {dollar && (
         <span
           aria-hidden
@@ -60,6 +61,6 @@ export function MoneyInput({
           dollar && "pl-[calc(0.75rem+1ch+8px)]",
         )}
       />
-    </div>
+    </label>
   );
 }

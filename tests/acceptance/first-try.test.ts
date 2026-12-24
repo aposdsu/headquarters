@@ -151,6 +151,9 @@ type Case = {
 };
 
 const id = () => ({ id: randomUUID() });
+// Two account types an import can match a kind to, under ids a change can name.
+const MATCHED = randomUUID();
+const MATCHED_INSTEAD = randomUUID();
 const group = async (w: World) =>
   (await w.make("groups", "createGroup", { ...id(), name: "Service" })).id;
 const calendarId = async (w: World) =>
@@ -162,6 +165,19 @@ const eventInput = async (w: World) => ({
   calendarId: await calendarId(w),
   starts: "2027-03-01T18:00",
   ends: "2027-03-01T19:00",
+  // Every event has a main requirement.
+  attendCredit: [
+    {
+      requirementId: (
+        await w.make("requirements", "createRequirement", {
+          ...id(),
+          name: "Service hours",
+          kind: "hours",
+        })
+      ).id,
+      credit: "2h",
+    },
+  ],
 });
 
 /** Every action that makes something new from an id its form sends. */
@@ -426,6 +442,42 @@ const CASES: Record<string, Case> = {
     }),
     change: { dueOn: "2027-03-08" },
   },
+  "events.cancel": {
+    file: "events",
+    action: "cancelEvent",
+    first: async (w) => ({
+      id: (await w.make("events", "createEvent", await eventInput(w))).id,
+      message: "Rain is coming.",
+    }),
+    change: { message: "Moved to Friday." },
+  },
+  "invitations.import": {
+    file: "import-people",
+    action: "importPeople",
+    first: async (w) => {
+      await w.insert(w.s.accountTypes, { id: MATCHED, name: "Pledge" });
+      await w.insert(w.s.accountTypes, { id: MATCHED_INSTEAD, name: "Alumni" });
+      return {
+        ...id(),
+        rows: [
+          {
+            ...id(),
+            name: "",
+            email: "",
+            apoonline: {
+              "APOonline ID": "ao-1001",
+              "First Name": "Ana",
+              "Last Name": "Import",
+              "Login Email": "ana@example.test",
+              "Account Type": "Associate",
+            },
+          },
+        ],
+        kinds: { Associate: MATCHED },
+      };
+    },
+    change: { kinds: { Associate: MATCHED_INSTEAD } },
+  },
 };
 
 /** Ones whose set-up is in another file, which checks them there. */
@@ -435,11 +487,70 @@ const CHECKED_ELSEWHERE = [
   "shared-files.finish-upload", // shared-files-upload.test.ts
 ];
 
-/** Take an id, but don't make something new from it in the way above. */
+/**
+ * Take an id, but don't make something new from it in the way above. An action
+ * that does is never listed here: it gets a case.
+ */
 const NOT_NEW_FROM_THE_ID = [
-  "announcements.post", // compares what was sent itself
-  "members.save-filter", // the id is of a filter already saved
-  "reports.save", // the id is of a report already saved
+  // Compare what was sent themselves.
+  "announcements.post",
+  "group-email.send",
+  // The id is of something that's already there, and what's sent is saved.
+  "account-types.edit",
+  "announcements.update",
+  "events.save-sign-up-note",
+  "events.sign-up", // the event's id: signing up again saves a note that came with it
+  "events.submit-attendance",
+  "events.update",
+  "ledger.edit-entry",
+  "members.save-filter",
+  "menu.edit-link",
+  "profile-fields.edit",
+  "reports.save",
+  "requirements.set-targets",
+  "requirements.update",
+  "tasks.update",
+  // The first of these may make the post, and each later one saves its own
+  // words over it, or keeps them as a version and says so.
+  "blog.publish",
+  "blog.save-draft",
+  "blog.submit",
+  // The id is the batch's. It changes members who are already there, to what
+  // this send holds.
+  "members.update-from-list",
+  // The id is of something that's already there, and there's nothing typed
+  // that a second try could change: it moves, removes, ticks or sends on.
+  "account-types.delete",
+  "account-types.move",
+  "announcements.delete",
+  "announcements.post-now",
+  "calendars.delete",
+  "credit.delete",
+  "events.cancel-sign-up",
+  "events.delete",
+  "events.remove-file",
+  "events.volunteer-to-chair",
+  "google-calendar.add-event",
+  "ledger.delete-entry",
+  "menu.move-link",
+  "menu.remove-link",
+  "notifications.act",
+  "notifications.open",
+  "profile-fields.delete",
+  "profile-fields.move",
+  "requirements.delete",
+  "store.cancel-order",
+  "tasks.delete",
+  "tasks.mark-done",
+  "tasks.mark-not-done",
+];
+
+/**
+ * Make something new, and don't yet say when a second try differed. Each comes
+ * off this list when it gets a case.
+ */
+const DOESNT_SAY_YET = [
+  "messages.start-chat", // a changed group name is dropped, and the first chat opens
 ];
 
 /** The names of the fields an action takes. */
@@ -465,11 +576,16 @@ describe("A second try at saving something new", () => {
         ),
       )
       .map((a) => a.name);
+    expect(
+      DOESNT_SAY_YET.filter((name) => name in CASES),
+      "has a case now, so take it off DOESNT_SAY_YET",
+    ).toEqual([]);
     expect(takesAnId.sort()).toEqual(
       [
         ...Object.keys(CASES),
         ...CHECKED_ELSEWHERE,
         ...NOT_NEW_FROM_THE_ID,
+        ...DOESNT_SAY_YET,
       ].sort(),
     );
   });
@@ -543,7 +659,7 @@ describe("A second try at saving something new", () => {
     const w = await world();
     const input = await CASES["credit.add"]!.first(w);
     const added = await w.make("credit", "addCredit", input);
-    await w.make("credit", "deleteCredit", { creditId: added.id });
+    await w.make("credit", "deleteCredit", { id: added.id });
 
     const again = await w.run("credit", "addCredit", input);
     expect(again.ok, JSON.stringify(again)).toBe(true);
