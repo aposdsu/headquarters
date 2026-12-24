@@ -6,6 +6,7 @@ import { createAuth } from "@/server/auth.ts";
 import {
   accounts,
   admins,
+  auditLog,
   members,
   outbox,
   sessions,
@@ -18,9 +19,10 @@ import { totpCode } from "@/server/totp.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
 
-// A password reset an officer forces while a member is partway through signing
-// in, through Better Auth's endpoints as the browser calls them, on a real
-// Postgres so the two can happen at once.
+// A password that's changed, or a reset an officer forces, while a member is
+// partway through signing in or having their session replaced, through Better
+// Auth's endpoints as the browser calls them, on a real Postgres so the two can
+// happen at once.
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "a-long-made-up-password";
@@ -69,7 +71,7 @@ function cookiesFrom(res: Response) {
 const setsSessionCookie = (res: Response) =>
   res.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c));
 
-describeOnPostgres("A forced password reset and signing in", () => {
+describeOnPostgres("A password change or forced reset during a sign-in", () => {
   let t: Awaited<ReturnType<typeof createPostgresDb>>;
   let auth: ReturnType<typeof createAuth>;
   let officer: { memberId: string };
@@ -198,6 +200,17 @@ describeOnPostgres("A forced password reset and signing in", () => {
     return answer;
   }
 
+  /** The stored password's hash is in none of these, nor in the audit log. */
+  async function expectHashUnsaid({ accountId }: Member, ...bodies: string[]) {
+    const methods = await t.db
+      .select({ hash: signInMethods.password })
+      .from(signInMethods)
+      .where(eq(signInMethods.userId, accountId));
+    const hash = methods.find((m) => m.hash)!.hash!;
+    const audit = await t.db.select().from(auditLog);
+    expect(JSON.stringify([bodies, audit])).not.toContain(hash);
+  }
+
   async function expectRefused(
     res: Response,
     status: number,
@@ -205,9 +218,11 @@ describeOnPostgres("A forced password reset and signing in", () => {
     member: Member,
   ) {
     expect(res.status).toBe(status);
-    expect(await res.json()).toMatchObject({ code });
+    const body = await res.text();
+    expect(JSON.parse(body)).toMatchObject({ code });
     expect(setsSessionCookie(res)).toBe(false);
     expect(await sessionsOf(member)).toHaveLength(0);
+    await expectHashUnsaid(member, body);
   }
 
   async function expectSignedIn(res: Response, member: Member) {
@@ -230,23 +245,56 @@ describeOnPostgres("A forced password reset and signing in", () => {
       .set({ twoFactorEnabled: true })
       .where(eq(accounts.id, accountId));
 
-  /** Sets up an authenticator app, as the member does, then signs them out. */
-  async function setUpApp(member: Member) {
-    const cookie = cookiesFrom(await signIn(member));
+  /** Starts setting up an authenticator app, in a signed-in browser. */
+  async function startSetUp(cookie: string) {
     const setup = await post("/two-step/setup", { password: PASSWORD }, cookie);
     expect(setup.status).toBe(200);
     const { totpURI, backupCodes } = (await setup.json()) as {
       totpURI: string;
       backupCodes: string[];
     };
-    const done = await post(
-      "/two-factor/verify-totp",
-      { code: appCode(totpURI, 0) },
+    const finish = () =>
+      post("/two-factor/verify-totp", { code: appCode(totpURI, 0) }, cookie);
+    return { uri: totpURI, backup: backupCodes[0]!, finish };
+  }
+
+  /** Sets up an authenticator app, as the member does, then signs them out. */
+  async function setUpApp(member: Member) {
+    const app = await startSetUp(cookiesFrom(await signIn(member)));
+    expect((await app.finish()).status).toBe(200);
+    await t.db.delete(sessions).where(eq(sessions.userId, member.accountId));
+    return app;
+  }
+
+  /** Changes the password in Settings, signing the other browsers out. */
+  const changePassword = (cookie: string) =>
+    post(
+      "/change-password",
+      {
+        currentPassword: PASSWORD,
+        newPassword: NEW_PASSWORD,
+        revokeOtherSessions: true,
+      },
       cookie,
     );
-    expect(done.status).toBe(200);
-    await t.db.delete(sessions).where(eq(sessions.userId, member.accountId));
-    return { uri: totpURI, backup: backupCodes[0]! };
+
+  /** Sets a new password with the link in the one reset email queued. */
+  async function setNewPassword() {
+    const [sent] = await t.db
+      .select()
+      .from(outbox)
+      .where(eq(outbox.kind, RESET_EMAIL_KIND));
+    const link = new URL((sent!.payload as { url: string }).url);
+    const set = await post("/reset-password", {
+      token: link.pathname.split("/").pop(),
+      newPassword: NEW_PASSWORD,
+    });
+    expect(set.status).toBe(200);
+  }
+
+  async function forgotPassword({ email }: Member) {
+    expect((await post("/request-password-reset", { email })).status).toBe(200);
+    await setNewPassword();
   }
 
   /**
@@ -369,16 +417,18 @@ describeOnPostgres("A forced password reset and signing in", () => {
     expect(await lastSignedInAt(member)).toEqual(LONG_AGO);
   });
 
+  async function expectSignedInByGoogle(res: Response, member: Member) {
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).not.toContain("error");
+    expect(setsSessionCookie(res)).toBe(true);
+    expect(await sessionsOf(member)).toHaveLength(1);
+  }
+
   it("lets a member sign in with Google after a forced reset", async () => {
     const sam = await person("sam");
     await forceReset(sam);
 
-    const res = await signInWithGoogle(sam);
-
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location")).not.toContain("error");
-    expect(setsSessionCookie(res)).toBe(true);
-    expect(await sessionsOf(sam)).toHaveLength(1);
+    await expectSignedInByGoogle(await signInWithGoogle(sam), sam);
   });
 
   it("lets a member sign in with Google and then a code after a forced reset", async () => {
@@ -408,16 +458,7 @@ describeOnPostgres("A forced password reset and signing in", () => {
     const app = await setUpApp(sam);
     const old = await atCodeStep(sam);
     await forceReset(sam);
-    const [sent] = await t.db
-      .select()
-      .from(outbox)
-      .where(eq(outbox.kind, RESET_EMAIL_KIND));
-    const link = new URL((sent!.payload as { url: string }).url);
-    const set = await post("/reset-password", {
-      token: link.pathname.split("/").pop(),
-      newPassword: NEW_PASSWORD,
-    });
-    expect(set.status).toBe(200);
+    await setNewPassword();
 
     await expectRefused(
       await post(
@@ -439,6 +480,160 @@ describeOnPostgres("A forced password reset and signing in", () => {
       ),
       sam,
     );
+  });
+
+  it.each([
+    ["from a Forgot password link", forgotPassword],
+    [
+      "after an officer forced a reset",
+      async (member: Member) => {
+        await forceReset(member);
+        await setNewPassword();
+      },
+    ],
+  ])(
+    "refuses a sign-in with the old password when a new one is set %s before its session is saved",
+    async (_, setPassword) => {
+      const sam = await person("sam");
+      await lastSignedInLongAgo(sam);
+
+      const res = await beforeSessionIsSaved(
+        () => signIn(sam),
+        () => setPassword(sam),
+      );
+
+      await expectRefused(res, 401, "INVALID_EMAIL_OR_PASSWORD", sam);
+      expect(await lastSignedInAt(sam)).toEqual(LONG_AGO);
+      await expectSignedIn(await signIn(sam, NEW_PASSWORD), sam);
+    },
+  );
+
+  it("a new password ends a sign-in whose code is being checked", async () => {
+    const { member, finish } = await waitingForCode("authenticator code");
+
+    const res = await beforeSessionIsSaved(finish, () =>
+      forgotPassword(member),
+    );
+
+    await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", member);
+  });
+
+  it("refuses a sign-in with the old password when it's changed in another browser before its session is saved", async () => {
+    const sam = await person("sam");
+    const other = cookiesFrom(await signIn(sam));
+    let changing!: Promise<Response>;
+
+    const res = await beforeSessionIsSaved(
+      () => signIn(sam),
+      async () => {
+        changing = changePassword(other);
+        // Its new password is saved by now, and its new session waits too.
+        await t.heldUp(2);
+      },
+    );
+    const changed = await changing;
+
+    expect(res.status).toBe(401);
+    const body = await res.text();
+    expect(JSON.parse(body)).toMatchObject({
+      code: "INVALID_EMAIL_OR_PASSWORD",
+    });
+    expect(setsSessionCookie(res)).toBe(false);
+    // Only the browser that changed it is signed in.
+    await expectSignedIn(changed, sam);
+    await expectHashUnsaid(sam, body, await changed.text());
+  });
+
+  it("a forced reset ends the session replacing one whose password is being changed", async () => {
+    const sam = await person("sam");
+    const cookie = cookiesFrom(await signIn(sam));
+
+    const res = await beforeSessionIsSaved(
+      () => changePassword(cookie),
+      () => forceReset(sam),
+    );
+
+    await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", sam);
+  });
+
+  it("a forced reset ends the session replacing one that's finishing two-step setup", async () => {
+    const sam = await person("sam");
+    const { finish } = await startSetUp(cookiesFrom(await signIn(sam)));
+
+    const res = await beforeSessionIsSaved(finish, () => forceReset(sam));
+
+    await expectRefused(res, 401, "INVALID_TWO_FACTOR_COOKIE", sam);
+    const [account] = await t.db
+      .select({ twoStep: accounts.twoFactorEnabled })
+      .from(accounts)
+      .where(eq(accounts.id, sam.accountId));
+    expect(account!.twoStep).toBe(false);
+    await setNewPassword();
+    const signedIn = await signIn(sam, NEW_PASSWORD);
+    expect(await signedIn.clone().json()).not.toHaveProperty(
+      "twoFactorRedirect",
+    );
+    await expectSignedIn(signedIn, sam);
+  });
+
+  it("a password change in another browser ends a sign-in waiting for its code", async () => {
+    const sam = await person("sam");
+    const app = await startSetUp(cookiesFrom(await signIn(sam)));
+    const other = cookiesFrom(await app.finish());
+    const waiting = await atCodeStep(sam);
+    const changed = await changePassword(other);
+
+    const res = await post(
+      "/two-factor/verify-totp",
+      { code: nextAppCode(app.uri) },
+      waiting,
+    );
+
+    expect(res.status).toBe(401);
+    const body = await res.text();
+    expect(JSON.parse(body)).toMatchObject({
+      code: "INVALID_TWO_FACTOR_COOKIE",
+    });
+    expect(setsSessionCookie(res)).toBe(false);
+    // Only the browser that changed it is signed in.
+    await expectSignedIn(changed, sam);
+    await expectHashUnsaid(sam, body);
+  });
+
+  it("keeps a browser signed in when it changes its password or finishes two-step setup", async () => {
+    const pat = await person("pat");
+    const changed = await changePassword(cookiesFrom(await signIn(pat)));
+    await expectSignedIn(changed, pat);
+    await expectHashUnsaid(pat, await changed.text());
+
+    const sam = await person("sam");
+    const { finish } = await startSetUp(cookiesFrom(await signIn(sam)));
+    const done = await finish();
+    await expectSignedIn(done, sam);
+    await expectHashUnsaid(sam, await done.text());
+  });
+
+  it("signs in an account with no password with Google while its session waits", async () => {
+    const sam = await person("sam");
+    await t.db
+      .delete(signInMethods)
+      .where(eq(signInMethods.userId, sam.accountId));
+
+    const res = await beforeSessionIsSaved(
+      () => signInWithGoogle(sam),
+      async () => {},
+    );
+
+    await expectSignedInByGoogle(res, sam);
+  });
+
+  it("lets someone who signed in with Google after a forced reset finish two-step setup", async () => {
+    const sam = await person("sam");
+    await forceReset(sam);
+    const back = await signInWithGoogle(sam);
+    const { finish } = await startSetUp(cookiesFrom(back));
+
+    await expectSignedIn(await finish(), sam);
   });
 
   it("notes when a member signed in, with a password alone and with a code", async () => {
